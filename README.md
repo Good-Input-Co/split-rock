@@ -1,50 +1,38 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/banner-dark.png">
-    <img src="assets/readme/banner-light.png" alt="Split Rock: Helpers that look after a KDE Plasma computer" width="100%">
-  </picture>
+  <img src="assets/readme/hero-dec.jpg" alt="The Helpers in Search: updates, health check, what changed and more" width="100%">
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/KDE_Plasma-6-1d99f3?style=flat" alt="KDE Plasma 6">
-  <img src="https://img.shields.io/badge/Arch_Linux-based-1793d1?style=flat" alt="Arch Linux based">
-  <img src="https://img.shields.io/badge/input-touch_%2B_mouse-555555?style=flat" alt="Touch and mouse">
-  <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue?style=flat" alt="GPL-2.0-or-later">
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/name-dark.png"><img src="assets/readme/name-light.png" alt="Split Rock" width="346"></picture></h1>
+
+Helpers that look after a KDE Plasma computer, built for people leaving decades
+of Windows. Each Helper does one job, in plain words, and changes nothing until
+you tap its button. Core watches the computer quietly in the background and
+points you to the Helper that fits when something needs a look.
+
+<p>
+  <a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-install-dark.png"><img src="assets/readme/pill-install-light.png" alt="Install" width="88"></picture></a>
+  <a href="#controls"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-controls-dark.png"><img src="assets/readme/pill-controls-light.png" alt="Controls" width="106"></picture></a>
+  <a href="docs/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-docs-dark.png"><img src="assets/readme/pill-docs-light.png" alt="Docs" width="80"></picture></a>
+  <a href="https://shuffleplasma.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-shuffle-dark.png"><img src="assets/readme/pill-shuffle-light.png" alt="Shuffle for Plasma" width="189"></picture></a>
 </p>
 
-<p align="center">
-  <a href="#install">Install</a> · <a href="#controls">Controls</a> · <a href="docs/README.md">Docs</a> · <a href="#used-in-shuffle">Used in Shuffle</a>
-</p>
-
-<p align="center">
-Helpers that look after a KDE Plasma computer, built for people leaving decades of Windows. Each Helper does one job, in plain words, and changes nothing until you tap its button. Core watches the computer quietly in the background and points you to the Helper that fits when something needs a look.
-</p>
-
-
-<p align="center">
-<b>Split Rock powers the Helpers in <a href="https://shuffleplasma.com">Shuffle for Plasma</a></b>, a touch-first desktop for KDE Plasma that comes with every free part already set up to work together.
-</p>
-
-
-
-https://github.com/user-attachments/assets/b5c5d53a-4f06-4f06-9c3e-ebca5be75959
-
-
-
+For Arch-based KDE Plasma 6, tested on CachyOS with Plasma 6.8.3. Free and open source.
 
 ## What you get
 
 <table>
-<tr>
-<td width="33%" valign="top"><b>Update</b><br>Lists every update before it starts, then runs it with a restore point first.</td>
-<td width="33%" valign="top"><b>Free up space</b><br>Names everything it would remove before it removes any of it. Tidy up Downloads moves old downloads to the Trash.</td>
-<td width="33%" valign="top"><b>Install or remove an app</b><br>Finds the app for what you need, or removes the one you name. Your apps lists what you added, biggest first.</td>
-</tr>
-<tr>
-<td width="33%" valign="top"><b>Health check</b><br>Looks the computer over and says what is fine and what needs a look.</td>
-<td width="33%" valign="top"><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too.</td>
-<td width="33%" valign="top"><b>Core</b><br>A background program with no window. It notices when space runs low, updates have waited too long, a problem turns up, a Windows program lands in Downloads or a new device is plugged in, and says so without nagging.</td>
-</tr>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/readme/features/update-dec.jpg" alt="Update on a real Shuffle desktop"><br><b>Update</b><br>Lists every update before it starts, then runs it with a restore point first.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/space-dec.jpg" alt="Free up space on a real Shuffle desktop"><br><b>Free up space</b><br>Names everything it would remove before it removes any of it. Tidy up Downloads moves old downloads to the Trash.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/readme/features/install-dec.jpg" alt="Install or remove an app on a real Shuffle desktop"><br><b>Install or remove an app</b><br>Finds the app for what you need, or removes the one you name. Your apps lists what you added, biggest first.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/health-dec.jpg" alt="Health check on a real Shuffle desktop"><br><b>Health check</b><br>Looks the computer over and says what is fine and what needs a look.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/readme/features/changed-dec.jpg" alt="What changed on a real Shuffle desktop"><br><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too.</td>
+    <td width="50%" valign="top"><b>Core</b><br>A background program with no window. It notices when space runs low, updates have waited too long, a problem turns up, a Windows program lands in Downloads or a new device is plugged in, and says so without nagging.</td>
+  </tr>
 </table>
 
 Each Helper opens in a window of its own, and the window closes with it.
@@ -64,17 +52,31 @@ when to speak is in [docs/CORE.md](docs/CORE.md).
 
 ## Controls
 
-| Task | Touch | Keyboard |
-| --- | --- | --- |
-| Open a Helper | Tap it in Search | None yet |
-| Act on a Helper | Tap its button | None yet |
-| Undo a past change | Tap Undo beside a change on What changed | None yet |
-| Scroll | Drag the Helper | None yet |
-| Close | Tap Close or Not now, or close the window | The window's own |
+<table>
+  <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
+  <tr><td><b>Open a Helper</b></td><td>Tap it in Search</td><td>None yet</td></tr>
+  <tr><td><b>Act on a Helper</b></td><td>Tap its button</td><td>None yet</td></tr>
+  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed</td><td>None yet</td></tr>
+  <tr><td><b>Scroll</b></td><td>Drag the Helper</td><td>None yet</td></tr>
+  <tr><td><b>Close</b></td><td>Tap Close or Not now, or close the window</td><td>The window's own</td></tr>
+</table>
 
 Every input, with what you see happen, is in [docs/INPUT.md](docs/INPUT.md).
 
 ## Install
+
+**Quick start** for Arch Linux or CachyOS with Plasma 6, in Konsole:
+
+```bash
+sudo pacman -Syu
+git clone https://github.com/Good-Input-Co/split-rock.git
+cd split-rock && ./install.sh
+```
+
+Then sign out and back in. Every step, explained, is below.
+
+<details>
+<summary>Step by step</summary>
 
 These steps are for Arch Linux or CachyOS with KDE Plasma. The Helpers look
 after an Arch-based system: updates and apps go through pacman and Flatpak,
@@ -200,6 +202,8 @@ notices, and from Search where Tettegouche is installed, as it is in Shuffle.
 
 </details>
 
+</details>
+
 ## For developers
 
 <details>
@@ -216,16 +220,19 @@ any other Helper's name works the same way: `update`, `tidy`, `install`,
 
 </details>
 
-## Used in Shuffle
+## Part of Shuffle
 
-Shuffle, a touch-first desktop built on KDE Plasma, uses Split Rock for its
-Helpers. The other open-source projects it uses are
-[Kadunce](https://github.com/Good-Input-Co/kadunce),
-[Tettegouche](https://github.com/Good-Input-Co/tettegouche),
-[Temperance](https://github.com/Good-Input-Co/temperance),
-[Gooseberry](https://github.com/Good-Input-Co/gooseberry) and
-[Shuffle Keyboard](https://github.com/Good-Input-Co/shuffle-keyboard). Shuffle's own
-site is [shuffleplasma.com](https://shuffleplasma.com).
+Split Rock works on its own. Shuffle calls them the Helpers.
+[Shuffle for Plasma](https://shuffleplasma.com) is a touch-first desktop with
+the parts already set up to work together.
+
+<p align="center">
+<a href="https://github.com/Good-Input-Co/kadunce"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-kadunce-dark.png"><img src="assets/readme/dock-kadunce-light.png" alt="Kadunce" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/tettegouche"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-tettegouche-dark.png"><img src="assets/readme/dock-tettegouche-light.png" alt="Tettegouche" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/temperance"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-temperance-dark.png"><img src="assets/readme/dock-temperance-light.png" alt="Temperance" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/gooseberry"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-gooseberry-dark.png"><img src="assets/readme/dock-gooseberry-light.png" alt="Gooseberry" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/split-rock"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-split-rock-dark.png"><img src="assets/readme/dock-split-rock-light.png" alt="Split Rock" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/shuffle-keyboard"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-shuffle-keyboard-dark.png"><img src="assets/readme/dock-shuffle-keyboard-light.png" alt="Shuffle Keyboard" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/output-browser"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-output-dark.png"><img src="assets/readme/dock-output-light.png" alt="Output Browser" width="112"></picture></a>
+</p>
+
+## Help and bugs
+
+Report a bug in this repository's [Issues](../../issues).
 
 ## License
 
@@ -234,4 +241,4 @@ Split Rock is licensed under GPL-2.0-or-later. See [LICENSE](LICENSE).
 The project names and marks are not covered by that licence. See
 [TRADEMARKS.md](TRADEMARKS.md).
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/good-input-white.png"><img src="assets/readme/good-input-ink.png" alt="Good Input" width="140"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/good-input-white.png"><img src="assets/readme/good-input-ink.png" alt="Good Input" width="140"></picture><br><i>Good software starts with good input.</i></p>
