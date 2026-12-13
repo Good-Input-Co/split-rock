@@ -116,7 +116,7 @@ history.
 
 ```bash
 cd ~
-git clone https://github.com/carlsonjm/split-rock.git
+git clone https://github.com/Good-Input-Co/split-rock.git
 cd split-rock
 ```
 
@@ -137,7 +137,7 @@ itself from then on, with no window.
 
 ### 5. Check it worked
 
-Open a Helper by its name. With [Tettegouche](https://github.com/carlsonjm/tettegouche)
+Open a Helper by its name. With [Tettegouche](https://github.com/Good-Input-Co/tettegouche)
 installed, press `Meta` and type **Health check**. Without it, run this once
 in Konsole:
 
@@ -220,11 +220,11 @@ any other Helper's name works the same way: `update`, `tidy`, `install`,
 
 Shuffle, a touch-first desktop built on KDE Plasma, uses Split Rock for its
 Helpers. The other open-source projects it uses are
-[Kadunce](https://github.com/carlsonjm/kadunce),
-[Tettegouche](https://github.com/carlsonjm/tettegouche),
-[Temperance](https://github.com/carlsonjm/temperance),
-[Gooseberry](https://github.com/carlsonjm/gooseberry) and
-[Shuffle Keyboard](https://github.com/carlsonjm/shuffle-keyboard). Shuffle's own
+[Kadunce](https://github.com/Good-Input-Co/kadunce),
+[Tettegouche](https://github.com/Good-Input-Co/tettegouche),
+[Temperance](https://github.com/Good-Input-Co/temperance),
+[Gooseberry](https://github.com/Good-Input-Co/gooseberry) and
+[Shuffle Keyboard](https://github.com/Good-Input-Co/shuffle-keyboard). Shuffle's own
 site is [shuffleplasma.com](https://shuffleplasma.com).
 
 ## License

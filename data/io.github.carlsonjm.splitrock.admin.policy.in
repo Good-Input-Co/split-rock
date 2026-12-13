@@ -11,7 +11,7 @@
      the computer, which changes nothing. -->
 <policyconfig>
   <vendor>Split Rock</vendor>
-  <vendor_url>https://github.com/carlsonjm/split-rock</vendor_url>
+  <vendor_url>https://github.com/Good-Input-Co/split-rock</vendor_url>
   <action id="io.github.carlsonjm.splitrock.admin.update">
     <description>Update this computer</description>
     <message>Your password is needed to update this computer</message>
