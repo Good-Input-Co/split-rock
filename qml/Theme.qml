@@ -33,7 +33,7 @@ QtObject {
     readonly property color accentInk: dark ? "#141414" : palette.window
     readonly property color warn: dark ? "#F5B83D" : "#9A6700"
     readonly property color bad: dark ? "#FF6B6B" : "#C21F1F"
-    readonly property color good: dark ? "#00D3B8" : "#00806E"
+    readonly property color good: dark ? "#3DDC84" : "#137A3E"
     // Every Helper draws in the text colour, as the Visual sheet asks of the
     // suite's own chrome; a Helper's colour name is kept only to say which it
     // is.
