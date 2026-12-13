@@ -30,10 +30,10 @@ QtObject {
     // monochrome, and only state (warn, bad, good) takes a colour. Primary
     // actions, progress and focus take it.
     readonly property color accent: palette.windowText
-    readonly property color accentInk: dark ? "#102729" : palette.window
-    readonly property color warn: dark ? "#F2A65A" : "#9A6200"
-    readonly property color bad: dark ? "#FFB5A8" : "#B3261E"
-    readonly property color good: dark ? "#00D3B8" : "#0B7A70"
+    readonly property color accentInk: dark ? "#141414" : palette.window
+    readonly property color warn: dark ? "#F5B83D" : "#9A6700"
+    readonly property color bad: dark ? "#FF6B6B" : "#C21F1F"
+    readonly property color good: dark ? "#00D3B8" : "#00806E"
     // Every Helper draws in the text colour, as the Visual sheet asks of the
     // suite's own chrome; a Helper's colour name is kept only to say which it
     // is.
