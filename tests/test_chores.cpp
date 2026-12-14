@@ -28,6 +28,7 @@
 #include "AdminStandIn.h"
 
 #include <algorithm>
+#include <unistd.h>
 #include <QTimeZone>
 
 using namespace splitrock;
@@ -215,6 +216,55 @@ private Q_SLOTS:
         const QVariantMap entry = item.entries.value(0).toMap();
         QCOMPARE(entry.value(QStringLiteral("name")).toString(), QStringLiteral("Unfinished downloads"));
         QCOMPARE(entry.value(QStringLiteral("note")).toString(), QStringLiteral("2 items"));
+        // With nothing else in the row, it is named for them.
+        QCOMPARE(item.title, QStringLiteral("Unfinished app downloads"));
+        // None of them readable: no size, never 0 KB.
+        const SpaceCleanup::Look closed = SpaceCleanup::readLook(QStringLiteral("@@ pkgcache\npartial -1 download-AbC123\n"));
+        QCOMPARE(closed.items.value(0).kb, qint64(-1));
+    }
+
+    void spaceLooksForUnfinishedDownloads()
+    {
+        // The look's own lines, run on folders as pacman leaves them.
+        QTemporaryDir pkgcache;
+        const auto folder = [&pkgcache](const QString &name, const QString &age) {
+            const QString path = pkgcache.filePath(name);
+            write(path + QStringLiteral("/part.pkg.tar.zst.part"), QString(4096, QLatin1Char('x')));
+            QProcess::execute(QStringLiteral("touch"), {QStringLiteral("-d"), age, path});
+            return path;
+        };
+        folder(QStringLiteral("download-Open01"), QStringLiteral("2 hours ago"));
+        const QString closed = folder(QStringLiteral("download-Shut02"), QStringLiteral("2 hours ago"));
+        folder(QStringLiteral("download-Fresh3"), QStringLiteral("now"));
+        // pacman's download user keeps its folders closed to the person.
+        QVERIFY(QFile::setPermissions(closed, QFileDevice::Permissions()));
+        const auto reopen = qScopeGuard([&closed] { QFile::setPermissions(closed, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner); });
+        const auto look = [&pkgcache](const QString &lock) {
+            QProcess sh;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_PKGCACHE"), pkgcache.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_DBLOCK"), lock);
+            sh.setProcessEnvironment(env);
+            sh.start(QStringLiteral("sh"), {QStringLiteral("-c"), SpaceCleanup::unfinishedDownloadsScript()});
+            sh.waitForFinished();
+            QStringList lines = QString::fromUtf8(sh.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            lines.sort();
+            return lines;
+        };
+        const QStringList lines = look(pkgcache.filePath(QStringLiteral("no-db.lck")));
+        QCOMPARE(lines.size(), 2);
+        QVERIFY2(lines.at(0).startsWith(QStringLiteral("partial ")) && lines.at(0).endsWith(QStringLiteral(" download-Open01"))
+                     && !lines.at(0).startsWith(QStringLiteral("partial -1 ")),
+                 qPrintable(lines.join(QLatin1Char('|'))));
+        // A folder that can't be looked into has no size, not 0 (as root,
+        // which reads every folder, it has one).
+        if (::geteuid() != 0)
+            QCOMPARE(lines.at(1), QStringLiteral("partial -1 download-Shut02"));
+        else
+            QVERIFY(lines.at(1).endsWith(QStringLiteral(" download-Shut02")));
+        // While pacman holds its lock, none.
+        QVERIFY(write(pkgcache.filePath(QStringLiteral("db.lck")), QString()));
+        QVERIFY(look(pkgcache.filePath(QStringLiteral("db.lck"))).isEmpty());
     }
 
     void spaceClearsWhatIsChosen()
@@ -238,6 +288,10 @@ private Q_SLOTS:
         // A download pacman never finished, with pacman not running.
         const QString unfinished = pkgcache.filePath(QStringLiteral("download-AbC123"));
         QVERIFY(write(unfinished + QStringLiteral("/firefox-132.0-1-x86_64.pkg.tar.zst.part"), QStringLiteral("x")));
+        QVERIFY(QProcess::execute(QStringLiteral("touch"), {QStringLiteral("-d"), QStringLiteral("2 hours ago"), unfinished}) == 0);
+        // One touched in the last hour may be a download still going.
+        const QString going = pkgcache.filePath(QStringLiteral("download-Going1"));
+        QVERIFY(write(going + QStringLiteral("/kadunce.pkg.tar.zst.part"), QStringLiteral("x")));
         qputenv("SPLIT_ROCK_ADMIN_PKGCACHE", pkgcache.path().toUtf8());
         qputenv("SPLIT_ROCK_ADMIN_DBLOCK", pkgcache.filePath(QStringLiteral("no-db.lck")).toUtf8());
         QVERIFY(standIns.add(QStringLiteral("paccache"), QStringLiteral(
@@ -294,6 +348,7 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(inUse));
         QVERIFY2(space.log().contains(QStringLiteral("removed download-AbC123")), qPrintable(space.log()));
         QVERIFY(!QFileInfo::exists(unfinished));
+        QVERIFY(QFileInfo::exists(going));
         qunsetenv("SPLIT_ROCK_ADMIN_PKGCACHE");
         qunsetenv("SPLIT_ROCK_ADMIN_DBLOCK");
         QVERIFY2(space.log().contains(QStringLiteral("pacman -Rn --noconfirm --noprogressbar --color never -- python-pip\n")),

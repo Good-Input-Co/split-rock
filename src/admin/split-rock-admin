@@ -141,11 +141,14 @@ clear_pkgcache() {
     # Folders pacman left from downloads it never finished (download-XXXXXX),
     # which paccache doesn't see; never while pacman runs, when one may be a
     # download still going.
+    # Only those untouched for an hour: a download with a database of its
+    # own (checkupdates') takes no lock here.
     [ -e "$dblock" ] && return 0
-    for d in "$pkgcache"/download-*; do
-        [ -d "$d" ] && [ ! -L "$d" ] || continue
-        rm -rf -- "$d" && echo "removed ${d##*/}"
-    done
+    find "$pkgcache" -mindepth 1 -maxdepth 1 -type d -name 'download-*' -mmin +60 -print 2>/dev/null \
+        | while IFS= read -r d; do
+            [ -d "$d" ] && [ ! -L "$d" ] || continue
+            rm -rf -- "$d" && echo "removed ${d##*/}"
+        done
 }
 
 # The restore points, as snapper lists them: "number,type,pre-number,
