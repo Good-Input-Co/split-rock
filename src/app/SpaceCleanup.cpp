@@ -561,8 +561,12 @@ QVariantList SpaceCleanup::itemList() const
     for (const Item &item : m_look.items) {
         QString words = item.kb >= 0 ? size(item.kb) : QString();
         // How much an older restore point holds shows only once it's gone.
-        if (item.kb < 0 && item.id != QLatin1String("restores"))
-            words = item.count == 1 ? QStringLiteral("1 part") : QStringLiteral("%1 parts").arg(item.count);
+        if (item.kb < 0 && item.id != QLatin1String("restores")) {
+            // Old versions count items, as their list does.
+            const bool items = item.id == QLatin1String("pkgcache");
+            words = item.count == 1 ? (items ? QStringLiteral("1 item") : QStringLiteral("1 part"))
+                                    : (items ? QStringLiteral("%1 items") : QStringLiteral("%1 parts")).arg(item.count);
+        }
         list.append(QVariantMap{{QStringLiteral("id"), item.id},
                                 {QStringLiteral("title"), item.title},
                                 {QStringLiteral("detail"), item.detail},

@@ -248,7 +248,10 @@ private Q_SLOTS:
             sh.start(QStringLiteral("sh"), {QStringLiteral("-c"), SpaceCleanup::unfinishedDownloadsScript()});
             sh.waitForFinished();
             QStringList lines = QString::fromUtf8(sh.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-            lines.sort();
+            // By folder name, the line's last word.
+            std::sort(lines.begin(), lines.end(), [](const QString &a, const QString &b) {
+                return a.section(QLatin1Char(' '), 2) < b.section(QLatin1Char(' '), 2);
+            });
             return lines;
         };
         const QStringList lines = look(pkgcache.filePath(QStringLiteral("no-db.lck")));
