@@ -200,6 +200,23 @@ private Q_SLOTS:
         QDir(trash).removeRecursively();
     }
 
+    void spaceCountsUnfinishedDownloads()
+    {
+        // Folders pacman left from downloads it never finished, which
+        // paccache doesn't count; a name that isn't one is never offered.
+        const SpaceCleanup::Look look = SpaceCleanup::readLook(QStringLiteral(
+            "@@ pkgcache\npartial 2048 download-AbC123\npartial -1 download-XyZ789\npartial 10 ../etc\n"));
+        QCOMPARE(look.items.size(), 1);
+        const SpaceCleanup::Item item = look.items.first();
+        QCOMPARE(item.id, QStringLiteral("pkgcache"));
+        QCOMPARE(item.count, 2);
+        QCOMPARE(item.kb, qint64(2048));
+        QCOMPARE(item.list, QStringList{QStringLiteral("Unfinished downloads · 2 items")});
+        const QVariantMap entry = item.entries.value(0).toMap();
+        QCOMPARE(entry.value(QStringLiteral("name")).toString(), QStringLiteral("Unfinished downloads"));
+        QCOMPARE(entry.value(QStringLiteral("note")).toString(), QStringLiteral("2 items"));
+    }
+
     void spaceClearsWhatIsChosen()
     {
         // Old and new cache files in the test's own home.
@@ -218,7 +235,11 @@ private Q_SLOTS:
         const QString inUse = pkgcache.filePath(QStringLiteral("kadunce-20261101.r409-1-x86_64.pkg.tar.zst"));
         QVERIFY(write(old, QStringLiteral("x")) && write(old + QStringLiteral(".sig"), QStringLiteral("s")));
         QVERIFY(write(inUse, QStringLiteral("x")));
+        // A download pacman never finished, with pacman not running.
+        const QString unfinished = pkgcache.filePath(QStringLiteral("download-AbC123"));
+        QVERIFY(write(unfinished + QStringLiteral("/firefox-132.0-1-x86_64.pkg.tar.zst.part"), QStringLiteral("x")));
         qputenv("SPLIT_ROCK_ADMIN_PKGCACHE", pkgcache.path().toUtf8());
+        qputenv("SPLIT_ROCK_ADMIN_DBLOCK", pkgcache.filePath(QStringLiteral("no-db.lck")).toUtf8());
         QVERIFY(standIns.add(QStringLiteral("paccache"), QStringLiteral(
             "case $1 in -dvk1) echo '==> candidate packages:'; echo '%1'; echo '%2' ;; esac\n").arg(old, inUse)));
         QVERIFY(standIns.add(QStringLiteral("snapper"), QStringLiteral("exit 1\n")));
@@ -271,7 +292,10 @@ private Q_SLOTS:
         QVERIFY2(space.log().contains(QStringLiteral("removed firefox-131.0-1-x86_64.pkg.tar.zst")), qPrintable(space.log()));
         QVERIFY(!QFile::exists(old) && !QFile::exists(old + QStringLiteral(".sig")));
         QVERIFY(QFile::exists(inUse));
+        QVERIFY2(space.log().contains(QStringLiteral("removed download-AbC123")), qPrintable(space.log()));
+        QVERIFY(!QFileInfo::exists(unfinished));
         qunsetenv("SPLIT_ROCK_ADMIN_PKGCACHE");
+        qunsetenv("SPLIT_ROCK_ADMIN_DBLOCK");
         QVERIFY2(space.log().contains(QStringLiteral("pacman -Rn --noconfirm --noprogressbar --color never -- python-pip\n")),
                  qPrintable(space.log()));
         // Unused for a month goes; the rest, and community build files kept

@@ -41,6 +41,15 @@ if command -v paccache >/dev/null 2>&1; then
         fi
     done
 fi
+# Folders pacman left from downloads it never finished, as "partial KB NAME"
+# (-1 where they can't be read); only while pacman isn't running, when one
+# may be a download still going.
+if [ ! -e /var/lib/pacman/db.lck ]; then
+    find /var/cache/pacman/pkg -mindepth 1 -maxdepth 1 -type d -name 'download-*' -printf '%f\n' 2>/dev/null \
+        | while IFS= read -r d; do
+            echo "partial $(du -sk "/var/cache/pacman/pkg/$d" 2>/dev/null | cut -f1 | grep . || echo -1) $d"
+        done
+fi
 echo "@@ installed"
 [ -n "$files" ] && pacman -Q 2>/dev/null
 echo "@@ launchers"
@@ -277,7 +286,19 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
         QStringList seen;
         qint64 keptKb = 0;
         int kept = 0;
+        Named partial;
         for (const QString &text : found.value(QStringLiteral("pkgcache"))) {
+            if (text.startsWith(QLatin1String("partial "))) {
+                const QString folder = text.section(QLatin1Char(' '), 2);
+                if (!folder.startsWith(QLatin1String("download-")) || folder.contains(QLatin1Char('/')) || seen.contains(folder))
+                    continue;
+                seen.append(folder);
+                const qint64 kb = text.section(QLatin1Char(' '), 1, 1).toLongLong();
+                partial.kb += std::max<qint64>(0, kb);
+                partial.sized = partial.sized && kb >= 0;
+                ++partial.copies;
+                continue;
+            }
             if (text.startsWith(QLatin1String("file "))) {
                 const QString file = text.section(QLatin1Char(' '), 2);
                 if (file.isEmpty() || seen.contains(file))
@@ -309,8 +330,8 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
             item.count += m.captured(1).toInt();
             item.kb += std::max<qint64>(0, readSize(m.captured(2)));
         }
-        item.count = std::max(0, item.count - kept);
-        item.kb = std::max<qint64>(0, item.kb - keptKb);
+        item.count = std::max(0, item.count - kept) + partial.copies;
+        item.kb = std::max<qint64>(0, item.kb - keptKb) + partial.kb;
         item.list.sort(Qt::CaseInsensitive);
         item.list = capped(item.list);
         // By the names people know, biggest first; the system's own parts
@@ -332,6 +353,14 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
                 {QStringLiteral("note"), parts.copies == 1 ? QStringLiteral("1 item") : QStringLiteral("%1 items").arg(parts.copies)},
                 {QStringLiteral("size"), parts.sized || parts.kb > 0 ? size(parts.kb) : QString()},
                 {QStringLiteral("parts"), capped(partLines).join(QLatin1Char('\n'))}});
+        }
+        // Downloads pacman began and never finished: one line, last.
+        if (partial.copies > 0) {
+            const QString what = partial.copies == 1 ? QStringLiteral("1 item") : QStringLiteral("%1 items").arg(partial.copies);
+            item.list.append(QStringLiteral("Unfinished downloads · ") + what);
+            item.entries.append(QVariantMap{{QStringLiteral("name"), QStringLiteral("Unfinished downloads")},
+                                            {QStringLiteral("note"), what},
+                                            {QStringLiteral("size"), partial.sized || partial.kb > 0 ? size(partial.kb) : QString()}});
         }
         if (item.count > 0)
             look.items.append(item);

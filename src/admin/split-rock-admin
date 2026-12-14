@@ -60,9 +60,11 @@ if [ -n "${PKEXEC_UID+set}" ]; then
     export PATH
     logs=/var/log
     pkgcache=/var/cache/pacman/pkg
+    dblock=/var/lib/pacman/db.lck
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
+    dblock=${SPLIT_ROCK_ADMIN_DBLOCK:-/var/lib/pacman/db.lck}
 fi
 
 is_snap() {
@@ -135,6 +137,14 @@ clear_pkgcache() {
         v=${v%-*}
         printf '%s\n' "$installed" | grep -qxF -- "$v" && continue
         rm -f -- "$pkgcache/$f" "$pkgcache/$f.sig" && echo "removed $f"
+    done
+    # Folders pacman left from downloads it never finished (download-XXXXXX),
+    # which paccache doesn't see; never while pacman runs, when one may be a
+    # download still going.
+    [ -e "$dblock" ] && return 0
+    for d in "$pkgcache"/download-*; do
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
+        rm -rf -- "$d" && echo "removed ${d##*/}"
     done
 }
 
