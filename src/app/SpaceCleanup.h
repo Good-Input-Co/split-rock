@@ -89,6 +89,9 @@ public:
 
     // What the look printed, read into the card's list, biggest first.
     static Look readLook(const QString &output);
+    // The look's part that lists unfinished pacman downloads, on its own
+    // for a test.
+    static QString unfinishedDownloadsScript();
     // The Older restore points row, from restore-list's output and the
     // look's: all but the newest few, unticked; its count 0 when none.
     static Item olderRestorePoints(const QString &list, const QString &output);

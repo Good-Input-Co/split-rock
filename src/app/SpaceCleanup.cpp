@@ -41,6 +41,7 @@ if command -v paccache >/dev/null 2>&1; then
         fi
     done
 fi
+@UNFINISHED@
 echo "@@ installed"
 [ -n "$files" ] && pacman -Q 2>/dev/null
 echo "@@ launchers"
@@ -82,6 +83,27 @@ echo "@@ root"
 findmnt -no OPTIONS / 2>/dev/null
 cat /proc/cmdline 2>/dev/null
 echo "@@ end"
+)SH");
+
+// Folders pacman left from downloads it never finished, as "partial KB NAME":
+// -1 for the size where the person can't look inside one (pacman's own
+// download user keeps them closed). Only while pacman isn't running, and
+// only those untouched for an hour, so a download still going, even one
+// with a database of its own such as checkupdates', is never among them.
+// The folders can be moved for a test.
+const QString UnfinishedScript = QStringLiteral(R"SH(pkgcache=${SPLIT_ROCK_PKGCACHE:-/var/cache/pacman/pkg}
+dblock=${SPLIT_ROCK_DBLOCK:-/var/lib/pacman/db.lck}
+if [ ! -e "$dblock" ]; then
+    find "$pkgcache" -mindepth 1 -maxdepth 1 -type d -name 'download-*' -mmin +60 -printf '%f\n' 2>/dev/null \
+        | while IFS= read -r d; do
+            kb=-1
+            if [ -r "$pkgcache/$d" ] && [ -x "$pkgcache/$d" ]; then
+                kb=$(du -sk -- "$pkgcache/$d" 2>/dev/null | cut -f1)
+                [ -n "$kb" ] || kb=-1
+            fi
+            echo "partial $kb $d"
+        done
+fi
 )SH");
 
 // Run as the person: the jobs it names.
@@ -210,7 +232,8 @@ QString doing(const QString &id)
 
 SpaceCleanup::SpaceCleanup(QObject *parent)
     : Chore(parent)
-    , m_lookScript(QString(LookScript).replace(QStringLiteral("@LAUNCHERS@"), launcherNamesScript()))
+    , m_lookScript(QString(LookScript).replace(QStringLiteral("@LAUNCHERS@"), launcherNamesScript())
+                       .replace(QStringLiteral("@UNFINISHED@"), UnfinishedScript))
     , m_personScript(PersonScript)
     , m_freeScript(FreeScript)
     , m_yoursScript(AppInstall::yoursScript())
@@ -238,6 +261,11 @@ qint64 SpaceCleanup::readSize(const QString &text)
                     : unit == QLatin1Char('G') ? value * 1024 * 1024
                                                : value * 1024 * 1024 * 1024;
     return static_cast<qint64>(kb);
+}
+
+QString SpaceCleanup::unfinishedDownloadsScript()
+{
+    return UnfinishedScript;
 }
 
 SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
@@ -277,7 +305,19 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
         QStringList seen;
         qint64 keptKb = 0;
         int kept = 0;
+        Named partial;
         for (const QString &text : found.value(QStringLiteral("pkgcache"))) {
+            if (text.startsWith(QLatin1String("partial "))) {
+                const QString folder = text.section(QLatin1Char(' '), 2, -1);
+                if (!folder.startsWith(QLatin1String("download-")) || folder.contains(QLatin1Char('/')) || seen.contains(folder))
+                    continue;
+                seen.append(folder);
+                const qint64 kb = text.section(QLatin1Char(' '), 1, 1).toLongLong();
+                partial.kb += std::max<qint64>(0, kb);
+                partial.sized = partial.sized && kb >= 0;
+                ++partial.copies;
+                continue;
+            }
             if (text.startsWith(QLatin1String("file "))) {
                 const QString file = text.section(QLatin1Char(' '), 2);
                 if (file.isEmpty() || seen.contains(file))
@@ -309,8 +349,8 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
             item.count += m.captured(1).toInt();
             item.kb += std::max<qint64>(0, readSize(m.captured(2)));
         }
-        item.count = std::max(0, item.count - kept);
-        item.kb = std::max<qint64>(0, item.kb - keptKb);
+        item.count = std::max(0, item.count - kept) + partial.copies;
+        item.kb = std::max<qint64>(0, item.kb - keptKb) + partial.kb;
         item.list.sort(Qt::CaseInsensitive);
         item.list = capped(item.list);
         // By the names people know, biggest first; the system's own parts
@@ -332,6 +372,22 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
                 {QStringLiteral("note"), parts.copies == 1 ? QStringLiteral("1 item") : QStringLiteral("%1 items").arg(parts.copies)},
                 {QStringLiteral("size"), parts.sized || parts.kb > 0 ? size(parts.kb) : QString()},
                 {QStringLiteral("parts"), capped(partLines).join(QLatin1Char('\n'))}});
+        }
+        // Downloads pacman began and never finished: one line, last. With
+        // nothing else here the row is named for them, and with none of
+        // them sized it says no size rather than 0 KB.
+        if (partial.copies > 0 && item.count == partial.copies) {
+            item.title = QStringLiteral("Unfinished app downloads");
+            item.detail = QStringLiteral("Left by updates that stopped partway. Nothing installed uses them.");
+            if (!partial.sized && partial.kb == 0)
+                item.kb = -1;
+        }
+        if (partial.copies > 0) {
+            const QString what = partial.copies == 1 ? QStringLiteral("1 item") : QStringLiteral("%1 items").arg(partial.copies);
+            item.list.append(QStringLiteral("Unfinished downloads · ") + what);
+            item.entries.append(QVariantMap{{QStringLiteral("name"), QStringLiteral("Unfinished downloads")},
+                                            {QStringLiteral("note"), what},
+                                            {QStringLiteral("size"), partial.sized || partial.kb > 0 ? size(partial.kb) : QString()}});
         }
         if (item.count > 0)
             look.items.append(item);
@@ -505,8 +561,12 @@ QVariantList SpaceCleanup::itemList() const
     for (const Item &item : m_look.items) {
         QString words = item.kb >= 0 ? size(item.kb) : QString();
         // How much an older restore point holds shows only once it's gone.
-        if (item.kb < 0 && item.id != QLatin1String("restores"))
-            words = item.count == 1 ? QStringLiteral("1 part") : QStringLiteral("%1 parts").arg(item.count);
+        if (item.kb < 0 && item.id != QLatin1String("restores")) {
+            // Old versions count items, as their list does.
+            const bool items = item.id == QLatin1String("pkgcache");
+            words = item.count == 1 ? (items ? QStringLiteral("1 item") : QStringLiteral("1 part"))
+                                    : (items ? QStringLiteral("%1 items") : QStringLiteral("%1 parts")).arg(item.count);
+        }
         list.append(QVariantMap{{QStringLiteral("id"), item.id},
                                 {QStringLiteral("title"), item.title},
                                 {QStringLiteral("detail"), item.detail},

@@ -28,6 +28,7 @@
 #include "AdminStandIn.h"
 
 #include <algorithm>
+#include <unistd.h>
 #include <QTimeZone>
 
 using namespace splitrock;
@@ -200,6 +201,75 @@ private Q_SLOTS:
         QDir(trash).removeRecursively();
     }
 
+    void spaceCountsUnfinishedDownloads()
+    {
+        // Folders pacman left from downloads it never finished, which
+        // paccache doesn't count; a name that isn't one is never offered.
+        const SpaceCleanup::Look look = SpaceCleanup::readLook(QStringLiteral(
+            "@@ pkgcache\npartial 2048 download-AbC123\npartial -1 download-XyZ789\npartial 10 ../etc\n"));
+        QCOMPARE(look.items.size(), 1);
+        const SpaceCleanup::Item item = look.items.first();
+        QCOMPARE(item.id, QStringLiteral("pkgcache"));
+        QCOMPARE(item.count, 2);
+        QCOMPARE(item.kb, qint64(2048));
+        QCOMPARE(item.list, QStringList{QStringLiteral("Unfinished downloads · 2 items")});
+        const QVariantMap entry = item.entries.value(0).toMap();
+        QCOMPARE(entry.value(QStringLiteral("name")).toString(), QStringLiteral("Unfinished downloads"));
+        QCOMPARE(entry.value(QStringLiteral("note")).toString(), QStringLiteral("2 items"));
+        // With nothing else in the row, it is named for them.
+        QCOMPARE(item.title, QStringLiteral("Unfinished app downloads"));
+        // None of them readable: no size, never 0 KB.
+        const SpaceCleanup::Look closed = SpaceCleanup::readLook(QStringLiteral("@@ pkgcache\npartial -1 download-AbC123\n"));
+        QCOMPARE(closed.items.value(0).kb, qint64(-1));
+    }
+
+    void spaceLooksForUnfinishedDownloads()
+    {
+        // The look's own lines, run on folders as pacman leaves them.
+        QTemporaryDir pkgcache;
+        const auto folder = [&pkgcache](const QString &name, const QString &age) {
+            const QString path = pkgcache.filePath(name);
+            write(path + QStringLiteral("/part.pkg.tar.zst.part"), QString(4096, QLatin1Char('x')));
+            QProcess::execute(QStringLiteral("touch"), {QStringLiteral("-d"), age, path});
+            return path;
+        };
+        folder(QStringLiteral("download-Open01"), QStringLiteral("2 hours ago"));
+        const QString closed = folder(QStringLiteral("download-Shut02"), QStringLiteral("2 hours ago"));
+        folder(QStringLiteral("download-Fresh3"), QStringLiteral("now"));
+        // pacman's download user keeps its folders closed to the person.
+        QVERIFY(QFile::setPermissions(closed, QFileDevice::Permissions()));
+        const auto reopen = qScopeGuard([&closed] { QFile::setPermissions(closed, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner); });
+        const auto look = [&pkgcache](const QString &lock) {
+            QProcess sh;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_PKGCACHE"), pkgcache.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_DBLOCK"), lock);
+            sh.setProcessEnvironment(env);
+            sh.start(QStringLiteral("sh"), {QStringLiteral("-c"), SpaceCleanup::unfinishedDownloadsScript()});
+            sh.waitForFinished();
+            QStringList lines = QString::fromUtf8(sh.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            // By folder name, the line's last word.
+            std::sort(lines.begin(), lines.end(), [](const QString &a, const QString &b) {
+                return a.section(QLatin1Char(' '), 2) < b.section(QLatin1Char(' '), 2);
+            });
+            return lines;
+        };
+        const QStringList lines = look(pkgcache.filePath(QStringLiteral("no-db.lck")));
+        QCOMPARE(lines.size(), 2);
+        QVERIFY2(lines.at(0).startsWith(QStringLiteral("partial ")) && lines.at(0).endsWith(QStringLiteral(" download-Open01"))
+                     && !lines.at(0).startsWith(QStringLiteral("partial -1 ")),
+                 qPrintable(lines.join(QLatin1Char('|'))));
+        // A folder that can't be looked into has no size, not 0 (as root,
+        // which reads every folder, it has one).
+        if (::geteuid() != 0)
+            QCOMPARE(lines.at(1), QStringLiteral("partial -1 download-Shut02"));
+        else
+            QVERIFY(lines.at(1).endsWith(QStringLiteral(" download-Shut02")));
+        // While pacman holds its lock, none.
+        QVERIFY(write(pkgcache.filePath(QStringLiteral("db.lck")), QString()));
+        QVERIFY(look(pkgcache.filePath(QStringLiteral("db.lck"))).isEmpty());
+    }
+
     void spaceClearsWhatIsChosen()
     {
         // Old and new cache files in the test's own home.
@@ -218,7 +288,15 @@ private Q_SLOTS:
         const QString inUse = pkgcache.filePath(QStringLiteral("kadunce-20261101.r409-1-x86_64.pkg.tar.zst"));
         QVERIFY(write(old, QStringLiteral("x")) && write(old + QStringLiteral(".sig"), QStringLiteral("s")));
         QVERIFY(write(inUse, QStringLiteral("x")));
+        // A download pacman never finished, with pacman not running.
+        const QString unfinished = pkgcache.filePath(QStringLiteral("download-AbC123"));
+        QVERIFY(write(unfinished + QStringLiteral("/firefox-132.0-1-x86_64.pkg.tar.zst.part"), QStringLiteral("x")));
+        QVERIFY(QProcess::execute(QStringLiteral("touch"), {QStringLiteral("-d"), QStringLiteral("2 hours ago"), unfinished}) == 0);
+        // One touched in the last hour may be a download still going.
+        const QString going = pkgcache.filePath(QStringLiteral("download-Going1"));
+        QVERIFY(write(going + QStringLiteral("/kadunce.pkg.tar.zst.part"), QStringLiteral("x")));
         qputenv("SPLIT_ROCK_ADMIN_PKGCACHE", pkgcache.path().toUtf8());
+        qputenv("SPLIT_ROCK_ADMIN_DBLOCK", pkgcache.filePath(QStringLiteral("no-db.lck")).toUtf8());
         QVERIFY(standIns.add(QStringLiteral("paccache"), QStringLiteral(
             "case $1 in -dvk1) echo '==> candidate packages:'; echo '%1'; echo '%2' ;; esac\n").arg(old, inUse)));
         QVERIFY(standIns.add(QStringLiteral("snapper"), QStringLiteral("exit 1\n")));
@@ -271,7 +349,11 @@ private Q_SLOTS:
         QVERIFY2(space.log().contains(QStringLiteral("removed firefox-131.0-1-x86_64.pkg.tar.zst")), qPrintable(space.log()));
         QVERIFY(!QFile::exists(old) && !QFile::exists(old + QStringLiteral(".sig")));
         QVERIFY(QFile::exists(inUse));
+        QVERIFY2(space.log().contains(QStringLiteral("removed download-AbC123")), qPrintable(space.log()));
+        QVERIFY(!QFileInfo::exists(unfinished));
+        QVERIFY(QFileInfo::exists(going));
         qunsetenv("SPLIT_ROCK_ADMIN_PKGCACHE");
+        qunsetenv("SPLIT_ROCK_ADMIN_DBLOCK");
         QVERIFY2(space.log().contains(QStringLiteral("pacman -Rn --noconfirm --noprogressbar --color never -- python-pip\n")),
                  qPrintable(space.log()));
         // Unused for a month goes; the rest, and community build files kept
