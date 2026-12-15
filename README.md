@@ -210,11 +210,11 @@ notices, and from Search where Tettegouche is installed, as it is in Shuffle.
 <summary>Working on Split Rock</summary>
 
 Read [AGENTS.md](AGENTS.md) before working in this repository. The documentation
-index is [docs/README.md](docs/README.md). Run `./verify.sh` before proposing a
+index is [docs/README.md](docs/README.md). Run `tests/verify.sh` before proposing a
 change: it checks the public text and the guide, builds Split Rock and runs
 every test.
 
-`./run.sh space` builds Split Rock and opens Free up space from this checkout;
+`tools/run.sh space` builds Split Rock and opens Free up space from this checkout;
 any other Helper's name works the same way: `update`, `tidy`, `install`,
 `apps`, `health`, `changes` or `restore`.
 
@@ -239,6 +239,6 @@ Report a bug in this repository's [Issues](../../issues).
 Split Rock is licensed under GPL-2.0-or-later. See [LICENSE](LICENSE).
 
 The project names and marks are not covered by that licence. See
-[TRADEMARKS.md](TRADEMARKS.md).
+[docs/TRADEMARKS.md](docs/TRADEMARKS.md).
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/good-input-white.png"><img src="assets/readme/good-input-ink.png" alt="Good Input" width="140"></picture><br><i>Good software starts with good input.</i></p>

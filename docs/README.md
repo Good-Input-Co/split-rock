@@ -7,7 +7,7 @@ Paths are from the repository root.
 | `README.md` | What Split Rock is, in plain words |
 | `AGENTS.md` | Startup, the holds, and how to write here |
 | `CLAUDE.md` | How Claude Code reports to the project's owner |
-| `TRADEMARKS.md` | What the licence does not cover: the names and marks |
+| `docs/TRADEMARKS.md` | What the licence does not cover: the names and marks |
 | `docs/CONCEPT.md` | Who Split Rock is for, what the Helpers and Core do, and the rules they keep |
 | `docs/MEMORY.md` | The notebook: what Split Rock writes there, and what is never written down |
 | `assets/mark.svg` | Split Rock's mark, a lighthouse, drawn inside Split Rock |
@@ -30,6 +30,6 @@ Paths are from the repository root.
 | `tour/plasma/` | The tour's general Plasma steps; installed, though no Helper shows it now |
 | `tests/verify-guide.py` | Checks that the guide and the tour use the format Split Rock reads and show no terminal commands; a desktop runs the same script on its own entries |
 | `tests/verify-public.py` | Checks that public text is fit to publish; the other components run the same script |
-| `run.sh` | Builds Split Rock and opens one Helper from the checkout |
+| `tools/run.sh` | Builds Split Rock and opens one Helper from the checkout |
 | `install.sh`, `uninstall.sh` | The developer install, for every account, and its removal; not a package |
-| `verify.sh` | Runs every check: public text, the guide, the build and the tests |
+| `tests/verify.sh` | Runs every check: public text, the guide, the build and the tests |

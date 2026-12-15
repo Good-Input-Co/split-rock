@@ -49,9 +49,9 @@ jobs:
           pacman -Q qt6-base qt6-declarative bubblewrap noto-fonts
           fc-match sans-serif
 
-      - name: Run ./verify.sh
+      - name: Run tests/verify.sh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          dbus-run-session -- ./verify.sh
+          dbus-run-session -- tests/verify.sh

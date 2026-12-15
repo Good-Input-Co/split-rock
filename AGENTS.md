@@ -75,4 +75,4 @@ meaningful product or engineering changes, not the debugging process.
 
 ## Verification
 
-Run `./verify.sh` for every change.
+Run `tests/verify.sh` for every change.
