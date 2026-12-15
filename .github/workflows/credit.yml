@@ -1,0 +1,67 @@
+name: Credit
+
+# Every commit here is credited to the product owner alone. This check fails a
+# pull request when any of its commits, or its description, credits an AI
+# assistant: Claude as author or committer, a "Co-Authored-By: Claude" line, a
+# "Claude-Session:" line, or a "Generated with Claude Code" footer.
+#
+# To fix a failure: re-sign the branch's own commits as the product owner
+# (git config user.name / user.email, then amend or rebase), drop the credit
+# lines, and remove any such footer from the description. Editing the
+# description runs the check again.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: credit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  credit:
+    name: Commit credit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check commits and description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Credit lines start a line; the footer is the linked "[Claude Code]" one.
+          lines='(^|\n)[ \t]*co-authored-by:[ \t]*claude|(^|\n)[ \t]*claude-session:|generated[ \t]+(with|by)[ \t]+\[claude code\]'
+          found=0
+          page=1
+          while :; do
+            batch=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100&page=$page")
+            [ "$(jq length <<<"$batch")" -eq 0 ] && break
+            bad=$(jq -r --arg re "$lines" '.[]
+              | select(
+                  (.commit.author.email // "" | ascii_downcase) == "noreply@anthropic.com"
+                  or (.commit.committer.email // "" | ascii_downcase) == "noreply@anthropic.com"
+                  or (.commit.author.name // "" | test("^claude$"; "i"))
+                  or (.commit.committer.name // "" | test("^claude$"; "i"))
+                  or (.commit.message | test($re; "i")))
+              | "\(.sha[0:7]) by \(.commit.author.name) <\(.commit.author.email)>, committed by \(.commit.committer.name) <\(.commit.committer.email)>: \(.commit.message | split("\n")[0])"' <<<"$batch")
+            if [ -n "$bad" ]; then
+              found=1
+              while IFS= read -r line; do echo "::error::Commit credits an AI assistant: $line"; done <<<"$bad"
+            fi
+            page=$((page + 1))
+          done
+          body=$(gh api "repos/$REPO/pulls/$PR" --jq '.body // ""')
+          if grep -qiE '^[[:blank:]]*co-authored-by:[[:blank:]]*claude|^[[:blank:]]*claude-session:|generated[[:blank:]]+(with|by)[[:blank:]]+\[claude code\]' <<<"$body"; then
+            found=1
+            echo "::error::The pull request description carries an AI-assistant credit line or footer. Remove it; the check runs again on edit."
+          fi
+          if [ "$found" -ne 0 ]; then
+            echo "Every commit and description must credit the product owner alone." >&2
+            exit 1
+          fi
+          echo "Credit is clean: no AI-assistant author, committer, credit line or footer."
