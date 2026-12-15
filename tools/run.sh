@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Builds Split Rock and opens one Helper from this checkout, as Core opens it:
 #
-#   ./run.sh space
-#   ./run.sh install --query "pdf editor"
+#   tools/run.sh space
+#   tools/run.sh install --query "pdf editor"
 #
 # The Helper looks first and changes nothing until its button is tapped.
 # Nothing is installed on the system.
 set -euo pipefail
 
-project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build_dir="${project_root}/build/m0"
 
 if [[ $# -lt 1 ]]; then

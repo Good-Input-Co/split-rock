@@ -18,7 +18,7 @@ if ! command -v cmake >/dev/null 2>&1; then
 fi
 
 # Every check first: nothing is installed from a checkout that fails one.
-"${project_root}/verify.sh"
+"${project_root}/tests/verify.sh"
 
 generator=()
 if command -v ninja >/dev/null 2>&1; then

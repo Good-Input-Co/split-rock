@@ -7,10 +7,10 @@ For every task, read only this startup set, in order:
 3. `docs/LIMITATIONS.md`
 4. The suite record, kept privately in the Shuffle repository and read from its
    checkout beside this one: `../shuffle/docs/suite/CURRENT_STATE.md`,
-   `../shuffle/docs/suite/ROADMAP-CC.md` and `../shuffle/docs/suite/SWARM.md`.
-   `ROADMAP-CC.md` is a frozen record; its first line points to the suite's
-   maintained roadmap. When the record is not checked out, say that the suite
-   plan was unavailable rather than inventing an order.
+   `../shuffle/docs/suite/ROADMAP.md` and `../shuffle/docs/suite/SWARM.md`.
+   `ROADMAP.md` is the maintained roadmap; the frozen `ROADMAP-CC.md` beside it
+   is not part of startup. When the record is not checked out, say that the
+   suite plan was unavailable rather than inventing an order.
 
 Then open only the documents the work touches; `docs/README.md` routes each
 subject to its document. Before proposing an approach, check
@@ -75,4 +75,4 @@ meaningful product or engineering changes, not the debugging process.
 
 ## Verification
 
-Run `./verify.sh` for every change.
+Run `tests/verify.sh` for every change.
