@@ -8,6 +8,7 @@ Paths are from the repository root.
 | `AGENTS.md` | Startup, the holds, and how to write here |
 | `CLAUDE.md` | How Claude Code reports to the project's owner |
 | `docs/TRADEMARKS.md` | What the licence does not cover: the names and marks |
+| `docs/LOOK.md` | Split Rock's own parts in the suite's visual language |
 | `docs/CONCEPT.md` | Who Split Rock is for, what the Helpers and Core do, and the rules they keep |
 | `docs/MEMORY.md` | The notebook: what Split Rock writes there, and what is never written down |
 | `assets/mark.svg` | Split Rock's mark, a lighthouse, drawn inside Split Rock |
