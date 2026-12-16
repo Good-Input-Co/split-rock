@@ -6,11 +6,13 @@ For every task, read only this startup set, in order:
 2. `docs/CONCEPT.md`
 3. `docs/LIMITATIONS.md`
 4. The suite record, kept privately in the Shuffle repository and read from its
-   checkout beside this one: `../shuffle/docs/suite/CURRENT_STATE.md`,
-   `../shuffle/docs/suite/ROADMAP.md` and `../shuffle/docs/suite/SWARM.md`.
-   `ROADMAP.md` is the maintained roadmap; the frozen `ROADMAP-CC.md` beside it
-   is not part of startup. When the record is not checked out, say that the
-   suite plan was unavailable rather than inventing an order.
+   checkout beside this one: `../shuffle/docs/suite/CURRENT_STATE.md` and
+   `../shuffle/docs/suite/SWARM.md`. The maintained roadmap is the Shuffle Desk
+   board linked from `../shuffle/AGENTS.md`; the frozen `ROADMAP-CC.md` is not
+   part of startup. When neither can be reached, say that the suite plan was
+   unavailable rather than inventing an order.
+5. For anything a person sees, read the suite's visual language, Itasca, first:
+   `../kadunce/docs/ITASCA-VISUAL-LANGUAGE.md` in the Kadunce checkout beside this one.
 
 Then open only the documents the work touches; `docs/README.md` routes each
 subject to its document. Before proposing an approach, check
