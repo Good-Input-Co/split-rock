@@ -739,8 +739,8 @@ QList<QVariantMap> Core::actions(bool storeMissing)
     // The order the product owner set, by how often each is used: the
     // everyday ones first, Check for updates to Tidy up Downloads, then the
     // now and then, Health check to Restore points. Search's Helpers row
-    // shows them so, its own Settings and Layouts after Health check. A
-    // computer without an app store is offered one just before Install an
+    // shows them so, its own Layouts after Health check and Settings last.
+    // A computer without an app store is offered one just before Install an
     // app.
     QList<QVariantMap> listed{
         action("update", "Check for updates", "Everything, with a restore point first", "system-software-update", false,

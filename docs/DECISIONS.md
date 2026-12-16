@@ -1563,7 +1563,8 @@ Helper is open.
 
 Search's Helpers row runs from the everyday to the now and then: Check for
 updates, Install an app, Your apps, Free up space, Tidy up Downloads, then
-Health check, Search's Settings and Layouts, What changed and Restore points.
+Health check, Search's Layouts, What changed, Restore points and Search's
+Settings, a door rather than a Helper, last.
 
 Why: the product owner uses the first row every day; the rest are reached for
 now and then.
