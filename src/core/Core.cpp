@@ -739,8 +739,9 @@ QList<QVariantMap> Core::actions(bool storeMissing)
     // The order the product owner set, by how often each is used: the
     // everyday ones first, Check for updates to Tidy up Downloads, then the
     // now and then, Health check to Restore points. Search's Helpers row
-    // shows them so, its own Layouts after Connect a device. A computer
-    // without an app store is offered one just before Install an app.
+    // shows them so, its own Settings and Layouts after Health check. A
+    // computer without an app store is offered one just before Install an
+    // app.
     QList<QVariantMap> listed{
         action("update", "Check for updates", "Everything, with a restore point first", "system-software-update", false,
                {"update", "updates", "upgrade", "check for updates", "windows update"}),
@@ -762,9 +763,6 @@ QList<QVariantMap> Core::actions(bool storeMissing)
                 "duplicates", "duplicate files", "old downloads", "old files"}),
         action("health", "Health check", "A look over the computer", "security-high", false,
                {"health", "health check", "check my computer", "diagnose", "troubleshoot", "troubleshooter"}),
-        action("connect", "Connect a device", "Bluetooth, a phone, a printer, a screen", "preferences-system-bluetooth",
-               false, {"connect", "connect a device", "pair", "bluetooth", "headphones", "phone", "kde connect", "printer",
-                       "add a printer", "monitor", "screen", "projector", "controller", "gamepad", "devices"}),
         action("changes", "What changed", "Undo, or go back to before", "edit-undo", false,
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
