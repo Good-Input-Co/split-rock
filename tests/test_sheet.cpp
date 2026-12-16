@@ -527,6 +527,21 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(downloads + QStringLiteral("/report.pdf")));
         QVERIFY(!QFile::exists(downloads + QStringLiteral("/report (1).pdf")));
         QMetaObject::invokeMethod(find(full, QStringLiteral("tidyClose")), "clicked");
+
+        // Connect a device: a row for each kind whose settings page is here,
+        // each opening that page and closing the card.
+        ConnectDevice *device = c.connectDevice();
+        device->setHasPage([](const QString &) { return true; });
+        QStringList pages;
+        device->setOpenPage([&pages](const QString &page) { pages.append(page); });
+        QTRY_COMPARE(c.chore(), QString());
+        QVERIFY(opens(QStringLiteral("connect")));
+        QCOMPARE(full->title(), QStringLiteral("Connect a device"));
+        QTRY_VERIFY(find(full, QStringLiteral("connect-printer")) && find(full, QStringLiteral("connect-printer"))->isVisible());
+        shows(QStringLiteral("connectCard"), QStringLiteral("59-connect-ready"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("connect-printer")), "clicked");
+        QCOMPARE(pages, QStringList{QStringLiteral("kcm_printer_manager")});
+        QCOMPARE(c.chore(), QString());
         QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash")).removeRecursively();
         // A narrow window, as a Bento column.
         full->setGeometry(0, 0, 420, 800);

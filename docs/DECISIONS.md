@@ -1558,3 +1558,19 @@ a real window.
 
 Rejected: the floating, fixed-size window; and floating only when a single
 Helper is open.
+
+## The Helpers stand in the order they are used, and Connect a device is one
+
+Search's Helpers row runs from the everyday to the now and then: Check for
+updates, Install an app, Your apps, Free up space, Tidy up Downloads, then
+Health check, Connect a device, Layouts, What changed and Restore points.
+Connect a device is a Helper of its own: Bluetooth, a phone, a printer, a
+screen and a game controller, each opening the desktop's own settings page
+for it, and only those whose page is on the computer.
+
+Why: with ten, the Helpers fill Search's two rows evenly. The product owner
+uses the first row every day, and a device is set up once.
+
+Rejected: grouping by set-up and upkeep, which put what is set up once in
+the first row; linking Settings as the tenth tile, which is not a job; and a
+pairing screen of Split Rock's own, where the desktop's pages already pair.

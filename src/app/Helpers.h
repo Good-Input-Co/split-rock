@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app/AppInstall.h"
+#include "app/ConnectDevice.h"
 #include "app/HealthCheck.h"
 #include "app/RecentChanges.h"
 #include "app/RestorePoints.h"
@@ -18,7 +19,8 @@ class Notebook;
 
 // Split Rock's Helpers, Core's temporary cards (src/app/Chore.h): updating the
 // computer, freeing up space, installing or removing an app, restore points,
-// the health check, what changed and tidying up Downloads. One is open at a time,
+// the health check, what changed, tidying up Downloads and connecting a device.
+// One is open at a time,
 // in a window of its own (qml/ActionWindow.qml).
 //
 // Each Helper writes what it is about to change in the notebook, with how to
@@ -34,6 +36,7 @@ class Helpers : public QObject
     Q_PROPERTY(QObject *recent READ recentObject CONSTANT)
     Q_PROPERTY(QObject *health READ healthObject CONSTANT)
     Q_PROPERTY(QObject *tidy READ tidyObject CONSTANT)
+    Q_PROPERTY(QObject *device READ connectObject CONSTANT)
     // The Helper open now, by its name, or empty; and whether one is looking
     // or changing something, when no other may start.
     Q_PROPERTY(QString chore READ chore NOTIFY choreChanged)
@@ -58,6 +61,7 @@ public:
     HealthCheck *healthCheck() const { return m_health; }
     RecentChanges *recentChanges() const { return m_recent; }
     TidyUp *tidyUp() const { return m_tidy; }
+    ConnectDevice *connectDevice() const { return m_connect; }
     ChangeRunner *changeRunner() const { return m_runner; }
     QObject *systemUpdateObject() const { return m_update; }
     QObject *spaceObject() const { return m_space; }
@@ -66,6 +70,7 @@ public:
     QObject *recentObject() const { return m_recent; }
     QObject *healthObject() const { return m_health; }
     QObject *tidyObject() const { return m_tidy; }
+    QObject *connectObject() const { return m_connect; }
 
     QString chore() const;
     bool choreBusy() const;
@@ -99,6 +104,7 @@ private:
     RecentChanges *m_recent = nullptr;
     HealthCheck *m_health = nullptr;
     TidyUp *m_tidy = nullptr;
+    ConnectDevice *m_connect = nullptr;
 };
 
 } // namespace splitrock

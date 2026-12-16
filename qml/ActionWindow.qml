@@ -24,6 +24,7 @@ Window {
         case "health": return "Health check"
         case "changes": return "What changed"
         case "tidy": return "Tidy up Downloads"
+        case "connect": return "Connect a device"
         }
         return productTitle
     }
@@ -60,6 +61,7 @@ Window {
         case "health": return helpers.health
         case "changes": return helpers.recent
         case "tidy": return helpers.tidy
+        case "connect": return helpers.device
         }
         return null
     }
@@ -111,6 +113,7 @@ Window {
                 case "health": return healthCard
                 case "changes": return changesCard
                 case "tidy": return tidyCard
+                case "connect": return connectCard
                 }
                 return null
             }
@@ -124,4 +127,5 @@ Window {
     Component { id: healthCard; HealthCard {} }
     Component { id: changesCard; ChangesCard {} }
     Component { id: tidyCard; TidyCard {} }
+    Component { id: connectCard; ConnectCard {} }
 }
