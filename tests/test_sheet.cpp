@@ -531,6 +531,7 @@ private Q_SLOTS:
         // Connect a device: a row for each kind whose settings page is here,
         // each opening that page and closing the card.
         ConnectDevice *device = c.connectDevice();
+        device->setDesktopPages({});
         device->setHasPage([](const QString &) { return true; });
         QStringList pages;
         device->setOpenPage([&pages](const QString &page) { pages.append(page); });

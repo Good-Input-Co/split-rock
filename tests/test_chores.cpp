@@ -2107,6 +2107,7 @@ private Q_SLOTS:
         QTemporaryDir store;
         Helpers h(store.path());
         ConnectDevice *device = h.connectDevice();
+        device->setDesktopPages({});
         // KDE Connect isn't on this computer: no phone.
         device->setHasPage([](const QString &page) { return page != QLatin1String("kcm_kdeconnect"); });
         QStringList opened;
@@ -2126,7 +2127,34 @@ private Q_SLOTS:
         device->open(QStringLiteral("bluetooth"));
         QCOMPARE(opened, QStringList{QStringLiteral("kcm_bluetooth")});
         QCOMPARE(h.chore(), QString());
+        // A desktop with settings of its own opens its own page instead, and
+        // offers a kind KDE has no page for here.
+        device->setDesktopPages([] {
+            return QMap<QString, QStringList>{{QStringLiteral("bluetooth"), {QStringLiteral("shuffle-settings"), QStringLiteral("bluetooth")}},
+                                              {QStringLiteral("phone"), {QStringLiteral("shuffle-settings"), QStringLiteral("printers")}}};
+        });
+        QStringList ran;
+        device->setRun([&ran](const QStringList &program) { ran.append(program.join(QLatin1Char(' '))); });
+        QVERIFY(h.openChore(QStringLiteral("connect")));
+        QCOMPARE(device->choices().size(), 5);
+        device->open(QStringLiteral("phone"));
+        QCOMPARE(ran, QStringList{QStringLiteral("shuffle-settings printers")});
+        QVERIFY(h.openChore(QStringLiteral("connect")));
+        device->open(QStringLiteral("printer"));
+        QCOMPARE(opened.last(), QStringLiteral("kcm_printer_manager"));
+        // The list itself: only kinds whose program is installed.
+        QTemporaryDir folder;
+        const QString list = folder.filePath(QStringLiteral("device-pages.conf"));
+        {
+            QFile file(list);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("[Pages]\nbluetooth=sh -c true\nprinter=no-such-settings-app printers\n");
+        }
+        const QMap<QString, QStringList> read = ConnectDevice::readDesktopPages(list);
+        QCOMPARE(read.keys(), QStringList{QStringLiteral("bluetooth")});
+        QCOMPARE(read.value(QStringLiteral("bluetooth")), (QStringList{QStringLiteral("sh"), QStringLiteral("-c"), QStringLiteral("true")}));
         // With no page at all, the card says so.
+        device->setDesktopPages({});
         device->setHasPage([](const QString &) { return false; });
         QVERIFY(h.openChore(QStringLiteral("connect")));
         QCOMPARE(device->stage(), QStringLiteral("nothing"));

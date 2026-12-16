@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QProcess>
+#include <QSettings>
 #include <QStandardPaths>
 
 namespace splitrock {
@@ -34,7 +35,27 @@ ConnectDevice::ConnectDevice(QObject *parent)
     : Chore(parent)
     , m_hasPage(pageInstalled)
     , m_openPage(openInSettings)
+    , m_desktopPages([] {
+        return readDesktopPages(QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                                       QStringLiteral("split-rock/device-pages.conf")));
+    })
+    , m_run([](const QStringList &program) { QProcess::startDetached(program.first(), program.mid(1)); })
 {
+}
+
+QMap<QString, QStringList> ConnectDevice::readDesktopPages(const QString &file)
+{
+    QMap<QString, QStringList> pages;
+    if (file.isEmpty())
+        return pages;
+    QSettings read(file, QSettings::IniFormat);
+    read.beginGroup(QStringLiteral("Pages"));
+    for (const Choice &kind : kinds()) {
+        const QStringList program = QProcess::splitCommand(read.value(kind.id).toString());
+        if (!program.isEmpty() && !QStandardPaths::findExecutable(program.first()).isEmpty())
+            pages.insert(kind.id, program);
+    }
+    return pages;
 }
 
 QList<ConnectDevice::Choice> ConnectDevice::kinds()
@@ -69,8 +90,9 @@ QVariantList ConnectDevice::choices() const
 void ConnectDevice::check()
 {
     m_choices.clear();
+    m_own = m_desktopPages ? m_desktopPages() : QMap<QString, QStringList>{};
     for (const Choice &choice : kinds()) {
-        if (m_hasPage(choice.page))
+        if (m_own.contains(choice.id) || m_hasPage(choice.page))
             m_choices.append(choice);
     }
     setStage(m_choices.isEmpty() ? QStringLiteral("nothing") : QStringLiteral("ready"));
@@ -81,7 +103,10 @@ void ConnectDevice::open(const QString &id)
     for (const Choice &choice : std::as_const(m_choices)) {
         if (choice.id != id)
             continue;
-        m_openPage(choice.page);
+        if (m_own.contains(choice.id))
+            m_run(m_own.value(choice.id));
+        else
+            m_openPage(choice.page);
         close();
         return;
     }
