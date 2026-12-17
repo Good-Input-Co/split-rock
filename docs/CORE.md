@@ -447,10 +447,12 @@ Each fact is a dictionary of strings to variants:
 Every Helper opens from Search on its own. Core lists them in the order
 Search's Helpers row shows them, with the words each is found by, and Search
 matches what is typed against them without asking Core anything. The order
-is the product owner's: Check for updates, Health check, What changed,
-Restore points, Your apps, Install an app, Free up space and Tidy up
-Downloads. None is marked for later: the row holds as many as fit, and the
-rest wait behind its More, with Layouts last.
+is the product owner's, by how often each is used: the everyday ones,
+Check for updates, Install an app, Your apps, Free up space and Tidy up
+Downloads, then the now and then, Health check, What changed and Restore
+points. None is marked for later: the row holds as many as fit, and the
+rest wait behind its More, with Search's own Layouts after Health check
+and Settings last.
 
 A computer without an app store, missing Discover, Flatpak or Flathub, is
 offered Add the app store just before Install an app. Core looks at the files that say so each time it looks

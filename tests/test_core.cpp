@@ -540,16 +540,17 @@ private Q_SLOTS:
         }
         // The Helpers row's order, as the product owner set it; Search's row
         // holds what fits and keeps the rest behind More.
-        QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("health"), QStringLiteral("changes"),
-                                   QStringLiteral("restore"), QStringLiteral("apps"), QStringLiteral("install"),
-                                   QStringLiteral("space"), QStringLiteral("tidy")}));
+        // The everyday ones first, then the now and then.
+        QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("install"), QStringLiteral("apps"),
+                                   QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("health"),
+                                   QStringLiteral("changes"), QStringLiteral("restore")}));
         for (const QVariantMap &action : Core::actions())
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
         // Without an app store, Add the app store comes just before Install
         // an app.
         const QList<QVariantMap> missing = Core::actions(true);
-        QCOMPARE(missing.at(5).value(QStringLiteral("id")).toString(), QStringLiteral("appstore"));
-        QCOMPARE(missing.at(6).value(QStringLiteral("id")).toString(), QStringLiteral("install"));
+        QCOMPARE(missing.at(1).value(QStringLiteral("id")).toString(), QStringLiteral("appstore"));
+        QCOMPARE(missing.at(2).value(QStringLiteral("id")).toString(), QStringLiteral("install"));
         QVERIFY(d.core->openAction(QStringLiteral("health"), QStringLiteral("health")));
         // Only Install an app takes what was typed.
         QVERIFY(d.core->openAction(QStringLiteral("install"), QStringLiteral(" install pdf editor ")));

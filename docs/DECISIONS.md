@@ -1558,3 +1558,18 @@ a real window.
 
 Rejected: the floating, fixed-size window; and floating only when a single
 Helper is open.
+
+## The Helpers stand in the order they are used
+
+Search's Helpers row runs from the everyday to the now and then: Check for
+updates, Install an app, Your apps, Free up space, Tidy up Downloads, then
+Health check, Search's Layouts, What changed, Restore points and Search's
+Settings, a door rather than a Helper, last.
+
+Why: the product owner uses the first row every day; the rest are reached for
+now and then.
+
+Rejected: the order of importance, update first and the rest by how serious
+they are, which mixed everyday Helpers into the second row; and a Connect a
+device Helper, which only opened each kind's settings page: a Helper is
+self-contained, and a door to settings is Settings' own tile.
