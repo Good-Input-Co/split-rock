@@ -602,6 +602,12 @@ int main(int argc, char **argv)
                                                            QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("promptLogout"));
         QDBusConnection::sessionBus().asyncCall(call);
     };
+    // Shuffle's trial, where inputOS keeps one (its keyportal writes this).
+    hooks.trial = [](const QDate &today) {
+        return readTrial(qEnvironmentVariable("SPLIT_ROCK_TRIAL_STATUS", QStringLiteral("/var/lib/inputos/shuffle/status")),
+                         today);
+    };
+    hooks.openUrl = [](const QString &url) { QProcess::startDetached(QStringLiteral("xdg-open"), {url}); };
     // Shuffle's bottom surface is the one part every Shuffle install has.
     hooks.shuffle = [] {
         return !QStandardPaths::locate(QStandardPaths::GenericDataLocation,

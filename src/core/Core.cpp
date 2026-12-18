@@ -5,6 +5,7 @@
 #include "core/Notice.h"
 
 #include <QDir>
+#include <QLocale>
 #include <QFile>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -30,6 +31,7 @@ const QString Memory = QStringLiteral("memory");
 const QString Automations = QStringLiteral("automations");
 const QString Restart = QStringLiteral("restart");
 const QString SignOut = QStringLiteral("signout");
+const QString Trial = QStringLiteral("trial");
 
 // How many of each kind of device are kept, the latest first.
 constexpr int DevicesKept = 200;
@@ -119,6 +121,7 @@ void Core::check()
 {
     lookAtAppStore();
     lookAtRestart();
+    lookAtTrial();
     if (!enabled(Storage) || !m_hooks.look)
         return;
     const QDateTime now = m_hooks.now();
@@ -487,6 +490,35 @@ QVariantMap Core::focusFact() const
     };
 }
 
+QVariantMap Core::trialFact() const
+{
+    const bool ended = m_trial.state == QLatin1String("ended");
+    const QString date = QLocale(QLocale::English).toString(m_trial.ends, QStringLiteral("ddd d MMM"));
+    return {
+        {QStringLiteral("topic"), Trial},
+        {QStringLiteral("title"), QStringLiteral("Shuffle trial")},
+        {QStringLiteral("line"), ended ? QStringLiteral("Your trial has ended")
+                                 : m_trial.daysLeft == 1 ? QStringLiteral("1 day left")
+                                                         : QStringLiteral("%1 days left").arg(m_trial.daysLeft)},
+        {QStringLiteral("detail"),
+         ended ? QStringLiteral("Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all "
+                                "your apps and files. Add a key any time to bring Shuffle back.")
+               : QStringLiteral("Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps "
+                                "every app and file.").arg(date)},
+        {QStringLiteral("daysLeft"), m_trial.daysLeft},
+        {QStringLiteral("ends"), m_trial.ends.toString(Qt::ISODate)},
+        {QStringLiteral("level"), levelName(trialStep(m_trial) > 0 ? Level::Island : Level::Quiet)},
+        {QStringLiteral("attention"), m_trialAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
+        {QStringLiteral("icon"), QStringLiteral("co.goodinput.Shuffle")},
+        {QStringLiteral("actionText"), QStringLiteral("Add key")},
+        {QStringLiteral("choices"), QVariantList{QVariantMap{{QStringLiteral("action"), QStringLiteral("buy")},
+                                                             {QStringLiteral("text"), QStringLiteral("Buy Shuffle")}}}},
+        {QStringLiteral("dismissText"), ended ? QStringLiteral("Switch now") : QStringLiteral("Not now")},
+        {QStringLiteral("keywords"), QStringList{QStringLiteral("shuffle trial"), QStringLiteral("shuffle key"),
+                                                 QStringLiteral("buy shuffle")}},
+    };
+}
+
 QList<QVariantMap> Core::facts() const
 {
     QList<QVariantMap> facts;
@@ -507,6 +539,9 @@ QList<QVariantMap> Core::facts() const
         facts.append(memoryFact());
     if (watchesAutomations() && m_offerPending && m_automationsAttention.islandOpen)
         facts.append(automationsFact());
+    // The trial is news only while its island is up.
+    if (enabled(Trial) && m_trial.known && m_trialAttention.islandOpen)
+        facts.append(trialFact());
     return facts;
 }
 
@@ -642,8 +677,9 @@ bool Core::actOn(const QString &topic, const QString &action)
                     m_hooks.openNotifications(m_actScreen);
             } else if (!m_focusHeld.isEmpty()) {
                 write(QStringLiteral("Focus  You opened %1.").arg(m_focusHeld.constFirst()));
-                const QString held = m_focusHeld.constFirst() == QLatin1String("Windows programs")
-                    ? Windows : m_focusHeld.constFirst().toLower();
+                const QString held = m_focusHeld.constFirst() == QLatin1String("Windows programs") ? Windows
+                    : m_focusHeld.constFirst() == QLatin1String("Shuffle trial")                   ? Trial
+                                                                                                    : m_focusHeld.constFirst().toLower();
                 saveAttention(Focus);
                 Q_EMIT factChanged(focusFact());
                 act(held, QStringLiteral("open"));
@@ -655,6 +691,38 @@ bool Core::actOn(const QString &topic, const QString &action)
         }
         saveAttention(Focus);
         Q_EMIT factChanged(focusFact());
+        return true;
+    }
+    if (topic == Trial) {
+        if (!enabled(Trial) || !m_trial.known)
+            return false;
+        const bool ended = m_trial.state == QLatin1String("ended");
+        const bool islandBefore = m_trialAttention.islandOpen;
+        if (action == QLatin1String("buy")) {
+            m_trialAttention.islandOpen = false;
+            write(QStringLiteral("Shuffle trial  You opened where to buy Shuffle."));
+            if (m_hooks.openUrl)
+                m_hooks.openUrl(QStringLiteral("https://shuffleplasma.com/buy"));
+        } else if (ended && action == QLatin1String("not-now")) {
+            // The ended island's last answer is Switch now: sign out, and
+            // the next sign-in is plain KDE Plasma.
+            m_trialAttention.islandOpen = false;
+            write(QStringLiteral("Shuffle trial  You chose to switch now; opened the Sign Out question."));
+            if (m_hooks.promptSignOut)
+                m_hooks.promptSignOut();
+        } else if (!answer(m_trialAttention, action, trialStep(m_trial), 1)) {
+            return false;
+        } else if (action == QLatin1String("open")) {
+            write(QStringLiteral("Shuffle trial  You opened the Shuffle page to add a key."));
+            if (m_hooks.openSettings)
+                m_hooks.openSettings(QStringLiteral("kcm_shuffle"));
+        } else {
+            write(QStringLiteral("Shuffle trial  You %1; quiet until it is nearer the end.")
+                      .arg(action == QLatin1String("not-now") ? QStringLiteral("said not now") : QStringLiteral("dismissed it")));
+        }
+        saveAttention(Trial);
+        if (islandBefore != m_trialAttention.islandOpen)
+            Q_EMIT factChanged(trialFact());
         return true;
     }
     if (topic == Restart) {
@@ -804,6 +872,36 @@ void Core::lookAtRestart()
         m_hooks.notify(Restart, QStringLiteral("Restart to finish an update"),
                        QStringLiteral("USB drives and new devices work again after a restart"));
     saveAttention(Restart);
+}
+
+void Core::lookAtTrial()
+{
+    if (!enabled(Trial) || !m_hooks.trial)
+        return;
+    const QDateTime now = m_hooks.now();
+    const TrialLook look = m_hooks.trial(now.toLocalTime().date());
+    const bool islandBefore = m_trialAttention.islandOpen;
+    const bool changed = look.known != m_trial.known || look.state != m_trial.state || look.daysLeft != m_trial.daysLeft;
+    m_trial = look;
+    const int step = trialStep(look);
+    Measure measure;
+    measure.known = true;
+    measure.level = step > 0 ? Level::Island : Level::Quiet;
+    measure.score = step;
+    measure.step = 1;
+    // A key, or no trial at all: what was said is forgotten.
+    measure.settled = !look.known;
+    const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
+    const Spoken spoken = decide(measure, m_trialAttention, now, dnd);
+    if (spoken.ticker || spoken.island || spoken.ignored || spoken.settled) {
+        const QVariantMap fact = trialFact();
+        tell(Trial, QStringLiteral("Shuffle trial"), spoken, fact.value(QStringLiteral("line")).toString(),
+             fact.value(QStringLiteral("detail")).toString());
+        hold(QStringLiteral("Shuffle trial"), dnd, Level::Island, spoken);
+        saveAttention(Trial);
+    }
+    if (spoken.island || islandBefore != m_trialAttention.islandOpen || (changed && m_trialAttention.islandOpen))
+        Q_EMIT factChanged(trialFact());
 }
 
 void Core::lookAtSignOut()
@@ -999,6 +1097,7 @@ void Core::loadAttention()
     m_installers = saved.value(QStringLiteral("Windows/Installers"), 0).toInt();
     m_windowsNever = saved.value(QStringLiteral("Windows/Never"), false).toBool();
     m_tidySpokenKb = saved.value(QStringLiteral("Tidy/SpokenKb"), 0).toLongLong();
+    loadState(saved, QStringLiteral("Trial"), m_trialAttention);
     m_restartSpoken = saved.value(QStringLiteral("Restart/Spoken")).toString();
     m_signOutSpoken = saved.value(QStringLiteral("Restart/SignOutSpoken")).toString();
     loadState(saved, QStringLiteral("Focus"), m_focusAttention);
@@ -1078,6 +1177,8 @@ void Core::saveAttention(const QString &topic) const
         saved.setValue(QStringLiteral("Tidy/SpokenKb"), m_tidySpokenKb);
         return;
     }
+    if (topic == Trial)
+        saveState(saved, QStringLiteral("Trial"), m_trialAttention);
     if (topic == Restart) {
         saved.setValue(QStringLiteral("Restart/Spoken"), m_restartSpoken);
         saved.setValue(QStringLiteral("Restart/SignOutSpoken"), m_signOutSpoken);
