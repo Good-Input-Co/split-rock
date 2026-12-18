@@ -6,6 +6,8 @@
 #include <QList>
 #include <QString>
 
+#include <optional>
+
 namespace splitrock::reg {
 
 // Where Protector sets things aside: a harmful download, or a program the
@@ -35,19 +37,34 @@ public:
         uint mode = 0600;
         QString sha256;
         QString signature;
+        // For a link set aside (something set to start by a link in a
+        // .wants folder): where it pointed. Only the link is taken, never
+        // what it points at.
+        QString link;
         QDateTime when;
         QJsonObject toJson() const;
         static Item fromJson(const QJsonObject &object);
     };
 
+    // The file that was looked at, by its device and inode: take refuses
+    // any other file under the same name.
+    struct Same {
+        quint64 device = 0;
+        quint64 inode = 0;
+    };
+
+    static constexpr int MaxItems = 200;
+
     explicit Quarantine(const QString &folder);
 
     // Copies the file at `path` aside and removes it from where it was. `path`
     // must be absolute; each part of it is opened without following links.
+    // For kind "startup" the last part may be a link, which is set aside as
+    // a link; anything else must be an ordinary file.
     // False, with why, when it couldn't be set aside; then nothing was
     // removed.
     bool take(const QString &id, const QString &kind, const QString &path, uint person, const QString &signature,
-              Item *item, QString *why);
+              Item *item, QString *why, std::optional<Same> same = std::nullopt);
     // Puts an item back where it was, as its owner, with its mode; under a
     // new name when something else took the name meanwhile. Gives the path it
     // went back to.

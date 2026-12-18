@@ -318,7 +318,9 @@ void Core::seeProtector(const QVariantMap &alert)
     // desktop without Search's island still hears it.
     write(QStringLiteral("Protector  Told the ticker: %1.").arg(title));
     if (m_hooks.notify)
-        m_hooks.notify(Protector, QStringLiteral("Protector · ") + title, body);
+        // Notifications read their body as markup: Protector's words are
+        // text, whatever a file's name holds.
+        m_hooks.notify(Protector, QStringLiteral("Protector · ") + title, body.toHtmlEscaped());
     // A serious one also takes the island, whatever the day's allowance:
     // each alert is news once. Do Not Disturb leaves it on the ticker.
     const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
@@ -335,11 +337,16 @@ void Core::seeProtector(const QVariantMap &alert)
 QVariantMap Core::protectorFact() const
 {
     const QString rule = m_protectorAlert.value(QStringLiteral("rule")).toString();
+    // Search's island may read a line as markup; a file's name must stay
+    // words, so its angle brackets become ones that look the same.
+    const auto words = [this](const QString &key) {
+        return m_protectorAlert.value(key).toString().replace(QLatin1Char('<'), QChar(0x2039)).replace(QLatin1Char('>'), QChar(0x203A));
+    };
     return {
         {QStringLiteral("topic"), Protector},
         {QStringLiteral("title"), QStringLiteral("Protector")},
-        {QStringLiteral("line"), m_protectorAlert.value(QStringLiteral("title"))},
-        {QStringLiteral("detail"), m_protectorAlert.value(QStringLiteral("body"))},
+        {QStringLiteral("line"), words(QStringLiteral("title"))},
+        {QStringLiteral("detail"), words(QStringLiteral("body"))},
         {QStringLiteral("rule"), rule},
         {QStringLiteral("level"), levelName(Level::Island)},
         {QStringLiteral("attention"), m_protectorAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},

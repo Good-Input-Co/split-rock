@@ -24,6 +24,11 @@ public:
 
     QString folder() const { return m_folder; }
     QString file() const;
+    // The record before the last move aside.
+    QString older() const;
+    // The size at which the record moves aside: two of them are read, so
+    // reading the record is bounded too.
+    static constexpr qint64 MaxBytes = 16 * 1024 * 1024;
 
     // A new id for a job or a notice: the time and a counter, so ids sort in
     // the order they were made.

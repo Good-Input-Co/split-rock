@@ -194,7 +194,16 @@ bool installedProgram(const QString &program)
     const QString name = QFileInfo(program).fileName();
     if (name == QLatin1String("flatpak"))
         return true;
-    const QString full = program.startsWith(QLatin1Char('/')) ? QDir::cleanPath(program) : QStringLiteral("/usr/bin/") + program;
+    // A shell or an interpreter runs whatever it is handed, so it says
+    // nothing about what will start: unknown, as a program in a home is.
+    static const QRegularExpression runner(QStringLiteral(
+        R"x(^(sh|bash|dash|zsh|fish|ksh|csh|tcsh|busybox|python[0-9.]*|perl[0-9.]*|ruby[0-9.]*|node|nodejs|deno|bun|lua[0-9.]*|php[0-9.]*|wine|wine64|java|osascript|pwsh|env|nohup|setsid|xdg-open|curl|wget|nc|ncat|socat)$)x"));
+    if (runner.match(name).hasMatch())
+        return false;
+    // A bare name counts only if the system really has it.
+    if (!program.startsWith(QLatin1Char('/')))
+        return QFileInfo::exists(QStringLiteral("/usr/bin/") + program);
+    const QString full = QDir::cleanPath(program);
     return full.startsWith(QLatin1String("/usr/")) || full.startsWith(QLatin1String("/opt/")) || full.startsWith(QLatin1String("/app/"))
         || full.startsWith(QLatin1String("/var/lib/flatpak/"));
 }
@@ -221,33 +230,35 @@ QList<StartupEntry> startupEntries(const QList<Home> &homes, const QString &syst
         entry.sha256 = sha256(bytes);
         found.append(entry);
     };
-    const auto unit = [&found](const QString &path, const QString &where, int uid) {
-        const QByteArray bytes = readPlain(path);
-        StartupEntry entry;
-        entry.path = path;
-        entry.where = where;
-        entry.uid = uid;
-        entry.name = value(bytes, QStringLiteral("Description"), QStringLiteral("[Unit]"));
-        if (entry.name.isEmpty())
-            entry.name = QFileInfo(path).fileName();
-        entry.command = value(bytes, QStringLiteral("ExecStart"));
-        entry.sha256 = sha256(bytes);
-        found.append(entry);
-    };
-    const auto wanted = [&unit](const QString &units, const QString &where, int uid) {
-        // What is set to start: each unit linked from a .wants folder, read
-        // where the link points when that is a unit file of its own.
+    const auto wanted = [&found](const QString &units, const QString &where, int uid) {
+        // What is set to start: each link in a .wants folder. The entry is
+        // the link itself, which is what Stop sets aside; its unit is read
+        // only when it lies in the same units folder, never from anywhere a
+        // link may point, so a link can't make the register read or touch
+        // another file.
+        const QString root = QDir::cleanPath(units) + QLatin1Char('/');
         for (const QString &wants : folders(units)) {
             if (!wants.endsWith(QLatin1String(".wants")))
                 continue;
             for (const QString &link : files(wants, {QStringLiteral("*.service"), QStringLiteral("*.timer"),
                                                      QStringLiteral("*.path"), QStringLiteral("*.socket")})) {
                 const QFileInfo info(link);
-                const QString target = info.isSymLink() ? info.symLinkTarget() : link;
+                const QString target = info.isSymLink() ? QDir::cleanPath(info.symLinkTarget()) : link;
                 // A unit a package put under /usr/lib is the package's own.
                 if (target.startsWith(QLatin1String("/usr/")))
                     continue;
-                unit(target, where, uid);
+                const bool inside = target == link || (target.startsWith(root) && !target.contains(QStringLiteral("/../")));
+                const QByteArray bytes = inside ? readPlain(target) : QByteArray();
+                StartupEntry entry;
+                entry.path = link;
+                entry.where = where;
+                entry.uid = uid;
+                entry.name = value(bytes, QStringLiteral("Description"), QStringLiteral("[Unit]"));
+                if (entry.name.isEmpty())
+                    entry.name = info.fileName();
+                entry.command = value(bytes, QStringLiteral("ExecStart"));
+                entry.sha256 = sha256(target.toUtf8() + '\n' + bytes);
+                found.append(entry);
             }
         }
     };

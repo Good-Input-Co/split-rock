@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "register/Jobs.h"
 
+#include <QRegularExpression>
+
 namespace splitrock::reg {
 
 namespace {
@@ -63,11 +65,20 @@ const Job *findJob(const QString &name)
 
 QString titleFor(const Job &job, const QStringList &arguments)
 {
-    const auto last = [&arguments] { return arguments.isEmpty() ? QString() : arguments.last(); };
+    // The words go in the password prompt, so they name the package only
+    // when the ask is the one split-rock-admin takes (a name, 0 or 1, and
+    // one package) and the package's name is a package's; anything else
+    // gets the job's own title, and split-rock-admin refuses it anyway.
+    const auto packages = [&arguments, &job](const QString &verb) {
+        static const QRegularExpression name(QStringLiteral(R"x(^[a-z0-9@_+][a-z0-9@._+-]{0,99}$)x"));
+        if (arguments.size() != 3 || !name.match(arguments.at(2)).hasMatch())
+            return job.title;
+        return QStringLiteral("%1 %2").arg(verb, arguments.at(2));
+    };
     if (job.name == QLatin1String("install"))
-        return QStringLiteral("Install %1").arg(last());
+        return packages(QStringLiteral("Install"));
     if (job.name == QLatin1String("remove"))
-        return QStringLiteral("Remove %1").arg(last());
+        return packages(QStringLiteral("Remove"));
     if (job.name == QLatin1String("remote-login") || job.name == QLatin1String("tightening")
         || job.name == QLatin1String("firewall"))
         return QStringLiteral("%1 %2").arg(job.title, arguments.value(0) == QLatin1String("on") ? QStringLiteral("on") : QStringLiteral("off"));

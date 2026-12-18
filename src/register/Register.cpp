@@ -10,6 +10,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QDebug>
+#include <algorithm>
+#include <signal.h>
+#include <unistd.h>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSettings>
@@ -41,6 +45,19 @@ Register::Register(Record *record, Authority *authority, Options options, QObjec
     , m_authority(authority)
     , m_options(std::move(options))
 {
+    // A change the register was running when it stopped, by a crash or a
+    // restart, has no end in the record: it is closed as interrupted, so the
+    // record never says a change is still running when nothing is.
+    if (m_record) {
+        for (const QJsonValue &value : m_record->entries({})) {
+            const QJsonObject entry = value.toObject();
+            const QString step = entry.value(QStringLiteral("step")).toString();
+            if (entry.value(QStringLiteral("kind")).toString() == QLatin1String("change")
+                && (step == QLatin1String("asked") || step == QLatin1String("started")))
+                m_record->write(QJsonObject{{QStringLiteral("id"), entry.value(QStringLiteral("id"))},
+                                            {QStringLiteral("step"), QStringLiteral("interrupted")}});
+        }
+    }
 }
 
 bool Register::publish(QDBusConnection bus)
@@ -93,7 +110,16 @@ uint Register::callerUid() const
 {
     if (!calledFromDBus())
         return 0;
-    return connection().interface()->serviceUid(message().service()).value();
+    const QDBusReply<uint> reply = connection().interface()->serviceUid(message().service());
+    return reply.isValid() ? reply.value() : NoUid;
+}
+
+bool Register::known(uint uid) const
+{
+    if (uid != NoUid)
+        return true;
+    sendErrorReply(QDBusError::AccessDenied, QStringLiteral("Who is asking can't be told"));
+    return false;
 }
 
 QString Register::Start(const QString &name, const QStringList &arguments)
@@ -103,14 +129,27 @@ QString Register::Start(const QString &name, const QStringList &arguments)
         sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("There is no job %1").arg(name));
         return {};
     }
-    if (arguments.size() > 600) {
-        sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("Too many arguments"));
+    // Bounded before anything else: no job takes more, and nothing asked
+    // without a password may cost the register more than this.
+    qsizetype bytes = 0;
+    for (const QString &argument : arguments)
+        bytes += argument.size();
+    if (arguments.size() > 200 || bytes > 16 * 1024
+        || std::any_of(arguments.cbegin(), arguments.cend(), [](const QString &a) { return a.size() > 512; })) {
+        sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("Too many arguments, or too long"));
+        return {};
+    }
+    const uint uid = callerUid();
+    if (!known(uid))
+        return {};
+    if (m_asking.value(uid) >= 2) {
+        sendErrorReply(QDBusError::LimitsExceeded, QStringLiteral("A password prompt is already waiting"));
         return {};
     }
     Run run;
     run.ticket = m_record->newId();
     run.caller = calledFromDBus() ? message().service() : QString();
-    run.uid = callerUid();
+    run.uid = uid;
     run.job = job->name;
     run.arguments = arguments;
     run.title = titleFor(*job, arguments);
@@ -123,28 +162,22 @@ QString Register::Start(const QString &name, const QStringList &arguments)
 
 void Register::authorize(Run run, const Job &job)
 {
-    if (!run.readOnly) {
-        m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket},
-                                    {QStringLiteral("step"), QStringLiteral("asked")},
-                                    {QStringLiteral("kind"), QStringLiteral("change")},
-                                    {QStringLiteral("job"), run.job},
-                                    {QStringLiteral("arguments"), QJsonArray::fromStringList(run.arguments)},
-                                    {QStringLiteral("title"), run.title},
-                                    {QStringLiteral("uid"), int(run.uid)},
-                                    {QStringLiteral("for"), -1}});
-    }
+    // Nothing is written before the prompt says yes: an ask with no
+    // password costs the record nothing. A refusal goes to the journal.
+    ++m_asking[run.uid];
     m_authority->check(job.action, run.caller, [this, run, job](Authority::Answer answer) mutable {
+        if (--m_asking[run.uid] <= 0)
+            m_asking.remove(run.uid);
         if (answer != Authority::Answer::Allowed) {
+            qInfo().noquote() << QStringLiteral("split-rock-register: %1 refused for uid %2").arg(run.job).arg(run.uid);
             run.output = answer == Authority::Answer::Refused ? QStringLiteral("Not allowed: the password prompt was closed or refused.")
                                                               : QStringLiteral("No password prompt could be asked.");
             send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});
-            if (!run.readOnly)
-                m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket}, {QStringLiteral("step"), QStringLiteral("refused")}});
             send(run.caller, QStringLiteral("Finished"), {run.ticket, answer == Authority::Answer::Refused ? Refused : NoAuthority});
             return;
         }
         begin(run, job);
-    });
+    }, run.title);
 }
 
 void Register::begin(Run run, const Job &job)
@@ -155,12 +188,22 @@ void Register::begin(Run run, const Job &job)
             // running.
             run.output = QStringLiteral("Another change is running: unable to lock database. Nothing was changed.");
             send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});
-            m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket}, {QStringLiteral("step"), QStringLiteral("refused")},
-                                        {QStringLiteral("why"), QStringLiteral("another change was running")}});
             send(run.caller, QStringLiteral("Finished"), {run.ticket, 1});
             return;
         }
-        if (!m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket}, {QStringLiteral("step"), QStringLiteral("started")}})) {
+        // Allowed: what was asked, then that it started, before it runs.
+        QStringList shown;
+        for (const QString &argument : run.arguments.mid(0, 40))
+            shown.append(argument.left(200));
+        const bool asked = m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket},
+                                                       {QStringLiteral("step"), QStringLiteral("asked")},
+                                                       {QStringLiteral("kind"), QStringLiteral("change")},
+                                                       {QStringLiteral("job"), run.job},
+                                                       {QStringLiteral("arguments"), QJsonArray::fromStringList(shown)},
+                                                       {QStringLiteral("title"), run.title.left(300)},
+                                                       {QStringLiteral("uid"), int(run.uid)},
+                                                       {QStringLiteral("for"), -1}});
+        if (!asked || !m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket}, {QStringLiteral("step"), QStringLiteral("started")}})) {
             run.output = QStringLiteral("The record couldn't be written, so nothing was changed.");
             send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});
             send(run.caller, QStringLiteral("Finished"), {run.ticket, 1});
@@ -198,6 +241,7 @@ void Register::begin(Run run, const Job &job)
         environment.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), m_options.logs);
     process->setProcessEnvironment(environment);
     process->setProgram(m_options.admin.value(0));
+    process->setChildProcessModifier([] { ::setsid(); });
     process->setArguments(m_options.admin.mid(1) + QStringList{run.job} + run.arguments);
     const QString ticket = run.ticket;
     auto partial = std::make_shared<QString>();
@@ -228,6 +272,23 @@ void Register::begin(Run run, const Job &job)
             finish(m_runs.value(ticket), -2);
         }
     });
+    // A job that hangs must not hold the one change for ever: three hours is
+    // longer than any update takes.
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    connect(limit, &QTimer::timeout, process, [this, process, ticket] {
+        if (m_runs.contains(ticket))
+            line(m_runs[ticket], QStringLiteral("It ran for three hours without finishing, so it was stopped."));
+        // The whole job, not only its shell: everything it started is in
+        // its own process group.
+        if (process->processId() > 0)
+            ::kill(-pid_t(process->processId()), SIGTERM);
+        QTimer::singleShot(10000, process, [process] {
+            if (process->processId() > 0)
+                ::kill(-pid_t(process->processId()), SIGKILL);
+        });
+    });
+    limit->start(m_options.timeLimit);
     process->start();
     process->closeWriteChannel();
 }
@@ -281,21 +342,32 @@ void Register::send(const QString &destination, const QString &signal, const QVa
 QString Register::Entries(int days) const
 {
     const QDateTime since = days > 0 ? QDateTime::currentDateTimeUtc().addDays(-days) : QDateTime();
-    return json(Record::forUser(m_record->entries(since), callerUid()));
+    const uint uid = callerUid();
+    if (!known(uid))
+        return {};
+    return json(Record::forUser(m_record->entries(since), uid));
 }
 
 QString Register::State() const
 {
     QJsonObject state{{QStringLiteral("version"), int(Version)},
                       {QStringLiteral("carries"), QJsonArray::fromStringList(carried())}};
-    if (m_protector)
-        state.insert(QStringLiteral("protector"), m_protector->state(callerUid()));
+    {
+        const uint uid = callerUid();
+        if (!known(uid))
+            return {};
+        if (m_protector)
+            state.insert(QStringLiteral("protector"), m_protector->state(uid));
+    }
     return json(state);
 }
 
 QString Register::Alerts() const
 {
-    return json(m_protector ? m_protector->alerts(callerUid()) : QJsonArray());
+    const uint uid = callerUid();
+    if (!known(uid))
+        return {};
+    return json(m_protector ? m_protector->alerts(uid) : QJsonArray());
 }
 
 void Register::Watch()
@@ -303,7 +375,10 @@ void Register::Watch()
     if (!calledFromDBus())
         return;
     const QString name = message().service();
-    m_watchers.insert(name, callerUid());
+    const uint uid = callerUid();
+    if (!known(uid))
+        return;
+    m_watchers.insert(name, uid);
     m_watching->addWatchedService(name);
 }
 

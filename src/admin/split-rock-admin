@@ -497,20 +497,56 @@ appstore)
 remote-login)
     [ $# -eq 1 ] && is_switch "$1" || refuse "remote-login takes on or off"
     [ -f /usr/lib/systemd/system/sshd.service ] || refuse "the SSH server isn't installed"
-    conf=$etc/ssh/sshd_config.d/50-split-rock.conf
+    # sshd keeps the first value it reads for each setting, so this file
+    # sorts first; and what sshd will really do is checked, never assumed.
+    conf=$etc/ssh/sshd_config.d/00-split-rock.conf
     if [ "$1" = on ]; then
-        # Keys only: no password ever crosses the network, and never the
-        # administrator's account.
         mkdir -p "$etc/ssh/sshd_config.d"
+        added=no
+        if command -v ufw >/dev/null 2>&1 && ! ufw status 2>/dev/null | grep -q '^22/tcp '; then
+            added=yes
+        fi
         printf '%s\n' "# Remote login, switched on in Protector (Split Rock). Keys only." \
-            "PasswordAuthentication no" "KbdInteractiveAuthentication no" "PermitRootLogin no" > "$conf"
-        systemctl enable --now sshd.service || exit 1
-        command -v ufw >/dev/null 2>&1 && ufw allow 22/tcp
+            "# split-rock-firewall-rule-added=$added" \
+            "PasswordAuthentication no" "KbdInteractiveAuthentication no" "PermitRootLogin no" > "$conf" \
+            || refuse "the SSH server's settings can't be written"
+        ssh-keygen -A >/dev/null 2>&1
+        effective=$(sshd -T 2>/dev/null)
+        if ! sshd -t >/dev/null 2>&1 \
+            || ! printf '%s\n' "$effective" | grep -qx 'passwordauthentication no' \
+            || ! printf '%s\n' "$effective" | grep -qx 'kbdinteractiveauthentication no' \
+            || ! printf '%s\n' "$effective" | grep -qx 'permitrootlogin no'; then
+            rm -f -- "$conf"
+            refuse "the SSH server's own settings would still allow passwords or the administrator's account, so remote login stays off"
+        fi
+        # sshd -T reads no Match block, which can turn passwords back on for
+        # some people or places: any that touches these settings is refused.
+        if cat "$etc/ssh/sshd_config" "$etc"/ssh/sshd_config.d/*.conf 2>/dev/null | awk '
+                tolower($1) == "match" { inmatch = 1; next }
+                inmatch && tolower($1) ~ /^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|authenticationmethods|challengeresponseauthentication)$/ { found = 1 }
+                END { exit found ? 0 : 1 }'; then
+            rm -f -- "$conf"
+            refuse "the SSH server's settings change sign-in for some people or places (a Match block), so remote login stays off"
+        fi
+        systemctl enable --now sshd.service || { rm -f -- "$conf"; exit 1; }
+        # A server already running keeps its old settings until it reloads.
+        systemctl try-reload-or-restart sshd.service || { echo "The SSH server didn't take the new settings." >&2; exit 1; }
+        [ "$added" = yes ] && ufw limit 22/tcp >/dev/null
         echo "Remote login is on, with keys only."
     else
-        systemctl disable --now sshd.service
-        command -v ufw >/dev/null 2>&1 && ufw delete allow 22/tcp
+        failed=0
+        systemctl disable --now sshd.service sshd.socket >/dev/null 2>&1
+        systemctl is-active --quiet sshd.service && failed=1
+        systemctl is-active --quiet sshd.socket && failed=1
+        # The firewall rule goes only if Protector added it.
+        if [ -f "$conf" ] && grep -qx '# split-rock-firewall-rule-added=yes' "$conf" && command -v ufw >/dev/null 2>&1; then
+            ufw delete limit 22/tcp >/dev/null 2>&1
+        fi
         rm -f -- "$conf"
+        if [ $failed -ne 0 ]; then
+            echo "The SSH server is still running; it couldn't be stopped." >&2
+            exit 1
+        fi
         echo "Remote login is off."
     fi
     exit 0
@@ -530,9 +566,9 @@ tightening)
         mkdir -p "$etc/$kind.d"
         [ -e "$link" ] && [ ! -L "$link" ] && refuse "$link is a file of its own; it is left as it is"
         if [ "$1" = on ]; then
-            ln -sfn "$data/$kind.conf" "$link"
+            ln -sfn "$data/$kind.conf" "$link" || refuse "$link can't be written"
         else
-            ln -sfn /dev/null "$link"
+            ln -sfn /dev/null "$link" || refuse "$link can't be written"
         fi
     done
     # Switched on, the kernel settings take effect now. Switched off, the

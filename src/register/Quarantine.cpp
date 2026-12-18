@@ -85,6 +85,7 @@ QJsonObject Quarantine::Item::toJson() const
                        {QStringLiteral("mode"), int(mode)},
                        {QStringLiteral("sha256"), sha256},
                        {QStringLiteral("signature"), signature},
+                       {QStringLiteral("link"), link},
                        {QStringLiteral("when"), when.toUTC().toString(Qt::ISODate)}};
 }
 
@@ -100,6 +101,7 @@ Quarantine::Item Quarantine::Item::fromJson(const QJsonObject &object)
     item.mode = uint(object.value(QStringLiteral("mode")).toInt(0600));
     item.sha256 = object.value(QStringLiteral("sha256")).toString();
     item.signature = object.value(QStringLiteral("signature")).toString();
+    item.link = object.value(QStringLiteral("link")).toString();
     item.when = QDateTime::fromString(object.value(QStringLiteral("when")).toString(), Qt::ISODate);
     return item;
 }
@@ -133,7 +135,7 @@ int Quarantine::openPlain(const QString &path, QString *why)
 }
 
 bool Quarantine::take(const QString &id, const QString &kind, const QString &path, uint person, const QString &signature,
-                      Item *item, QString *why)
+                      Item *item, QString *why, std::optional<Same> same)
 {
     const auto fail = [why](const QString &reason) {
         if (why)
@@ -142,11 +144,62 @@ bool Quarantine::take(const QString &id, const QString &kind, const QString &pat
     };
     if (id.isEmpty() || id.contains(QLatin1Char('/')) || id.startsWith(QLatin1Char('.')))
         return fail(QStringLiteral("no id"));
+    // Bounded, so no one can fill the register's folder by making
+    // thousands of files for it to set aside.
+    if (QDir(m_folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size() >= MaxItems)
+        return fail(QStringLiteral("too many things are set aside already; delete some in Protector"));
     QString name;
     const int dir = openParent(path, &name, why);
     if (dir < 0)
         return false;
     const QByteArray local = name.toLocal8Bit();
+    struct stat lst {};
+    if (kind == QLatin1String("startup") && ::fstatat(dir, local.constData(), &lst, AT_SYMLINK_NOFOLLOW) == 0
+        && S_ISLNK(lst.st_mode)) {
+        char target[4096];
+        const ssize_t length = ::readlinkat(dir, local.constData(), target, sizeof target - 1);
+        if (length <= 0) {
+            ::close(dir);
+            return fail(QStringLiteral("the link can't be read"));
+        }
+        const QString here = m_folder + QLatin1Char('/') + id;
+        if (!QDir().mkpath(here)) {
+            ::close(dir);
+            return fail(QStringLiteral("the set-aside folder can't be made"));
+        }
+        QFile::setPermissions(m_folder, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        QFile::setPermissions(here, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        Item made;
+        made.id = id;
+        made.kind = kind;
+        made.original = path;
+        made.person = person;
+        made.uid = lst.st_uid;
+        made.gid = lst.st_gid;
+        made.mode = 0777;
+        made.link = QString::fromLocal8Bit(target, int(length));
+        made.signature = signature;
+        made.when = QDateTime::currentDateTimeUtc();
+        QFile meta(here + QStringLiteral("/item.json"));
+        if (!meta.open(QIODevice::WriteOnly) || meta.write(QJsonDocument(made.toJson()).toJson()) <= 0) {
+            ::close(dir);
+            QDir(here).removeRecursively();
+            return fail(QStringLiteral("its note couldn't be written"));
+        }
+        meta.close();
+        struct stat now {};
+        const bool same = ::fstatat(dir, local.constData(), &now, AT_SYMLINK_NOFOLLOW) == 0 && now.st_dev == lst.st_dev
+            && now.st_ino == lst.st_ino;
+        const bool removed = same && ::unlinkat(dir, local.constData(), 0) == 0;
+        ::close(dir);
+        if (!removed) {
+            QDir(here).removeRecursively();
+            return fail(QStringLiteral("it changed while it was being set aside, so it was left where it was"));
+        }
+        if (item)
+            *item = made;
+        return true;
+    }
     const int from = ::openat(dir, local.constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (from < 0) {
         ::close(dir);
@@ -157,6 +210,11 @@ bool Quarantine::take(const QString &id, const QString &kind, const QString &pat
         ::close(from);
         ::close(dir);
         return fail(QStringLiteral("it isn't an ordinary file"));
+    }
+    if (same && (quint64(st.st_dev) != same->device || quint64(st.st_ino) != same->inode)) {
+        ::close(from);
+        ::close(dir);
+        return fail(QStringLiteral("it isn't the file that was checked"));
     }
 
     const QString here = m_folder + QLatin1Char('/') + id;
@@ -210,9 +268,9 @@ bool Quarantine::take(const QString &id, const QString &kind, const QString &pat
 
     // Removed only while the name still names the file that was copied.
     struct stat now {};
-    const bool same = ::fstatat(dir, local.constData(), &now, AT_SYMLINK_NOFOLLOW) == 0 && now.st_dev == st.st_dev
+    const bool still = ::fstatat(dir, local.constData(), &now, AT_SYMLINK_NOFOLLOW) == 0 && now.st_dev == st.st_dev
         && now.st_ino == st.st_ino;
-    const bool removed = same && ::unlinkat(dir, local.constData(), 0) == 0;
+    const bool removed = still && ::unlinkat(dir, local.constData(), 0) == 0;
     ::close(from);
     ::close(dir);
     if (!removed) {
@@ -241,7 +299,7 @@ QList<Quarantine::Item> Quarantine::items() const
 
 bool Quarantine::has(const QString &id) const
 {
-    return !id.isEmpty() && !id.contains(QLatin1Char('/')) && QFileInfo::exists(m_folder + QLatin1Char('/') + id + QStringLiteral("/item.json"));
+    return !id.isEmpty() && !id.contains(QLatin1Char('/')) && !id.startsWith(QLatin1Char('.')) && QFileInfo::exists(m_folder + QLatin1Char('/') + id + QStringLiteral("/item.json"));
 }
 
 bool Quarantine::restore(const QString &id, QString *where, QString *why)
@@ -266,9 +324,24 @@ bool Quarantine::restore(const QString &id, QString *where, QString *why)
         return false;
     struct stat folder {};
     // Only into a folder its owner owns, as it was taken from.
-    if (::fstat(dir, &folder) != 0 || (folder.st_uid != item.uid && folder.st_uid != 0)) {
+    if (::fstat(dir, &folder) != 0 || (folder.st_uid != item.person && folder.st_uid != item.uid && folder.st_uid != 0)) {
         ::close(dir);
         return fail(QStringLiteral("the folder it came from now belongs to someone else"));
+    }
+    if (!item.link.isEmpty()) {
+        // A link goes back as the same link, under its own name: a unit's
+        // name is what systemd knows it by.
+        const QByteArray local = name.toLocal8Bit();
+        const bool made = ::symlinkat(item.link.toLocal8Bit().constData(), dir, local.constData()) == 0;
+        if (made)
+            ::fchownat(dir, local.constData(), item.uid, item.gid, AT_SYMLINK_NOFOLLOW);
+        ::close(dir);
+        if (!made)
+            return fail(errno == EEXIST ? QStringLiteral("something else now has its name") : QStringLiteral("it can't be linked back"));
+        QDir(here).removeRecursively();
+        if (where)
+            *where = item.original;
+        return true;
     }
     const QByteArray kept = (here + QStringLiteral("/file")).toLocal8Bit();
     ::chmod(kept.constData(), 0400);

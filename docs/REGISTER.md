@@ -17,14 +17,21 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 - **Named jobs only.** A job outside the table is refused before anything
   runs. Arguments are checked by `split-rock-admin` itself, as before.
 - **Every change asks.** Each job asks polkit for the caller, every time. A
-  closed or refused prompt runs nothing and is recorded as refused.
+  closed or refused prompt runs nothing; it goes to the system journal, not
+  the record, so an ask with no password costs the record nothing. The
+  prompt names the change ("Your password is needed to: Install firefox").
+- **Bounded asks.** At most 200 arguments, 512 characters each and 16 KB in
+  all, and two prompts waiting per account; anything more is refused before
+  anything is written. A caller whose account can't be told is refused.
 - **One change at a time.** A second change while one runs is refused with
   the same words the package manager uses for a held lock, so the Helpers
   say what they already say.
-- **Recorded before it runs.** Every change is written to the record as asked
-  before the prompt, started before it runs, and done or failed after, with
+- **Recorded before it runs.** Every allowed change is written to the record
+  as asked and started before it runs, and done or failed after, with
   its restore points before and after and how to put it back. Jobs that only
-  read are not recorded.
+  read are not recorded. A job still running after three hours is stopped; a
+  change the register was running when it stopped is closed as interrupted
+  when it starts again.
 - **Rules, not a model.** Protector raises alarms by rules and known-malware
   lists. A model may later raise an alarm of its own, never lower one.
 - **Nothing leaves this computer.** No lookups, no reports, no telemetry.
@@ -35,13 +42,13 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | --- | --- | --- |
 | `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `start-service`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
 | `unused`, `kept`, `restore-list` | Read only | Not recorded |
-| `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, and opens port 22; off closes both | Each time |
+| `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
 | `tightening on\|off` | System tightening: the kernel settings and rarely used modules below | Each time |
 | `quarantine-restore ID` | Puts a set-aside file back where it was, exactly | Each time |
-| `quarantine-delete ID` | Deletes a set-aside file for good | Once a while |
-| `startup-off ID` | Sets aside something that starts by itself | Once a while |
-| `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Once a while |
+| `quarantine-delete ID` | Deletes a set-aside file for good | Each time |
+| `startup-off ID` | Sets aside something that starts by itself | Each time |
+| `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Each time |
 | `protector-set downloads\|startup\|secrets on\|off` | Turns one of Protector's senses on or off | Each time |
 | `weekly-check` | Runs the weekly security check now | No |
 
@@ -80,7 +87,10 @@ computer when its package says so.
 ## The record
 
 The record is `record.jsonl` in the register's folder, one line per step,
-never rewritten. The folder is `/var/lib/split-rock`, or what
+never rewritten, readable only by the administrator: each person reads their
+own entries through `Entries()`. At 16 MB it moves aside whole as
+`record.1.jsonl`, which is still read, so the record can't fill its folder
+and reading it stays bounded. The folder is `/var/lib/split-rock`, or what
 `SPLIT_ROCK_STATE` says; inputOS sets it to `/var/lib/inputos`, its own
 compartment that restore points never roll back, so the record of a restore
 survives the restore. What changed reads it for what no other log shows:
@@ -106,7 +116,18 @@ register's folder with no permissions, then removed from where it was only if
 it is still the same file. Put back restores it with its owner, permissions
 and name, beside a new file if the name was taken. Nothing is ever deleted on
 its own: only Delete for good, by the person, deletes. No link is followed,
-anywhere along a path.
+anywhere along a path. Only the very file that was checked is set aside, by
+its device and inode. Something set to start by a link in a `.wants` folder
+is set aside as the link: Protector never reads or touches what a link
+points to outside its own units folder. At most 200 items are kept; past
+that, Protector asks the person to delete some.
+
+Protector says at most twenty warnings of one kind for one person in an
+hour, then one saying more came, so nothing planted can wash the record
+away.
+
+Downloads are checked one at a time, each for at most five minutes, with at
+most 500 waiting; more than that are noted as not checked.
 
 **System tightening** is kernel settings (`sysctl.d`) that hide kernel
 addresses and logs from apps, stop one app reading another's memory, refuse

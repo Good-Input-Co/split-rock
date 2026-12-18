@@ -217,6 +217,7 @@ CardFrame {
                             Text {
                                 width: parent.width
                                 text: modelData.title
+                                textFormat: Text.PlainText
                                 color: theme.text
                                 font.pixelSize: 16
                                 font.weight: Font.Medium
@@ -225,6 +226,7 @@ CardFrame {
                             Text {
                                 width: parent.width
                                 text: modelData.body
+                                textFormat: Text.PlainText
                                 color: theme.quiet
                                 font.pixelSize: 14
                                 lineHeight: 1.3
@@ -306,6 +308,7 @@ CardFrame {
                             Text {
                                 width: parent.width
                                 text: modelData.name
+                                textFormat: Text.PlainText
                                 color: theme.text
                                 font.pixelSize: 16
                                 font.weight: Font.Medium
@@ -313,6 +316,7 @@ CardFrame {
                             }
                             Text {
                                 width: parent.width
+                                textFormat: Text.PlainText
                                 text: (modelData.kind === "download"
                                        ? "Matched " + (modelData.signature || "a known harmful program")
                                        : "Stopped from starting by itself")

@@ -86,8 +86,12 @@ public:
     void lookAtDownloads();
     void readAudit();
     void watchSecrets();
-    // Checks one file now, as a download is checked.
+    // Checks one file, as a download is checked: queued, and checked one at
+    // a time, since each check can take a gigabyte of memory.
     void check(const QString &path, uint uid);
+    // How many files wait to be checked; past MaxQueue more are only noted.
+    int queued() const { return int(m_queue.size()); }
+    static constexpr int MaxQueue = 500;
 
 Q_SIGNALS:
     void alerted(const QJsonObject &alert);
@@ -108,7 +112,8 @@ private:
     QJsonObject findAlert(const QString &id) const;
     bool visible(const QJsonObject &entry, uint uid) const;
     QStringList scanner() const;
-    void scanned(const QString &path, uint uid, int exitCode, const QString &output, const QString &sha);
+    void scanned(const QString &path, uint uid, int exitCode, const QString &output, quint64 device, quint64 inode);
+    void checkNext();
     void weeklyCheck(std::function<void(int)> done);
     int quick(const QStringList &command, QString *output = nullptr) const;
     // On inputOS, system tightening starts on the first time, unless the
@@ -132,6 +137,19 @@ private:
     QHash<QString, uint> m_folders;
     QHash<QString, Seen> m_seen;
     QSet<QString> m_waiting;
+    QList<QPair<QString, uint>> m_queue;
+    bool m_overflowNoted = false;
+    struct Burst {
+        QDateTime since;
+        int count = 0;
+    };
+    QHash<QString, Burst> m_bursts;
+public:
+    static constexpr int MaxPerHour = 20;
+    // As an hour passing, for the hourly allowance; tests use it.
+    void forgetBursts() { m_bursts.clear(); }
+private:
+    bool m_scanning = false;
     qint64 m_checkedToday = 0;
     QDate m_checkedOn;
     // Secrets: what is watched, how far the audit log was read, and what

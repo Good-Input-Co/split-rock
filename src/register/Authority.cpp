@@ -55,7 +55,8 @@ Authority::Authority(QDBusConnection bus, QObject *parent)
     registerPolkitTypes();
 }
 
-void Authority::check(const QString &action, const QString &caller, std::function<void(Answer)> answered)
+void Authority::check(const QString &action, const QString &caller, std::function<void(Answer)> answered,
+                      const QString &what)
 {
     QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.PolicyKit1"),
                                                        QStringLiteral("/org/freedesktop/PolicyKit1/Authority"),
@@ -64,7 +65,13 @@ void Authority::check(const QString &action, const QString &caller, std::functio
     PolkitSubject subject{QStringLiteral("system-bus-name"), {{QStringLiteral("name"), caller}}};
     // 1: AllowUserInteraction, so polkit asks for the password where the
     // action says to, in the caller's own session.
-    call << QVariant::fromValue(subject) << action << QVariant::fromValue(QMap<QString, QString>()) << uint(1)
+    // The prompt names what it is for: polkit takes this message from a
+    // service running as the administrator, as the register does.
+    QMap<QString, QString> details;
+    if (!what.isEmpty())
+        details.insert(QStringLiteral("polkit.message"),
+                       QStringLiteral("Your password is needed to: %1").arg(what.left(200)));
+    call << QVariant::fromValue(subject) << action << QVariant::fromValue(details) << uint(1)
          << QString();
     // A person may take a while over the password.
     auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(call, 30 * 60 * 1000), this);

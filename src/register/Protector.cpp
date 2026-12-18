@@ -13,6 +13,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace splitrock::reg {
@@ -231,8 +232,67 @@ void Protector::start()
     save();
 }
 
+namespace {
+// Text from files a person or a download controls (a file's name, a
+// launcher's Name or Exec) is shown under Protector's name: one plain line,
+// with no control characters, never longer than it needs to be.
+QString plainLine(const QString &text, int most)
+{
+    QString line;
+    line.reserve(qMin(text.size(), qsizetype(most)));
+    for (const QChar c : text) {
+        if (c.category() == QChar::Other_Control || c.category() == QChar::Other_Format || c == QChar::LineSeparator
+            || c == QChar::ParagraphSeparator)
+            line += QLatin1Char(' ');
+        else
+            line += c;
+    }
+    line = line.simplified();
+    return line.size() > most ? line.left(most - 1) + QChar(0x2026) : line;
+}
+}
+
 QJsonObject Protector::raise(QJsonObject alert)
 {
+    for (const auto &[key, most] : {std::pair{QStringLiteral("title"), 160}, std::pair{QStringLiteral("body"), 600},
+                                    std::pair{QStringLiteral("file"), 200}, std::pair{QStringLiteral("name"), 200},
+                                    std::pair{QStringLiteral("program"), 300}, std::pair{QStringLiteral("signature"), 120},
+                                    std::pair{QStringLiteral("command"), 300}}) {
+        if (alert.contains(key))
+            alert.insert(key, plainLine(alert.value(key).toString(), most));
+    }
+    // A path is kept whole, since it names what Stop acts on, but never
+    // longer than a path can be.
+    if (alert.value(QStringLiteral("path")).toString().size() > 4096)
+        alert.insert(QStringLiteral("path"), alert.value(QStringLiteral("path")).toString().left(4096));
+    // At most twenty of one kind for one person an hour, then one line
+    // saying more came: nothing anyone plants can wash the record away.
+    {
+        const QString key = QStringLiteral("%1|%2|%3").arg(alert.value(QStringLiteral("for")).toInt(-1))
+                                .arg(alert.value(QStringLiteral("rule")).toString(), alert.value(QStringLiteral("level")).toString());
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        Burst &burst = m_bursts[key];
+        if (!burst.since.isValid() || burst.since.secsTo(now) >= 3600)
+            burst = Burst{now, 0};
+        if (++burst.count > MaxPerHour) {
+            if (burst.count == MaxPerHour + 1) {
+                QJsonObject more{{QStringLiteral("id"), m_record->newId()},
+                                 {QStringLiteral("kind"), QStringLiteral("protector")},
+                                 {QStringLiteral("step"), QStringLiteral("alert")},
+                                 {QStringLiteral("rule"), alert.value(QStringLiteral("rule"))},
+                                 {QStringLiteral("for"), alert.value(QStringLiteral("for"))},
+                                 {QStringLiteral("level"), alert.value(QStringLiteral("level"))},
+                                 {QStringLiteral("time"), now.toString(Qt::ISODate)},
+                                 {QStringLiteral("title"), QStringLiteral("Protector saw many more of these this hour")},
+                                 {QStringLiteral("body"), QStringLiteral("More than %1 warnings of one kind came in an hour, so "
+                                                                         "Protector stopped saying each one. Look in Protector.")
+                                                              .arg(MaxPerHour)}};
+                m_record->write(more);
+                Q_EMIT alerted(more);
+            }
+            return {};
+        }
+    }
     alert.insert(QStringLiteral("id"), m_record->newId());
     alert.insert(QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     QJsonObject line = alert;
@@ -335,7 +395,14 @@ void Protector::lookAtStartup()
                              .arg(entry.name, program.isEmpty() ? QStringLiteral("unknown") : program));
         }
         alert.insert(QStringLiteral("actions"), actions({"keep", "stop"}));
-        raise(alert);
+        if (raise(alert).isEmpty()) {
+            // Past the hour's allowance: not known yet, so a later look says
+            // it once there is room.
+            if (changed)
+                seen.insert(entry.path, known.value());
+            else
+                seen.remove(entry.path);
+        }
     }
     m_startup = seen;
     m_startupKnown = true;
@@ -344,8 +411,9 @@ void Protector::lookAtStartup()
     // The file is empty or missing on a desktop.
     QFile preload(m_options.systemRoot + QStringLiteral("/etc/ld.so.preload"));
     const QString preloaded = preload.open(QIODevice::ReadOnly) ? QString::fromUtf8(preload.readAll()).trimmed() : QString();
+    bool preloadSaid = true;
     if (!preloaded.isEmpty() && preloaded != m_preload) {
-        raise(QJsonObject{
+        preloadSaid = !raise(QJsonObject{
             {QStringLiteral("rule"), QStringLiteral("preload")},
             {QStringLiteral("for"), -1},
             {QStringLiteral("level"), QStringLiteral("island")},
@@ -356,9 +424,10 @@ void Protector::lookAtStartup()
              QStringLiteral("%1 is set to load into every program that starts. Hidden malware does this; ordinary apps "
                             "don't. Get help before you sign in to anything.")
                  .arg(preloaded.section(QLatin1Char('\n'), 0, 0))},
-            {QStringLiteral("actions"), actions({"keep"})}});
+            {QStringLiteral("actions"), actions({"keep"})}}).isEmpty();
     }
-    m_preload = preloaded;
+    if (preloadSaid)
+        m_preload = preloaded;
     save();
 }
 
@@ -369,6 +438,7 @@ void Protector::lookAtAccounts()
     const QMap<QString, uint> now = readAccounts(m_options.passwd);
     if (now.isEmpty())
         return;
+    QMap<QString, uint> known = now;
     if (m_accountsKnown) {
         for (auto it = now.cbegin(); it != now.cend(); ++it) {
             if (m_accounts.contains(it.key()))
@@ -377,7 +447,7 @@ void Protector::lookAtAccounts()
             const bool person = it.value() >= 1000 && it.value() < 60000;
             if (!admin && !person)
                 continue;
-            raise(QJsonObject{
+            const QJsonObject said = raise(QJsonObject{
                 {QStringLiteral("rule"), QStringLiteral("account")},
                 {QStringLiteral("for"), -1},
                 {QStringLiteral("level"), admin ? QStringLiteral("island") : QStringLiteral("ticker")},
@@ -392,9 +462,12 @@ void Protector::lookAtAccounts()
                                         "the account in System Settings, Users.")
                              .arg(it.key())},
                 {QStringLiteral("actions"), actions({"keep"})}});
+            // Past the hour's allowance: said on a later look.
+            if (said.isEmpty())
+                known.remove(it.key());
         }
     }
-    m_accounts = now;
+    m_accounts = known;
     m_accountsKnown = true;
     save();
 }
@@ -462,13 +535,52 @@ void Protector::lookAtDownloads()
 
 void Protector::check(const QString &path, uint uid)
 {
+    if (scanner().isEmpty())
+        return;
+    if (m_queue.size() >= MaxQueue) {
+        // Past the limit, a file is noted as not checked, once a burst,
+        // and forgotten, so a later look checks it once the queue drains.
+        m_seen.remove(path);
+        if (!m_overflowNoted) {
+            m_overflowNoted = true;
+            m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                        {QStringLiteral("kind"), QStringLiteral("protector")},
+                                        {QStringLiteral("step"), QStringLiteral("noted")},
+                                        {QStringLiteral("rule"), QStringLiteral("download-unchecked")},
+                                        {QStringLiteral("for"), int(uid)},
+                                        {QStringLiteral("title"), QStringLiteral("Too many downloads at once; some weren't checked")}});
+        }
+        return;
+    }
+    m_queue.append({path, uid});
+    checkNext();
+}
+
+void Protector::checkNext()
+{
+    if (m_scanning)
+        return;
+    if (m_queue.isEmpty()) {
+        if (m_overflowNoted) {
+            // Drained: what was skipped is looked at again.
+            m_overflowNoted = false;
+            QTimer::singleShot(0, this, &Protector::lookAtDownloads);
+        }
+        return;
+    }
+    const auto [path, uid] = m_queue.takeFirst();
     const QStringList command = scanner();
-    if (command.isEmpty())
-        return;
     QString why;
-    const int fd = Quarantine::openPlain(path, &why);
-    if (fd < 0)
+    const int fd = command.isEmpty() ? -1 : Quarantine::openPlain(path, &why);
+    if (fd < 0) {
+        QTimer::singleShot(0, this, &Protector::checkNext);
         return;
+    }
+    struct stat st {};
+    ::fstat(fd, &st);
+    const quint64 device = st.st_dev;
+    const quint64 inode = st.st_ino;
+    m_scanning = true;
     auto *process = new QProcess(this);
     process->setProcessChannelMode(QProcess::MergedChannels);
     process->setProgram(command.first());
@@ -476,22 +588,31 @@ void Protector::check(const QString &path, uint uid)
     // The scanner reads the file Protector opened, never the name, which
     // could be swapped for a link meanwhile.
     process->setChildProcessModifier([fd] { ::dup2(fd, 0); });
-    connect(process, &QProcess::finished, this, [this, process, path, uid, fd](int exitCode, QProcess::ExitStatus status) {
+    // A check that hangs is stopped, and the file noted as not checked.
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    connect(limit, &QTimer::timeout, process, &QProcess::kill);
+    connect(process, &QProcess::finished, this, [this, process, path, uid, fd, device, inode](int exitCode, QProcess::ExitStatus status) {
         ::close(fd);
-        const QString output = QString::fromUtf8(process->readAll());
+        const QString output = QString::fromUtf8(process->readAll().right(8192));
         process->deleteLater();
-        scanned(path, uid, status == QProcess::NormalExit ? exitCode : -1, output, QString());
+        m_scanning = false;
+        scanned(path, uid, status == QProcess::NormalExit ? exitCode : -1, output, device, inode);
+        checkNext();
     });
-    connect(process, &QProcess::errorOccurred, this, [process, fd](QProcess::ProcessError error) {
+    connect(process, &QProcess::errorOccurred, this, [this, process, fd](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)
             return;
         ::close(fd);
         process->deleteLater();
+        m_scanning = false;
+        QTimer::singleShot(0, this, &Protector::checkNext);
     });
+    limit->start(5 * 60 * 1000);
     process->start();
 }
 
-void Protector::scanned(const QString &path, uint uid, int exitCode, const QString &output, const QString &)
+void Protector::scanned(const QString &path, uint uid, int exitCode, const QString &output, quint64 device, quint64 inode)
 {
     const QDate today = QDate::currentDate();
     if (m_checkedOn != today) {
@@ -521,7 +642,9 @@ void Protector::scanned(const QString &path, uint uid, int exitCode, const QStri
     const QString id = m_record->newId();
     Quarantine::Item item;
     QString why;
-    const bool taken = m_quarantine.take(id, QStringLiteral("download"), path, uid, signature, &item, &why);
+    // Only the very file that was checked is set aside.
+    const bool taken = m_quarantine.take(id, QStringLiteral("download"), path, uid, signature, &item, &why,
+                                         Quarantine::Same{device, inode});
     Q_EMIT checked(path, true);
     if (taken) {
         raise(QJsonObject{
@@ -657,6 +780,10 @@ void Protector::weeklyCheck(std::function<void(int)> done)
                                         QStringLiteral("--no-colors"), QStringLiteral("--cronjob"),
                                         QStringLiteral("--report-file"), report, QStringLiteral("--log-file"),
                                         m_options.folder + QStringLiteral("/weekly-check.log")});
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    connect(limit, &QTimer::timeout, process, &QProcess::kill);
+    limit->start(30 * 60 * 1000);
     connect(process, &QProcess::finished, this, [this, process, report, done](int exitCode, QProcess::ExitStatus) {
         process->deleteLater();
         m_checking = false;
@@ -744,7 +871,9 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
         save();
         if (arguments.at(1) == QLatin1String("on")) {
             if (arguments.at(0) == QLatin1String("startup")) {
-                m_startupKnown = false;
+                // Compared with what it knew before it was switched off, so
+                // nothing planted meanwhile is taken as known.
+                m_startupKnown = !m_startup.isEmpty();
                 lookAtStartup();
             } else if (arguments.at(0) == QLatin1String("downloads")) {
                 lookAtDownloads();
@@ -786,6 +915,13 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
         if (rule != QLatin1String("startup"))
             return refuse(QStringLiteral("only something set to start can be stopped"));
         const QString path = alert.value(QStringLiteral("path")).toString();
+        // Only an entry Protector itself found where things are set to
+        // start, as it is now: never a path an alert was made to carry.
+        bool listed = false;
+        for (const StartupEntry &entry : startupEntries(homes(), m_options.systemRoot))
+            listed = listed || entry.path == path;
+        if (!listed)
+            return refuse(QStringLiteral("it is no longer set to start"));
         const QString id = m_record->newId();
         QString why;
         Quarantine::Item item;
@@ -835,8 +971,17 @@ QJsonObject Protector::state(uint uid) const
     QString output;
     const QString root = m_options.systemRoot;
     const bool sshd = QFileInfo::exists(root + QStringLiteral("/usr/lib/systemd/system/sshd.service"));
-    const bool remote = sshd && quick({QStringLiteral("systemctl"), QStringLiteral("is-enabled"), QStringLiteral("sshd.service")}, &output) == 0
-        && output.trimmed() == QLatin1String("enabled");
+    // On when anything of the SSH server's is running or set to start,
+    // its socket included: what is really listening, not one switch.
+    bool remote = false;
+    for (const QString &unit : {QStringLiteral("sshd.service"), QStringLiteral("sshd.socket")}) {
+        for (const QString &ask : {QStringLiteral("is-active"), QStringLiteral("is-enabled")}) {
+            output.clear();
+            if (sshd && quick({QStringLiteral("systemctl"), ask, unit}, &output) == 0
+                && (output.trimmed() == QLatin1String("active") || output.trimmed() == QLatin1String("enabled")))
+                remote = true;
+        }
+    }
     const bool ufw = QFileInfo::exists(root + QStringLiteral("/usr/bin/ufw"));
     output.clear();
     const bool firewall = ufw && quick({QStringLiteral("ufw"), QStringLiteral("status")}, &output) == 0

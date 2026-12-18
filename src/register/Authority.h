@@ -48,7 +48,9 @@ public:
 
     // Calls answered once polkit has decided, which waits on the person's
     // password where the action asks for it.
-    virtual void check(const QString &action, const QString &caller, std::function<void(Answer)> answered);
+    // what: the change in a few words, which the prompt shows.
+    virtual void check(const QString &action, const QString &caller, std::function<void(Answer)> answered,
+                       const QString &what = QString());
 
 private:
     QDBusConnection m_bus;

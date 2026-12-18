@@ -3,6 +3,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QJsonDocument>
 
@@ -23,17 +24,28 @@ QString Record::newId(const QDateTime &now)
     return now.toUTC().toString(QStringLiteral("yyyyMMdd-HHmmss")) + QStringLiteral("-%1").arg(++m_counter, 4, 10, QLatin1Char('0'));
 }
 
+QString Record::older() const
+{
+    return m_folder + QStringLiteral("/record.1.jsonl");
+}
+
 bool Record::write(QJsonObject line, const QDateTime &now)
 {
     if (!QDir().mkpath(m_folder))
         return false;
     line.insert(QStringLiteral("time"), now.toUTC().toString(Qt::ISODate));
+    // At its size limit the record moves aside whole, as record.1.jsonl,
+    // which is still read, so nothing can fill the record's folder.
+    if (QFileInfo(file()).size() > MaxBytes) {
+        QFile::remove(older());
+        QFile::rename(file(), older());
+    }
     QFile out(file());
     if (!out.open(QIODevice::WriteOnly | QIODevice::Append))
         return false;
-    // Readable by everyone on the computer, as the package manager's own log
-    // is; nothing secret is ever written here.
-    out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+    // The administrator's alone: each person reads their own entries
+    // through the register, which shows them only theirs.
+    out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     const QByteArray bytes = QJsonDocument(line).toJson(QJsonDocument::Compact) + '\n';
     if (out.write(bytes) != bytes.size())
         return false;
@@ -43,9 +55,10 @@ bool Record::write(QJsonObject line, const QDateTime &now)
 QJsonArray Record::lines(const QDateTime &since) const
 {
     QJsonArray found;
-    QFile in(file());
+    for (const QString &name : {older(), file()}) {
+    QFile in(name);
     if (!in.open(QIODevice::ReadOnly))
-        return found;
+        continue;
     while (!in.atEnd()) {
         const QByteArray raw = in.readLine().trimmed();
         if (raw.isEmpty())
@@ -56,6 +69,7 @@ QJsonArray Record::lines(const QDateTime &since) const
         if (since.isValid() && QDateTime::fromString(line.value(QStringLiteral("time")).toString(), Qt::ISODate) < since)
             continue;
         found.append(line);
+    }
     }
     return found;
 }

@@ -200,6 +200,13 @@ private Q_SLOTS:
         QCOMPARE(findJob(QStringLiteral("update"))->action, QStringLiteral("io.github.carlsonjm.splitrock.admin.update"));
         QCOMPARE(titleFor(*findJob(QStringLiteral("install")), {QStringLiteral("Split Rock"), QStringLiteral("1"), QStringLiteral("gimp")}),
                  QStringLiteral("Install gimp"));
+        // Only a package's name, in the ask split-rock-admin takes, reaches
+        // the password prompt.
+        const Job &install = *findJob(QStringLiteral("install"));
+        QCOMPARE(titleFor(install, {QStringLiteral("evil"), QStringLiteral("Split Rock"), QStringLiteral("1"), QStringLiteral("firefox")}),
+                 install.title);
+        QCOMPARE(titleFor(install, {QStringLiteral("Split Rock"), QStringLiteral("1"), QStringLiteral("Your bank needs you")}),
+                 install.title);
         QVERIFY(findJob(QStringLiteral("protector-keep"))->own);
         QVERIFY(!findJob(QStringLiteral("remote-login"))->own);
     }
@@ -247,9 +254,38 @@ private Q_SLOTS:
         // read as "the password prompt was closed".
         QCOMPARE(call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output), 126);
         QVERIFY(!QFile::exists(m_dir.filePath(QStringLiteral("ran"))));
+        // An ask with no password writes nothing to the record, so no one
+        // can fill it without one.
         Record record(m_state + QStringLiteral("/record"));
-        QCOMPARE(record.entries().first().toObject().value(QStringLiteral("step")).toString(), QStringLiteral("refused"));
+        QVERIFY(record.entries().first().toObject().value(QStringLiteral("step")).toString() != QLatin1String("asked"));
+        QVERIFY(!QString::fromUtf8(QJsonDocument(record.entries()).toJson()).contains(QStringLiteral("refused")));
         m_polkit.allow = true;
+    }
+
+    void anAskIsBoundedBeforeAnythingIsWritten()
+    {
+        QString output;
+        QCOMPARE(call({QStringLiteral("install"), QString(600, QLatin1Char('x'))}, &output), 2);
+        QStringList many;
+        for (int i = 0; i < 201; ++i)
+            many.append(QStringLiteral("p%1").arg(i));
+        QCOMPARE(call(QStringList{QStringLiteral("install")} + many, &output), 2);
+    }
+
+    void aFullRecordMovesAside()
+    {
+        QTemporaryDir dir;
+        Record record(dir.path());
+        QVERIFY(record.write({{QStringLiteral("id"), QStringLiteral("a")}, {QStringLiteral("step"), QStringLiteral("done")}}));
+        {
+            QFile big(record.file());
+            QVERIFY(big.open(QIODevice::Append));
+            big.write(QByteArray(Record::MaxBytes + 1, ' '));
+        }
+        QVERIFY(record.write({{QStringLiteral("id"), QStringLiteral("b")}, {QStringLiteral("step"), QStringLiteral("done")}}));
+        QVERIFY(QFileInfo(record.file()).size() < 1000);
+        QCOMPARE(record.entries().size(), 2);
+        QCOMPARE(int(QFileInfo(record.file()).permissions() & QFileDevice::ReadOther), 0);
     }
 
     void aFailedJobKeepsItsOutput()
@@ -383,6 +419,34 @@ private Q_SLOTS:
     }
 
     // --- Protector's senses --------------------------------------------
+
+    // A hundred downloads at once start one check at a time, never a
+    // hundred scanners side by side.
+    void downloadsAreCheckedOneAtATime()
+    {
+        QTemporaryDir dir;
+        const QString home = dir.filePath(QStringLiteral("home/pat"));
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::" + home.toUtf8() + ":/bin/bash\n");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        const QString busy = dir.filePath(QStringLiteral("busy"));
+        const QString overlap = dir.filePath(QStringLiteral("overlap"));
+        options.scanner = {QStringLiteral("/bin/sh"), QStringLiteral("-c"),
+                           QStringLiteral("[ -e '%1' ] && touch '%2'; touch '%1'; sleep 0.05; rm -f '%1'; exit 0").arg(busy, overlap)};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        Protector protector(&record, options);
+        QSignalSpy checked(&protector, &Protector::checked);
+        for (int i = 0; i < 8; ++i) {
+            write(home + QStringLiteral("/Downloads/f%1").arg(i), "x");
+            protector.check(home + QStringLiteral("/Downloads/f%1").arg(i), 1000);
+        }
+        QVERIFY(protector.queued() >= 6);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 8, 10000);
+        QVERIFY(!QFile::exists(overlap));
+    }
 
     void aHarmfulDownloadIsSetAsideAtOnce()
     {
@@ -659,7 +723,12 @@ private Q_SLOTS:
     {
         QCOMPARE(programOf(QStringLiteral("env A=1 \"/opt/My App/run\" --x")), QStringLiteral("/opt/My App/run"));
         QCOMPARE(programOf(QStringLiteral("-/usr/bin/thing")), QStringLiteral("/usr/bin/thing"));
-        QVERIFY(installedProgram(QStringLiteral("steam")));
+        // A bare name counts only when the system has it.
+        QVERIFY(installedProgram(QStringLiteral("ls")));
+        QVERIFY(!installedProgram(QStringLiteral("no-such-program-here")));
+        // A shell or an interpreter says nothing about what it will run.
+        QVERIFY(!installedProgram(QStringLiteral("sh")));
+        QVERIFY(!installedProgram(QStringLiteral("/usr/bin/python3")));
         QVERIFY(installedProgram(QStringLiteral("/usr/bin/flatpak")));
         QVERIFY(!installedProgram(QStringLiteral("/home/test/.local/bin/x")));
         QVERIFY(!installedProgram(QStringLiteral("/tmp/x")));

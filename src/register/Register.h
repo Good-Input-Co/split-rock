@@ -46,6 +46,8 @@ public:
         QString logs;
         // The register's settings: which Helper jobs it carries, so far.
         QString settings;
+        // How long a job may run before it is stopped, in milliseconds.
+        int timeLimit = 3 * 60 * 60 * 1000;
     };
 
     Register(Record *record, Authority *authority, Options options, QObject *parent = nullptr);
@@ -102,7 +104,14 @@ private:
     void line(Run &run, const QString &text);
     void finish(const Run &run, int exitCode);
     void send(const QString &destination, const QString &signal, const QVariantList &arguments);
+    // The caller's account; NoUid when it can't be told, which is refused.
+    static constexpr uint NoUid = uint(-1);
     uint callerUid() const;
+    // Refuses the call, as a bus error, when the caller can't be told.
+    bool known(uint uid) const;
+    // Asks waiting for the password prompt, by account: at most a few at a
+    // time, so no one can queue prompts or fill anything without a password.
+    QHash<uint, int> m_asking;
 
     Record *m_record;
     Authority *m_authority;

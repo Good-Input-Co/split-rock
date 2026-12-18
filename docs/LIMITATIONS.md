@@ -56,7 +56,19 @@ What Split Rock does not do yet, and what it will not do.
   the Downloads row says so. A file larger than what `clamd` is set to read is
   recorded as not checked.
 - Passwords and keys needs `auditd` running; without it the row says so.
-- The record is never rotated yet.
+- Remote login's check with `sshd -T`, and the firewall rules it adds, have
+  not yet run against a real SSH server.
+- Passwords and keys lets copying tools (rsync, scp, sftp, restic) and file
+  managers read any saved password or key without a word, so a key copied
+  off the computer with `scp` is not said.
+- Accounts says a new administrator account, not a person added to the
+  administrators' group or to sudoers.
+- System tightening's settings lose to any sysctl file that sorts after
+  `60-`; the register doesn't check the values the kernel ends up with.
+- Turning the firewall off doesn't bring back default rules the person had
+  set before Protector turned it on.
+- Search's island may read Protector's words as markup; Core turns angle
+  brackets into look-alikes until Search shows them as plain text.
 - Off-computer backups (restic) and putting a file back from the hourly
   snapshots of home folders are not built.
 - Search's Helpers row places its own Layouts after Health check; with
