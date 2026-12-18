@@ -25,4 +25,21 @@ bool adminTrusted(const QString &program, QString *why = nullptr);
 QStringList adminJob(const QStringList &elevate, const QStringList &helper, const QString &job,
                      const QStringList &arguments, const QString &logs = {}, QString *why = nullptr);
 
+// The register: the system service that runs the same named jobs before
+// anyone signs in, asking polkit itself (docs/REGISTER.md). Its program, which
+// is also its client.
+QString registerProgram();
+
+// The Helper jobs the register carries now, asked of the running register;
+// empty where it isn't installed or running, so every job keeps the password
+// prompt and split-rock-admin. A job moves to the register only once it
+// passed on a real computer (docs/REGISTER.md § Moving the Helpers' jobs).
+QStringList registerCarries();
+
+// The program that runs one of the administrator's jobs through the
+// register: its client, the job and its arguments. Empty, with why, when the
+// client can't be trusted, as adminJob is.
+QStringList registerJob(const QStringList &client, const QString &job, const QStringList &arguments,
+                        QString *why = nullptr);
+
 } // namespace splitrock

@@ -243,6 +243,53 @@ target_link_libraries(split-rock-tools-mcp PRIVATE Qt6::Core Qt6::Network)
 target_compile_options(split-rock-tools-mcp PRIVATE -Wall -Wextra)
 install(TARGETS split-rock-tools-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 
+# The register: the system service that changes the system for the Helpers,
+# before anyone signs in, keeps the record and holds Protector
+# (docs/REGISTER.md). A library, so the tests can drive it on a bus of their
+# own, and the program, which is also the Helpers' client.
+add_library(splitrock_register STATIC
+    src/register/Authority.cpp
+    src/register/Jobs.cpp
+    src/register/Protector.cpp
+    src/register/Quarantine.cpp
+    src/register/Record.cpp
+    src/register/Register.cpp
+    src/register/Senses.cpp
+)
+target_include_directories(splitrock_register PUBLIC src)
+target_link_libraries(splitrock_register PUBLIC Qt6::Core Qt6::DBus)
+target_compile_options(splitrock_register PRIVATE -Wall -Wextra)
+qt_add_executable(split-rock-register src/register/main.cpp)
+target_link_libraries(split-rock-register PRIVATE splitrock_register)
+target_compile_definitions(split-rock-register PRIVATE
+    SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin"
+    SPLIT_ROCK_DATA="${CMAKE_INSTALL_FULL_DATADIR}/split-rock")
+target_compile_options(split-rock-register PRIVATE -Wall -Wextra)
+install(TARGETS split-rock-register RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+set(SPLIT_ROCK_REGISTER_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-register")
+foreach(file split-rock-register.service io.github.carlsonjm.splitrock.Register.service
+        io.github.carlsonjm.splitrock.Register.conf io.github.carlsonjm.splitrock.protector.policy)
+    configure_file(data/${file}.in ${CMAKE_CURRENT_BINARY_DIR}/data/${file} @ONLY)
+endforeach()
+# A system service, started with the computer.
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/split-rock-register.service
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/io.github.carlsonjm.splitrock.Register.service
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/system-services)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/io.github.carlsonjm.splitrock.Register.conf
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/system.d)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/io.github.carlsonjm.splitrock.protector.policy
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
+# Protector's system tightening, switched off by masking them in /etc.
+install(FILES data/protector/60-split-rock-protector-sysctl.conf
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/sysctl.d RENAME 60-split-rock-protector.conf)
+install(FILES data/protector/60-split-rock-protector-modprobe.conf
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/modprobe.d RENAME 60-split-rock-protector.conf)
+install(FILES data/protector/60-split-rock-protector.rules
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/protector)
+target_compile_definitions(splitrock_core PUBLIC
+    SPLIT_ROCK_REGISTER_PROGRAM="${SPLIT_ROCK_REGISTER_PROGRAM}")
+
 # A package build leaves the tests out.
 option(BUILD_TESTING "Build the tests" ON)
 option(SPLIT_ROCK_LIVE_TESTS "Build the checks that change the signed-in person's settings, run by hand" OFF)

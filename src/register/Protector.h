@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+
+#include "register/Quarantine.h"
+#include "register/Record.h"
+#include "register/Senses.h"
+
+#include <QDateTime>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QSet>
+#include <QStringList>
+
+#include <functional>
+
+class QFileSystemWatcher;
+class QTimer;
+
+namespace splitrock::reg {
+
+// Protector 1: inputOS's answer to Windows Defender, as rules and lists with
+// no model anywhere (docs/REGISTER.md § Protector).
+//
+// It lives inside the register, so only the register can change it. Its
+// senses watch for a harmful download, something new set to start by itself,
+// a program reading saved passwords or keys that has no business there, and a
+// new account. A download that matches known malware is set aside at once,
+// and can be put back; everything else is an alert the person decides on.
+// Protector never deletes anything by itself, and nothing it sees ever leaves
+// the computer. A model, when one comes, may raise an alert, never clear one.
+class Protector : public QObject
+{
+    Q_OBJECT
+
+public:
+    struct Options {
+        // Protector's own folder: its settings, what it already knows, its
+        // open alerts and what it set aside.
+        QString folder;
+        QString passwd = QStringLiteral("/etc/passwd");
+        // The root its system folders are read under; "" for the computer.
+        QString systemRoot;
+        // The malware scanner, reading the file on its standard input; found
+        // when empty: clamdscan where ClamAV's daemon runs, clamscan otherwise.
+        QStringList scanner;
+        QStringList auditctl{QStringLiteral("auditctl")};
+        QString auditLog = QStringLiteral("/var/log/audit/audit.log");
+        // The audit watches on accounts, administrator rights and what
+        // starts by itself, loaded once when the audit system is there.
+        QString auditRules;
+        QStringList lynis{QStringLiteral("lynis")};
+        // Runs a short command and gives what it printed, with its exit code;
+        // for reading the firewall, remote login and the audit system.
+        std::function<int(const QStringList &command, QString *output)> quick;
+        // How long a download must sit still before it is checked, and how
+        // often the slower senses look again, in milliseconds.
+        int settle = 3000;
+        int poll = 10 * 60 * 1000;
+        int auditPoll = 3000;
+    };
+
+    Protector(Record *record, Options options, QObject *parent = nullptr);
+
+    // Reads what it knows and starts every sense that is switched on.
+    void start();
+
+    // One of Protector's own jobs (register/Jobs.h), for the caller uid;
+    // each line of what it says goes to line, and done ends it.
+    void run(const QString &job, const QStringList &arguments, uint uid, std::function<void(const QString &)> line,
+             std::function<void(int)> done);
+
+    // What the caller may see of Protector: its senses, the switches,
+    // what it set aside of theirs, and the last weekly check.
+    QJsonObject state(uint uid) const;
+    // The caller's open alerts, newest first.
+    QJsonArray alerts(uint uid) const;
+
+    // The senses' looks, run on their own timers; called directly by tests.
+    void lookAtStartup();
+    void lookAtAccounts();
+    void lookAtDownloads();
+    void readAudit();
+    void watchSecrets();
+    // Checks one file now, as a download is checked.
+    void check(const QString &path, uint uid);
+
+Q_SIGNALS:
+    void alerted(const QJsonObject &alert);
+    // A download was checked, found clean or not.
+    void checked(const QString &path, bool harmful);
+
+private:
+    struct Seen {
+        qint64 size = -1;
+        QDateTime modified;
+    };
+
+    void load();
+    void save() const;
+    bool on(const QString &sense) const;
+    QJsonObject raise(QJsonObject alert);
+    void close(const QString &alertId);
+    QJsonObject findAlert(const QString &id) const;
+    bool visible(const QJsonObject &entry, uint uid) const;
+    QStringList scanner() const;
+    void scanned(const QString &path, uint uid, int exitCode, const QString &output, const QString &sha);
+    void weeklyCheck(std::function<void(int)> done);
+    int quick(const QStringList &command, QString *output = nullptr) const;
+    QList<Home> homes() const;
+
+    Record *m_record;
+    Options m_options;
+    Quarantine m_quarantine;
+    QJsonObject m_settings;
+    // Startup entries by path, and their contents' hashes.
+    QHash<QString, QString> m_startup;
+    bool m_startupKnown = false;
+    QMap<QString, uint> m_accounts;
+    bool m_accountsKnown = false;
+    QJsonArray m_alerts;
+    QJsonObject m_weekly;
+    // Downloads: each watched folder's files and how they looked.
+    QFileSystemWatcher *m_watcher = nullptr;
+    QHash<QString, uint> m_folders;
+    QHash<QString, Seen> m_seen;
+    QSet<QString> m_waiting;
+    qint64 m_checkedToday = 0;
+    QDate m_checkedOn;
+    // Secrets: what is watched, how far the audit log was read, and what
+    // was already said today.
+    QSet<QString> m_secretWatches;
+    bool m_rulesLoaded = false;
+    QString m_preload;
+    QString m_secretsWhy;
+    qint64 m_auditAt = -1;
+    QHash<QString, QDate> m_said;
+    QTimer *m_poll = nullptr;
+    QTimer *m_audit = nullptr;
+    bool m_checking = false;
+};
+
+} // namespace splitrock::reg

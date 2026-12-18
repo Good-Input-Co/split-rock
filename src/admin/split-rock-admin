@@ -38,6 +38,14 @@
 #                                           the commit it had before
 #   appstore NAME SNAP                      add the app store: Discover and
 #                                           Flatpak from the shelf, and Flathub
+#   remote-login on|off                     Protector's Remote login: the SSH
+#                                           server, key-only, and its port in
+#                                           the firewall
+#   tightening on|off                       Protector's system tightening: its
+#                                           kernel settings and blocked parts,
+#                                           masked in /etc when off
+#   firewall on|off                         the firewall (ufw), as inputOS sets
+#                                           it: nothing in, everything out
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
 # SNAP is 1 to take a restore point before and after, 0 not to; where
@@ -52,20 +60,30 @@ refuse() {
 }
 
 # Run by the system's prompt, which names the person it asked in PKEXEC_UID
-# and passes on nothing else of theirs, it is the administrator, with a safe
-# PATH of its own. Run otherwise, as by a test, it keeps the rights and the
-# stand-ins it was started with, and may log elsewhere.
-if [ -n "${PKEXEC_UID+set}" ]; then
+# and passes on nothing else of theirs, or by the register, the system
+# service that asked polkit itself (docs/REGISTER.md), it is the
+# administrator, with a safe PATH of its own. Run otherwise, as by a test, it
+# keeps the rights and the stand-ins it was started with, and may log
+# elsewhere.
+if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ "$(id -u)" = 0 ]; }; then
     PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
     export PATH
     logs=/var/log
+    etc=/etc
     pkgcache=/var/cache/pacman/pkg
     dblock=/var/lib/pacman/db.lck
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
     dblock=${SPLIT_ROCK_ADMIN_DBLOCK:-/var/lib/pacman/db.lck}
+    # Where the system's settings folders are, for Protector's switches.
+    etc=${SPLIT_ROCK_ADMIN_ETC:-/etc}
 fi
+
+is_switch() {
+    case ${1-} in on|off) return 0 ;; esac
+    return 1
+}
 
 is_snap() {
     case ${1-} in 0|1) return 0 ;; esac
@@ -474,6 +492,64 @@ appstore)
     # for everyone on the computer. Nothing here comes from the caller.
     transaction "$1: Add the app store" "$2" "$logs/split-rock-install.log" sh -c \
         'pacman -S --needed --noconfirm --noprogressbar --color never -- discover flatpak && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo'
+    ;;
+
+remote-login)
+    [ $# -eq 1 ] && is_switch "$1" || refuse "remote-login takes on or off"
+    [ -f /usr/lib/systemd/system/sshd.service ] || refuse "the SSH server isn't installed"
+    conf=$etc/ssh/sshd_config.d/50-split-rock.conf
+    if [ "$1" = on ]; then
+        # Keys only: no password ever crosses the network, and never the
+        # administrator's account.
+        mkdir -p "$etc/ssh/sshd_config.d"
+        printf '%s\n' "# Remote login, switched on in Protector (Split Rock). Keys only." \
+            "PasswordAuthentication no" "KbdInteractiveAuthentication no" "PermitRootLogin no" > "$conf"
+        systemctl enable --now sshd.service || exit 1
+        command -v ufw >/dev/null 2>&1 && ufw allow 22/tcp
+        echo "Remote login is on, with keys only."
+    else
+        systemctl disable --now sshd.service
+        command -v ufw >/dev/null 2>&1 && ufw delete allow 22/tcp
+        rm -f -- "$conf"
+        echo "Remote login is off."
+    fi
+    exit 0
+    ;;
+
+tightening)
+    [ $# -eq 1 ] && is_switch "$1" || refuse "tightening takes on or off"
+    # The files ship under /usr/lib; a link to /dev/null of the same name in
+    # /etc masks each one, which is how it is switched off and undone.
+    for kind in sysctl.d modprobe.d; do
+        mask=$etc/$kind/60-split-rock-protector.conf
+        if [ "$1" = off ]; then
+            mkdir -p "$etc/$kind"
+            [ -e "$mask" ] && [ ! -L "$mask" ] && refuse "$mask is a file of its own; it is left as it is"
+            ln -sfn /dev/null "$mask"
+        else
+            [ -L "$mask" ] && rm -f -- "$mask"
+        fi
+    done
+    # Switched on, the kernel settings take effect now. Switched off, the
+    # system's own values come back at the next start, and so do the parts
+    # it blocked.
+    sysctl --system >/dev/null 2>&1
+    if [ "$1" = on ]; then
+        echo "System tightening is on."
+    else
+        echo "System tightening is off from the next start."
+    fi
+    exit 0
+    ;;
+
+firewall)
+    [ $# -eq 1 ] && is_switch "$1" || refuse "firewall takes on or off"
+    command -v ufw >/dev/null 2>&1 || refuse "the firewall (ufw) isn't installed"
+    if [ "$1" = on ]; then
+        ufw default deny incoming && ufw default allow outgoing && ufw --force enable && systemctl enable ufw.service
+    else
+        ufw disable
+    fi
     ;;
 
 *)

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/Admin.h"
 
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusReply>
 #include <QDir>
 #include <QFileInfo>
 
@@ -46,6 +50,35 @@ QStringList adminJob(const QStringList &elevate, const QStringList &helper, cons
     if (!logs.isEmpty())
         program << QStringLiteral("SPLIT_ROCK_ADMIN_LOGS=") + logs;
     return program + helper + QStringList{job} + arguments;
+}
+
+QString registerProgram()
+{
+    return QStringLiteral(SPLIT_ROCK_REGISTER_PROGRAM);
+}
+
+QStringList registerCarries()
+{
+    const QString service = QStringLiteral("io.github.carlsonjm.splitrock.Register");
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected() || !bus.interface() || !bus.interface()->isServiceRegistered(service).value())
+        return {};
+    const QDBusMessage call = QDBusMessage::createMethodCall(service, QStringLiteral("/Register"),
+                                                             QStringLiteral("io.github.carlsonjm.splitrock.Register1"),
+                                                             QStringLiteral("Carries"));
+    const QDBusReply<QStringList> reply = bus.call(call, QDBus::Block, 1500);
+    return reply.isValid() ? reply.value() : QStringList();
+}
+
+QStringList registerJob(const QStringList &client, const QString &job, const QStringList &arguments, QString *why)
+{
+    if (client.isEmpty())
+        return {};
+    // In a test the client is a stand-in run as the test; the real one must
+    // be the administrator's, as split-rock-admin must.
+    if (client.size() == 1 && !adminTrusted(client.first(), why))
+        return {};
+    return client + QStringList{QStringLiteral("call"), job} + arguments;
 }
 
 } // namespace splitrock

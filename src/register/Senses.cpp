@@ -1,0 +1,449 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "register/Senses.h"
+
+#include "register/Quarantine.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QJsonArray>
+#include <QRegularExpression>
+
+#include <unistd.h>
+
+namespace splitrock::reg {
+
+namespace {
+
+// A file in a person's home, read without following a link anywhere on its
+// way: the register reads as the administrator, and a link could point it at
+// any file on the computer. At most 256 KB.
+QByteArray readPlain(const QString &path)
+{
+    const int fd = Quarantine::openPlain(path);
+    if (fd < 0)
+        return {};
+    QByteArray bytes;
+    char buffer[16384];
+    ssize_t got;
+    while ((got = ::read(fd, buffer, sizeof buffer)) > 0 && bytes.size() < 256 * 1024)
+        bytes.append(buffer, got);
+    ::close(fd);
+    return bytes;
+}
+
+QString sha256(const QByteArray &bytes)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+// The value of `key=` in a desktop file's [Desktop Entry] or a unit's
+// [Service] (or any group when group is empty).
+QString value(const QByteArray &bytes, const QString &key, const QString &group = {})
+{
+    QString current;
+    for (const QByteArray &raw : bytes.split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            current = line;
+            continue;
+        }
+        if (!group.isEmpty() && current != group)
+            continue;
+        const qsizetype eq = line.indexOf(QLatin1Char('='));
+        if (eq > 0 && line.left(eq).trimmed() == key)
+            return line.mid(eq + 1).trimmed();
+    }
+    return {};
+}
+
+QStringList files(const QString &folder, const QStringList &patterns)
+{
+    QStringList found;
+    const QDir dir(folder);
+    for (const QString &name : dir.entryList(patterns, QDir::Files | QDir::System | QDir::Hidden, QDir::Name))
+        found.append(dir.filePath(name));
+    return found;
+}
+
+QStringList folders(const QString &folder)
+{
+    QStringList found;
+    const QDir dir(folder);
+    for (const QString &name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden, QDir::Name))
+        found.append(dir.filePath(name));
+    return found;
+}
+
+QString decodeAudit(const QString &raw)
+{
+    if (raw.startsWith(QLatin1Char('"')) && raw.endsWith(QLatin1Char('"')) && raw.size() >= 2)
+        return raw.mid(1, raw.size() - 2);
+    // A value with a space or other odd letter is written as hex.
+    static const QRegularExpression hex(QStringLiteral("^[0-9A-F]+$"));
+    if (raw.size() % 2 == 0 && hex.match(raw).hasMatch())
+        return QString::fromUtf8(QByteArray::fromHex(raw.toLatin1()));
+    return raw;
+}
+
+QHash<QString, QString> auditFields(const QString &line)
+{
+    QHash<QString, QString> fields;
+    static const QRegularExpression field(QStringLiteral(R"x((\w+)=("[^"]*"|\S+))x"));
+    auto it = field.globalMatch(line);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        if (fields.contains(m.captured(1)))
+            continue;
+        // Only names are ever written in hex; a number never is.
+        static const QStringList named{QStringLiteral("name"), QStringLiteral("exe"), QStringLiteral("cwd"),
+                                       QStringLiteral("comm"), QStringLiteral("key")};
+        const QString raw = m.captured(2);
+        fields.insert(m.captured(1), named.contains(m.captured(1)) ? decodeAudit(raw) : raw);
+    }
+    return fields;
+}
+
+} // namespace
+
+QList<Home> readHomes(const QString &passwd)
+{
+    QList<Home> homes;
+    QFile file(passwd);
+    if (!file.open(QIODevice::ReadOnly))
+        return homes;
+    for (const QByteArray &raw : file.readAll().split('\n')) {
+        const QStringList parts = QString::fromUtf8(raw).split(QLatin1Char(':'));
+        if (parts.size() < 7)
+            continue;
+        const uint uid = parts.at(2).toUInt();
+        const QString shell = parts.at(6);
+        if (uid < 1000 || uid >= 60000 || shell.endsWith(QLatin1String("nologin")) || shell.endsWith(QLatin1String("/false")))
+            continue;
+        if (!parts.at(5).startsWith(QLatin1Char('/')) || !QFileInfo(parts.at(5)).isDir())
+            continue;
+        homes.append(Home{uid, parts.at(3).toUInt(), parts.at(0), QDir::cleanPath(parts.at(5))});
+    }
+    return homes;
+}
+
+QMap<QString, uint> readAccounts(const QString &passwd)
+{
+    QMap<QString, uint> accounts;
+    QFile file(passwd);
+    if (!file.open(QIODevice::ReadOnly))
+        return accounts;
+    for (const QByteArray &raw : file.readAll().split('\n')) {
+        const QStringList parts = QString::fromUtf8(raw).split(QLatin1Char(':'));
+        if (parts.size() >= 3 && !parts.at(0).isEmpty())
+            accounts.insert(parts.at(0), parts.at(2).toUInt());
+    }
+    return accounts;
+}
+
+QString downloadsOf(const Home &home)
+{
+    const QByteArray dirs = readPlain(home.home + QStringLiteral("/.config/user-dirs.dirs"));
+    for (const QByteArray &raw : dirs.split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (!line.startsWith(QLatin1String("XDG_DOWNLOAD_DIR=")))
+            continue;
+        QString path = line.mid(17);
+        if (path.startsWith(QLatin1Char('"')) && path.endsWith(QLatin1Char('"')) && path.size() >= 2)
+            path = path.mid(1, path.size() - 2);
+        path.replace(QStringLiteral("$HOME"), home.home);
+        path = QDir::cleanPath(path);
+        // Only a folder inside the home: the register never watches a
+        // folder the person doesn't own.
+        if (path.startsWith(home.home + QLatin1Char('/')))
+            return path;
+    }
+    return home.home + QStringLiteral("/Downloads");
+}
+
+QString programOf(const QString &command)
+{
+    static const QRegularExpression words(QStringLiteral(R"x("([^"]*)"|'([^']*)'|(\S+))x"));
+    QStringList parts;
+    auto it = words.globalMatch(command);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        parts.append(!m.captured(1).isNull() ? m.captured(1) : !m.captured(2).isNull() ? m.captured(2) : m.captured(3));
+    }
+    // A unit's ExecStart may start with its own marks (-, @, +, !).
+    while (!parts.isEmpty()) {
+        QString first = parts.first();
+        while (!first.isEmpty() && QStringLiteral("-@+!:").contains(first.at(0)))
+            first.remove(0, 1);
+        if (first == QLatin1String("env") || first == QLatin1String("/usr/bin/env") || first.contains(QLatin1Char('='))
+            || first.isEmpty()) {
+            parts.removeFirst();
+            continue;
+        }
+        return first;
+    }
+    return {};
+}
+
+bool installedProgram(const QString &program)
+{
+    if (program.isEmpty())
+        return false;
+    const QString name = QFileInfo(program).fileName();
+    if (name == QLatin1String("flatpak"))
+        return true;
+    const QString full = program.startsWith(QLatin1Char('/')) ? QDir::cleanPath(program) : QStringLiteral("/usr/bin/") + program;
+    return full.startsWith(QLatin1String("/usr/")) || full.startsWith(QLatin1String("/opt/")) || full.startsWith(QLatin1String("/app/"))
+        || full.startsWith(QLatin1String("/var/lib/flatpak/"));
+}
+
+QList<StartupEntry> startupEntries(const QList<Home> &homes, const QString &systemRoot)
+{
+    QList<StartupEntry> found;
+    const auto desktop = [&found](const QString &path, const QString &where, int uid) {
+        const QByteArray bytes = readPlain(path);
+        if (bytes.isEmpty())
+            return;
+        const QString group = QStringLiteral("[Desktop Entry]");
+        if (value(bytes, QStringLiteral("Hidden"), group) == QLatin1String("true")
+            || value(bytes, QStringLiteral("X-GNOME-Autostart-enabled"), group) == QLatin1String("false"))
+            return;
+        StartupEntry entry;
+        entry.path = path;
+        entry.where = where;
+        entry.uid = uid;
+        entry.name = value(bytes, QStringLiteral("Name"), group);
+        if (entry.name.isEmpty())
+            entry.name = QFileInfo(path).completeBaseName();
+        entry.command = value(bytes, QStringLiteral("Exec"), group);
+        entry.sha256 = sha256(bytes);
+        found.append(entry);
+    };
+    const auto unit = [&found](const QString &path, const QString &where, int uid) {
+        const QByteArray bytes = readPlain(path);
+        StartupEntry entry;
+        entry.path = path;
+        entry.where = where;
+        entry.uid = uid;
+        entry.name = value(bytes, QStringLiteral("Description"), QStringLiteral("[Unit]"));
+        if (entry.name.isEmpty())
+            entry.name = QFileInfo(path).fileName();
+        entry.command = value(bytes, QStringLiteral("ExecStart"));
+        entry.sha256 = sha256(bytes);
+        found.append(entry);
+    };
+    const auto wanted = [&unit](const QString &units, const QString &where, int uid) {
+        // What is set to start: each unit linked from a .wants folder, read
+        // where the link points when that is a unit file of its own.
+        for (const QString &wants : folders(units)) {
+            if (!wants.endsWith(QLatin1String(".wants")))
+                continue;
+            for (const QString &link : files(wants, {QStringLiteral("*.service"), QStringLiteral("*.timer"),
+                                                     QStringLiteral("*.path"), QStringLiteral("*.socket")})) {
+                const QFileInfo info(link);
+                const QString target = info.isSymLink() ? info.symLinkTarget() : link;
+                // A unit a package put under /usr/lib is the package's own.
+                if (target.startsWith(QLatin1String("/usr/")))
+                    continue;
+                unit(target, where, uid);
+            }
+        }
+    };
+
+    for (const Home &home : homes) {
+        const int uid = int(home.uid);
+        for (const QString &path : files(home.home + QStringLiteral("/.config/autostart"), {QStringLiteral("*.desktop")}))
+            desktop(path, QStringLiteral("user"), uid);
+        for (const QString &path : files(home.home + QStringLiteral("/.config/plasma-workspace/env"), {QStringLiteral("*.sh")})) {
+            const QByteArray bytes = readPlain(path);
+            found.append(StartupEntry{path, QStringLiteral("user"), uid, QFileInfo(path).fileName(),
+                                      QStringLiteral("/bin/sh ") + path, sha256(bytes)});
+        }
+        wanted(home.home + QStringLiteral("/.config/systemd/user"), QStringLiteral("user"), uid);
+    }
+    const QString etc = systemRoot + QStringLiteral("/etc");
+    for (const QString &path : files(etc + QStringLiteral("/xdg/autostart"), {QStringLiteral("*.desktop")}))
+        desktop(path, QStringLiteral("system"), -1);
+    wanted(etc + QStringLiteral("/systemd/system"), QStringLiteral("system"), -1);
+    wanted(etc + QStringLiteral("/systemd/user"), QStringLiteral("system"), -1);
+    return found;
+}
+
+QList<SecretFile> secretFiles(const Home &home)
+{
+    QList<SecretFile> found;
+    const QString h = home.home;
+    const auto add = [&found](const QStringList &paths, const QString &family) {
+        for (const QString &path : paths)
+            found.append(SecretFile{path, family});
+    };
+    const QStringList firefoxFiles{QStringLiteral("logins.json"), QStringLiteral("key4.db"), QStringLiteral("cookies.sqlite")};
+    for (const QString &root : {h + QStringLiteral("/.mozilla/firefox"),
+                                h + QStringLiteral("/.var/app/org.mozilla.firefox/.mozilla/firefox"),
+                                h + QStringLiteral("/.librewolf"), h + QStringLiteral("/.zen"),
+                                h + QStringLiteral("/.thunderbird")}) {
+        for (const QString &profile : folders(root))
+            add(files(profile, firefoxFiles), QStringLiteral("browser"));
+    }
+    // Output Browser keeps its own Firefox profile.
+    for (const QString &kit : folders(h + QStringLiteral("/.local/share"))) {
+        if (!QFileInfo(kit).fileName().startsWith(QLatin1String("output-browser")))
+            continue;
+        for (const QString &profile : folders(kit))
+            add(files(profile, firefoxFiles), QStringLiteral("browser"));
+    }
+    const QStringList chromiums{QStringLiteral("google-chrome"), QStringLiteral("chromium"),
+                                QStringLiteral("BraveSoftware/Brave-Browser"), QStringLiteral("microsoft-edge"),
+                                QStringLiteral("vivaldi")};
+    QStringList chromeRoots;
+    for (const QString &name : chromiums)
+        chromeRoots << h + QStringLiteral("/.config/") + name;
+    for (const QString &app : {QStringLiteral("com.google.Chrome"), QStringLiteral("org.chromium.Chromium"),
+                               QStringLiteral("com.brave.Browser"), QStringLiteral("com.microsoft.Edge")}) {
+        for (const QString &name : chromiums)
+            chromeRoots << h + QStringLiteral("/.var/app/") + app + QStringLiteral("/config/") + name;
+    }
+    for (const QString &root : chromeRoots) {
+        for (const QString &profile : folders(root)) {
+            add(files(profile, {QStringLiteral("Login Data"), QStringLiteral("Cookies")}), QStringLiteral("browser"));
+            add(files(profile + QStringLiteral("/Network"), {QStringLiteral("Cookies")}), QStringLiteral("browser"));
+        }
+    }
+    for (const QString &key : files(h + QStringLiteral("/.ssh"), {QStringLiteral("id_*"), QStringLiteral("*.pem")})) {
+        if (!key.endsWith(QLatin1String(".pub")))
+            found.append(SecretFile{key, QStringLiteral("keys")});
+    }
+    add(files(h + QStringLiteral("/.gnupg/private-keys-v1.d"), {QStringLiteral("*.key")}), QStringLiteral("keys"));
+    add(files(h + QStringLiteral("/.local/share/keyrings"), {QStringLiteral("*.keyring")}), QStringLiteral("keyring"));
+    add(files(h + QStringLiteral("/.local/share/kwalletd"), {QStringLiteral("*.kwl"), QStringLiteral("*.salt")}),
+        QStringLiteral("keyring"));
+    return found;
+}
+
+QString familyOf(const QString &path)
+{
+    if (path.contains(QLatin1String("/.ssh/")) || path.contains(QLatin1String("/.gnupg/")))
+        return QStringLiteral("keys");
+    if (path.contains(QLatin1String("/keyrings/")) || path.contains(QLatin1String("/kwalletd/")))
+        return QStringLiteral("keyring");
+    return QStringLiteral("browser");
+}
+
+bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed)
+{
+    if (!exe.startsWith(QLatin1Char('/')) || !installedProgram(exe))
+        return false;
+    if (alsoAllowed.contains(exe))
+        return true;
+    const QString name = QFileInfo(exe).fileName();
+    const auto starts = [&name](const QStringList &prefixes) {
+        for (const QString &prefix : prefixes) {
+            if (name == prefix || name.startsWith(prefix + QLatin1Char('-')) || name.startsWith(prefix + QLatin1Char('_')))
+                return true;
+        }
+        return false;
+    };
+    // The person's file managers and backups, which copy whole folders.
+    if (starts({QStringLiteral("dolphin"), QStringLiteral("kioworker"), QStringLiteral("kioslave5"),
+                QStringLiteral("krusader"), QStringLiteral("nautilus"), QStringLiteral("restic"),
+                QStringLiteral("rsync"), QStringLiteral("borg"), QStringLiteral("kopia"), QStringLiteral("btrfs"),
+                QStringLiteral("snapper"), QStringLiteral("clamd"), QStringLiteral("clamscan"),
+                QStringLiteral("split-rock-register")}))
+        return true;
+    if (family == QLatin1String("browser"))
+        return starts({QStringLiteral("firefox"), QStringLiteral("librewolf"), QStringLiteral("zen"),
+                       QStringLiteral("floorp"), QStringLiteral("waterfox"), QStringLiteral("output"),
+                       QStringLiteral("chrome"), QStringLiteral("google-chrome"), QStringLiteral("chromium"),
+                       QStringLiteral("brave"), QStringLiteral("msedge"), QStringLiteral("microsoft-edge"),
+                       QStringLiteral("vivaldi"), QStringLiteral("thunderbird")});
+    if (family == QLatin1String("keys"))
+        return starts({QStringLiteral("ssh"), QStringLiteral("ssh-add"), QStringLiteral("ssh-agent"),
+                       QStringLiteral("ssh-keygen"), QStringLiteral("scp"), QStringLiteral("sftp"),
+                       QStringLiteral("sshfs"), QStringLiteral("gpg"), QStringLiteral("gpg-agent"),
+                       QStringLiteral("gpgsm")});
+    if (family == QLatin1String("keyring"))
+        return starts({QStringLiteral("kwalletd6"), QStringLiteral("kwalletd5"), QStringLiteral("ksecretd"),
+                       QStringLiteral("gnome-keyring-daemon")});
+    return false;
+}
+
+QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
+{
+    struct Event {
+        QString exe;
+        uint uid = 0;
+        bool keyed = false;
+        QString cwd;
+        QStringList names;
+    };
+    QHash<QString, Event> events;
+    QStringList order;
+    static const QRegularExpression serial(QStringLiteral(R"(msg=audit\([0-9.]+:(\d+)\))"));
+    for (const QByteArray &raw : log.split('\n')) {
+        const QString line = QString::fromUtf8(raw);
+        const auto m = serial.match(line);
+        if (!m.hasMatch())
+            continue;
+        const QString id = m.captured(1);
+        if (!events.contains(id))
+            order.append(id);
+        Event &event = events[id];
+        const auto fields = auditFields(line);
+        const QString type = fields.value(QStringLiteral("type"));
+        if (type == QLatin1String("SYSCALL")) {
+            event.exe = fields.value(QStringLiteral("exe"));
+            event.uid = fields.value(QStringLiteral("uid")).toUInt();
+            event.keyed = fields.value(QStringLiteral("key")) == key;
+        } else if (type == QLatin1String("CWD")) {
+            event.cwd = fields.value(QStringLiteral("cwd"));
+        } else if (type == QLatin1String("PATH")) {
+            const QString name = fields.value(QStringLiteral("name"));
+            if (!name.isEmpty() && name != QLatin1String("(null)"))
+                event.names.append(name);
+        }
+    }
+    QList<AuditRead> reads;
+    for (const QString &id : order) {
+        const Event &event = events.value(id);
+        if (!event.keyed)
+            continue;
+        for (const QString &name : event.names) {
+            const QString path = name.startsWith(QLatin1Char('/')) ? name : QDir::cleanPath(event.cwd + QLatin1Char('/') + name);
+            if (QFileInfo(path).isDir())
+                continue;
+            reads.append(AuditRead{id, event.exe, path, event.uid});
+        }
+    }
+    return reads;
+}
+
+QJsonObject CheckReport::toJson() const
+{
+    return QJsonObject{{QStringLiteral("read"), read},
+                       {QStringLiteral("index"), index},
+                       {QStringLiteral("warnings"), QJsonArray::fromStringList(warnings)},
+                       {QStringLiteral("suggestions"), suggestions.size()}};
+}
+
+CheckReport readCheckReport(const QString &file)
+{
+    CheckReport report;
+    QFile in(file);
+    if (!in.open(QIODevice::ReadOnly))
+        return report;
+    report.read = true;
+    for (const QByteArray &raw : in.readAll().split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (line.startsWith(QLatin1String("hardening_index=")))
+            report.index = line.mid(16).toInt();
+        else if (line.startsWith(QLatin1String("warning[]=")))
+            report.warnings.append(line.mid(10).section(QLatin1Char('|'), 1, 1));
+        else if (line.startsWith(QLatin1String("suggestion[]=")))
+            report.suggestions.append(line.mid(13).section(QLatin1Char('|'), 1, 1));
+    }
+    return report;
+}
+
+} // namespace splitrock::reg

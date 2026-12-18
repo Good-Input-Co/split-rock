@@ -1,0 +1,834 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "register/Protector.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QJsonDocument>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include <memory>
+#include <unistd.h>
+
+namespace splitrock::reg {
+
+namespace {
+
+const QString SecretsKey = QStringLiteral("split-rock-secrets");
+
+QJsonObject readJson(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+bool writeJson(const QString &path, const QJsonObject &object)
+{
+    QFile file(path + QStringLiteral(".new"));
+    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(object).toJson()) <= 0)
+        return false;
+    file.close();
+    QFile::remove(path);
+    return QFile::rename(path + QStringLiteral(".new"), path);
+}
+
+// A download still arriving: browsers write to a name of their own and
+// rename it when it is whole.
+bool partial(const QString &name)
+{
+    static const QStringList endings{QStringLiteral(".part"), QStringLiteral(".crdownload"), QStringLiteral(".download"),
+                                     QStringLiteral(".partial"), QStringLiteral(".tmp"), QStringLiteral(".opdownload")};
+    for (const QString &ending : endings) {
+        if (name.endsWith(ending, Qt::CaseInsensitive))
+            return true;
+    }
+    return name.startsWith(QLatin1Char('.'));
+}
+
+QString familyWords(const QString &family)
+{
+    if (family == QLatin1String("keys"))
+        return QStringLiteral("your SSH or signing keys");
+    if (family == QLatin1String("keyring"))
+        return QStringLiteral("the desktop's saved passwords");
+    return QStringLiteral("a browser's saved passwords and sign-ins");
+}
+
+QJsonArray actions(std::initializer_list<const char *> names)
+{
+    QJsonArray list;
+    for (const char *name : names)
+        list.append(QString::fromLatin1(name));
+    return list;
+}
+
+int runQuick(const QStringList &command, QString *output)
+{
+    if (command.isEmpty())
+        return -2;
+    QProcess process;
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.start(command.first(), command.mid(1));
+    if (!process.waitForStarted(3000))
+        return -2;
+    process.closeWriteChannel();
+    if (!process.waitForFinished(15000)) {
+        process.kill();
+        process.waitForFinished(1000);
+        return -1;
+    }
+    if (output)
+        *output = QString::fromUtf8(process.readAll());
+    return process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
+}
+
+} // namespace
+
+Protector::Protector(Record *record, Options options, QObject *parent)
+    : QObject(parent)
+    , m_record(record)
+    , m_options(std::move(options))
+    , m_quarantine(m_options.folder + QStringLiteral("/set-aside"))
+{
+    if (!m_options.quick)
+        m_options.quick = runQuick;
+}
+
+int Protector::quick(const QStringList &command, QString *output) const
+{
+    return m_options.quick(command, output);
+}
+
+void Protector::load()
+{
+    QDir().mkpath(m_options.folder);
+    QFile::setPermissions(m_options.folder, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    m_settings = readJson(m_options.folder + QStringLiteral("/settings.json"));
+    const QJsonObject known = readJson(m_options.folder + QStringLiteral("/known.json"));
+    m_startupKnown = known.contains(QStringLiteral("startup"));
+    const QJsonObject startup = known.value(QStringLiteral("startup")).toObject();
+    for (auto it = startup.begin(); it != startup.end(); ++it)
+        m_startup.insert(it.key(), it.value().toString());
+    m_accountsKnown = known.contains(QStringLiteral("accounts"));
+    const QJsonObject accounts = known.value(QStringLiteral("accounts")).toObject();
+    for (auto it = accounts.begin(); it != accounts.end(); ++it)
+        m_accounts.insert(it.key(), uint(it.value().toInt()));
+    m_alerts = readJson(m_options.folder + QStringLiteral("/alerts.json")).value(QStringLiteral("open")).toArray();
+    m_weekly = known.value(QStringLiteral("weekly")).toObject();
+}
+
+void Protector::save() const
+{
+    writeJson(m_options.folder + QStringLiteral("/settings.json"), m_settings);
+    QJsonObject startup;
+    for (auto it = m_startup.cbegin(); it != m_startup.cend(); ++it)
+        startup.insert(it.key(), it.value());
+    QJsonObject accounts;
+    for (auto it = m_accounts.cbegin(); it != m_accounts.cend(); ++it)
+        accounts.insert(it.key(), int(it.value()));
+    QJsonObject known{{QStringLiteral("weekly"), m_weekly}};
+    if (m_startupKnown)
+        known.insert(QStringLiteral("startup"), startup);
+    if (m_accountsKnown)
+        known.insert(QStringLiteral("accounts"), accounts);
+    writeJson(m_options.folder + QStringLiteral("/known.json"), known);
+    writeJson(m_options.folder + QStringLiteral("/alerts.json"), QJsonObject{{QStringLiteral("open"), m_alerts}});
+}
+
+bool Protector::on(const QString &sense) const
+{
+    return m_settings.value(sense).toBool(true);
+}
+
+QList<Home> Protector::homes() const
+{
+    return readHomes(m_options.passwd);
+}
+
+void Protector::start()
+{
+    load();
+    m_watcher = new QFileSystemWatcher(this);
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
+        // Folders and files are looked at again together; a burst of
+        // changes is one look.
+        QTimer::singleShot(200, this, &Protector::lookAtDownloads);
+    });
+    connect(m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
+        if (path.endsWith(QLatin1String("passwd")))
+            QTimer::singleShot(500, this, &Protector::lookAtAccounts);
+        else
+            QTimer::singleShot(500, this, &Protector::lookAtStartup);
+    });
+    m_poll = new QTimer(this);
+    m_poll->setInterval(m_options.poll);
+    connect(m_poll, &QTimer::timeout, this, [this] {
+        lookAtStartup();
+        lookAtAccounts();
+        lookAtDownloads();
+        watchSecrets();
+        // The weekly check runs by itself when a week has passed.
+        const QDateTime last = QDateTime::fromString(m_weekly.value(QStringLiteral("time")).toString(), Qt::ISODate);
+        if (!m_checking && (!last.isValid() || last.daysTo(QDateTime::currentDateTimeUtc()) >= 7))
+            weeklyCheck([](int) {});
+    });
+    m_poll->start();
+    m_audit = new QTimer(this);
+    m_audit->setInterval(m_options.auditPoll);
+    connect(m_audit, &QTimer::timeout, this, &Protector::readAudit);
+
+    lookAtStartup();
+    lookAtAccounts();
+    lookAtDownloads();
+    watchSecrets();
+    if (m_options.passwd.startsWith(QLatin1Char('/')))
+        m_watcher->addPath(m_options.passwd);
+    save();
+}
+
+QJsonObject Protector::raise(QJsonObject alert)
+{
+    alert.insert(QStringLiteral("id"), m_record->newId());
+    alert.insert(QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    QJsonObject line = alert;
+    line.insert(QStringLiteral("kind"), QStringLiteral("protector"));
+    line.insert(QStringLiteral("step"), QStringLiteral("alert"));
+    m_record->write(line);
+    if (alert.value(QStringLiteral("level")).toString() != QLatin1String("noted")) {
+        m_alerts.prepend(alert);
+        while (m_alerts.size() > 200)
+            m_alerts.removeLast();
+    }
+    save();
+    Q_EMIT alerted(alert);
+    return alert;
+}
+
+void Protector::close(const QString &alertId)
+{
+    for (qsizetype i = 0; i < m_alerts.size(); ++i) {
+        if (m_alerts.at(i).toObject().value(QStringLiteral("id")).toString() == alertId) {
+            m_alerts.removeAt(i);
+            break;
+        }
+    }
+    save();
+}
+
+QJsonObject Protector::findAlert(const QString &id) const
+{
+    for (const QJsonValue &value : m_alerts) {
+        if (value.toObject().value(QStringLiteral("id")).toString() == id)
+            return value.toObject();
+    }
+    return {};
+}
+
+bool Protector::visible(const QJsonObject &entry, uint uid) const
+{
+    const int owner = entry.value(QStringLiteral("for")).toInt(-1);
+    return uid == 0 || owner < 0 || uint(owner) == uid;
+}
+
+// --- Startup ---------------------------------------------------------------
+
+void Protector::lookAtStartup()
+{
+    if (!on(QStringLiteral("startup")))
+        return;
+    const QList<Home> people = homes();
+    const QList<StartupEntry> now = startupEntries(people, m_options.systemRoot);
+    // Watching each folder, so a new entry is seen when it lands.
+    if (m_watcher) {
+        QStringList watch;
+        for (const Home &home : people)
+            watch << home.home + QStringLiteral("/.config/autostart") << home.home + QStringLiteral("/.config/systemd/user");
+        watch << m_options.systemRoot + QStringLiteral("/etc/xdg/autostart")
+              << m_options.systemRoot + QStringLiteral("/etc/systemd/system");
+        for (const QString &folder : watch) {
+            if (QFileInfo(folder).isDir() && !m_watcher->directories().contains(folder))
+                m_watcher->addPath(folder);
+        }
+    }
+    QHash<QString, QString> seen;
+    for (const StartupEntry &entry : now) {
+        seen.insert(entry.path, entry.sha256);
+        if (!m_startupKnown)
+            continue;
+        const auto known = m_startup.constFind(entry.path);
+        if (known != m_startup.constEnd() && known.value() == entry.sha256)
+            continue;
+        const bool changed = known != m_startup.constEnd();
+        const QString program = programOf(entry.command);
+        const bool installed = installedProgram(program);
+        QJsonObject alert{{QStringLiteral("rule"), QStringLiteral("startup")},
+                          {QStringLiteral("for"), entry.uid},
+                          {QStringLiteral("path"), entry.path},
+                          {QStringLiteral("name"), entry.name},
+                          {QStringLiteral("program"), program},
+                          {QStringLiteral("command"), entry.command},
+                          {QStringLiteral("where"), entry.where}};
+        if (entry.where == QLatin1String("system")) {
+            alert.insert(QStringLiteral("level"), QStringLiteral("island"));
+            alert.insert(QStringLiteral("title"), changed ? QStringLiteral("A background service was changed")
+                                                          : QStringLiteral("A new background service was added"));
+            alert.insert(QStringLiteral("body"),
+                         QStringLiteral("“%1” now starts with the computer, for everyone on it. If you didn't add it, "
+                                        "stop it; you can put it back from Protector.")
+                             .arg(entry.name));
+        } else if (installed) {
+            alert.insert(QStringLiteral("level"), QStringLiteral("ticker"));
+            alert.insert(QStringLiteral("title"), QStringLiteral("%1 will start when you sign in").arg(entry.name));
+            alert.insert(QStringLiteral("body"),
+                         QStringLiteral("An app you installed set itself to start each time you sign in."));
+        } else {
+            alert.insert(QStringLiteral("level"), QStringLiteral("island"));
+            alert.insert(QStringLiteral("title"), QStringLiteral("A program you may not know will start when you sign in"));
+            alert.insert(QStringLiteral("body"),
+                         QStringLiteral("“%1” runs a program from outside the app store and the system: %2. If you didn't "
+                                        "set this up, stop it; you can put it back from Protector.")
+                             .arg(entry.name, program.isEmpty() ? QStringLiteral("unknown") : program));
+        }
+        alert.insert(QStringLiteral("actions"), actions({"keep", "stop"}));
+        raise(alert);
+    }
+    m_startup = seen;
+    m_startupKnown = true;
+
+    // A library forced into every program at its start: how rootkits hide.
+    // The file is empty or missing on a desktop.
+    QFile preload(m_options.systemRoot + QStringLiteral("/etc/ld.so.preload"));
+    const QString preloaded = preload.open(QIODevice::ReadOnly) ? QString::fromUtf8(preload.readAll()).trimmed() : QString();
+    if (!preloaded.isEmpty() && preloaded != m_preload) {
+        raise(QJsonObject{
+            {QStringLiteral("rule"), QStringLiteral("preload")},
+            {QStringLiteral("for"), -1},
+            {QStringLiteral("level"), QStringLiteral("island")},
+            {QStringLiteral("path"), preload.fileName()},
+            {QStringLiteral("program"), preloaded.section(QLatin1Char('\n'), 0, 0)},
+            {QStringLiteral("title"), QStringLiteral("Something is loading itself into every program")},
+            {QStringLiteral("body"),
+             QStringLiteral("%1 is set to load into every program that starts. Hidden malware does this; ordinary apps "
+                            "don't. Get help before you sign in to anything.")
+                 .arg(preloaded.section(QLatin1Char('\n'), 0, 0))},
+            {QStringLiteral("actions"), actions({"keep"})}});
+    }
+    m_preload = preloaded;
+    save();
+}
+
+// --- Accounts --------------------------------------------------------------
+
+void Protector::lookAtAccounts()
+{
+    const QMap<QString, uint> now = readAccounts(m_options.passwd);
+    if (now.isEmpty())
+        return;
+    if (m_accountsKnown) {
+        for (auto it = now.cbegin(); it != now.cend(); ++it) {
+            if (m_accounts.contains(it.key()))
+                continue;
+            const bool admin = it.value() == 0;
+            const bool person = it.value() >= 1000 && it.value() < 60000;
+            if (!admin && !person)
+                continue;
+            raise(QJsonObject{
+                {QStringLiteral("rule"), QStringLiteral("account")},
+                {QStringLiteral("for"), -1},
+                {QStringLiteral("level"), admin ? QStringLiteral("island") : QStringLiteral("ticker")},
+                {QStringLiteral("name"), it.key()},
+                {QStringLiteral("title"), admin ? QStringLiteral("A second administrator account appeared")
+                                                : QStringLiteral("A new account, %1, was added").arg(it.key())},
+                {QStringLiteral("body"),
+                 admin ? QStringLiteral("“%1” has the administrator's full rights. If you didn't make it, get help before "
+                                        "signing in again.")
+                             .arg(it.key())
+                       : QStringLiteral("Someone can now sign in to this computer as %1. If you didn't add them, remove "
+                                        "the account in System Settings, Users.")
+                             .arg(it.key())},
+                {QStringLiteral("actions"), actions({"keep"})}});
+        }
+    }
+    m_accounts = now;
+    m_accountsKnown = true;
+    save();
+}
+
+// --- Downloads -------------------------------------------------------------
+
+QStringList Protector::scanner() const
+{
+    if (!m_options.scanner.isEmpty())
+        return m_options.scanner;
+    if (QFileInfo::exists(QStringLiteral("/run/clamav/clamd.ctl")) && !QStandardPaths::findExecutable(QStringLiteral("clamdscan")).isEmpty())
+        return {QStringLiteral("clamdscan"), QStringLiteral("--no-summary"), QStringLiteral("-")};
+    if (!QStandardPaths::findExecutable(QStringLiteral("clamscan")).isEmpty())
+        return {QStringLiteral("clamscan"), QStringLiteral("--no-summary"), QStringLiteral("--stdout"), QStringLiteral("-")};
+    return {};
+}
+
+void Protector::lookAtDownloads()
+{
+    if (!on(QStringLiteral("downloads")) || scanner().isEmpty())
+        return;
+    for (const Home &home : homes()) {
+        const QString folder = downloadsOf(home);
+        const QFileInfo info(folder);
+        if (!info.isDir() || info.isSymLink())
+            continue;
+        const bool fresh = !m_folders.contains(folder);
+        if (fresh) {
+            m_folders.insert(folder, home.uid);
+            if (m_watcher)
+                m_watcher->addPath(folder);
+        }
+        const QDir dir(folder);
+        for (const QFileInfo &file : dir.entryInfoList(QDir::Files | QDir::Hidden | QDir::System)) {
+            if (file.isSymLink() || partial(file.fileName()))
+                continue;
+            const QString path = file.absoluteFilePath();
+            Seen now{file.size(), file.lastModified()};
+            const auto before = m_seen.constFind(path);
+            m_seen.insert(path, now);
+            // What was already there when Protector first looked is not a
+            // new download.
+            if (fresh || (before != m_seen.constEnd() && before->size == now.size && before->modified == now.modified))
+                continue;
+            if (m_waiting.contains(path))
+                continue;
+            m_waiting.insert(path);
+            const uint uid = home.uid;
+            QTimer::singleShot(m_options.settle, this, [this, path, uid, now] {
+                m_waiting.remove(path);
+                const QFileInfo again(path);
+                if (!again.exists() || again.isSymLink())
+                    return;
+                if (again.size() != now.size || again.lastModified() != now.modified) {
+                    // Still arriving: looked at again when it settles.
+                    m_seen.remove(path);
+                    lookAtDownloads();
+                    return;
+                }
+                check(path, uid);
+            });
+        }
+    }
+}
+
+void Protector::check(const QString &path, uint uid)
+{
+    const QStringList command = scanner();
+    if (command.isEmpty())
+        return;
+    QString why;
+    const int fd = Quarantine::openPlain(path, &why);
+    if (fd < 0)
+        return;
+    auto *process = new QProcess(this);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    process->setProgram(command.first());
+    process->setArguments(command.mid(1));
+    // The scanner reads the file Protector opened, never the name, which
+    // could be swapped for a link meanwhile.
+    process->setChildProcessModifier([fd] { ::dup2(fd, 0); });
+    connect(process, &QProcess::finished, this, [this, process, path, uid, fd](int exitCode, QProcess::ExitStatus status) {
+        ::close(fd);
+        const QString output = QString::fromUtf8(process->readAll());
+        process->deleteLater();
+        scanned(path, uid, status == QProcess::NormalExit ? exitCode : -1, output, QString());
+    });
+    connect(process, &QProcess::errorOccurred, this, [process, fd](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        ::close(fd);
+        process->deleteLater();
+    });
+    process->start();
+}
+
+void Protector::scanned(const QString &path, uint uid, int exitCode, const QString &output, const QString &)
+{
+    const QDate today = QDate::currentDate();
+    if (m_checkedOn != today) {
+        m_checkedOn = today;
+        m_checkedToday = 0;
+    }
+    ++m_checkedToday;
+    const QString name = QFileInfo(path).fileName();
+    if (exitCode == 0) {
+        Q_EMIT checked(path, false);
+        return;
+    }
+    if (exitCode != 1) {
+        // The scanner couldn't read it (too large, or its lists are
+        // missing): said in the record, not as an alarm.
+        m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                    {QStringLiteral("kind"), QStringLiteral("protector")},
+                                    {QStringLiteral("step"), QStringLiteral("noted")},
+                                    {QStringLiteral("rule"), QStringLiteral("download-unchecked")},
+                                    {QStringLiteral("for"), int(uid)},
+                                    {QStringLiteral("title"), QStringLiteral("%1 couldn't be checked").arg(name)},
+                                    {QStringLiteral("output"), output.trimmed().right(400)}});
+        return;
+    }
+    static const QRegularExpression found(QStringLiteral(R"(:\s*(\S+)\s+FOUND)"));
+    const QString signature = found.match(output).captured(1);
+    const QString id = m_record->newId();
+    Quarantine::Item item;
+    QString why;
+    const bool taken = m_quarantine.take(id, QStringLiteral("download"), path, uid, signature, &item, &why);
+    Q_EMIT checked(path, true);
+    if (taken) {
+        raise(QJsonObject{
+            {QStringLiteral("rule"), QStringLiteral("malware")},
+            {QStringLiteral("for"), int(uid)},
+            {QStringLiteral("level"), QStringLiteral("island")},
+            {QStringLiteral("file"), name},
+            {QStringLiteral("path"), path},
+            {QStringLiteral("signature"), signature},
+            {QStringLiteral("item"), id},
+            {QStringLiteral("title"), QStringLiteral("Protector set a harmful download aside")},
+            {QStringLiteral("body"),
+             QStringLiteral("“%1” matches %2, a known harmful program, so it was moved where it can't run. Nothing else "
+                            "was touched. You can put it back from Protector.")
+                 .arg(name, signature.isEmpty() ? QStringLiteral("a listed signature") : signature)},
+            {QStringLiteral("actions"), actions({"open"})}});
+    } else {
+        raise(QJsonObject{
+            {QStringLiteral("rule"), QStringLiteral("malware")},
+            {QStringLiteral("for"), int(uid)},
+            {QStringLiteral("level"), QStringLiteral("island")},
+            {QStringLiteral("file"), name},
+            {QStringLiteral("path"), path},
+            {QStringLiteral("signature"), signature},
+            {QStringLiteral("title"), QStringLiteral("A harmful download couldn't be set aside")},
+            {QStringLiteral("body"),
+             QStringLiteral("“%1” matches %2, a known harmful program, but it couldn't be moved (%3). Don't open it; delete "
+                            "it from Downloads.")
+                 .arg(name, signature.isEmpty() ? QStringLiteral("a listed signature") : signature, why)},
+            {QStringLiteral("actions"), actions({"keep"})}});
+    }
+}
+
+// --- Saved passwords and keys ----------------------------------------------
+
+void Protector::watchSecrets()
+{
+    if (!on(QStringLiteral("secrets"))) {
+        m_secretsWhy = QStringLiteral("off");
+        return;
+    }
+    QString output;
+    if (quick(m_options.auditctl + QStringList{QStringLiteral("-s")}, &output) != 0) {
+        m_secretsWhy = QStringLiteral("The kernel's audit system isn't available here.");
+        return;
+    }
+    m_secretsWhy.clear();
+    if (!m_rulesLoaded && !m_options.auditRules.isEmpty() && QFileInfo::exists(m_options.auditRules))
+        m_rulesLoaded = quick(m_options.auditctl + QStringList{QStringLiteral("-R"), m_options.auditRules}) == 0;
+    for (const Home &home : homes()) {
+        for (const SecretFile &file : secretFiles(home)) {
+            if (m_secretWatches.contains(file.path))
+                continue;
+            if (quick(m_options.auditctl
+                          + QStringList{QStringLiteral("-w"), file.path, QStringLiteral("-p"), QStringLiteral("r"),
+                                        QStringLiteral("-k"), SecretsKey})
+                == 0)
+                m_secretWatches.insert(file.path);
+        }
+    }
+    if (m_auditAt < 0)
+        m_auditAt = QFileInfo(m_options.auditLog).size();
+    if (m_audit && !m_audit->isActive())
+        m_audit->start();
+}
+
+void Protector::readAudit()
+{
+    if (!on(QStringLiteral("secrets")))
+        return;
+    QFile log(m_options.auditLog);
+    if (!log.open(QIODevice::ReadOnly))
+        return;
+    if (m_auditAt < 0 || m_auditAt > log.size())
+        m_auditAt = 0;
+    if (!log.seek(m_auditAt))
+        return;
+    QByteArray chunk = log.read(4 * 1024 * 1024);
+    // Only whole lines; the rest waits for the next look.
+    const qsizetype end = chunk.lastIndexOf('\n');
+    if (end < 0)
+        return;
+    chunk.truncate(end + 1);
+    m_auditAt += chunk.size();
+    const QJsonObject allowed = m_settings.value(QStringLiteral("allowed")).toObject();
+    const QList<Home> people = homes();
+    for (const AuditRead &read : parseAudit(chunk, SecretsKey)) {
+        const QString family = familyOf(read.path);
+        if (allowedReader(family, read.exe, allowed.value(family).toVariant().toStringList()))
+            continue;
+        const QString said = family + QLatin1Char('|') + read.exe;
+        if (m_said.value(said) == QDate::currentDate())
+            continue;
+        m_said.insert(said, QDate::currentDate());
+        int owner = -1;
+        for (const Home &home : people) {
+            if (read.path.startsWith(home.home + QLatin1Char('/')))
+                owner = int(home.uid);
+        }
+        const QString program = QFileInfo(read.exe).fileName();
+        raise(QJsonObject{
+            {QStringLiteral("rule"), QStringLiteral("secrets")},
+            {QStringLiteral("for"), owner},
+            {QStringLiteral("level"), QStringLiteral("island")},
+            {QStringLiteral("family"), family},
+            {QStringLiteral("program"), read.exe},
+            {QStringLiteral("path"), read.path},
+            {QStringLiteral("title"), QStringLiteral("%1 read %2").arg(program, familyWords(family))},
+            {QStringLiteral("body"),
+             QStringLiteral("%1 (%2) opened %3, which only the program they belong to should read. Programs that steal "
+                            "passwords do exactly this. If you don't know why it did, get help before signing in to "
+                            "anything.")
+                 .arg(program, read.exe, QFileInfo(read.path).fileName())},
+            {QStringLiteral("actions"), actions({"keep", "open"})}});
+    }
+}
+
+// --- The weekly check ------------------------------------------------------
+
+void Protector::weeklyCheck(std::function<void(int)> done)
+{
+    if (m_options.lynis.isEmpty() || QStandardPaths::findExecutable(m_options.lynis.first()).isEmpty()) {
+        done(2);
+        return;
+    }
+    m_checking = true;
+    const QString report = m_options.folder + QStringLiteral("/weekly-check.dat");
+    auto *process = new QProcess(this);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    process->setProgram(m_options.lynis.first());
+    process->setArguments(m_options.lynis.mid(1)
+                          + QStringList{QStringLiteral("audit"), QStringLiteral("system"), QStringLiteral("--quick"),
+                                        QStringLiteral("--no-colors"), QStringLiteral("--cronjob"),
+                                        QStringLiteral("--report-file"), report, QStringLiteral("--log-file"),
+                                        m_options.folder + QStringLiteral("/weekly-check.log")});
+    connect(process, &QProcess::finished, this, [this, process, report, done](int exitCode, QProcess::ExitStatus) {
+        process->deleteLater();
+        m_checking = false;
+        const CheckReport read = readCheckReport(report);
+        m_weekly = read.toJson();
+        m_weekly.insert(QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+        save();
+        m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                    {QStringLiteral("kind"), QStringLiteral("protector")},
+                                    {QStringLiteral("step"), QStringLiteral("noted")},
+                                    {QStringLiteral("rule"), QStringLiteral("weekly-check")},
+                                    {QStringLiteral("for"), -1},
+                                    {QStringLiteral("title"), QStringLiteral("Security check")},
+                                    {QStringLiteral("index"), read.index},
+                                    {QStringLiteral("warnings"), QJsonArray::fromStringList(read.warnings)}});
+        done(read.read ? 0 : (exitCode == 0 ? 1 : exitCode));
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process, done](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        m_checking = false;
+        process->deleteLater();
+        done(-2);
+    });
+    process->start();
+    process->closeWriteChannel();
+}
+
+// --- Jobs ------------------------------------------------------------------
+
+void Protector::run(const QString &job, const QStringList &arguments, uint uid, std::function<void(const QString &)> line,
+                    std::function<void(int)> done)
+{
+    const auto refuse = [&line, &done](const QString &why) {
+        line(QStringLiteral("refused: ") + why);
+        done(2);
+    };
+    const auto own = [this, uid](const QString &id) -> std::optional<Quarantine::Item> {
+        for (const Quarantine::Item &item : m_quarantine.items()) {
+            if (item.id == id && (uid == 0 || item.person == uid))
+                return item;
+        }
+        return std::nullopt;
+    };
+
+    if (job == QLatin1String("quarantine-restore") || job == QLatin1String("quarantine-delete")) {
+        if (arguments.size() != 1)
+            return refuse(QStringLiteral("takes one item"));
+        const auto item = own(arguments.first());
+        if (!item)
+            return refuse(QStringLiteral("there is no such item of yours"));
+        QString why;
+        QString where;
+        const bool restore = job == QLatin1String("quarantine-restore");
+        const bool ok = restore ? m_quarantine.restore(item->id, &where, &why) : m_quarantine.remove(item->id, &why);
+        if (!ok)
+            return refuse(why);
+        const QString name = QFileInfo(item->original).fileName();
+        if (restore && item->kind == QLatin1String("startup")) {
+            // Known again, so its return isn't news.
+            const QList<StartupEntry> now = startupEntries(homes(), m_options.systemRoot);
+            for (const StartupEntry &entry : now)
+                m_startup.insert(entry.path, entry.sha256);
+            save();
+        }
+        m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                    {QStringLiteral("kind"), QStringLiteral("change")},
+                                    {QStringLiteral("step"), QStringLiteral("done")},
+                                    {QStringLiteral("job"), job},
+                                    {QStringLiteral("uid"), int(uid)},
+                                    {QStringLiteral("for"), int(item->person)},
+                                    {QStringLiteral("title"), restore ? QStringLiteral("Put back %1").arg(name)
+                                                                      : QStringLiteral("Deleted %1 for good").arg(name)},
+                                    {QStringLiteral("path"), restore ? where : item->original}});
+        line(restore ? QStringLiteral("put back at %1").arg(where) : QStringLiteral("deleted"));
+        return done(0);
+    }
+
+    if (job == QLatin1String("protector-set")) {
+        static const QStringList senses{QStringLiteral("downloads"), QStringLiteral("startup"), QStringLiteral("secrets")};
+        if (arguments.size() != 2 || !senses.contains(arguments.at(0))
+            || (arguments.at(1) != QLatin1String("on") && arguments.at(1) != QLatin1String("off")))
+            return refuse(QStringLiteral("takes downloads, startup or secrets, and on or off"));
+        m_settings.insert(arguments.at(0), arguments.at(1) == QLatin1String("on"));
+        save();
+        if (arguments.at(1) == QLatin1String("on")) {
+            if (arguments.at(0) == QLatin1String("startup")) {
+                m_startupKnown = false;
+                lookAtStartup();
+            } else if (arguments.at(0) == QLatin1String("downloads")) {
+                lookAtDownloads();
+            } else {
+                watchSecrets();
+            }
+        } else if (arguments.at(0) == QLatin1String("secrets") && m_audit) {
+            m_audit->stop();
+        }
+        line(QStringLiteral("%1 %2").arg(arguments.at(0), arguments.at(1)));
+        return done(0);
+    }
+
+    if (job == QLatin1String("protector-keep") || job == QLatin1String("startup-off")) {
+        if (arguments.size() != 1)
+            return refuse(QStringLiteral("takes one alert"));
+        const QJsonObject alert = findAlert(arguments.first());
+        if (alert.isEmpty() || !visible(alert, uid))
+            return refuse(QStringLiteral("there is no such alert of yours"));
+        const QString rule = alert.value(QStringLiteral("rule")).toString();
+        if (job == QLatin1String("protector-keep")) {
+            if (rule == QLatin1String("secrets")) {
+                // That program may read that family from now on.
+                QJsonObject allowed = m_settings.value(QStringLiteral("allowed")).toObject();
+                const QString family = alert.value(QStringLiteral("family")).toString();
+                QJsonArray programs = allowed.value(family).toArray();
+                programs.append(alert.value(QStringLiteral("program")));
+                allowed.insert(family, programs);
+                m_settings.insert(QStringLiteral("allowed"), allowed);
+            }
+            close(alert.value(QStringLiteral("id")).toString());
+            m_record->write(QJsonObject{{QStringLiteral("id"), alert.value(QStringLiteral("id"))},
+                                        {QStringLiteral("kind"), QStringLiteral("protector")},
+                                        {QStringLiteral("step"), QStringLiteral("kept")},
+                                        {QStringLiteral("uid"), int(uid)}});
+            line(QStringLiteral("kept"));
+            return done(0);
+        }
+        if (rule != QLatin1String("startup"))
+            return refuse(QStringLiteral("only something set to start can be stopped"));
+        const QString path = alert.value(QStringLiteral("path")).toString();
+        const QString id = m_record->newId();
+        QString why;
+        Quarantine::Item item;
+        const int owner = alert.value(QStringLiteral("for")).toInt(-1);
+        if (!m_quarantine.take(id, QStringLiteral("startup"), path, owner < 0 ? 0u : uint(owner), QString(), &item, &why))
+            return refuse(why);
+        m_startup.remove(path);
+        close(alert.value(QStringLiteral("id")).toString());
+        m_record->write(QJsonObject{{QStringLiteral("id"), alert.value(QStringLiteral("id"))},
+                                    {QStringLiteral("kind"), QStringLiteral("protector")},
+                                    {QStringLiteral("step"), QStringLiteral("stopped")},
+                                    {QStringLiteral("uid"), int(uid)},
+                                    {QStringLiteral("item"), id},
+                                    {QStringLiteral("undo"), QStringLiteral("Put it back from Protector")}});
+        line(QStringLiteral("set aside as %1").arg(id));
+        return done(0);
+    }
+
+    if (job == QLatin1String("weekly-check")) {
+        if (m_checking)
+            return refuse(QStringLiteral("a check is already running"));
+        weeklyCheck([line, done](int exitCode) {
+            if (exitCode == 2)
+                line(QStringLiteral("Lynis isn't installed."));
+            done(exitCode);
+        });
+        return;
+    }
+    refuse(QStringLiteral("Protector has no job %1").arg(job));
+}
+
+QJsonObject Protector::state(uint uid) const
+{
+    const auto sense = [this](const QString &name, bool available, const QString &why) {
+        return QJsonObject{{QStringLiteral("on"), on(name)},
+                           {QStringLiteral("available"), available},
+                           {QStringLiteral("why"), available ? QString() : why}};
+    };
+    QJsonArray setAside;
+    for (const Quarantine::Item &item : m_quarantine.items()) {
+        if (uid != 0 && item.person != uid)
+            continue;
+        QJsonObject shown = item.toJson();
+        shown.insert(QStringLiteral("name"), QFileInfo(item.original).fileName());
+        setAside.append(shown);
+    }
+    QString output;
+    const QString root = m_options.systemRoot;
+    const bool sshd = QFileInfo::exists(root + QStringLiteral("/usr/lib/systemd/system/sshd.service"));
+    const bool remote = sshd && quick({QStringLiteral("systemctl"), QStringLiteral("is-enabled"), QStringLiteral("sshd.service")}, &output) == 0
+        && output.trimmed() == QLatin1String("enabled");
+    const bool ufw = QFileInfo::exists(root + QStringLiteral("/usr/bin/ufw"));
+    output.clear();
+    const bool firewall = ufw && quick({QStringLiteral("ufw"), QStringLiteral("status")}, &output) == 0
+        && output.contains(QLatin1String("Status: active"));
+    const QString shipped = root + QStringLiteral("/usr/lib/sysctl.d/60-split-rock-protector.conf");
+    const QFileInfo mask(root + QStringLiteral("/etc/sysctl.d/60-split-rock-protector.conf"));
+    const bool tightenable = QFileInfo::exists(shipped);
+    const bool tight = tightenable && !(mask.isSymLink() && mask.symLinkTarget() == QLatin1String("/dev/null"));
+    return QJsonObject{
+        {QStringLiteral("downloads"), sense(QStringLiteral("downloads"), !scanner().isEmpty(), QStringLiteral("ClamAV isn't installed."))},
+        {QStringLiteral("startup"), sense(QStringLiteral("startup"), true, QString())},
+        {QStringLiteral("secrets"), sense(QStringLiteral("secrets"), m_secretsWhy.isEmpty() || m_secretsWhy == QLatin1String("off"), m_secretsWhy)},
+        {QStringLiteral("checkedToday"), m_checkedOn == QDate::currentDate() ? m_checkedToday : 0},
+        {QStringLiteral("watchedFiles"), int(m_secretWatches.size())},
+        {QStringLiteral("firewall"), QJsonObject{{QStringLiteral("on"), firewall}, {QStringLiteral("available"), ufw}}},
+        {QStringLiteral("remoteLogin"), QJsonObject{{QStringLiteral("on"), remote}, {QStringLiteral("available"), sshd}}},
+        {QStringLiteral("tightening"), QJsonObject{{QStringLiteral("on"), tight}, {QStringLiteral("available"), tightenable}}},
+        {QStringLiteral("setAside"), setAside},
+        {QStringLiteral("weekly"), m_weekly},
+        {QStringLiteral("checking"), m_checking},
+    };
+}
+
+QJsonArray Protector::alerts(uint uid) const
+{
+    QJsonArray mine;
+    for (const QJsonValue &value : m_alerts) {
+        if (visible(value.toObject(), uid))
+            mine.append(value);
+    }
+    return mine;
+}
+
+} // namespace splitrock::reg

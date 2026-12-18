@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<!-- The register (docs/REGISTER.md): only the administrator may take its
+     name; anyone may call it, since it asks polkit about every job itself
+     and refuses a job no one allowed. -->
+<busconfig>
+  <policy user="root">
+    <allow own="io.github.carlsonjm.splitrock.Register"/>
+  </policy>
+  <policy context="default">
+    <allow send_destination="io.github.carlsonjm.splitrock.Register"/>
+  </policy>
+</busconfig>

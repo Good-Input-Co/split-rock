@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Protector's jobs, which the register asks polkit about before each one
+     (docs/REGISTER.md). Only the register can change Protector, and only
+     after one of these: a program running as the person can't quietly turn
+     it off or clear its alarms. Putting back what it set aside, and turning a
+     sense off, ask the administrator's password every time. -->
+<policyconfig>
+  <vendor>Split Rock</vendor>
+  <vendor_url>https://github.com/Good-Input-Co/split-rock</vendor_url>
+  <action id="io.github.carlsonjm.splitrock.protector.remote-login">
+    <description>Turn remote login on or off</description>
+    <message>Your password is needed to change remote login</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.tightening">
+    <description>Turn system tightening on or off</description>
+    <message>Your password is needed to change how tightly this computer is set</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.firewall">
+    <description>Turn the firewall on or off</description>
+    <message>Your password is needed to change the firewall</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.weekly-check">
+    <description>Run the security check</description>
+    <message>Your password is needed to run the security check</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.quarantine-restore">
+    <description>Put back a file Protector set aside</description>
+    <message>Your password is needed to put back a file Protector set aside</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.quarantine-delete">
+    <description>Delete a file Protector set aside</description>
+    <message>Your password is needed to delete a file Protector set aside</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.protector-set">
+    <description>Change Protector's settings</description>
+    <message>Your password is needed to change what Protector watches</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.protector-keep">
+    <description>Keep something Protector asked about</description>
+    <message>Your password is needed to tell Protector this is fine</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.startup-off">
+    <description>Stop a program starting by itself</description>
+    <message>Your password is needed to stop this program starting by itself</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

@@ -186,3 +186,15 @@ qt_add_resources(test_settings_window "settings_window_for_test"
 add_test(NAME test_settings_window COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_settings_window>)
 set_tests_properties(test_settings_window PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 60)
+
+# The register and Protector: the service run as its own program on a bus of
+# the test's own, with a stand-in polkit and split-rock-admin, and each of
+# Protector's rules against files of the test's own.
+add_executable(test_register test_register.cpp)
+target_link_libraries(test_register PRIVATE splitrock_register splitrock_core Qt6::DBus Qt6::Test)
+target_compile_definitions(test_register PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}"
+    REGISTER_PROGRAM="$<TARGET_FILE:split-rock-register>")
+add_dependencies(test_register split-rock-register)
+add_test(NAME test_register COMMAND ${DBUS_RUN_SESSION}
+    --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_register>)
+set_tests_properties(test_register PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 120)
