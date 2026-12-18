@@ -39,6 +39,7 @@ add_library(splitrock_core STATIC
     src/app/RecentChanges.cpp
     src/app/SettingRows.cpp
     src/app/HealthCheck.cpp
+    src/app/ProtectorHelper.cpp
     src/guide/GuideLibrary.cpp
     src/app/Product.cpp
 )
@@ -79,6 +80,7 @@ qt_add_resources(split-rock "sheet"
         qml/InstallCard.qml
         qml/RestoreCard.qml
         qml/HealthCard.qml
+        qml/ProtectorCard.qml
         qml/ChangesCard.qml
         qml/ActionWindow.qml
         qml/CodexWindow.qml
@@ -119,6 +121,7 @@ add_library(splitrock_core_watch STATIC
     src/core/Health.cpp
     src/core/Layouts.cpp
     src/core/Memory.cpp
+    src/core/ProtectorWatch.cpp
     src/core/Storage.cpp
     src/core/Updates.cpp
     src/core/Windows.cpp
@@ -280,11 +283,12 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/io.github.carlsonjm.splitrock.Reg
     DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/system.d)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/io.github.carlsonjm.splitrock.protector.policy
     DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
-# Protector's system tightening, switched off by masking them in /etc.
+# Protector's system tightening, inactive until switched on: a link from
+# /etc/sysctl.d and /etc/modprobe.d (docs/REGISTER.md § Protector).
 install(FILES data/protector/60-split-rock-protector-sysctl.conf
-    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/sysctl.d RENAME 60-split-rock-protector.conf)
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/protector RENAME sysctl.conf)
 install(FILES data/protector/60-split-rock-protector-modprobe.conf
-    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/modprobe.d RENAME 60-split-rock-protector.conf)
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/protector RENAME modprobe.conf)
 install(FILES data/protector/60-split-rock-protector.rules
     DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/protector)
 target_compile_definitions(splitrock_core PUBLIC

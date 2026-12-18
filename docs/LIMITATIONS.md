@@ -48,6 +48,19 @@ What Split Rock does not do yet, and what it will not do.
 - Search shows no Do it card from Ask yet, so a card from an app's tool, such
   as saving an answer to Notes, waits for Search to show it and hand its token
   to the broker's `Run`.
+- The register and Protector have been tested against a stand-in password
+  prompt, a stand-in `split-rock-admin`, a stand-in virus scanner and
+  stand-in audit logs, not yet on a real computer. No Helper job is listed in
+  `register.conf` yet, so every Helper still takes the old path.
+- Protector's download check needs ClamAV and its daily lists; without them
+  the Downloads row says so. A file larger than what `clamd` is set to read is
+  recorded as not checked.
+- Passwords and keys needs `auditd` running; without it the row says so.
+- The record is never rotated yet.
+- Off-computer backups (restic) and putting a file back from the hourly
+  snapshots of home folders are not built.
+- Search's Helpers row places its own Layouts after Health check; with
+  Protector there, Search decides whether Layouts comes before or after it.
 
 ## Not planned
 

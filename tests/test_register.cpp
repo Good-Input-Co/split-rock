@@ -592,7 +592,7 @@ private Q_SLOTS:
     void aNewAccountIsSaid()
     {
         QTemporaryDir dir;
-        write(dir.filePath(QStringLiteral("passwd")), "root:x:0:0::/root:/bin/sh\npat:x:1000:1000::/home/pat:/bin/bash\n");
+        write(dir.filePath(QStringLiteral("passwd")), "root:x:0:0::/root:/bin/sh\npat:x:1000:1000::/home/test:/bin/bash\n");
         Record record(dir.filePath(QStringLiteral("record")));
         Protector::Options options;
         options.folder = dir.filePath(QStringLiteral("protector"));
@@ -608,7 +608,7 @@ private Q_SLOTS:
         protector.lookAtAccounts();
         // A system account a package adds is no news.
         QCOMPARE(alerted.size(), 0);
-        append(dir.filePath(QStringLiteral("passwd")), "sam:x:1001:1001::/home/sam:/bin/bash\ntoor:x:0:0::/root:/bin/sh\n");
+        append(dir.filePath(QStringLiteral("passwd")), "sam:x:1001:1001::/home/test/sam:/bin/bash\ntoor:x:0:0::/root:/bin/sh\n");
         protector.lookAtAccounts();
         QCOMPARE(alerted.size(), 2);
         QStringList levels;
@@ -632,13 +632,13 @@ private Q_SLOTS:
     void theAuditLogIsRead()
     {
         const QByteArray log = "type=SYSCALL msg=audit(1.1:7): exe=\"/usr/bin/cat\" uid=1000 key=\"split-rock-secrets\"\n"
-                               "type=PATH msg=audit(1.1:7): item=0 name=2F686F6D652F7061742F4C6F67696E2044617461 inode=2\n"
+                               "type=PATH msg=audit(1.1:7): item=0 name=2F686F6D652F746573742F4C6F67696E2044617461 inode=2\n"
                                "type=SYSCALL msg=audit(1.1:8): exe=\"/usr/bin/cat\" key=\"other\"\n"
                                "type=PATH msg=audit(1.1:8): item=0 name=\"/etc/x\"\n";
         const QList<AuditRead> reads = parseAudit(log, QStringLiteral("split-rock-secrets"));
         QCOMPARE(reads.size(), 1);
         // A name with a space is written in hex.
-        QCOMPARE(reads.first().path, QStringLiteral("/home/pat/Login Data"));
+        QCOMPARE(reads.first().path, QStringLiteral("/home/test/Login Data"));
         QCOMPARE(reads.first().exe, QStringLiteral("/usr/bin/cat"));
         QCOMPARE(reads.first().uid, 1000u);
     }
@@ -661,7 +661,7 @@ private Q_SLOTS:
         QCOMPARE(programOf(QStringLiteral("-/usr/bin/thing")), QStringLiteral("/usr/bin/thing"));
         QVERIFY(installedProgram(QStringLiteral("steam")));
         QVERIFY(installedProgram(QStringLiteral("/usr/bin/flatpak")));
-        QVERIFY(!installedProgram(QStringLiteral("/home/pat/.local/bin/x")));
+        QVERIFY(!installedProgram(QStringLiteral("/home/test/.local/bin/x")));
         QVERIFY(!installedProgram(QStringLiteral("/tmp/x")));
         QVERIFY(allowedReader(QStringLiteral("browser"), QStringLiteral("/usr/lib/firefox/firefox"), {}));
         QVERIFY(allowedReader(QStringLiteral("browser"), QStringLiteral("/app/lib/firefox/firefox"), {}));
@@ -669,6 +669,57 @@ private Q_SLOTS:
         QVERIFY(allowedReader(QStringLiteral("keys"), QStringLiteral("/usr/bin/ssh"), {}));
         QVERIFY(allowedReader(QStringLiteral("keys"), QStringLiteral("/usr/bin/dolphin"), {}));
         QVERIFY(!allowedReader(QStringLiteral("keyring"), QStringLiteral("/usr/bin/python3"), {}));
+    }
+
+    // System tightening ships inactive. inputOS turns it on the first time;
+    // any choice the person made, on or off, stays; elsewhere it waits.
+    void tighteningFollowsTheSystem()
+    {
+        for (const QString &system : {QStringLiteral("inputos"), QStringLiteral("arch")}) {
+            QTemporaryDir dir;
+            const QString root = dir.filePath(QStringLiteral("root"));
+            write(root + QStringLiteral("/etc/os-release"), QStringLiteral("NAME=x\nID=%1\n").arg(system).toUtf8());
+            write(dir.filePath(QStringLiteral("data/sysctl.conf")), "kernel.kptr_restrict = 2\n");
+            write(dir.filePath(QStringLiteral("data/modprobe.conf")), "install dccp /bin/false\n");
+            write(dir.filePath(QStringLiteral("passwd")), "root:x:0:0::/root:/bin/sh\n");
+            Record record(dir.filePath(QStringLiteral("record")));
+            Protector::Options options;
+            options.folder = dir.filePath(QStringLiteral("protector"));
+            options.passwd = dir.filePath(QStringLiteral("passwd"));
+            options.systemRoot = root;
+            options.tightening = dir.filePath(QStringLiteral("data"));
+            QStringList ran;
+            options.quick = [&ran](const QStringList &command, QString *) { ran.append(command.join(QLatin1Char(' '))); return 0; };
+            {
+                Protector protector(&record, options);
+                protector.start();
+                const QFileInfo link(root + QStringLiteral("/etc/sysctl.d/60-split-rock-protector.conf"));
+                if (system == QLatin1String("inputos")) {
+                    QCOMPARE(link.symLinkTarget(), dir.filePath(QStringLiteral("data/sysctl.conf")));
+                    QVERIFY(QFileInfo(root + QStringLiteral("/etc/modprobe.d/60-split-rock-protector.conf")).isSymLink());
+                    QVERIFY(ran.contains(QStringLiteral("sysctl --system")));
+                    QVERIFY(protector.state(0).value(QStringLiteral("tightening")).toObject().value(QStringLiteral("on")).toBool());
+                    QCOMPARE(record.entries({}).first().toObject().value(QStringLiteral("job")).toString(), QStringLiteral("tightening"));
+                } else {
+                    QVERIFY(!link.isSymLink());
+                    QVERIFY(!protector.state(0).value(QStringLiteral("tightening")).toObject().value(QStringLiteral("on")).toBool());
+                    QVERIFY(protector.state(0).value(QStringLiteral("tightening")).toObject().value(QStringLiteral("available")).toBool());
+                }
+            }
+            if (system != QLatin1String("inputos"))
+                continue;
+            // Switched off, it stays off however often the register starts.
+            for (const QString &kind : {QStringLiteral("sysctl"), QStringLiteral("modprobe")}) {
+                const QString link = root + QStringLiteral("/etc/%1.d/60-split-rock-protector.conf").arg(kind);
+                QVERIFY(QFile::remove(link));
+                QVERIFY(QFile::link(QStringLiteral("/dev/null"), link));
+            }
+            Protector again(&record, options);
+            again.start();
+            QCOMPARE(QFileInfo(root + QStringLiteral("/etc/sysctl.d/60-split-rock-protector.conf")).symLinkTarget(),
+                     QStringLiteral("/dev/null"));
+            QVERIFY(!again.state(0).value(QStringLiteral("tightening")).toObject().value(QStringLiteral("on")).toBool());
+        }
     }
 
     // --- split-rock-admin's new jobs refuse what they don't take ---------

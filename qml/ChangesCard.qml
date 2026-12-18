@@ -35,6 +35,9 @@ CardFrame {
         case "restore":
             helpers.openChore("restore")
             break
+        case "protector":
+            helpers.openChore("protector")
+            break
         case "restart":
             card.job.restart()
             break

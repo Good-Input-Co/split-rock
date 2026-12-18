@@ -65,6 +65,7 @@ int serve()
     protecting.auditLog = qEnvironmentVariable("SPLIT_ROCK_AUDIT_LOG", QStringLiteral("/var/log/audit/audit.log"));
     protecting.auditRules = qEnvironmentVariable("SPLIT_ROCK_AUDIT_RULES",
                                                  QStringLiteral(SPLIT_ROCK_DATA "/protector/60-split-rock-protector.rules"));
+    protecting.tightening = qEnvironmentVariable("SPLIT_ROCK_TIGHTENING", QStringLiteral(SPLIT_ROCK_DATA "/protector"));
     if (qEnvironmentVariableIsSet("SPLIT_ROCK_SCANNER"))
         protecting.scanner = qEnvironmentVariable("SPLIT_ROCK_SCANNER").split(QLatin1Char(' '), Qt::SkipEmptyParts);
     if (qEnvironmentVariableIsSet("SPLIT_ROCK_AUDITCTL"))

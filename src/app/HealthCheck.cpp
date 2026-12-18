@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/HealthCheck.h"
 
+#include "app/Admin.h"
 #include "app/Battery.h"
 #include "app/Product.h"
 #include "app/RestorePoints.h"
@@ -453,6 +454,28 @@ QString HealthCheck::batteryLook()
     return batterySection(readBatteries(QStringLiteral("/sys/class/power_supply"), QDBusConnection::systemBus()));
 }
 
+QString HealthCheck::securityLook()
+{
+    return securitySection(registerRead(QStringLiteral("State")), QDateTime::currentDateTimeUtc());
+}
+
+QString HealthCheck::securitySection(const QString &state, const QDateTime &now)
+{
+    QString section = QStringLiteral("@@ security\n");
+    const QJsonObject weekly = QJsonDocument::fromJson(state.toUtf8()).object().value(QStringLiteral("protector")).toObject().value(QStringLiteral("weekly")).toObject();
+    if (!weekly.value(QStringLiteral("read")).toBool())
+        return section;
+    const QDateTime when = QDateTime::fromString(weekly.value(QStringLiteral("time")).toString(), Qt::ISODate);
+    const QJsonArray warnings = weekly.value(QStringLiteral("warnings")).toArray();
+    section += QStringLiteral("%1 %2 %3\n")
+                   .arg(weekly.value(QStringLiteral("index")).toInt(-1))
+                   .arg(when.isValid() ? when.daysTo(now) : -1)
+                   .arg(warnings.size());
+    for (const QJsonValue &warning : warnings)
+        section += warning.toString().simplified() + QLatin1Char('\n');
+    return section;
+}
+
 QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDateTime &now, int notice)
 {
     const QMap<QString, QStringList> found = sections(output);
@@ -697,6 +720,38 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         }
     }
 
+    // The register's weekly security check. Its warnings are Lynis's own
+    // words, which mean little to most people, so the row says how many and
+    // opens Protector; the question keeps them for whoever answers it. Older
+    // than two weeks means the check stopped running. No register, no row.
+    {
+        const QStringList lines = found.value(QStringLiteral("security"));
+        const QStringList parts = lines.value(0).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (parts.size() == 3) {
+            const int days = parts.at(1).toInt();
+            const QStringList warnings = lines.mid(1);
+            const QString when = days <= 0 ? QStringLiteral("today")
+                                 : days == 1 ? QStringLiteral("yesterday")
+                                             : QStringLiteral("%1 days ago").arg(days);
+            if (days > 14)
+                items.append({QStringLiteral("security"), QStringLiteral("Security check"), QStringLiteral("warn"),
+                              QStringLiteral("The weekly security check last ran %1.").arg(when),
+                              QStringLiteral("protector"), QStringLiteral("Open Protector"), {}});
+            else if (!warnings.isEmpty())
+                items.append({QStringLiteral("security"), QStringLiteral("Security check"), QStringLiteral("warn"),
+                              warnings.size() == 1
+                                  ? QStringLiteral("The weekly security check found one thing worth a look.")
+                                  : QStringLiteral("The weekly security check found %1 things worth a look.").arg(warnings.size()),
+                              QStringLiteral("ask"), QStringLiteral("Ask about it"),
+                              QStringLiteral("A security check of my computer (Lynis) warned about this:\n%1\n"
+                                             "What does each mean, and is it safe to fix?")
+                                  .arg(warnings.join(QLatin1Char('\n')))});
+            else
+                items.append({QStringLiteral("security"), QStringLiteral("Security check"), QStringLiteral("good"),
+                              QStringLiteral("Checked %1; nothing to fix.").arg(when), {}, {}, {}});
+        }
+    }
+
     // Downloads that sat unopened for three months, when they take a lot. They
     // are the person's own files, so the card only opens the folder: moving
     // them to the Trash would free nothing until it is emptied, and deleting
@@ -868,7 +923,8 @@ void HealthCheck::look(bool open)
     run(asPerson(m_lookScript), 60000, [this](int, const QString &output) {
         // The output comes back trimmed, so the battery starts on a line of
         // its own.
-        m_items = readLook(output + QLatin1Char('\n') + (m_batteryLook ? m_batteryLook() : batteryLook()),
+        m_items = readLook(output + QLatin1Char('\n') + (m_batteryLook ? m_batteryLook() : batteryLook())
+                               + (m_securityLook ? m_securityLook() : securityLook()),
                            QDateTime::currentDateTime(), core::noticeLevel(m_coreSettings));
         m_checked = QDateTime::currentDateTime();
         m_lastAttention = attention();

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/RecentChanges.h"
 
+#include "app/Admin.h"
 #include "app/Product.h"
 
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QLocale>
@@ -850,6 +854,48 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         }
     }
 
+    // What the register did that no other log shows: Protector's changes,
+    // and what it raised. Updates, installs and removals it ran are already
+    // rows from the package manager's log.
+    {
+        static const QStringList protectorJobs{
+            QStringLiteral("remote-login"), QStringLiteral("firewall"), QStringLiteral("tightening"),
+            QStringLiteral("startup-off"), QStringLiteral("quarantine-restore"), QStringLiteral("quarantine-delete"),
+            QStringLiteral("protector-set"), QStringLiteral("protector-keep")};
+        for (const QString &line : found.value(QStringLiteral("register"))) {
+            const QJsonObject entry = QJsonDocument::fromJson(line.toUtf8()).object();
+            const QString kind = entry.value(QStringLiteral("kind")).toString();
+            const QString step = entry.value(QStringLiteral("step")).toString();
+            const QDateTime when = QDateTime::fromString(entry.value(QStringLiteral("time")).toString(), Qt::ISODate).toLocalTime();
+            if (!when.isValid() || when.date() < since)
+                continue;
+            Item item;
+            item.id = QStringLiteral("register-") + entry.value(QStringLiteral("id")).toString();
+            item.day = when.date();
+            item.when = when;
+            item.kind = QStringLiteral("protector");
+            item.title = entry.value(QStringLiteral("title")).toString();
+            item.action = QStringLiteral("protector");
+            item.actionLabel = QStringLiteral("Open Protector");
+            if (kind == QLatin1String("change") && protectorJobs.contains(entry.value(QStringLiteral("job")).toString())) {
+                if (step == QLatin1String("done"))
+                    item.detail = QStringLiteral("Through Protector, at %1").arg(SettingRows::timeWords(when));
+                else if (step == QLatin1String("failed"))
+                    item.detail = QStringLiteral("Tried through Protector, and it didn't work");
+                else
+                    continue;
+            } else if (kind == QLatin1String("protector") && step == QLatin1String("alert")
+                       && entry.value(QStringLiteral("level")).toString() == QLatin1String("island")) {
+                item.detail = entry.value(QStringLiteral("body")).toString();
+            } else {
+                continue;
+            }
+            if (item.title.isEmpty())
+                continue;
+            look.items.append(item);
+        }
+    }
+
     // Newest day first; within a day, a restart first, then changes made from
     // cards, then the rest newest first.
     const auto rank = [](const Item &item) {
@@ -935,12 +981,25 @@ void RecentChanges::check()
     m_notice.clear();
     setStage(QStringLiteral("looking"));
     run(asPerson(m_lookScript), 30000, [this](int, const QString &output) {
-        m_lastOutput = output;
+        m_lastOutput = output + QLatin1Char('\n') + registerLook();
         readSettings();
-        m_look = readLook(output, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
+        m_look = readLook(m_lastOutput, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
                           m_settings, m_keptSince);
         settle();
     });
+}
+
+QString RecentChanges::registerLook() const
+{
+    return registerSection(m_registerEntries ? m_registerEntries() : registerRead(QStringLiteral("Entries"), {Days}));
+}
+
+QString RecentChanges::registerSection(const QString &entries)
+{
+    QString section = QStringLiteral("@@ register\n");
+    for (const QJsonValue &entry : QJsonDocument::fromJson(entries.toUtf8()).array())
+        section += QString::fromUtf8(QJsonDocument(entry.toObject()).toJson(QJsonDocument::Compact)) + QLatin1Char('\n');
+    return section;
 }
 
 void RecentChanges::refreshOwn()
@@ -994,9 +1053,9 @@ void RecentChanges::finishJob(const QString &said)
     // A fresh look, then what the job came to, under it.
     stopRunning();
     run(asPerson(m_lookScript), 30000, [this, said](int, const QString &output) {
-        m_lastOutput = output;
+        m_lastOutput = output + QLatin1Char('\n') + registerLook();
         readSettings();
-        m_look = readLook(output, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
+        m_look = readLook(m_lastOutput, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
                           m_settings, m_keptSince);
         settle();
         m_notice = said;

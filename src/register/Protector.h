@@ -51,6 +51,9 @@ public:
         // starts by itself, loaded once when the audit system is there.
         QString auditRules;
         QStringList lynis{QStringLiteral("lynis")};
+        // Where system tightening's two files ship, inactive until linked
+        // from /etc: sysctl.conf and modprobe.conf.
+        QString tightening;
         // Runs a short command and gives what it printed, with its exit code;
         // for reading the firewall, remote login and the audit system.
         std::function<int(const QStringList &command, QString *output)> quick;
@@ -108,6 +111,9 @@ private:
     void scanned(const QString &path, uint uid, int exitCode, const QString &output, const QString &sha);
     void weeklyCheck(std::function<void(int)> done);
     int quick(const QStringList &command, QString *output = nullptr) const;
+    // On inputOS, system tightening starts on the first time, unless the
+    // person already chose; elsewhere it waits to be switched on.
+    void tightenAsTheSystemSays();
     QList<Home> homes() const;
 
     Record *m_record;

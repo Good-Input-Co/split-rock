@@ -34,6 +34,7 @@
 
 #include "core/AppStore.h"
 #include "core/Core.h"
+#include "core/ProtectorWatch.h"
 #include "core/CoreService.h"
 #include "settings/SettingsHistory.h"
 
@@ -808,6 +809,10 @@ int main(int argc, char **argv)
     QObject::connect(&settingsSettled, &QTimer::timeout, &desk, compareSettings);
     QObject::connect(&every, &QTimer::timeout, &desk, compareSettings);
     QTimer::singleShot(std::chrono::seconds(15), &desk, compareSettings);
+
+    // Protector's alerts, from the register on the system bus.
+    ProtectorWatch protector(QDBusConnection::systemBus(), [&desk](const QVariantMap &alert) { desk.seeProtector(alert); });
+    protector.start();
 
     // Devices: a first list of each kind once the session has settled, then
     // whenever the system bus says something about them changed.

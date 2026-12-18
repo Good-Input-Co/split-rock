@@ -70,6 +70,19 @@ QStringList registerCarries()
     return reply.isValid() ? reply.value() : QStringList();
 }
 
+QString registerRead(const QString &method, const QVariantList &arguments)
+{
+    const QString service = QStringLiteral("io.github.carlsonjm.splitrock.Register");
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected() || !bus.interface() || !bus.interface()->isServiceRegistered(service).value())
+        return {};
+    QDBusMessage call = QDBusMessage::createMethodCall(service, QStringLiteral("/Register"),
+                                                       QStringLiteral("io.github.carlsonjm.splitrock.Register1"), method);
+    call.setArguments(arguments);
+    const QDBusReply<QString> reply = bus.call(call, QDBus::Block, 1500);
+    return reply.isValid() ? reply.value() : QString();
+}
+
 QStringList registerJob(const QStringList &client, const QString &job, const QStringList &arguments, QString *why)
 {
     if (client.isEmpty())

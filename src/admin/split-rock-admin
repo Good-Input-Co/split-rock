@@ -43,7 +43,7 @@
 #                                           the firewall
 #   tightening on|off                       Protector's system tightening: its
 #                                           kernel settings and blocked parts,
-#                                           masked in /etc when off
+#                                           linked from /etc when on
 #   firewall on|off                         the firewall (ufw), as inputOS sets
 #                                           it: nothing in, everything out
 #
@@ -518,16 +518,21 @@ remote-login)
 
 tightening)
     [ $# -eq 1 ] && is_switch "$1" || refuse "tightening takes on or off"
-    # The files ship under /usr/lib; a link to /dev/null of the same name in
-    # /etc masks each one, which is how it is switched off and undone.
-    for kind in sysctl.d modprobe.d; do
-        mask=$etc/$kind/60-split-rock-protector.conf
-        if [ "$1" = off ]; then
-            mkdir -p "$etc/$kind"
-            [ -e "$mask" ] && [ ! -L "$mask" ] && refuse "$mask is a file of its own; it is left as it is"
-            ln -sfn /dev/null "$mask"
+    # The files ship inactive beside the register's other data. On links
+    # each from /etc; off links it to /dev/null, so the choice stays made
+    # and nothing turns it back on by itself.
+    here=$(dirname -- "$(readlink -f -- "$0")")
+    data=$(cd -- "$here/../../share/split-rock/protector" 2>/dev/null && pwd -P) \
+        || refuse "system tightening isn't installed"
+    for kind in sysctl modprobe; do
+        [ -f "$data/$kind.conf" ] || refuse "system tightening isn't installed"
+        link=$etc/$kind.d/60-split-rock-protector.conf
+        mkdir -p "$etc/$kind.d"
+        [ -e "$link" ] && [ ! -L "$link" ] && refuse "$link is a file of its own; it is left as it is"
+        if [ "$1" = on ]; then
+            ln -sfn "$data/$kind.conf" "$link"
         else
-            [ -L "$mask" ] && rm -f -- "$mask"
+            ln -sfn /dev/null "$link"
         fi
     done
     # Switched on, the kernel settings take effect now. Switched off, the

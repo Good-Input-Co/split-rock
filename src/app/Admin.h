@@ -35,6 +35,10 @@ QString registerProgram();
 // prompt and split-rock-admin. A job moves to the register only once it
 // passed on a real computer (docs/REGISTER.md § Moving the Helpers' jobs).
 QStringList registerCarries();
+// One of the register's read-only answers, as JSON text, asked over the
+// system bus: State, or Entries for the last days. Empty when the register
+// isn't running or doesn't answer in time.
+QString registerRead(const QString &method, const QVariantList &arguments = {});
 
 // The program that runs one of the administrator's jobs through the
 // register: its client, the job and its arguments. Empty, with why, when the

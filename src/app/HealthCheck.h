@@ -96,6 +96,12 @@ public:
     // output before it is read.
     static QString batteryLook();
 
+    // The look's security section: the register's last weekly security
+    // check (docs/REGISTER.md § The weekly check), as "index days warnings",
+    // then one warning a line. Empty when the register isn't running.
+    static QString securityLook();
+    static QString securitySection(const QString &state, const QDateTime &now);
+
     // The look itself: a script that only reads, run as the person.
     static QString defaultLookScript();
     // Whether a look's output came through to its end.
@@ -110,6 +116,8 @@ public:
     void setLookScript(const QString &script) { m_lookScript = script; }
     // The battery section a look appends, in place of reading the computer's.
     void setBatteryLook(std::function<QString()> look) { m_batteryLook = std::move(look); }
+    // The security section a look appends, in place of asking the register.
+    void setSecurityLook(std::function<QString()> look) { m_securityLook = std::move(look); }
     // Core's settings file, where its Health topic is switched off.
     void setCoreSettings(const QString &path) { m_coreSettings = path; }
 
@@ -122,6 +130,7 @@ private:
     bool m_quiet = false;
     QString m_lookScript;
     std::function<QString()> m_batteryLook;
+    std::function<QString()> m_securityLook;
     QString m_coreSettings;
 };
 

@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QRegularExpression>
@@ -151,9 +152,47 @@ QList<Home> Protector::homes() const
     return readHomes(m_options.passwd);
 }
 
+void Protector::tightenAsTheSystemSays()
+{
+    const QString root = m_options.systemRoot;
+    QFile release(root + QStringLiteral("/etc/os-release"));
+    if (!release.open(QIODevice::ReadOnly))
+        return;
+    static const QRegularExpression id(QStringLiteral("^ID=\"?inputos\"?$"), QRegularExpression::MultilineOption);
+    if (!id.match(QString::fromUtf8(release.readAll())).hasMatch())
+        return;
+    if (!QFileInfo::exists(m_options.tightening + QStringLiteral("/sysctl.conf")))
+        return;
+    const QStringList kinds{QStringLiteral("sysctl"), QStringLiteral("modprobe")};
+    for (const QString &kind : kinds) {
+        // Any link, to the file or to /dev/null, or a file of the person's
+        // own, is a choice already made.
+        if (QFileInfo(root + QStringLiteral("/etc/%1.d/60-split-rock-protector.conf").arg(kind)).isSymLink()
+            || QFileInfo::exists(root + QStringLiteral("/etc/%1.d/60-split-rock-protector.conf").arg(kind)))
+            return;
+    }
+    for (const QString &kind : kinds) {
+        QDir().mkpath(root + QStringLiteral("/etc/%1.d").arg(kind));
+        if (!QFile::link(m_options.tightening + QStringLiteral("/%1.conf").arg(kind),
+                         root + QStringLiteral("/etc/%1.d/60-split-rock-protector.conf").arg(kind)))
+            return;
+    }
+    quick({QStringLiteral("sysctl"), QStringLiteral("--system")});
+    m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                {QStringLiteral("kind"), QStringLiteral("change")},
+                                {QStringLiteral("step"), QStringLiteral("done")},
+                                {QStringLiteral("job"), QStringLiteral("tightening")},
+                                {QStringLiteral("arguments"), QJsonArray{QStringLiteral("on")}},
+                                {QStringLiteral("uid"), 0},
+                                {QStringLiteral("for"), -1},
+                                {QStringLiteral("title"), QStringLiteral("System tightening on, as inputOS starts")},
+                                {QStringLiteral("undo"), QStringLiteral("Protector: System tightening, Turn off")}});
+}
+
 void Protector::start()
 {
     load();
+    tightenAsTheSystemSays();
     m_watcher = new QFileSystemWatcher(this);
     connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
         // Folders and files are looked at again together; a burst of
@@ -526,7 +565,7 @@ void Protector::watchSecrets()
     }
     QString output;
     if (quick(m_options.auditctl + QStringList{QStringLiteral("-s")}, &output) != 0) {
-        m_secretsWhy = QStringLiteral("The kernel's audit system isn't available here.");
+        m_secretsWhy = QStringLiteral("Needs the system's audit service, which isn't running.");
         return;
     }
     m_secretsWhy.clear();
@@ -802,10 +841,11 @@ QJsonObject Protector::state(uint uid) const
     output.clear();
     const bool firewall = ufw && quick({QStringLiteral("ufw"), QStringLiteral("status")}, &output) == 0
         && output.contains(QLatin1String("Status: active"));
-    const QString shipped = root + QStringLiteral("/usr/lib/sysctl.d/60-split-rock-protector.conf");
-    const QFileInfo mask(root + QStringLiteral("/etc/sysctl.d/60-split-rock-protector.conf"));
-    const bool tightenable = QFileInfo::exists(shipped);
-    const bool tight = tightenable && !(mask.isSymLink() && mask.symLinkTarget() == QLatin1String("/dev/null"));
+    // On is a link from /etc to the shipped file; off is a link to
+    // /dev/null; no link at all is never chosen, and off.
+    const bool tightenable = QFileInfo::exists(m_options.tightening + QStringLiteral("/sysctl.conf"));
+    const QFileInfo link(root + QStringLiteral("/etc/sysctl.d/60-split-rock-protector.conf"));
+    const bool tight = tightenable && link.isSymLink() && link.symLinkTarget() != QLatin1String("/dev/null");
     return QJsonObject{
         {QStringLiteral("downloads"), sense(QStringLiteral("downloads"), !scanner().isEmpty(), QStringLiteral("ClamAV isn't installed."))},
         {QStringLiteral("startup"), sense(QStringLiteral("startup"), true, QString())},
