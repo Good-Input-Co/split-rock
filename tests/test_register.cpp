@@ -532,6 +532,12 @@ private Q_SLOTS:
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("title")).toString(),
                  QStringLiteral("Steam will start when you sign in"));
 
+        // Shuffle's own sign-in settings: noted, not said.
+        write(home + QStringLiteral("/.config/plasma-workspace/env/shuffle-file-picker.sh"),
+              "export PLASMA_INTEGRATION_USE_PORTAL=1\nexport GTK_USE_PORTAL=1\n");
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 1);
+
         // A program from a home folder: the island, with Stop.
         write(home + QStringLiteral("/.config/autostart/helper.desktop"),
               "[Desktop Entry]\nName=Update helper\nExec=env X=1 \"" + home.toUtf8() + "/.cache/upd/run\" --quiet\n");
@@ -717,6 +723,39 @@ private Q_SLOTS:
         QCOMPARE(report.index, 67);
         QCOMPARE(report.warnings, QStringList{QStringLiteral("No password expiry")});
         QCOMPARE(report.suggestions.size(), 1);
+    }
+
+    // Shuffle's own sign-in scripts only set variables; anything that could
+    // run code is said.
+    void signInScriptsThatOnlySetVariablesAreQuiet()
+    {
+        const QByteArray quickStyle =
+            "# Shuffle: KDE's controls.\n"
+            "if [ -z \"${QT_QUICK_CONTROLS_STYLE:-}\" ]; then\n"
+            "    for folder in /usr/lib/qt6/qml/Shuffle/Quick /usr/local/lib/qt6/qml/Shuffle/Quick; do\n"
+            "        if [ -f \"$folder/qmldir\" ]; then\n"
+            "            export QT_QUICK_CONTROLS_STYLE=ShuffleQuick\n"
+            "            break\n"
+            "        fi\n"
+            "    done\n"
+            "fi\n";
+        const QByteArray filePicker = "# Written by Shuffle's install-file-picker.sh\n"
+                                      "export PLASMA_INTEGRATION_USE_PORTAL=1\nexport GTK_USE_PORTAL=1\n";
+        QVERIFY(onlySetsVariables(quickStyle));
+        QVERIFY(onlySetsVariables(filePicker));
+        for (const QByteArray &bad : {QByteArray("export LD_PRELOAD=libhide.so\n"), QByteArray("export X=$(curl x)\n"),
+                                      QByteArray("export X=`id`\n"), QByteArray("curl x | sh\n"),
+                                      QByteArray("export QT_QUICK_CONTROLS_STYLE=/home/test/evil\n"),
+                                      QByteArray("export QML2_IMPORT_PATH=x\n"), QByteArray("export https_proxy=x\n"),
+                                      QByteArray("if [ -z \"${LD_PRELOAD:=libhide.so}\" ]; then\nfi\n"),
+                                      QByteArray("for folder in /tmp; do\nexport X=$folder\ndone\n"),
+                                      QByteArray("export X=1; sh /tmp/x\n"), QByteArray(". /tmp/x\n")})
+            QVERIFY2(!onlySetsVariables(bad), bad.constData());
+        // The sign-in screen's helper opens the wallet; only where the
+        // system keeps it.
+        QVERIFY(allowedReader(QStringLiteral("keyring"), QStringLiteral("/usr/lib/plasmalogin-helper"), {}));
+        QVERIFY(!allowedReader(QStringLiteral("keyring"), QStringLiteral("/opt/x/plasmalogin-helper"), {}));
+        QVERIFY(!allowedReader(QStringLiteral("browser"), QStringLiteral("/usr/lib/plasmalogin-helper"), {}));
     }
 
     void programsAreJudgedByWhereTheyLive()

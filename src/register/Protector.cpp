@@ -364,6 +364,19 @@ void Protector::lookAtStartup()
         if (known != m_startup.constEnd() && known.value() == entry.sha256)
             continue;
         const bool changed = known != m_startup.constEnd();
+        // A sign-in script that only sets harmless variables, as Shuffle's
+        // own do, is noted, not said.
+        if (entry.quiet) {
+            m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                        {QStringLiteral("kind"), QStringLiteral("protector")},
+                                        {QStringLiteral("step"), QStringLiteral("noted")},
+                                        {QStringLiteral("rule"), QStringLiteral("startup")},
+                                        {QStringLiteral("for"), entry.uid},
+                                        {QStringLiteral("path"), entry.path.left(4096)},
+                                        {QStringLiteral("title"),
+                                         QStringLiteral("%1 sets settings at sign-in").arg(entry.name.left(200))}});
+            continue;
+        }
         const QString program = programOf(entry.command);
         const bool installed = installedProgram(program);
         QJsonObject alert{{QStringLiteral("rule"), QStringLiteral("startup")},

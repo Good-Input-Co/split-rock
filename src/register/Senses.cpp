@@ -270,7 +270,7 @@ QList<StartupEntry> startupEntries(const QList<Home> &homes, const QString &syst
         for (const QString &path : files(home.home + QStringLiteral("/.config/plasma-workspace/env"), {QStringLiteral("*.sh")})) {
             const QByteArray bytes = readPlain(path);
             found.append(StartupEntry{path, QStringLiteral("user"), uid, QFileInfo(path).fileName(),
-                                      QStringLiteral("/bin/sh ") + path, sha256(bytes)});
+                                      QStringLiteral("/bin/sh ") + path, sha256(bytes), onlySetsVariables(bytes)});
         }
         wanted(home.home + QStringLiteral("/.config/systemd/user"), QStringLiteral("user"), uid);
     }
@@ -342,6 +342,66 @@ QString familyOf(const QString &path)
     return QStringLiteral("browser");
 }
 
+bool onlySetsVariables(const QByteArray &script)
+{
+    if (script.size() > 16 * 1024)
+        return false;
+    static const QRegularExpression reference(QStringLiteral(R"x(\$\{[A-Za-z_][A-Za-z0-9_]*(:?-[^}`$]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*)x"));
+    static const QRegularExpression assignment(QStringLiteral(R"x(^(export\s+)?([A-Za-z_][A-Za-z0-9_]*)(=(.*))?$)x"));
+    static const QRegularExpression loop(QStringLiteral(R"x(^for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+(.*)$)x"));
+    static const QRegularExpression test(QStringLiteral(R"x(^(if|elif)\s+\[\s.*\s\]$)x"));
+    const auto dangerous = [](const QString &name) {
+        static const QStringList named{
+            QStringLiteral("BASH_ENV"), QStringLiteral("ENV"), QStringLiteral("PYTHONSTARTUP"), QStringLiteral("PERL5OPT"),
+            QStringLiteral("PERL5LIB"), QStringLiteral("RUBYOPT"), QStringLiteral("NODE_OPTIONS"), QStringLiteral("GTK_MODULES"),
+            QStringLiteral("GTK3_MODULES"), QStringLiteral("SSH_AUTH_SOCK"), QStringLiteral("SSH_ASKPASS"),
+            QStringLiteral("SUDO_ASKPASS"), QStringLiteral("GIT_SSH"), QStringLiteral("GIT_SSH_COMMAND"), QStringLiteral("EDITOR"),
+            QStringLiteral("VISUAL"), QStringLiteral("BROWSER"), QStringLiteral("PAGER"), QStringLiteral("PROMPT_COMMAND"),
+            QStringLiteral("IFS"), QStringLiteral("HOME"), QStringLiteral("SHELL"), QStringLiteral("XDG_RUNTIME_DIR"),
+            QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), QStringLiteral("KDEHOME"), QStringLiteral("XDG_CONFIG_HOME"),
+            QStringLiteral("XDG_DATA_HOME")};
+        return name.startsWith(QLatin1String("LD_")) || name.endsWith(QLatin1String("PATH"))
+            || name.endsWith(QLatin1String("DIRS")) || name.endsWith(QLatin1String("proxy"), Qt::CaseInsensitive)
+            || name.endsWith(QLatin1String("PROXY")) || named.contains(name);
+    };
+    // What is left once variables are read may hold no way to run anything.
+    const auto plain = [](const QString &text) {
+        static const QRegularExpression forbidden(QStringLiteral(R"x([`$;&|<>(){}\\])x"));
+        return !forbidden.match(text).hasMatch();
+    };
+    for (QString line : QString::fromUtf8(script).split(QLatin1Char('\n'))) {
+        line = line.trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
+        if (line.endsWith(QLatin1String("; then")))
+            line.chop(6);
+        else if (line.endsWith(QLatin1String("; do")))
+            line.chop(4);
+        line = line.trimmed();
+        if (line == QLatin1String("then") || line == QLatin1String("do") || line == QLatin1String("else")
+            || line == QLatin1String("fi") || line == QLatin1String("done") || line == QLatin1String("break"))
+            continue;
+        QString read = line;
+        read.replace(reference, QStringLiteral("x"));
+        // A value is a plain word: no variable, which could carry a path in
+        // from a loop, and no path, which could point a setting at code.
+        if (const auto m = assignment.match(line); m.hasMatch()) {
+            if (dangerous(m.captured(2)) || !plain(m.captured(4)) || m.captured(4).contains(QLatin1Char('/')))
+                return false;
+            continue;
+        }
+        if (const auto m = loop.match(read); m.hasMatch()) {
+            if (dangerous(m.captured(1)) || !plain(m.captured(2)))
+                return false;
+            continue;
+        }
+        if (test.match(read).hasMatch() && plain(read))
+            continue;
+        return false;
+    }
+    return true;
+}
+
 bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed)
 {
     if (!exe.startsWith(QLatin1Char('/')) || !installedProgram(exe))
@@ -374,9 +434,19 @@ bool allowedReader(const QString &family, const QString &exe, const QStringList 
                        QStringLiteral("ssh-keygen"), QStringLiteral("scp"), QStringLiteral("sftp"),
                        QStringLiteral("sshfs"), QStringLiteral("gpg"), QStringLiteral("gpg-agent"),
                        QStringLiteral("gpgsm")});
-    if (family == QLatin1String("keyring"))
+    if (family == QLatin1String("keyring")) {
+        // The sign-in screen opens the wallet with the password just typed:
+        // its helpers, where the system keeps them, never by name alone.
+        const QString folder = QFileInfo(exe).path();
+        const bool systemFolder = folder == QLatin1String("/usr/lib") || folder == QLatin1String("/usr/libexec")
+            || folder == QLatin1String("/usr/bin") || folder.startsWith(QLatin1String("/usr/lib/"));
+        if (systemFolder
+            && (name == QLatin1String("plasmalogin-helper") || name == QLatin1String("sddm-helper")
+                || name == QLatin1String("pam_kwallet_init") || name == QLatin1String("gdm-session-worker")))
+            return true;
         return starts({QStringLiteral("kwalletd6"), QStringLiteral("kwalletd5"), QStringLiteral("ksecretd"),
                        QStringLiteral("gnome-keyring-daemon")});
+    }
     return false;
 }
 
