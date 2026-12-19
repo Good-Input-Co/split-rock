@@ -84,6 +84,9 @@ struct Desk {
     bool desktopChanged = false;
     int signOutsAsked = 0;
     bool shuffle = false;
+    // Shuffle's trial as inputOS keeps it, and pages opened in the browser.
+    TrialLook trial;
+    QStringList urlsOpened;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -116,6 +119,8 @@ struct Desk {
         hooks.signOutNeeded = [this] { return desktopChanged ? signIn : QString(); };
         hooks.promptSignOut = [this] { ++signOutsAsked; };
         hooks.shuffle = [this] { return shuffle; };
+        hooks.trial = [this](const QDate &) { return trial; };
+        hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
         hooks.appName = [](const QString &id) {
             return id == QLatin1String("org.mozilla.firefox") ? QStringLiteral("Firefox") : appName(id);
         };
@@ -936,6 +941,139 @@ private Q_SLOTS:
         // Not a Windows installer: nothing.
         d.core->seeInstaller(QStringLiteral("notes.pdf"));
         QCOMPARE(d.ticker.size(), 1);
+    }
+
+    void shufflesTrialSpeaksAtFourteenThreeAndOneDayAndWhenItEnds()
+    {
+        Desk d;
+        const auto look = [&d](int left) {
+            d.trial.known = true;
+            d.trial.state = left > 0 ? QStringLiteral("trial") : QStringLiteral("ended");
+            d.trial.ends = QDate(2027, 3, 18);
+            d.trial.daysLeft = left;
+            d.now = QDateTime(QDate(2027, 3, 18).addDays(-left), QTime(12, 0), QTimeZone::utc());
+            d.core->check();
+        };
+        // Far from the end: nothing.
+        look(40);
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        QVERIFY(d.ticker.isEmpty());
+        look(14);
+        QVariantMap fact = d.fact(QStringLiteral("trial"));
+        QCOMPARE(fact.value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
+        QCOMPARE(fact.value(QStringLiteral("title")).toString(), QStringLiteral("Shuffle trial"));
+        QCOMPARE(fact.value(QStringLiteral("line")).toString(), QStringLiteral("14 days left"));
+        QCOMPARE(fact.value(QStringLiteral("detail")).toString(),
+                 QStringLiteral("Your trial ends on Thu 18 Mar. Without a key, this PC switches to plain KDE Plasma "
+                                "and keeps every app and file."));
+        QCOMPARE(fact.value(QStringLiteral("actionText")).toString(), QStringLiteral("Add key"));
+        QCOMPARE(fact.value(QStringLiteral("dismissText")).toString(), QStringLiteral("Not now"));
+        QCOMPARE(fact.value(QStringLiteral("icon")).toString(), QStringLiteral("co.goodinput.Shuffle"));
+        const QVariantList choices = fact.value(QStringLiteral("choices")).toList();
+        QCOMPARE(choices.size(), 1);
+        QCOMPARE(choices.first().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Buy Shuffle"));
+        QVERIFY(d.ticker.isEmpty());
+        // Not now: quiet the next days, until 3 are left.
+        QVERIFY(d.core->act(QStringLiteral("trial"), QStringLiteral("not-now")));
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        look(10);
+        look(4);
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        look(3);
+        QCOMPARE(d.fact(QStringLiteral("trial")).value(QStringLiteral("line")).toString(), QStringLiteral("3 days left"));
+        // Buy Shuffle opens the shop and closes the island.
+        QVERIFY(d.core->act(QStringLiteral("trial"), QStringLiteral("buy")));
+        QCOMPARE(d.urlsOpened, QStringList{QStringLiteral("https://shuffleplasma.com/buy")});
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        look(2);
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        look(1);
+        QCOMPARE(d.fact(QStringLiteral("trial")).value(QStringLiteral("line")).toString(), QStringLiteral("1 day left"));
+        // Add key opens the Shuffle page in System Settings.
+        QVERIFY(d.core->act(QStringLiteral("trial"), QStringLiteral("open")));
+        QCOMPARE(d.settingsOpened, QStringList{QStringLiteral("kcm_shuffle")});
+        look(0);
+        fact = d.fact(QStringLiteral("trial"));
+        QCOMPARE(fact.value(QStringLiteral("line")).toString(), QStringLiteral("Your trial has ended"));
+        QCOMPARE(fact.value(QStringLiteral("detail")).toString(),
+                 QStringLiteral("Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your "
+                                "apps and files. Add a key any time to bring Shuffle back."));
+        QCOMPARE(fact.value(QStringLiteral("dismissText")).toString(), QStringLiteral("Switch now"));
+        // Switch now, in Not now's place: Plasma's Sign Out question.
+        QVERIFY(d.core->act(QStringLiteral("trial"), QStringLiteral("not-now")));
+        QCOMPARE(d.signOutsAsked, 1);
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        const QString logbook = d.logbook();
+        QVERIFY(logbook.contains(QStringLiteral("Shuffle trial  Showed the island: 14 days left")));
+        QVERIFY(logbook.contains(QStringLiteral("Shuffle trial  You chose to switch now; opened the Sign Out question.")));
+        // What was said is kept across a restart: the ended island isn't shown again.
+        d.make();
+        d.core->check();
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+    }
+
+    void aKeyEndsShufflesTrialIsland()
+    {
+        Desk d;
+        d.trial.known = true;
+        d.trial.state = QStringLiteral("trial");
+        d.trial.ends = QDate(2027, 3, 18);
+        d.trial.daysLeft = 5;
+        d.now = QDateTime(QDate(2027, 3, 13), QTime(12, 0), QTimeZone::utc());
+        d.core->check();
+        QVERIFY(!d.fact(QStringLiteral("trial")).isEmpty());
+        // keyportal: state=keyed reads as no trial.
+        d.trial = TrialLook();
+        d.core->check();
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        QVERIFY(!d.core->act(QStringLiteral("trial"), QStringLiteral("open")));
+    }
+
+    void shufflesTrialDuringDoNotDisturbGoesToTheTicker()
+    {
+        Desk d;
+        d.doNotDisturb = true;
+        d.trial.known = true;
+        d.trial.state = QStringLiteral("trial");
+        d.trial.ends = QDate(2027, 3, 18);
+        d.trial.daysLeft = 14;
+        d.now = QDateTime(QDate(2027, 3, 4), QTime(12, 0), QTimeZone::utc());
+        d.core->check();
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        QCOMPARE(d.ticker.size(), 1);
+        QVERIFY(d.ticker.first().startsWith(QStringLiteral("Shuffle trial · 14 days left | ")));
+    }
+
+    void inputOSsTrialStatusIsReadForToday()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("status"));
+        const auto write = [&file](const QByteArray &text) {
+            QFile out(file);
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            out.write(text);
+        };
+        QVERIFY(!readTrial(file, QDate(2027, 3, 1)).known);
+        write("state=trial\nstarted=2026-12-18\nends=2027-03-18\nseen=2027-03-01\n");
+        TrialLook look = readTrial(file, QDate(2027, 3, 4));
+        QVERIFY(look.known);
+        QCOMPARE(look.daysLeft, 14);
+        QCOMPARE(trialStep(look), 1);
+        // A clock set back counts from the latest day seen.
+        QCOMPARE(readTrial(file, QDate(2026, 12, 25)).daysLeft, 17);
+        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 15))), 2);
+        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 17))), 3);
+        // The last day is the day it ends.
+        look = readTrial(file, QDate(2027, 3, 18));
+        QCOMPARE(look.state, QStringLiteral("ended"));
+        QCOMPARE(trialStep(look), 4);
+        write("state=keyed\n");
+        QVERIFY(!readTrial(file, QDate(2027, 3, 18)).known);
+        // Once returned to plain Plasma, Core isn't there to read it, and says nothing.
+        write("state=returned\nends=2027-03-18\n");
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20)).known);
+        write("state=trial\nends=soon\n");
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20)).known);
     }
 
     void toldNotToTellAgainItStopsForGood()

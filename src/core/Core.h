@@ -7,6 +7,7 @@
 #include "core/Health.h"
 #include "core/Layouts.h"
 #include "core/Storage.h"
+#include "core/Trial.h"
 #include "core/Updates.h"
 #include "core/WorkspaceMemory.h"
 
@@ -88,6 +89,10 @@ public:
         // empty otherwise. And Plasma's own question about signing out.
         std::function<QString()> signOutNeeded = [] { return QString(); };
         std::function<void()> promptSignOut;
+        // Shuffle's trial, where inputOS keeps one, read for today (core/Trial.h).
+        std::function<TrialLook(const QDate &today)> trial;
+        // Opens a web page in the person's browser, such as where to buy Shuffle.
+        std::function<void(const QString &url)> openUrl;
         // Whether Shuffle is the desktop, for the notice's words.
         std::function<bool()> shuffle = [] { return false; };
         // What the app menu calls an app, by its desktop file id.
@@ -139,6 +144,11 @@ public:
     // itself is said once a sign-in: signing out finishes it, and a tap asks
     // Plasma's Sign Out question. Looked at with each check.
     void lookAtRestart();
+    // Shuffle's trial (docs/CORE.md § Shuffle trial): 14 days, 3 days and
+    // the last day before it ends, and the day it ends, are news once each,
+    // on the island; Not now quiets it until the next. Looked at with each
+    // check.
+    void lookAtTrial();
     void lookAtSignOut();
 
     // Every device of one kind there is now. One Core has not seen before is
@@ -280,6 +290,7 @@ private:
     QVariantMap focusFact() const;
     QVariantMap memoryFact() const;
     QVariantMap automationsFact() const;
+    QVariantMap trialFact() const;
     bool actAutomations(const QString &action);
     bool actMemory(const QString &action);
     // Asks Cards to bring back the saved session, and keeps layouts waiting
@@ -343,6 +354,10 @@ private:
     Attention m_protectorAttention;
     QVariantMap m_protectorAlert;
     QStringList m_protectorSeen;
+
+    // Shuffle's trial as last read, and what was said about it.
+    TrialLook m_trial;
+    Attention m_trialAttention;
 
     // The devices of each kind Core knows, by id, and the kinds it has
     // looked at; the kind it spoke of last, which a tap on the ticker opens.

@@ -13,11 +13,12 @@ Core speaks in two ways:
   reads Core's facts over the session bus. It is for what should not wait.
   Without that launcher, only the ticker is seen.
 
-Core has nine topics, each switched on and off on its own: Storage, Updates,
+Core has ten topics, each switched on and off on its own: Storage, Updates,
 Health, Windows programs (an installer arriving in Downloads), Tidy up
 Downloads (how much has piled up there), Devices, Focus (what came in during
 Do Not Disturb), Workspace Memory (bringing back the apps from the last
-sign-in) and Automations (opening the apps the person always starts with). Each section below gives what Core watches, the
+sign-in), Automations (opening the apps the person always starts with) and,
+on inputOS, Shuffle trial (the days left of Shuffle's trial). Each section below gives what Core watches, the
 Helper it can open and the words it uses. Beside the topics, Core keeps the
 person's saved layouts and opens them (Layouts, below).
 
@@ -165,6 +166,29 @@ Each installer is news once. A second one the same day, or one during Do Not
 Disturb, goes to the ticker. Once the person taps it or sets it aside, it is
 no longer a fact. `never` on the bus stops it for good. Core reads only the
 names of the files there, never what is in them.
+
+## Shuffle trial
+
+A PC installed from the inputOS stick without a Shuffle key has Shuffle for
+90 days. inputOS keeps the trial (its keyportal, in the inputOS repository's
+`docs/SHUFFLE.md`) in `/var/lib/inputos/shuffle/status`: `state=` (`trial`,
+`ended`, `returned` or `keyed`), `ends=` and `seen=`, the latest day the PC
+has seen. Core reads it with each look and counts the days itself, from the
+later of today and `seen`, so a clock set back gains nothing. Without that
+file, or with a key, the topic says nothing. `[Trial] Enabled=false` switches
+it off.
+
+It speaks four times, once each on Search's island: 14 days left, 3 days, the
+last day, and the day it ends. "Shuffle trial", "14 days left", "Your trial
+ends on Wed 23 Dec. Without a key, this PC switches to plain KDE Plasma and
+keeps every app and file." Add key opens the Shuffle page in KDE System
+Settings (`kcm_shuffle`), Buy Shuffle opens shuffleplasma.com/buy, and Not now
+quiets it until the next. The day it ends: "Your trial has ended", "Shuffle
+stays on until you sign out. Then this PC opens plain KDE Plasma with all
+your apps and files. Add a key any time to bring Shuffle back.", and Not now's
+place says Switch now, which asks Plasma's Sign Out question: the next
+sign-in is plain Plasma. During Do Not Disturb it goes to the ticker, as any
+island does.
 
 ## Restart after an update
 
@@ -411,7 +435,7 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | --- | --- |
 | `ProtocolVersion() → u` | The version, `1` |
 | `Facts() → aa{sv}` | Every fact Core has now; none for a topic switched off |
-| `Act(s topic, s action) → b` | The person answered a fact: `open` opens its Helper (for Automations, says yes to the offer), `not-now` and `dismiss` quiet it, `never`, for Windows programs, stops it for good, and `always`, for Workspace Memory, brings the apps back and stops asking. False for any other topic or action |
+| `Act(s topic, s action) → b` | The person answered a fact: `open` opens its Helper (for Automations, says yes to the offer), `not-now` and `dismiss` quiet it, `never`, for Windows programs, stops it for good, `always`, for Workspace Memory, brings the apps back and stops asking, and `buy`, for Shuffle trial, opens where to buy Shuffle. False for any other topic or action |
 | `ActOn(s topic, s action, s screen) → b` | As `Act`, answered on the display named `screen` (Qt's screen name, such as `DP-1`): what opens, opens there |
 | `Actions() → aa{sv}` | The Helpers Search can open by their words, in the order Search's Helpers row shows them: `id`, `title`, `sub`, `icon`, `keywords` (`as`) and `more` (`b`, shown behind the row's More) each |
 | `OpenAction(s id, s query) → b` | Opens that Helper on its own. `query` goes only to Install an app, which searches for it, or removes an app when it starts with "uninstall" or "remove". False for an id not listed |
@@ -440,7 +464,7 @@ Each fact is a dictionary of strings to variants:
 
 | Key | Type | What it is |
 | --- | --- | --- |
-| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory` or `automations` (`tidy` speaks only on the ticker and has no fact) |
+| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations` or `trial` (`tidy` speaks only on the ticker and has no fact) |
 | `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs` |
 | `line` | `s` | `91% full`, `12 waiting`, `Up to date`, `1 problem`, `All good` |
 | `detail` | `s` | `45 GB free · filling about 2 GB a day` (the rate only when it is at least 100 MB a day), `Last updated 9 days ago` |
@@ -450,8 +474,9 @@ Each fact is a dictionary of strings to variants:
 | `notifications` | `i` | Focus only: how many notifications came in during Do Not Disturb |
 | `program` | `s` | Windows programs only: the program the installer is for, such as `Zoom`; empty when its name gives none |
 | `apps`, `count` | `as`, `i` | Workspace Memory and Automations only: the apps' names, as the app menu gives them, and how many |
-| `dismissText` | `s` | Automations only: what Not now says on the island, "Not now" |
-| `choices` | `aa{sv}` | Choices beside the tap and Not now, each an `action` to pass to `Act` and the `text` its button says: Workspace Memory's `always`, "Always". A surface that doesn't show them still offers the tap and Not now |
+| `dismissText` | `s` | Automations and Shuffle trial only: what Not now says on the island, "Not now"; "Switch now" once the trial has ended, which signs out to plain Plasma |
+| `daysLeft`, `ends` | `i`, `s` | Shuffle trial only: the days left, and the day it ends (`2027-03-18`) |
+| `choices` | `aa{sv}` | Choices beside the tap and Not now, each an `action` to pass to `Act` and the `text` its button says: Workspace Memory's `always`, "Always"; Shuffle trial's `buy`, "Buy Shuffle". A surface that doesn't show them still offers the tap and Not now |
 | `level` | `s` | `quiet`, `ticker` or `island` |
 | `attention` | `s` | `island` while the island should show it, `none` otherwise |
 | `icon` | `s` | An icon name from the icon theme |

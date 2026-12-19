@@ -125,6 +125,7 @@ add_library(splitrock_core_watch STATIC
     src/core/Storage.cpp
     src/core/Updates.cpp
     src/core/Windows.cpp
+    src/core/Trial.cpp
     src/core/WorkspaceMemory.cpp
 )
 target_include_directories(splitrock_core_watch PUBLIC src)
