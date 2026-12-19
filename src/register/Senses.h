@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+
+#include <QByteArray>
+#include <QJsonObject>
+#include <QList>
+#include <QMap>
+#include <QString>
+#include <QStringList>
+
+namespace splitrock::reg {
+
+// What Protector's senses read, as plain functions over files, so each rule
+// can be tested on its own (docs/REGISTER.md § Protector). None of them
+// changes anything.
+
+// A person's account on this computer.
+struct Home {
+    uint uid = 0;
+    uint gid = 0;
+    QString name;
+    QString home;
+};
+
+// The people with a home and a shell to sign in with, from a passwd file.
+QList<Home> readHomes(const QString &passwd);
+// Every account's name and number, from a passwd file.
+QMap<QString, uint> readAccounts(const QString &passwd);
+// A person's Downloads folder, from their user-dirs.dirs where it names one
+// inside their home, ~/Downloads otherwise.
+QString downloadsOf(const Home &home);
+
+// Something set to start by itself: at sign-in, or with the computer.
+struct StartupEntry {
+    // Its file, which is how it is known.
+    QString path;
+    // "user" or "system".
+    QString where;
+    // Whose sign-in it starts with; -1 for the whole computer.
+    int uid = -1;
+    QString name;
+    // The program it runs, as its file says.
+    QString command;
+    QString sha256;
+};
+
+// Every entry set to start by itself: each person's autostart folder,
+// systemd user units and Plasma's sign-in scripts, and the system's own
+// autostart folder and the services set to start with the computer under
+// systemRoot's /etc. Entries switched off in their own file are left out.
+QList<StartupEntry> startupEntries(const QList<Home> &homes, const QString &systemRoot);
+// The program an entry's command runs, its first word without env and
+// quoting.
+QString programOf(const QString &command);
+// Whether a program is one a package or the app store installed: under /usr
+// or /opt, or run through flatpak.
+bool installedProgram(const QString &program);
+
+// A file a stealer reaches for, and what it is.
+struct SecretFile {
+    QString path;
+    // "browser", "ssh" or "keyring".
+    QString family;
+};
+
+// The files of one person's that Protector watches being read: saved browser
+// passwords and cookies, SSH keys, and the desktop's password keepers.
+QList<SecretFile> secretFiles(const Home &home);
+// Which family a watched path belongs to, from its place in the home.
+QString familyOf(const QString &path);
+// Whether a program may read a family's files: the browsers their own, the
+// SSH tools the keys, the password keepers theirs, and file managers and
+// backups any. Only a program installed by a package or the app store
+// counts, so a copy named "firefox" in a home folder does not.
+bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed = {});
+
+// One read of a watched file, from the kernel's audit log.
+struct AuditRead {
+    QString serial;
+    QString exe;
+    QString path;
+    uint uid = 0;
+};
+
+// The reads in a stretch of the audit log tagged with `key`: each event's
+// program from its SYSCALL line and the file from its PATH line.
+QList<AuditRead> parseAudit(const QByteArray &log, const QString &key);
+
+// The weekly security self-check's report: its score and what it warns of.
+struct CheckReport {
+    bool read = false;
+    int index = -1;
+    QStringList warnings;
+    QStringList suggestions;
+    QJsonObject toJson() const;
+};
+
+// Lynis's report file, as `key=value` lines.
+CheckReport readCheckReport(const QString &file);
+
+} // namespace splitrock::reg

@@ -70,6 +70,15 @@ public:
     // Where the administrator's jobs write their logs, without the password
     // prompt; /var/log otherwise.
     void setLogFolder(const QString &folder) { m_logs = folder; }
+    // The register's client, and the jobs it carries: tests give a stand-in
+    // and the list; otherwise the installed client, and the list the running
+    // register gives.
+    void setRegister(const QStringList &client, const QStringList &carries)
+    {
+        m_register = client;
+        m_carries = carries;
+        m_askRegister = false;
+    }
 
     // A line of pacman's output: what the card says it is doing now, the
     // count it changes, or nothing when the line says neither.
@@ -121,6 +130,9 @@ protected:
     QStringList m_elevate{QStringLiteral("pkexec")};
     QStringList m_admin;
     QString m_logs;
+    QStringList m_register;
+    QStringList m_carries;
+    bool m_askRegister = true;
 
 private:
     QString m_stage;

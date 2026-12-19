@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=io.github.carlsonjm.splitrock.Register
+Exec=@SPLIT_ROCK_REGISTER_PROGRAM@ serve
+User=root
+SystemdService=split-rock-register.service

@@ -123,6 +123,13 @@ public:
     // A Windows installer arrived in the Downloads folder: Core offers, once,
     // to find the Linux version.
     void seeInstaller(const QString &fileName);
+
+    // Protector raised an alert (docs/REGISTER.md § Protector): Core says it
+    // once, in the words Protector wrote for that rule, as an ordinary
+    // notification every desktop shows, and on the island when it is serious;
+    // tapping opens the Protector Helper, where the person decides. Protector
+    // has no switch here: only the register can quiet it.
+    void seeProtector(const QVariantMap &alert);
     // Whether the Windows programs topic is on and was not told to stop.
     bool watchesDownloads() const;
     // What the Downloads folder and the Desktop hold, in kilobytes: past
@@ -279,6 +286,7 @@ private:
     QVariantMap healthFact() const;
 
     QVariantMap windowsFact() const;
+    QVariantMap protectorFact() const;
     QVariantMap focusFact() const;
     QVariantMap memoryFact() const;
     QVariantMap automationsFact() const;
@@ -343,6 +351,9 @@ private:
     // The person said not to tell them again.
     bool m_windowsNever = false;
     Attention m_windowsAttention;
+    Attention m_protectorAttention;
+    QVariantMap m_protectorAlert;
+    QStringList m_protectorSeen;
 
     // Shuffle's trial as last read, and what was said about it.
     TrialLook m_trial;

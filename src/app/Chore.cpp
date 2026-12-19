@@ -119,6 +119,19 @@ QStringList Chore::asPerson(const QString &script, const QStringList &arguments)
 QStringList Chore::asAdmin(const QString &job, const QStringList &arguments) const
 {
     QString why;
+    // A job the register carries goes there; every other job, and every job
+    // where the register isn't running, keeps the password prompt
+    // (docs/REGISTER.md § Moving the Helpers' jobs). Tests that run without a
+    // prompt use the register only when they gave one.
+    const bool asked = m_askRegister && !m_elevate.isEmpty();
+    const QStringList carries = asked ? registerCarries() : m_carries;
+    if (carries.contains(job)) {
+        const QStringList client = asked ? QStringList{registerProgram()} : m_register;
+        const QStringList program = registerJob(client, job, arguments, &why);
+        if (!program.isEmpty())
+            return program;
+        qWarning().noquote() << QStringLiteral("%1: won't use the register: %2").arg(productName(), why);
+    }
     const QStringList program = adminJob(m_elevate, m_admin, job, arguments, m_logs, &why);
     if (program.isEmpty())
         qWarning().noquote() << QStringLiteral("%1: won't ask for the administrator: %2").arg(productName(), why);

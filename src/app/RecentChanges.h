@@ -137,6 +137,11 @@ public:
     // The parts a person notices among packages that were updated, as
     // "the Plasma desktop 6.7.4", most noticeable first.
     static QStringList noticeable(const QMap<QString, QString> &updated);
+    // The register's record (docs/REGISTER.md § The record), as a look
+    // section: one entry a line, for readLook. What the register did that the
+    // package manager's log doesn't show (Protector's changes and what it
+    // raised) becomes a row; the rest is already there.
+    static QString registerSection(const QString &entries);
     // A settings file's name in the person's config folder, said as what it
     // holds, or empty for one a person wouldn't know or that changes all the
     // time by itself.
@@ -145,6 +150,8 @@ public:
     static QString dayWords(const QDate &day, const QDate &today);
 
     void setLookScript(const QString &script) { m_lookScript = script; }
+    // The register's entries, as JSON text, in place of asking it.
+    void setRegisterEntries(std::function<QString()> entries) { m_registerEntries = std::move(entries); }
     // Where Core keeps its copies of the settings, and the settings folder;
     // tests give their own.
     void setSettingsHistory(const QString &folder, const QString &configHome)
@@ -173,6 +180,8 @@ private:
     QString m_lastOutput;
     std::function<QList<ChangeRunner::Record>()> m_records;
     QString m_lookScript;
+    std::function<QString()> m_registerEntries;
+    QString registerLook() const;
 };
 
 } // namespace splitrock

@@ -135,6 +135,22 @@ copies the problem, written as a question, with the computer's maker and
 model, its system, its Linux kernel and Plasma's version, to paste in a forum
 or send to someone. Nothing is sent anywhere.
 
+## Protector
+
+Core asks the register to send it Protector's warnings (`REGISTER.md`
+§ Protector) once it starts, and again whenever the register comes back, and
+reads the ones still open. Each warning is said once, by its id.
+
+| Level | When | Where it shows |
+| --- | --- | --- |
+| Noted | A file it couldn't check, the weekly check run | Only the record, in What changed |
+| Ticker | Something new from an installed app will start by itself; a new person's account | A notification, "Protector · …". Tapping it opens Protector |
+| Island | A harmful download set aside; something unknown set to start; a program reading saved passwords or keys; a new administrator; preloading | A notification and Search's island, unless Do Not Disturb is on. Tapping it opens Protector |
+
+Every warning but Noted is a notification of the system's own, so it reaches a
+person on any desktop, not only Shuffle's. Not now closes the island; the
+warning stays open in Protector until the person keeps or stops what it found.
+
 ## Windows programs
 
 Someone who has used Windows for decades downloads a program the way they
@@ -474,8 +490,8 @@ Search's Helpers row shows them, with the words each is found by, and Search
 matches what is typed against them without asking Core anything. The order
 is the product owner's, by how often each is used: the everyday ones,
 Check for updates, Install an app, Your apps, Free up space and Tidy up
-Downloads, then the now and then, Health check, What changed and Restore
-points. None is marked for later: the row holds as many as fit, and the
+Downloads, then the now and then, Health check, Protector, What changed and
+Restore points. None is marked for later: the row holds as many as fit, and the
 rest wait behind its More, with Search's own Layouts after Health check
 and Settings last.
 

@@ -1,0 +1,21 @@
+# Protector's audit watches (docs/REGISTER.md § Audit watches): the kernel
+# writes a line in its audit log whenever one of these changes or runs, so
+# what touched accounts, administrator rights or what starts by itself can be
+# looked up afterwards (ausearch -k split-rock-accounts, and so on). The
+# register loads them when it starts.
+-w /etc/passwd -p wa -k split-rock-accounts
+-w /etc/shadow -p wa -k split-rock-accounts
+-w /etc/group -p wa -k split-rock-accounts
+-w /etc/gshadow -p wa -k split-rock-accounts
+-w /etc/sudoers -p wa -k split-rock-admin
+-w /etc/sudoers.d -p wa -k split-rock-admin
+-w /etc/polkit-1/rules.d -p wa -k split-rock-admin
+-w /etc/pam.d -p wa -k split-rock-admin
+-a always,exit -F path=/usr/bin/sudo -F perm=x -k split-rock-admin-use
+-a always,exit -F path=/usr/bin/pkexec -F perm=x -k split-rock-admin-use
+-a always,exit -F path=/usr/bin/su -F perm=x -k split-rock-admin-use
+-w /etc/systemd/system -p wa -k split-rock-startup
+-w /etc/xdg/autostart -p wa -k split-rock-startup
+-w /etc/ld.so.preload -p wa -k split-rock-startup
+-w /etc/ssh/sshd_config -p wa -k split-rock-remote
+-w /etc/ssh/sshd_config.d -p wa -k split-rock-remote

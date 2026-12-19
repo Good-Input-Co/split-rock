@@ -1031,7 +1031,13 @@ private Q_SLOTS:
         const QString script = QString::fromUtf8(admin.readAll());
         QFile policy(QStringLiteral(PROJECT_DIR "/data/io.github.carlsonjm.splitrock.admin.policy.in"));
         QVERIFY(policy.open(QIODevice::ReadOnly));
-        const QString actions = QString::fromUtf8(policy.readAll());
+        QString actions = QString::fromUtf8(policy.readAll());
+        // Protector's switches are the administrator's jobs too, asked under
+        // Protector's own prompts.
+        QFile protector(QStringLiteral(PROJECT_DIR "/data/io.github.carlsonjm.splitrock.protector.policy.in"));
+        QVERIFY(protector.open(QIODevice::ReadOnly));
+        const QString protectorActions = QString::fromUtf8(protector.readAll());
+        const QStringList protectorJobs{QStringLiteral("remote-login"), QStringLiteral("tightening"), QStringLiteral("firewall")};
         // The jobs that run as the person need no prompt.
         const QStringList asPerson{QStringLiteral("unused"), QStringLiteral("kept")};
         static const QRegularExpression job(QStringLiteral(R"(^([a-z|-]+)\)$)"), QRegularExpression::MultilineOption);
@@ -1045,6 +1051,11 @@ private Q_SLOTS:
         for (const QString &name : jobs) {
             if (asPerson.contains(name))
                 continue;
+            if (protectorJobs.contains(name)) {
+                QVERIFY2(protectorActions.contains(QStringLiteral("<action id=\"io.github.carlsonjm.splitrock.protector.%1\">").arg(name)),
+                         qPrintable(name));
+                continue;
+            }
             QVERIFY2(actions.contains(QStringLiteral("<action id=\"io.github.carlsonjm.splitrock.admin.%1\">").arg(name)),
                      qPrintable(name));
             QVERIFY2(actions.contains(QStringLiteral("exec.argv1\">%1</annotate>").arg(name)), qPrintable(name));
@@ -1465,6 +1476,34 @@ private Q_SLOTS:
         QCOMPARE(battery->detail, QStringLiteral("Holds 86% of its original charge."));
     }
 
+    // The register's weekly security check makes one row: good, warnings to
+    // ask about, or worth a look when it stopped running.
+    void theWeeklySecurityCheckIsARow()
+    {
+        const QDateTime now = QDateTime::fromString(QStringLiteral("2026-12-18T12:00:00Z"), Qt::ISODate);
+        const auto row = [&](const QString &state) {
+            for (const HealthCheck::Item &i : HealthCheck::readLook(HealthCheck::securitySection(state, now)
+                                                                        + QStringLiteral("@@ end\n"), Now))
+                if (i.id == QLatin1String("security"))
+                    return i;
+            return HealthCheck::Item{};
+        };
+        QVERIFY(row(QString()).id.isEmpty());
+        QVERIFY(row(QStringLiteral(R"({"protector":{"weekly":{}}})")).id.isEmpty());
+        const HealthCheck::Item good = row(QStringLiteral(R"({"protector":{"weekly":{"read":true,"index":71,"warnings":[],"time":"2026-12-16T03:00:00Z"}}})"));
+        QCOMPARE(good.state, QStringLiteral("good"));
+        QCOMPARE(good.detail, QStringLiteral("Checked 2 days ago; nothing to fix."));
+        const HealthCheck::Item warned = row(QStringLiteral(
+            R"({"protector":{"weekly":{"read":true,"index":64,"warnings":["SSH-7408|PermitRootLogin|"],"time":"2026-12-18T03:00:00Z"}}})"));
+        QCOMPARE(warned.state, QStringLiteral("warn"));
+        QCOMPARE(warned.action, QStringLiteral("ask"));
+        QVERIFY(warned.question.contains(QStringLiteral("SSH-7408")));
+        const HealthCheck::Item stale = row(QStringLiteral(R"({"protector":{"weekly":{"read":true,"index":70,"warnings":[],"time":"2026-11-20T03:00:00Z"}}})"));
+        QCOMPARE(stale.state, QStringLiteral("warn"));
+        QCOMPARE(stale.action, QStringLiteral("protector"));
+        QCOMPARE(stale.detail, QStringLiteral("The weekly security check last ran 28 days ago."));
+    }
+
     void theHealthReportSaysWhatTheLookFound()
     {
         const QString look = fixture(QStringLiteral("health-look.txt"));
@@ -1640,6 +1679,35 @@ private Q_SLOTS:
         }
         // Nothing at all: nothing to show.
         QVERIFY(RecentChanges::readLook(QStringLiteral("@@ kernel\n6.1\npresent\n@@ end\n"), {}, Now).items.isEmpty());
+    }
+
+    // What the register did that no other log shows comes from its record:
+    // Protector's changes and its warnings. Its updates are the package
+    // manager's rows already, and what never ran isn't a change.
+    void whatChangedReadsTheRegistersRecord()
+    {
+        const QString entries = QStringLiteral(R"([
+            {"id":"a1","kind":"change","job":"remote-login","title":"Remote login on","step":"done","time":"2026-10-09T18:00:00Z"},
+            {"id":"a2","kind":"change","job":"update","title":"Update","step":"done","time":"2026-10-09T17:00:00Z"},
+            {"id":"a3","kind":"change","job":"firewall","title":"Firewall off","step":"refused","time":"2026-10-09T16:00:00Z"},
+            {"id":"a4","kind":"protector","step":"alert","level":"island","title":"Protector set a harmful download aside","body":"setup.exe carried Win.Test.EICAR.","time":"2026-10-08T12:00:00Z"},
+            {"id":"a5","kind":"protector","step":"alert","level":"noted","title":"Checked","time":"2026-10-08T12:00:00Z"},
+            {"id":"a6","kind":"change","job":"startup-off","title":"Protector: stop updater","step":"failed","time":"2026-10-08T11:00:00Z"},
+            {"id":"a7","kind":"change","job":"firewall","title":"Firewall on","step":"done","time":"2026-09-01T11:00:00Z"}])");
+        const QString section = RecentChanges::registerSection(entries);
+        QCOMPARE(section.count(QLatin1Char('\n')), 8);
+        const RecentChanges::Look look = RecentChanges::readLook(section + QStringLiteral("@@ end\n"), {}, Now);
+        QStringList ids;
+        for (const RecentChanges::Item &item : look.items) {
+            ids.append(item.id);
+            QCOMPARE(item.kind, QStringLiteral("protector"));
+            QCOMPARE(item.action, QStringLiteral("protector"));
+        }
+        QCOMPARE(ids, (QStringList{QStringLiteral("register-a1"), QStringLiteral("register-a4"), QStringLiteral("register-a6")}));
+        QVERIFY(look.items.first().detail.startsWith(QStringLiteral("Through Protector, at ")));
+        QCOMPARE(look.items.at(1).detail, QStringLiteral("setup.exe carried Win.Test.EICAR."));
+        QCOMPARE(look.items.at(2).detail, QStringLiteral("Tried through Protector, and it didn't work"));
+        QCOMPARE(RecentChanges::registerSection(QString()), QStringLiteral("@@ register\n"));
     }
 
     // Core keeps copies of the settings What changed reads, so each row says
