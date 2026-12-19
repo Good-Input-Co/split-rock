@@ -747,6 +747,7 @@ private Q_SLOTS:
                                       "export PLASMA_INTEGRATION_USE_PORTAL=1\nexport GTK_USE_PORTAL=1\n";
         QVERIFY(onlySetsVariables(quickStyle));
         QVERIFY(onlySetsVariables(filePicker));
+        QVERIFY(onlySetsVariables("export QT_QPA_PLATFORM=\"wayland\"\n"));
         for (const QByteArray &bad : {QByteArray("export LD_PRELOAD=libhide.so\n"), QByteArray("export X=$(curl x)\n"),
                                       QByteArray("export X=`id`\n"), QByteArray("curl x | sh\n"),
                                       QByteArray("export QT_QUICK_CONTROLS_STYLE=/home/test/evil\n"),
@@ -764,7 +765,10 @@ private Q_SLOTS:
                                       QByteArray("export OPENSSL_CONF=x\n"), QByteArray("export ZDOTDIR=x\n"),
                                       QByteArray("export LESSOPEN=x\n"), QByteArray("export GIT_ASKPASS=x\n"),
                                       QByteArray("export GTK_USE_PORTAL\n"), QByteArray("if [ -z x ]; then\nsh .evil\nfi\n"),
-                                      QByteArray("for http_proxy in a; do\ndone\n"), QByteArray("fi\n")})
+                                      QByteArray("for http_proxy in a; do\ndone\n"), QByteArray("fi\n"),
+                                      QByteArray("export QT_QPA_PLATFORM=vnc\n"), QByteArray("export QT_QPA_PLATFORM=offscreen\n"),
+                                      QByteArray("export QT_QPA_PLATFORM=minimal\n"), QByteArray("export GTK_USE_PORTAL=2\n"),
+                                      QByteArray("export QT_QUICK_CONTROLS_STYLE=Evil\n")})
             QVERIFY2(!onlySetsVariables(bad), bad.constData());
         // The sign-in screen's helper opens the wallet; only where the
         // system keeps it.

@@ -347,9 +347,18 @@ bool onlySetsVariables(const QByteArray &script)
     // Allowed, never forbidden: only the shapes below, word for word, and
     // only the names on this list, each of which picks among things the
     // system already has and can't point anywhere.
-    static const QStringList names{QStringLiteral("QT_QUICK_CONTROLS_STYLE"), QStringLiteral("PLASMA_INTEGRATION_USE_PORTAL"),
-                                   QStringLiteral("GTK_USE_PORTAL"), QStringLiteral("MOZ_ENABLE_WAYLAND"),
-                                   QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("GDK_BACKEND")};
+    // Each name with the values it may take: some do harm by value alone
+    // (QT_QPA_PLATFORM=vnc draws to the network, =offscreen draws nowhere).
+    static const QHash<QString, QStringList> names{
+        {QStringLiteral("QT_QUICK_CONTROLS_STYLE"),
+         {QStringLiteral("co.goodinput.shuffle.quick"), QStringLiteral("Basic"), QStringLiteral("Fusion"),
+          QStringLiteral("Material"), QStringLiteral("Universal"), QStringLiteral("Imagine"),
+          QStringLiteral("org.kde.desktop"), QStringLiteral("org.kde.breeze")}},
+        {QStringLiteral("PLASMA_INTEGRATION_USE_PORTAL"), {QStringLiteral("0"), QStringLiteral("1")}},
+        {QStringLiteral("GTK_USE_PORTAL"), {QStringLiteral("0"), QStringLiteral("1")}},
+        {QStringLiteral("MOZ_ENABLE_WAYLAND"), {QStringLiteral("0"), QStringLiteral("1")}},
+        {QStringLiteral("QT_QPA_PLATFORM"), {QStringLiteral("wayland"), QStringLiteral("xcb")}},
+        {QStringLiteral("GDK_BACKEND"), {QStringLiteral("wayland"), QStringLiteral("x11")}}};
     // A loop's name is one of these, used only inside a test.
     static const QStringList loopNames{QStringLiteral("folder"), QStringLiteral("dir")};
     static const QRegularExpression assignment(
@@ -376,7 +385,8 @@ bool onlySetsVariables(const QByteArray &script)
         if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
             continue;
         if (const auto m = assignment.match(line); m.hasMatch()) {
-            if (!names.contains(m.captured(1)))
+            const QString value = m.captured(2).isNull() ? m.captured(3) : m.captured(2);
+            if (!names.value(m.captured(1)).contains(value))
                 return false;
             continue;
         }
