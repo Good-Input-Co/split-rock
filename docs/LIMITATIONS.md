@@ -48,6 +48,31 @@ What Split Rock does not do yet, and what it will not do.
 - Search shows no Do it card from Ask yet, so a card from an app's tool, such
   as saving an answer to Notes, waits for Search to show it and hand its token
   to the broker's `Run`.
+- The register and Protector have been tested against a stand-in password
+  prompt, a stand-in `split-rock-admin`, a stand-in virus scanner and
+  stand-in audit logs, not yet on a real computer. No Helper job is listed in
+  `register.conf` yet, so every Helper still takes the old path.
+- Protector's download check needs ClamAV and its daily lists; without them
+  the Downloads row says so. A file larger than what `clamd` is set to read is
+  recorded as not checked.
+- Passwords and keys needs `auditd` running; without it the row says so.
+- Remote login's check with `sshd -T`, and the firewall rules it adds, have
+  not yet run against a real SSH server.
+- Passwords and keys lets copying tools (rsync, scp, sftp, restic) and file
+  managers read any saved password or key without a word, so a key copied
+  off the computer with `scp` is not said.
+- Accounts says a new administrator account, not a person added to the
+  administrators' group or to sudoers.
+- System tightening's settings lose to any sysctl file that sorts after
+  `60-`; the register doesn't check the values the kernel ends up with.
+- Turning the firewall off doesn't bring back default rules the person had
+  set before Protector turned it on.
+- Search's island may read Protector's words as markup; Core turns angle
+  brackets into look-alikes until Search shows them as plain text.
+- Off-computer backups (restic) and putting a file back from the hourly
+  snapshots of home folders are not built.
+- Search's Helpers row places its own Layouts after Health check; with
+  Protector there, Search decides whether Layouts comes before or after it.
 
 ## Not planned
 

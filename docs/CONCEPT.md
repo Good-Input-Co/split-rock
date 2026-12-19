@@ -20,7 +20,7 @@ someone who already understands Linux is not a Split Rock feature.
 Split Rock is two things:
 
 - **The Helpers.** Small windows that each do one upkeep job: Check for
-  updates, Health check, What changed, Restore points, Your apps, Install an
+  updates, Health check, Protector, What changed, Restore points, Your apps, Install an
   app (or remove one), Free up space and Tidy up Downloads, and Add the app
   store on a computer that has none.
   A Helper looks first, says in plain words what it found and what it would
@@ -30,7 +30,11 @@ Split Rock is two things:
   low, updates have waited too long, the Health check finds a problem, a
   Windows installer lands in Downloads, or a new printer, drive, Bluetooth
   device, game controller or screen appears, and says so once, without
-  nagging. Tapping what it says opens the Helper that fits. How Core decides when to speak is in `CORE.md`.
+  nagging. Tapping what it says opens the Helper that fits.
+- **The register.** A system service, there before sign-in, that runs the
+  Helpers' jobs that change the system, asking the password prompt for each,
+  keeps one record of every change, and holds Protector's watch: harmful
+  downloads, what starts by itself, who reads saved passwords (`REGISTER.md`). How Core decides when to speak is in `CORE.md`.
 
 A Helper opens from Search, by its name or by the Windows words Pat already
 knows (Add or remove programs, Disk Cleanup, Windows Update, System Restore),

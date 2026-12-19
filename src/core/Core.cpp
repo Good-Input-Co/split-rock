@@ -30,6 +30,7 @@ const QString Memory = QStringLiteral("memory");
 const QString Automations = QStringLiteral("automations");
 const QString Restart = QStringLiteral("restart");
 const QString SignOut = QStringLiteral("signout");
+const QString Protector = QStringLiteral("protector");
 
 // How many of each kind of device are kept, the latest first.
 constexpr int DevicesKept = 200;
@@ -298,6 +299,64 @@ void Core::seeInstaller(const QString &fileName)
         Q_EMIT factChanged(windowsFact());
 }
 
+void Core::seeProtector(const QVariantMap &alert)
+{
+    const QString id = alert.value(QStringLiteral("id")).toString();
+    if (id.isEmpty() || m_protectorSeen.contains(id))
+        return;
+    m_protectorSeen.append(id);
+    while (m_protectorSeen.size() > 200)
+        m_protectorSeen.removeFirst();
+    const QString title = alert.value(QStringLiteral("title")).toString();
+    const QString body = alert.value(QStringLiteral("body")).toString();
+    const QString level = alert.value(QStringLiteral("level")).toString();
+    if (level == QLatin1String("noted")) {
+        saveAttention(Protector);
+        return;
+    }
+    // Always an ordinary notification, which every desktop shows, so a
+    // desktop without Search's island still hears it.
+    write(QStringLiteral("Protector  Told the ticker: %1.").arg(title));
+    if (m_hooks.notify)
+        // Notifications read their body as markup: Protector's words are
+        // text, whatever a file's name holds.
+        m_hooks.notify(Protector, QStringLiteral("Protector · ") + title, body.toHtmlEscaped());
+    // A serious one also takes the island, whatever the day's allowance:
+    // each alert is news once. Do Not Disturb leaves it on the ticker.
+    const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
+    if (level == QLatin1String("island") && !dnd) {
+        m_protectorAlert = alert;
+        m_protectorAttention.islandOpen = true;
+        m_protectorAttention.islandSince = m_hooks.now();
+        write(QStringLiteral("Protector  Showed the island: %1.").arg(title));
+        Q_EMIT factChanged(protectorFact());
+    }
+    saveAttention(Protector);
+}
+
+QVariantMap Core::protectorFact() const
+{
+    const QString rule = m_protectorAlert.value(QStringLiteral("rule")).toString();
+    // Search's island may read a line as markup; a file's name must stay
+    // words, so its angle brackets become ones that look the same.
+    const auto words = [this](const QString &key) {
+        return m_protectorAlert.value(key).toString().replace(QLatin1Char('<'), QChar(0x2039)).replace(QLatin1Char('>'), QChar(0x203A));
+    };
+    return {
+        {QStringLiteral("topic"), Protector},
+        {QStringLiteral("title"), QStringLiteral("Protector")},
+        {QStringLiteral("line"), words(QStringLiteral("title"))},
+        {QStringLiteral("detail"), words(QStringLiteral("body"))},
+        {QStringLiteral("rule"), rule},
+        {QStringLiteral("level"), levelName(Level::Island)},
+        {QStringLiteral("attention"), m_protectorAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
+        {QStringLiteral("icon"), rule == QLatin1String("malware") ? QStringLiteral("security-medium") : QStringLiteral("security-low")},
+        {QStringLiteral("actionText"), QStringLiteral("Open Protector")},
+        {QStringLiteral("keywords"), QStringList{QStringLiteral("protector"), QStringLiteral("security"),
+                                                 QStringLiteral("virus"), QStringLiteral("defender")}},
+    };
+}
+
 bool Core::watchesTidy() const
 {
     return enabled(Tidy);
@@ -499,6 +558,9 @@ QList<QVariantMap> Core::facts() const
     // An installer is news only while its island is up.
     if (watchesDownloads() && m_windowsAttention.islandOpen)
         facts.append(windowsFact());
+    // Protector's alert is news only while its island is up.
+    if (m_protectorAttention.islandOpen && !m_protectorAlert.isEmpty())
+        facts.append(protectorFact());
     // What came in during Do Not Disturb is news only while its island is up.
     if (watchesFocus() && m_focusAttention.islandOpen)
         facts.append(focusFact());
@@ -572,6 +634,25 @@ bool Core::act(const QString &topic, const QString &action, const QString &scree
 
 bool Core::actOn(const QString &topic, const QString &action)
 {
+    if (topic == Protector) {
+        if (!m_protectorAttention.islandOpen && action != QLatin1String("open"))
+            return false;
+        if (action != QLatin1String("open") && action != QLatin1String("not-now") && action != QLatin1String("dismiss"))
+            return false;
+        m_protectorAttention.islandOpen = false;
+        if (action == QLatin1String("open")) {
+            write(QStringLiteral("Protector  You opened Protector."));
+            if (m_hooks.openCard)
+                m_hooks.openCard(Protector, QString());
+        } else {
+            // Closing the island decides nothing: the alert stays open in
+            // the Protector Helper until the person keeps or stops it there.
+            write(QStringLiteral("Protector  You closed the island; it waits in Protector."));
+        }
+        saveAttention(Protector);
+        Q_EMIT factChanged(protectorFact());
+        return true;
+    }
     if (topic == Memory)
         return actMemory(action);
     if (topic == Automations)
@@ -763,6 +844,9 @@ QList<QVariantMap> Core::actions(bool storeMissing)
                 "duplicates", "duplicate files", "old downloads", "old files"}),
         action("health", "Health check", "A look over the computer", "security-high", false,
                {"health", "health check", "check my computer", "diagnose", "troubleshoot", "troubleshooter"}),
+        action("protector", "Protector", "Downloads checked, and what starts by itself", "security-medium", false,
+               {"protector", "security", "virus", "antivirus", "virus scan", "malware", "windows defender",
+                "windows security", "defender", "firewall", "remote login", "ssh"}),
         action("changes", "What changed", "Undo, or go back to before", "edit-undo", false,
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
@@ -994,6 +1078,9 @@ void Core::loadAttention()
     }
     saved.endArray();
     loadState(saved, QStringLiteral("Windows"), m_windowsAttention);
+    loadState(saved, QStringLiteral("Protector"), m_protectorAttention);
+    m_protectorSeen = saved.value(QStringLiteral("Protector/Seen")).toStringList();
+    m_protectorAlert = saved.value(QStringLiteral("Protector/Alert")).toMap();
     m_installer = saved.value(QStringLiteral("Windows/Installer")).toString();
     m_program = saved.value(QStringLiteral("Windows/Program")).toString();
     m_installers = saved.value(QStringLiteral("Windows/Installers"), 0).toInt();
@@ -1076,6 +1163,12 @@ void Core::saveAttention(const QString &topic) const
     }
     if (topic == Tidy) {
         saved.setValue(QStringLiteral("Tidy/SpokenKb"), m_tidySpokenKb);
+        return;
+    }
+    if (topic == Protector) {
+        saveState(saved, QStringLiteral("Protector"), m_protectorAttention);
+        saved.setValue(QStringLiteral("Protector/Seen"), m_protectorSeen);
+        saved.setValue(QStringLiteral("Protector/Alert"), m_protectorAlert);
         return;
     }
     if (topic == Restart) {

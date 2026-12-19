@@ -3,6 +3,7 @@
 
 #include "app/AppInstall.h"
 #include "app/HealthCheck.h"
+#include "app/ProtectorHelper.h"
 #include "app/RecentChanges.h"
 #include "app/RestorePoints.h"
 #include "app/SpaceCleanup.h"
@@ -33,6 +34,7 @@ class Helpers : public QObject
     Q_PROPERTY(QObject *restore READ restoreObject CONSTANT)
     Q_PROPERTY(QObject *recent READ recentObject CONSTANT)
     Q_PROPERTY(QObject *health READ healthObject CONSTANT)
+    Q_PROPERTY(QObject *protector READ protectorObject CONSTANT)
     Q_PROPERTY(QObject *tidy READ tidyObject CONSTANT)
     // The Helper open now, by its name, or empty; and whether one is looking
     // or changing something, when no other may start.
@@ -65,6 +67,8 @@ public:
     QObject *restoreObject() const { return m_restore; }
     QObject *recentObject() const { return m_recent; }
     QObject *healthObject() const { return m_health; }
+    QObject *protectorObject() const { return m_protector; }
+    ProtectorHelper *protectorHelper() const { return m_protector; }
     QObject *tidyObject() const { return m_tidy; }
 
     QString chore() const;
@@ -98,6 +102,7 @@ private:
     RestorePoints *m_restore = nullptr;
     RecentChanges *m_recent = nullptr;
     HealthCheck *m_health = nullptr;
+    ProtectorHelper *m_protector = nullptr;
     TidyUp *m_tidy = nullptr;
 };
 

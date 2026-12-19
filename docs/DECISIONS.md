@@ -614,7 +614,9 @@ one checked, installed program, nothing running as the person can change what
 the administrator runs, and the prompt says what it is for.
 
 Rejected: a service that holds administrator rights between jobs, which Split
-Rock never holds; one action for every job, whose prompt said "make this
+Rock never holds (since replaced in part: the register below runs these same
+jobs as a system service, but asks the prompt for each one, so no right is
+held between jobs); one action for every job, whose prompt said "make this
 change" even to read the restore points; letting the person use snapper
 directly (its `ALLOW_USERS`), which would let anything running as them delete
 restore points or put files back as the administrator, not only read the list;
@@ -1573,3 +1575,72 @@ Rejected: the order of importance, update first and the rest by how serious
 they are, which mixed everyday Helpers into the second row; and a Connect a
 device Helper, which only opened each kind's settings page: a Helper is
 self-contained, and a door to settings is Settings' own tile.
+
+## The register runs the named jobs before sign-in, asking for each
+
+The Helpers' jobs move, one at a time, into the register, a system service
+that starts before sign-in and keeps one record (`REGISTER.md`). It runs only
+the named jobs `split-rock-admin` holds, and Protector's, and asks polkit for
+each one, for whoever asked, with that job's own action, so the person sees
+the prompt they saw before. A job moves when `/etc/split-rock/register.conf`
+lists it, once it has passed on the tablet; until then the old path stands,
+and it stands for any job whenever the register isn't running. Every change
+is recorded before it runs, one change at a time.
+
+Why: the product owner agreed that inputOS 1.0 starts from a register that
+runs before sign-in and that the Helpers use from day one, so updates,
+restore points and Protector keep going with nobody signed in, and one record
+says what changed whoever changed it. Asking for each job keeps the old rule's
+point: nothing holds a password, and nothing running as the person can widen
+what the administrator runs.
+
+Rejected: a service that runs any job once someone has signed in, which is a
+standing right; moving every job at once, which leaves nothing to fall back to
+if the register fails on a real computer; and a record each Helper keeps for
+itself, which a restore point could roll back.
+
+## Protector speaks by rules, and a model may only raise an alarm
+
+Protector is the register's watch: downloads checked against known malware,
+what starts by itself, who reads saved passwords and keys, new accounts and
+preloading, with system tightening, audit watches, the firewall, remote login
+and a weekly security check beside them (`REGISTER.md` § Protector). It has
+no model. When the agent comes, it may raise a warning of its own, never
+close, lower or allow one. Protector has its own Helper after Health check,
+and Core says its warnings as ordinary notifications, so they reach a person
+on any desktop, with Search's island too for what matters at once.
+
+Why: the product owner's rule that nothing that doesn't need a model waits
+for the agent, and that people need a Windows Defender of their own as
+attacks on Linux grow.
+
+Rejected: AppArmor or SELinux profiles in 1.0, a later track; lookups in an
+online service, since nothing it sees leaves the computer; and speaking only
+through Shuffle's island, which a person on another desktop never sees.
+
+## A harmful download is set aside, never deleted
+
+A download matching known malware is set aside at once: copied with no
+permissions into the register's folder, then removed from Downloads only if
+it is still the same file. Put back returns it exactly; only Delete for good,
+by the person, deletes. What starts by itself is said, never stopped, until
+the person taps Stop it, and Stop it sets it aside the same way.
+
+Why: a match can be wrong, and a deleted file can't come back; a startup entry
+can be the person's own, and stopping it unasked would break what they set up.
+
+Rejected: deleting a match, and stopping a new startup entry from a program
+that isn't installed without asking.
+
+## The weekly security check is a Health row
+
+Lynis runs once a week in the register and its warnings become the Health
+check's Security check row, copied for help, since its words are a security
+checker's own. Remote login ships installed and off, keys only, switched in
+Protector.
+
+Why: the product owner agreed to a weekly self-check feeding Health check,
+and to an SSH server that is there but off.
+
+Rejected: a row per Lynis warning, which fills Health check with words most
+people can't act on.

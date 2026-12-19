@@ -1,0 +1,22 @@
+[Unit]
+Description=Split Rock's register: system changes for the Helpers, the record and Protector
+Documentation=https://github.com/Good-Input-Co/split-rock/blob/main/docs/REGISTER.md
+# A system service, running before anyone signs in, so Protector watches from
+# the start and a change a Helper began carries on after its window closes.
+After=local-fs.target dbus.service auditd.service clamav-daemon.service
+Before=display-manager.service
+
+[Service]
+Type=dbus
+BusName=io.github.carlsonjm.splitrock.Register
+ExecStart=@SPLIT_ROCK_REGISTER_PROGRAM@ serve
+# The record and Protector's folder. inputOS sets this, with a drop-in, to
+# its record compartment, which restore points never roll back.
+Environment=SPLIT_ROCK_STATE=/var/lib/split-rock
+StateDirectory=split-rock
+StateDirectoryMode=0755
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

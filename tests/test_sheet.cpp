@@ -574,6 +574,72 @@ private Q_SLOTS:
         QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("About my computer:")));
         shows(QStringLiteral("healthCard"), QStringLiteral("37b-health-copied"));
 
+        // Protector, the Security page, read from a register of the test's
+        // own; its jobs run through a stand-in client.
+        {
+            ProtectorHelper *protector = c.protectorHelper();
+            QTemporaryDir jobs;
+            const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+            const QString weekAgo = QDateTime::currentDateTimeUtc().addDays(-3).toString(Qt::ISODate);
+            QString state = QStringLiteral(R"({"protector":{"downloads":{"on":true,"available":true},"startup":{"on":true,"available":true},)"
+                                           R"("secrets":{"on":true,"available":true},"firewall":{"on":true,"available":true},)"
+                                           R"("tightening":{"on":true,"available":true},"remoteLogin":{"on":false,"available":true},)"
+                                           R"("checkedToday":4,"weekly":{"time":"%1","index":71,"warnings":[]},"setAside":[]}})").arg(weekAgo);
+            QString alerts = QStringLiteral("[]");
+            protector->setReader([&state, &alerts](const QString &method) { return method == QLatin1String("State") ? state : alerts; });
+            QVERIFY(opens(QStringLiteral("protector")));
+            QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
+            QCOMPARE(full->title(), QStringLiteral("Protector"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Protected"));
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38-protector-protected"));
+
+            // Something to decide, and a download set aside.
+            alerts = QStringLiteral(R"([{"id":"a2","rule":"startup","level":"island","title":"A program you may not know will start when you sign in",)"
+                                    R"("body":"“Update helper” runs a program from outside the app store and the system: /home/test/.cache/upd/run. If you didn't set this up, stop it; you can put it back from Protector.","actions":["keep","stop"]},)"
+                                    R"({"id":"a1","rule":"malware","level":"island","title":"Protector set a harmful download aside",)"
+                                    R"("body":"“free-vpn-setup.exe” matches Win.Trojan.Agent-1234, a known harmful program, so it was moved where it can't run. Nothing else was touched. You can put it back from Protector.","actions":["open"]}])");
+            state.replace(QStringLiteral(R"("setAside":[])"),
+                          QStringLiteral(R"("setAside":[{"id":"i1","kind":"download","name":"free-vpn-setup.exe","signature":"Win.Trojan.Agent-1234","when":"%1"}])").arg(now));
+            protector->check();
+            QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("2 things to decide"));
+            QCOMPARE(full->title(), QStringLiteral("Protector · 2 to decide"));
+            QVERIFY(find(full, QStringLiteral("alert-startup")));
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38a-protector-decide"));
+
+            // Stop goes through the register's client, and a closed password
+            // prompt changes nothing and says so.
+            protector->setClient({QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("echo \"$@\" > '%1/protector-job'; exit 126").arg(jobs.path()),
+                                  QStringLiteral("client")});
+            QMetaObject::invokeMethod(find(full, QStringLiteral("alertStop")), "clicked");
+            QTRY_COMPARE(protector->problem(), QStringLiteral("The password prompt was closed, so nothing was changed."));
+            QTRY_VERIFY(!protector->busy());
+            QFile ran(jobs.filePath(QStringLiteral("protector-job")));
+            QVERIFY(ran.open(QIODevice::ReadOnly));
+            QCOMPARE(QString::fromUtf8(ran.readAll()).trimmed(), QStringLiteral("call startup-off a2"));
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38b-protector-refused"));
+
+            // Partly off, and a weekly check with something to fix.
+            alerts = QStringLiteral("[]");
+            state = QStringLiteral(R"({"protector":{"downloads":{"on":false,"available":true},"startup":{"on":true,"available":true},)"
+                                   R"("secrets":{"on":true,"available":false,"why":"Needs the system's audit service, which isn't running."},"firewall":{"on":false,"available":true},)"
+                                   R"("tightening":{"on":false,"available":true},"remoteLogin":{"on":true,"available":true},)"
+                                   R"("weekly":{"time":"%1","index":58,"warnings":["No password set for the boot menu","Old kernel modules left behind"]},"setAside":[]}})").arg(weekAgo);
+            protector->check();
+            QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Protection is partly off"));
+            QCOMPARE(find(full, QStringLiteral("protector-firewall"))->property("trailing").toString(), QStringLiteral("Turn on"));
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38c-protector-partly-off"));
+
+            // Without the register: said, with the way out.
+            state.clear();
+            protector->check();
+            QCOMPARE(protector->stage(), QStringLiteral("missing"));
+            QVERIFY(find(full, QStringLiteral("protectorClose"))->isVisible());
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38d-protector-missing"));
+            QMetaObject::invokeMethod(protector, "close");
+        }
+
         // What changed, from a look written for today, so the days read as
         // they would on the computer.
         QTemporaryDir changesDir;
