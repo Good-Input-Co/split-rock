@@ -61,6 +61,10 @@ What Split Rock does not do yet, and what it will not do.
 - Passwords and keys lets copying tools (rsync, scp, sftp, restic) and file
   managers read any saved password or key without a word, so a key copied
   off the computer with `scp` is not said.
+- Programs allowed to read saved passwords and keys are known by where they
+  live (`/usr/lib/...`), and a program in its own user namespace can make
+  any path look like that one, so Passwords and keys can be fooled by a
+  program that sets out to.
 - Accounts says a new administrator account, not a person added to the
   administrators' group or to sudoers.
 - System tightening's settings lose to any sysctl file that sorts after

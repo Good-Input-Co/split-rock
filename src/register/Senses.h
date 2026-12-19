@@ -47,10 +47,11 @@ struct StartupEntry {
     bool quiet = false;
 };
 
-// Whether a sign-in environment script only sets variables, with nothing a
-// variable can use to run code: no command runs, no substitution, and none of
-// the names that load or run code (LD_*, *PATH, *DIRS, BASH_ENV, proxies…).
-// Plain if/for around the settings, as Shuffle's own scripts have, is fine.
+// Whether a sign-in environment script only sets a few known, harmless
+// variables to plain words, in exactly the shapes Shuffle's own scripts use:
+// assignments, a test whether one is unset, a loop over folders whose name
+// is only used in a test that a file is there. Anything else, any other
+// name, or any other character, is not.
 bool onlySetsVariables(const QByteArray &script);
 
 // Every entry set to start by itself: each person's autostart folder,

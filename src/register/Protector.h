@@ -148,6 +148,8 @@ public:
     static constexpr int MaxPerHour = 20;
     // As an hour passing, for the hourly allowance; tests use it.
     void forgetBursts() { m_bursts.clear(); }
+    // Counts one more of a kind this hour, and gives how many so far.
+    int counted(const QString &key);
 private:
     bool m_scanning = false;
     qint64 m_checkedToday = 0;

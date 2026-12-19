@@ -344,62 +344,76 @@ QString familyOf(const QString &path)
 
 bool onlySetsVariables(const QByteArray &script)
 {
+    // Allowed, never forbidden: only the shapes below, word for word, and
+    // only the names on this list, each of which picks among things the
+    // system already has and can't point anywhere.
+    static const QStringList names{QStringLiteral("QT_QUICK_CONTROLS_STYLE"), QStringLiteral("PLASMA_INTEGRATION_USE_PORTAL"),
+                                   QStringLiteral("GTK_USE_PORTAL"), QStringLiteral("MOZ_ENABLE_WAYLAND"),
+                                   QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("GDK_BACKEND")};
+    // A loop's name is one of these, used only inside a test.
+    static const QStringList loopNames{QStringLiteral("folder"), QStringLiteral("dir")};
+    static const QRegularExpression assignment(
+        QStringLiteral(R"x(^(?:export[ \t]+)?([A-Z_][A-Z0-9_]*)=(?:"([A-Za-z0-9_.-]*)"|([A-Za-z0-9_.-]*))$)x"));
+    static const QRegularExpression unset(QStringLiteral(R"x(^if \[ -[zn] "\$\{([A-Z_][A-Z0-9_]*):-\}" \]; then$)x"));
+    static const QRegularExpression found(QStringLiteral(R"x(^if \[ -[fde] "\$([a-z]+)/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*" \]; then$)x"));
+    static const QRegularExpression loop(QStringLiteral(R"x(^for ([a-z]+) in( [A-Za-z0-9_./-]+)+; do$)x"));
     if (script.size() > 16 * 1024)
         return false;
-    static const QRegularExpression reference(QStringLiteral(R"x(\$\{[A-Za-z_][A-Za-z0-9_]*(:?-[^}`$]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*)x"));
-    static const QRegularExpression assignment(QStringLiteral(R"x(^(export\s+)?([A-Za-z_][A-Za-z0-9_]*)(=(.*))?$)x"));
-    static const QRegularExpression loop(QStringLiteral(R"x(^for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+(.*)$)x"));
-    static const QRegularExpression test(QStringLiteral(R"x(^(if|elif)\s+\[\s.*\s\]$)x"));
-    const auto dangerous = [](const QString &name) {
-        static const QStringList named{
-            QStringLiteral("BASH_ENV"), QStringLiteral("ENV"), QStringLiteral("PYTHONSTARTUP"), QStringLiteral("PERL5OPT"),
-            QStringLiteral("PERL5LIB"), QStringLiteral("RUBYOPT"), QStringLiteral("NODE_OPTIONS"), QStringLiteral("GTK_MODULES"),
-            QStringLiteral("GTK3_MODULES"), QStringLiteral("SSH_AUTH_SOCK"), QStringLiteral("SSH_ASKPASS"),
-            QStringLiteral("SUDO_ASKPASS"), QStringLiteral("GIT_SSH"), QStringLiteral("GIT_SSH_COMMAND"), QStringLiteral("EDITOR"),
-            QStringLiteral("VISUAL"), QStringLiteral("BROWSER"), QStringLiteral("PAGER"), QStringLiteral("PROMPT_COMMAND"),
-            QStringLiteral("IFS"), QStringLiteral("HOME"), QStringLiteral("SHELL"), QStringLiteral("XDG_RUNTIME_DIR"),
-            QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), QStringLiteral("KDEHOME"), QStringLiteral("XDG_CONFIG_HOME"),
-            QStringLiteral("XDG_DATA_HOME")};
-        return name.startsWith(QLatin1String("LD_")) || name.endsWith(QLatin1String("PATH"))
-            || name.endsWith(QLatin1String("DIRS")) || name.endsWith(QLatin1String("proxy"), Qt::CaseInsensitive)
-            || name.endsWith(QLatin1String("PROXY")) || named.contains(name);
-    };
-    // What is left once variables are read may hold no way to run anything.
-    const auto plain = [](const QString &text) {
-        static const QRegularExpression forbidden(QStringLiteral(R"x([`$;&|<>(){}\\])x"));
-        return !forbidden.match(text).hasMatch();
-    };
-    for (QString line : QString::fromUtf8(script).split(QLatin1Char('\n'))) {
-        line = line.trimmed();
+    // Printable letters, tabs and line ends only: nothing the shell reads
+    // differently from this check.
+    for (const char c : script) {
+        const auto u = static_cast<unsigned char>(c);
+        if (!(u == '\t' || u == '\n' || (u >= 0x20 && u < 0x7f)))
+            return false;
+    }
+    int ifs = 0;
+    QStringList loops;
+    for (QString line : QString::fromLatin1(script).split(QLatin1Char('\n'))) {
+        while (!line.isEmpty() && (line.front() == QLatin1Char(' ') || line.front() == QLatin1Char('\t')))
+            line.remove(0, 1);
+        while (!line.isEmpty() && (line.back() == QLatin1Char(' ') || line.back() == QLatin1Char('\t')))
+            line.chop(1);
         if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
             continue;
-        if (line.endsWith(QLatin1String("; then")))
-            line.chop(6);
-        else if (line.endsWith(QLatin1String("; do")))
-            line.chop(4);
-        line = line.trimmed();
-        if (line == QLatin1String("then") || line == QLatin1String("do") || line == QLatin1String("else")
-            || line == QLatin1String("fi") || line == QLatin1String("done") || line == QLatin1String("break"))
-            continue;
-        QString read = line;
-        read.replace(reference, QStringLiteral("x"));
-        // A value is a plain word: no variable, which could carry a path in
-        // from a loop, and no path, which could point a setting at code.
         if (const auto m = assignment.match(line); m.hasMatch()) {
-            if (dangerous(m.captured(2)) || !plain(m.captured(4)) || m.captured(4).contains(QLatin1Char('/')))
+            if (!names.contains(m.captured(1)))
                 return false;
             continue;
         }
-        if (const auto m = loop.match(read); m.hasMatch()) {
-            if (dangerous(m.captured(1)) || !plain(m.captured(2)))
+        if (const auto m = unset.match(line); m.hasMatch()) {
+            if (!names.contains(m.captured(1)))
+                return false;
+            ++ifs;
+            continue;
+        }
+        if (const auto m = found.match(line); m.hasMatch()) {
+            if (!loops.contains(m.captured(1)))
+                return false;
+            ++ifs;
+            continue;
+        }
+        if (const auto m = loop.match(line); m.hasMatch()) {
+            if (!loopNames.contains(m.captured(1)))
+                return false;
+            loops.append(m.captured(1));
+            continue;
+        }
+        if (line == QLatin1String("fi")) {
+            if (--ifs < 0)
                 return false;
             continue;
         }
-        if (test.match(read).hasMatch() && plain(read))
+        if (line == QLatin1String("done")) {
+            if (loops.isEmpty())
+                return false;
+            loops.removeLast();
+            continue;
+        }
+        if (line == QLatin1String("break") && !loops.isEmpty())
             continue;
         return false;
     }
-    return true;
+    return ifs == 0 && loops.isEmpty();
 }
 
 bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed)
