@@ -532,6 +532,12 @@ private Q_SLOTS:
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("title")).toString(),
                  QStringLiteral("Steam will start when you sign in"));
 
+        // Shuffle's own sign-in settings: noted, not said.
+        write(home + QStringLiteral("/.config/plasma-workspace/env/shuffle-file-picker.sh"),
+              "export PLASMA_INTEGRATION_USE_PORTAL=1\nexport GTK_USE_PORTAL=1\n");
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 1);
+
         // A program from a home folder: the island, with Stop.
         write(home + QStringLiteral("/.config/autostart/helper.desktop"),
               "[Desktop Entry]\nName=Update helper\nExec=env X=1 \"" + home.toUtf8() + "/.cache/upd/run\" --quiet\n");
@@ -717,6 +723,58 @@ private Q_SLOTS:
         QCOMPARE(report.index, 67);
         QCOMPARE(report.warnings, QStringList{QStringLiteral("No password expiry")});
         QCOMPARE(report.suggestions.size(), 1);
+    }
+
+    // Shuffle's own sign-in scripts only set variables; anything that could
+    // run code is said.
+    void signInScriptsThatOnlySetVariablesAreQuiet()
+    {
+        const QByteArray quickStyle =
+            "# Shuffle: KDE's controls, with Cut, Copy and Paste on a touch screen\n"
+            "# only after a press and hold. Written by Shuffle's appearance; Turn off\n"
+            "# removes it.\n"
+            "if [ -z \"${QT_QUICK_CONTROLS_STYLE:-}\" ]; then\n"
+            "    for folder in /usr/lib/qt6/qml/co/goodinput/shuffle/quick /usr/lib64/qt6/qml/co/goodinput/shuffle/quick "
+            "/usr/local/lib/qt6/qml/co/goodinput/shuffle/quick; do\n"
+            "        if [ -f \"$folder/qmldir\" ]; then\n"
+            "            export QT_QUICK_CONTROLS_STYLE=co.goodinput.shuffle.quick\n"
+            "            break\n"
+            "        fi\n"
+            "    done\n"
+            "fi\n";
+        const QByteArray filePicker = "# Written by Shuffle's install-file-picker.sh: KDE and GTK applications ask the\n"
+                                      "# desktop portal for their Open and Save, which Files answers.\n"
+                                      "export PLASMA_INTEGRATION_USE_PORTAL=1\nexport GTK_USE_PORTAL=1\n";
+        QVERIFY(onlySetsVariables(quickStyle));
+        QVERIFY(onlySetsVariables(filePicker));
+        QVERIFY(onlySetsVariables("export QT_QPA_PLATFORM=\"wayland\"\n"));
+        for (const QByteArray &bad : {QByteArray("export LD_PRELOAD=libhide.so\n"), QByteArray("export X=$(curl x)\n"),
+                                      QByteArray("export X=`id`\n"), QByteArray("curl x | sh\n"),
+                                      QByteArray("export QT_QUICK_CONTROLS_STYLE=/home/test/evil\n"),
+                                      QByteArray("export QML2_IMPORT_PATH=x\n"), QByteArray("export https_proxy=x\n"),
+                                      QByteArray("if [ -z \"${LD_PRELOAD:=libhide.so}\" ]; then\nfi\n"),
+                                      QByteArray("for folder in /tmp; do\nexport X=$folder\ndone\n"),
+                                      QByteArray("export X=1; sh /tmp/x\n"), QByteArray(". /tmp/x\n"),
+                                      // From the security review: each ran code in dash and bash.
+                                      QByteArray("export GTK_USE_PORTAL=\"1\n#\"; sh .evil\n"),
+                                      QByteArray("GTK_USE_PORTAL=1 sh .evil\n"), QByteArray("updater\n"),
+                                      QByteArray("\f# ; sh .evil\n"), QByteArray("\r# ; sh .evil\n"),
+                                      QByteArray("\v# ; sh .evil\n"),
+                                      QByteArray("for QT_QUICK_CONTROLS_STYLE in /home/test/evil; do\nexport QT_QUICK_CONTROLS_STYLE\ndone\n"),
+                                      QByteArray("export GIO_EXTRA_MODULES=.gio\n"), QByteArray("export JAVA_TOOL_OPTIONS=x\n"),
+                                      QByteArray("export OPENSSL_CONF=x\n"), QByteArray("export ZDOTDIR=x\n"),
+                                      QByteArray("export LESSOPEN=x\n"), QByteArray("export GIT_ASKPASS=x\n"),
+                                      QByteArray("export GTK_USE_PORTAL\n"), QByteArray("if [ -z x ]; then\nsh .evil\nfi\n"),
+                                      QByteArray("for http_proxy in a; do\ndone\n"), QByteArray("fi\n"),
+                                      QByteArray("export QT_QPA_PLATFORM=vnc\n"), QByteArray("export QT_QPA_PLATFORM=offscreen\n"),
+                                      QByteArray("export QT_QPA_PLATFORM=minimal\n"), QByteArray("export GTK_USE_PORTAL=2\n"),
+                                      QByteArray("export QT_QUICK_CONTROLS_STYLE=Evil\n")})
+            QVERIFY2(!onlySetsVariables(bad), bad.constData());
+        // The sign-in screen's helper opens the wallet; only where the
+        // system keeps it.
+        QVERIFY(allowedReader(QStringLiteral("keyring"), QStringLiteral("/usr/lib/plasmalogin-helper"), {}));
+        QVERIFY(!allowedReader(QStringLiteral("keyring"), QStringLiteral("/opt/x/plasmalogin-helper"), {}));
+        QVERIFY(!allowedReader(QStringLiteral("browser"), QStringLiteral("/usr/lib/plasmalogin-helper"), {}));
     }
 
     void programsAreJudgedByWhereTheyLive()

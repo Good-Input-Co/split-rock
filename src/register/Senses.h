@@ -42,7 +42,17 @@ struct StartupEntry {
     // The program it runs, as its file says.
     QString command;
     QString sha256;
+    // A sign-in script that only sets harmless variables
+    // (onlySetsVariables): known without a word.
+    bool quiet = false;
 };
+
+// Whether a sign-in environment script only sets a few known, harmless
+// variables to plain words, in exactly the shapes Shuffle's own scripts use:
+// assignments, a test whether one is unset, a loop over folders whose name
+// is only used in a test that a file is there. Anything else, any other
+// name, or any other character, is not.
+bool onlySetsVariables(const QByteArray &script);
 
 // Every entry set to start by itself: each person's autostart folder,
 // systemd user units and Plasma's sign-in scripts, and the system's own

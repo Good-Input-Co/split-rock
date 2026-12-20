@@ -106,8 +106,8 @@ Search's island as well, unless Do Not Disturb is on.
 | Sense | What it watches | When it speaks |
 | --- | --- | --- |
 | Downloads | New files in each person's Downloads folder, once they stop growing, checked by ClamAV (`clamd` when running, else `clamscan`) | A known-malware match is set aside at once, then the island. A file it can't check is only recorded |
-| Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. Its first look takes what is there as known |
-| Passwords and keys | Who opens saved browser passwords and cookies, SSH and GnuPG keys and the keyring, through audit watches | A program that isn't the browser, the key's own tools or an installed app: the island, once a day per program |
+| Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. A sign-in script that only sets harmless variables, as Shuffle's own do, is only recorded. Its first look takes what is there as known |
+| Passwords and keys | Who opens saved browser passwords and cookies, SSH and GnuPG keys and the keyring, through audit watches | A program that isn't the browser, the key's own tools, the sign-in screen's helper opening the wallet, or an installed app: the island, once a day per program |
 | Accounts | The list of accounts | A new administrator account: the island. A new person: a notification |
 | Preloading | `/etc/ld.so.preload` | Anything in it: the island |
 

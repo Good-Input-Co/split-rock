@@ -252,6 +252,15 @@ QString plainLine(const QString &text, int most)
 }
 }
 
+int Protector::counted(const QString &key)
+{
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    Burst &burst = m_bursts[key];
+    if (!burst.since.isValid() || burst.since.secsTo(now) >= 3600)
+        burst = Burst{now, 0};
+    return ++burst.count;
+}
+
 QJsonObject Protector::raise(QJsonObject alert)
 {
     for (const auto &[key, most] : {std::pair{QStringLiteral("title"), 160}, std::pair{QStringLiteral("body"), 600},
@@ -271,11 +280,9 @@ QJsonObject Protector::raise(QJsonObject alert)
         const QString key = QStringLiteral("%1|%2|%3").arg(alert.value(QStringLiteral("for")).toInt(-1))
                                 .arg(alert.value(QStringLiteral("rule")).toString(), alert.value(QStringLiteral("level")).toString());
         const QDateTime now = QDateTime::currentDateTimeUtc();
-        Burst &burst = m_bursts[key];
-        if (!burst.since.isValid() || burst.since.secsTo(now) >= 3600)
-            burst = Burst{now, 0};
-        if (++burst.count > MaxPerHour) {
-            if (burst.count == MaxPerHour + 1) {
+        const int count = counted(key);
+        if (count > MaxPerHour) {
+            if (count == MaxPerHour + 1) {
                 QJsonObject more{{QStringLiteral("id"), m_record->newId()},
                                  {QStringLiteral("kind"), QStringLiteral("protector")},
                                  {QStringLiteral("step"), QStringLiteral("alert")},
@@ -364,6 +371,22 @@ void Protector::lookAtStartup()
         if (known != m_startup.constEnd() && known.value() == entry.sha256)
             continue;
         const bool changed = known != m_startup.constEnd();
+        // A sign-in script that only sets harmless variables, as Shuffle's
+        // own do, is noted, not said.
+        if (entry.quiet) {
+            // Within the same hourly allowance as warnings, so rewriting
+            // such a script over and over can't wash the record away.
+            if (counted(QStringLiteral("%1|startup|noted").arg(entry.uid)) <= MaxPerHour)
+                m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                        {QStringLiteral("kind"), QStringLiteral("protector")},
+                                        {QStringLiteral("step"), QStringLiteral("noted")},
+                                        {QStringLiteral("rule"), QStringLiteral("startup")},
+                                        {QStringLiteral("for"), entry.uid},
+                                        {QStringLiteral("path"), entry.path.left(4096)},
+                                        {QStringLiteral("title"),
+                                         QStringLiteral("%1 sets settings at sign-in").arg(entry.name.left(200))}});
+            continue;
+        }
         const QString program = programOf(entry.command);
         const bool installed = installedProgram(program);
         QJsonObject alert{{QStringLiteral("rule"), QStringLiteral("startup")},
@@ -627,8 +650,10 @@ void Protector::scanned(const QString &path, uint uid, int exitCode, const QStri
     }
     if (exitCode != 1) {
         // The scanner couldn't read it (too large, or its lists are
-        // missing): said in the record, not as an alarm.
-        m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+        // missing): said in the record, not as an alarm, within the hour's
+        // allowance.
+        if (counted(QStringLiteral("%1|download-unchecked|noted").arg(uid)) <= MaxPerHour)
+            m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
                                     {QStringLiteral("kind"), QStringLiteral("protector")},
                                     {QStringLiteral("step"), QStringLiteral("noted")},
                                     {QStringLiteral("rule"), QStringLiteral("download-unchecked")},
