@@ -98,7 +98,10 @@ Protector's changes and the warnings it raised.
 
 ## Protector
 
-Protector is the register's watch. Its Helper sits after Health check. What it
+Protector is the register's watch. Its Helper sits after Health check, and is
+listed only where the register is switched on to start with the system or is
+running: Shuffle installs the register without switching it on, so a Shuffle
+computer has no Protector tile, while inputOS switches it on. What it
 finds comes to Core, which says it as an ordinary notification,
 `Protector · …`, on any desktop, and, for what matters at once, opens
 Search's island as well, unless Do Not Disturb is on.

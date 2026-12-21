@@ -78,6 +78,10 @@ public:
         // Whether this computer lacks an app store: Discover, Flatpak or
         // Flathub (core/AppStore.h).
         std::function<bool()> appStoreMissing = [] { return false; };
+        // Whether Protector is set up on this computer: its register is
+        // switched on to start with the system, or is running now. The
+        // Helpers row lists Protector only then (docs/REGISTER.md).
+        std::function<bool()> protectorHere = [] { return true; };
         // The running kernel, when an update removed its modules so new
         // devices such as USB drives can't start until a restart; empty
         // otherwise. And Plasma's own question about restarting.
@@ -244,13 +248,14 @@ public:
     // icon, keywords and more (shown behind the Helpers row's More) each,
     // in the order the row shows them. They act only after the person's
     // yes, on the card. Add the app store leads them where the computer
-    // has no app store.
-    static QList<QVariantMap> actions(bool storeMissing = false);
+    // has no app store. Protector is left out where it isn't set up.
+    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true);
     // The cards as this computer has them now.
     QList<QVariantMap> offeredActions() const;
     // Looks again whether the computer has an app store, and says so when
     // that changed; check() does it each time.
     void lookAtAppStore();
+    void lookAtProtector();
     // Opens one; query is passed on only to the card that takes it, Install
     // an app. False for an action not listed.
     bool openAction(const QString &id, const QString &query);
@@ -327,6 +332,8 @@ private:
     bool m_looked = false;
     // The computer had no app store when last looked.
     bool m_storeMissing = false;
+    // Protector was set up on the computer when last looked.
+    bool m_protectorHere = true;
     UpdatesLook m_updatesLook;
     QDateTime m_waitingSince;
     UpdatesFact m_updates;

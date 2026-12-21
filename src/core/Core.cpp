@@ -121,6 +121,7 @@ void Core::tell(const QString &topic, const QString &title, const Spoken &spoken
 void Core::check()
 {
     lookAtAppStore();
+    lookAtProtector();
     lookAtRestart();
     lookAtTrial();
     if (!enabled(Storage) || !m_hooks.look)
@@ -871,7 +872,7 @@ bool Core::actOn(const QString &topic, const QString &action)
     return true;
 }
 
-QList<QVariantMap> Core::actions(bool storeMissing)
+QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
 {
     const auto action = [](const char *id, const char *title, const char *sub, const char *icon, bool more,
                            std::initializer_list<const char *> words) {
@@ -912,9 +913,14 @@ QList<QVariantMap> Core::actions(bool storeMissing)
                 "duplicates", "duplicate files", "old downloads", "old files"}),
         action("health", "Health check", "A look over the computer", "security-high", false,
                {"health", "health check", "check my computer", "diagnose", "troubleshoot", "troubleshooter"}),
-        action("protector", "Protector", "Downloads checked, and what starts by itself", "security-medium", false,
-               {"protector", "security", "virus", "antivirus", "virus scan", "malware", "windows defender",
-                "windows security", "defender", "firewall", "remote login", "ssh"}),
+    };
+    // Protector only where it is set up: elsewhere its card could only say
+    // it isn't running.
+    if (protectorHere)
+        listed.append(action("protector", "Protector", "Downloads checked, and what starts by itself", "security-medium", false,
+                             {"protector", "security", "virus", "antivirus", "virus scan", "malware", "windows defender",
+                              "windows security", "defender", "firewall", "remote login", "ssh"}));
+    listed += QList<QVariantMap>{
         action("changes", "What changed", "Undo, or go back to before", "edit-undo", false,
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
@@ -925,7 +931,18 @@ QList<QVariantMap> Core::actions(bool storeMissing)
 
 QList<QVariantMap> Core::offeredActions() const
 {
-    return actions(m_storeMissing);
+    return actions(m_storeMissing, m_protectorHere);
+}
+
+void Core::lookAtProtector()
+{
+    const bool here = !m_hooks.protectorHere || m_hooks.protectorHere();
+    if (here == m_protectorHere)
+        return;
+    m_protectorHere = here;
+    write(here ? QStringLiteral("Protector  It is set up here now; Search lists it.")
+               : QStringLiteral("Protector  It isn't set up on this computer; Search leaves it out."));
+    Q_EMIT actionsChanged();
 }
 
 void Core::lookAtAppStore()
@@ -1009,7 +1026,7 @@ bool Core::openAction(const QString &id, const QString &query)
 {
     // Add the app store opens even where it isn't listed: its card says the
     // computer has one already.
-    for (const QVariantMap &action : actions(true)) {
+    for (const QVariantMap &action : actions(true, m_protectorHere)) {
         if (action.value(QStringLiteral("id")).toString() != id)
             continue;
         write(QStringLiteral("Search  You opened %1.").arg(action.value(QStringLiteral("title")).toString()));

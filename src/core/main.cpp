@@ -585,6 +585,15 @@ int main(int argc, char **argv)
     };
     hooks.openCard = openCard;
     hooks.appStoreMissing = [] { return AppStore::look().missing(); };
+    // Shuffle installs the register but doesn't switch it on; inputOS does.
+    hooks.protectorHere = [] {
+        for (const QString &wants : {QStringLiteral("/etc/systemd/system"), QStringLiteral("/usr/lib/systemd/system")}) {
+            if (QFileInfo::exists(wants + QStringLiteral("/multi-user.target.wants/split-rock-register.service")))
+                return true;
+        }
+        QDBusConnectionInterface *system = QDBusConnection::systemBus().interface();
+        return system && system->isServiceRegistered(QStringLiteral("io.github.carlsonjm.splitrock.Register")).value();
+    };
     hooks.restartNeeded = [] {
         struct utsname running {};
         if (uname(&running) != 0)
@@ -659,6 +668,7 @@ int main(int argc, char **argv)
     // Search's Helpers row offers the app store from the first, where the
     // computer has none.
     desk.lookAtAppStore();
+    desk.lookAtProtector();
 
     CoreService offered(&desk);
     offeredService = &offered;
