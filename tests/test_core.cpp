@@ -51,6 +51,7 @@ QString read(const QString &path)
 
 // Core with a drive and a clock the test moves.
 struct Desk {
+    bool protectorHere = true;
     QTemporaryDir dir;
     QDateTime now = Start;
     double percent = 50;
@@ -115,6 +116,7 @@ struct Desk {
         hooks.openApps = [this](const QStringList &ids) { appsOpened.append(ids); };
         hooks.signIn = [this] { return signIn; };
         hooks.restartNeeded = [this] { return kernelGone; };
+        hooks.protectorHere = [this] { return protectorHere; };
         hooks.promptRestart = [this] { ++restartsAsked; };
         hooks.signOutNeeded = [this] { return desktopChanged ? signIn : QString(); };
         hooks.promptSignOut = [this] { ++signOutsAsked; };
@@ -556,6 +558,26 @@ private Q_SLOTS:
         const QList<QVariantMap> missing = Core::actions(true);
         QCOMPARE(missing.at(1).value(QStringLiteral("id")).toString(), QStringLiteral("appstore"));
         QCOMPARE(missing.at(2).value(QStringLiteral("id")).toString(), QStringLiteral("install"));
+        // Where Protector isn't set up, the row leaves it out.
+        QStringList without;
+        for (const QVariantMap &action : Core::actions(false, false))
+            without.append(action.value(QStringLiteral("id")).toString());
+        QVERIFY(!without.contains(QStringLiteral("protector")));
+        QCOMPARE(without.size(), ids.size() - 1);
+        // As this computer has it: gone from the row and not opened by its
+        // words, back once the register is switched on.
+        d.protectorHere = false;
+        d.core->lookAtProtector();
+        bool listed = false;
+        for (const QVariantMap &action : d.core->offeredActions())
+            listed = listed || action.value(QStringLiteral("id")).toString() == QLatin1String("protector");
+        QVERIFY(!listed);
+        QVERIFY(!d.core->openAction(QStringLiteral("protector"), QStringLiteral("antivirus")));
+        d.protectorHere = true;
+        d.core->lookAtProtector();
+        for (const QVariantMap &action : d.core->offeredActions())
+            listed = listed || action.value(QStringLiteral("id")).toString() == QLatin1String("protector");
+        QVERIFY(listed);
         QVERIFY(d.core->openAction(QStringLiteral("health"), QStringLiteral("health")));
         // Only Install an app takes what was typed.
         QVERIFY(d.core->openAction(QStringLiteral("install"), QStringLiteral(" install pdf editor ")));
