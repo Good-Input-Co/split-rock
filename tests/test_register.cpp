@@ -10,6 +10,7 @@
 #include "app/Admin.h"
 #include "app/Chore.h"
 #include "register/Authority.h"
+#include "register/HomeCopies.h"
 #include "register/Jobs.h"
 #include "register/Protector.h"
 #include "register/Quarantine.h"
@@ -31,6 +32,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
 #include <QCryptographicHash>
 #include <fcntl.h>
 
@@ -895,6 +897,124 @@ private Q_SLOTS:
         QCOMPARE(alerted.first().first().toJsonObject().value(QStringLiteral("program")).toString(),
                  QStandardPaths::findExecutable(QStringLiteral("sha256sum")));
         QCOMPARE(alerted.first().first().toJsonObject().value(QStringLiteral("path")).toString(), wallet);
+    }
+
+    void aFileIsBroughtBackFromAnHourlyCopy()
+    {
+        QTemporaryDir dir;
+        // Others pass through, as /home does, so the person can write once
+        // the bringing becomes them.
+        QFile::setPermissions(dir.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+                                              | QFileDevice::ExeGroup | QFileDevice::ExeOther | QFileDevice::ReadOther);
+        const bool root = ::geteuid() == 0;
+        const uint uid = root ? 4321 : ::getuid();
+        const uint gid = root ? 4321 : ::getgid();
+        const QString copied = dir.filePath(QStringLiteral("home"));
+        const QString home = copied + QStringLiteral("/pat");
+        const QString snapshots = copied + QStringLiteral("/.snapshots");
+        const QString copy = snapshots + QStringLiteral("/7/snapshot/pat");
+        write(copy + QStringLiteral("/Documents/report.odt"), "the report at ten");
+        write(copy + QStringLiteral("/Documents/Old/notes.txt"), "old notes");
+        write(copy + QStringLiteral("/.ssh/id_ed25519"), "key");
+        write(snapshots + QStringLiteral("/7/info.xml"),
+              "<?xml version=\"1.0\"?>\n<snapshot>\n  <type>single</type>\n  <num>7</num>\n  <date>2026-12-22 10:00:01</date>\n"
+              "  <description>timeline</description>\n</snapshot>\n");
+        write(snapshots + QStringLiteral("/6/info.xml"), "<snapshot><num>6</num><date>2026-12-22 09:00:01</date></snapshot>");
+        write(snapshots + QStringLiteral("/6/snapshot/pat/a.txt"), "a");
+        QVERIFY(QFile::link(QStringLiteral("/etc/passwd"), copy + QStringLiteral("/Documents/passwd")));
+        write(home + QStringLiteral("/Documents/report.odt"), "the report now");
+        if (root) {
+            QVERIFY(QProcess::execute(QStringLiteral("chown"), {QStringLiteral("-R"), QStringLiteral("4321:4321"), home,
+                                                               snapshots + QStringLiteral("/7/snapshot/pat"),
+                                                               snapshots + QStringLiteral("/6/snapshot/pat")}) == 0);
+            QVERIFY(QProcess::execute(QStringLiteral("chown"), {QStringLiteral("-h"), QStringLiteral("0:0"),
+                                                               copy + QStringLiteral("/Documents/passwd")}) == 0);
+        }
+        // Newest first, each with its time.
+        const QList<HomeCopy> copies = homeCopies(snapshots, QStringLiteral("pat"));
+        QCOMPARE(copies.size(), 2);
+        QCOMPARE(copies.first().number, 7);
+        QCOMPARE(copies.first().time, QDateTime(QDate(2026, 12, 22), QTime(10, 0, 1), QTimeZone::utc()));
+        // A folder shows folders first, and only what is the person's.
+        QString why;
+        QJsonArray entries = lookInCopy(snapshots, 7, QStringLiteral("pat"), QStringLiteral("Documents"), uid, &why);
+        QVERIFY2(why.isEmpty(), qPrintable(why));
+        QStringList names;
+        for (const QJsonValue &entry : entries)
+            names << entry.toObject().value(QStringLiteral("name")).toString();
+        QCOMPARE(names, (QStringList{QStringLiteral("Old"), QStringLiteral("report.odt")}));
+        QVERIFY(lookInCopy(snapshots, 7, QStringLiteral("pat"), QStringLiteral("../.."), uid, &why).isEmpty());
+        QVERIFY(lookInCopy(snapshots, 7, QStringLiteral("pat"), QStringLiteral("Documents"), uid + 1, &why).isEmpty());
+        // Brought back beside today's file, never over it, as the person:
+        // in a process of its own, as the register runs it, since it
+        // becomes the person for good.
+        QString wrote;
+        const auto bringBack = [this](const QString &snapshots, int number, const QString &home, const QString &homePath,
+                                      const QString &file, uint uid, uint gid, QString *wrote, QString *why) {
+            QProcess bring;
+            bring.start(registerProgram(), {QStringLiteral("bring"), snapshots, QString::number(number), home, homePath, file,
+                                            QString::number(uid), QString::number(gid)});
+            bring.waitForFinished(10000);
+            const QString said = QString::fromUtf8(bring.readAll()).trimmed();
+            if (said.startsWith(QStringLiteral("brought back as ")))
+                *wrote = said.mid(16);
+            else
+                *why = said;
+            return bring.exitCode();
+        };
+        QCOMPARE(bringBack(snapshots, 7, QStringLiteral("pat"), home, QStringLiteral("Documents/report.odt"), uid, gid, &wrote, &why), 0);
+        QVERIFY2(wrote.startsWith(home + QStringLiteral("/Documents/report (copy from ")) && wrote.endsWith(QStringLiteral(").odt")),
+                 qPrintable(wrote));
+        QCOMPARE(read(wrote), QByteArray("the report at ten"));
+        QCOMPARE(read(home + QStringLiteral("/Documents/report.odt")), QByteArray("the report now"));
+        QCOMPARE(QFileInfo(wrote).ownerId(), uid);
+        // A folder that went is made again; a link is never followed.
+        QCOMPARE(bringBack(snapshots, 7, QStringLiteral("pat"), home, QStringLiteral("Documents/Old/notes.txt"), uid, gid, &wrote, &why), 0);
+        QCOMPARE(wrote, home + QStringLiteral("/Documents/Old/notes.txt"));
+        QCOMPARE(bringBack(snapshots, 7, QStringLiteral("pat"), home, QStringLiteral("Documents/passwd"), uid, gid, &wrote, &why), 2);
+        QVERIFY(!QFileInfo::exists(home + QStringLiteral("/Documents/passwd")));
+        QCOMPARE(bringBack(snapshots, 7, QStringLiteral("pat"), home, QStringLiteral("../../etc/passwd"), uid, gid, &wrote, &why), 2);
+
+        // Through Protector, for the person alone, and recorded by name.
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:" + QByteArray::number(uid) + ":" + QByteArray::number(gid) + "::"
+                                                        + home.toUtf8() + ":/bin/bash\n");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        options.snapshots = snapshots;
+        options.copied = copied;
+        options.bring = {registerProgram(), QStringLiteral("bring")};
+        Protector protector(&record, options);
+        const auto run = [&protector](const QString &job, const QStringList &arguments, uint caller, QString *said) {
+            int code = -100;
+            protector.run(job, arguments, caller, [said](const QString &text) { *said += text + QLatin1Char('\n'); },
+                          [&code](int exit) { code = exit; });
+            QDeadlineTimer deadline(10000);
+            while (code == -100 && !deadline.hasExpired())
+                QTest::qWait(20);
+            return code;
+        };
+        QString said;
+        QCOMPARE(run(QStringLiteral("home-copies"), {}, uid, &said), 0);
+        QVERIFY2(said.contains(QStringLiteral("\"number\":7")), qPrintable(said));
+        said.clear();
+        QCOMPARE(run(QStringLiteral("home-copies"), {}, uid + 1, &said), 2);
+        said.clear();
+        QCOMPARE(run(QStringLiteral("home-bring"), {QStringLiteral("6"), QStringLiteral("a.txt")}, uid, &said), 0);
+        QVERIFY2(said.contains(QStringLiteral("brought back as ") + home + QStringLiteral("/a.txt")), qPrintable(said));
+        QCOMPARE(read(home + QStringLiteral("/a.txt")), QByteArray("a"));
+        // Saved passwords and keys aren't, by folder or by name.
+        said.clear();
+        QCOMPARE(run(QStringLiteral("home-bring"), {QStringLiteral("7"), QStringLiteral(".ssh/id_ed25519")}, uid, &said), 2);
+        QVERIFY(said.contains(QStringLiteral("passwords and keys")));
+        QCOMPARE(protector.describe(QStringLiteral("home-bring"), {QStringLiteral("7"), QStringLiteral("Documents/report.odt")}, uid, true),
+                 QStringLiteral("Brought back “report.odt” from an hourly copy"));
+        QCOMPARE(protector.describedFor(QStringLiteral("home-bring"), {QStringLiteral("7"), QStringLiteral("Documents/report.odt")}, uid),
+                 int(uid));
     }
 
     void aProgramReadingSavedPasswordsIsSaid()

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "register/Protector.h"
 
+#include "register/HomeCopies.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -381,6 +383,11 @@ void Protector::close(const QString &alertId)
 
 QString Protector::describe(const QString &job, const QStringList &arguments, uint uid, bool done) const
 {
+    if (job == QLatin1String("home-bring") && arguments.size() == 2 && isHomePath(arguments.at(1)) && !arguments.at(1).isEmpty()) {
+        const QString name = QStringLiteral("“%1”").arg(plainLine(QFileInfo(arguments.at(1)).fileName(), 120));
+        return (done ? QStringLiteral("Brought back %1 from an hourly copy") : QStringLiteral("Bring back %1 from an hourly copy")).arg(name);
+    }
+    (void)uid;
     if ((job != QLatin1String("quarantine-restore") && job != QLatin1String("quarantine-delete")) || arguments.size() != 1)
         return {};
     for (const Quarantine::Item &item : m_quarantine.items()) {
@@ -399,6 +406,9 @@ int Protector::describedFor(const QString &job, const QStringList &arguments, ui
 {
     if (describe(job, arguments, uid, true).isEmpty())
         return -1;
+    // A file brought back is the person's own.
+    if (job == QLatin1String("home-bring"))
+        return int(uid);
     for (const Quarantine::Item &item : m_quarantine.items()) {
         if (item.id == arguments.first())
             return int(item.person);
@@ -1169,6 +1179,87 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
         return done(0);
     }
 
+    if (job == QLatin1String("home-copies") || job == QLatin1String("home-look") || job == QLatin1String("home-bring")) {
+        // The caller's own home, below the folder the copies are of.
+        std::optional<Home> mine;
+        for (const Home &home : homes()) {
+            if (home.uid == uid)
+                mine = home;
+        }
+        const QString copied = QDir::cleanPath(m_options.copied) + QLatin1Char('/');
+        if (!mine || uid == 0 || !mine->home.startsWith(copied))
+            return refuse(QStringLiteral("your home has no hourly copies"));
+        const QString home = mine->home.mid(copied.size());
+        if (job == QLatin1String("home-copies")) {
+            if (!arguments.isEmpty())
+                return refuse(QStringLiteral("takes nothing"));
+            QJsonArray list;
+            for (const HomeCopy &copy : homeCopies(m_options.snapshots, home))
+                list.append(QJsonObject{{QStringLiteral("number"), copy.number},
+                                        {QStringLiteral("time"), copy.time.toString(Qt::ISODate)}});
+            line(QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)));
+            return done(0);
+        }
+        bool number = false;
+        const int n = arguments.value(0).toInt(&number);
+        if (!number || n <= 0 || arguments.value(0) != QString::number(n))
+            return refuse(QStringLiteral("takes a copy's number"));
+        if (job == QLatin1String("home-look")) {
+            if (arguments.size() > 2)
+                return refuse(QStringLiteral("takes a copy and a folder"));
+            QString why;
+            const QJsonArray entries = lookInCopy(m_options.snapshots, n, home, arguments.value(1), uid, &why);
+            if (!why.isEmpty())
+                return refuse(why);
+            line(QString::fromUtf8(QJsonDocument(entries).toJson(QJsonDocument::Compact)));
+            return done(0);
+        }
+        if (arguments.size() != 2 || arguments.at(1).isEmpty() || !isHomePath(arguments.at(1)))
+            return refuse(QStringLiteral("takes a copy and a file"));
+        // Saved passwords and keys aren't brought back without a word: a
+        // copy of one is a file Protector doesn't watch.
+        const QString path = mine->home + QLatin1Char('/') + arguments.at(1);
+        static const QStringList secretFolders{QStringLiteral(".ssh/"), QStringLiteral(".gnupg/"),
+                                               QStringLiteral(".local/share/kwalletd/"),
+                                               QStringLiteral(".local/share/keyrings/")};
+        bool secret = std::any_of(secretFolders.cbegin(), secretFolders.cend(),
+                                  [&](const QString &folder) { return arguments.at(1).startsWith(folder); });
+        for (const SecretFile &file : secretFiles(*mine))
+            secret = secret || file.path == path || QFileInfo(file.path).fileName() == QFileInfo(path).fileName();
+        if (secret)
+            return refuse(QStringLiteral("saved passwords and keys aren't brought back here"));
+        // At most sixty an hour for each person: the record stays readable.
+        QList<QDateTime> &brought = m_brought[uid];
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        brought.removeIf([&now](const QDateTime &when) { return when.secsTo(now) > 3600; });
+        if (brought.size() >= 60)
+            return refuse(QStringLiteral("sixty files were brought back this hour; try again later"));
+        brought.append(now);
+        if (m_options.bring.isEmpty())
+            return refuse(QStringLiteral("this computer can't bring files back"));
+        auto *process = new QProcess(this);
+        process->setProcessChannelMode(QProcess::MergedChannels);
+        process->setProgram(m_options.bring.first());
+        process->setArguments(m_options.bring.mid(1)
+                              + QStringList{m_options.snapshots, QString::number(n), home, mine->home, arguments.at(1),
+                                            QString::number(mine->uid), QString::number(mine->gid)});
+        connect(process, &QProcess::finished, this, [process, line, done](int exitCode, QProcess::ExitStatus status) {
+            for (const QString &one : QString::fromUtf8(process->readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+                line(one.left(4500));
+            process->deleteLater();
+            done(status == QProcess::NormalExit ? exitCode : -1);
+        });
+        connect(process, &QProcess::errorOccurred, this, [process, line, done](QProcess::ProcessError error) {
+            if (error != QProcess::FailedToStart)
+                return;
+            process->deleteLater();
+            line(QStringLiteral("It couldn't be brought back here."));
+            done(-2);
+        });
+        process->start();
+        return;
+    }
+
     if (job == QLatin1String("weekly-check")) {
         if (m_checking)
             return refuse(QStringLiteral("a check is already running"));
@@ -1214,6 +1305,16 @@ QJsonObject Protector::state(uint uid) const
     state.insert(QStringLiteral("setAside"), setAside);
     state.insert(QStringLiteral("weekly"), m_weekly);
     state.insert(QStringLiteral("checking"), m_checking);
+    // The hourly copies of the caller's own home: how many, and the newest.
+    const QString copied = QDir::cleanPath(m_options.copied) + QLatin1Char('/');
+    for (const Home &home : homes()) {
+        if (home.uid != uid || uid == 0 || !home.home.startsWith(copied))
+            continue;
+        const QList<HomeCopy> copies = homeCopies(m_options.snapshots, home.home.mid(copied.size()));
+        state.insert(QStringLiteral("copies"),
+                     QJsonObject{{QStringLiteral("count"), int(copies.size())},
+                                 {QStringLiteral("newest"), copies.isEmpty() ? QString() : copies.first().time.toString(Qt::ISODate)}});
+    }
     return state;
 }
 

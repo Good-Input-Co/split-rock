@@ -72,6 +72,12 @@ public:
         // starts.
         int findDownloads = 30 * 1000;
         int auditPoll = 3000;
+        // The hourly copies of the homes (docs/REGISTER.md § Bringing a file
+        // back): where snapper keeps them, the folder they copy, and the
+        // program that brings one file back, as the person.
+        QString copied = QStringLiteral("/home");
+        QString snapshots = copied + QStringLiteral("/.snapshots");
+        QStringList bring;
     };
 
     Protector(Record *record, Options options, QObject *parent = nullptr);
@@ -203,6 +209,8 @@ private:
     // was already said today.
     QSet<QString> m_secretWatches;
     bool m_rulesLoaded = false;
+    // Files brought back from the hourly copies this hour, by account.
+    QHash<uint, QList<QDateTime>> m_brought;
     bool m_secretRulesCleared = false;
     QString m_preload;
     QString m_secretsWhy;

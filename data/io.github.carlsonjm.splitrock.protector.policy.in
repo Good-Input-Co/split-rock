@@ -89,6 +89,36 @@
       <allow_active>yes</allow_active>
     </defaults>
   </action>
+  <action id="io.github.carlsonjm.splitrock.protector.home-copies">
+    <description>See the hourly copies of your files</description>
+    <message>Protector needs to know whose files to show</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.home-look">
+    <description>Look in an hourly copy of your files</description>
+    <message>Protector needs to know whose files to show</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.home-bring">
+    <description>Bring back a file from an hourly copy</description>
+    <message>Protector needs to know whose file to bring back</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
   <action id="io.github.carlsonjm.splitrock.protector.protector-keep">
     <description>Keep something Protector asked about</description>
     <message>Your password is needed to tell Protector this is fine</message>

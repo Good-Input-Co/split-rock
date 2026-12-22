@@ -54,6 +54,12 @@ const QList<Job> &jobs()
         // nothing, so it asks no password and isn't a change in the record.
         protector("protector-seen", "Mark a Protector warning as seen", true),
         protector("startup-off", "Stop a program starting by itself"),
+        // The hourly copies of the person's own home: looking needs no
+        // password; bringing one of their own files back, as a new file
+        // beside what is there now, needs none either and is recorded.
+        protector("home-copies", "See the hourly copies of your files", true),
+        protector("home-look", "Look in an hourly copy of your files", true),
+        protector("home-bring", "Bring back a file from an hourly copy"),
     };
     return all;
 }

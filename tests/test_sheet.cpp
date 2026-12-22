@@ -631,6 +631,47 @@ private Q_SLOTS:
             QCOMPARE(find(full, QStringLiteral("protector-firewall"))->property("trailing").toString(), QStringLiteral("Turn on"));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38c-protector-partly-off"));
 
+            // The hourly copies of the person's files, and one brought back.
+            const QDateTime hour = QDateTime::currentDateTime().addSecs(-1200);
+            const auto at = [&hour](int hoursAgo) { return hour.addSecs(-3600 * hoursAgo).toUTC().toString(Qt::ISODate); };
+            state = QStringLiteral(R"({"protector":{"downloads":{"on":true,"available":true},"startup":{"on":true,"available":true},)"
+                                   R"("secrets":{"on":true,"available":true},"firewall":{"on":true,"available":true},)"
+                                   R"("tightening":{"on":true,"available":true},"remoteLogin":{"on":false,"available":true},)"
+                                   R"("weekly":{"time":"%1","index":71,"warnings":[]},"setAside":[],"copies":{"count":31,"newest":"%2"}}})")
+                        .arg(weekAgo, at(0));
+            protector->check();
+            QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
+            QCOMPARE(find(full, QStringLiteral("protector-copies"))->property("trailing").toString(), QStringLiteral("Bring a file back"));
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38e-protector-copies"));
+            const QString script = QStringLiteral(
+                "case $2 in\n"
+                "home-copies) echo '[{\"number\":31,\"time\":\"%1\"},{\"number\":30,\"time\":\"%2\"},{\"number\":29,\"time\":\"%3\"},{\"number\":12,\"time\":\"%4\"}]' ;;\n"
+                "home-look) if [ -z \"$4\" ]; then echo '[{\"name\":\"Documents\",\"folder\":true,\"size\":0,\"time\":\"%2\"},{\"name\":\"Pictures\",\"folder\":true,\"size\":0,\"time\":\"%2\"}]';"
+                " else echo '[{\"name\":\"Trip\",\"folder\":true,\"size\":0,\"time\":\"%3\"},{\"name\":\"Budget 2027.ods\",\"folder\":false,\"size\":48211,\"time\":\"%3\"},"
+                "{\"name\":\"Cover letter.odt\",\"folder\":false,\"size\":20480,\"time\":\"%2\"}]'; fi ;;\n"
+                "home-bring) echo \"brought back as /home/test/Documents/Cover letter (copy from 22 Dec 09:40).odt\" ;;\n"
+                "esac\n").arg(at(0), at(1), at(2), at(26));
+            protector->setClient({QStringLiteral("/bin/sh"), QStringLiteral("-c"), script, QStringLiteral("client")});
+            QMetaObject::invokeMethod(find(full, QStringLiteral("protector-copies")), "clicked");
+            QTRY_COMPARE(protector->copies().size(), 4);
+            QTRY_VERIFY(!protector->busy());
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Bring a file back"));
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38f-protector-pick-a-time"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("copy-30")), "clicked");
+            QTRY_COMPARE(protector->copy(), 30);
+            QTRY_VERIFY(!protector->busy());
+            QMetaObject::invokeMethod(find(full, QStringLiteral("entry-Documents")), "clicked");
+            QTRY_COMPARE(protector->folder(), QStringLiteral("Documents"));
+            QTRY_VERIFY(!protector->busy());
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38g-protector-folder"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("entry-Cover letter.odt")), "clicked");
+            QTRY_VERIFY(!protector->brought().isEmpty());
+            QTRY_VERIFY(!protector->busy());
+            QVERIFY(find(full, QStringLiteral("protectorBrought"))->isVisible());
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38h-protector-brought-back"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("filesDone")), "clicked");
+            QVERIFY(!protector->filesOpen());
+
             // Without the register: said, with the way out.
             state.clear();
             protector->check();

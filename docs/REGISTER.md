@@ -65,6 +65,8 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | `protector-seen ID` | Closes a warning about a file already set aside (Got it); the file stays set aside | No; not recorded |
 | `protector-set downloads\|startup\|secrets on\|off` | Turns one of Protector's senses on or off | Each time |
 | `weekly-check` | Runs the weekly security check now | No |
+| `home-copies`, `home-look N FOLDER` | The hourly copies of the caller's own home, and what of theirs is in one folder of one | No; not recorded |
+| `home-bring N FILE` | Brings one of the caller's own files back from copy N, beside the one they have now ("Brought back “report.odt” from an hourly copy") | No; recorded for them |
 
 On the bus the register is `io.github.carlsonjm.splitrock.Register` on the
 system bus, path `/Register`, interface `io.github.carlsonjm.splitrock.Register1`:
@@ -123,6 +125,28 @@ restore point jobs have none. That lasts only while the jobs move.
 
 The job runs with the administrator's own `HOME`, `USER` and `LOGNAME`, as
 under the password prompt, for pacman's hooks, gpg and Flatpak's helper.
+
+## Bringing a file back
+
+inputOS's installer keeps an hourly read-only copy of `/home` (snapper's
+`home` config: 24 hourly and 7 daily). Protector's page lists them by time;
+the person picks one, opens folders in it and brings a file back.
+
+- **Only their own.** The register opens the copy itself, one folder at a
+  time, following no link; every folder from the person's home down, and
+  the file, must be theirs. `..`, `.` and absolute paths are refused.
+- **Written as them, never over anything.** The file is read in a process
+  of its own, which then becomes the person for good before it writes. The
+  file goes into the same folder of their home today, made again if it went,
+  under its own name if nothing has it now, else as
+  `report (copy from 22 Dec 10:00).odt`. Today's file is never touched.
+- **No password, but recorded.** Looking and bringing back need no password
+  at the person's own seat, as they are the person's own files; each file
+  brought back is a row in What changed, for them alone. At most sixty an
+  hour.
+- **Not saved passwords or keys.** A copy of one would be a file
+  Protector doesn't watch, so those (`~/.ssh`, `~/.gnupg`, the password
+  keepers and the browsers' password files) aren't brought back here.
 
 ## The record
 

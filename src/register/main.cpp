@@ -19,6 +19,7 @@
 // (which Helper jobs it carries; /etc/split-rock/register.conf).
 
 #include "register/Authority.h"
+#include "register/HomeCopies.h"
 #include "register/Jobs.h"
 #include "register/Protector.h"
 #include "register/Record.h"
@@ -101,6 +102,9 @@ int serve()
         protecting.scanner = qEnvironmentVariable("SPLIT_ROCK_SCANNER").split(QLatin1Char(' '), Qt::SkipEmptyParts);
     if (qEnvironmentVariableIsSet("SPLIT_ROCK_AUDITCTL"))
         protecting.auditctl = qEnvironmentVariable("SPLIT_ROCK_AUDITCTL").split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    protecting.copied = qEnvironmentVariable("SPLIT_ROCK_HOME_COPIED", QStringLiteral("/home"));
+    protecting.snapshots = qEnvironmentVariable("SPLIT_ROCK_HOME_COPIES", protecting.copied + QStringLiteral("/.snapshots"));
+    protecting.bring = {QCoreApplication::applicationFilePath(), QStringLiteral("bring")};
     Protector protector(&record, protecting);
     reg.setProtector(&protector);
     QObject::connect(&protector, &Protector::alerted, &reg, &Register::sendAlert);
@@ -319,6 +323,26 @@ int job(const QStringList &arguments)
     return code;
 }
 
+// One file back from an hourly copy, for Protector's home-bring: run as the
+// administrator, it reads the copy, then becomes the person to write.
+//   bring SNAPSHOTS NUMBER HOME HOMEPATH FILE UID GID
+int bring(const QStringList &arguments)
+{
+    if (arguments.size() != 7) {
+        std::fprintf(stderr, "split-rock-register: bring takes seven arguments\n");
+        return 2;
+    }
+    QString wrote;
+    QString why;
+    const int code = bringBack(arguments.at(0), arguments.at(1).toInt(), arguments.at(2), arguments.at(3), arguments.at(4),
+                               arguments.at(5).toUInt(), arguments.at(6).toUInt(), &wrote, &why);
+    if (code == 0)
+        std::fprintf(stdout, "brought back as %s\n", QFile::encodeName(wrote).constData());
+    else
+        std::fprintf(stdout, "refused: %s\n", why.toUtf8().constData());
+    return code;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -335,6 +359,8 @@ int main(int argc, char *argv[])
         return carries();
     if (what == QLatin1String("job"))
         return job(arguments.mid(1));
+    if (what == QLatin1String("bring"))
+        return bring(arguments.mid(1));
     std::fprintf(stderr, "usage: split-rock-register serve | call JOB [ARGUMENT...] | carries\n");
     return 2;
 }
