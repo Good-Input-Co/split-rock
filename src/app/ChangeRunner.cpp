@@ -360,8 +360,13 @@ QString ChangeRunner::make(const ChangeProposal &change, const std::function<boo
         const QString original = QFileInfo(expandHome(named)).absoluteFilePath();
         const QString copy = folder.filePath(QStringLiteral("%1-%2").arg(n++).arg(QFileInfo(original).fileName()));
         if (QFileInfo(original).isFile()) {
-            if (QFile::copy(original, copy))
-                record.copies.append({original, copy, false});
+            // With no copy there is no way back, so the change isn't made.
+            if (!QFile::copy(original, copy)) {
+                qWarning().noquote() << QStringLiteral("%1: refused to make \"%2\": %3 couldn't be copied aside first")
+                                            .arg(productName(), change.title, original);
+                return {};
+            }
+            record.copies.append({original, copy, false});
         } else if (!QFileInfo::exists(original)) {
             record.copies.append({original, {}, true});
         }

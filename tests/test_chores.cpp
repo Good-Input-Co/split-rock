@@ -167,6 +167,16 @@ private Q_SLOTS:
             QVERIFY2(!each.list.isEmpty(), qPrintable(each.id));
         QVERIFY(item(QStringLiteral("pkgcache")).admin);
         QVERIFY(!item(QStringLiteral("cache")).admin);
+        QVERIFY(item(QStringLiteral("cache")).chosen);
+        // A drive that doesn't record when a file was opened: age says
+        // nothing of use, so clearing them is the person's to pick.
+        const SpaceCleanup::Look byAge = SpaceCleanup::readLook(QStringLiteral(
+            "@@ cache\n20000000 huggingface/hub/model.bin\n@@ cacheuse\nrw,noatime,compress=zstd:1\n@@ end\n"));
+        QCOMPARE(byAge.items.size(), 1);
+        QVERIFY(!byAge.items.constFirst().chosen);
+        const SpaceCleanup::Look byUse = SpaceCleanup::readLook(QStringLiteral(
+            "@@ cache\n20000000 huggingface/hub/model.bin\n@@ cacheuse\nrw,relatime,nodiratime\n@@ end\n"));
+        QVERIFY(byUse.items.constFirst().chosen);
 
         // A name that isn't a package's is never offered.
         QString look2 = fixture(QStringLiteral("space-look.txt")) + fixture(QStringLiteral("space-unused.txt"));

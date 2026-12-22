@@ -46,6 +46,7 @@ Row {
             id: headingText
             width: parent.width
             wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
             text: head.heading
             color: theme.text
             font.pixelSize: 16
@@ -55,6 +56,7 @@ Row {
             width: parent.width
             wrapMode: Text.WordWrap
             visible: text !== ""
+            textFormat: Text.PlainText
             text: head.sub
             color: theme.quiet
             font.pixelSize: 13

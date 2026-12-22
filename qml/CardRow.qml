@@ -130,6 +130,7 @@ Rectangle {
         Text {
             width: parent.width
             wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
             text: row.title
             color: theme.text
             font.pixelSize: 15
@@ -140,6 +141,7 @@ Rectangle {
             visible: text !== ""
             width: parent.width
             wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
             text: row.detail
             color: theme.quiet
             font.pixelSize: 13
@@ -164,6 +166,7 @@ Rectangle {
         Text {
             id: trailingText
             visible: text !== ""
+            textFormat: Text.PlainText
             text: row.trailing
             color: (row.checkable && !row.checked) || row.button !== "" ? theme.quiet : row.tone
             font.pixelSize: 13
@@ -171,6 +174,7 @@ Rectangle {
         }
         Text {
             visible: text !== ""
+            textFormat: Text.PlainText
             text: row.action
             color: theme.quiet
             font.pixelSize: 13
@@ -193,6 +197,7 @@ Rectangle {
         Text {
             id: buttonText
             anchors.centerIn: parent
+            textFormat: Text.PlainText
             text: row.button
             color: theme.text
             font.pixelSize: 13

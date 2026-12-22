@@ -163,6 +163,7 @@ CardFrame {
         width: card.innerWidth
         spacing: 6
         Text {
+            textFormat: Text.PlainText
             text: removal.names.length === 1 ? "This package will be removed" : "These " + removal.names.length + " packages will be removed"
             color: theme.quiet
             font.pixelSize: 13
@@ -197,6 +198,7 @@ CardFrame {
                             height: 26
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
+                            textFormat: Text.PlainText
                             text: modelData
                             color: theme.text
                             font.family: theme.mono

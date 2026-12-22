@@ -92,6 +92,13 @@ add_test(NAME test_core COMMAND ${DBUS_RUN_SESSION}
 set(TEST_CORE_ENVIRONMENT ${TEST_ENVIRONMENT})
 list(FILTER TEST_CORE_ENVIRONMENT EXCLUDE REGEX "^DBUS_SESSION_BUS_ADDRESS=")
 set_tests_properties(test_core PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 60)
+# A second start handing over to the one running, or to one that is ending.
+add_executable(test_entry test_entry.cpp ${PROJECT_SOURCE_DIR}/src/desktop/Entry.h)
+target_include_directories(test_entry PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(test_entry PRIVATE Qt6::DBus Qt6::Test)
+add_test(NAME test_entry COMMAND ${DBUS_RUN_SESSION}
+    --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_entry>)
+set_tests_properties(test_entry PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 60)
 add_executable(test_ask test_ask.cpp PretendModel.h NotesStandIn.h)
 target_link_libraries(test_ask PRIVATE splitrock_ask splitrock_broker Qt6::Test)
 target_compile_definitions(test_ask PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}")
@@ -199,3 +206,8 @@ add_dependencies(test_register split-rock-register)
 add_test(NAME test_register COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_register>)
 set_tests_properties(test_register PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 120)
+
+# Remote login's switch in split-rock-admin, against a stand-in SSH server and
+# firewall.
+add_test(NAME test_remote_login COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_remote_login.sh)
+set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)

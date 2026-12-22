@@ -216,6 +216,7 @@ CardFrame {
                 Text {
                     visible: index === 0 || card.shown[index - 1].day !== modelData.day
                     topPadding: index === 0 ? 0 : 8
+                    textFormat: Text.PlainText
                     text: modelData.day
                     color: theme.quiet
                     font.pixelSize: 13

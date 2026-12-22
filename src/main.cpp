@@ -338,16 +338,12 @@ int main(int argc, char **argv)
 
     // The one running Split Rock answers instead.
     QDBusConnection bus = QDBusConnection::sessionBus();
-    const QString serviceName = QLatin1String(splitrock::Entry::Service);
-    const auto forward = [&bus, &serviceName, &app] {
-        QDBusMessage request = QDBusMessage::createMethodCall(serviceName, QLatin1String(splitrock::Entry::Path),
-                                                              QLatin1String(splitrock::Entry::Interface),
-                                                              QStringLiteral("CommandLine"));
-        request.setArguments({app.arguments()});
-        return bus.call(request, QDBus::Block, 5000).type() == QDBusMessage::ReplyMessage ? 0 : 1;
-    };
-    if (bus.isConnected() && bus.interface()->isServiceRegistered(serviceName))
-        return forward();
+    using splitrock::Entry;
+    switch (Entry::handOver(bus, app.arguments())) {
+    case Entry::Handed::Taken: return 0;
+    case Entry::Handed::Silent: return 1;
+    case Entry::Handed::NoOne: break;
+    }
 
     // The notebook: made, with what Split Rock writes at setup, where missing.
     // Each Helper writes what it changes there first.
@@ -421,11 +417,21 @@ int main(int argc, char **argv)
     // Split Rock ends once its windows have closed, after a moment's grace:
     // one Helper handing over to another closes the window and opens it
     // again. The session bus's next start brings it back.
+    const auto done = [&] {
+        return !window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
+            && !(helpers.changeRunner() && helpers.changeRunner()->busy());
+    };
     const auto quitWhenDone = [&] {
         QTimer::singleShot(std::chrono::seconds(2), &app, [&] {
-            if (!window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
-                && !(helpers.changeRunner() && helpers.changeRunner()->busy()))
+            if (!done())
+                return;
+            // Another Helper may be asked for at this very moment. Ending takes
+            // a while, and a start handed to a program that is ending is lost.
+            Entry::letGo(bus);
+            if (done())
                 QCoreApplication::quit();
+            else
+                Entry::claim(bus);
         });
     };
     for (QQuickWindow *each : {window, codexWindow, settingsWindow}) {
@@ -458,12 +464,14 @@ int main(int argc, char **argv)
         showWindow(window);
     };
 
-    splitrock::Entry entry(handle);
-    if (bus.isConnected() && bus.registerObject(QLatin1String(splitrock::Entry::Path), &entry, QDBusConnection::ExportScriptableSlots)) {
-        const auto claimed = bus.interface()->registerService(serviceName, QDBusConnectionInterface::DontQueueService,
-                                                              QDBusConnectionInterface::DontAllowReplacement);
-        if (claimed.isValid() && claimed.value() == QDBusConnectionInterface::ServiceNotRegistered)
-            return forward(); // Another started at the same moment.
+    Entry entry(handle);
+    if (bus.isConnected() && bus.registerObject(QLatin1String(Entry::Path), &entry, QDBusConnection::ExportScriptableSlots)) {
+        // Another may have started at the same moment, or be ending.
+        while (!Entry::claim(bus)) {
+            const auto handed = Entry::handOver(bus, app.arguments());
+            if (handed != Entry::Handed::NoOne)
+                return handed == Entry::Handed::Taken ? 0 : 1;
+        }
     }
     app.setQuitOnLastWindowClosed(false);
     quitOnSignals(app);

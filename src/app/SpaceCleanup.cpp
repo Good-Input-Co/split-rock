@@ -56,6 +56,10 @@ find /var/lib/systemd/coredump -type f -printf '%s %T@ %f\n' 2>/dev/null
 echo "@@ cache"
 find "$HOME/.cache" -type f -atime +30 ! -path "$HOME/.cache/split-rock/*" ! -path "$HOME/.cache/paru/*" \
     ! -path "$HOME/.cache/yay/*" -printf '%s %P\n' 2>/dev/null
+echo "@@ cacheuse"
+# A drive mounted noatime, as some systems set theirs, never records that a
+# file was opened, so the list above is by age there and not by use.
+findmnt -no OPTIONS -T "$HOME/.cache" 2>/dev/null
 echo "@@ builds"
 for d in "$HOME/.cache/paru/clone" "$HOME/.cache/yay" "$HOME/.cache/split-rock/aur"; do
     [ -d "$d" ] && printf '%s %s\n' "$(du -sk "$d" 2>/dev/null | cut -f1)" "${d#"$HOME"/}"
@@ -468,10 +472,15 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
         QStringList list;
         for (const auto &[folder, b] : sorted)
             list.append(line(folder, b / 1024));
+        // Where opening a file isn't recorded, one a month old may be in use
+        // every day, such as a model an app downloaded: said so, and only
+        // cleared when picked.
+        const bool byAge = found.value(QStringLiteral("cacheuse")).join(QLatin1Char(',')).split(QLatin1Char(',')).contains(QStringLiteral("noatime"));
         if (bytes > 10 * 1024 * 1024)
             look.items.append({QStringLiteral("cache"), QStringLiteral("Old cache files"),
-                               QStringLiteral("Apps' spare copies, unused for a month. Apps make them again when needed."),
-                               bytes / 1024, count, false, true, capped(list), QStringLiteral("blue")});
+                               byAge ? QStringLiteral("Apps' spare copies, over a month old. Some may still be in use; apps make or download those again.")
+                                     : QStringLiteral("Apps' spare copies, unused for a month. Apps make them again when needed."),
+                               bytes / 1024, count, false, !byAge, capped(list), QStringLiteral("blue")});
     }
 
     {

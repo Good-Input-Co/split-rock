@@ -104,6 +104,7 @@ Window {
                 visible: chat.read.length > 0
                 width: frame.innerWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: "Codex read: " + chat.read.join("; ")
                 color: theme.quiet
                 font.pixelSize: 13
@@ -172,6 +173,7 @@ Window {
                 Text {
                     width: parent.width
                     wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
                     text: {
                         switch (codexWindow.phase) {
                         case "starting": return "Starting Codex…"
@@ -219,6 +221,7 @@ Window {
                 visible: text !== ""
                 width: frame.innerWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: chat.notice
                 color: theme.quiet
                 font.pixelSize: 13

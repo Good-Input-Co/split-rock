@@ -266,6 +266,24 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(file));
     }
 
+    // Nor is one whose files couldn't be copied aside: it would have no way
+    // back, and the card says it does.
+    void aChangeWithNoCopyIsNotMade()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString file = dir.filePath(QStringLiteral("touched"));
+        ChangeRunner runner(dir.filePath(QStringLiteral("changes")));
+        ChangeProposal change;
+        change.title = QStringLiteral("Touch a file");
+        change.command = QStringLiteral("touch '%1'").arg(file);
+        // A file that is there and fails when it is read.
+        change.files = {QStringLiteral("/proc/self/mem")};
+        QVERIFY(runner.make(change).isEmpty());
+        QTest::qWait(300);
+        QVERIFY(!QFile::exists(file));
+    }
+
     // No files named: Undo runs the way back the assistant gave.
     void anUndoCommandIsTheWayBack()
     {

@@ -16,6 +16,7 @@ Row {
     }
     Text {
         anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
         text: fact.label
         color: theme.quiet
         font.pixelSize: 13
