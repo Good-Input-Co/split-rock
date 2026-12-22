@@ -52,7 +52,7 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | `startup-off ID` | Sets aside something that starts by itself | Each time |
 | `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Each time |
 | `protector-set downloads\|startup\|secrets on\|off` | Turns one of Protector's senses on or off | Each time |
-| `pc-report sent\|taken-back` | Writes that a Check this PC report was sent or taken back: a line for that person, with nothing from the report in it. Changes nothing, and at most 20 a day for each account | No; only the person at the computer |
+| `pc-report sent\|taken-back` | Writes that a Check this PC report was sent or taken back: a line for that person, with nothing from the report in it. Changes nothing, and at most 20 a day for each account. It is the Helper's word: any program the person runs can write one without sending | No; only the person at the computer |
 | `weekly-check` | Runs the weekly security check now | No |
 
 On the bus the register is `io.github.carlsonjm.splitrock.Register` on the
