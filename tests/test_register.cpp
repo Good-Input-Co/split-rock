@@ -1408,11 +1408,13 @@ private Q_SLOTS:
         QCOMPARE(code, 0);
         protector->lookAtUpkeep();
         QCOMPARE(alerted.size(), 0);
-        // Mended: its warning comes down by itself. A package manager
+        // Mended: its warning comes down by itself. (The new copy is dated
+        // ahead, as the test allows copies no time at all to be late, so a
+        // slow machine's next second doesn't make it late.) A package manager
         // running holds the lock, so that one is no news either.
         failed = QStringLiteral("cups.service loaded failed failed CUPS Scheduler\n");
         write(dir.filePath(QStringLiteral("snapshots/41/info.xml")),
-              "<snapshot><num>41</num><date>" + QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")).toUtf8()
+              "<snapshot><num>41</num><date>" + QDateTime::currentDateTimeUtc().addSecs(3600).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")).toUtf8()
                   + "</date></snapshot>");
         write(options.proc + QStringLiteral("/78/comm"), "pacman\n");
         closed.clear();
