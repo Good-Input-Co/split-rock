@@ -125,7 +125,7 @@ Search's island as well, unless Do Not Disturb is on.
 
 | Sense | What it watches | When it speaks |
 | --- | --- | --- |
-| Downloads | New files in each person's Downloads folder, once they stop growing, checked by ClamAV (`clamd` when running, else `clamscan`) | A known-malware match is set aside at once, then the island. A file it can't check is only recorded |
+| Downloads | New and changed files in each person's Downloads folder, once they stop growing, checked by ClamAV (`clamd` when running, else `clamscan`). What a folder holds at the register's first look is taken as already there; a folder that appears later, as Downloads does at a fresh install's first sign-in, is found within half a minute and all of it is checked | A known-malware match is set aside at once, then the island. A file it can't check is only recorded |
 | Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. A sign-in script that only sets harmless variables, as Shuffle's own do, is only recorded. Its first look takes what is there as known |
 | Passwords and keys | Who opens saved browser passwords and cookies, SSH and GnuPG keys and the keyring, through audit watches | A program that isn't the browser, the key's own tools, the sign-in screen's helper opening the wallet, or an installed app: the island, once a day per program |
 | Accounts | The list of accounts | A new administrator account: the island. A new person: a notification |
@@ -134,7 +134,9 @@ Search's island as well, unless Do Not Disturb is on.
 **Set aside** is Protector's quarantine. A file set aside is copied into the
 register's folder with no permissions, then removed from where it was only if
 it is still the same file. Put back restores it with its owner, permissions
-and name, beside a new file if the name was taken. Nothing is ever deleted on
+and name, beside a new file if the name was taken. A download put back isn't
+checked again while its contents stay the same; anything else at that path
+is a new download. Nothing is ever deleted on
 its own: only Delete for good, by the person, deletes. No link is followed,
 anywhere along a path. Only the very file that was checked is set aside, by
 its device and inode. Something set to start by a link in a `.wants` folder

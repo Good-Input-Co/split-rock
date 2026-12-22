@@ -520,6 +520,52 @@ private Q_SLOTS:
         QCOMPARE(code, 0);
         QCOMPARE(read(home + QStringLiteral("/Downloads/game.exe")), QByteArray("EICAR"));
         QVERIFY(read(record.file()).contains("Put back game.exe"));
+
+        // Put back, it stays put back: that very file isn't checked again.
+        const qsizetype checks = checked.size();
+        QTest::qWait(1500);
+        QCOMPARE(alerted.size(), 1);
+        QCOMPARE(checked.size(), checks);
+        QVERIFY(QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
+
+        // A different file under the same name is a new download.
+        QFile::remove(home + QStringLiteral("/Downloads/game.exe"));
+        write(home + QStringLiteral("/Downloads/game.exe"), "EICAR, another one");
+        QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 2, 5000);
+        QVERIFY(!QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
+    }
+
+    // A fresh install makes Downloads at the first sign-in, after the
+    // register starts: the folder is found soon after, and what is in it is
+    // checked, not taken as already there.
+    void aDownloadsFolderMadeLaterIsWatchedAndChecked()
+    {
+        QTemporaryDir dir;
+        const QString home = dir.filePath(QStringLiteral("home/pat"));
+        QDir().mkpath(home);
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::" + home.toUtf8() + ":/bin/bash\n");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.scanner = {QStringLiteral("/bin/sh"), QStringLiteral("-c"),
+                           QStringLiteral("if grep -q EICAR; then echo 'stdin: Eicar-Test-Signature FOUND'; exit 1; fi; exit 0")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        options.settle = 100;
+        options.findDownloads = 300;
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        protector.start();
+
+        // The first sign-in makes Downloads, and a download lands in it
+        // before Protector has seen the folder.
+        write(home + QStringLiteral("/Downloads/game.exe"), "EICAR");
+        QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 1, 5000);
+        QVERIFY(!QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
+        // And the folder is watched from then on.
+        write(home + QStringLiteral("/Downloads/second.exe"), "EICAR again");
+        QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 2, 5000);
     }
 
     void somethingNewSetToStartIsSaid()

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "register/Protector.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -13,6 +14,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <optional>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -123,6 +125,9 @@ void Protector::load()
         m_accounts.insert(it.key(), uint(it.value().toInt()));
     m_alerts = readJson(m_options.folder + QStringLiteral("/alerts.json")).value(QStringLiteral("open")).toArray();
     m_weekly = known.value(QStringLiteral("weekly")).toObject();
+    const QJsonObject putBack = known.value(QStringLiteral("putBack")).toObject();
+    for (auto it = putBack.begin(); it != putBack.end(); ++it)
+        m_putBack.insert(it.key(), it.value().toString());
 }
 
 void Protector::save() const
@@ -134,7 +139,10 @@ void Protector::save() const
     QJsonObject accounts;
     for (auto it = m_accounts.cbegin(); it != m_accounts.cend(); ++it)
         accounts.insert(it.key(), int(it.value()));
-    QJsonObject known{{QStringLiteral("weekly"), m_weekly}};
+    QJsonObject putBack;
+    for (auto it = m_putBack.cbegin(); it != m_putBack.cend(); ++it)
+        putBack.insert(it.key(), it.value());
+    QJsonObject known{{QStringLiteral("weekly"), m_weekly}, {QStringLiteral("putBack"), putBack}};
     if (m_startupKnown)
         known.insert(QStringLiteral("startup"), startup);
     if (m_accountsKnown)
@@ -219,6 +227,17 @@ void Protector::start()
             weeklyCheck([](int) {});
     });
     m_poll->start();
+    m_findDownloads = new QTimer(this);
+    m_findDownloads->setInterval(m_options.findDownloads);
+    connect(m_findDownloads, &QTimer::timeout, this, [this] {
+        for (const Home &home : homes()) {
+            if (!m_folders.contains(downloadsOf(home))) {
+                lookAtDownloads();
+                return;
+            }
+        }
+    });
+    m_findDownloads->start();
     m_audit = new QTimer(this);
     m_audit->setInterval(m_options.auditPoll);
     connect(m_audit, &QTimer::timeout, this, &Protector::readAudit);
@@ -517,8 +536,11 @@ void Protector::lookAtDownloads()
         const QFileInfo info(folder);
         if (!info.isDir() || info.isSymLink())
             continue;
-        const bool fresh = !m_folders.contains(folder);
-        if (fresh) {
+        const bool known = m_folders.contains(folder);
+        // Only at the first look since start is what a folder holds taken as
+        // already there; a folder that appears later holds new downloads.
+        const bool fresh = !known && !m_downloadsLooked;
+        if (!known) {
             m_folders.insert(folder, home.uid);
             if (m_watcher)
                 m_watcher->addPath(folder);
@@ -529,11 +551,13 @@ void Protector::lookAtDownloads()
                 continue;
             const QString path = file.absoluteFilePath();
             Seen now{file.size(), file.lastModified()};
-            const auto before = m_seen.constFind(path);
+            // Read before it is replaced: an iterator into the hash wouldn't
+            // survive the insert, and every changed file would look unchanged.
+            const std::optional<Seen> before = m_seen.contains(path) ? std::optional<Seen>(m_seen.value(path)) : std::nullopt;
             m_seen.insert(path, now);
             // What was already there when Protector first looked is not a
             // new download.
-            if (fresh || (before != m_seen.constEnd() && before->size == now.size && before->modified == now.modified))
+            if (fresh || (before && before->size == now.size && before->modified == now.modified))
                 continue;
             if (m_waiting.contains(path))
                 continue;
@@ -554,6 +578,7 @@ void Protector::lookAtDownloads()
             });
         }
     }
+    m_downloadsLooked = true;
 }
 
 void Protector::check(const QString &path, uint uid)
@@ -601,6 +626,23 @@ void Protector::checkNext()
     }
     struct stat st {};
     ::fstat(fd, &st);
+    // The very file the person put back isn't checked again: same contents,
+    // by hash. Anything else at that path is a new download.
+    const auto putBack = m_putBack.constFind(path);
+    if (putBack != m_putBack.constEnd()) {
+        QFile file;
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        const bool read = file.open(::dup(fd), QIODevice::ReadOnly, QFileDevice::AutoCloseHandle) && hash.addData(&file);
+        file.close();
+        ::lseek(fd, 0, SEEK_SET);
+        if (read && QString::fromLatin1(hash.result().toHex()) == *putBack) {
+            ::close(fd);
+            QTimer::singleShot(0, this, &Protector::checkNext);
+            return;
+        }
+        m_putBack.remove(path);
+        save();
+    }
     const quint64 device = st.st_dev;
     const quint64 inode = st.st_ino;
     m_scanning = true;
@@ -867,6 +909,13 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
         if (!ok)
             return refuse(why);
         const QString name = QFileInfo(item->original).fileName();
+        if (restore && item->kind == QLatin1String("download")) {
+            m_putBack.insert(where, item->sha256);
+            // At most the last 200 put back are kept.
+            while (m_putBack.size() > 200)
+                m_putBack.erase(m_putBack.begin());
+            save();
+        }
         if (restore && item->kind == QLatin1String("startup")) {
             // Known again, so its return isn't news.
             const QList<StartupEntry> now = startupEntries(homes(), m_options.systemRoot);

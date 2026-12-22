@@ -62,6 +62,10 @@ public:
         // often the slower senses look again, in milliseconds.
         int settle = 3000;
         int poll = 10 * 60 * 1000;
+        // How often a home with no Downloads folder yet is looked at again:
+        // a fresh install makes it at the first sign-in, after the register
+        // starts.
+        int findDownloads = 30 * 1000;
         int auditPoll = 3000;
     };
 
@@ -139,6 +143,14 @@ private:
     QFileSystemWatcher *m_watcher = nullptr;
     QHash<QString, uint> m_folders;
     QHash<QString, Seen> m_seen;
+    // Whether the first look since start is done: only then is what a folder
+    // already holds old. A folder that appears later is new, and so is all
+    // in it.
+    bool m_downloadsLooked = false;
+    QTimer *m_findDownloads = nullptr;
+    // Downloads the person put back, by path, with their contents' hash:
+    // that very file isn't checked again; anything else at that path is.
+    QHash<QString, QString> m_putBack;
     QSet<QString> m_waiting;
     QList<QPair<QString, uint>> m_queue;
     bool m_overflowNoted = false;
