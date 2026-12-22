@@ -26,9 +26,9 @@ QList<FailedService> failedServices(const QString &systemctlOutput);
 // The errors `btrfs device stats` counts, all kinds together, by device.
 QMap<QString, qint64> driveErrors(const QString &statsOutput);
 
-// Whether a package manager runs: pacman, its helpers or PackageKit, by the
-// names under PROC.
-bool packageManagerRunning(const QString &proc);
+// Whether a package manager runs as the administrator (ROOT_OWNER, which
+// tests change): pacman, its helpers or PackageKit, by the names under PROC.
+bool packageManagerRunning(const QString &proc, uint rootOwner = 0);
 
 // The newest of the hourly copies under SNAPSHOTS, or none.
 QDateTime newestCopy(const QString &snapshots);

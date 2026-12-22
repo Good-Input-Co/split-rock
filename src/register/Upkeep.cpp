@@ -4,6 +4,7 @@
 #include <QDir>
 #include <algorithm>
 #include <QFile>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QTimeZone>
 #include <QXmlStreamReader>
@@ -23,6 +24,10 @@ QList<FailedService> failedServices(const QString &systemctlOutput)
         if (words.size() < 4 || !unit.match(words.first()).hasMatch() || words.at(2) != QLatin1String("failed"))
             continue;
         if (std::any_of(found.cbegin(), found.cend(), [&words](const FailedService &one) { return one.unit == words.first(); }))
+            continue;
+        // A change the register ran is its own unit, and is never offered
+        // to be run again as a service.
+        if (words.first().startsWith(QLatin1String("split-rock-job-")))
             continue;
         QString description = words.mid(4).join(QLatin1Char(' ')).left(120);
         if (description.isEmpty())
@@ -46,13 +51,16 @@ QMap<QString, qint64> driveErrors(const QString &statsOutput)
     return errors;
 }
 
-bool packageManagerRunning(const QString &proc)
+bool packageManagerRunning(const QString &proc, uint rootOwner)
 {
     static const QStringList names{QStringLiteral("pacman"), QStringLiteral("paru"), QStringLiteral("yay"),
                                    QStringLiteral("pamac"), QStringLiteral("pamac-daemon"), QStringLiteral("packagekitd")};
     const QDir dir(proc);
     for (const QString &entry : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         if (entry.isEmpty() || !entry.at(0).isDigit())
+            continue;
+        // Only the administrator's: any program can call itself pacman.
+        if (QFileInfo(dir.filePath(entry)).ownerId() != rootOwner)
             continue;
         QFile comm(dir.filePath(entry + QStringLiteral("/comm")));
         if (comm.open(QIODevice::ReadOnly) && names.contains(QString::fromUtf8(comm.read(64)).trimmed()))

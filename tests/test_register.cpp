@@ -1288,6 +1288,8 @@ private Q_SLOTS:
         options.pacmanLock = dir.filePath(QStringLiteral("db.lck"));
         options.proc = dir.filePath(QStringLiteral("proc"));
         options.copiesLateSecs = 0;
+        // The test's own files stand for the administrator's.
+        options.procOwner = ::geteuid() == 0 ? 0 : ::geteuid();
         options.upkeepFirst = 3600 * 1000;
         options.quick = [&failed, &stats](const QStringList &command, QString *output) {
             if (command.value(0) == QLatin1String("systemctl") && output)
@@ -1303,6 +1305,12 @@ private Q_SLOTS:
         QVERIFY(lock.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-3600), QFileDevice::FileModificationTime));
         lock.close();
         write(options.proc + QStringLiteral("/77/comm"), "kwin_wayland\n");
+        // A person's program named pacman hides nothing.
+        if (::geteuid() == 0) {
+            write(options.proc + QStringLiteral("/76/comm"), "pacman\n");
+            QVERIFY(QProcess::execute(QStringLiteral("chown"), {QStringLiteral("-R"), QStringLiteral("4321:4321"),
+                                                               options.proc + QStringLiteral("/76")}) == 0);
+        }
 
         auto protector = std::make_unique<Protector>(&record, options);
         QSignalSpy alerted(protector.get(), &Protector::alerted);
@@ -1392,6 +1400,7 @@ private Q_SLOTS:
             "systemd-fsck@dev-disk-by\\x2duuid-1.service loaded failed failed File System Check\n"
             "-x.service loaded failed failed planted\n"
             "ok.service loaded active running fine\n"
+            "split-rock-job-12.service loaded failed failed Split Rock change\n"
             "cups.service loaded failed failed CUPS Scheduler\n"));
         QCOMPARE(failed.size(), 2);
         QCOMPARE(failed.at(0).unit, QStringLiteral("cups.service"));

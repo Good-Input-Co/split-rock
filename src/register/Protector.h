@@ -85,6 +85,8 @@ public:
         // it looks, the first time a few minutes after the system starts.
         QString pacmanLock = QStringLiteral("/var/lib/pacman/db.lck");
         QString proc = QStringLiteral("/proc");
+        // Who a package manager's process must belong to.
+        uint procOwner = 0;
         QString drive = QStringLiteral("/");
         int upkeepPoll = 60 * 60 * 1000;
         int upkeepFirst = 5 * 60 * 1000;

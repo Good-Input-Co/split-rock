@@ -701,7 +701,7 @@ void Protector::lookAtUpkeep()
     // An update cut off part way: pacman's lock left behind for ten minutes
     // with no package manager running.
     const QFileInfo lock(m_options.pacmanLock);
-    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !packageManagerRunning(m_options.proc)) {
+    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !packageManagerRunning(m_options.proc, m_options.procOwner)) {
         wrong.insert(QStringLiteral("update-cut"),
                      QJsonObject{{QStringLiteral("level"), QStringLiteral("island")},
                                  {QStringLiteral("title"), QStringLiteral("An update was cut off")},
