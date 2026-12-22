@@ -168,7 +168,7 @@ void Register::launch(Run &run)
         QProcess process;
         process.setProcessChannelMode(QProcess::MergedChannels);
         process.start(launch.first(), launch.mid(1) + command);
-        started = process.waitForFinished(30000) && process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+        started = process.waitForFinished(5000) && process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
         if (!started)
             qWarning().noquote() << QStringLiteral("split-rock-register: the change couldn't be started: %1")
                                         .arg(QString::fromUtf8(process.readAll()).trimmed().left(500));
@@ -335,6 +335,13 @@ QString Register::Start(const QString &name, const QStringList &arguments)
     if (arguments.size() > 200 || bytes > 16 * 1024
         || std::any_of(arguments.cbegin(), arguments.cend(), [](const QString &a) { return a.size() > 512; })) {
         sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("Too many arguments, or too long"));
+        return {};
+    }
+    // No job takes a $, and what starts a change on its own may read one
+    // as a name to fill in: refused, so the prompt, the record and the job
+    // all see the same words.
+    if (std::any_of(arguments.cbegin(), arguments.cend(), [](const QString &a) { return a.contains(QLatin1Char('$')); })) {
+        sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("No job takes a $"));
         return {};
     }
     const uint uid = callerUid();

@@ -78,7 +78,10 @@ int serve()
     const QString launch = qEnvironmentVariable("SPLIT_ROCK_JOB_LAUNCH", systemd ? QStringLiteral("systemd") : QStringLiteral("direct"));
     const QString systemdRun = QStandardPaths::findExecutable(QStringLiteral("systemd-run"));
     if (launch == QLatin1String("systemd") && !systemdRun.isEmpty())
+        // Its arguments go to the job as they are: systemd fills in $NAME
+        // unless told not to (systemd 254 and later).
         options.launch = {systemdRun, QStringLiteral("--quiet"), QStringLiteral("--collect"), QStringLiteral("--no-block"),
+                          QStringLiteral("--expand-environment=no"),
                           QStringLiteral("--service-type=exec"), QStringLiteral("--property=KillMode=mixed")};
     const QString inhibit = QStandardPaths::findExecutable(QStringLiteral("systemd-inhibit"));
     if (systemd && !inhibit.isEmpty())

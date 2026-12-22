@@ -311,6 +311,15 @@ private Q_SLOTS:
         m_polkit.allow = true;
     }
 
+    void anArgumentWithADollarIsRefused()
+    {
+        QFile::remove(m_dir.filePath(QStringLiteral("ran")));
+        QString output;
+        QCOMPARE(call({QStringLiteral("restore-delete"), QStringLiteral("${SPLIT_ROCK_REGISTER_UID}")}, &output), 2);
+        QVERIFY(output.contains(QStringLiteral("No job takes a $")));
+        QVERIFY(!QFile::exists(m_dir.filePath(QStringLiteral("ran"))));
+    }
+
     void anAskIsBoundedBeforeAnythingIsWritten()
     {
         QString output;

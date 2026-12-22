@@ -26,7 +26,8 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
   the job's plain title, and `split-rock-admin` refuses it anyway.
 - **Bounded asks.** At most 200 arguments, 512 characters each and 16 KB in
   all, and two prompts waiting per account; anything more is refused before
-  anything is written. A caller whose account can't be told is refused.
+  anything is written. No job takes a `$`, so an argument holding one is
+  refused: the prompt, the record and the job always see the same words. A caller whose account can't be told is refused.
 - **One change at a time.** A second change while one runs is refused with
   the same words the package manager uses for a held lock, so the Helpers
   say what they already say.
