@@ -125,9 +125,12 @@ void Protector::load()
         m_accounts.insert(it.key(), uint(it.value().toInt()));
     m_alerts = readJson(m_options.folder + QStringLiteral("/alerts.json")).value(QStringLiteral("open")).toArray();
     m_weekly = known.value(QStringLiteral("weekly")).toObject();
-    const QJsonObject putBack = known.value(QStringLiteral("putBack")).toObject();
-    for (auto it = putBack.begin(); it != putBack.end(); ++it)
-        m_putBack.insert(it.key(), it.value().toString());
+    const QJsonArray putBack = known.value(QStringLiteral("putBack")).toArray();
+    for (const QJsonValue &value : putBack) {
+        const QJsonObject one = value.toObject();
+        m_putBack.append({one.value(QStringLiteral("path")).toString(), qint64(one.value(QStringLiteral("size")).toDouble(-1)),
+                          one.value(QStringLiteral("sha256")).toString()});
+    }
 }
 
 void Protector::save() const
@@ -139,9 +142,11 @@ void Protector::save() const
     QJsonObject accounts;
     for (auto it = m_accounts.cbegin(); it != m_accounts.cend(); ++it)
         accounts.insert(it.key(), int(it.value()));
-    QJsonObject putBack;
-    for (auto it = m_putBack.cbegin(); it != m_putBack.cend(); ++it)
-        putBack.insert(it.key(), it.value());
+    QJsonArray putBack;
+    for (const PutBack &one : m_putBack)
+        putBack.append(QJsonObject{{QStringLiteral("path"), one.path},
+                                   {QStringLiteral("size"), double(one.size)},
+                                   {QStringLiteral("sha256"), one.sha256}});
     QJsonObject known{{QStringLiteral("weekly"), m_weekly}, {QStringLiteral("putBack"), putBack}};
     if (m_startupKnown)
         known.insert(QStringLiteral("startup"), startup);
@@ -229,14 +234,7 @@ void Protector::start()
     m_poll->start();
     m_findDownloads = new QTimer(this);
     m_findDownloads->setInterval(m_options.findDownloads);
-    connect(m_findDownloads, &QTimer::timeout, this, [this] {
-        for (const Home &home : homes()) {
-            if (!m_folders.contains(downloadsOf(home))) {
-                lookAtDownloads();
-                return;
-            }
-        }
-    });
+    connect(m_findDownloads, &QTimer::timeout, this, &Protector::findDownloads);
     m_findDownloads->start();
     m_audit = new QTimer(this);
     m_audit->setInterval(m_options.auditPoll);
@@ -529,6 +527,16 @@ QStringList Protector::scanner() const
 
 void Protector::lookAtDownloads()
 {
+    lookAtDownloadsOf(false);
+}
+
+void Protector::findDownloads()
+{
+    lookAtDownloadsOf(true);
+}
+
+void Protector::lookAtDownloadsOf(bool onlyNew)
+{
     if (!on(QStringLiteral("downloads")) || scanner().isEmpty())
         return;
     for (const Home &home : homes()) {
@@ -537,6 +545,8 @@ void Protector::lookAtDownloads()
         if (!info.isDir() || info.isSymLink())
             continue;
         const bool known = m_folders.contains(folder);
+        if (onlyNew && known)
+            continue;
         // Only at the first look since start is what a folder holds taken as
         // already there; a folder that appears later holds new downloads.
         const bool fresh = !known && !m_downloadsLooked;
@@ -628,19 +638,24 @@ void Protector::checkNext()
     ::fstat(fd, &st);
     // The very file the person put back isn't checked again: same contents,
     // by hash. Anything else at that path is a new download.
-    const auto putBack = m_putBack.constFind(path);
-    if (putBack != m_putBack.constEnd()) {
+    const auto putBack = std::find_if(m_putBack.begin(), m_putBack.end(), [&path](const PutBack &one) { return one.path == path; });
+    // Hashed only when the size is the one put back, so the work is never
+    // more than a file already checked once.
+    if (putBack != m_putBack.end() && putBack->size != qint64(st.st_size)) {
+        m_putBack.erase(putBack);
+        save();
+    } else if (putBack != m_putBack.end()) {
         QFile file;
         QCryptographicHash hash(QCryptographicHash::Sha256);
         const bool read = file.open(::dup(fd), QIODevice::ReadOnly, QFileDevice::AutoCloseHandle) && hash.addData(&file);
         file.close();
         ::lseek(fd, 0, SEEK_SET);
-        if (read && QString::fromLatin1(hash.result().toHex()) == *putBack) {
+        if (read && QString::fromLatin1(hash.result().toHex()) == putBack->sha256) {
             ::close(fd);
             QTimer::singleShot(0, this, &Protector::checkNext);
             return;
         }
-        m_putBack.remove(path);
+        m_putBack.erase(putBack);
         save();
     }
     const quint64 device = st.st_dev;
@@ -910,10 +925,11 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
             return refuse(why);
         const QString name = QFileInfo(item->original).fileName();
         if (restore && item->kind == QLatin1String("download")) {
-            m_putBack.insert(where, item->sha256);
-            // At most the last 200 put back are kept.
+            m_putBack.removeIf([&where](const PutBack &one) { return one.path == where; });
+            m_putBack.append({where, QFileInfo(where).size(), item->sha256});
+            // At most the last 200 put back are kept, the oldest going first.
             while (m_putBack.size() > 200)
-                m_putBack.erase(m_putBack.begin());
+                m_putBack.removeFirst();
             save();
         }
         if (restore && item->kind == QLatin1String("startup")) {

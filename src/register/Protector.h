@@ -91,6 +91,9 @@ public:
     void lookAtStartup();
     void lookAtAccounts();
     void lookAtDownloads();
+    // Only the homes whose Downloads folder isn't watched yet.
+    void findDownloads();
+    void lookAtDownloadsOf(bool onlyNew);
     void readAudit();
     void watchSecrets();
     // Checks one file, as a download is checked: queued, and checked one at
@@ -150,7 +153,13 @@ private:
     QTimer *m_findDownloads = nullptr;
     // Downloads the person put back, by path, with their contents' hash:
     // that very file isn't checked again; anything else at that path is.
-    QHash<QString, QString> m_putBack;
+    struct PutBack {
+        QString path;
+        qint64 size = -1;
+        QString sha256;
+    };
+    // Oldest first.
+    QList<PutBack> m_putBack;
     QSet<QString> m_waiting;
     QList<QPair<QString, uint>> m_queue;
     bool m_overflowNoted = false;

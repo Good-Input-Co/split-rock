@@ -528,7 +528,13 @@ private Q_SLOTS:
         QCOMPARE(checked.size(), checks);
         QVERIFY(QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
 
-        // A different file under the same name is a new download.
+        // The same size with other contents is checked, not hashed past.
+        QFile::remove(home + QStringLiteral("/Downloads/game.exe"));
+        write(home + QStringLiteral("/Downloads/game.exe"), "SAFE!");
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), checks + 1, 5000);
+        QCOMPARE(checked.last().at(1).toBool(), false);
+        // A different, larger file under the same name is a new download:
+        // the size differs, so it is checked without being hashed.
         QFile::remove(home + QStringLiteral("/Downloads/game.exe"));
         write(home + QStringLiteral("/Downloads/game.exe"), "EICAR, another one");
         QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 2, 5000);
