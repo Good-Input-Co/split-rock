@@ -29,6 +29,8 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QCryptographicHash>
+#include <fcntl.h>
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -539,6 +541,25 @@ private Q_SLOTS:
         write(home + QStringLiteral("/Downloads/game.exe"), "EICAR, another one");
         QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 2, 5000);
         QVERIFY(!QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
+    }
+
+    // A put-back file is compared by reading at most one byte past the size
+    // it was put back at, however large it has grown.
+    void aPutBackFileIsNeverReadPastItsSize()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("game.exe"));
+        write(path, "EICAR");
+        const QString sha = QString::fromLatin1(QCryptographicHash::hash("EICAR", QCryptographicHash::Sha256).toHex());
+        const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC);
+        QVERIFY(fd >= 0);
+        QVERIFY(sameContents(fd, 5, sha));
+        QVERIFY(!sameContents(fd, 4, sha));
+        // Grown to a gigabyte (sparse): read only to size + 1, and not the same.
+        QVERIFY(::truncate(QFile::encodeName(path).constData(), qint64(1) << 30) == 0);
+        QVERIFY(!sameContents(fd, 5, sha));
+        QCOMPARE(qint64(::lseek(fd, 0, SEEK_CUR)), qint64(6));
+        ::close(fd);
     }
 
     // A fresh install makes Downloads at the first sign-in, after the

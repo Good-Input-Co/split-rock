@@ -31,6 +31,11 @@ namespace splitrock::reg {
 // and can be put back; everything else is an alert the person decides on.
 // Protector never deletes anything by itself, and nothing it sees ever leaves
 // the computer. A model, when one comes, may raise an alert, never clear one.
+// Whether the open file holds exactly size bytes with that SHA-256, read from
+// its start. Never more than size + 1 bytes are read, whatever happens to the
+// file meanwhile.
+bool sameContents(int fd, qint64 size, const QString &sha256);
+
 class Protector : public QObject
 {
     Q_OBJECT

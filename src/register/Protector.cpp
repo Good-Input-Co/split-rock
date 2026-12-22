@@ -94,6 +94,28 @@ int runQuick(const QStringList &command, QString *output)
 
 } // namespace
 
+// Whether the open file holds exactly size bytes with that SHA-256. Never
+// more than size + 1 bytes are read, whatever happens to the file meanwhile.
+bool sameContents(int fd, qint64 size, const QString &sha256)
+{
+    if (size < 0 || ::lseek(fd, 0, SEEK_SET) != 0)
+        return false;
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    char buffer[65536];
+    qint64 total = 0;
+    while (total <= size) {
+        const qint64 want = std::min<qint64>(sizeof buffer, size + 1 - total);
+        const ssize_t got = ::read(fd, buffer, size_t(want));
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            break;
+        hash.addData(QByteArrayView(buffer, got));
+        total += got;
+    }
+    return total == size && QString::fromLatin1(hash.result().toHex()) == sha256;
+}
+
 Protector::Protector(Record *record, Options options, QObject *parent)
     : QObject(parent)
     , m_record(record)
@@ -645,12 +667,9 @@ void Protector::checkNext()
         m_putBack.erase(putBack);
         save();
     } else if (putBack != m_putBack.end()) {
-        QFile file;
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        const bool read = file.open(::dup(fd), QIODevice::ReadOnly, QFileDevice::AutoCloseHandle) && hash.addData(&file);
-        file.close();
+        const bool read = sameContents(fd, putBack->size, putBack->sha256);
         ::lseek(fd, 0, SEEK_SET);
-        if (read && QString::fromLatin1(hash.result().toHex()) == putBack->sha256) {
+        if (read) {
             ::close(fd);
             QTimer::singleShot(0, this, &Protector::checkNext);
             return;
@@ -920,13 +939,15 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
         QString why;
         QString where;
         const bool restore = job == QLatin1String("quarantine-restore");
-        const bool ok = restore ? m_quarantine.restore(item->id, &where, &why) : m_quarantine.remove(item->id, &why);
+        qint64 size = -1;
+        const bool ok = restore ? m_quarantine.restore(item->id, &where, &why, &size) : m_quarantine.remove(item->id, &why);
         if (!ok)
             return refuse(why);
         const QString name = QFileInfo(item->original).fileName();
         if (restore && item->kind == QLatin1String("download")) {
             m_putBack.removeIf([&where](const PutBack &one) { return one.path == where; });
-            m_putBack.append({where, QFileInfo(where).size(), item->sha256});
+            if (size >= 0)
+                m_putBack.append({where, size, item->sha256});
             // At most the last 200 put back are kept, the oldest going first.
             while (m_putBack.size() > 200)
                 m_putBack.removeFirst();

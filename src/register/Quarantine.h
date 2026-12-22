@@ -68,7 +68,8 @@ public:
     // Puts an item back where it was, as its owner, with its mode; under a
     // new name when something else took the name meanwhile. Gives the path it
     // went back to.
-    bool restore(const QString &id, QString *where, QString *why);
+    // size, when given, is the kept copy's: the bytes written back.
+    bool restore(const QString &id, QString *where, QString *why, qint64 *size = nullptr);
     // Deletes an item for good, on the person's word.
     bool remove(const QString &id, QString *why);
 
