@@ -21,7 +21,7 @@ Rectangle {
     implicitWidth: row.implicitWidth + padding * 2
     radius: height / 2
     readonly property color face: filled ? (area.pressed ? Qt.darker(tone, 1.12) : area.containsMouse ? Qt.lighter(tone, 1.06) : tone)
-                  : (area.pressed ? theme.line : area.containsMouse ? theme.chip : theme.raised)
+                  : (area.pressed ? theme.keyPressed : area.containsMouse ? theme.keyHover : theme.key)
     readonly property color topLine: filled ? "transparent" : theme.keyTop
     readonly property color bottomLine: filled ? theme.mainBottom : theme.keyBottom
     color: "transparent"
