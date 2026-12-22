@@ -96,6 +96,9 @@ private:
         // What the record and What changed call it, when it isn't the
         // prompt's words: "Deleted eicar.com for good".
         QString done;
+        // Whose the row is in the record: everyone's (-1), or, when it names
+        // one person's file, theirs.
+        int owner = -1;
         bool readOnly = false;
         QString output;
         int pre = -1;

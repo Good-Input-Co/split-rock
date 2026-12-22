@@ -45,8 +45,8 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
 | `tightening on\|off` | System tightening: the kernel settings and rarely used modules below | Each time |
-| `quarantine-restore ID` | Puts a set-aside file back where it was, exactly; the prompt and What changed name the file ("Put back eicar.com") | Each time |
-| `quarantine-delete ID` | Deletes a set-aside file for good ("Deleted eicar.com for good") | Each time |
+| `quarantine-restore ID` | Puts a set-aside file back where it was, exactly; the prompt and What changed name the file ("Put back “eicar.com”") | Each time |
+| `quarantine-delete ID` | Deletes a set-aside file for good ("Deleted “eicar.com” for good") | Each time |
 | `startup-off ID` | Sets aside something that starts by itself | Each time |
 | `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Each time |
 | `protector-seen ID` | Closes a warning about a file already set aside (Got it); the file stays set aside | No; not recorded |

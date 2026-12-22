@@ -517,10 +517,18 @@ private Q_SLOTS:
         // The prompt and What changed name the file, once, and only to its
         // owner.
         const QString itemId = aside.first().toObject().value(QStringLiteral("id")).toString();
-        QCOMPARE(protector.describe(QStringLiteral("quarantine-delete"), {itemId}, 1000, false), QStringLiteral("Delete game.exe for good"));
-        QCOMPARE(protector.describe(QStringLiteral("quarantine-delete"), {itemId}, 1000, true), QStringLiteral("Deleted game.exe for good"));
-        QCOMPARE(protector.describe(QStringLiteral("quarantine-restore"), {itemId}, 1000, true), QStringLiteral("Put back game.exe"));
+        QCOMPARE(protector.describe(QStringLiteral("quarantine-delete"), {itemId}, 1000, false), QStringLiteral("Delete “game.exe” for good"));
+        QCOMPARE(protector.describe(QStringLiteral("quarantine-delete"), {itemId}, 1000, true), QStringLiteral("Deleted “game.exe” for good"));
+        QCOMPARE(protector.describe(QStringLiteral("quarantine-restore"), {itemId}, 1000, true), QStringLiteral("Put back “game.exe”"));
         QVERIFY(protector.describe(QStringLiteral("quarantine-restore"), {itemId}, 1001, true).isEmpty());
+        // A row naming the file is its owner's alone in the record.
+        QCOMPARE(protector.describedFor(QStringLiteral("quarantine-delete"), {itemId}, 1000), 1000);
+        QCOMPARE(protector.describedFor(QStringLiteral("protector-set"), {QStringLiteral("downloads"), QStringLiteral("on")}, 1000), -1);
+        const QJsonArray rows{QJsonObject{{QStringLiteral("id"), QStringLiteral("r")},
+                                          {QStringLiteral("title"), QStringLiteral("Deleted “game.exe” for good")},
+                                          {QStringLiteral("for"), 1000}}};
+        QCOMPARE(Record::forUser(rows, 1000).size(), 1);
+        QVERIFY(Record::forUser(rows, 1001).isEmpty());
         int code = -1;
         protector.run(QStringLiteral("quarantine-restore"), {aside.first().toObject().value(QStringLiteral("id")).toString()}, 1001,
                       [](const QString &) {}, [&code](int c) { code = c; });

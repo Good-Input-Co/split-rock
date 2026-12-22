@@ -158,6 +158,7 @@ QString Register::Start(const QString &name, const QStringList &arguments)
         if (!named.isEmpty())
             run.title = named;
         run.done = m_protector->describe(job->name, arguments, uid, true);
+        run.owner = m_protector->describedFor(job->name, arguments, uid);
     }
     run.readOnly = job->readOnly;
     // The ticket is answered first; the job starts after.
@@ -221,7 +222,7 @@ void Register::begin(Run run, const Job &job)
                                                        {QStringLiteral("arguments"), QJsonArray::fromStringList(shown)},
                                                        {QStringLiteral("title"), (run.done.isEmpty() ? run.title : run.done).left(300)},
                                                        {QStringLiteral("uid"), int(run.uid)},
-                                                       {QStringLiteral("for"), -1}});
+                                                       {QStringLiteral("for"), run.owner}});
         if (!asked || !m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket}, {QStringLiteral("step"), QStringLiteral("started")}})) {
             run.output = QStringLiteral("The record couldn't be written, so nothing was changed.");
             send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});

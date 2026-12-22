@@ -137,6 +137,9 @@ public:
     // the record; empty when the job's own title says it.
     // done gives the words for after: "Deleted eicar.com for good".
     QString describe(const QString &job, const QStringList &arguments, uint uid, bool done) const;
+    // Whose the file a described job names is: its row in the record is
+    // that person's alone. -1 when describe() names nothing.
+    int describedFor(const QString &job, const QStringList &arguments, uint uid) const;
 private:
     bool visible(const QJsonObject &entry, uint uid) const;
     QStringList scanner() const;

@@ -376,12 +376,24 @@ QString Protector::describe(const QString &job, const QStringList &arguments, ui
     for (const Quarantine::Item &item : m_quarantine.items()) {
         if (item.id != arguments.first() || (uid != 0 && item.person != uid))
             continue;
-        const QString name = plainLine(QFileInfo(item.original).fileName(), 120);
+        // Quoted, so a name made to read as words stays a name.
+        const QString name = QStringLiteral("“%1”").arg(plainLine(QFileInfo(item.original).fileName(), 120));
         if (job == QLatin1String("quarantine-restore"))
             return QStringLiteral("Put back %1").arg(name);
         return (done ? QStringLiteral("Deleted %1 for good") : QStringLiteral("Delete %1 for good")).arg(name);
     }
     return {};
+}
+
+int Protector::describedFor(const QString &job, const QStringList &arguments, uint uid) const
+{
+    if (describe(job, arguments, uid, true).isEmpty())
+        return -1;
+    for (const Quarantine::Item &item : m_quarantine.items()) {
+        if (item.id == arguments.first())
+            return int(item.person);
+    }
+    return -1;
 }
 
 void Protector::closeAbout(const QString &itemId)
