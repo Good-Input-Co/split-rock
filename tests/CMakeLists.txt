@@ -199,3 +199,8 @@ add_dependencies(test_register split-rock-register)
 add_test(NAME test_register COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_register>)
 set_tests_properties(test_register PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 120)
+
+# Remote login's switch in split-rock-admin, against a stand-in SSH server and
+# firewall.
+add_test(NAME test_remote_login COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_remote_login.sh)
+set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)
