@@ -20,9 +20,36 @@ Rectangle {
     implicitHeight: 40
     implicitWidth: row.implicitWidth + padding * 2
     radius: height / 2
-    color: filled ? (area.pressed ? Qt.darker(tone, 1.12) : area.containsMouse ? Qt.lighter(tone, 1.06) : tone)
+    readonly property color face: filled ? (area.pressed ? Qt.darker(tone, 1.12) : area.containsMouse ? Qt.lighter(tone, 1.06) : tone)
                   : (area.pressed ? theme.line : area.containsMouse ? theme.chip : theme.raised)
-    Behavior on color { ColorAnimation { duration: 120 } }
+    readonly property color topLine: filled ? "transparent" : theme.keyTop
+    readonly property color bottomLine: filled ? theme.mainBottom : theme.keyBottom
+    color: "transparent"
+
+    // The face and its two hairlines, each the pill's own shape one pixel
+    // out of step (Itasca 2.0, as Settings' KeyFace).
+    Rectangle {
+        anchors.fill: parent
+        radius: pill.radius
+        color: Qt.tint(pill.face, pill.bottomLine)
+        z: -1
+    }
+    Rectangle {
+        anchors.fill: parent
+        anchors.bottomMargin: 1
+        radius: pill.radius
+        color: Qt.tint(pill.face, pill.topLine)
+        z: -1
+    }
+    Rectangle {
+        anchors.fill: parent
+        anchors.topMargin: 1
+        anchors.bottomMargin: 1
+        radius: Math.max(0, pill.radius - 0.5)
+        color: pill.face
+        z: -1
+        Behavior on color { ColorAnimation { duration: 120 } }
+    }
     opacity: enabled ? 1 : 0.38
     activeFocusOnTab: true
 
