@@ -86,8 +86,14 @@ computer when its package says so.
 
 Every place that asks for one of these jobs follows the file, What changed's
 Undo of an old system change (`restore-undo`) included. `unused` and `kept`
-only read, and the Helpers run them as the person, so they never need the
-register; the menu keeps them for a command line.
+only read, and the Helpers run them as the person, so the register doesn't
+offer them.
+
+A job that only reads asks no password on the person's own seat and waits
+for no change, so each account has at most two running at once. If the
+register stops mid-job, `split-rock-register call` ends with 125, as when it
+isn't running. Protector's switches in `State()` are read at most every half
+minute, and again after any change.
 
 The order they move in: `restore-list` first, as it
 only reads; then `restore-delete` and `restore-undo`; then `update` and

@@ -30,8 +30,6 @@ const QList<Job> &jobs()
         admin("install", "Install an app"),
         admin("remove", "Remove an app"),
         admin("free-space", "Free up space"),
-        admin("unused", "List the parts nothing uses", true),
-        admin("kept", "Check whether the system runs on a package", true),
         admin("restore-list", "List the restore points", true),
         admin("restore-delete", "Delete restore points"),
         admin("restore-undo", "Put back what changed between two restore points"),

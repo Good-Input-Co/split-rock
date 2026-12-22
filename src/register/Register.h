@@ -112,6 +112,8 @@ private:
     // Asks waiting for the password prompt, by account: at most a few at a
     // time, so no one can queue prompts or fill anything without a password.
     QHash<uint, int> m_asking;
+    // Read-only jobs running at once, by account.
+    static constexpr int MaxLooks = 2;
 
     Record *m_record;
     Authority *m_authority;

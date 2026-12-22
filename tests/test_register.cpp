@@ -139,7 +139,7 @@ private Q_SLOTS:
                      "update) echo split-rock-pre=5; echo upgrading thing...; echo split-rock-post=6; exit 0 ;;\n"
                      "install) [ \"$4\" = slow ] && sleep 2; echo installing $4; exit 0 ;;\n"
                      "remove) echo 'error: target not found'; exit 1 ;;\n"
-                     "restore-list) echo '@@ list'; exit 0 ;;\n"
+                     "restore-list) [ \"$1$2\" = restore-listslow ] && sleep 2; echo '@@ list'; exit 0 ;;\n"
                      "*) exit 2 ;;\n"
                      "esac\n");
         QFile::setPermissions(admin, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
@@ -323,6 +323,25 @@ private Q_SLOTS:
         QCOMPARE(call({QStringLiteral("restore-list")}, &output), 0);
         QVERIFY(output.contains(QStringLiteral("@@ list")));
         QCOMPARE(record.lines().size(), before);
+    }
+
+    void eachAccountHasAtMostTwoLooks()
+    {
+        QProcess one, two;
+        for (QProcess *look : {&one, &two}) {
+            look->setProcessChannelMode(QProcess::MergedChannels);
+            look->start(registerProgram(), {QStringLiteral("call"), QStringLiteral("restore-list"), QStringLiteral("slow")});
+        }
+        QTest::qWait(700);
+        QString output;
+        QCOMPARE(call({QStringLiteral("restore-list")}, &output), 1);
+        QVERIFY2(output.contains(QStringLiteral("Two looks are already running")), qPrintable(output));
+        for (QProcess *look : {&one, &two}) {
+            QTRY_VERIFY_WITH_TIMEOUT(look->state() == QProcess::NotRunning, 10000);
+            QCOMPARE(look->exitCode(), 0);
+        }
+        // Once they end, the next look runs.
+        QCOMPARE(call({QStringLiteral("restore-list")}, &output), 0);
     }
 
     void itSaysWhichJobsItCarries()
@@ -850,6 +869,20 @@ private Q_SLOTS:
     }
 
     // --- split-rock-admin's new jobs refuse what they don't take ---------
+
+    // Last: it stops the register.
+    void aJobEndsWhenTheRegisterStops()
+    {
+        QProcess client;
+        client.setProcessChannelMode(QProcess::MergedChannels);
+        client.start(registerProgram(), {QStringLiteral("call"), QStringLiteral("restore-list"), QStringLiteral("slow")});
+        QTest::qWait(700);
+        m_service.kill();
+        QVERIFY(m_service.waitForFinished(2000));
+        QTRY_VERIFY_WITH_TIMEOUT(client.state() == QProcess::NotRunning, 5000);
+        QCOMPARE(client.exitCode(), 125);
+        QVERIFY(QString::fromUtf8(client.readAll()).contains(QStringLiteral("stopped before the job finished")));
+    }
 
     void protectorsSwitchesTakeOnlyOnOrOff()
     {

@@ -6,6 +6,7 @@
 #include "register/Senses.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -77,6 +78,8 @@ public:
     // What the caller may see of Protector: its senses, the switches,
     // what it set aside of theirs, and the last weekly check.
     QJsonObject state(uint uid) const;
+    // A change has run: the switches are read afresh at the next state().
+    void switchesChanged();
     // The caller's open alerts, newest first.
     QJsonArray alerts(uint uid) const;
 
@@ -165,6 +168,11 @@ private:
     QTimer *m_poll = nullptr;
     QTimer *m_audit = nullptr;
     bool m_checking = false;
+    // The firewall, remote login and tightening switches, as last read.
+    QJsonObject readSwitches() const;
+    static constexpr qint64 SwitchesFor = 30000;
+    mutable QJsonObject m_switches;
+    mutable QElapsedTimer m_switchesRead;
 };
 
 } // namespace splitrock::reg

@@ -993,6 +993,33 @@ QJsonObject Protector::state(uint uid) const
         shown.insert(QStringLiteral("name"), QFileInfo(item.original).fileName());
         setAside.append(shown);
     }
+    // The switches take five programs to read, and the register answers on
+    // one thread, so they are read at most every half minute, and again
+    // after any change.
+    if (!m_switchesRead.isValid() || m_switchesRead.elapsed() > SwitchesFor) {
+        m_switches = readSwitches();
+        m_switchesRead.start();
+    }
+    QJsonObject state = m_switches;
+    state.insert(QStringLiteral("downloads"),
+                 sense(QStringLiteral("downloads"), !scanner().isEmpty(), QStringLiteral("ClamAV isn't installed.")));
+    state.insert(QStringLiteral("startup"), sense(QStringLiteral("startup"), true, QString()));
+    state.insert(QStringLiteral("secrets"), sense(QStringLiteral("secrets"), m_secretsWhy.isEmpty() || m_secretsWhy == QLatin1String("off"), m_secretsWhy));
+    state.insert(QStringLiteral("checkedToday"), m_checkedOn == QDate::currentDate() ? m_checkedToday : 0);
+    state.insert(QStringLiteral("watchedFiles"), int(m_secretWatches.size()));
+    state.insert(QStringLiteral("setAside"), setAside);
+    state.insert(QStringLiteral("weekly"), m_weekly);
+    state.insert(QStringLiteral("checking"), m_checking);
+    return state;
+}
+
+void Protector::switchesChanged()
+{
+    m_switchesRead.invalidate();
+}
+
+QJsonObject Protector::readSwitches() const
+{
     QString output;
     const QString root = m_options.systemRoot;
     const bool sshd = QFileInfo::exists(root + QStringLiteral("/usr/lib/systemd/system/sshd.service"));
@@ -1017,17 +1044,9 @@ QJsonObject Protector::state(uint uid) const
     const QFileInfo link(root + QStringLiteral("/etc/sysctl.d/60-split-rock-protector.conf"));
     const bool tight = tightenable && link.isSymLink() && link.symLinkTarget() != QLatin1String("/dev/null");
     return QJsonObject{
-        {QStringLiteral("downloads"), sense(QStringLiteral("downloads"), !scanner().isEmpty(), QStringLiteral("ClamAV isn't installed."))},
-        {QStringLiteral("startup"), sense(QStringLiteral("startup"), true, QString())},
-        {QStringLiteral("secrets"), sense(QStringLiteral("secrets"), m_secretsWhy.isEmpty() || m_secretsWhy == QLatin1String("off"), m_secretsWhy)},
-        {QStringLiteral("checkedToday"), m_checkedOn == QDate::currentDate() ? m_checkedToday : 0},
-        {QStringLiteral("watchedFiles"), int(m_secretWatches.size())},
         {QStringLiteral("firewall"), QJsonObject{{QStringLiteral("on"), firewall}, {QStringLiteral("available"), ufw}}},
         {QStringLiteral("remoteLogin"), QJsonObject{{QStringLiteral("on"), remote}, {QStringLiteral("available"), sshd}}},
         {QStringLiteral("tightening"), QJsonObject{{QStringLiteral("on"), tight}, {QStringLiteral("available"), tightenable}}},
-        {QStringLiteral("setAside"), setAside},
-        {QStringLiteral("weekly"), m_weekly},
-        {QStringLiteral("checking"), m_checking},
     };
 }
 

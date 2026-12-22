@@ -182,7 +182,20 @@ void Register::authorize(Run run, const Job &job)
 
 void Register::begin(Run run, const Job &job)
 {
-    if (!run.readOnly) {
+    if (run.readOnly) {
+        // A look asks no password and waits for no change, so each account
+        // has at most two running at once: a program can't start the
+        // administrator's jobs without end.
+        const auto looking = std::count_if(m_runs.cbegin(), m_runs.cend(), [&run](const Run &other) {
+            return other.readOnly && other.uid == run.uid;
+        });
+        if (looking >= MaxLooks) {
+            run.output = QStringLiteral("Two looks are already running; try again when they finish.");
+            send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});
+            send(run.caller, QStringLiteral("Finished"), {run.ticket, 1});
+            return;
+        }
+    } else {
         if (!m_change.isEmpty()) {
             // The words split-rock-admin's callers know for a change already
             // running.
@@ -324,6 +337,9 @@ void Register::finish(const Run &run, int exitCode)
         m_record->write(end);
         if (m_change == run.ticket)
             m_change.clear();
+        // A change may have flipped a switch Protector shows.
+        if (m_protector)
+            m_protector->switchesChanged();
     }
     send(run.caller, QStringLiteral("Finished"), {run.ticket, exitCode});
     m_runs.remove(run.ticket);

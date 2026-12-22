@@ -28,6 +28,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QDBusServiceWatcher>
 #include <QTextStream>
 #include <QTimer>
 
@@ -180,6 +181,17 @@ int call(const QStringList &arguments)
     const QString interface = QString::fromLatin1(Register::Interface);
     bus.connect(service, path, interface, QStringLiteral("Line"), &caller, SLOT(onLine(QString, QString)));
     bus.connect(service, path, interface, QStringLiteral("Finished"), &caller, SLOT(onFinished(QString, int)));
+    // A register that stops mid-job never sends the end: the call ends
+    // with 125, as when it isn't running, rather than wait for ever.
+    QDBusServiceWatcher gone(service, bus, QDBusServiceWatcher::WatchForUnregistration);
+    QObject::connect(&gone, &QDBusServiceWatcher::serviceUnregistered, &caller, [&caller] {
+        if (caller.ended)
+            return;
+        std::fprintf(stderr, "split-rock-register: the register stopped before the job finished\n");
+        caller.exitCode = 125;
+        caller.ended = true;
+        QCoreApplication::exit(0);
+    });
     QDBusMessage start = QDBusMessage::createMethodCall(service, path, interface, QStringLiteral("Start"));
     start << arguments.first() << QStringList(arguments.mid(1));
     const QDBusReply<QString> reply = bus.call(start, QDBus::Block, 10000);
@@ -189,6 +201,10 @@ int call(const QStringList &arguments)
     }
     caller.ticket = reply.value();
     caller.replay();
+    if (!caller.ended && !running(bus)) {
+        std::fprintf(stderr, "split-rock-register: the register stopped before the job finished\n");
+        return 125;
+    }
     if (!caller.ended)
         QCoreApplication::exec();
     return caller.exitCode;
