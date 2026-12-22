@@ -116,6 +116,7 @@ CardFrame {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - pieceVersion.implicitWidth - 28
                     elide: Text.ElideRight
+                    textFormat: Text.PlainText
                     text: modelData.piece
                     color: theme.text
                     font.pixelSize: 15
@@ -126,6 +127,7 @@ CardFrame {
                     anchors.right: parent.right
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
                     text: modelData.version
                     color: modelData.step ? theme.warn : theme.quiet
                     font.pixelSize: 14
@@ -180,6 +182,7 @@ CardFrame {
             width: card.innerWidth
             spacing: 6
             Text {
+                textFormat: Text.PlainText
                 text: modelData.title
                 color: theme.quiet
                 font.pixelSize: 13
@@ -197,6 +200,7 @@ CardFrame {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - x - rowValue.implicitWidth - 28
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: modelData.name
                         color: theme.text
                         font.pixelSize: 15
@@ -207,6 +211,7 @@ CardFrame {
                         anchors.right: parent.right
                         anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.PlainText
                         text: modelData.value
                         color: theme.quiet
                         font.pixelSize: 14
@@ -225,6 +230,7 @@ CardFrame {
                 Text {
                     id: groupToggle
                     anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
                     text: (heldGroup.open ? "▾ " : "▸ ") + (heldGroup.waiting ? "Show what's waiting" : "Show what's included")
                     color: theme.quiet
                     font.pixelSize: 13
@@ -247,6 +253,7 @@ CardFrame {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, parent.width * 0.5)
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: modelData.name
                         color: theme.text
                         font.family: theme.mono
@@ -259,6 +266,7 @@ CardFrame {
                         anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
                         color: theme.quiet
                         font.family: theme.mono
@@ -324,6 +332,7 @@ CardFrame {
                                 anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
+                                textFormat: Text.PlainText
                                 text: modelData.name
                                 color: theme.text
                                 font.pixelSize: 14
@@ -332,6 +341,7 @@ CardFrame {
                                 id: namedSize
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
+                                textFormat: Text.PlainText
                                 text: modelData.size || ""
                                 color: theme.quiet
                                 font.pixelSize: 13
@@ -369,6 +379,7 @@ CardFrame {
                         Text {
                             id: partsToggle
                             anchors.verticalCenter: parent.verticalCenter
+                            textFormat: Text.PlainText
                             text: (listColumn.partsOpen ? "▾ " : "▸ ") + "Show what's included"
                             color: theme.quiet
                             font.pixelSize: 13
@@ -390,6 +401,7 @@ CardFrame {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, parent.width * 0.5)
                                 elide: Text.ElideRight
+                                textFormat: Text.PlainText
                                 text: modelData.name
                                 color: theme.text
                                 font.family: theme.mono
@@ -402,6 +414,7 @@ CardFrame {
                                 anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
+                                textFormat: Text.PlainText
                                 text: modelData.app ? "app" : (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
                                 color: modelData.step ? theme.warn : theme.quiet
                                 font.family: theme.mono
@@ -411,6 +424,7 @@ CardFrame {
                                 id: packageSize
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
+                                textFormat: Text.PlainText
                                 text: modelData.size || ""
                                 color: theme.quiet
                                 font.pixelSize: 13

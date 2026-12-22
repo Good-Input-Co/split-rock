@@ -108,6 +108,7 @@ CardFrame {
                     color: theme.soft(card.tone, 0.22)
                     Text {
                         anchors.centerIn: parent
+                        textFormat: Text.PlainText
                         text: index + 1
                         color: card.tone
                         font.pixelSize: 13
@@ -117,6 +118,7 @@ CardFrame {
                 Text {
                     width: parent.width - 38
                     wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
                     text: modelData
                     color: theme.text
                     font.pixelSize: 16
