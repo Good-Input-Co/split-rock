@@ -39,12 +39,13 @@ add_library(splitrock_core STATIC
     src/app/RecentChanges.cpp
     src/app/SettingRows.cpp
     src/app/HealthCheck.cpp
+    src/app/PcCheck.cpp
     src/app/ProtectorHelper.cpp
     src/guide/GuideLibrary.cpp
     src/app/Product.cpp
 )
 target_include_directories(splitrock_core PUBLIC src)
-target_link_libraries(splitrock_core PUBLIC Qt6::Core splitrock_settings)
+target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings)
 target_compile_options(splitrock_core PRIVATE -Wall -Wextra)
 target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERSION}"
     # The only program Split Rock runs as the administrator.
@@ -81,6 +82,7 @@ qt_add_resources(split-rock "sheet"
         qml/RestoreCard.qml
         qml/HealthCard.qml
         qml/ProtectorCard.qml
+        qml/PcCheckCard.qml
         qml/ChangesCard.qml
         qml/ActionWindow.qml
         qml/CodexWindow.qml

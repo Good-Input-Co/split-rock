@@ -143,6 +143,71 @@ private Q_SLOTS:
         QCOMPARE(size, QSize(1, 1));
     }
 
+    void checkThisPcAsksThenShowsWhatItSends()
+    {
+        QTemporaryDir store;
+        Helpers h(store.path());
+        PcCheck *check = h.pcCheck();
+        check->setLookScript(QStringLiteral("sleep 1; cat '" FIXTURES_DIR "/chores/pc-look.txt'"));
+        check->setAttempt([](const QString &) {});
+        // Nowhere, a port nothing listens on, or a service started by hand
+        // to see the thanks.
+        const QString service = qEnvironmentVariable("SPLIT_ROCK_PC_SERVICE");
+        check->setService(QUrl(service.isEmpty() ? QStringLiteral("http://127.0.0.1:9/") : service));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("pc")));
+        window->show();
+        window->setGeometry(0, 0, 560, 680);
+        QQuickWindow *full = window.get();
+        QVERIFY(QTest::qWaitForWindowExposed(full));
+        shoot(full, QStringLiteral("50-pc-looking"));
+        QTRY_COMPARE(check->stage(), QStringLiteral("asking"));
+        const int count = check->questionCount();
+        for (int i = 0; i < count; ++i) {
+            settle();
+            QVERIFY(overflowing(full).isEmpty());
+            shoot(full, QStringLiteral("51-pc-ask-%1").arg(check->question().value(QStringLiteral("id")).toString()));
+            const QString id = check->question().value(QStringLiteral("id")).toString();
+            QQuickItem *button = find(full, id == QLatin1String("camera") ? QStringLiteral("pcFails")
+                                          : id == QLatin1String("pen") ? QStringLiteral("pcSkip") : QStringLiteral("pcWorks"));
+            QVERIFY(button && button->isVisible());
+            QMetaObject::invokeMethod(button, "clicked");
+        }
+        QCOMPARE(check->stage(), QStringLiteral("done"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        QVERIFY(!find(full, QStringLiteral("pcTakeBack"))->isVisible());
+        shoot(full, QStringLiteral("52-pc-done"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("pcSend")), "clicked");
+        QCOMPARE(check->stage(), QStringLiteral("preview"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("53-pc-preview"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("pcSend")), "clicked");
+        if (!service.isEmpty()) {
+            QTRY_COMPARE(check->stage(), QStringLiteral("sent"));
+            settle();
+            shoot(full, QStringLiteral("56-pc-sent"));
+            return;
+        }
+        QTRY_VERIFY(find(full, QStringLiteral("pcProblem"))->isVisible());
+        QCOMPARE(check->stage(), QStringLiteral("preview"));
+        settle();
+        shoot(full, QStringLiteral("54-pc-not-sent"));
+        // On a card as narrow as a window gets, nothing runs past its side.
+        window->setWidth(360);
+        QMetaObject::invokeMethod(find(full, QStringLiteral("pcKeep")), "clicked");
+        QCOMPARE(check->stage(), QStringLiteral("done"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("55-pc-narrow"));
+        window->setWidth(560);
+        check->close();
+        QTRY_VERIFY(!full->isVisible());
+    }
+
     void theUpdateCardShowsEachStep()
     {
         QTemporaryDir store;

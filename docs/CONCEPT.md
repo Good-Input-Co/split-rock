@@ -21,8 +21,8 @@ Split Rock is two things:
 
 - **The Helpers.** Small windows that each do one upkeep job: Check for
   updates, Health check, Protector, What changed, Restore points, Your apps, Install an
-  app (or remove one), Free up space and Tidy up Downloads, and Add the app
-  store on a computer that has none.
+  app (or remove one), Free up space and Tidy up Downloads, Check this PC, and Add
+  the app store on a computer that has none.
   A Helper looks first, says in plain words what it found and what it would
   change, and changes nothing until Pat taps its button. Its window closes
   when it is done.
@@ -72,7 +72,8 @@ quirks, breaks in ways a plain laptop never does, and Windows used to hide
 that behind the maker's own software. Split Rock reads what the hardware
 reports into the notebook at its first start, and the Health check's "Copy for
 help" hands that description, with the problem, to whoever Pat asks for help.
-Nothing is sent anywhere by Split Rock itself.
+Nothing is sent anywhere by Split Rock itself, save a Check this PC result the
+person read and chose to send (`PC-CHECK.md`).
 
 ## What Split Rock relies on
 

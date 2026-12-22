@@ -1644,3 +1644,19 @@ and to an SSH server that is there but off.
 
 Rejected: a row per Lynis warning, which fills Health check with words most
 people can't act on.
+
+## Check this PC sends only what was read first
+
+Check this PC is one Helper for inputOS and for Shuffle on any other system.
+Its result leaves the computer only after two taps, the second on a page that
+shows everything that goes. A random number stands for the computer, so a
+report can be replaced or taken back.
+
+Why: the product owner decided on 14 Dec 2026 that people may certify their
+own PCs, with no telemetry, and on 22 Dec that it comes with inputOS 0.2 and
+is open to Shuffle on other systems. One Helper means one set of checks, so
+reports from both can be compared.
+
+Rejected: a separate inputOS app, which Shuffle's people would never get; an
+account to send with; and a number made from the hardware, which would name
+the computer to anyone who has it.

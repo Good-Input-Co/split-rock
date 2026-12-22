@@ -31,6 +31,9 @@ var check = "M20 6L9 17L4 12"
 var alert = "M12 9v4 M12 17h.01 M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
 var shield = "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
 var lock = "M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4"
+// Check this PC: Lucide laptop, and a play mark.
+var laptop = "M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9 M20 16H4 M20 16l1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"
+var play = "M6 3l14 9-14 9z"
 var power = "M12 2v10 M18.4 6.6a9 9 0 1 1-12.8 0"
 var external = "M15 3h6v6 M10 14L21 3 M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
 // The other upkeep cards: a drive, a download, going back, a pulse, a
@@ -55,5 +58,5 @@ var folder = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0
 
 // Each upkeep card's icon.
 function forChore(name) {
-    return ({ update: refresh, space: drive, install: download, restore: history, health: pulse, protector: shield, changes: undo, tidy: tidy })[name] || refresh
+    return ({ update: refresh, space: drive, install: download, restore: history, health: pulse, protector: shield, pc: laptop, changes: undo, tidy: tidy })[name] || refresh
 }

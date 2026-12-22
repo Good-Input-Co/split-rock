@@ -81,7 +81,7 @@ const QCommandLineOption queryOption(QStringLiteral("query"),
                                      QStringLiteral("With --card install: what to look for, or to remove."),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
-                                    QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
+                                    QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, pc, "
                                                    "changes, restore or tidy."),
                                     QStringLiteral("name"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),

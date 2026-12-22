@@ -23,6 +23,7 @@ Window {
         case "restore": return "Restore points"
         case "health": return "Health check"
         case "protector": return "Protector"
+        case "pc": return "Check this PC"
         case "changes": return "What changed"
         case "tidy": return "Tidy up Downloads"
         }
@@ -33,6 +34,7 @@ Window {
         case "update": return helpers.update.waiting > 0 ? helpers.update.waiting + " waiting" : ""
         case "space": return helpers.space.diskKb > 0 ? size(helpers.space.freeKb) + " free" : ""
         case "health": return helpers.health.attention > 0 ? helpers.health.attention + " to look at" : ""
+        case "pc": return helpers.pc.failing > 0 && helpers.pc.stage === "done" ? helpers.pc.failing + " not working" : ""
         case "protector": return helpers.protector.alerts.length > 0 ? helpers.protector.alerts.length + " to decide" : ""
         }
         return ""
@@ -61,6 +63,7 @@ Window {
         case "restore": return helpers.restore
         case "health": return helpers.health
         case "protector": return helpers.protector
+        case "pc": return helpers.pc
         case "changes": return helpers.recent
         case "tidy": return helpers.tidy
         }
@@ -113,6 +116,7 @@ Window {
                 case "restore": return restoreCard
                 case "health": return healthCard
                 case "protector": return protectorCard
+                case "pc": return pcCard
                 case "changes": return changesCard
                 case "tidy": return tidyCard
                 }
@@ -127,6 +131,7 @@ Window {
     Component { id: restoreCard; RestoreCard {} }
     Component { id: healthCard; HealthCard {} }
     Component { id: protectorCard; ProtectorCard {} }
+    Component { id: pcCard; PcCheckCard {} }
     Component { id: changesCard; ChangesCard {} }
     Component { id: tidyCard; TidyCard {} }
 }

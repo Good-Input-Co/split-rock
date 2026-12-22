@@ -32,6 +32,7 @@ split_rock_test(test_answer_text)
 split_rock_test(test_change)
 split_rock_test(test_update)
 split_rock_test(test_chores)
+split_rock_test(test_pc_check)
 split_rock_test(test_notebook)
 split_rock_test(test_guide)
 
@@ -135,6 +136,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/RestoreCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ProtectorCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/PcCheckCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ChangesCard.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
 )

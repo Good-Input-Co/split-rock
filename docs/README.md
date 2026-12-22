@@ -17,6 +17,7 @@ Paths are from the repository root.
 | `docs/LIMITATIONS.md` | What Split Rock does not do yet, and what it will not do |
 | `docs/INPUT.md` | Every input a Helper answers, opening with its controls map |
 | `docs/CORE.md` | Core: what it watches, when it speaks, the files it keeps, and its bus interface |
+| `docs/PC-CHECK.md` | Check this PC: what it checks, what it sends and where, and how a report is taken back |
 | `docs/ASK.md` | Ask on this computer: the front desk in front of the model, its download, its fence and its bus interface; and Codex, for the bigger questions, in its own window |
 | `docs/REGISTER.md` | The register: the system service that runs the Helpers' jobs before sign-in and keeps one record; and Protector, its watch |
 | `docs/BROKER.md` | The broker: the models for the Good Input apps that ask, such as Mail, what holds, and its bus interface |

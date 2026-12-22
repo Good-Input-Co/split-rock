@@ -79,6 +79,9 @@ What Split Rock does not do yet, and what it will not do.
   snapshots of home folders are not built.
 - Search's Helpers row places its own Layouts after Health check; with
   Protector there, Search decides whether Layouts comes before or after it.
+- Check this PC has been run against recorded looks and a stand-in service,
+  not yet on a real computer. Bluetooth and the fingerprint reader count as
+  working once found; nothing is paired or enrolled.
 
 ## Not planned
 

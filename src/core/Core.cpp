@@ -888,7 +888,8 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
     };
     // The order the product owner set, by how often each is used: the
     // everyday ones first, Check for updates to Tidy up Downloads, then the
-    // now and then, Health check to Restore points. Search's Helpers row
+    // now and then, Health check to Restore points, and Check this PC, most
+    // often used once, last. Search's Helpers row
     // shows them so, its own Layouts after Health check and Settings last.
     // A computer without an app store is offered one just before Install an
     // app.
@@ -925,6 +926,9 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
                {"restore", "restore point", "restore points", "snapshot", "go back", "system restore"}),
+        action("pc", "Check this PC", "See what works, and share it if you like", "computer-laptop", false,
+               {"check this pc", "compatible", "compatibility", "is my pc supported", "hardware", "test my hardware",
+                "test speakers", "test camera", "certified", "device manager", "pc health check"}),
     };
     return listed;
 }
