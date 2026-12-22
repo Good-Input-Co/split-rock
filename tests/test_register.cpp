@@ -838,6 +838,19 @@ private Q_SLOTS:
         protector.readAudit();
         QCOMPARE(alerted.size(), 3);
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("path")).toString(), logins);
+        // Every other name for the watched file counts as it: an odd
+        // spelling, a link to it, and a link to a folder above it.
+        const QString odd = QFileInfo(logins).path() + QStringLiteral("/./") + QFileInfo(logins).fileName();
+        const QString linked = dir.filePath(QStringLiteral("to-logins"));
+        const QString parent = dir.filePath(QStringLiteral("to-mozilla"));
+        QVERIFY(QFile::link(logins, linked));
+        QVERIFY(QFile::link(home + QStringLiteral("/.mozilla"), parent));
+        append(options.auditLog, event(21, QStringLiteral("/usr/bin/awk"), odd));
+        append(options.auditLog, event(22, QStringLiteral("/usr/bin/sed"), linked));
+        append(options.auditLog, event(23, QStringLiteral("/usr/bin/tr"), parent + QStringLiteral("/firefox/ab12.default/logins.json")));
+        protector.readAudit();
+        QCOMPARE(alerted.size(), 6);
+        QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("path")).toString(), logins);
         // Keep lets that program read that kind of file from now on.
         int code = -1;
         protector.run(QStringLiteral("protector-keep"), {alert.value(QStringLiteral("id")).toString()}, 1000,
@@ -848,7 +861,7 @@ private Q_SLOTS:
         append(options.auditLog, event(14, QStringLiteral("/usr/bin/ssh"), home + QStringLiteral("/.ssh/id_ed25519")));
         append(options.auditLog, event(15, QStringLiteral("/usr/bin/curl"), home + QStringLiteral("/.ssh/id_ed25519")));
         protector.readAudit();
-        QCOMPARE(alerted.size(), 4);
+        QCOMPARE(alerted.size(), 7);
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("family")).toString(), QStringLiteral("keys"));
     }
 

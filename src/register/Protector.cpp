@@ -715,6 +715,8 @@ void Protector::checkNext()
     // Hashed only when the size is the one put back, so the work is never
     // more than a file already checked once.
     if (putBack != m_putBack.end() && putBack->size != qint64(st.st_size)) {
+        if (m_watcher)
+            m_watcher->removePath(path);
         m_putBack.erase(putBack);
         save();
     } else if (putBack != m_putBack.end()) {
@@ -725,6 +727,8 @@ void Protector::checkNext()
             QTimer::singleShot(0, this, &Protector::checkNext);
             return;
         }
+        if (m_watcher)
+            m_watcher->removePath(path);
         m_putBack.erase(putBack);
         save();
     }
@@ -890,14 +894,25 @@ void Protector::readAudit()
     // /var/log/lastlog, or Flatpak's objects. So a read counts only when its
     // name is the watched path itself, or a name relative to an open folder
     // that ends in the watched file's own name and has its inode.
+    // First by the file itself: stat(2) follows links and odd spellings, and
+    // its device differs per btrfs compartment, so every name for a watched
+    // file matches it and no other compartment's file does.
     QHash<QString, QString> watchedInodes;
+    QHash<QPair<quint64, quint64>, QString> watchedFiles;
     for (const QString &path : std::as_const(m_secretWatches)) {
         struct stat st {};
-        if (::stat(QFile::encodeName(path).constData(), &st) == 0)
+        if (::stat(QFile::encodeName(path).constData(), &st) == 0) {
             watchedInodes.insert(QString::number(st.st_ino), path);
+            watchedFiles.insert({quint64(st.st_dev), quint64(st.st_ino)}, path);
+        }
     }
     for (AuditRead read : parseAudit(chunk, SecretsKey)) {
-        if (!m_secretWatches.contains(read.path)) {
+        struct stat st {};
+        const QString byFile = ::stat(QFile::encodeName(read.path).constData(), &st) == 0
+            ? watchedFiles.value({quint64(st.st_dev), quint64(st.st_ino)}) : QString();
+        if (!byFile.isEmpty()) {
+            read.path = byFile;
+        } else if (!m_secretWatches.contains(read.path)) {
             const QString watched = read.inode.isEmpty() || read.name.startsWith(QLatin1Char('/'))
                 ? QString() : watchedInodes.value(read.inode);
             if (watched.isEmpty() || QFileInfo(read.name).fileName() != QFileInfo(watched).fileName())
@@ -1022,8 +1037,11 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
             if (m_watcher)
                 m_watcher->addPath(where);
             // At most the last 200 put back are kept, the oldest going first.
-            while (m_putBack.size() > 200)
+            while (m_putBack.size() > 200) {
+                if (m_watcher)
+                    m_watcher->removePath(m_putBack.first().path);
                 m_putBack.removeFirst();
+            }
             save();
         }
         if (restore && item->kind == QLatin1String("startup")) {
