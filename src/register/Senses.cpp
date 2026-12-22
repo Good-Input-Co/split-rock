@@ -106,6 +106,30 @@ QHash<QString, QString> auditFields(const QString &line)
     return fields;
 }
 
+// A read watch also fires on calls that look at a file's name, link or
+// labels without opening it: the kernel's read class is open plus these.
+// `ls -l` and `stat` ask for labels, so they are not reads of the contents.
+bool looksWithoutOpening(const QHash<QString, QString> &fields)
+{
+    static const QStringList names{QStringLiteral("readlink"),   QStringLiteral("readlinkat"),
+                                   QStringLiteral("quotactl"),   QStringLiteral("getxattr"),
+                                   QStringLiteral("lgetxattr"),  QStringLiteral("fgetxattr"),
+                                   QStringLiteral("listxattr"),  QStringLiteral("llistxattr"),
+                                   QStringLiteral("flistxattr"), QStringLiteral("getxattrat"),
+                                   QStringLiteral("listxattrat")};
+    // The log names the call when auditd writes it enriched, as Arch's does.
+    const QString named = fields.value(QStringLiteral("SYSCALL"));
+    if (!named.isEmpty())
+        return names.contains(named);
+    const int number = fields.value(QStringLiteral("syscall")).toInt();
+    const QString arch = fields.value(QStringLiteral("arch"));
+    if (arch == QLatin1String("c000003e")) // x86-64
+        return QList<int>{89, 267, 179, 191, 192, 193, 194, 195, 196, 464, 465}.contains(number);
+    if (arch == QLatin1String("c00000b7")) // 64-bit Arm
+        return QList<int>{78, 60, 8, 9, 10, 11, 12, 13, 464, 465}.contains(number);
+    return false;
+}
+
 } // namespace
 
 QList<Home> readHomes(const QString &passwd)
@@ -500,7 +524,7 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
         if (type == QLatin1String("SYSCALL")) {
             event.exe = fields.value(QStringLiteral("exe"));
             event.uid = fields.value(QStringLiteral("uid")).toUInt();
-            event.keyed = fields.value(QStringLiteral("key")) == key;
+            event.keyed = fields.value(QStringLiteral("key")) == key && !looksWithoutOpening(fields);
         } else if (type == QLatin1String("CWD")) {
             event.cwd = fields.value(QStringLiteral("cwd"));
         } else if (type == QLatin1String("PATH")) {

@@ -850,7 +850,37 @@ private Q_SLOTS:
         append(options.auditLog, event(23, QStringLiteral("/usr/bin/tr"), parent + QStringLiteral("/firefox/ab12.default/logins.json")));
         protector.readAudit();
         QCOMPARE(alerted.size(), 6);
+        // And a second hard name for it, under another name entirely.
+        const QString hard = home + QStringLiteral("/salt-link");
+        QCOMPARE(::link(QFile::encodeName(logins).constData(), QFile::encodeName(hard).constData()), 0);
+        append(options.auditLog, event(28, QStringLiteral("/usr/bin/wc"), hard));
+        protector.readAudit();
+        QCOMPARE(alerted.size(), 7);
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("path")).toString(), logins);
+        QFile::remove(hard);
+        QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("path")).toString(), logins);
+        // Looking at its labels or link isn't reading it: `ls -l` and `stat`
+        // ask for labels, by number in a plain log and by name in an
+        // enriched one. A fresh program, so only the call decides.
+        append(options.auditLog,
+               "type=SYSCALL msg=audit(1734540000.100:24): arch=c000003e syscall=192 success=yes uid=1000 exe=\"/usr/bin/ls\" "
+               "key=\"split-rock-secrets\"\ntype=PATH msg=audit(1734540000.100:24): item=0 name=\""
+                   + logins.toUtf8() + "\" inode=1\n"
+               "type=SYSCALL msg=audit(1734540000.100:25): arch=c000003e syscall=4 success=yes uid=1000 exe=\"/usr/bin/stat\" "
+               "key=\"split-rock-secrets\"\x1d" "ARCH=x86_64 SYSCALL=listxattr\ntype=PATH msg=audit(1734540000.100:25): item=0 name=\""
+                   + logins.toUtf8() + "\" inode=1\n"
+               "type=SYSCALL msg=audit(1734540000.100:26): arch=c00000b7 syscall=78 success=yes uid=1000 exe=\"/usr/bin/readlink\" "
+               "key=\"split-rock-secrets\"\ntype=PATH msg=audit(1734540000.100:26): item=0 name=\""
+                   + logins.toUtf8() + "\" inode=1\n");
+        protector.readAudit();
+        QCOMPARE(alerted.size(), 7);
+        // Opening it is, whatever the program.
+        append(options.auditLog,
+               "type=SYSCALL msg=audit(1734540000.100:27): arch=c000003e syscall=257 success=yes uid=1000 exe=\"/usr/bin/ls\" "
+               "key=\"split-rock-secrets\"\x1d" "ARCH=x86_64 SYSCALL=openat\ntype=PATH msg=audit(1734540000.100:27): item=0 name=\""
+                   + logins.toUtf8() + "\" inode=1\n");
+        protector.readAudit();
+        QCOMPARE(alerted.size(), 8);
         // Keep lets that program read that kind of file from now on.
         int code = -1;
         protector.run(QStringLiteral("protector-keep"), {alert.value(QStringLiteral("id")).toString()}, 1000,
@@ -861,7 +891,7 @@ private Q_SLOTS:
         append(options.auditLog, event(14, QStringLiteral("/usr/bin/ssh"), home + QStringLiteral("/.ssh/id_ed25519")));
         append(options.auditLog, event(15, QStringLiteral("/usr/bin/curl"), home + QStringLiteral("/.ssh/id_ed25519")));
         protector.readAudit();
-        QCOMPARE(alerted.size(), 7);
+        QCOMPARE(alerted.size(), 9);
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("family")).toString(), QStringLiteral("keys"));
     }
 
