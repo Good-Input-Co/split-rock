@@ -95,6 +95,8 @@ struct AuditRead {
     QString inode;
     // The name as the audit log gave it: absolute, or relative to a folder.
     QString name;
+    // The process that made the call.
+    QString pid;
 };
 
 // The reads in a stretch of the audit log tagged with `key`: each event's

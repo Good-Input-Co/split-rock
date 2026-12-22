@@ -850,13 +850,26 @@ void Protector::watchSecrets()
     m_secretsWhy.clear();
     if (!m_rulesLoaded && !m_options.auditRules.isEmpty() && QFileInfo::exists(m_options.auditRules))
         m_rulesLoaded = quick(m_options.auditctl + QStringList{QStringLiteral("-R"), m_options.auditRules}) == 0;
+    // Watches an earlier run of the register left name its process, which
+    // is gone: they go, so each file has one watch, made for this one.
+    if (!m_secretRulesCleared) {
+        quick(m_options.auditctl + QStringList{QStringLiteral("-D"), QStringLiteral("-k"), SecretsKey});
+        m_secretRulesCleared = true;
+    }
+    // The register's own looks at a file (it checks each name a read gave)
+    // would match the watch and feed it, so the kernel leaves this process
+    // out by its number, which no other program can take; a program that
+    // borrows the register's name or file still has its own.
+    const QString self = QStringLiteral("pid!=%1").arg(::getpid());
     for (const Home &home : homes()) {
         for (const SecretFile &file : secretFiles(home)) {
             if (m_secretWatches.contains(file.path))
                 continue;
             if (quick(m_options.auditctl
-                          + QStringList{QStringLiteral("-w"), file.path, QStringLiteral("-p"), QStringLiteral("r"),
-                                        QStringLiteral("-k"), SecretsKey})
+                          + QStringList{QStringLiteral("-a"), QStringLiteral("always,exit"), QStringLiteral("-F"),
+                                        QStringLiteral("path=") + file.path, QStringLiteral("-F"),
+                                        QStringLiteral("perm=r"), QStringLiteral("-F"), self, QStringLiteral("-k"),
+                                        SecretsKey})
                 == 0)
                 m_secretWatches.insert(file.path);
         }
@@ -906,7 +919,12 @@ void Protector::readAudit()
             watchedFiles.insert({quint64(st.st_dev), quint64(st.st_ino)}, path);
         }
     }
+    const QString self = QString::number(::getpid());
     for (AuditRead read : parseAudit(chunk, SecretsKey)) {
+        // Never the register's own look, which the kernel already leaves
+        // out; checking it would make another.
+        if (read.pid == self)
+            continue;
         struct stat st {};
         const QString byFile = ::stat(QFile::encodeName(read.path).constData(), &st) == 0
             ? watchedFiles.value({quint64(st.st_dev), quint64(st.st_ino)}) : QString();

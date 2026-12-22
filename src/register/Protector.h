@@ -203,6 +203,7 @@ private:
     // was already said today.
     QSet<QString> m_secretWatches;
     bool m_rulesLoaded = false;
+    bool m_secretRulesCleared = false;
     QString m_preload;
     QString m_secretsWhy;
     qint64 m_auditAt = -1;

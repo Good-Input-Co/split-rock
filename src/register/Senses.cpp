@@ -111,12 +111,14 @@ QHash<QString, QString> auditFields(const QString &line)
 // `ls -l` and `stat` ask for labels, so they are not reads of the contents.
 bool looksWithoutOpening(const QHash<QString, QString> &fields)
 {
-    static const QStringList names{QStringLiteral("readlink"),   QStringLiteral("readlinkat"),
-                                   QStringLiteral("quotactl"),   QStringLiteral("getxattr"),
-                                   QStringLiteral("lgetxattr"),  QStringLiteral("fgetxattr"),
-                                   QStringLiteral("listxattr"),  QStringLiteral("llistxattr"),
-                                   QStringLiteral("flistxattr"), QStringLiteral("getxattrat"),
-                                   QStringLiteral("listxattrat")};
+    // Newer kernels add the stat calls and file_getattr to the class.
+    static const QStringList names{
+        QStringLiteral("readlink"),     QStringLiteral("readlinkat"), QStringLiteral("quotactl"),
+        QStringLiteral("quotactl_fd"),  QStringLiteral("getxattr"),   QStringLiteral("lgetxattr"),
+        QStringLiteral("fgetxattr"),    QStringLiteral("listxattr"),  QStringLiteral("llistxattr"),
+        QStringLiteral("flistxattr"),   QStringLiteral("getxattrat"), QStringLiteral("listxattrat"),
+        QStringLiteral("file_getattr"), QStringLiteral("stat"),       QStringLiteral("lstat"),
+        QStringLiteral("fstat"),        QStringLiteral("newfstatat"), QStringLiteral("statx")};
     // The log names the call when auditd writes it enriched, as Arch's does.
     const QString named = fields.value(QStringLiteral("SYSCALL"));
     if (!named.isEmpty())
@@ -124,9 +126,9 @@ bool looksWithoutOpening(const QHash<QString, QString> &fields)
     const int number = fields.value(QStringLiteral("syscall")).toInt();
     const QString arch = fields.value(QStringLiteral("arch"));
     if (arch == QLatin1String("c000003e")) // x86-64
-        return QList<int>{89, 267, 179, 191, 192, 193, 194, 195, 196, 464, 465}.contains(number);
+        return QList<int>{89, 267, 179, 443, 191, 192, 193, 194, 195, 196, 464, 465, 468, 4, 5, 6, 262, 332}.contains(number);
     if (arch == QLatin1String("c00000b7")) // 64-bit Arm
-        return QList<int>{78, 60, 8, 9, 10, 11, 12, 13, 464, 465}.contains(number);
+        return QList<int>{78, 60, 443, 8, 9, 10, 11, 12, 13, 464, 465, 468, 79, 80, 291}.contains(number);
     return false;
 }
 
@@ -503,6 +505,7 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
     struct Event {
         QString exe;
         uint uid = 0;
+        QString pid;
         bool keyed = false;
         QString cwd;
         QList<QPair<QString, QString>> names;
@@ -524,6 +527,7 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
         if (type == QLatin1String("SYSCALL")) {
             event.exe = fields.value(QStringLiteral("exe"));
             event.uid = fields.value(QStringLiteral("uid")).toUInt();
+            event.pid = fields.value(QStringLiteral("pid"));
             event.keyed = fields.value(QStringLiteral("key")) == key && !looksWithoutOpening(fields);
         } else if (type == QLatin1String("CWD")) {
             event.cwd = fields.value(QStringLiteral("cwd"));
@@ -542,7 +546,7 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
             const QString path = name.startsWith(QLatin1Char('/')) ? name : QDir::cleanPath(event.cwd + QLatin1Char('/') + name);
             if (QFileInfo(path).isDir())
                 continue;
-            reads.append(AuditRead{id, event.exe, path, event.uid, inode, name});
+            reads.append(AuditRead{id, event.exe, path, event.uid, inode, name, event.pid});
         }
     }
     return reads;

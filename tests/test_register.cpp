@@ -26,7 +26,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QCryptographicHash>
@@ -754,6 +756,93 @@ private Q_SLOTS:
         QCOMPARE(alerted.size(), 4);
     }
 
+    // On the real kernel, as root, with tests/real-audit.sh: the register's
+    // own looks never feed the secrets watch, with a second hard name for
+    // the wallet left in place and a same-numbered file in another btrfs
+    // compartment. Skipped everywhere else.
+    void theRegistersOwnLooksNeverFeedTheWatch()
+    {
+        const QString home = qEnvironmentVariable("SPLIT_ROCK_REAL_AUDIT_HOME");
+        const QString collision = qEnvironmentVariable("SPLIT_ROCK_REAL_AUDIT_COLLISION");
+        if (home.isEmpty() || collision.isEmpty() || ::geteuid() != 0)
+            QSKIP("Needs tests/real-audit.sh, as root on a real kernel.");
+        const QString wallet = home + QStringLiteral("/.local/share/kwalletd/kdewallet.salt");
+        const QString link = home + QStringLiteral("/salt-link");
+        struct stat w {}, l {}, c {};
+        QVERIFY(::stat(QFile::encodeName(wallet).constData(), &w) == 0 && w.st_nlink == 2);
+        QVERIFY(::stat(QFile::encodeName(link).constData(), &l) == 0 && l.st_ino == w.st_ino);
+        QVERIFY(::stat(QFile::encodeName(collision).constData(), &c) == 0 && c.st_ino == w.st_ino && c.st_dev != w.st_dev);
+        QTemporaryDir dir;
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::" + home.toUtf8() + ":/bin/bash\n");
+        const QString log = QStringLiteral("/var/log/audit/audit.log");
+        const qint64 from = QFileInfo(log).size();
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("auditctl")};
+        options.auditLog = log;
+        options.auditPoll = 3000;
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        protector.start();
+        // Newer kernels count the stat calls as reads too, which is what
+        // fed the loop; this kernel may not, so each of the register's
+        // watches gets a twin for them, with the same filters.
+        QProcess list;
+        list.start(QStringLiteral("auditctl"), {QStringLiteral("-l")});
+        QVERIFY(list.waitForFinished());
+        int twins = 0;
+        for (const QString &rule : QString::fromUtf8(list.readAllStandardOutput()).split(QLatin1Char('\n'))) {
+            if (!rule.contains(QStringLiteral("split-rock-secrets")))
+                continue;
+            QString twin = rule;
+            // auditctl lists a plain watch in its short form.
+            static const QRegularExpression watch(QStringLiteral("^-w (\\S+) -p r -k (\\S+)$"));
+            twin.replace(watch, QStringLiteral("-a always,exit -S all -F path=\\1 -F perm=r -F key=\\2"));
+            twin.replace(QStringLiteral("-S all"), QStringLiteral("-F arch=b64 -S stat,lstat,fstat,newfstatat,statx"));
+            twin.remove(QStringLiteral(" -F perm=r"));
+            twin.replace(QStringLiteral("-F key="), QStringLiteral("-k "));
+            QCOMPARE(QProcess::execute(QStringLiteral("auditctl"), twin.split(QLatin1Char(' '), Qt::SkipEmptyParts)), 0);
+            ++twins;
+        }
+        QCOMPARE(twins, 1);
+        // One real read: through the link, or of the other compartment's file.
+        const bool throughLink = qEnvironmentVariable("SPLIT_ROCK_REAL_AUDIT_READ") != QLatin1String("collision");
+        QCOMPARE(QProcess::execute(throughLink ? QStringLiteral("sha256sum") : QStringLiteral("cat"),
+                                   {throughLink ? link : collision}),
+                 0);
+        QTest::qWait(30000);
+        QFile in(log);
+        QVERIFY(in.open(QIODevice::ReadOnly) && in.seek(from));
+        int keyed = 0, mine = 0;
+        const QByteArray self = " pid=" + QByteArray::number(::getpid()) + " ";
+        for (const QByteArray &line : in.readAll().split('\n')) {
+            if (!line.contains("key=\"split-rock-secrets\""))
+                continue;
+            ++keyed;
+            if (line.contains(self))
+                ++mine;
+        }
+        qInfo() << "keyed records in 30 s:" << keyed << "from the register:" << mine;
+        QProcess::execute(QStringLiteral("auditctl"), {QStringLiteral("-D"), QStringLiteral("-k"), QStringLiteral("split-rock-secrets")});
+        QCOMPARE(mine, 0);
+        // The one program's open and its look: a handful, and at least the
+        // open, or the log turned over and this read nothing.
+        QVERIFY(keyed >= 1);
+        QVERIFY(keyed <= 4);
+        if (!throughLink) {
+            QCOMPARE(alerted.size(), 0);
+            return;
+        }
+        QCOMPARE(alerted.size(), 1);
+        QCOMPARE(alerted.first().first().toJsonObject().value(QStringLiteral("program")).toString(),
+                 QStandardPaths::findExecutable(QStringLiteral("sha256sum")));
+        QCOMPARE(alerted.first().first().toJsonObject().value(QStringLiteral("path")).toString(), wallet);
+    }
+
     void aProgramReadingSavedPasswordsIsSaid()
     {
         QTemporaryDir dir;
@@ -781,8 +870,14 @@ private Q_SLOTS:
         protector.start();
         // Each secret file is watched for reading; a public key isn't.
         const QByteArray rules = read(dir.filePath(QStringLiteral("rules")));
-        QVERIFY(rules.contains("-w " + logins.toUtf8() + " -p r -k split-rock-secrets"));
-        QVERIFY(rules.contains("/.ssh/id_ed25519 -p r"));
+        // An earlier run's watches go first, and the register's own looks
+        // are left out by its process number.
+        QVERIFY(rules.contains("-D -k split-rock-secrets\n"));
+        QVERIFY(rules.indexOf("-D -k split-rock-secrets") < rules.indexOf("-a always,exit"));
+        const QByteArray self = QByteArray::number(::getpid());
+        QVERIFY(rules.contains("-a always,exit -F path=" + logins.toUtf8() + " -F perm=r -F pid!=" + self
+                               + " -k split-rock-secrets"));
+        QVERIFY(rules.contains("/.ssh/id_ed25519 -F perm=r"));
         QVERIFY(!rules.contains("id_ed25519.pub"));
 
         const auto event = [&](int serial, const QString &exe, const QString &name, const QString &cwd = QStringLiteral("/"),
@@ -859,6 +954,14 @@ private Q_SLOTS:
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("path")).toString(), logins);
         QFile::remove(hard);
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("path")).toString(), logins);
+        // The register's own look at a name never counts, even by a
+        // program that has never been said.
+        append(options.auditLog,
+               "type=SYSCALL msg=audit(1734540000.100:29): arch=c000003e syscall=257 success=yes pid=" + self
+                   + " uid=0 exe=\"/usr/bin/sha256sum\" key=\"split-rock-secrets\"\ntype=PATH msg=audit(1734540000.100:29): "
+                     "item=0 name=\"" + logins.toUtf8() + "\" inode=1\n");
+        protector.readAudit();
+        QCOMPARE(alerted.size(), 7);
         // Looking at its labels or link isn't reading it: `ls -l` and `stat`
         // ask for labels, by number in a plain log and by name in an
         // enriched one. A fresh program, so only the call decides.
@@ -866,8 +969,8 @@ private Q_SLOTS:
                "type=SYSCALL msg=audit(1734540000.100:24): arch=c000003e syscall=192 success=yes uid=1000 exe=\"/usr/bin/ls\" "
                "key=\"split-rock-secrets\"\ntype=PATH msg=audit(1734540000.100:24): item=0 name=\""
                    + logins.toUtf8() + "\" inode=1\n"
-               "type=SYSCALL msg=audit(1734540000.100:25): arch=c000003e syscall=4 success=yes uid=1000 exe=\"/usr/bin/stat\" "
-               "key=\"split-rock-secrets\"\x1d" "ARCH=x86_64 SYSCALL=listxattr\ntype=PATH msg=audit(1734540000.100:25): item=0 name=\""
+               "type=SYSCALL msg=audit(1734540000.100:25): arch=c000003e syscall=332 success=yes uid=1000 exe=\"/usr/bin/stat\" "
+               "key=\"split-rock-secrets\"\x1d" "ARCH=x86_64 SYSCALL=statx\ntype=PATH msg=audit(1734540000.100:25): item=0 name=\""
                    + logins.toUtf8() + "\" inode=1\n"
                "type=SYSCALL msg=audit(1734540000.100:26): arch=c00000b7 syscall=78 success=yes uid=1000 exe=\"/usr/bin/readlink\" "
                "key=\"split-rock-secrets\"\ntype=PATH msg=audit(1734540000.100:26): item=0 name=\""
