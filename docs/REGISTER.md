@@ -143,10 +143,15 @@ the person picks one, opens folders in it and brings a file back.
 - **No password, but recorded.** Looking and bringing back need no password
   at the person's own seat, as they are the person's own files; each file
   brought back is a row in What changed, for them alone. At most sixty an
-  hour.
+  hour, one at a time for each person.
+- **Never in the way of a change.** Once it is the person, anything of
+  theirs could stop it or keep it waiting, so it neither waits for nor holds
+  the system's one change at a time, and it is ended after two minutes.
 - **Not saved passwords or keys.** A copy of one would be a file
   Protector doesn't watch, so those (`~/.ssh`, `~/.gnupg`, the password
-  keepers and the browsers' password files) aren't brought back here.
+  keepers and the browsers' password files, with their journals) aren't
+  brought back here. They are known by their folders and names, not by what
+  is in the home today, so an old browser profile's are refused too.
 
 ## The record
 

@@ -78,6 +78,8 @@ public:
         QString copied = QStringLiteral("/home");
         QString snapshots = copied + QStringLiteral("/.snapshots");
         QStringList bring;
+        // How long bringing one file back may take before it is ended.
+        int bringLimitMs = 120000;
     };
 
     Protector(Record *record, Options options, QObject *parent = nullptr);
@@ -211,6 +213,8 @@ private:
     bool m_rulesLoaded = false;
     // Files brought back from the hourly copies this hour, by account.
     QHash<uint, QList<QDateTime>> m_brought;
+    // Whose file is being brought back now: one at a time each.
+    QSet<uint> m_bringing;
     bool m_secretRulesCleared = false;
     QString m_preload;
     QString m_secretsWhy;

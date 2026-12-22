@@ -76,6 +76,9 @@ struct SecretFile {
 // The files of one person's that Protector watches being read: saved browser
 // passwords and cookies, SSH keys, and the desktop's password keepers.
 QList<SecretFile> secretFiles(const Home &home);
+// Whether a path below a home, as "a/b/c", is where secretFiles would find
+// one, by its folder and name alone, whether or not it is there now.
+bool isSecretPath(const QString &relative);
 // Which family a watched path belongs to, from its place in the home.
 QString familyOf(const QString &path);
 // Whether a program may read a family's files: the browsers their own, the

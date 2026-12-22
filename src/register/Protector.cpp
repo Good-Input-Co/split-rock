@@ -1218,12 +1218,11 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
             return refuse(QStringLiteral("takes a copy and a file"));
         // Saved passwords and keys aren't brought back without a word: a
         // copy of one is a file Protector doesn't watch.
+        // By the shapes of their names and places, whether or not the file
+        // is there today: an old profile's saved logins are as secret as
+        // the one in use.
         const QString path = mine->home + QLatin1Char('/') + arguments.at(1);
-        static const QStringList secretFolders{QStringLiteral(".ssh/"), QStringLiteral(".gnupg/"),
-                                               QStringLiteral(".local/share/kwalletd/"),
-                                               QStringLiteral(".local/share/keyrings/")};
-        bool secret = std::any_of(secretFolders.cbegin(), secretFolders.cend(),
-                                  [&](const QString &folder) { return arguments.at(1).startsWith(folder); });
+        bool secret = isSecretPath(arguments.at(1));
         for (const SecretFile &file : secretFiles(*mine))
             secret = secret || file.path == path || QFileInfo(file.path).fileName() == QFileInfo(path).fileName();
         if (secret)
@@ -1234,29 +1233,43 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
         brought.removeIf([&now](const QDateTime &when) { return when.secsTo(now) > 3600; });
         if (brought.size() >= 60)
             return refuse(QStringLiteral("sixty files were brought back this hour; try again later"));
-        brought.append(now);
         if (m_options.bring.isEmpty())
             return refuse(QStringLiteral("this computer can't bring files back"));
+        if (m_bringing.contains(uid))
+            return refuse(QStringLiteral("a file is already being brought back; try again when it's done"));
+        brought.append(now);
+        m_bringing.insert(uid);
         auto *process = new QProcess(this);
         process->setProcessChannelMode(QProcess::MergedChannels);
         process->setProgram(m_options.bring.first());
         process->setArguments(m_options.bring.mid(1)
                               + QStringList{m_options.snapshots, QString::number(n), home, mine->home, arguments.at(1),
                                             QString::number(mine->uid), QString::number(mine->gid)});
-        connect(process, &QProcess::finished, this, [process, line, done](int exitCode, QProcess::ExitStatus status) {
+        // Once it is the person's, any program of theirs can stop it or keep
+        // it waiting, so it has two minutes and is then ended.
+        auto *limit = new QTimer(process);
+        limit->setSingleShot(true);
+        limit->setInterval(m_options.bringLimitMs);
+        connect(limit, &QTimer::timeout, process, [process] { process->kill(); });
+        connect(process, &QProcess::finished, this, [this, process, uid, line, done](int exitCode, QProcess::ExitStatus status) {
             for (const QString &one : QString::fromUtf8(process->readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
                 line(one.left(4500));
+            if (status != QProcess::NormalExit)
+                line(QStringLiteral("It took too long and was stopped. Nothing was written over."));
+            m_bringing.remove(uid);
             process->deleteLater();
             done(status == QProcess::NormalExit ? exitCode : -1);
         });
-        connect(process, &QProcess::errorOccurred, this, [process, line, done](QProcess::ProcessError error) {
+        connect(process, &QProcess::errorOccurred, this, [this, process, uid, line, done](QProcess::ProcessError error) {
             if (error != QProcess::FailedToStart)
                 return;
+            m_bringing.remove(uid);
             process->deleteLater();
             line(QStringLiteral("It couldn't be brought back here."));
             done(-2);
         });
         process->start();
+        limit->start();
         return;
     }
 

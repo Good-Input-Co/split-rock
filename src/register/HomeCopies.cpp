@@ -21,6 +21,9 @@ namespace splitrock::reg {
 namespace {
 
 constexpr int MostEntries = 2000;
+// Names looked at in one folder, shown or not: a folder of millions of links
+// is never read whole on the register's loop.
+constexpr int MostExamined = 20000;
 
 // Closes a descriptor when it goes out of reach.
 struct Fd {
@@ -175,7 +178,10 @@ QJsonArray lookInCopy(const QString &snapshots, int number, const QString &home,
         return entries;
     }
     QList<QJsonObject> found;
+    int examined = 0;
     while (dirent *entry = ::readdir(list)) {
+        if (++examined > MostExamined)
+            break;
         const QByteArray raw(entry->d_name);
         if (raw == "." || raw == "..")
             continue;
@@ -239,6 +245,10 @@ int bringBack(const QString &snapshots, int number, const QString &home, const Q
     if (st.st_uid != uid)
         return refuse(QStringLiteral("That file isn't yours."));
     const QDateTime copied = readTime(QStringLiteral("%1/%2/info.xml").arg(snapshots).arg(number));
+    // Only the open file goes on: nothing opened as the administrator is
+    // held once the person's own rights take over.
+    from = Fd();
+    root = Fd();
 
     // Then become the person, for good, before anything is written.
     if (::geteuid() == 0) {

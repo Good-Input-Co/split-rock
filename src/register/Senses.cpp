@@ -3,6 +3,7 @@
 
 #include "register/Quarantine.h"
 
+#include <algorithm>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -357,6 +358,50 @@ QList<SecretFile> secretFiles(const Home &home)
     add(files(h + QStringLiteral("/.local/share/kwalletd"), {QStringLiteral("*.kwl"), QStringLiteral("*.salt")}),
         QStringLiteral("keyring"));
     return found;
+}
+
+bool isSecretPath(const QString &relative)
+{
+    // The same places secretFiles looks, as shapes of names: what is there
+    // today doesn't matter.
+    for (const QLatin1String folder : {QLatin1String(".ssh/"), QLatin1String(".gnupg/"),
+                                       QLatin1String(".local/share/kwalletd/"), QLatin1String(".local/share/keyrings/")}) {
+        if (relative.startsWith(folder))
+            return true;
+    }
+    const QString name = relative.section(QLatin1Char('/'), -1);
+    // A database's journal and write-ahead files hold what it holds.
+    const auto named = [&name](std::initializer_list<QLatin1String> names) {
+        return std::any_of(names.begin(), names.end(), [&name](QLatin1String one) {
+            return name == one || name.startsWith(one + QLatin1Char('-'));
+        });
+    };
+    const bool firefoxFile = named({QLatin1String("logins.json"), QLatin1String("logins-backup.json"),
+                                    QLatin1String("key4.db"), QLatin1String("key3.db"), QLatin1String("cookies.sqlite")});
+    if (firefoxFile) {
+        for (const QLatin1String root : {QLatin1String(".mozilla/"), QLatin1String(".var/app/org.mozilla.firefox/"),
+                                         QLatin1String(".librewolf/"), QLatin1String(".zen/"), QLatin1String(".thunderbird/"),
+                                         QLatin1String(".local/share/output-browser")}) {
+            if (relative.startsWith(root))
+                return true;
+        }
+    }
+    const bool chromiumFile = named({QLatin1String("Login Data"), QLatin1String("Login Data For Account"),
+                                     QLatin1String("Cookies")});
+    if (chromiumFile) {
+        static const QStringList chromiums{QStringLiteral("google-chrome"), QStringLiteral("chromium"),
+                                           QStringLiteral("BraveSoftware/Brave-Browser"), QStringLiteral("microsoft-edge"),
+                                           QStringLiteral("vivaldi")};
+        for (const QString &one : chromiums) {
+            if (relative.startsWith(QStringLiteral(".config/") + one + QLatin1Char('/')))
+                return true;
+        }
+        if (relative.startsWith(QLatin1String(".var/app/")))
+            return std::any_of(chromiums.cbegin(), chromiums.cend(), [&relative](const QString &one) {
+                return relative.contains(QStringLiteral("/config/") + one + QLatin1Char('/'));
+            });
+    }
+    return false;
 }
 
 QString familyOf(const QString &path)

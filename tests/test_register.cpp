@@ -22,6 +22,7 @@
 #include <QDBusMessage>
 #include <QDBusReply>
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -1011,10 +1012,61 @@ private Q_SLOTS:
         said.clear();
         QCOMPARE(run(QStringLiteral("home-bring"), {QStringLiteral("7"), QStringLiteral(".ssh/id_ed25519")}, uid, &said), 2);
         QVERIFY(said.contains(QStringLiteral("passwords and keys")));
+        // Nor those of a profile gone from the home today: by their shapes.
+        write(copy + QStringLiteral("/.mozilla/firefox/old.default/logins.json"), "{}");
+        if (root)
+            QVERIFY(QProcess::execute(QStringLiteral("chown"), {QStringLiteral("-R"), QStringLiteral("4321:4321"),
+                                                               copy + QStringLiteral("/.mozilla")}) == 0);
+        QVERIFY(!QFileInfo::exists(home + QStringLiteral("/.mozilla")));
+        said.clear();
+        QCOMPARE(run(QStringLiteral("home-bring"), {QStringLiteral("7"), QStringLiteral(".mozilla/firefox/old.default/logins.json")},
+                     uid, &said), 2);
+        QVERIFY(said.contains(QStringLiteral("passwords and keys")));
+        QVERIFY(!QFileInfo::exists(home + QStringLiteral("/.mozilla")));
+        for (const char *secret : {".mozilla/firefox/x/key4.db", ".mozilla/firefox/x/cookies.sqlite-wal",
+                                   ".var/app/org.mozilla.firefox/.mozilla/firefox/x/logins.json", ".thunderbird/y/logins.json",
+                                   ".config/google-chrome/Default/Login Data", ".config/chromium/Profile 2/Network/Cookies",
+                                   ".config/BraveSoftware/Brave-Browser/Default/Login Data-journal",
+                                   ".var/app/com.google.Chrome/config/google-chrome/Default/Login Data",
+                                   ".local/share/output-browser-gecko/p/logins.json", ".gnupg/pubring.kbx",
+                                   ".local/share/kwalletd/kdewallet.kwl"})
+            QVERIFY2(isSecretPath(QString::fromUtf8(secret)), secret);
+        for (const char *plain : {"Documents/logins.json", "Documents/Login Data", ".config/kdeglobals", "Music/Cookies",
+                                  ".mozilla/firefox/x/prefs.js", "ssh/id_ed25519"})
+            QVERIFY2(!isSecretPath(QString::fromUtf8(plain)), plain);
         QCOMPARE(protector.describe(QStringLiteral("home-bring"), {QStringLiteral("7"), QStringLiteral("Documents/report.odt")}, uid, true),
                  QStringLiteral("Brought back “report.odt” from an hourly copy"));
         QCOMPARE(protector.describedFor(QStringLiteral("home-bring"), {QStringLiteral("7"), QStringLiteral("Documents/report.odt")}, uid),
                  int(uid));
+
+        // It changes only the person's files, so it never holds the
+        // system's one change at a time; and since anything of theirs can
+        // stop it or keep it waiting, it is ended after its limit, and each
+        // person brings back one file at a time.
+        QVERIFY(findJob(QStringLiteral("home-bring"))->apart);
+        QVERIFY(!findJob(QStringLiteral("update"))->apart);
+        QVERIFY(!findJob(QStringLiteral("quarantine-restore"))->apart);
+        Protector::Options stuck = options;
+        stuck.folder = dir.filePath(QStringLiteral("protector-stuck"));
+        stuck.bring = {QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("sleep 30"), QStringLiteral("bring")};
+        stuck.bringLimitMs = 400;
+        Protector held(&record, stuck);
+        int first = -100;
+        QString heldSaid;
+        held.run(QStringLiteral("home-bring"), {QStringLiteral("6"), QStringLiteral("a.txt")}, uid,
+                 [&heldSaid](const QString &text) { heldSaid += text + QLatin1Char('\n'); }, [&first](int exit) { first = exit; });
+        int second = -100;
+        QString secondSaid;
+        held.run(QStringLiteral("home-bring"), {QStringLiteral("6"), QStringLiteral("a.txt")}, uid,
+                 [&secondSaid](const QString &text) { secondSaid += text + QLatin1Char('\n'); }, [&second](int exit) { second = exit; });
+        QCOMPARE(second, 2);
+        QVERIFY2(secondSaid.contains(QStringLiteral("already being brought back")), qPrintable(secondSaid));
+        QElapsedTimer took;
+        took.start();
+        QTRY_VERIFY_WITH_TIMEOUT(first != -100, 5000);
+        QVERIFY(took.elapsed() < 5000);
+        QVERIFY(first != 0);
+        QVERIFY2(heldSaid.contains(QStringLiteral("took too long")), qPrintable(heldSaid));
     }
 
     void aProgramReadingSavedPasswordsIsSaid()

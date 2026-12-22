@@ -22,6 +22,12 @@ Job protector(const char *name, const char *title, bool readOnly = false, bool o
     return Job{job, QStringLiteral("io.github.carlsonjm.splitrock.protector.") + job, QString::fromUtf8(title), readOnly, own};
 }
 
+Job apart(Job job)
+{
+    job.apart = true;
+    return job;
+}
+
 } // namespace
 
 const QList<Job> &jobs()
@@ -59,7 +65,7 @@ const QList<Job> &jobs()
         // beside what is there now, needs none either and is recorded.
         protector("home-copies", "See the hourly copies of your files", true),
         protector("home-look", "Look in an hourly copy of your files", true),
-        protector("home-bring", "Bring back a file from an hourly copy"),
+        apart(protector("home-bring", "Bring back a file from an hourly copy")),
     };
     return all;
 }

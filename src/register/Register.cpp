@@ -408,7 +408,7 @@ void Register::begin(Run run, const Job &job)
             return;
         }
     } else {
-        if (!m_change.isEmpty()) {
+        if (!m_change.isEmpty() && !job.apart) {
             // The words split-rock-admin's callers know for a change already
             // running.
             run.output = QStringLiteral("Another change is running: unable to lock database. Nothing was changed.");
@@ -434,7 +434,8 @@ void Register::begin(Run run, const Job &job)
             send(run.caller, QStringLiteral("Finished"), {run.ticket, 1});
             return;
         }
-        m_change = run.ticket;
+        if (!job.apart)
+            m_change = run.ticket;
     }
     m_runs.insert(run.ticket, run);
 
