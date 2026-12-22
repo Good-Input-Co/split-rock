@@ -191,7 +191,14 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
         return QStringLiteral("The password prompt was closed, so nothing was changed.");
     if (exitCode == -2)
         return QStringLiteral("%1 couldn't start: this computer has no password prompt for it.").arg(what);
+    // The register runs a change on its own: when the card stops waiting,
+    // or the register restarts, the change carries on.
+    if (exitCode == 124)
+        return QStringLiteral("%1 is still running. It carries on by itself, and What changed shows when it's done.").arg(what);
     const QString text = output.toLower();
+    if (text.contains(QLatin1String("another change is running")))
+        return QStringLiteral("Another change is still running, so nothing was changed. Try again when it has finished; "
+                              "What changed shows when it's done.");
     if (text.contains(QLatin1String("unable to lock database")))
         return QStringLiteral("Something else was installing, so nothing was changed. Try again when it has finished.");
     if (text.contains(QLatin1String("could not resolve host")) || text.contains(QLatin1String("failed to retrieve some files"))
@@ -215,6 +222,11 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
     if (text.contains(QLatin1String("stopped:")))
         return QStringLiteral("%1 was stopped.").arg(what);
     return QStringLiteral("%1 didn't finish. Nothing more was changed; the system's log has what happened.").arg(what);
+}
+
+bool Chore::readOnlyJob(const QString &job)
+{
+    return job == QLatin1String("restore-list") || job == QLatin1String("unused") || job == QLatin1String("kept");
 }
 
 QString Chore::size(qint64 kb)
@@ -272,14 +284,21 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
                 eachLine(line);
         }
     });
-    connect(process, &QProcess::finished, this, [this, process, output, done](int exitCode, QProcess::ExitStatus status) {
+    // A change the register runs isn't stopped with the card: only the wait
+    // for it is.
+    const bool viaRegister = program.size() > 2 && program.first().contains(QLatin1String("split-rock-register"))
+        && program.contains(QStringLiteral("call")) && !Chore::readOnlyJob(program.value(program.indexOf(QStringLiteral("call")) + 1));
+    connect(process, &QProcess::finished, this, [this, process, output, done, viaRegister](int exitCode, QProcess::ExitStatus status) {
         *output += QString::fromUtf8(process->readAll());
-        if (process->property("timedOut").toBool())
+        const bool timedOut = process->property("timedOut").toBool();
+        if (timedOut && viaRegister)
+            *output += QStringLiteral("\nStill running: it carries on by itself.");
+        else if (timedOut)
             *output += QStringLiteral("\nStopped: it was still running when its time was up.");
         if (m_process == process)
             m_process = nullptr;
         process->deleteLater();
-        done(status == QProcess::NormalExit ? exitCode : -1, output->trimmed());
+        done(timedOut && viaRegister ? 124 : status == QProcess::NormalExit ? exitCode : -1, output->trimmed());
     });
     connect(process, &QProcess::errorOccurred, this, [this, process, done](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)

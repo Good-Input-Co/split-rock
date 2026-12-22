@@ -184,6 +184,11 @@ private Q_SLOTS:
     void aFailureIsSaidPlainly()
     {
         QVERIFY(SystemUpdate::whyFailed(QString(), 126).contains(QStringLiteral("password prompt was closed")));
+        // A change the register runs carries on when the card stops waiting.
+        QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Still running: it carries on by itself."), 124)
+                    .contains(QStringLiteral("still running. It carries on by itself")));
+        QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Another change is running: unable to lock database. Nothing was changed."), 1)
+                    .contains(QStringLiteral("Another change is still running")));
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("error: failed to init transaction (unable to lock database)"), 1)
                     .contains(QStringLiteral("Something else was installing")));
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("error: failed retrieving file 'x' : Could not resolve host"), 1)

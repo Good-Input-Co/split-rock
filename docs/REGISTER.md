@@ -19,7 +19,11 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 - **Every change asks.** Each job asks polkit for the caller, every time. A
   closed or refused prompt runs nothing; it goes to the system journal, not
   the record, so an ask with no password costs the record nothing. The
-  prompt names the change ("Your password is needed to: Install firefox").
+  prompt names what will change: the package, the restore points, the
+  service or the app ("Your password is needed to: Put back what changed
+  between restore points 12 and 13"). The words are built only from
+  arguments that pass `split-rock-admin`'s own checks; anything else gets
+  the job's plain title, and `split-rock-admin` refuses it anyway.
 - **Bounded asks.** At most 200 arguments, 512 characters each and 16 KB in
   all, and two prompts waiting per account; anything more is refused before
   anything is written. A caller whose account can't be told is refused.
@@ -29,9 +33,17 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 - **Recorded before it runs.** Every allowed change is written to the record
   as asked and started before it runs, and done or failed after, with
   its restore points before and after and how to put it back. Jobs that only
-  read are not recorded. A job still running after three hours is stopped; a
-  change the register was running when it stopped is closed as interrupted
-  when it starts again.
+  read are not recorded. A job still running after three hours is stopped.
+- **A change outlives the register.** Each change runs on its own, as a
+  systemd unit of its own (`split-rock-job-ID`), with shutdown and sleep held
+  off while it runs, and keeps its output and its exit code in
+  `/run/split-rock/jobs/ID`. Stopping, restarting or updating the register
+  never stops an update halfway: when the register starts again it finds the
+  change still running and follows it to its end, or finds the end it left
+  and records it. Only a change whose process is gone without an end, as at
+  a power cut, is closed as interrupted. A Helper whose wait ends first,
+  because its card stopped waiting or the register restarted, says the
+  change is still running, not that it failed.
 - **Rules, not a model.** Protector raises alarms by rules and known-malware
   lists. A model may later raise an alarm of its own, never lower one.
 - **Nothing leaves this computer.** No lookups, no reports, no telemetry.
@@ -93,7 +105,8 @@ offer them.
 A job that only reads asks no password on the person's own seat and waits
 for no change, so each account has at most two running at once. If the
 register stops mid-job, `split-rock-register call` ends with 125, as when it
-isn't running. Protector's switches in `State()` are read at most every half
+isn't running; for a change, which runs on by itself, it ends with 124 and
+says it is still running. Protector's switches in `State()` are read at most every half
 minute, and again after any change.
 
 The order they move in: `restore-list` first, as it
@@ -101,6 +114,14 @@ only reads; then `restore-delete` and `restore-undo`; then `update` and
 `update-rest`; then `install`, `remove`, `appstore` and `flatpak-back`; then
 `free-space` and `start-service`. Each moves on inputOS, in
 `inputos-defaults`' `register.conf`, only once it has passed on the tablet.
+
+While some jobs still take the old path, one change at a time holds only
+inside the register: a job through the password prompt and one through the
+register can run together. pacman's own lock keeps package jobs apart;
+restore point jobs have none. That lasts only while the jobs move.
+
+The job runs with the administrator's own `HOME`, `USER` and `LOGNAME`, as
+under the password prompt, for pacman's hooks, gpg and Flatpak's helper.
 
 ## The record
 

@@ -4,6 +4,9 @@
 #include "register/Jobs.h"
 #include "register/Protector.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusServiceWatcher>
@@ -46,18 +49,213 @@ Register::Register(Record *record, Authority *authority, Options options, QObjec
     , m_options(std::move(options))
 {
     // A change the register was running when it stopped, by a crash or a
-    // restart, has no end in the record: it is closed as interrupted, so the
-    // record never says a change is still running when nothing is.
+    // restart, has no end in the record. One that runs on by itself is
+    // followed to its end; one that ended meanwhile gets its end; any other
+    // is closed as interrupted, so the record never says a change is still
+    // running when nothing is.
     if (m_record) {
         for (const QJsonValue &value : m_record->entries({})) {
             const QJsonObject entry = value.toObject();
             const QString step = entry.value(QStringLiteral("step")).toString();
             if (entry.value(QStringLiteral("kind")).toString() == QLatin1String("change")
                 && (step == QLatin1String("asked") || step == QLatin1String("started")))
-                m_record->write(QJsonObject{{QStringLiteral("id"), entry.value(QStringLiteral("id"))},
-                                            {QStringLiteral("step"), QStringLiteral("interrupted")}});
+                resume(entry);
         }
     }
+}
+
+namespace {
+
+// A folder name the register made itself: its record ids, nothing else.
+bool isTicket(const QString &ticket)
+{
+    static const QRegularExpression id(QStringLiteral(R"(^\d{8}-\d{6}-\d{4,}$)"));
+    return id.match(ticket).hasMatch();
+}
+
+QByteArray readAll(const QString &path, qint64 most = 64 * 1024)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.read(most) : QByteArray();
+}
+
+} // namespace
+
+void Register::resume(const QJsonObject &entry)
+{
+    const QString ticket = entry.value(QStringLiteral("id")).toString();
+    const QString folder = m_options.jobs.isEmpty() || !isTicket(ticket) ? QString() : m_options.jobs + QLatin1Char('/') + ticket;
+    const bool ended = !folder.isEmpty() && QFileInfo::exists(folder + QStringLiteral("/exit"));
+    if (folder.isEmpty() || (!ended && !alive(folder))) {
+        m_record->write(QJsonObject{{QStringLiteral("id"), ticket}, {QStringLiteral("step"), QStringLiteral("interrupted")}});
+        if (!folder.isEmpty())
+            QDir(folder).removeRecursively();
+        return;
+    }
+    Run run;
+    run.ticket = ticket;
+    run.uid = uint(entry.value(QStringLiteral("uid")).toInt());
+    run.job = entry.value(QStringLiteral("job")).toString();
+    run.title = entry.value(QStringLiteral("title")).toString();
+    run.owner = entry.value(QStringLiteral("for")).toInt(-1);
+    run.folder = folder;
+    run.began = QFileInfo(folder).birthTime().isValid() ? QFileInfo(folder).birthTime() : QFileInfo(folder).lastModified();
+    m_runs.insert(ticket, run);
+    m_change = ticket;
+    qInfo().noquote() << QStringLiteral("split-rock-register: %1 (%2) %3").arg(run.job, ticket,
+        ended ? QStringLiteral("ended while the register was away") : QStringLiteral("is still running; following it"));
+    follow(ticket);
+}
+
+bool Register::alive(const QString &folder)
+{
+    // "PID STARTTIME", as the job wrote it: the same process only if both
+    // still match, so a number used again by another process never counts.
+    const QStringList own = QString::fromLatin1(readAll(folder + QStringLiteral("/pid"), 64)).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (own.size() != 2 || own.at(0).toLongLong() <= 0)
+        return false;
+    const QString stat = QString::fromLatin1(readAll(QStringLiteral("/proc/%1/stat").arg(own.at(0)), 4096));
+    // The command's name is in brackets and may hold spaces: count from
+    // after the last bracket; the start time is the 22nd field.
+    const qsizetype close = stat.lastIndexOf(QLatin1Char(')'));
+    if (close < 0)
+        return false;
+    const QStringList fields = stat.mid(close + 2).split(QLatin1Char(' '));
+    return fields.size() > 19 && fields.at(19) == own.at(1) && fields.at(0) != QLatin1String("Z");
+}
+
+void Register::launch(Run &run)
+{
+    run.folder = m_options.jobs + QLatin1Char('/') + run.ticket;
+    run.began = QDateTime::currentDateTimeUtc();
+    if (!QDir().mkpath(run.folder)) {
+        line(run, QStringLiteral("The change couldn't be started: its folder couldn't be made."));
+        const Run ended = run;
+        finish(ended, -2);
+        return;
+    }
+    QFile::setPermissions(run.folder, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    const QStringList admin = m_options.admin + QStringList{run.job} + run.arguments;
+    QStringList inhibit = m_options.inhibit;
+    if (!inhibit.isEmpty())
+        inhibit << QStringLiteral("--why=A change is running: %1").arg(run.title.left(120));
+    const QStringList command = m_options.wrapper + QStringList{run.folder, QStringLiteral("--")} + inhibit + admin;
+    QStringList environment{QStringLiteral("SPLIT_ROCK_REGISTER_UID=%1").arg(run.uid)};
+    if (!m_options.logs.isEmpty())
+        environment << QStringLiteral("SPLIT_ROCK_ADMIN_LOGS=") + m_options.logs;
+    bool started = false;
+    if (m_options.launch.isEmpty()) {
+        QProcess process;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        for (const QString &one : std::as_const(environment))
+            env.insert(one.section(QLatin1Char('='), 0, 0), one.section(QLatin1Char('='), 1));
+        process.setProcessEnvironment(env);
+        process.setProgram(command.first());
+        process.setArguments(command.mid(1));
+        process.setStandardInputFile(QProcess::nullDevice());
+        process.setStandardOutputFile(QProcess::nullDevice());
+        process.setStandardErrorFile(QProcess::nullDevice());
+        started = process.startDetached();
+    } else {
+        // A unit of its own: outside the register's own, so stopping or
+        // restarting the register never stops it.
+        QStringList launch = m_options.launch;
+        launch << QStringLiteral("--unit=split-rock-job-%1").arg(run.ticket)
+               << QStringLiteral("--description=Split Rock: %1").arg(run.title.left(120));
+        for (const QString &one : std::as_const(environment))
+            launch << QStringLiteral("--setenv=") + one;
+        launch << QStringLiteral("--property=RuntimeMaxSec=%1").arg(m_options.timeLimit / 1000 + 600);
+        QProcess process;
+        process.setProcessChannelMode(QProcess::MergedChannels);
+        process.start(launch.first(), launch.mid(1) + command);
+        started = process.waitForFinished(30000) && process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+        if (!started)
+            qWarning().noquote() << QStringLiteral("split-rock-register: the change couldn't be started: %1")
+                                        .arg(QString::fromUtf8(process.readAll()).trimmed().left(500));
+    }
+    if (!started) {
+        line(run, QStringLiteral("split-rock-admin could not be started."));
+        QDir(run.folder).removeRecursively();
+        const Run ended = run;
+        finish(ended, -2);
+        return;
+    }
+    follow(run.ticket);
+}
+
+void Register::follow(const QString &ticket)
+{
+    auto *timer = new QTimer(this);
+    m_following.insert(ticket, timer);
+    auto missing = std::make_shared<int>(0);
+    connect(timer, &QTimer::timeout, this, [this, ticket, timer, missing] {
+        if (!m_runs.contains(ticket)) {
+            timer->deleteLater();
+            m_following.remove(ticket);
+            return;
+        }
+        Run &run = m_runs[ticket];
+        // New whole lines of its output.
+        QFile output(run.folder + QStringLiteral("/output"));
+        if (output.open(QIODevice::ReadOnly) && output.size() > run.read && output.seek(run.read)) {
+            QByteArray chunk = output.read(256 * 1024);
+            // Whole lines only, but all of it once the job has ended.
+            const bool exited = QFileInfo::exists(run.folder + QStringLiteral("/exit"));
+            const qsizetype end = exited && chunk.size() < 256 * 1024 ? chunk.size() - 1 : chunk.lastIndexOf('\n');
+            if (end >= 0) {
+                chunk.truncate(end + 1);
+                run.read += chunk.size();
+                QList<QByteArray> lines = chunk.split('\n');
+                if (chunk.endsWith('\n'))
+                    lines.removeLast();
+                for (const QByteArray &one : std::as_const(lines))
+                    line(run, QString::fromUtf8(one));
+                if (output.size() > run.read)
+                    return;
+            }
+        }
+        const QString exit = QString::fromLatin1(readAll(run.folder + QStringLiteral("/exit"), 32)).trimmed();
+        if (!exit.isEmpty()) {
+            const int code = exit.toInt();
+            timer->deleteLater();
+            m_following.remove(ticket);
+            const Run ended = run;
+            QDir(ended.folder).removeRecursively();
+            finish(ended, ended.stopping ? -1 : code);
+            return;
+        }
+        // Gone without an end: killed, or never started at all.
+        if (!alive(run.folder)) {
+            // The pid is written a moment after the job starts.
+            if (!QFileInfo::exists(run.folder + QStringLiteral("/pid")) && ++*missing < 150)
+                return;
+            if (QFileInfo::exists(run.folder + QStringLiteral("/exit")))
+                return;
+            timer->deleteLater();
+            m_following.remove(ticket);
+            line(run, QStringLiteral("It stopped before it finished."));
+            const Run ended = run;
+            QDir(ended.folder).removeRecursively();
+            finish(ended, -1);
+            return;
+        }
+        // A job that hangs must not hold the one change for ever: three
+        // hours is longer than any update takes.
+        if (!run.stopping && run.began.isValid() && run.began.msecsTo(QDateTime::currentDateTimeUtc()) > m_options.timeLimit) {
+            run.stopping = true;
+            line(run, QStringLiteral("It ran for three hours without finishing, so it was stopped."));
+            const qint64 pid = QString::fromLatin1(readAll(run.folder + QStringLiteral("/pid"), 64)).section(QLatin1Char(' '), 0, 0).toLongLong();
+            // The whole job: it and everything it started are one group.
+            if (pid > 1)
+                ::kill(-pid_t(pid), SIGTERM);
+            const QString folder = run.folder;
+            QTimer::singleShot(10000, this, [folder, pid] {
+                if (pid > 1 && alive(folder))
+                    ::kill(-pid_t(pid), SIGKILL);
+            });
+        }
+    });
+    timer->start(200);
 }
 
 bool Register::publish(QDBusConnection bus)
@@ -248,6 +446,12 @@ void Register::begin(Run run, const Job &job)
             if (m_runs.contains(ticket))
                 finish(m_runs.value(ticket), exitCode);
         });
+        return;
+    }
+
+    // A change runs on its own, so the register stopping never stops it.
+    if (!run.readOnly && !m_options.jobs.isEmpty()) {
+        launch(m_runs[run.ticket]);
         return;
     }
 

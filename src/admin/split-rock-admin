@@ -68,6 +68,10 @@ refuse() {
 if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ "$(id -u)" = 0 ]; }; then
     PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
     export PATH
+    # pkexec gives the administrator's own home; a system service has none
+    # set, and pacman's hooks, gpg and flatpak's helper look for it.
+    HOME=/root USER=root LOGNAME=root
+    export HOME USER LOGNAME
     logs=/var/log
     etc=/etc
     pkgcache=/var/cache/pacman/pkg

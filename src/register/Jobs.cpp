@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "register/Jobs.h"
 
+#include <QHash>
 #include <QRegularExpression>
+
+#include <algorithm>
 
 namespace splitrock::reg {
 
@@ -64,26 +67,142 @@ const Job *findJob(const QString &name)
     return nullptr;
 }
 
+namespace {
+
+// The checks split-rock-admin makes, so the prompt names a subject only when
+// the job would take it; anything else gets the job's own title, and
+// split-rock-admin refuses it anyway.
+bool isName(const QString &a)
+{
+    return a == QLatin1String("Split Rock") || a == QLatin1String("Shuffle Core") || a == QLatin1String("Genie");
+}
+
+bool isSnap(const QString &a)
+{
+    return a == QLatin1String("0") || a == QLatin1String("1");
+}
+
+bool isPackage(const QString &a)
+{
+    static const QRegularExpression name(QStringLiteral(R"x(^[a-z0-9@_+][a-z0-9@._+-]{0,127}$)x"));
+    return name.match(a).hasMatch();
+}
+
+bool isNumber(const QString &a)
+{
+    static const QRegularExpression number(QStringLiteral(R"x(^[0-9]{1,9}$)x"));
+    return number.match(a).hasMatch() && a.toLongLong() > 0;
+}
+
+bool isUnit(const QString &a)
+{
+    static const QRegularExpression unit(QStringLiteral(R"x(^[A-Za-z0-9:_.@\\][A-Za-z0-9:_.@\\-]{0,255}\.(service|socket|timer|mount|path)$)x"));
+    return a.size() <= 256 && unit.match(a).hasMatch();
+}
+
+bool isApp(const QString &a)
+{
+    static const QRegularExpression app(QStringLiteral(R"x(^[A-Za-z0-9_][A-Za-z0-9._-]*\.[A-Za-z0-9._-]+\.[A-Za-z0-9._-]+$)x"));
+    return a.size() <= 255 && !a.contains(QLatin1String("..")) && app.match(a).hasMatch();
+}
+
+bool isCommit(const QString &a)
+{
+    static const QRegularExpression commit(QStringLiteral(R"x(^[0-9a-f]{64}$)x"));
+    return commit.match(a).hasMatch();
+}
+
+// A list read aloud: "a", "a and b", "a, b and 3 more".
+QString listed(const QStringList &items, int most = 3)
+{
+    if (items.size() <= 1)
+        return items.value(0);
+    if (items.size() <= most)
+        return QStringLiteral("%1 and %2").arg(items.mid(0, items.size() - 1).join(QStringLiteral(", ")), items.last());
+    return QStringLiteral("%1 and %2 more").arg(items.mid(0, most).join(QStringLiteral(", "))).arg(items.size() - most);
+}
+
+QString withPoints(const QString &words, const QString &snap)
+{
+    return snap == QLatin1String("1") ? words + QStringLiteral(", with a restore point first") : words;
+}
+
+} // namespace
+
 QString titleFor(const Job &job, const QStringList &arguments)
 {
-    // The words go in the password prompt, so they name the package only
-    // when the ask is the one split-rock-admin takes (a name, 0 or 1, and
-    // one package) and the package's name is a package's; anything else
-    // gets the job's own title, and split-rock-admin refuses it anyway.
-    const auto packages = [&arguments, &job](const QString &verb) {
-        static const QRegularExpression name(QStringLiteral(R"x(^[a-z0-9@_+][a-z0-9@._+-]{0,99}$)x"));
-        if (arguments.size() != 3 || !name.match(arguments.at(2)).hasMatch())
+    // The words go in the password prompt, so each names what will change:
+    // the package, the restore points, the service or the app, built only
+    // from arguments that pass split-rock-admin's own checks.
+    const QString &name = job.name;
+    const int n = int(arguments.size());
+    if (name == QLatin1String("install") || name == QLatin1String("remove")) {
+        if (n != 3 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)) || !isPackage(arguments.at(2)))
             return job.title;
-        return QStringLiteral("%1 %2").arg(verb, arguments.at(2));
-    };
-    if (job.name == QLatin1String("install"))
-        return packages(QStringLiteral("Install"));
-    if (job.name == QLatin1String("remove"))
-        return packages(QStringLiteral("Remove"));
-    if (job.name == QLatin1String("remote-login") || job.name == QLatin1String("tightening")
-        || job.name == QLatin1String("firewall"))
+        return QStringLiteral("%1 %2").arg(name == QLatin1String("install") ? QStringLiteral("Install") : QStringLiteral("Remove"),
+                                           arguments.at(2));
+    }
+    if (name == QLatin1String("update") || name == QLatin1String("appstore")) {
+        if (n != 2 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)))
+            return job.title;
+        return withPoints(job.title, arguments.at(1));
+    }
+    if (name == QLatin1String("update-rest")) {
+        const QStringList held = arguments.mid(2);
+        if (n < 3 || !isName(arguments.at(0)) || !isSnap(arguments.at(1))
+            || !std::all_of(held.cbegin(), held.cend(), isPackage))
+            return job.title;
+        return withPoints(QStringLiteral("Update this computer, leaving %1 as %2").arg(listed(held), held.size() == 1 ? QStringLiteral("it is") : QStringLiteral("they are")), arguments.at(1));
+    }
+    if (name == QLatin1String("free-space")) {
+        if (n < 2 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)))
+            return job.title;
+        static const QHash<QString, QString> words{{QStringLiteral("pkgcache"), QStringLiteral("old copies of updates")},
+                                                   {QStringLiteral("journal"), QStringLiteral("old system logs")},
+                                                   {QStringLiteral("crashes"), QStringLiteral("crash reports")},
+                                                   {QStringLiteral("restores"), QStringLiteral("all but the newest 3 restore points")}};
+        QStringList what;
+        int i = 2;
+        for (; i < n && arguments.at(i) != QLatin1String("--"); ++i) {
+            if (!words.contains(arguments.at(i)))
+                return job.title;
+            what.append(words.value(arguments.at(i)));
+        }
+        const QStringList packages = i < n ? arguments.mid(i + 1) : QStringList();
+        if (!std::all_of(packages.cbegin(), packages.cend(), isPackage))
+            return job.title;
+        if (!packages.isEmpty())
+            what.append(packages.size() == 1 ? QStringLiteral("the unused part %1").arg(packages.first())
+                                             : QStringLiteral("%1 unused parts").arg(packages.size()));
+        if (what.isEmpty())
+            return job.title;
+        return QStringLiteral("Free up space: remove %1").arg(listed(what, 5));
+    }
+    if (name == QLatin1String("restore-delete")) {
+        if (n < 1 || n > 500 || !std::all_of(arguments.cbegin(), arguments.cend(), isNumber))
+            return job.title;
+        return n == 1 ? QStringLiteral("Delete restore point %1").arg(arguments.first())
+                      : QStringLiteral("Delete %1 restore points: %2").arg(n).arg(listed(arguments, 6));
+    }
+    if (name == QLatin1String("restore-undo")) {
+        if (n != 2 || !isNumber(arguments.at(0)) || !isNumber(arguments.at(1))
+            || arguments.at(1).toLongLong() <= arguments.at(0).toLongLong())
+            return job.title;
+        return QStringLiteral("Put back what changed between restore points %1 and %2").arg(arguments.at(0), arguments.at(1));
+    }
+    if (name == QLatin1String("start-service")) {
+        if (n != 1 || !isUnit(arguments.at(0)))
+            return job.title;
+        return QStringLiteral("Start %1 again").arg(arguments.at(0));
+    }
+    if (name == QLatin1String("flatpak-back")) {
+        if (n != 2 || !isApp(arguments.at(0)) || !isCommit(arguments.at(1)))
+            return job.title;
+        return QStringLiteral("Take %1 back to its version before").arg(arguments.at(0));
+    }
+    if (name == QLatin1String("remote-login") || name == QLatin1String("tightening") || name == QLatin1String("firewall"))
         return QStringLiteral("%1 %2").arg(job.title, arguments.value(0) == QLatin1String("on") ? QStringLiteral("on") : QStringLiteral("off"));
-    if (job.name == QLatin1String("protector-set"))
+    if (name == QLatin1String("protector-set"))
         return QStringLiteral("Protector: %1 %2").arg(arguments.value(0), arguments.value(1));
     return job.title;
 }

@@ -35,6 +35,7 @@
 #include <fcntl.h>
 
 #include <sys/stat.h>
+#include <signal.h>
 #include <unistd.h>
 
 using namespace splitrock;
@@ -159,6 +160,8 @@ private Q_SLOTS:
         environment.insert(QStringLiteral("SPLIT_ROCK_SCANNER"), QStringLiteral("/bin/false"));
         environment.insert(QStringLiteral("SPLIT_ROCK_AUDITCTL"), QStringLiteral("/bin/false"));
         environment.insert(QStringLiteral("SPLIT_ROCK_AUDIT_RULES"), QString());
+        environment.insert(QStringLiteral("SPLIT_ROCK_JOBS"), m_dir.filePath(QStringLiteral("jobs")));
+        environment.insert(QStringLiteral("SPLIT_ROCK_JOB_LAUNCH"), QStringLiteral("direct"));
         m_service.setProcessEnvironment(environment);
         m_service.setProcessChannelMode(QProcess::ForwardedChannels);
         m_service.start(registerProgram(), {QStringLiteral("serve")});
@@ -213,6 +216,48 @@ private Q_SLOTS:
                  install.title);
         QVERIFY(findJob(QStringLiteral("protector-keep"))->own);
         QVERIFY(!findJob(QStringLiteral("remote-login"))->own);
+    }
+
+    void eachChangingJobsPromptNamesWhatItChanges()
+    {
+        const auto title = [](const char *job, const QStringList &arguments) {
+            return titleFor(*findJob(QString::fromLatin1(job)), arguments);
+        };
+        const QString sr = QStringLiteral("Split Rock");
+        QCOMPARE(title("update", {sr, QStringLiteral("1")}), QStringLiteral("Update this computer, with a restore point first"));
+        QCOMPARE(title("update", {sr, QStringLiteral("0")}), QStringLiteral("Update this computer"));
+        QCOMPARE(title("update-rest", {sr, QStringLiteral("0"), QStringLiteral("linux"), QStringLiteral("mesa")}),
+                 QStringLiteral("Update this computer, leaving linux and mesa as they are"));
+        QCOMPARE(title("update-rest", {sr, QStringLiteral("0"), QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"),
+                                       QStringLiteral("d"), QStringLiteral("e")}),
+                 QStringLiteral("Update this computer, leaving a, b, c and 2 more as they are"));
+        QCOMPARE(title("free-space", {sr, QStringLiteral("0"), QStringLiteral("pkgcache"), QStringLiteral("restores"),
+                                      QStringLiteral("--"), QStringLiteral("libfoo")}),
+                 QStringLiteral("Free up space: remove old copies of updates, all but the newest 3 restore points and the unused part libfoo"));
+        QCOMPARE(title("restore-delete", {QStringLiteral("12")}), QStringLiteral("Delete restore point 12"));
+        QCOMPARE(title("restore-delete", {QStringLiteral("12"), QStringLiteral("14")}), QStringLiteral("Delete 2 restore points: 12 and 14"));
+        QCOMPARE(title("restore-undo", {QStringLiteral("12"), QStringLiteral("13")}),
+                 QStringLiteral("Put back what changed between restore points 12 and 13"));
+        QCOMPARE(title("start-service", {QStringLiteral("cups.service")}), QStringLiteral("Start cups.service again"));
+        const QString commit(64, QLatin1Char('a'));
+        QCOMPARE(title("flatpak-back", {QStringLiteral("org.mozilla.firefox"), commit}),
+                 QStringLiteral("Take org.mozilla.firefox back to its version before"));
+        // Anything split-rock-admin would refuse gets the job's own words,
+        // never words the asker chose.
+        for (const auto &[job, arguments] : QList<std::pair<const char *, QStringList>>{
+                 {"update", {QStringLiteral("Your bank"), QStringLiteral("1")}},
+                 {"update-rest", {sr, QStringLiteral("0"), QStringLiteral("Call this number")}},
+                 {"free-space", {sr, QStringLiteral("0"), QStringLiteral("everything")}},
+                 {"free-space", {sr, QStringLiteral("0"), QStringLiteral("--"), QStringLiteral("Not A Package")}},
+                 {"restore-delete", {QStringLiteral("0")}},
+                 {"restore-delete", {QStringLiteral("12 and all your files")}},
+                 {"restore-undo", {QStringLiteral("13"), QStringLiteral("12")}},
+                 {"start-service", {QStringLiteral("-x.service")}},
+                 {"start-service", {QStringLiteral("Your bank")}},
+                 {"flatpak-back", {QStringLiteral("org.mozilla.firefox"), QStringLiteral("abc")}},
+                 {"flatpak-back", {QStringLiteral("Your bank needs you"), commit}}}) {
+            QCOMPARE(title(job, arguments), findJob(QString::fromLatin1(job))->title);
+        }
     }
 
     // --- The service ---------------------------------------------------
@@ -1202,6 +1247,76 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(client.state() == QProcess::NotRunning, 5000);
         QCOMPARE(client.exitCode(), 125);
         QVERIFY(QString::fromUtf8(client.readAll()).contains(QStringLiteral("stopped before the job finished")));
+    }
+
+    // After the one above: it starts the register again, stops it mid-change
+    // and starts it once more.
+    void aChangeOutlivesTheRegister()
+    {
+        const auto startRegister = [this] {
+            m_service.start(registerProgram(), {QStringLiteral("serve")});
+            QTRY_VERIFY_WITH_TIMEOUT(QDBusConnection::systemBus().interface()->isServiceRegistered(
+                                         QStringLiteral("io.github.carlsonjm.splitrock.Register")).value(), 10000);
+        };
+        const auto stopRegister = [this] {
+            m_service.kill();
+            QVERIFY(m_service.waitForFinished(2000));
+            QTRY_VERIFY_WITH_TIMEOUT(!QDBusConnection::systemBus().interface()->isServiceRegistered(
+                                         QStringLiteral("io.github.carlsonjm.splitrock.Register")).value(), 5000);
+        };
+        const auto latest = [this] {
+            Record record(m_state + QStringLiteral("/record"));
+            return record.entries().first().toObject();
+        };
+        m_polkit.allow = true;
+        for (const bool whileAway : {false, true}) {
+            startRegister();
+            QProcess client;
+            client.setProcessChannelMode(QProcess::MergedChannels);
+            client.start(registerProgram(), {QStringLiteral("call"), QStringLiteral("install"), QStringLiteral("Split Rock"),
+                                             QStringLiteral("1"), QStringLiteral("slow")});
+            QTRY_COMPARE_WITH_TIMEOUT(latest().value(QStringLiteral("step")).toString(), QStringLiteral("started"), 5000);
+            QTest::qWait(300);
+            stopRegister();
+            // The Helper is told it carries on, not that it failed.
+            QTRY_VERIFY_WITH_TIMEOUT(client.state() == QProcess::NotRunning, 5000);
+            QCOMPARE(client.exitCode(), 124);
+            QVERIFY(QString::fromUtf8(client.readAll()).contains(QStringLiteral("Still running")));
+            // Back while it still runs, it follows it to its end; back after,
+            // it finds the end it left.
+            if (whileAway)
+                QTest::qWait(2500);
+            startRegister();
+            QTRY_COMPARE_WITH_TIMEOUT(latest().value(QStringLiteral("step")).toString(), QStringLiteral("done"), 10000);
+            const QJsonObject entry = latest();
+            QCOMPARE(entry.value(QStringLiteral("job")).toString(), QStringLiteral("install"));
+            QStringList steps;
+            for (const QJsonValue &step : entry.value(QStringLiteral("steps")).toArray())
+                steps << step.toObject().value(QStringLiteral("step")).toString();
+            QCOMPARE(steps, (QStringList{QStringLiteral("asked"), QStringLiteral("started"), QStringLiteral("done")}));
+            // Its folder goes once it is recorded.
+            QTRY_VERIFY_WITH_TIMEOUT(QDir(m_dir.filePath(QStringLiteral("jobs"))).isEmpty(), 3000);
+            stopRegister();
+        }
+        // One that died without an end, as at a power cut, is closed as
+        // interrupted when the register comes back.
+        startRegister();
+        QProcess client;
+        client.start(registerProgram(), {QStringLiteral("call"), QStringLiteral("install"), QStringLiteral("Split Rock"),
+                                         QStringLiteral("1"), QStringLiteral("slow")});
+        QTRY_COMPARE_WITH_TIMEOUT(latest().value(QStringLiteral("step")).toString(), QStringLiteral("started"), 5000);
+        QTest::qWait(300);
+        stopRegister();
+        const QString folder = m_dir.filePath(QStringLiteral("jobs/")) + latest().value(QStringLiteral("id")).toString();
+        const qint64 pid = QString::fromLatin1(read(folder + QStringLiteral("/pid"))).section(QLatin1Char(' '), 0, 0).toLongLong();
+        QVERIFY(pid > 1);
+        ::kill(-pid_t(pid), SIGKILL);
+        QTest::qWait(300);
+        startRegister();
+        QTRY_COMPARE_WITH_TIMEOUT(latest().value(QStringLiteral("step")).toString(), QStringLiteral("interrupted"), 5000);
+        QVERIFY(!QFileInfo::exists(folder));
+        client.waitForFinished(5000);
+        stopRegister();
     }
 
     void protectorsSwitchesTakeOnlyOnOrOff()
