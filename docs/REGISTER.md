@@ -84,6 +84,17 @@ when the register isn't running, takes the old path. `Jobs=all` moves every
 one. The file is the computer's, not the person's, so a job moves on a
 computer when its package says so.
 
+Every place that asks for one of these jobs follows the file, What changed's
+Undo of an old system change (`restore-undo`) included. `unused` and `kept`
+only read, and the Helpers run them as the person, so they never need the
+register; the menu keeps them for a command line.
+
+The order they move in: `restore-list` first, as it
+only reads; then `restore-delete` and `restore-undo`; then `update` and
+`update-rest`; then `install`, `remove`, `appstore` and `flatpak-back`; then
+`free-space` and `start-service`. Each moves on inputOS, in
+`inputos-defaults`' `register.conf`, only once it has passed on the tablet.
+
 ## The record
 
 The record is `record.jsonl` in the register's folder, one line per step,

@@ -551,6 +551,16 @@ private Q_SLOTS:
         const auto record = undone.first().first().value<ChangeRunner::Record>();
         QVERIFY2(record.output.endsWith(QStringLiteral("\nrestore-undo 7 8")), qPrintable(record.output));
 
+        // Where the register carries the job, the snapshots are put back
+        // through it instead.
+        runner.setRegister({QStringLiteral("echo"), QStringLiteral("register")}, {QStringLiteral("restore-undo")});
+        keep(QStringLiteral("e"), 7, 8, true, {});
+        QVERIFY(runner.undo(QStringLiteral("e")));
+        QTRY_COMPARE(undone.size(), 2);
+        const auto viaRegister = undone.at(1).first().value<ChangeRunner::Record>();
+        QVERIFY2(viaRegister.output.endsWith(QStringLiteral("\nregister call restore-undo 7 8")), qPrintable(viaRegister.output));
+        runner.setRegister({}, {});
+
         // Handed to the system's prompt, the job's program has to be one only
         // the administrator can change.
         runner.setElevate({QStringLiteral("pkexec")});

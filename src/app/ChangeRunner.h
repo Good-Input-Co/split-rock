@@ -94,6 +94,15 @@ public:
     void setElevate(const QStringList &program) { m_elevate = program; }
     // The program that holds the administrator's jobs (app/Admin.h).
     void setAdmin(const QStringList &program) { m_admin = program; }
+    // The register's client, and the jobs it carries, as Chore::setRegister:
+    // tests give a stand-in and the list; otherwise the installed client and
+    // the list the running register gives.
+    void setRegister(const QStringList &client, const QStringList &carries)
+    {
+        m_register = client;
+        m_carries = carries;
+        m_askRegister = false;
+    }
     // How long a change may run before it is stopped.
     void setTimeLimit(int milliseconds) { m_timeLimit = milliseconds; }
 
@@ -136,6 +145,9 @@ private:
     QString m_store;
     QStringList m_elevate{QStringLiteral("pkexec")};
     QStringList m_admin;
+    QStringList m_register;
+    QStringList m_carries;
+    bool m_askRegister = true;
     QString m_bwrap;
     QProcess *m_proxy = nullptr;
     QString m_proxySocket;
