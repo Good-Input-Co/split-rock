@@ -457,8 +457,19 @@ bool ChangeRunner::undo(const QString &id, QString *error)
     // job for it, given only their two numbers.
     if (r.pre > 0 && r.post > r.pre) {
         QString why;
-        const QStringList program = adminJob(m_elevate, m_admin, QStringLiteral("restore-undo"),
-                                             {QString::number(r.pre), QString::number(r.post)}, {}, &why);
+        const QString job = QStringLiteral("restore-undo");
+        const QStringList numbers{QString::number(r.pre), QString::number(r.post)};
+        // Where the register carries the job, it goes there, as the Helpers'
+        // do (docs/REGISTER.md § Moving the Helpers' jobs).
+        QStringList program;
+        const bool asked = m_askRegister && !m_elevate.isEmpty();
+        if ((asked ? registerCarries() : m_carries).contains(job)) {
+            program = registerJob(asked ? QStringList{registerProgram()} : m_register, job, numbers, &why);
+            if (program.isEmpty())
+                qWarning().noquote() << QStringLiteral("%1: won't use the register: %2").arg(productName(), why);
+        }
+        if (program.isEmpty())
+            program = adminJob(m_elevate, m_admin, job, numbers, {}, &why);
         if (program.isEmpty())
             return fail(QStringLiteral("That change can't be undone here: %1.").arg(why));
         run(program, m_timeLimit * 3, [finish](int exitCode, const QString &output) { finish(exitCode == 0, output); });

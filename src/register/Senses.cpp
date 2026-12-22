@@ -3,6 +3,7 @@
 
 #include "register/Quarantine.h"
 
+#include <algorithm>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -104,6 +105,32 @@ QHash<QString, QString> auditFields(const QString &line)
         fields.insert(m.captured(1), named.contains(m.captured(1)) ? decodeAudit(raw) : raw);
     }
     return fields;
+}
+
+// A read watch also fires on calls that look at a file's name, link or
+// labels without opening it: the kernel's read class is open plus these.
+// `ls -l` and `stat` ask for labels, so they are not reads of the contents.
+bool looksWithoutOpening(const QHash<QString, QString> &fields)
+{
+    // Newer kernels add the stat calls and file_getattr to the class.
+    static const QStringList names{
+        QStringLiteral("readlink"),     QStringLiteral("readlinkat"), QStringLiteral("quotactl"),
+        QStringLiteral("quotactl_fd"),  QStringLiteral("getxattr"),   QStringLiteral("lgetxattr"),
+        QStringLiteral("fgetxattr"),    QStringLiteral("listxattr"),  QStringLiteral("llistxattr"),
+        QStringLiteral("flistxattr"),   QStringLiteral("getxattrat"), QStringLiteral("listxattrat"),
+        QStringLiteral("file_getattr"), QStringLiteral("stat"),       QStringLiteral("lstat"),
+        QStringLiteral("fstat"),        QStringLiteral("newfstatat"), QStringLiteral("statx")};
+    // The log names the call when auditd writes it enriched, as Arch's does.
+    const QString named = fields.value(QStringLiteral("SYSCALL"));
+    if (!named.isEmpty())
+        return names.contains(named);
+    const int number = fields.value(QStringLiteral("syscall")).toInt();
+    const QString arch = fields.value(QStringLiteral("arch"));
+    if (arch == QLatin1String("c000003e")) // x86-64
+        return QList<int>{89, 267, 179, 443, 191, 192, 193, 194, 195, 196, 464, 465, 468, 4, 5, 6, 262, 332}.contains(number);
+    if (arch == QLatin1String("c00000b7")) // 64-bit Arm
+        return QList<int>{78, 60, 443, 8, 9, 10, 11, 12, 13, 464, 465, 468, 79, 80, 291}.contains(number);
+    return false;
 }
 
 } // namespace
@@ -333,6 +360,61 @@ QList<SecretFile> secretFiles(const Home &home)
     return found;
 }
 
+bool isSecretPath(const QString &relative)
+{
+    // The same places secretFiles looks, as shapes of names: what is there
+    // today doesn't matter.
+    for (const QLatin1String folder : {QLatin1String(".ssh/"), QLatin1String(".gnupg/"),
+                                       QLatin1String(".local/share/kwalletd/"), QLatin1String(".local/share/keyrings/")}) {
+        if (relative.startsWith(folder))
+            return true;
+    }
+    const QString name = relative.section(QLatin1Char('/'), -1);
+    // A database's journal and write-ahead files hold what it holds.
+    const auto named = [&name](std::initializer_list<QLatin1String> names) {
+        return std::any_of(names.begin(), names.end(), [&name](QLatin1String one) {
+            return name == one || name.startsWith(one + QLatin1Char('-'));
+        });
+    };
+    const bool firefoxFile = named({QLatin1String("logins.json"), QLatin1String("logins-backup.json"),
+                                    QLatin1String("key4.db"), QLatin1String("key3.db"), QLatin1String("cookies.sqlite")});
+    if (firefoxFile) {
+        for (const QLatin1String root : {QLatin1String(".mozilla/"), QLatin1String(".var/app/org.mozilla.firefox/"),
+                                         QLatin1String(".librewolf/"), QLatin1String(".zen/"), QLatin1String(".thunderbird/"),
+                                         QLatin1String(".local/share/output-browser")}) {
+            if (relative.startsWith(root))
+                return true;
+        }
+    }
+    const bool chromiumFile = named({QLatin1String("Login Data"), QLatin1String("Login Data For Account"),
+                                     QLatin1String("Cookies")});
+    if (chromiumFile) {
+        static const QStringList chromiums{QStringLiteral("google-chrome"), QStringLiteral("chromium"),
+                                           QStringLiteral("BraveSoftware/Brave-Browser"), QStringLiteral("microsoft-edge"),
+                                           QStringLiteral("vivaldi")};
+        for (const QString &one : chromiums) {
+            if (relative.startsWith(QStringLiteral(".config/") + one + QLatin1Char('/')))
+                return true;
+        }
+        if (relative.startsWith(QLatin1String(".var/app/")))
+            return std::any_of(chromiums.cbegin(), chromiums.cend(), [&relative](const QString &one) {
+                return relative.contains(QStringLiteral("/config/") + one + QLatin1Char('/'));
+            });
+    }
+    return false;
+}
+
+bool isInstaller(const QString &name)
+{
+    const QString lower = name.toLower();
+    static const QStringList endings{QStringLiteral(".sh"), QStringLiteral(".run"), QStringLiteral(".appimage"),
+                                     QStringLiteral(".deb"), QStringLiteral(".rpm"), QStringLiteral(".pkg.tar.zst"),
+                                     QStringLiteral(".pkg.tar.xz"), QStringLiteral(".pkg.tar.gz")};
+    return std::any_of(endings.cbegin(), endings.cend(), [&lower](const QString &end) {
+        return lower.endsWith(end) && lower.size() > end.size();
+    });
+}
+
 QString familyOf(const QString &path)
 {
     if (path.contains(QLatin1String("/.ssh/")) || path.contains(QLatin1String("/.gnupg/")))
@@ -479,9 +561,10 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
     struct Event {
         QString exe;
         uint uid = 0;
+        QString pid;
         bool keyed = false;
         QString cwd;
-        QStringList names;
+        QList<QPair<QString, QString>> names;
     };
     QHash<QString, Event> events;
     QStringList order;
@@ -500,13 +583,14 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
         if (type == QLatin1String("SYSCALL")) {
             event.exe = fields.value(QStringLiteral("exe"));
             event.uid = fields.value(QStringLiteral("uid")).toUInt();
-            event.keyed = fields.value(QStringLiteral("key")) == key;
+            event.pid = fields.value(QStringLiteral("pid"));
+            event.keyed = fields.value(QStringLiteral("key")) == key && !looksWithoutOpening(fields);
         } else if (type == QLatin1String("CWD")) {
             event.cwd = fields.value(QStringLiteral("cwd"));
         } else if (type == QLatin1String("PATH")) {
             const QString name = fields.value(QStringLiteral("name"));
             if (!name.isEmpty() && name != QLatin1String("(null)"))
-                event.names.append(name);
+                event.names.append({name, fields.value(QStringLiteral("inode"))});
         }
     }
     QList<AuditRead> reads;
@@ -514,11 +598,11 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
         const Event &event = events.value(id);
         if (!event.keyed)
             continue;
-        for (const QString &name : event.names) {
+        for (const auto &[name, inode] : event.names) {
             const QString path = name.startsWith(QLatin1Char('/')) ? name : QDir::cleanPath(event.cwd + QLatin1Char('/') + name);
             if (QFileInfo(path).isDir())
                 continue;
-            reads.append(AuditRead{id, event.exe, path, event.uid});
+            reads.append(AuditRead{id, event.exe, path, event.uid, inode, name, event.pid});
         }
     }
     return reads;

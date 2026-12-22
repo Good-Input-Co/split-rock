@@ -22,13 +22,15 @@ CardFrame {
     readonly property var held: card.plan.held || ({})
     readonly property bool holding: card.reading && !!card.held.heading
     readonly property bool heldDone: card.stage === "done" && (card.result.heldBack || 0) > 0
-    hue: card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
+    // The wait ended but the update goes on in the register: said calmly.
+    readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
+    hue: card.carrying ? "blue" : card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
 
     // The heading: what the card is, and where it has got to.
     CardHead {
         headingObjectName: "updateHeading"
         tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "failed" ? Icons.alert : Icons.refresh
+        icon: card.stage === "done" ? Icons.check : card.stage === "failed" && !card.carrying ? Icons.alert : Icons.refresh
         spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "updating"
         heading: {
             switch (card.stage) {
@@ -38,7 +40,7 @@ CardFrame {
             case "nothing": return "Everything is up to date"
             case "updating": return "Updating this computer"
             case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
-            case "failed": return "The update didn't finish"
+            case "failed": return card.carrying ? "The update carries on by itself" : "The update didn't finish"
             }
             if (card.holding)
                 return card.held.heading
@@ -60,7 +62,8 @@ CardFrame {
             case "updating": return "You can keep working. The computer stays awake until it's done."
             case "done": return card.result.installed === 1 ? "1 package was updated."
                                : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
-            case "failed": return card.result.why
+            case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
+                                                : card.result.why
             }
             if (card.holding)
                 return card.held.sub
@@ -589,7 +592,7 @@ CardFrame {
             onClicked: card.job.restart()
         }
         Pill {
-            visible: card.stage === "failed"
+            visible: card.stage === "failed" && !card.carrying
             implicitHeight: 44
             padding: 16
             fontSize: 15

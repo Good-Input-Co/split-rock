@@ -305,6 +305,19 @@ void Core::seeInstaller(const QString &fileName)
 
 void Core::seeProtector(const QVariantMap &alert)
 {
+    // Closed in Protector (kept, seen, or its file put back or deleted):
+    // its island comes down, since its words no longer hold.
+    if (alert.contains(QStringLiteral("closed"))) {
+        const QString closed = alert.value(QStringLiteral("closed")).toString();
+        if (closed.isEmpty() || m_protectorAlert.value(QStringLiteral("id")).toString() != closed)
+            return;
+        m_protectorAlert.clear();
+        m_protectorAttention.islandOpen = false;
+        write(QStringLiteral("Protector  It was dealt with in Protector; the island is down."));
+        saveAttention(Protector);
+        Q_EMIT factChanged(protectorFact());
+        return;
+    }
     const QString id = alert.value(QStringLiteral("id")).toString();
     if (id.isEmpty() || m_protectorSeen.contains(id))
         return;
@@ -324,7 +337,7 @@ void Core::seeProtector(const QVariantMap &alert)
     if (m_hooks.notify)
         // Notifications read their body as markup: Protector's words are
         // text, whatever a file's name holds.
-        m_hooks.notify(Protector, QStringLiteral("Protector · ") + title, body.toHtmlEscaped());
+        m_hooks.notify(Protector, title, body.toHtmlEscaped());
     // A serious one also takes the island, whatever the day's allowance:
     // each alert is news once. Do Not Disturb leaves it on the ticker.
     const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
@@ -354,7 +367,9 @@ QVariantMap Core::protectorFact() const
         {QStringLiteral("rule"), rule},
         {QStringLiteral("level"), levelName(Level::Island)},
         {QStringLiteral("attention"), m_protectorAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
-        {QStringLiteral("icon"), rule == QLatin1String("malware") ? QStringLiteral("security-medium") : QStringLiteral("security-low")},
+        {QStringLiteral("icon"), rule == QLatin1String("malware") ? QStringLiteral("security-medium")
+                                 : rule == QLatin1String("upkeep")  ? QStringLiteral("dialog-warning")
+                                                                    : QStringLiteral("security-low")},
         {QStringLiteral("actionText"), QStringLiteral("Open Protector")},
         {QStringLiteral("keywords"), QStringList{QStringLiteral("protector"), QStringLiteral("security"),
                                                  QStringLiteral("virus"), QStringLiteral("defender")}},

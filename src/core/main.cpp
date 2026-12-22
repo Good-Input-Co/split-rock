@@ -191,6 +191,8 @@ public:
             ? Words{QStringLiteral("Downloads"), QStringLiteral("folder-download"), QStringLiteral("Tidy up Downloads")}
             : topic == QLatin1String("memory")
             ? Words{QStringLiteral("Workspace Memory"), QStringLiteral("window-restore"), QStringLiteral("Bring back")}
+            : topic == QLatin1String("protector")
+            ? Words{QStringLiteral("Protector"), QStringLiteral("security-medium"), QStringLiteral("Open Protector")}
             : Words{QStringLiteral("Storage"), QStringLiteral("drive-harddisk"), QStringLiteral("Free up space")};
         QDBusMessage call = QDBusMessage::createMethodCall(Notifications, NotificationsPath, Notifications,
                                                            QStringLiteral("Notify"));

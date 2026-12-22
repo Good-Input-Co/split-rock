@@ -466,6 +466,110 @@ private Q_SLOTS:
                                   .arg(head + head.left(24))));
     }
 
+    // The source rule: a Helper installs only from the sources the system
+    // names, the package and everything it brings; elsewhere there is no rule.
+    void anInstallComesOnlyFromTheSystemsOwnSources()
+    {
+        StandIns standIns;
+        const QString ran = standIns.path() + QStringLiteral("/ran");
+        QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral(
+            "case $1 in\n"
+            "-Sp) eval last=\\${$#}\n"
+            "  case $last in\n"
+            "  vlc) printf 'extra vlc\\nextra libvlc\\n' ;;\n"
+            "  spotify) printf 'chaotic-aur spotify\\nextra libfoo\\n' ;;\n"
+            "  *) exit 1 ;;\n"
+            "  esac ;;\n"
+            "*) echo \"pacman $*\" >> '%1' ;;\n"
+            "esac\n").arg(ran)));
+        for (const char *tool : {"snapper", "systemd-inhibit"})
+            QVERIFY(standIns.add(QString::fromLatin1(tool), QStringLiteral("exit 1\n")));
+        QTemporaryDir etc;
+        QTemporaryDir logs;
+        QString said;
+        const auto install = [&](const QString &package) {
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), logs.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_ETC"), etc.path());
+            p.setProcessEnvironment(env);
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(adminInSource().first(), {QStringLiteral("install"), QStringLiteral("Split Rock"), QStringLiteral("0"), package});
+            p.closeWriteChannel();
+            if (!p.waitForFinished(20000))
+                return -1;
+            said = QString::fromUtf8(p.readAll());
+            return p.exitCode();
+        };
+        // No rule here: anything the shelf has.
+        QCOMPARE(install(QStringLiteral("spotify")), 0);
+        QFile::remove(ran);
+        // inputOS: its own sources, without a line saying so.
+        QVERIFY(write(etc.filePath(QStringLiteral("os-release")), QStringLiteral("NAME=\"inputOS\"\nID=inputos\n")));
+        QCOMPARE(install(QStringLiteral("spotify")), 2);
+        QVERIFY2(said.contains(QStringLiteral("this needs spotify (from chaotic-aur)")), qPrintable(said));
+        QVERIFY(!said.contains(QStringLiteral("libfoo")));
+        QCOMPARE(Chore::whyFailed(said, 2, QStringLiteral("Installing Spotify")),
+                 QStringLiteral("Only inputOS's own shelf and Flathub install from here, and this needs spotify (from "
+                                "chaotic-aur), so nothing was installed."));
+        QCOMPARE(install(QStringLiteral("unknown")), 2);
+        QVERIFY(!QFile::exists(ran));
+        QCOMPARE(install(QStringLiteral("vlc")), 0);
+        QVERIFY(QFile::exists(ran));
+        // A [Sources] that names only Flatpak keeps inputOS's own shelf.
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")),
+                      QStringLiteral("[Sources]\nFlatpak=https://dl.flathub.org/repo/\n")));
+        QCOMPARE(install(QStringLiteral("spotify")), 2);
+        // register.conf names them where it says, however its header is
+        // spaced.
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")),
+                      QStringLiteral("[Register]\nJobs=\n[Sources] \nRepos = extra, chaotic-aur\n")));
+        QCOMPARE(install(QStringLiteral("spotify")), 0);
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")), QStringLiteral(" [Sources]\nRepos=core extra\n")));
+        QCOMPARE(install(QStringLiteral("spotify")), 2);
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")), QStringLiteral("[Sources]\nRepos=core\n")));
+        QCOMPARE(install(QStringLiteral("vlc")), 2);
+        QVERIFY2(said.contains(QStringLiteral("vlc (from extra) libvlc (from extra)")), qPrintable(said));
+
+        // Flathub's apps: only from Flathub where the rule is.
+        QVERIFY(standIns.add(QStringLiteral("flatpak"), QStringLiteral(
+            "case $1 in\n"
+            "remotes) [ \"$2\" = --user ] || exit 0\n"
+            "  case $3 in --columns=name) printf 'flathub\\nother\\n' ;;\n"
+            "  *) printf 'flathub\\thttps://dl.flathub.org/repo/\\nother\\thttps://example.com/repo/\\n' ;; esac ;;\n"
+            "install) echo \"flatpak $*\" >> '%1' ;;\n"
+            "esac\n").arg(ran)));
+        QFile::remove(ran);
+        const auto flatpak = [&](const QString &remote, const QString &conf, const QString &release) {
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_SETTINGS"), conf);
+            env.insert(QStringLiteral("SPLIT_ROCK_OS_RELEASE"), release);
+            p.setProcessEnvironment(env);
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), AppInstall::flathubInstallScript(), QStringLiteral("sh"), remote,
+                                               QStringLiteral("org.example.App")});
+            p.waitForFinished(20000);
+            said = QString::fromUtf8(p.readAll());
+            return p.exitCode();
+        };
+        const QString none = etc.filePath(QStringLiteral("none"));
+        QCOMPARE(flatpak(QStringLiteral("other"), none, none), 0);
+        QCOMPARE(flatpak(QStringLiteral("other"), none, etc.filePath(QStringLiteral("os-release"))), 2);
+        QVERIFY2(said.contains(QStringLiteral("this needs org.example.App (from other)")), qPrintable(said));
+        QCOMPARE(flatpak(QStringLiteral("flathub"), none, etc.filePath(QStringLiteral("os-release"))), 0);
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")),
+                      QStringLiteral("[Sources ]\nFlatpak=https://example.com/repo/\n")));
+        QCOMPARE(flatpak(QStringLiteral("other"), etc.filePath(QStringLiteral("split-rock/register.conf")), none), 0);
+        // A [Sources] that names only the shelf keeps Flathub alone on inputOS.
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")), QStringLiteral("[Sources]\nRepos=core\n")));
+        QCOMPARE(flatpak(QStringLiteral("other"), etc.filePath(QStringLiteral("split-rock/register.conf")),
+                         etc.filePath(QStringLiteral("os-release"))), 2);
+        QFile file(ran);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(file.readAll()).count(QStringLiteral("flatpak install --user")), 3);
+    }
+
     // What building software needs is never a part nothing uses: not listed,
     // and not removed even when named; and what is removed goes by name,
     // with nothing else alongside.

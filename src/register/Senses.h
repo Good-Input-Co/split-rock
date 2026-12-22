@@ -76,6 +76,13 @@ struct SecretFile {
 // The files of one person's that Protector watches being read: saved browser
 // passwords and cookies, SSH keys, and the desktop's password keepers.
 QList<SecretFile> secretFiles(const Home &home);
+// Whether a path below a home, as "a/b/c", is where secretFiles would find
+// one, by its folder and name alone, whether or not it is there now.
+bool isSecretPath(const QString &relative);
+// Whether a download's name is an installer or a script for Linux, which
+// runs with no app store having looked at it: .sh, .run, .AppImage, .deb,
+// .rpm and pacman's own packages.
+bool isInstaller(const QString &name);
 // Which family a watched path belongs to, from its place in the home.
 QString familyOf(const QString &path);
 // Whether a program may read a family's files: the browsers their own, the
@@ -90,6 +97,13 @@ struct AuditRead {
     QString exe;
     QString path;
     uint uid = 0;
+    // The file's inode as the kernel saw it, which names it even when the
+    // path was given relative to an open folder.
+    QString inode;
+    // The name as the audit log gave it: absolute, or relative to a folder.
+    QString name;
+    // The process that made the call.
+    QString pid;
 };
 
 // The reads in a stretch of the audit log tagged with `key`: each event's

@@ -14,7 +14,9 @@ CardFrame {
     readonly property bool anyChosen: card.items.some(i => i.chosen)
     // Older restore points, ticked: how much they hold shows only once gone.
     readonly property bool restoresChosen: card.items.some(i => i.id === "restores" && i.chosen)
-    hue: card.stage === "failed" ? "coral" : "teal"
+    // The wait ended but the clearing goes on in the register: said calmly.
+    readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
+    hue: card.stage === "failed" && !card.carrying ? "coral" : "teal"
 
     // "1.2 GB", "340 MB".
     function size(kb) {
@@ -26,7 +28,7 @@ CardFrame {
     CardHead {
         headingObjectName: "spaceHeading"
         tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "failed" ? Icons.alert : Icons.drive
+        icon: card.stage === "done" ? Icons.check : card.stage === "failed" && !card.carrying ? Icons.alert : Icons.drive
         spinning: card.stage === "looking"
         heading: {
             switch (card.stage) {
@@ -34,7 +36,7 @@ CardFrame {
             case "nothing": return "Nothing needs clearing"
             case "clearing": return "Freeing up space"
             case "done": return "Freed up " + card.job.freed
-            case "failed": return "Freeing up space didn't finish"
+            case "failed": return card.carrying ? "Freeing up space carries on by itself" : "Freeing up space didn't finish"
             }
             if (card.job.chosenKb > 0)
                 return "Up to " + card.job.chosenSize + " can come free" + (card.restoresChosen ? ", and more from restore points" : "")
@@ -45,7 +47,7 @@ CardFrame {
             case "looking": return "Old copies, logs, crash reports and leftovers. Nothing changes until you say."
             case "nothing": return "There are no leftovers worth clearing."
             case "clearing": return "You can keep working."
-            case "failed": return card.job.why
+            case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.why
             case "done":
                 if (card.job.heldBack !== "")
                     return card.job.heldBack
@@ -265,7 +267,7 @@ CardFrame {
             onClicked: card.job.start()
         }
         Pill {
-            visible: card.stage === "failed"
+            visible: card.stage === "failed" && !card.carrying
             implicitHeight: 44
             padding: 16
             fontSize: 15
