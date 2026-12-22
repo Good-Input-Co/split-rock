@@ -1285,10 +1285,13 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
         const QJsonObject alert = findAlert(arguments.first());
         if (alert.isEmpty() || !visible(alert, uid))
             return refuse(QStringLiteral("there is no such alert of yours"));
-        // Only one whose file is already set aside: anything that still
+        // Only one whose file is already set aside, or the notice about a
+        // downloaded installer, which decides nothing: anything that still
         // needs a decision keeps its password.
         const QString item = alert.value(QStringLiteral("item")).toString();
-        if (alert.value(QStringLiteral("rule")).toString() != QLatin1String("malware") || item.isEmpty() || !m_quarantine.has(item))
+        const QString rule = alert.value(QStringLiteral("rule")).toString();
+        const bool setAside = rule == QLatin1String("malware") && !item.isEmpty() && m_quarantine.has(item);
+        if (!setAside && rule != QLatin1String("installer"))
             return refuse(QStringLiteral("only a warning about a file set aside can be marked as seen"));
         close(alert.value(QStringLiteral("id")).toString());
         line(QStringLiteral("seen"));

@@ -213,9 +213,12 @@ fi
 # The source rule (docs/REGISTER.md § Where apps come from): the Flatpak
 # sources register.conf's [Sources] Flatpak= names, or on inputOS Flathub.
 conf=${SPLIT_ROCK_SETTINGS:-/etc/split-rock/register.conf}
+set=
+[ -f "$conf" ] && set=$(awk -F= '/^[ \t]*\[/ { h = $0; gsub(/[ \t]/, "", h); on = (h == "[Sources]"); next }
+    on && $1 ~ /^[ \t]*Flatpak[ \t]*$/ { sub(/^[^=]*=/, ""); print "set " $0; exit }' "$conf")
 allowed=
-if [ -f "$conf" ] && grep -q '^\[Sources\]' "$conf"; then
-    allowed=$(awk -F= '/^\[/ { on = ($0 == "[Sources]") } on && $1 ~ /^ *Flatpak *$/ { sub(/^[^=]*=/, ""); print; exit }' "$conf" | tr ',' ' ')
+if [ -n "$set" ]; then
+    allowed=$(printf '%s\n' "${set#set }" | tr ',' ' ')
 elif grep -qE '^ID="?inputos"?$' "${SPLIT_ROCK_OS_RELEASE:-/etc/os-release}" 2>/dev/null; then
     allowed=https://dl.flathub.org/repo/
 fi

@@ -122,8 +122,9 @@ void ProtectorHelper::keep(const QString &alert)
         const QVariantMap open = value.toMap();
         if (open.value(QStringLiteral("id")).toString() != alert)
             continue;
-        if (open.value(QStringLiteral("rule")).toString() == QLatin1String("malware")
-            && !open.value(QStringLiteral("item")).toString().isEmpty()) {
+        if ((open.value(QStringLiteral("rule")).toString() == QLatin1String("malware")
+             && !open.value(QStringLiteral("item")).toString().isEmpty())
+            || open.value(QStringLiteral("rule")).toString() == QLatin1String("installer")) {
             job(QStringLiteral("Marking it as seen"), QStringLiteral("protector-seen"), {alert});
             return;
         }

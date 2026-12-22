@@ -326,10 +326,14 @@ fetch_missing_lists() {
 # them; on inputOS, without that line, they are inputOS's own, and elsewhere
 # there is no rule. pacman in a terminal stays the person's own to use.
 allowed_repos() {
+    # A key of [Sources], however the header is spaced: "set VALUE" when the
+    # line is there, even empty, which turns the rule off.
     conf=$etc/split-rock/register.conf
-    if [ -f "$conf" ] && grep -q '^\[Sources\]' "$conf"; then
-        awk -F= '/^\[/ { on = ($0 == "[Sources]") } on && $1 ~ /^ *Repos *$/ { sub(/^[^=]*=/, ""); print; exit }' "$conf" \
-            | tr ',' ' '
+    set=
+    [ -f "$conf" ] && set=$(awk -F= '/^[ \t]*\[/ { h = $0; gsub(/[ \t]/, "", h); on = (h == "[Sources]"); next }
+        on && $1 ~ /^[ \t]*Repos[ \t]*$/ { sub(/^[^=]*=/, ""); print "set " $0; exit }' "$conf")
+    if [ -n "$set" ]; then
+        printf '%s\n' "${set#set }" | tr ',' ' '
         return 0
     fi
     grep -qE '^ID="?inputos"?$' "$etc/os-release" 2>/dev/null && echo "inputos core extra"
@@ -341,7 +345,7 @@ allowed_repos() {
 check_sources() {
     repos=$(allowed_repos)
     [ -n "$repos" ] || return 0
-    targets=$(pacman -Sp --needed --print-format '%r %n' -- "$1" 2>/dev/null) || refuse "$1 isn't on this computer's shelf"
+    targets=$(pacman -Sp --needed --noconfirm --print-format '%r %n' -- "$1" 2>/dev/null) || refuse "$1 isn't on this computer's shelf"
     outside=$(printf '%s\n' "$targets" | while read -r repo name; do
         [ -n "$name" ] || continue
         case " $repos " in *" $repo "*) ;; *) printf '%s (from %s) ' "$name" "$repo" ;; esac

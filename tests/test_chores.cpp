@@ -464,7 +464,8 @@ private Q_SLOTS:
         const QString ran = standIns.path() + QStringLiteral("/ran");
         QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral(
             "case $1 in\n"
-            "-Sp) case $6 in\n"
+            "-Sp) eval last=\\${$#}\n"
+            "  case $last in\n"
             "  vlc) printf 'extra vlc\\nextra libvlc\\n' ;;\n"
             "  spotify) printf 'chaotic-aur spotify\\nextra libfoo\\n' ;;\n"
             "  *) exit 1 ;;\n"
@@ -505,10 +506,17 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(ran));
         QCOMPARE(install(QStringLiteral("vlc")), 0);
         QVERIFY(QFile::exists(ran));
-        // register.conf names them where it says.
+        // A [Sources] that names only Flatpak keeps inputOS's own shelf.
         QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")),
-                      QStringLiteral("[Helpers]\nJobs=\n[Sources]\nRepos=extra, chaotic-aur\n")));
+                      QStringLiteral("[Sources]\nFlatpak=https://dl.flathub.org/repo/\n")));
+        QCOMPARE(install(QStringLiteral("spotify")), 2);
+        // register.conf names them where it says, however its header is
+        // spaced.
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")),
+                      QStringLiteral("[Helpers]\nJobs=\n[Sources] \nRepos = extra, chaotic-aur\n")));
         QCOMPARE(install(QStringLiteral("spotify")), 0);
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")), QStringLiteral(" [Sources]\nRepos=core extra\n")));
+        QCOMPARE(install(QStringLiteral("spotify")), 2);
         QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")), QStringLiteral("[Sources]\nRepos=core\n")));
         QCOMPARE(install(QStringLiteral("vlc")), 2);
         QVERIFY2(said.contains(QStringLiteral("vlc (from extra) libvlc (from extra)")), qPrintable(said));
@@ -541,8 +549,12 @@ private Q_SLOTS:
         QVERIFY2(said.contains(QStringLiteral("this needs org.example.App (from other)")), qPrintable(said));
         QCOMPARE(flatpak(QStringLiteral("flathub"), none, etc.filePath(QStringLiteral("os-release"))), 0);
         QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")),
-                      QStringLiteral("[Sources]\nFlatpak=https://example.com/repo/\n")));
+                      QStringLiteral("[Sources ]\nFlatpak=https://example.com/repo/\n")));
         QCOMPARE(flatpak(QStringLiteral("other"), etc.filePath(QStringLiteral("split-rock/register.conf")), none), 0);
+        // A [Sources] that names only the shelf keeps Flathub alone on inputOS.
+        QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")), QStringLiteral("[Sources]\nRepos=core\n")));
+        QCOMPARE(flatpak(QStringLiteral("other"), etc.filePath(QStringLiteral("split-rock/register.conf")),
+                         etc.filePath(QStringLiteral("os-release"))), 2);
         QFile file(ran);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(file.readAll()).count(QStringLiteral("flatpak install --user")), 3);

@@ -193,7 +193,11 @@ so an app reaches a person through a store that looked at it first.
 - **Downloads.** An installer or script for Linux (`.sh`, `.run`,
   `.AppImage`, `.deb`, `.rpm`, pacman's packages) that Protector checks and
   finds nothing known in is said once, as a notification: no store looked at
-  it, so run it only if you trust where it came from.
+  it, so run it only if you trust where it came from. Got it needs no
+  password, as for a file already set aside.
+- **Each line on its own.** `Repos=` and `Flatpak=` each fall back to
+  inputOS's own when that line is missing; a line left empty turns that
+  half of the rule off.
 - **Not a lock.** pacman, flatpak and Discover in the person's own hands are
   theirs to use: the rule is what the Helpers do, not what the computer
   allows.

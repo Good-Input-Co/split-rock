@@ -561,6 +561,16 @@ private Q_SLOTS:
         QCOMPARE(first.value(QStringLiteral("title")).toString(), QStringLiteral("“setup.sh” is an installer from the web"));
         QCOMPARE(protector.alerts(1000).size(), 2);
         QCOMPARE(protector.alerts(1001).size(), 0);
+        // Seeing it decides nothing, so it needs no password; only its own
+        // person sees it.
+        int code = -1;
+        protector.run(QStringLiteral("protector-seen"), {first.value(QStringLiteral("id")).toString()}, 1001,
+                      [](const QString &) {}, [&code](int c) { code = c; });
+        QCOMPARE(code, 2);
+        protector.run(QStringLiteral("protector-seen"), {first.value(QStringLiteral("id")).toString()}, 1000,
+                      [](const QString &) {}, [&code](int c) { code = c; });
+        QCOMPARE(code, 0);
+        QCOMPARE(protector.alerts(1000).size(), 1);
         for (const char *yes : {"a.sh", "b.RUN", "c.deb", "d.rpm", "e-1-1-x86_64.pkg.tar.zst", "f.appimage"})
             QVERIFY2(isInstaller(QString::fromUtf8(yes)), yes);
         for (const char *no : {".sh", "sh", "a.shx", "a.zip", "a.exe", "a.flatpakref"})
