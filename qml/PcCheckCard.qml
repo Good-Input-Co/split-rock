@@ -259,7 +259,7 @@ CardFrame {
         wrapMode: Text.WordWrap
         text: card.stage === "sent"
             ? "It counts toward this model's label on the public list. A model that's new to the list shows up once we've read its name. After a big update, check and send again: the new report takes the old one's\u00a0place."
-            : "It goes to goodinput.co and counts toward this model's label on the public\u00a0list."
+            : "It goes to goodinput.co and counts toward this model's label on the public list. Good Input sees your internet address as it arrives, and never puts it with the\u00a0report."
         color: theme.quiet
         font.pixelSize: 13
         lineHeight: 1.35

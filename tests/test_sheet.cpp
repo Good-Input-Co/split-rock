@@ -150,6 +150,7 @@ private Q_SLOTS:
         PcCheck *check = h.pcCheck();
         check->setLookScript(QStringLiteral("sleep 1; cat '" FIXTURES_DIR "/chores/pc-look.txt'"));
         check->setAttempt([](const QString &) {});
+        check->setNote([](const QString &) {});
         // Nowhere, a port nothing listens on, or a service started by hand
         // to see the thanks.
         const QString service = qEnvironmentVariable("SPLIT_ROCK_PC_SERVICE");

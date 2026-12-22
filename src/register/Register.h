@@ -6,6 +6,7 @@
 
 #include <QDBusConnection>
 #include <QDBusContext>
+#include <QDate>
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -101,6 +102,8 @@ private:
 
     void authorize(Run run, const Job &job);
     void begin(Run run, const Job &job);
+    // Writes a note's one line, with no job run and no change held up.
+    void note(const Run &run, const Job &job);
     void line(Run &run, const QString &text);
     void finish(const Run &run, int exitCode);
     void send(const QString &destination, const QString &signal, const QVariantList &arguments);
@@ -112,6 +115,12 @@ private:
     // Asks waiting for the password prompt, by account: at most a few at a
     // time, so no one can queue prompts or fill anything without a password.
     QHash<uint, int> m_asking;
+
+    // Notes written today, by account. A note asks for no password, so only
+    // so many a day may cost the record a line.
+    static constexpr int NotesADay = 20;
+    QDate m_notesDay;
+    QHash<uint, int> m_notes;
 
     Record *m_record;
     Authority *m_authority;

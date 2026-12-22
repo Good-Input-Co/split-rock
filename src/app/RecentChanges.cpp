@@ -884,6 +884,13 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                     item.detail = QStringLiteral("Tried through Protector, and it didn't work");
                 else
                     continue;
+            } else if (kind == QLatin1String("note") && entry.value(QStringLiteral("job")).toString() == QLatin1String("pc-report")) {
+                item.kind = QStringLiteral("pc");
+                item.detail = QStringLiteral("To Good Input, at %1").arg(SettingRows::timeWords(when));
+                if (entry.value(QStringLiteral("arguments")).toArray().first().toString() == QLatin1String("taken-back"))
+                    item.detail = QStringLiteral("Good Input deleted it, at %1").arg(SettingRows::timeWords(when));
+                item.action = QStringLiteral("pc");
+                item.actionLabel = QStringLiteral("Open Check this PC");
             } else if (kind == QLatin1String("protector") && step == QLatin1String("alert")
                        && entry.value(QStringLiteral("level")).toString() == QLatin1String("island")) {
                 item.detail = entry.value(QStringLiteral("body")).toString();

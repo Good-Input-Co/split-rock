@@ -23,11 +23,17 @@ struct Job {
     bool readOnly = false;
     // Done by the register itself, not by split-rock-admin.
     bool own = false;
+    // Changes nothing: only its line in the record, which the person's own
+    // Helper asks for once the thing is done.
+    bool note = false;
 };
 
 const QList<Job> &jobs();
 // The job by its name, or nullptr.
 const Job *findJob(const QString &name);
+
+// Whether a note's arguments are ones it takes.
+bool noteTakes(const Job &job, const QStringList &arguments);
 
 // The title for one run: "Install firefox", "Update", from the job's own
 // title and its checked arguments.

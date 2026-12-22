@@ -50,6 +50,9 @@ const QList<Job> &jobs()
         protector("protector-set", "Change Protector's settings"),
         protector("protector-keep", "Keep something Protector asked about"),
         protector("startup-off", "Stop a program starting by itself"),
+        // Check this PC's line for a report it sent or took back.
+        Job{QStringLiteral("pc-report"), QStringLiteral("io.github.carlsonjm.splitrock.register.pc-report"),
+            QStringLiteral("Sent a Check this PC report"), false, true, true},
     };
     return all;
 }
@@ -61,6 +64,11 @@ const Job *findJob(const QString &name)
             return &job;
     }
     return nullptr;
+}
+
+bool noteTakes(const Job &job, const QStringList &arguments)
+{
+    return job.note && (arguments == QStringList{QStringLiteral("sent")} || arguments == QStringList{QStringLiteral("taken-back")});
 }
 
 QString titleFor(const Job &job, const QStringList &arguments)
@@ -84,6 +92,8 @@ QString titleFor(const Job &job, const QStringList &arguments)
         return QStringLiteral("%1 %2").arg(job.title, arguments.value(0) == QLatin1String("on") ? QStringLiteral("on") : QStringLiteral("off"));
     if (job.name == QLatin1String("protector-set"))
         return QStringLiteral("Protector: %1 %2").arg(arguments.value(0), arguments.value(1));
+    if (job.note && arguments.value(0) == QLatin1String("taken-back"))
+        return QStringLiteral("Took back a Check this PC report");
     return job.title;
 }
 

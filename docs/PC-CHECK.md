@@ -31,11 +31,20 @@ that shows it all, with the exact text under a fold. What went is that text.
 | `checks` | Each part: `works`, `fails` or `skipped` |
 
 Never a serial number, network address, person's name, file or list of apps:
-the look doesn't read them. It goes to `https://goodinput.co/api/pcs` by
+the look doesn't read them. Sending does show Good Input the internet address
+it comes from, as with any website; the preview says so, and it is never put
+with the report. A kernel the person built, or a computer they put together,
+may carry a name they gave it, so the preview gives the kernel its own line.
+
+It goes to `https://goodinput.co/api/pcs` by
 `POST`, and never follows a redirect elsewhere. Sending again replaces the
 report with the same number. Take my report back sends `DELETE` with the
 number and forgets it. A computer with neither inputOS nor Shuffle, or with no
 make or model, has nothing to send.
+
+Where the register runs, as on inputOS, each report sent or taken back gets a
+line in its record, which What changed shows (`REGISTER.md`). Elsewhere the
+Helper alone remembers that a report was sent.
 
 What the service does with reports, and the rules behind each label, are kept
 with the service, in the Good Input site.

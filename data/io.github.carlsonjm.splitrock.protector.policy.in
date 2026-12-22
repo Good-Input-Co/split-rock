@@ -99,4 +99,16 @@
       <allow_active>auth_admin</allow_active>
     </defaults>
   </action>
+  <!-- A line in the record, not a change: no password for the person at the
+       computer, and no one else may ask. -->
+  <action id="io.github.carlsonjm.splitrock.register.pc-report">
+    <description>Note a Check this PC report in the record</description>
+    <message>Only the person using this computer can note a report</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
 </policyconfig>

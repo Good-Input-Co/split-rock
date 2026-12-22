@@ -176,8 +176,39 @@ void Register::authorize(Run run, const Job &job)
             send(run.caller, QStringLiteral("Finished"), {run.ticket, answer == Authority::Answer::Refused ? Refused : NoAuthority});
             return;
         }
-        begin(run, job);
+        if (job.note)
+            note(run, job);
+        else
+            begin(run, job);
     }, run.title);
+}
+
+void Register::note(const Run &run, const Job &job)
+{
+    const QDate today = QDate::currentDate();
+    if (m_notesDay != today) {
+        m_notesDay = today;
+        m_notes.clear();
+    }
+    QString why;
+    if (!noteTakes(job, run.arguments))
+        why = QStringLiteral("refused: that isn't something to note");
+    else if (m_notes.value(run.uid) >= NotesADay)
+        why = QStringLiteral("refused: enough was noted today");
+    else if (!m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket},
+                                          {QStringLiteral("step"), QStringLiteral("done")},
+                                          {QStringLiteral("kind"), QStringLiteral("note")},
+                                          {QStringLiteral("job"), run.job},
+                                          {QStringLiteral("arguments"), QJsonArray::fromStringList(run.arguments)},
+                                          {QStringLiteral("title"), run.title},
+                                          {QStringLiteral("uid"), int(run.uid)},
+                                          {QStringLiteral("for"), int(run.uid)}}))
+        why = QStringLiteral("The record couldn't be written.");
+    else
+        ++m_notes[run.uid];
+    if (!why.isEmpty())
+        send(run.caller, QStringLiteral("Line"), {run.ticket, why});
+    send(run.caller, QStringLiteral("Finished"), {run.ticket, why.isEmpty() ? 0 : 1});
 }
 
 void Register::begin(Run run, const Job &job)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/PcCheck.h"
 
+#include "app/Admin.h"
 #include "app/Product.h"
 
 #include <QDataStream>
@@ -205,6 +206,19 @@ void attemptForReal(const QString &id)
     }
 }
 
+// The report has gone or been deleted by now, so a line that can't be written
+// is only said in the log. Nowhere to write it is ordinary: Shuffle on other
+// systems doesn't run the register.
+void noteForReal(const QString &what)
+{
+    if (!registerRunning())
+        return;
+    QString why;
+    const QStringList program = registerJob({registerProgram()}, QStringLiteral("pc-report"), {what}, &why);
+    if (program.isEmpty() || !QProcess::startDetached(program.first(), program.mid(1)))
+        qWarning().noquote() << QStringLiteral("%1: the record has no line for this report: %2").arg(productName(), why);
+}
+
 // What each question says; the title is the row's own.
 struct Ask {
     QString question;
@@ -262,6 +276,7 @@ PcCheck::PcCheck(QObject *parent)
     , m_lookScript(LookScript)
     , m_service(QStringLiteral("https://goodinput.co/api/pcs"))
     , m_attempt(attemptForReal)
+    , m_note(noteForReal)
 {
 }
 
@@ -474,7 +489,6 @@ QVariantList PcCheck::sends() const
     if (m_look.product == QLatin1String("shuffle"))
         system.append(QStringLiteral("Shuffle %1").arg(m_look.version));
     system.append((m_look.system + QLatin1Char(' ') + m_look.systemVersion).trimmed());
-    system.append(QStringLiteral("Linux %1").arg(m_look.kernel));
     if (!m_look.plasma.isEmpty())
         system.append(QStringLiteral("Plasma %1").arg(m_look.plasma));
     const auto row = [](const QString &title, const QString &detail) {
@@ -482,7 +496,9 @@ QVariantList PcCheck::sends() const
     };
     return {row(QStringLiteral("Make and model"), computer()),
             row(QStringLiteral("Chips"), chips.isEmpty() ? QStringLiteral("None named") : chips.join(QLatin1Char('\n'))),
-            row(QStringLiteral("Software"), system.join(QStringLiteral(" · "))),
+            row(QStringLiteral("Software"), system.join(QStringLiteral(" · "))
+                                                 // On a line of its own: a kernel someone built may carry a name they gave it.
+                                                 + QStringLiteral("\nLinux %1").arg(m_look.kernel)),
             row(QStringLiteral("Results"), results.join(QStringLiteral(", ")) + QLatin1Char('.')),
             row(QStringLiteral("A random number"),
                 QStringLiteral("Made up for this, so you can send again or take the report\u00a0back."))};
@@ -614,6 +630,7 @@ void PcCheck::send()
         }
         m_shared = true;
         QSettings(Organization, Settings).setValue(QStringLiteral("shared"), true);
+        m_note(QStringLiteral("sent"));
         setStage(QStringLiteral("sent"));
     });
 }
@@ -631,6 +648,7 @@ void PcCheck::takeBack()
             // A report sent later starts afresh, with nothing tying the two.
             QSettings(Organization, Settings).clear();
             m_shared = false;
+            m_note(QStringLiteral("taken-back"));
             setStage(QStringLiteral("done"));
             return;
         }

@@ -34,7 +34,9 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
   when it starts again.
 - **Rules, not a model.** Protector raises alarms by rules and known-malware
   lists. A model may later raise an alarm of its own, never lower one.
-- **Nothing leaves this computer.** No lookups, no reports, no telemetry.
+- **Nothing leaves this computer.** No lookups, no reports, no telemetry. A
+  Check this PC report is sent by the person's own Helper, never by the
+  register, which only notes that it went.
 
 ## The jobs
 
@@ -50,6 +52,7 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | `startup-off ID` | Sets aside something that starts by itself | Each time |
 | `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Each time |
 | `protector-set downloads\|startup\|secrets on\|off` | Turns one of Protector's senses on or off | Each time |
+| `pc-report sent\|taken-back` | Writes that a Check this PC report was sent or taken back: a line for that person, with nothing from the report in it. Changes nothing, and at most 20 a day for each account | No; only the person at the computer |
 | `weekly-check` | Runs the weekly security check now | No |
 
 On the bus the register is `io.github.carlsonjm.splitrock.Register` on the
@@ -94,7 +97,8 @@ and reading it stays bounded. The folder is `/var/lib/split-rock`, or what
 `SPLIT_ROCK_STATE` says; inputOS sets it to `/var/lib/inputos`, its own
 compartment that restore points never roll back, so the record of a restore
 survives the restore. What changed reads it for what no other log shows:
-Protector's changes and the warnings it raised.
+Protector's changes, the warnings it raised, and Check this PC reports sent
+or taken back.
 
 ## Protector
 

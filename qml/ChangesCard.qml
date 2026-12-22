@@ -35,6 +35,9 @@ CardFrame {
         case "restore":
             helpers.openChore("restore")
             break
+        case "pc":
+            helpers.openChore("pc")
+            break
         case "protector":
             helpers.openChore("protector")
             break

@@ -115,6 +115,8 @@ public:
 
     void setLookScript(const QString &script) { m_lookScript = script; }
     void setService(const QUrl &service) { m_service = service; }
+    // What writes the register's line for a report: sent or taken-back.
+    void setNote(std::function<void(const QString &what)> note) { m_note = std::move(note); }
     // What an attempt runs, in place of the real thing.
     void setAttempt(std::function<void(const QString &id)> attempt) { m_attempt = std::move(attempt); }
 
@@ -131,6 +133,7 @@ private:
     QString m_lookScript;
     QUrl m_service;
     std::function<void(const QString &id)> m_attempt;
+    std::function<void(const QString &what)> m_note;
     QNetworkAccessManager *m_network = nullptr;
 };
 

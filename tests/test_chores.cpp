@@ -1694,6 +1694,12 @@ private Q_SLOTS:
             {"id":"a5","kind":"protector","step":"alert","level":"noted","title":"Checked","time":"2026-10-08T12:00:00Z"},
             {"id":"a6","kind":"change","job":"startup-off","title":"Protector: stop updater","step":"failed","time":"2026-10-08T11:00:00Z"},
             {"id":"a7","kind":"change","job":"firewall","title":"Firewall on","step":"done","time":"2026-09-01T11:00:00Z"}])");
+        const RecentChanges::Look sent = RecentChanges::readLook(RecentChanges::registerSection(QStringLiteral(
+            R"([{"id":"b1","kind":"note","job":"pc-report","arguments":["sent"],"title":"Sent a Check this PC report","step":"done","time":"2026-10-09T18:00:00Z"}])"))
+            + QStringLiteral("@@ end\n"), {}, Now);
+        QCOMPARE(sent.items.size(), 1);
+        QCOMPARE(sent.items.first().action, QStringLiteral("pc"));
+        QVERIFY(sent.items.first().detail.startsWith(QStringLiteral("To Good Input, at ")));
         const QString section = RecentChanges::registerSection(entries);
         QCOMPARE(section.count(QLatin1Char('\n')), 8);
         const RecentChanges::Look look = RecentChanges::readLook(section + QStringLiteral("@@ end\n"), {}, Now);

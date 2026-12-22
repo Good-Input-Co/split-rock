@@ -245,6 +245,39 @@ private Q_SLOTS:
         QCOMPARE(steps, (QStringList{QStringLiteral("asked"), QStringLiteral("started"), QStringLiteral("done")}));
     }
 
+    void aReportIsNotedForThePersonAlone()
+    {
+        m_polkit.allow = true;
+        m_polkit.asked.clear();
+        const Record record(m_state + QStringLiteral("/record"));
+        const auto notes = [&record] {
+            QJsonArray found;
+            for (const QJsonValue &entry : record.entries()) {
+                if (entry.toObject().value(QStringLiteral("job")).toString() == QLatin1String("pc-report"))
+                    found.append(entry);
+            }
+            return found;
+        };
+        // Nothing but the two things it can say.
+        QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("a line of my own")}), 1);
+        QCOMPARE(call({QStringLiteral("pc-report")}), 1);
+        QVERIFY(notes().isEmpty());
+        QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("sent")}), 0);
+        QCOMPARE(m_polkit.asked.last(), QStringLiteral("io.github.carlsonjm.splitrock.register.pc-report system-bus-name 1"));
+        const QJsonObject entry = notes().first().toObject();
+        QCOMPARE(entry.value(QStringLiteral("title")).toString(), QStringLiteral("Sent a Check this PC report"));
+        QCOMPARE(entry.value(QStringLiteral("for")).toInt(), int(getuid()));
+        QVERIFY(Record::forUser(notes(), getuid() + 1).isEmpty());
+        // A program that keeps asking can't fill the record.
+        for (int i = 1; i < 20; ++i)
+            QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("taken-back")}), 0);
+        QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("sent")}), 1);
+        QCOMPARE(notes().size(), 20);
+        m_polkit.allow = false;
+        QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("sent")}), 126);
+        m_polkit.allow = true;
+    }
+
     void aRefusedJobNeverRuns()
     {
         QFile::remove(m_dir.filePath(QStringLiteral("ran")));

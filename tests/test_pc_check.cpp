@@ -177,6 +177,8 @@ private Q_SLOTS:
         check.setService(service.url());
         QStringList attempts;
         check.setAttempt([&attempts](const QString &id) { attempts.append(id); });
+        QStringList notes;
+        check.setNote([&notes](const QString &what) { notes.append(what); });
         check.check();
         QTRY_COMPARE(check.stage(), QStringLiteral("asking"));
         QCOMPARE(check.questionCount(), 7);
@@ -214,6 +216,7 @@ private Q_SLOTS:
         QVERIFY(service.heads.last().startsWith("DELETE "));
         QCOMPARE(service.bodies.last(), QByteArray("{\"token\":\"" + token.toUtf8() + "\"}"));
         QVERIFY(!check.shared());
+        QCOMPARE(notes, (QStringList{QStringLiteral("sent"), QStringLiteral("taken-back")}));
         check.preview();
         QVERIFY(!check.exactText().contains(token));
     }
@@ -223,6 +226,7 @@ private Q_SLOTS:
         StandInService service;
         service.status = 503;
         PcCheck check;
+        check.setNote([](const QString &) { QFAIL("Nothing was sent, so nothing is noted"); });
         check.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/chores/pc-look.txt'"));
         check.setService(service.url());
         check.check();
