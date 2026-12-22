@@ -2,6 +2,7 @@
 #include "register/Protector.h"
 
 #include "register/HomeCopies.h"
+#include "register/Upkeep.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -149,6 +150,11 @@ void Protector::load()
         m_accounts.insert(it.key(), uint(it.value().toInt()));
     m_alerts = readJson(m_options.folder + QStringLiteral("/alerts.json")).value(QStringLiteral("open")).toArray();
     m_weekly = known.value(QStringLiteral("weekly")).toObject();
+    const QJsonObject upkeep = known.value(QStringLiteral("upkeep")).toObject();
+    m_upkeepOpen = upkeep.value(QStringLiteral("open")).toObject();
+    for (const QJsonValue &key : upkeep.value(QStringLiteral("kept")).toArray())
+        m_upkeepKept.insert(key.toString());
+    m_driveSaid = upkeep.value(QStringLiteral("drives")).toObject();
     const QJsonArray putBack = known.value(QStringLiteral("putBack")).toArray();
     for (const QJsonValue &value : putBack) {
         const QJsonObject one = value.toObject();
@@ -171,7 +177,14 @@ void Protector::save() const
         putBack.append(QJsonObject{{QStringLiteral("path"), one.path},
                                    {QStringLiteral("size"), double(one.size)},
                                    {QStringLiteral("sha256"), one.sha256}});
-    QJsonObject known{{QStringLiteral("weekly"), m_weekly}, {QStringLiteral("putBack"), putBack}};
+    QJsonArray kept;
+    for (const QString &key : m_upkeepKept)
+        kept.append(key);
+    QJsonObject known{{QStringLiteral("weekly"), m_weekly},
+                      {QStringLiteral("putBack"), putBack},
+                      {QStringLiteral("upkeep"), QJsonObject{{QStringLiteral("open"), m_upkeepOpen},
+                                                            {QStringLiteral("kept"), kept},
+                                                            {QStringLiteral("drives"), m_driveSaid}}}};
     if (m_startupKnown)
         known.insert(QStringLiteral("startup"), startup);
     if (m_accountsKnown)
@@ -270,6 +283,16 @@ void Protector::start()
         if (QFileInfo::exists(one.path))
             m_watcher->addPath(one.path);
     }
+    // Upkeep looks a few minutes after the system starts, once the boot's
+    // own services have settled, then every hour.
+    m_running.start();
+    m_upkeep = new QTimer(this);
+    m_upkeep->setInterval(m_options.upkeepPoll);
+    connect(m_upkeep, &QTimer::timeout, this, &Protector::lookAtUpkeep);
+    QTimer::singleShot(m_options.upkeepFirst, this, [this] {
+        lookAtUpkeep();
+        m_upkeep->start();
+    });
     m_audit = new QTimer(this);
     m_audit->setInterval(m_options.auditPoll);
     connect(m_audit, &QTimer::timeout, this, &Protector::readAudit);
@@ -593,6 +616,136 @@ void Protector::lookAtAccounts()
     m_accounts = known;
     m_accountsKnown = true;
     save();
+}
+
+// --- Upkeep ----------------------------------------------------------------
+
+void Protector::lookAtUpkeep()
+{
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    // What is wrong now, by what it is about.
+    QMap<QString, QJsonObject> wrong;
+    const auto startAgain = [](const QString &unit) {
+        return QJsonObject{{QStringLiteral("job"), QStringLiteral("start-service")},
+                           {QStringLiteral("arguments"), QJsonArray{unit}},
+                           {QStringLiteral("text"), QStringLiteral("Start it again")}};
+    };
+
+    // Services of the system's own that stopped working. The hourly
+    // copies' own is said as the copies stopping.
+    QString output;
+    bool copiesFailed = false;
+    if (quick({QStringLiteral("systemctl"), QStringLiteral("--failed"), QStringLiteral("--no-legend"),
+               QStringLiteral("--plain"), QStringLiteral("--type=service")},
+              &output)
+        == 0) {
+        for (const FailedService &service : failedServices(output)) {
+            if (service.unit == QLatin1String("snapper-timeline.service")) {
+                copiesFailed = true;
+                continue;
+            }
+            wrong.insert(QStringLiteral("service:") + service.unit,
+                         QJsonObject{{QStringLiteral("level"), QStringLiteral("ticker")},
+                                     {QStringLiteral("name"), service.unit},
+                                     {QStringLiteral("title"), QStringLiteral("“%1” stopped working").arg(service.description)},
+                                     {QStringLiteral("body"),
+                                      QStringLiteral("A part of the system that runs in the background (%1) stopped. Starting "
+                                                     "it again usually brings it back; if it stops again, Health check "
+                                                     "shows what it said last.")
+                                          .arg(service.unit)},
+                                     {QStringLiteral("fix"), startAgain(service.unit)}});
+        }
+    }
+
+    // The hourly copies of the homes, where the installer set them up: none
+    // newer than three hours, once the register has run that long, means a
+    // file changed since can't be brought back.
+    if (QFileInfo::exists(m_options.systemRoot + QStringLiteral("/etc/snapper/configs/home"))
+        && (copiesFailed || m_running.elapsed() / 1000 >= m_options.copiesLateSecs)) {
+        const QDateTime newest = newestCopy(m_options.snapshots);
+        if (copiesFailed || !newest.isValid() || newest.secsTo(now) > m_options.copiesLateSecs) {
+            QJsonObject copies{{QStringLiteral("level"), QStringLiteral("island")},
+                               {QStringLiteral("title"), QStringLiteral("The hourly copies of your files stopped")},
+                               {QStringLiteral("body"),
+                                newest.isValid()
+                                    ? QStringLiteral("The newest is from %1, so a file changed or deleted since then can't "
+                                                     "be brought back from Protector.")
+                                          .arg(newest.toLocalTime().toString(QStringLiteral("d MMM, HH:mm")))
+                                    : QStringLiteral("There are none yet, so a file changed or deleted can't be brought back "
+                                                     "from Protector.")}};
+            if (copiesFailed)
+                copies.insert(QStringLiteral("fix"), startAgain(QStringLiteral("snapper-timeline.service")));
+            wrong.insert(QStringLiteral("copies"), copies);
+        }
+    }
+
+    // Errors the drive's file system counted: more than were said before.
+    output.clear();
+    if (quick({QStringLiteral("btrfs"), QStringLiteral("device"), QStringLiteral("stats"), m_options.drive}, &output) == 0) {
+        const QMap<QString, qint64> errors = driveErrors(output);
+        for (auto it = errors.cbegin(); it != errors.cend(); ++it) {
+            if (it.value() <= qint64(m_driveSaid.value(it.key()).toDouble(0)))
+                continue;
+            wrong.insert(QStringLiteral("drive:") + it.key(),
+                         QJsonObject{{QStringLiteral("level"), QStringLiteral("island")},
+                                     {QStringLiteral("errors"), double(it.value())},
+                                     {QStringLiteral("title"), QStringLiteral("The drive is reporting errors")},
+                                     {QStringLiteral("body"),
+                                      QStringLiteral("The system's drive (%1) counted %2 read or write errors. Copy your "
+                                                     "files somewhere safe soon, then open Health check.")
+                                          .arg(it.key())
+                                          .arg(it.value())}});
+        }
+    }
+
+    // An update cut off part way: pacman's lock left behind for ten minutes
+    // with no package manager running.
+    const QFileInfo lock(m_options.pacmanLock);
+    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !packageManagerRunning(m_options.proc)) {
+        wrong.insert(QStringLiteral("update-cut"),
+                     QJsonObject{{QStringLiteral("level"), QStringLiteral("island")},
+                                 {QStringLiteral("title"), QStringLiteral("An update was cut off")},
+                                 {QStringLiteral("body"),
+                                  QStringLiteral("An update stopped part way, so nothing can be installed or updated until "
+                                                 "it is finished. Open Health check for what to do next.")}});
+    }
+
+    // What cleared is closed, and may be said again; what is new is said.
+    const QStringList open = m_upkeepOpen.keys();
+    for (const QString &key : open) {
+        if (wrong.contains(key) && !findAlert(m_upkeepOpen.value(key).toString()).isEmpty())
+            continue;
+        const QString id = m_upkeepOpen.value(key).toString();
+        m_upkeepOpen.remove(key);
+        if (!findAlert(id).isEmpty())
+            close(id);
+    }
+    for (auto it = m_upkeepKept.begin(); it != m_upkeepKept.end();) {
+        if (wrong.contains(*it))
+            ++it;
+        else
+            it = m_upkeepKept.erase(it);
+    }
+    for (auto it = wrong.cbegin(); it != wrong.cend(); ++it) {
+        if (m_upkeepOpen.contains(it.key()) || m_upkeepKept.contains(it.key()))
+            continue;
+        QJsonObject alert = it.value();
+        alert.insert(QStringLiteral("rule"), QStringLiteral("upkeep"));
+        alert.insert(QStringLiteral("key"), it.key());
+        alert.insert(QStringLiteral("for"), -1);
+        alert.insert(QStringLiteral("actions"), actions({"keep"}));
+        const QJsonObject said = raise(alert);
+        if (!said.isEmpty())
+            m_upkeepOpen.insert(it.key(), said.value(QStringLiteral("id")));
+    }
+    save();
+}
+
+void Protector::afterChange(const QString &job)
+{
+    // A service started again shows within seconds whether it stayed up.
+    if (job == QLatin1String("start-service"))
+        QTimer::singleShot(5000, this, &Protector::lookAtUpkeep);
 }
 
 // --- Downloads -------------------------------------------------------------
@@ -1142,6 +1295,16 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
                 programs.append(alert.value(QStringLiteral("program")));
                 allowed.insert(family, programs);
                 m_settings.insert(QStringLiteral("allowed"), allowed);
+            }
+            if (rule == QLatin1String("upkeep")) {
+                // Not said again until it clears; a drive, until it counts
+                // more errors than these.
+                const QString key = alert.value(QStringLiteral("key")).toString();
+                if (key.startsWith(QLatin1String("drive:")))
+                    m_driveSaid.insert(key.mid(6), alert.value(QStringLiteral("errors")));
+                else
+                    m_upkeepKept.insert(key);
+                m_upkeepOpen.remove(key);
             }
             close(alert.value(QStringLiteral("id")).toString());
             m_record->write(QJsonObject{{QStringLiteral("id"), alert.value(QStringLiteral("id"))},

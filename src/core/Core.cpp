@@ -367,7 +367,9 @@ QVariantMap Core::protectorFact() const
         {QStringLiteral("rule"), rule},
         {QStringLiteral("level"), levelName(Level::Island)},
         {QStringLiteral("attention"), m_protectorAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
-        {QStringLiteral("icon"), rule == QLatin1String("malware") ? QStringLiteral("security-medium") : QStringLiteral("security-low")},
+        {QStringLiteral("icon"), rule == QLatin1String("malware") ? QStringLiteral("security-medium")
+                                 : rule == QLatin1String("upkeep")  ? QStringLiteral("dialog-warning")
+                                                                    : QStringLiteral("security-low")},
         {QStringLiteral("actionText"), QStringLiteral("Open Protector")},
         {QStringLiteral("keywords"), QStringList{QStringLiteral("protector"), QStringLiteral("security"),
                                                  QStringLiteral("virus"), QStringLiteral("defender")}},

@@ -16,6 +16,7 @@
 #include "register/Quarantine.h"
 #include "register/Record.h"
 #include "register/Senses.h"
+#include "register/Upkeep.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -36,6 +37,7 @@
 #include <QTimeZone>
 #include <QCryptographicHash>
 #include <fcntl.h>
+#include <memory>
 
 #include <sys/stat.h>
 #include <signal.h>
@@ -1260,6 +1262,146 @@ private Q_SLOTS:
         protector.run(QStringLiteral("protector-set"), {QStringLiteral("everything"), QStringLiteral("off")}, 1000,
                       [](const QString &) {}, [&code](int c) { code = c; });
         QCOMPARE(code, 2);
+    }
+
+    void upkeepIsSaidOnceAndComesDownWhenMended()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::/home/test:/bin/bash\n");
+        write(dir.filePath(QStringLiteral("root/etc/snapper/configs/home")), "SUBVOLUME=\"/home\"\n");
+        write(dir.filePath(QStringLiteral("snapshots/40/info.xml")),
+              "<snapshot><num>40</num><date>2026-12-20 08:00:01</date></snapshot>");
+        Record record(dir.filePath(QStringLiteral("record")));
+        // What the system says now, changed by the test as it goes.
+        QString failed = QStringLiteral("cups.service loaded failed failed CUPS Scheduler\n"
+                                        "snapper-timeline.service loaded failed failed Timeline of Snapper Snapshots\n"
+                                        "bad name.service loaded failed failed x\n");
+        QString stats = QStringLiteral("[/dev/nvme0n1p2].write_io_errs    0\n[/dev/nvme0n1p2].read_io_errs     3\n"
+                                       "[/dev/nvme0n1p2].corruption_errs  1\n[/dev/nvme0n1p2].generation_errs  0\n");
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.snapshots = dir.filePath(QStringLiteral("snapshots"));
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        options.pacmanLock = dir.filePath(QStringLiteral("db.lck"));
+        options.proc = dir.filePath(QStringLiteral("proc"));
+        options.copiesLateSecs = 0;
+        options.upkeepFirst = 3600 * 1000;
+        options.quick = [&failed, &stats](const QStringList &command, QString *output) {
+            if (command.value(0) == QLatin1String("systemctl") && output)
+                *output = failed;
+            else if (command.value(0) == QLatin1String("btrfs") && output)
+                *output = stats;
+            return 0;
+        };
+        // The lock is old and nothing holds it.
+        write(options.pacmanLock, "");
+        QFile lock(options.pacmanLock);
+        QVERIFY(lock.open(QIODevice::ReadWrite));
+        QVERIFY(lock.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-3600), QFileDevice::FileModificationTime));
+        lock.close();
+        write(options.proc + QStringLiteral("/77/comm"), "kwin_wayland\n");
+
+        auto protector = std::make_unique<Protector>(&record, options);
+        QSignalSpy alerted(protector.get(), &Protector::alerted);
+        QSignalSpy closed(protector.get(), &Protector::closed);
+        protector->start();
+        protector->lookAtUpkeep();
+        QHash<QString, QJsonObject> byKey;
+        for (const auto &one : alerted) {
+            const QJsonObject alert = one.first().toJsonObject();
+            QCOMPARE(alert.value(QStringLiteral("rule")).toString(), QStringLiteral("upkeep"));
+            QCOMPARE(alert.value(QStringLiteral("for")).toInt(), -1);
+            byKey.insert(alert.value(QStringLiteral("key")).toString(), alert);
+        }
+        QCOMPARE(byKey.keys().size(), 4);
+        // A stopped service, with its Do it.
+        const QJsonObject cups = byKey.value(QStringLiteral("service:cups.service"));
+        QCOMPARE(cups.value(QStringLiteral("title")).toString(), QStringLiteral("“CUPS Scheduler” stopped working"));
+        QCOMPARE(cups.value(QStringLiteral("level")).toString(), QStringLiteral("ticker"));
+        QCOMPARE(cups.value(QStringLiteral("fix")).toObject().value(QStringLiteral("job")).toString(), QStringLiteral("start-service"));
+        QCOMPARE(cups.value(QStringLiteral("fix")).toObject().value(QStringLiteral("arguments")).toArray(),
+                 QJsonArray{QStringLiteral("cups.service")});
+        // The copies' own service is said as the copies stopping, with the
+        // same Do it; a name no job takes is never offered.
+        QVERIFY(!byKey.contains(QStringLiteral("service:snapper-timeline.service")));
+        const QJsonObject copies = byKey.value(QStringLiteral("copies"));
+        QCOMPARE(copies.value(QStringLiteral("level")).toString(), QStringLiteral("island"));
+        QVERIFY2(copies.value(QStringLiteral("body")).toString().contains(QStringLiteral("20 Dec")),
+                 qPrintable(copies.value(QStringLiteral("body")).toString()));
+        QCOMPARE(copies.value(QStringLiteral("fix")).toObject().value(QStringLiteral("arguments")).toArray(),
+                 QJsonArray{QStringLiteral("snapper-timeline.service")});
+        const QJsonObject drive = byKey.value(QStringLiteral("drive:/dev/nvme0n1p2"));
+        QVERIFY(drive.value(QStringLiteral("body")).toString().contains(QStringLiteral("4 read or write errors")));
+        QVERIFY(!drive.contains(QStringLiteral("fix")));
+        QVERIFY(byKey.contains(QStringLiteral("update-cut")));
+
+        // Looking again says nothing new.
+        alerted.clear();
+        protector->lookAtUpkeep();
+        QCOMPARE(alerted.size(), 0);
+        // Got it: not said again while it lasts; the drive, until it counts
+        // more errors.
+        int code = -1;
+        protector->run(QStringLiteral("protector-keep"), {cups.value(QStringLiteral("id")).toString()}, 1000,
+                       [](const QString &) {}, [&code](int c) { code = c; });
+        QCOMPARE(code, 0);
+        protector->run(QStringLiteral("protector-keep"), {drive.value(QStringLiteral("id")).toString()}, 1000,
+                       [](const QString &) {}, [&code](int c) { code = c; });
+        QCOMPARE(code, 0);
+        protector->lookAtUpkeep();
+        QCOMPARE(alerted.size(), 0);
+        // Mended: its warning comes down by itself. A package manager
+        // running holds the lock, so that one is no news either.
+        failed = QStringLiteral("cups.service loaded failed failed CUPS Scheduler\n");
+        write(dir.filePath(QStringLiteral("snapshots/41/info.xml")),
+              "<snapshot><num>41</num><date>" + QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")).toUtf8()
+                  + "</date></snapshot>");
+        write(options.proc + QStringLiteral("/78/comm"), "pacman\n");
+        closed.clear();
+        protector->lookAtUpkeep();
+        QCOMPARE(alerted.size(), 0);
+        QCOMPARE(closed.size(), 2);
+        QCOMPARE(protector->alerts(1000).size(), 0);
+        // What it knows lasts a restart: kept stays kept, a drive's errors
+        // already said stay said, and only more of them are news.
+        protector.reset();
+        protector = std::make_unique<Protector>(&record, options);
+        QSignalSpy again(protector.get(), &Protector::alerted);
+        protector->start();
+        protector->lookAtUpkeep();
+        QCOMPARE(again.size(), 0);
+        stats.replace(QStringLiteral("write_io_errs    0"), QStringLiteral("write_io_errs    2"));
+        protector->lookAtUpkeep();
+        QCOMPARE(again.size(), 1);
+        QVERIFY(again.first().first().toJsonObject().value(QStringLiteral("body")).toString().contains(QStringLiteral("6 read or write")));
+        // Cleared and back: said again.
+        failed.clear();
+        protector->lookAtUpkeep();
+        failed = QStringLiteral("cups.service loaded failed failed CUPS Scheduler\n");
+        protector->lookAtUpkeep();
+        QCOMPARE(again.size(), 2);
+    }
+
+    void upkeepReadsWhatTheSystemSays()
+    {
+        const QList<FailedService> failed = failedServices(QStringLiteral(
+            "\u25CF cups.service loaded failed failed CUPS Scheduler\n"
+            "systemd-fsck@dev-disk-by\\x2duuid-1.service loaded failed failed File System Check\n"
+            "-x.service loaded failed failed planted\n"
+            "ok.service loaded active running fine\n"
+            "cups.service loaded failed failed CUPS Scheduler\n"));
+        QCOMPARE(failed.size(), 2);
+        QCOMPARE(failed.at(0).unit, QStringLiteral("cups.service"));
+        QCOMPARE(failed.at(1).unit, QStringLiteral("systemd-fsck@dev-disk-by\\x2duuid-1.service"));
+        QCOMPARE(failed.at(1).description, QStringLiteral("File System Check"));
+        const QMap<QString, qint64> errors = driveErrors(QStringLiteral(
+            "[/dev/sda2].write_io_errs 1\n[/dev/sda2].flush_io_errs 2\n[/dev/sdb1].read_io_errs 0\n[/dev/sda2 x].read_io_errs 9\n"));
+        QCOMPARE(errors.value(QStringLiteral("/dev/sda2")), 3);
+        QCOMPARE(errors.value(QStringLiteral("/dev/sdb1")), 0);
+        QCOMPARE(errors.size(), 2);
     }
 
     // --- Reading the files ---------------------------------------------

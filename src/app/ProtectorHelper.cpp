@@ -137,6 +137,23 @@ void ProtectorHelper::stop(const QString &alert)
     job(QStringLiteral("Stopping it"), QStringLiteral("startup-off"), {alert});
 }
 
+void ProtectorHelper::fix(const QString &alert)
+{
+    for (const QVariant &value : std::as_const(m_alerts)) {
+        const QVariantMap open = value.toMap();
+        if (open.value(QStringLiteral("id")).toString() != alert)
+            continue;
+        const QVariantMap fix = open.value(QStringLiteral("fix")).toMap();
+        const QStringList arguments = fix.value(QStringLiteral("arguments")).toStringList();
+        // The register checks it again, and asks for the password first.
+        if (open.value(QStringLiteral("rule")).toString() != QLatin1String("upkeep")
+            || fix.value(QStringLiteral("job")).toString() != QLatin1String("start-service") || arguments.size() != 1)
+            return;
+        job(QStringLiteral("Starting it again"), QStringLiteral("start-service"), arguments);
+        return;
+    }
+}
+
 void ProtectorHelper::putBack(const QString &item)
 {
     job(QStringLiteral("Putting it back"), QStringLiteral("quarantine-restore"), {item});

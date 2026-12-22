@@ -80,6 +80,17 @@ public:
         QStringList bring;
         // How long bringing one file back may take before it is ended.
         int bringLimitMs = 120000;
+        // Upkeep (docs/REGISTER.md § Upkeep): the package manager's lock,
+        // the processes, the drive whose errors are counted, and how often
+        // it looks, the first time a few minutes after the system starts.
+        QString pacmanLock = QStringLiteral("/var/lib/pacman/db.lck");
+        QString proc = QStringLiteral("/proc");
+        QString drive = QStringLiteral("/");
+        int upkeepPoll = 60 * 60 * 1000;
+        int upkeepFirst = 5 * 60 * 1000;
+        // How long the hourly copies may go without a new one, once the
+        // register has run that long, before it says they stopped.
+        qint64 copiesLateSecs = 3 * 3600;
     };
 
     Protector(Record *record, Options options, QObject *parent = nullptr);
@@ -109,6 +120,10 @@ public:
     void lookAtDownloadsOf(bool onlyNew);
     void readAudit();
     void watchSecrets();
+    void lookAtUpkeep();
+    // A change through the register finished: what it may have fixed is
+    // looked at again.
+    void afterChange(const QString &job);
     // Checks one file, as a download is checked: queued, and checked one at
     // a time, since each check can take a gigabyte of memory.
     void check(const QString &path, uint uid);
@@ -228,6 +243,14 @@ private:
     static constexpr qint64 SwitchesFor = 30000;
     mutable QJsonObject m_switches;
     mutable QElapsedTimer m_switchesRead;
+    // Upkeep: each open warning's alert by what it is about ("service:x",
+    // "copies", "drive:/dev/x", "update-cut"); those the person said Got it
+    // to, until they clear; and each drive's errors already said.
+    QJsonObject m_upkeepOpen;
+    QSet<QString> m_upkeepKept;
+    QJsonObject m_driveSaid;
+    QTimer *m_upkeep = nullptr;
+    QElapsedTimer m_running;
 };
 
 } // namespace splitrock::reg

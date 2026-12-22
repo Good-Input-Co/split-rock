@@ -153,6 +153,30 @@ the person picks one, opens folders in it and brings a file back.
   brought back here. They are known by their folders and names, not by what
   is in the home today, so an old browser profile's are refused too.
 
+## Upkeep
+
+Health check looks the computer over while someone is signed in. The register
+also looks once an hour, starting a few minutes after the system starts and
+whether or not anyone is signed in. It says only what a person's own session
+can't see or can't mend without the administrator. Each warning comes as a
+Protector warning for every account, so it waits for whoever signs in next.
+
+| What it watches | Said as | Do it |
+| --- | --- | --- |
+| A system service listed as failed | "“CUPS Scheduler” stopped working", a notification | Start it again (`start-service`, with the password prompt) |
+| The hourly copies of the homes, where the installer set them up: none newer than three hours once the register has run that long, or their service failed | "The hourly copies of your files stopped", the island | Start it again, when their service failed |
+| Read, write or corruption errors that btrfs counts on the system's drive, more than were already said | "The drive is reporting errors", the island | None: copy your files, then Health check |
+| pacman's lock left behind for ten minutes with no package manager running | "An update was cut off", the island | None: Health check says what to do next |
+
+- **Do it** is a button on the warning in Protector. It runs only the one job
+  the warning names, and the register checks that job again and asks for the
+  password as it does for any other. Only `start-service` is offered so far.
+- **Said once.** A warning stays until what it is about clears, then comes
+  down by itself; it is said again only if it comes back. Got it keeps it
+  quiet until it clears; for the drive, until more errors are counted.
+  Starting a service again is followed by a fresh look five seconds later.
+  What it already said lasts a restart.
+
 ## The record
 
 The record is `record.jsonl` in the register's folder, one line per step,

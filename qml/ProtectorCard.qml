@@ -291,6 +291,19 @@ CardFrame {
                             onClicked: card.job.stop(modelData.id)
                         }
                         Pill {
+                            objectName: "alertFix"
+                            visible: !!modelData.fix && !!modelData.fix.text
+                            enabled: !card.working
+                            implicitHeight: 40
+                            padding: 16
+                            fontSize: 15
+                            filled: true
+                            tone: card.tone
+                            toneInk: theme.hueInk
+                            text: modelData.fix ? modelData.fix.text : ""
+                            onClicked: card.job.fix(modelData.id)
+                        }
+                        Pill {
                             objectName: "alertKeep"
                             enabled: !card.working
                             implicitHeight: 40

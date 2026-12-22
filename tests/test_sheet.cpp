@@ -672,6 +672,37 @@ private Q_SLOTS:
             QMetaObject::invokeMethod(find(full, QStringLiteral("filesDone")), "clicked");
             QVERIFY(!protector->filesOpen());
 
+            // Upkeep from the register, each with its Do it where one tap
+            // mends it.
+            alerts = QStringLiteral(R"([{"id":"u1","rule":"upkeep","key":"copies","level":"island","title":"The hourly copies of your files stopped",)"
+                                    "\"body\":\"The newest is from 20 Dec, 08:00, so a file changed or deleted since then can\'t be brought back from Protector.\",\"actions\":[\"keep\"],"
+                                    R"("fix":{"job":"start-service","arguments":["snapper-timeline.service"],"text":"Start it again"}},)"
+                                    R"({"id":"u2","rule":"upkeep","key":"service:cups.service","level":"ticker","title":"“CUPS Scheduler” stopped working",)"
+                                    "\"body\":\"A part of the system that runs in the background (cups.service) stopped. Starting it again usually brings it back; if it stops again, Health check shows what it said last.\",\"actions\":[\"keep\"],"
+                                    R"("fix":{"job":"start-service","arguments":["cups.service"],"text":"Start it again"}}])");
+            protector->check();
+            QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("2 things to decide"));
+            QVERIFY(find(full, QStringLiteral("alertFix"))->isVisible());
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38i-protector-upkeep"));
+            protector->setClient({QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("echo \"$@\" > '%1/protector-fix'").arg(jobs.path()),
+                                  QStringLiteral("client")});
+            QMetaObject::invokeMethod(find(full, QStringLiteral("alertFix")), "clicked");
+            QTRY_VERIFY(QFileInfo::exists(jobs.filePath(QStringLiteral("protector-fix"))));
+            QTRY_VERIFY(!protector->busy());
+            QFile fixed(jobs.filePath(QStringLiteral("protector-fix")));
+            QVERIFY(fixed.open(QIODevice::ReadOnly));
+            QCOMPARE(QString::fromUtf8(fixed.readAll()).trimmed(), QStringLiteral("call start-service snapper-timeline.service"));
+            // Only the job a warning names, and only that one job.
+            alerts = QStringLiteral(R"([{"id":"u3","rule":"upkeep","level":"island","title":"x","body":"y","actions":["keep"],)"
+                                    R"("fix":{"job":"remove","arguments":["firefox"],"text":"Do it"}}])");
+            protector->check();
+            QTRY_VERIFY(!protector->busy());
+            QFile::remove(jobs.filePath(QStringLiteral("protector-fix")));
+            protector->fix(QStringLiteral("u3"));
+            QVERIFY(!protector->busy());
+            QVERIFY(!QFileInfo::exists(jobs.filePath(QStringLiteral("protector-fix"))));
+
             // Without the register: said, with the way out.
             state.clear();
             protector->check();

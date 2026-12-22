@@ -557,8 +557,10 @@ void Register::finish(const Run &run, int exitCode)
         if (m_change == run.ticket)
             m_change.clear();
         // A change may have flipped a switch Protector shows.
-        if (m_protector)
+        if (m_protector) {
             m_protector->switchesChanged();
+            m_protector->afterChange(run.job);
+        }
     }
     send(run.caller, QStringLiteral("Finished"), {run.ticket, exitCode});
     m_runs.remove(run.ticket);

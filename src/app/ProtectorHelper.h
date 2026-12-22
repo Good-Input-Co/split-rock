@@ -26,7 +26,8 @@ class ProtectorHelper : public Chore
     // why}); firewall, remoteLogin, tightening ({on, available}); weekly
     // ({time, index, warnings}); checkedToday; checking.
     Q_PROPERTY(QVariantMap protection READ protection NOTIFY changed)
-    // Each open alert: id, rule, level, title, body, actions.
+    // Each open alert: id, rule, level, title, body, actions, and for an
+    // upkeep warning that one tap can mend, fix ({job, arguments, text}).
     Q_PROPERTY(QVariantList alerts READ alerts NOTIFY changed)
     // Each item set aside: id, kind, name, original, signature, when.
     Q_PROPERTY(QVariantList setAside READ setAside NOTIFY changed)
@@ -73,6 +74,9 @@ public:
     // The person's decisions, each through the register.
     Q_INVOKABLE void keep(const QString &alert);
     Q_INVOKABLE void stop(const QString &alert);
+    // An upkeep warning's own Do it, such as starting a stopped service
+    // again: only a job the warning names, and only one Protector offers.
+    Q_INVOKABLE void fix(const QString &alert);
     Q_INVOKABLE void putBack(const QString &item);
     Q_INVOKABLE void remove(const QString &item);
     // downloads, startup or secrets; firewall, remoteLogin or tightening.
