@@ -93,6 +93,9 @@ private:
         QString job;
         QStringList arguments;
         QString title;
+        // What the record and What changed call it, when it isn't the
+        // prompt's words: "Deleted eicar.com for good".
+        QString done;
         bool readOnly = false;
         QString output;
         int pre = -1;

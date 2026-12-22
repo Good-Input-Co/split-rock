@@ -448,7 +448,12 @@ int main(int argc, char **argv)
             showWindow(settingsWindow);
             return;
         }
-        if (!request.isSet(cardOption) || !helpers.openChore(request.value(cardOption), request.value(queryOption)))
+        if (!request.isSet(cardOption))
+            return;
+        // A Helper that can't open now (another is busy) still brings the
+        // window forward if it is open, so a tap on a notice or the island
+        // is never lost.
+        if (!helpers.openChore(request.value(cardOption), request.value(queryOption)) && !window->isVisible())
             return;
         showWindow(window);
     };

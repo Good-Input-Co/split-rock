@@ -41,14 +41,15 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | Job | What it does | Asks |
 | --- | --- | --- |
 | `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `start-service`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
-| `unused`, `kept`, `restore-list` | Read only | Not recorded |
+| `restore-list` | Read only | Not recorded |
 | `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
 | `tightening on\|off` | System tightening: the kernel settings and rarely used modules below | Each time |
-| `quarantine-restore ID` | Puts a set-aside file back where it was, exactly | Each time |
-| `quarantine-delete ID` | Deletes a set-aside file for good | Each time |
+| `quarantine-restore ID` | Puts a set-aside file back where it was, exactly; the prompt and What changed name the file ("Put back eicar.com") | Each time |
+| `quarantine-delete ID` | Deletes a set-aside file for good ("Deleted eicar.com for good") | Each time |
 | `startup-off ID` | Sets aside something that starts by itself | Each time |
 | `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Each time |
+| `protector-seen ID` | Closes a warning about a file already set aside (Got it); the file stays set aside | No; not recorded |
 | `protector-set downloads\|startup\|secrets on\|off` | Turns one of Protector's senses on or off | Each time |
 | `weekly-check` | Runs the weekly security check now | No |
 
@@ -119,15 +120,18 @@ Protector is the register's watch. Its Helper sits after Health check, and is
 listed only where the register is switched on to start with the system or is
 running: Shuffle installs the register without switching it on, so a Shuffle
 computer has no Protector tile, while inputOS switches it on. What it
-finds comes to Core, which says it as an ordinary notification,
-`Protector · …`, on any desktop, and, for what matters at once, opens
-Search's island as well, unless Do Not Disturb is on.
+finds comes to Core, which says it as an ordinary notification under
+Protector's own name, on any desktop, and, for what matters at once, opens
+Search's island as well, unless Do Not Disturb is on. A warning closed in
+Protector (kept, seen, or its file put back or deleted) takes its island
+down and refreshes an open Protector window. Putting a file back or deleting
+it closes the warnings about it.
 
 | Sense | What it watches | When it speaks |
 | --- | --- | --- |
 | Downloads | New and changed files in each person's Downloads folder, once they stop growing, checked by ClamAV (`clamd` when running, else `clamscan`). What a folder holds at the register's first look is taken as already there; a folder that appears later, as Downloads does at a fresh install's first sign-in, is found within half a minute and all of it is checked | A known-malware match is set aside at once, then the island. A file it can't check is only recorded |
 | Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. A sign-in script that only sets harmless variables, as Shuffle's own do, is only recorded. Its first look takes what is there as known |
-| Passwords and keys | Who opens saved browser passwords and cookies, SSH and GnuPG keys and the keyring, through audit watches | A program that isn't the browser, the key's own tools, the sign-in screen's helper opening the wallet, or an installed app: the island, once a day per program |
+| Passwords and keys | Who opens saved browser passwords and cookies, SSH and GnuPG keys and the keyring, through audit watches. Only a read of a watched file counts, matched by its path or its inode; the other names in the same audit event are not reads | A program that isn't the browser, the key's own tools, the sign-in screen's helper opening the wallet, or an installed app: the island, once a day per program |
 | Accounts | The list of accounts | A new administrator account: the island. A new person: a notification |
 | Preloading | `/etc/ld.so.preload` | Anything in it: the island |
 

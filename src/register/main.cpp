@@ -28,6 +28,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QJsonObject>
 #include <QDBusServiceWatcher>
 #include <QTextStream>
 #include <QTimer>
@@ -74,6 +75,11 @@ int serve()
     Protector protector(&record, protecting);
     reg.setProtector(&protector);
     QObject::connect(&protector, &Protector::alerted, &reg, &Register::sendAlert);
+    // A closed alert goes the same way, as {"closed": id}, so Core takes its
+    // island down and an open Protector window reads again.
+    QObject::connect(&protector, &Protector::closed, &reg, [&reg](const QString &id, int owner) {
+        reg.sendAlert(QJsonObject{{QStringLiteral("closed"), id}, {QStringLiteral("for"), owner}});
+    });
 
     if (!reg.publish(bus) || !bus.registerService(QString::fromLatin1(Register::Service))) {
         std::fprintf(stderr, "split-rock-register: the name is taken or not allowed: %s\n",

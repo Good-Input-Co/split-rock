@@ -359,11 +359,40 @@ void Protector::close(const QString &alertId)
 {
     for (qsizetype i = 0; i < m_alerts.size(); ++i) {
         if (m_alerts.at(i).toObject().value(QStringLiteral("id")).toString() == alertId) {
+            const int owner = m_alerts.at(i).toObject().value(QStringLiteral("for")).toInt(-1);
             m_alerts.removeAt(i);
-            break;
+            save();
+            Q_EMIT closed(alertId, owner);
+            return;
         }
     }
     save();
+}
+
+QString Protector::describe(const QString &job, const QStringList &arguments, uint uid, bool done) const
+{
+    if ((job != QLatin1String("quarantine-restore") && job != QLatin1String("quarantine-delete")) || arguments.size() != 1)
+        return {};
+    for (const Quarantine::Item &item : m_quarantine.items()) {
+        if (item.id != arguments.first() || (uid != 0 && item.person != uid))
+            continue;
+        const QString name = plainLine(QFileInfo(item.original).fileName(), 120);
+        if (job == QLatin1String("quarantine-restore"))
+            return QStringLiteral("Put back %1").arg(name);
+        return (done ? QStringLiteral("Deleted %1 for good") : QStringLiteral("Delete %1 for good")).arg(name);
+    }
+    return {};
+}
+
+void Protector::closeAbout(const QString &itemId)
+{
+    QStringList ids;
+    for (const QJsonValue &value : std::as_const(m_alerts)) {
+        if (value.toObject().value(QStringLiteral("item")).toString() == itemId)
+            ids.append(value.toObject().value(QStringLiteral("id")).toString());
+    }
+    for (const QString &id : std::as_const(ids))
+        close(id);
 }
 
 QJsonObject Protector::findAlert(const QString &id) const
@@ -832,7 +861,23 @@ void Protector::readAudit()
     m_auditAt += chunk.size();
     const QJsonObject allowed = m_settings.value(QStringLiteral("allowed")).toObject();
     const QList<Home> people = homes();
-    for (const AuditRead &read : parseAudit(chunk, SecretsKey)) {
+    // Only a read of a file Protector watches is news. A keyed event's other
+    // names (its folder, or a name relative to a folder it had open, as
+    // Flatpak and systemd-tmpfiles give) are not: each read is matched to a
+    // watched file by its path or, failing that, its inode.
+    QHash<QString, QString> watchedInodes;
+    for (const QString &path : std::as_const(m_secretWatches)) {
+        struct stat st {};
+        if (::stat(QFile::encodeName(path).constData(), &st) == 0)
+            watchedInodes.insert(QString::number(st.st_ino), path);
+    }
+    for (AuditRead read : parseAudit(chunk, SecretsKey)) {
+        if (!m_secretWatches.contains(read.path)) {
+            const QString watched = read.inode.isEmpty() ? QString() : watchedInodes.value(read.inode);
+            if (watched.isEmpty())
+                continue;
+            read.path = watched;
+        }
         const QString family = familyOf(read.path);
         if (allowedReader(family, read.exe, allowed.value(family).toVariant().toStringList()))
             continue;
@@ -943,7 +988,7 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
         const bool ok = restore ? m_quarantine.restore(item->id, &where, &why, &size) : m_quarantine.remove(item->id, &why);
         if (!ok)
             return refuse(why);
-        const QString name = QFileInfo(item->original).fileName();
+        closeAbout(item->id);
         if (restore && item->kind == QLatin1String("download")) {
             m_putBack.removeIf([&where](const PutBack &one) { return one.path == where; });
             if (size >= 0)
@@ -960,15 +1005,8 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
                 m_startup.insert(entry.path, entry.sha256);
             save();
         }
-        m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
-                                    {QStringLiteral("kind"), QStringLiteral("change")},
-                                    {QStringLiteral("step"), QStringLiteral("done")},
-                                    {QStringLiteral("job"), job},
-                                    {QStringLiteral("uid"), int(uid)},
-                                    {QStringLiteral("for"), int(item->person)},
-                                    {QStringLiteral("title"), restore ? QStringLiteral("Put back %1").arg(name)
-                                                                      : QStringLiteral("Deleted %1 for good").arg(name)},
-                                    {QStringLiteral("path"), restore ? where : item->original}});
+        // The register's own entry for this run names the file
+        // (Protector::describe), so What changed shows it once.
         line(restore ? QStringLiteral("put back at %1").arg(where) : QStringLiteral("deleted"));
         return done(0);
     }
@@ -995,6 +1033,22 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
             m_audit->stop();
         }
         line(QStringLiteral("%1 %2").arg(arguments.at(0), arguments.at(1)));
+        return done(0);
+    }
+
+    if (job == QLatin1String("protector-seen")) {
+        if (arguments.size() != 1)
+            return refuse(QStringLiteral("takes one alert"));
+        const QJsonObject alert = findAlert(arguments.first());
+        if (alert.isEmpty() || !visible(alert, uid))
+            return refuse(QStringLiteral("there is no such alert of yours"));
+        // Only one whose file is already set aside: anything that still
+        // needs a decision keeps its password.
+        const QString item = alert.value(QStringLiteral("item")).toString();
+        if (alert.value(QStringLiteral("rule")).toString() != QLatin1String("malware") || item.isEmpty() || !m_quarantine.has(item))
+            return refuse(QStringLiteral("only a warning about a file set aside can be marked as seen"));
+        close(alert.value(QStringLiteral("id")).toString());
+        line(QStringLiteral("seen"));
         return done(0);
     }
 

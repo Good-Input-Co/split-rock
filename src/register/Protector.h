@@ -110,6 +110,9 @@ public:
 
 Q_SIGNALS:
     void alerted(const QJsonObject &alert);
+    // An open alert was closed: kept, stopped, seen, or its file put back
+    // or deleted. Core takes its island down.
+    void closed(const QString &alertId, int owner);
     // A download was checked, found clean or not.
     void checked(const QString &path, bool harmful);
 
@@ -124,7 +127,17 @@ private:
     bool on(const QString &sense) const;
     QJsonObject raise(QJsonObject alert);
     void close(const QString &alertId);
+    // Closes the alerts about a file set aside, once it is put back or
+    // deleted: their words no longer hold.
+    void closeAbout(const QString &itemId);
     QJsonObject findAlert(const QString &id) const;
+public:
+    // The words for one of Protector's own jobs, naming what it acts on for
+    // that person ("Delete eicar.com for good"), for the password prompt and
+    // the record; empty when the job's own title says it.
+    // done gives the words for after: "Deleted eicar.com for good".
+    QString describe(const QString &job, const QStringList &arguments, uint uid, bool done) const;
+private:
     bool visible(const QJsonObject &entry, uint uid) const;
     QStringList scanner() const;
     void scanned(const QString &path, uint uid, int exitCode, const QString &output, quint64 device, quint64 inode);

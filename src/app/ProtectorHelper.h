@@ -67,8 +67,16 @@ public:
     // The register's State and Alerts read into the card's lists.
     void read(const QString &state, const QString &alerts);
 
+private Q_SLOTS:
+    // The register raised or closed an alert: an open card reads again, so
+    // what it shows is never older than what Protector knows.
+    void registerSpoke(const QString &json);
+
 private:
     void job(const QString &doing, const QString &name, const QStringList &arguments);
+    // Asks the register, once, to say each alert raised or closed.
+    void listen();
+    bool m_listening = false;
 
     Reader m_reader;
     QStringList m_client;

@@ -47,6 +47,9 @@ const QList<Job> &jobs()
         protector("quarantine-delete", "Delete a file Protector set aside"),
         protector("protector-set", "Change Protector's settings"),
         protector("protector-keep", "Keep something Protector asked about"),
+        // Only a warning about a file already set aside: seeing it changes
+        // nothing, so it asks no password and isn't a change in the record.
+        protector("protector-seen", "Mark a Protector warning as seen", true),
         protector("startup-off", "Stop a program starting by itself"),
     };
     return all;

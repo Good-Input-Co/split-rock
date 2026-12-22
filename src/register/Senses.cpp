@@ -481,7 +481,7 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
         uint uid = 0;
         bool keyed = false;
         QString cwd;
-        QStringList names;
+        QList<QPair<QString, QString>> names;
     };
     QHash<QString, Event> events;
     QStringList order;
@@ -506,7 +506,7 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
         } else if (type == QLatin1String("PATH")) {
             const QString name = fields.value(QStringLiteral("name"));
             if (!name.isEmpty() && name != QLatin1String("(null)"))
-                event.names.append(name);
+                event.names.append({name, fields.value(QStringLiteral("inode"))});
         }
     }
     QList<AuditRead> reads;
@@ -514,11 +514,11 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
         const Event &event = events.value(id);
         if (!event.keyed)
             continue;
-        for (const QString &name : event.names) {
+        for (const auto &[name, inode] : event.names) {
             const QString path = name.startsWith(QLatin1Char('/')) ? name : QDir::cleanPath(event.cwd + QLatin1Char('/') + name);
             if (QFileInfo(path).isDir())
                 continue;
-            reads.append(AuditRead{id, event.exe, path, event.uid});
+            reads.append(AuditRead{id, event.exe, path, event.uid, inode});
         }
     }
     return reads;

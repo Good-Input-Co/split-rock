@@ -341,6 +341,37 @@ class TestCore : public QObject
 private Q_SLOTS:
     // Core's look and the Check for updates Helper fetch the package lists
     // into one folder, which outlives a restart.
+    // A Protector alert is a notification under Protector's own name and the
+    // island; once it is dealt with in Protector, the island comes down.
+    void aProtectorAlertIsToldAndTakenDownWhenDealtWith()
+    {
+        Desk d;
+        d.core->seeProtector({{QStringLiteral("id"), QStringLiteral("a1")}, {QStringLiteral("rule"), QStringLiteral("malware")},
+                              {QStringLiteral("level"), QStringLiteral("island")},
+                              {QStringLiteral("title"), QStringLiteral("Protector set a harmful download aside")},
+                              {QStringLiteral("body"), QStringLiteral("eicar.com")}});
+        QCOMPARE(d.topics.last(), QStringLiteral("protector"));
+        QCOMPARE(d.ticker.last(), QStringLiteral("Protector set a harmful download aside | eicar.com"));
+        const auto shown = [&d] {
+            for (const QVariantMap &fact : d.core->facts()) {
+                if (fact.value(QStringLiteral("topic")).toString() == QLatin1String("protector"))
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(shown());
+        // Another alert's closing changes nothing.
+        d.core->seeProtector({{QStringLiteral("closed"), QStringLiteral("other")}});
+        QVERIFY(shown());
+        d.core->seeProtector({{QStringLiteral("closed"), QStringLiteral("a1")}});
+        QVERIFY(!shown());
+        // Tapping the island opens Protector.
+        d.core->seeProtector({{QStringLiteral("id"), QStringLiteral("a2")}, {QStringLiteral("rule"), QStringLiteral("malware")},
+                              {QStringLiteral("level"), QStringLiteral("island")}, {QStringLiteral("title"), QStringLiteral("Again")}});
+        QVERIFY(d.core->act(QStringLiteral("protector"), QStringLiteral("open")));
+        QCOMPARE(d.opened.last(), QStringLiteral("protector"));
+    }
+
     void updatesShareOneListsFolder()
     {
         QCOMPARE(updatesListsFolder(),

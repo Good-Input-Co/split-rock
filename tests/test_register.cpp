@@ -486,6 +486,7 @@ private Q_SLOTS:
         options.settle = 100;
         Protector protector(&record, options);
         QSignalSpy alerted(&protector, &Protector::alerted);
+        QSignalSpy closedAlerts(&protector, &Protector::closed);
         QSignalSpy checked(&protector, &Protector::checked);
         protector.start();
 
@@ -513,6 +514,13 @@ private Q_SLOTS:
         QCOMPARE(aside.size(), 1);
         QCOMPARE(aside.first().toObject().value(QStringLiteral("name")).toString(), QStringLiteral("game.exe"));
         QVERIFY(protector.state(1001).value(QStringLiteral("setAside")).toArray().isEmpty());
+        // The prompt and What changed name the file, once, and only to its
+        // owner.
+        const QString itemId = aside.first().toObject().value(QStringLiteral("id")).toString();
+        QCOMPARE(protector.describe(QStringLiteral("quarantine-delete"), {itemId}, 1000, false), QStringLiteral("Delete game.exe for good"));
+        QCOMPARE(protector.describe(QStringLiteral("quarantine-delete"), {itemId}, 1000, true), QStringLiteral("Deleted game.exe for good"));
+        QCOMPARE(protector.describe(QStringLiteral("quarantine-restore"), {itemId}, 1000, true), QStringLiteral("Put back game.exe"));
+        QVERIFY(protector.describe(QStringLiteral("quarantine-restore"), {itemId}, 1001, true).isEmpty());
         int code = -1;
         protector.run(QStringLiteral("quarantine-restore"), {aside.first().toObject().value(QStringLiteral("id")).toString()}, 1001,
                       [](const QString &) {}, [&code](int c) { code = c; });
@@ -521,7 +529,10 @@ private Q_SLOTS:
                       [](const QString &) {}, [&code](int c) { code = c; });
         QCOMPARE(code, 0);
         QCOMPARE(read(home + QStringLiteral("/Downloads/game.exe")), QByteArray("EICAR"));
-        QVERIFY(read(record.file()).contains("Put back game.exe"));
+        // Its alert closes with it: its words no longer hold.
+        QVERIFY(protector.alerts(1000).isEmpty());
+        QCOMPARE(closedAlerts.size(), 1);
+        QCOMPARE(closedAlerts.first().at(0).toString(), alert.value(QStringLiteral("id")).toString());
 
         // Put back, it stays put back: that very file isn't checked again.
         const qsizetype checks = checked.size();
@@ -541,6 +552,46 @@ private Q_SLOTS:
         write(home + QStringLiteral("/Downloads/game.exe"), "EICAR, another one");
         QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 2, 5000);
         QVERIFY(!QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
+
+        // Got it on a warning about a file set aside: seen, closed, and the
+        // file stays set aside.
+        const QString second = alerted.last().first().toJsonObject().value(QStringLiteral("id")).toString();
+        protector.run(QStringLiteral("protector-seen"), {second}, 1001, [](const QString &) {}, [&code](int c) { code = c; });
+        QCOMPARE(code, 2);
+        protector.run(QStringLiteral("protector-seen"), {second}, 1000, [](const QString &) {}, [&code](int c) { code = c; });
+        QCOMPARE(code, 0);
+        QVERIFY(protector.alerts(1000).isEmpty());
+        QCOMPARE(closedAlerts.size(), 2);
+        QCOMPARE(protector.state(1000).value(QStringLiteral("setAside")).toArray().size(), 1);
+        QVERIFY(!QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
+    }
+
+    // A file deleted and then made again under the same name is a new
+    // download, even with the same size.
+    void aFileMadeAgainUnderTheSameNameIsChecked()
+    {
+        QTemporaryDir dir;
+        const QString home = dir.filePath(QStringLiteral("home/pat"));
+        write(home + QStringLiteral("/Downloads/invoice-0412.pdf"), "PDF-1.7 harmless");
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::" + home.toUtf8() + ":/bin/bash\n");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.scanner = {QStringLiteral("/bin/sh"), QStringLiteral("-c"),
+                           QStringLiteral("if grep -q EICAR; then echo 'stdin: Eicar-Test-Signature FOUND'; exit 1; fi; exit 0")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        options.settle = 100;
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        protector.start();
+        QTest::qWait(300);
+        QFile::remove(home + QStringLiteral("/Downloads/invoice-0412.pdf"));
+        QTest::qWait(300);
+        write(home + QStringLiteral("/Downloads/invoice-0412.pdf"), "EICAR test file!");
+        QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 1, 5000);
+        QVERIFY(!QFile::exists(home + QStringLiteral("/Downloads/invoice-0412.pdf")));
     }
 
     // A put-back file is compared by reading at most one byte past the size
@@ -709,11 +760,12 @@ private Q_SLOTS:
         QVERIFY(rules.contains("/.ssh/id_ed25519 -p r"));
         QVERIFY(!rules.contains("id_ed25519.pub"));
 
-        const auto event = [&](int serial, const QString &exe, const QString &name, const QString &cwd = QStringLiteral("/")) {
+        const auto event = [&](int serial, const QString &exe, const QString &name, const QString &cwd = QStringLiteral("/"),
+                               const QByteArray &inode = "1") {
             const QByteArray s = QByteArray::number(serial);
             return "type=SYSCALL msg=audit(1734540000.100:" + s + "): arch=c000003e syscall=257 success=yes uid=1000 comm=\"x\" exe=\""
                 + exe.toUtf8() + "\" key=\"split-rock-secrets\"\n" + "type=CWD msg=audit(1734540000.100:" + s + "): cwd=\"" + cwd.toUtf8()
-                + "\"\n" + "type=PATH msg=audit(1734540000.100:" + s + "): item=0 name=\"" + name.toUtf8() + "\" inode=1\n";
+                + "\"\n" + "type=PATH msg=audit(1734540000.100:" + s + "): item=0 name=\"" + name.toUtf8() + "\" inode=" + inode + "\n";
         };
         // Firefox reading its own: nothing.
         append(options.auditLog, event(10, QStringLiteral("/usr/lib/firefox/firefox"), logins));
@@ -737,6 +789,21 @@ private Q_SLOTS:
         append(options.auditLog, event(13, home + QStringLiteral("/.cache/firefox"), logins));
         protector.readAudit();
         QCOMPARE(alerted.size(), 2);
+        // A keyed event's other names aren't reads of a watched file: the
+        // log in /var/log, or a name relative to a folder Flatpak had open.
+        append(options.auditLog, event(16, QStringLiteral("/usr/bin/systemd-tmpfiles"), QStringLiteral("/var/log/lastlog")));
+        append(options.auditLog, event(17, QStringLiteral("/usr/bin/DiscoverNotifier"), QStringLiteral("objects"), home));
+        protector.readAudit();
+        QCOMPARE(alerted.size(), 2);
+        // But a watched file opened by a name relative to an open folder is
+        // still known by its inode.
+        struct stat st {};
+        QCOMPARE(::stat(QFile::encodeName(logins).constData(), &st), 0);
+        append(options.auditLog, event(18, QStringLiteral("/usr/bin/perl"), QStringLiteral("logins.json"), QStringLiteral("/"),
+                                       QByteArray::number(qulonglong(st.st_ino))));
+        protector.readAudit();
+        QCOMPARE(alerted.size(), 3);
+        QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("path")).toString(), logins);
         // Keep lets that program read that kind of file from now on.
         int code = -1;
         protector.run(QStringLiteral("protector-keep"), {alert.value(QStringLiteral("id")).toString()}, 1000,
@@ -747,7 +814,7 @@ private Q_SLOTS:
         append(options.auditLog, event(14, QStringLiteral("/usr/bin/ssh"), home + QStringLiteral("/.ssh/id_ed25519")));
         append(options.auditLog, event(15, QStringLiteral("/usr/bin/curl"), home + QStringLiteral("/.ssh/id_ed25519")));
         protector.readAudit();
-        QCOMPARE(alerted.size(), 3);
+        QCOMPARE(alerted.size(), 4);
         QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("family")).toString(), QStringLiteral("keys"));
     }
 

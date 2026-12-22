@@ -41,8 +41,34 @@ bool ProtectorHelper::busy() const
     return !m_doing.isEmpty();
 }
 
+void ProtectorHelper::listen()
+{
+    if (m_listening)
+        return;
+    const QString service = QStringLiteral("io.github.carlsonjm.splitrock.Register");
+    const QString path = QStringLiteral("/Register");
+    const QString interface = QStringLiteral("io.github.carlsonjm.splitrock.Register1");
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected() || !bus.interface() || !bus.interface()->isServiceRegistered(service).value())
+        return;
+    m_listening = bus.connect(service, path, interface, QStringLiteral("Alert"), this, SLOT(registerSpoke(QString)));
+    if (m_listening)
+        bus.asyncCall(QDBusMessage::createMethodCall(service, path, interface, QStringLiteral("Watch")));
+}
+
+void ProtectorHelper::registerSpoke(const QString &)
+{
+    // While a job runs, its own end reads again.
+    if (busy() || stage() != QLatin1String("done"))
+        return;
+    const QString state = m_reader(QStringLiteral("State"));
+    if (!state.isEmpty())
+        read(state, m_reader(QStringLiteral("Alerts")));
+}
+
 void ProtectorHelper::check()
 {
+    listen();
     m_problem.clear();
     setStage(QStringLiteral("looking"));
     const QString state = m_reader(QStringLiteral("State"));
@@ -96,6 +122,19 @@ void ProtectorHelper::job(const QString &doing, const QString &name, const QStri
 
 void ProtectorHelper::keep(const QString &alert)
 {
+    // A warning about a file already set aside only needs to be seen: no
+    // password, and nothing for What changed.
+    for (const QVariant &value : std::as_const(m_alerts)) {
+        const QVariantMap open = value.toMap();
+        if (open.value(QStringLiteral("id")).toString() != alert)
+            continue;
+        if (open.value(QStringLiteral("rule")).toString() == QLatin1String("malware")
+            && !open.value(QStringLiteral("item")).toString().isEmpty()) {
+            job(QStringLiteral("Marking it as seen"), QStringLiteral("protector-seen"), {alert});
+            return;
+        }
+        break;
+    }
     job(QStringLiteral("Keeping it"), QStringLiteral("protector-keep"), {alert});
 }
 
