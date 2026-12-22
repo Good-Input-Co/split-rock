@@ -32,6 +32,9 @@ class Chore : public QObject
     Q_PROPERTY(int total READ total NOTIFY progressChanged)
     Q_PROPERTY(QString now READ now NOTIFY progressChanged)
     Q_PROPERTY(QString log READ log NOTIFY progressChanged)
+    // The last change ended its wait but carries on by itself in the
+    // register: its card says so calmly, not as a failure.
+    Q_PROPERTY(bool carryingOn READ carryingOn NOTIFY changed)
 
 public:
     // Called just before the job changes anything, with its title and how to
@@ -49,6 +52,7 @@ public:
     int total() const { return m_total; }
     QString now() const { return m_now; }
     QString log() const { return m_log; }
+    bool carryingOn() const { return m_carryingOn; }
     // Looking, or making a change: the card can't be closed, and no other
     // change starts.
     virtual bool busy() const;
@@ -145,6 +149,7 @@ private:
     QProcess *m_process = nullptr;
     WriteDown m_writeDown;
     Report m_report;
+    bool m_carryingOn = false;
 };
 
 } // namespace splitrock

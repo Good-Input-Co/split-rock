@@ -44,6 +44,10 @@ void Chore::setStage(const QString &stage)
     if (m_stage == stage)
         return;
     m_stage = stage;
+    // A change carrying on is said only where the card says the change
+    // ended; any other stage starts afresh.
+    if (stage != QLatin1String("failed"))
+        m_carryingOn = false;
     Q_EMIT changed();
 }
 
@@ -305,7 +309,10 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
         if (m_process == process)
             m_process = nullptr;
         process->deleteLater();
-        done(timedOut && viaRegister ? 124 : status == QProcess::NormalExit ? exitCode : -1, output->trimmed());
+        const int code = timedOut && viaRegister ? 124 : status == QProcess::NormalExit ? exitCode : -1;
+        if (viaRegister)
+            m_carryingOn = code == 124;
+        done(code, output->trimmed());
     });
     connect(process, &QProcess::errorOccurred, this, [this, process, done](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)

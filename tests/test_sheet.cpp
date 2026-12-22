@@ -198,6 +198,48 @@ private Q_SLOTS:
         update->close();
         QTRY_VERIFY(!full->isVisible());
     }
+    // The card stopped waiting but the update goes on in the register: said
+    // calmly, with no Try again.
+    void theUpdateCardSaysAChangeCarriesOn()
+    {
+        QTemporaryDir store;
+        QTemporaryDir bin;
+        const QString client = bin.filePath(QStringLiteral("split-rock-register"));
+        QFile script(client);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\necho 'upgrading firefox...'\necho 'Still running: it carries on by itself.'\nexit 124\n");
+        script.close();
+        script.setPermissions(script.permissions() | QFileDevice::ExeOwner);
+        Helpers h(store.path());
+        SystemUpdate *update = h.systemUpdate();
+        update->setElevate({});
+        update->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        // Two words: a stand-in the test owns, which the trust check would refuse alone.
+        update->setRegister({client, QStringLiteral("--stand-in")}, {QStringLiteral("update")});
+        update->setAppsScript(QStringLiteral("echo Updating apps"));
+        update->setAfterScript(QStringLiteral("printf '@@ end\\n'"));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("update")));
+        window->show();
+        window->setGeometry(0, 0, 560, 800);
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QQuickWindow *full = window.get();
+        QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("updateButton")), "clicked");
+        if (update->stage() == QLatin1String("confirming"))
+            QMetaObject::invokeMethod(find(full, QStringLiteral("updateAnyway")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("failed"), 10000);
+        QVERIFY2(update->carryingOn(), qPrintable(update->log()));
+        QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
+                 QStringLiteral("The update carries on by itself"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23b-update-carries-on"));
+        update->close();
+    }
+
     // Part of the update held back: what waits and what can go ahead, then
     // the rest, then what still waits.
     void theUpdateCardSaysWhatIsHeld()
