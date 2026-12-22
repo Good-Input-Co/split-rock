@@ -15,6 +15,12 @@ ExecStart=@SPLIT_ROCK_REGISTER_PROGRAM@ serve
 Environment=SPLIT_ROCK_STATE=/var/lib/split-rock
 StateDirectory=split-rock
 StateDirectoryMode=0755
+# Each change runs as a unit of its own and keeps its output here, which a
+# restart of the register leaves in place, so the register finds a change
+# still running and follows it to its end.
+RuntimeDirectory=split-rock
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 Restart=on-failure
 RestartSec=2
 

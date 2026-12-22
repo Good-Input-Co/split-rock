@@ -23,6 +23,10 @@ struct Job {
     bool readOnly = false;
     // Done by the register itself, not by split-rock-admin.
     bool own = false;
+    // A change to the person's own files only: recorded, but it neither
+    // waits for nor holds the system's one change at a time, so nothing
+    // the person runs can hold an update up through it.
+    bool apart = false;
 };
 
 const QList<Job> &jobs();

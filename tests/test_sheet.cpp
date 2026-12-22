@@ -198,6 +198,48 @@ private Q_SLOTS:
         update->close();
         QTRY_VERIFY(!full->isVisible());
     }
+    // The card stopped waiting but the update goes on in the register: said
+    // calmly, with no Try again.
+    void theUpdateCardSaysAChangeCarriesOn()
+    {
+        QTemporaryDir store;
+        QTemporaryDir bin;
+        const QString client = bin.filePath(QStringLiteral("split-rock-register"));
+        QFile script(client);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\necho 'upgrading firefox...'\necho 'Still running: it carries on by itself.'\nexit 124\n");
+        script.close();
+        script.setPermissions(script.permissions() | QFileDevice::ExeOwner);
+        Helpers h(store.path());
+        SystemUpdate *update = h.systemUpdate();
+        update->setElevate({});
+        update->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        // Two words: a stand-in the test owns, which the trust check would refuse alone.
+        update->setRegister({client, QStringLiteral("--stand-in")}, {QStringLiteral("update")});
+        update->setAppsScript(QStringLiteral("echo Updating apps"));
+        update->setAfterScript(QStringLiteral("printf '@@ end\\n'"));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("update")));
+        window->show();
+        window->setGeometry(0, 0, 560, 800);
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QQuickWindow *full = window.get();
+        QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("updateButton")), "clicked");
+        if (update->stage() == QLatin1String("confirming"))
+            QMetaObject::invokeMethod(find(full, QStringLiteral("updateAnyway")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("failed"), 10000);
+        QVERIFY2(update->carryingOn(), qPrintable(update->log()));
+        QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
+                 QStringLiteral("The update carries on by itself"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23b-update-carries-on"));
+        update->close();
+    }
+
     // Part of the update held back: what waits and what can go ahead, then
     // the rest, then what still waits.
     void theUpdateCardSaysWhatIsHeld()
@@ -630,6 +672,78 @@ private Q_SLOTS:
             QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Protection is partly off"));
             QCOMPARE(find(full, QStringLiteral("protector-firewall"))->property("trailing").toString(), QStringLiteral("Turn on"));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38c-protector-partly-off"));
+
+            // The hourly copies of the person's files, and one brought back.
+            const QDateTime hour = QDateTime::currentDateTime().addSecs(-1200);
+            const auto at = [&hour](int hoursAgo) { return hour.addSecs(-3600 * hoursAgo).toUTC().toString(Qt::ISODate); };
+            state = QStringLiteral(R"({"protector":{"downloads":{"on":true,"available":true},"startup":{"on":true,"available":true},)"
+                                   R"("secrets":{"on":true,"available":true},"firewall":{"on":true,"available":true},)"
+                                   R"("tightening":{"on":true,"available":true},"remoteLogin":{"on":false,"available":true},)"
+                                   R"("weekly":{"time":"%1","index":71,"warnings":[]},"setAside":[],"copies":{"count":31,"newest":"%2"}}})")
+                        .arg(weekAgo, at(0));
+            protector->check();
+            QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
+            QCOMPARE(find(full, QStringLiteral("protector-copies"))->property("trailing").toString(), QStringLiteral("Bring a file back"));
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38e-protector-copies"));
+            const QString script = QStringLiteral(
+                "case $2 in\n"
+                "home-copies) echo '[{\"number\":31,\"time\":\"%1\"},{\"number\":30,\"time\":\"%2\"},{\"number\":29,\"time\":\"%3\"},{\"number\":12,\"time\":\"%4\"}]' ;;\n"
+                "home-look) if [ -z \"$4\" ]; then echo '[{\"name\":\"Documents\",\"folder\":true,\"size\":0,\"time\":\"%2\"},{\"name\":\"Pictures\",\"folder\":true,\"size\":0,\"time\":\"%2\"}]';"
+                " else echo '[{\"name\":\"Trip\",\"folder\":true,\"size\":0,\"time\":\"%3\"},{\"name\":\"Budget 2027.ods\",\"folder\":false,\"size\":48211,\"time\":\"%3\"},"
+                "{\"name\":\"Cover letter.odt\",\"folder\":false,\"size\":20480,\"time\":\"%2\"}]'; fi ;;\n"
+                "home-bring) echo \"brought back as /home/test/Documents/Cover letter (copy from 22 Dec 09:40).odt\" ;;\n"
+                "esac\n").arg(at(0), at(1), at(2), at(26));
+            protector->setClient({QStringLiteral("/bin/sh"), QStringLiteral("-c"), script, QStringLiteral("client")});
+            QMetaObject::invokeMethod(find(full, QStringLiteral("protector-copies")), "clicked");
+            QTRY_COMPARE(protector->copies().size(), 4);
+            QTRY_VERIFY(!protector->busy());
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Bring a file back"));
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38f-protector-pick-a-time"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("copy-30")), "clicked");
+            QTRY_COMPARE(protector->copy(), 30);
+            QTRY_VERIFY(!protector->busy());
+            QMetaObject::invokeMethod(find(full, QStringLiteral("entry-Documents")), "clicked");
+            QTRY_COMPARE(protector->folder(), QStringLiteral("Documents"));
+            QTRY_VERIFY(!protector->busy());
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38g-protector-folder"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("entry-Cover letter.odt")), "clicked");
+            QTRY_VERIFY(!protector->brought().isEmpty());
+            QTRY_VERIFY(!protector->busy());
+            QVERIFY(find(full, QStringLiteral("protectorBrought"))->isVisible());
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38h-protector-brought-back"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("filesDone")), "clicked");
+            QVERIFY(!protector->filesOpen());
+
+            // Upkeep from the register, each with its Do it where one tap
+            // mends it.
+            alerts = QStringLiteral(R"([{"id":"u1","rule":"upkeep","key":"copies","level":"island","title":"The hourly copies of your files stopped",)"
+                                    "\"body\":\"The newest is from 20 Dec, 08:00, so a file changed or deleted since then can\'t be brought back from Protector.\",\"actions\":[\"keep\"],"
+                                    R"("fix":{"job":"start-service","arguments":["snapper-timeline.service"],"text":"Start it again"}},)"
+                                    R"({"id":"u2","rule":"upkeep","key":"service:cups.service","level":"ticker","title":"“CUPS Scheduler” stopped working",)"
+                                    "\"body\":\"A part of the system that runs in the background (cups.service) stopped. Starting it again usually brings it back; if it stops again, Health check shows what it said last.\",\"actions\":[\"keep\"],"
+                                    R"("fix":{"job":"start-service","arguments":["cups.service"],"text":"Start it again"}}])");
+            protector->check();
+            QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("2 things to decide"));
+            QVERIFY(find(full, QStringLiteral("alertFix"))->isVisible());
+            shows(QStringLiteral("protectorCard"), QStringLiteral("38i-protector-upkeep"));
+            protector->setClient({QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("echo \"$@\" > '%1/protector-fix'").arg(jobs.path()),
+                                  QStringLiteral("client")});
+            QMetaObject::invokeMethod(find(full, QStringLiteral("alertFix")), "clicked");
+            QTRY_VERIFY(QFileInfo::exists(jobs.filePath(QStringLiteral("protector-fix"))));
+            QTRY_VERIFY(!protector->busy());
+            QFile fixed(jobs.filePath(QStringLiteral("protector-fix")));
+            QVERIFY(fixed.open(QIODevice::ReadOnly));
+            QCOMPARE(QString::fromUtf8(fixed.readAll()).trimmed(), QStringLiteral("call start-service snapper-timeline.service"));
+            // Only the job a warning names, and only that one job.
+            alerts = QStringLiteral(R"([{"id":"u3","rule":"upkeep","level":"island","title":"x","body":"y","actions":["keep"],)"
+                                    R"("fix":{"job":"remove","arguments":["firefox"],"text":"Do it"}}])");
+            protector->check();
+            QTRY_VERIFY(!protector->busy());
+            QFile::remove(jobs.filePath(QStringLiteral("protector-fix")));
+            protector->fix(QStringLiteral("u3"));
+            QVERIFY(!protector->busy());
+            QVERIFY(!QFileInfo::exists(jobs.filePath(QStringLiteral("protector-fix"))));
 
             // Without the register: said, with the way out.
             state.clear();

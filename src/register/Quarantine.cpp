@@ -302,7 +302,7 @@ bool Quarantine::has(const QString &id) const
     return !id.isEmpty() && !id.contains(QLatin1Char('/')) && !id.startsWith(QLatin1Char('.')) && QFileInfo::exists(m_folder + QLatin1Char('/') + id + QStringLiteral("/item.json"));
 }
 
-bool Quarantine::restore(const QString &id, QString *where, QString *why)
+bool Quarantine::restore(const QString &id, QString *where, QString *why, qint64 *size)
 {
     const auto fail = [why](const QString &reason) {
         if (why)
@@ -350,6 +350,10 @@ bool Quarantine::restore(const QString &id, QString *where, QString *why)
         ::chmod(kept.constData(), 0000);
         ::close(dir);
         return fail(QStringLiteral("the kept copy can't be read"));
+    }
+    if (size) {
+        struct stat copy {};
+        *size = ::fstat(from, &copy) == 0 ? qint64(copy.st_size) : -1;
     }
     QString target = name;
     int to = -1;

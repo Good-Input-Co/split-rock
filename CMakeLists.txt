@@ -253,6 +253,8 @@ install(TARGETS split-rock-tools-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}
 # own, and the program, which is also the Helpers' client.
 add_library(splitrock_register STATIC
     src/register/Authority.cpp
+    src/register/HomeCopies.cpp
+    src/register/Upkeep.cpp
     src/register/Jobs.cpp
     src/register/Protector.cpp
     src/register/Quarantine.cpp

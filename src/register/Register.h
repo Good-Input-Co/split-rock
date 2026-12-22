@@ -8,11 +8,14 @@
 #include <QDBusContext>
 #include <QHash>
 #include <QJsonObject>
+#include <QDateTime>
 #include <QObject>
 #include <QSet>
 #include <QStringList>
 
 class QDBusServiceWatcher;
+
+class QTimer;
 
 namespace splitrock::reg {
 
@@ -48,6 +51,18 @@ public:
         QString settings;
         // How long a job may run before it is stopped, in milliseconds.
         int timeLimit = 3 * 60 * 60 * 1000;
+        // Where each running change keeps its output and, once it ends, its
+        // exit code: a change runs on its own, outside the register, so a
+        // restart of the register never stops it (docs/REGISTER.md § A change
+        // outlives the register).
+        QString jobs;
+        // What runs a change on its own: this program's "job" mode, started
+        // by systemd as a unit of its own on a real computer, or directly in
+        // a test.
+        QStringList wrapper;
+        QStringList launch;
+        // What holds off shutdown and sleep while a change runs; none when empty.
+        QStringList inhibit;
     };
 
     Register(Record *record, Authority *authority, Options options, QObject *parent = nullptr);
@@ -93,16 +108,37 @@ private:
         QString job;
         QStringList arguments;
         QString title;
+        // What the record and What changed call it, when it isn't the
+        // prompt's words: "Deleted eicar.com for good".
+        QString done;
+        // Whose the row is in the record: everyone's (-1), or, when it names
+        // one person's file, theirs.
+        int owner = -1;
         bool readOnly = false;
         QString output;
         int pre = -1;
         int post = -1;
+        // A change running on its own: its folder, how far its output has
+        // been read, and when it began.
+        QString folder;
+        qint64 read = 0;
+        QDateTime began;
+        bool stopping = false;
     };
 
     void authorize(Run run, const Job &job);
     void begin(Run run, const Job &job);
     void line(Run &run, const QString &text);
     void finish(const Run &run, int exitCode);
+    // Runs a change on its own and follows it; a change found running at
+    // start is followed the same way.
+    void launch(Run &run);
+    void follow(const QString &ticket);
+    // Whether the change's own process still runs.
+    static bool alive(const QString &folder);
+    // A change the register was running when it stopped: followed on if it
+    // still runs, ended with its code if it ended, or else interrupted.
+    void resume(const QJsonObject &entry);
     void send(const QString &destination, const QString &signal, const QVariantList &arguments);
     // The caller's account; NoUid when it can't be told, which is refused.
     static constexpr uint NoUid = uint(-1);
@@ -112,6 +148,8 @@ private:
     // Asks waiting for the password prompt, by account: at most a few at a
     // time, so no one can queue prompts or fill anything without a password.
     QHash<uint, int> m_asking;
+    // Read-only jobs running at once, by account.
+    static constexpr int MaxLooks = 2;
 
     Record *m_record;
     Authority *m_authority;
@@ -121,6 +159,7 @@ private:
     QDBusServiceWatcher *m_watching = nullptr;
     QHash<QString, uint> m_watchers;
     QHash<QString, Run> m_runs;
+    QHash<QString, QTimer *> m_following;
     QString m_change;
 };
 

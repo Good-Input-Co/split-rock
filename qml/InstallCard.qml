@@ -17,7 +17,9 @@ CardFrame {
     readonly property bool removing: card.job.removing
     readonly property bool yours: card.job.yours
     readonly property bool store: card.job.store
-    hue: card.stage === "failed" ? "coral" : "violet"
+    // The wait ended but the change goes on in the register: said calmly.
+    readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
+    hue: card.stage === "failed" && !card.carrying ? "coral" : "violet"
 
     function search(text) {
         if (text.trim() !== "")
@@ -27,7 +29,7 @@ CardFrame {
     CardHead {
         headingObjectName: "installHeading"
         tone: card.tone
-        icon: card.stage === "done" || card.stage === "removed" || card.stage === "added" ? Icons.check : card.stage === "failed" ? Icons.alert
+        icon: card.stage === "done" || card.stage === "removed" || card.stage === "added" ? Icons.check : card.stage === "failed" && !card.carrying ? Icons.alert
             : card.yours && card.stage !== "confirm" ? Icons.apps : card.removing ? Icons.trash : Icons.download
         spinning: false
         heading: {
@@ -49,7 +51,9 @@ CardFrame {
             case "store": return card.job.storeMissing ? "This computer has no app store yet" : "This computer has the app store"
             case "adding": return "Adding the app store"
             case "added": return "The app store is added"
-            case "failed": return card.store ? "Adding the app store didn't finish"
+            case "failed": return card.carrying ? (card.store ? "Adding the app store" : card.removing ? "Removing " + card.picked.name
+                                                   : "Installing " + card.picked.name) + " carries on by itself"
+                                : card.store ? "Adding the app store didn't finish"
                                 : card.removing ? "Removing didn't finish" : "Installing didn't finish"
             }
             return card.removing ? "Remove an app" : "Install an app"
@@ -86,7 +90,7 @@ CardFrame {
                                  : "Discover is in your apps, with Flathub's apps in it."
             case "adding": return "This takes a minute or two on a good connection. You can keep working."
             case "added": return "Discover is in your apps, and Install an app now finds Flathub's apps too."
-            case "failed": return card.job.why
+            case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.why
             }
             return ""
         }

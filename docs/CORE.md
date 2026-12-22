@@ -144,7 +144,7 @@ reads the ones still open. Each warning is said once, by its id.
 | Level | When | Where it shows |
 | --- | --- | --- |
 | Noted | A file it couldn't check, the weekly check run | Only the record, in What changed |
-| Ticker | Something new from an installed app will start by itself; a new person's account | A notification, "Protector · …". Tapping it opens Protector |
+| Ticker | Something new from an installed app will start by itself; a new person's account | A notification under Protector's own name. Tapping it opens Protector |
 | Island | A harmful download set aside; something unknown set to start; a program reading saved passwords or keys; a new administrator; preloading | A notification and Search's island, unless Do Not Disturb is on. Tapping it opens Protector |
 
 Every warning but Noted is a notification of the system's own, so it reaches a

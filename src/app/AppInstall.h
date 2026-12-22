@@ -168,6 +168,9 @@ public:
 
     void setSearchScript(const QString &script) { m_searchScript = script; }
     void setFlathubScript(const QString &script) { m_flathubScript = script; }
+    // The script Flathub's apps install through, run as the person with the
+    // remote and the app: tests run it with stand-ins.
+    static QString flathubInstallScript();
     void setOpenScript(const QString &script) { m_openScript = script; }
     void setFlathubRemoveScript(const QString &script) { m_flathubRemoveScript = script; }
     void setWebRemoveScript(const QString &script) { m_webRemoveScript = script; }
