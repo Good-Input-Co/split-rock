@@ -91,9 +91,15 @@ The Helpers keep their old path, the password prompt straight to
 `/etc/split-rock/register.conf`:
 
 ```ini
-[Helpers]
+[Register]
 Jobs=update,install,remove
 ```
+
+The section is `[Register]`, not the `[Helpers]` of earlier builds: a
+register from before changes ran apart from it would run an update as its
+own child, which a restart of the register stops halfway. Such a register
+reads only `[Helpers]`, so a computer that still has one keeps the old path
+whatever the file lists.
 
 A job listed there goes through the register; any other job, or any job
 when the register isn't running, takes the old path. `Jobs=all` moves every

@@ -282,7 +282,11 @@ QStringList Register::carried() const
     if (m_options.settings.isEmpty())
         return {};
     const QSettings settings(m_options.settings, QSettings::IniFormat);
-    QStringList named = settings.value(QStringLiteral("Helpers/Jobs")).toStringList();
+    // [Register], not the [Helpers] of before changes ran apart from the
+    // register (docs/REGISTER.md § Moving the Helpers' jobs): a register
+    // older than that never reads this list, so it can't run an update as
+    // its own child.
+    QStringList named = settings.value(QStringLiteral("Register/Jobs")).toStringList();
     if (named.size() == 1)
         named = named.first().split(QLatin1Char(','), Qt::SkipEmptyParts);
     for (QString &name : named)

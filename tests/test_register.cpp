@@ -153,7 +153,7 @@ private Q_SLOTS:
                      "*) exit 2 ;;\n"
                      "esac\n");
         QFile::setPermissions(admin, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
-        write(m_dir.filePath(QStringLiteral("register.conf")), "[Helpers]\nJobs=update, install\n");
+        write(m_dir.filePath(QStringLiteral("register.conf")), "[Register]\nJobs=update, install\n");
         write(m_dir.filePath(QStringLiteral("passwd")), "root:x:0:0::/root:/bin/sh\n");
 
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();

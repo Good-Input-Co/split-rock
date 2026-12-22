@@ -513,7 +513,7 @@ private Q_SLOTS:
         // register.conf names them where it says, however its header is
         // spaced.
         QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")),
-                      QStringLiteral("[Helpers]\nJobs=\n[Sources] \nRepos = extra, chaotic-aur\n")));
+                      QStringLiteral("[Register]\nJobs=\n[Sources] \nRepos = extra, chaotic-aur\n")));
         QCOMPARE(install(QStringLiteral("spotify")), 0);
         QVERIFY(write(etc.filePath(QStringLiteral("split-rock/register.conf")), QStringLiteral(" [Sources]\nRepos=core extra\n")));
         QCOMPARE(install(QStringLiteral("spotify")), 2);
