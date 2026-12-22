@@ -236,7 +236,13 @@ void Protector::start()
         QTimer::singleShot(200, this, &Protector::lookAtDownloads);
     });
     connect(m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
-        if (path.endsWith(QLatin1String("passwd")))
+        // A folder's watch says only what comes and goes, not a file written
+        // over in place: a put-back download has a watch of its own, so cp
+        // onto it is checked.
+        const bool putBack = std::any_of(m_putBack.cbegin(), m_putBack.cend(), [&path](const PutBack &one) { return one.path == path; });
+        if (putBack)
+            QTimer::singleShot(200, this, &Protector::lookAtDownloads);
+        else if (path.endsWith(QLatin1String("passwd")))
             QTimer::singleShot(500, this, &Protector::lookAtAccounts);
         else
             QTimer::singleShot(500, this, &Protector::lookAtStartup);
@@ -258,6 +264,10 @@ void Protector::start()
     m_findDownloads->setInterval(m_options.findDownloads);
     connect(m_findDownloads, &QTimer::timeout, this, &Protector::findDownloads);
     m_findDownloads->start();
+    for (const PutBack &one : std::as_const(m_putBack)) {
+        if (QFileInfo::exists(one.path))
+            m_watcher->addPath(one.path);
+    }
     m_audit = new QTimer(this);
     m_audit->setInterval(m_options.auditPoll);
     connect(m_audit, &QTimer::timeout, this, &Protector::readAudit);
@@ -873,10 +883,13 @@ void Protector::readAudit()
     m_auditAt += chunk.size();
     const QJsonObject allowed = m_settings.value(QStringLiteral("allowed")).toObject();
     const QList<Home> people = homes();
-    // Only a read of a file Protector watches is news. A keyed event's other
-    // names (its folder, or a name relative to a folder it had open, as
-    // Flatpak and systemd-tmpfiles give) are not: each read is matched to a
-    // watched file by its path or, failing that, its inode.
+    // Only a read of a file Protector watches is news. The kernel matches a
+    // watch by inode number on the filesystem, and on btrfs every compartment
+    // (home, logs, Flatpak apps) numbers its files from the same start, so
+    // a keyed event can be another compartment's file with the same number:
+    // /var/log/lastlog, or Flatpak's objects. So a read counts only when its
+    // name is the watched path itself, or a name relative to an open folder
+    // that ends in the watched file's own name and has its inode.
     QHash<QString, QString> watchedInodes;
     for (const QString &path : std::as_const(m_secretWatches)) {
         struct stat st {};
@@ -885,8 +898,9 @@ void Protector::readAudit()
     }
     for (AuditRead read : parseAudit(chunk, SecretsKey)) {
         if (!m_secretWatches.contains(read.path)) {
-            const QString watched = read.inode.isEmpty() ? QString() : watchedInodes.value(read.inode);
-            if (watched.isEmpty())
+            const QString watched = read.inode.isEmpty() || read.name.startsWith(QLatin1Char('/'))
+                ? QString() : watchedInodes.value(read.inode);
+            if (watched.isEmpty() || QFileInfo(read.name).fileName() != QFileInfo(watched).fileName())
                 continue;
             read.path = watched;
         }
@@ -1005,6 +1019,8 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
             m_putBack.removeIf([&where](const PutBack &one) { return one.path == where; });
             if (size >= 0)
                 m_putBack.append({where, size, item->sha256});
+            if (m_watcher)
+                m_watcher->addPath(where);
             // At most the last 200 put back are kept, the oldest going first.
             while (m_putBack.size() > 200)
                 m_putBack.removeFirst();

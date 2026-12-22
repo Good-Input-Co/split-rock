@@ -93,6 +93,8 @@ struct AuditRead {
     // The file's inode as the kernel saw it, which names it even when the
     // path was given relative to an open folder.
     QString inode;
+    // The name as the audit log gave it: absolute, or relative to a folder.
+    QString name;
 };
 
 // The reads in a stretch of the audit log tagged with `key`: each event's

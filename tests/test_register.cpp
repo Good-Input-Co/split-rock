@@ -572,6 +572,23 @@ private Q_SLOTS:
         QCOMPARE(closedAlerts.size(), 2);
         QCOMPARE(protector.state(1000).value(QStringLiteral("setAside")).toArray().size(), 1);
         QVERIFY(!QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
+
+        // Put back again, then written over in place (cp onto it) with other
+        // contents: a folder's watch says nothing of that, the file's own
+        // watch does, and it is checked.
+        const QString again = protector.state(1000).value(QStringLiteral("setAside")).toArray().first().toObject().value(QStringLiteral("id")).toString();
+        protector.run(QStringLiteral("quarantine-restore"), {again}, 1000, [](const QString &) {}, [&code](int c) { code = c; });
+        QCOMPARE(code, 0);
+        QTest::qWait(1000);
+        QCOMPARE(alerted.size(), 2);
+        {
+            QFile over(home + QStringLiteral("/Downloads/game.exe"));
+            QVERIFY(over.open(QIODevice::ReadWrite));
+            over.seek(0);
+            over.write("EICAR, written over in place, and longer");
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 3, 5000);
+        QVERIFY(!QFile::exists(home + QStringLiteral("/Downloads/game.exe")));
     }
 
     // A file deleted and then made again under the same name is a new
@@ -803,10 +820,19 @@ private Q_SLOTS:
         append(options.auditLog, event(17, QStringLiteral("/usr/bin/DiscoverNotifier"), QStringLiteral("objects"), home));
         protector.readAudit();
         QCOMPARE(alerted.size(), 2);
-        // But a watched file opened by a name relative to an open folder is
-        // still known by its inode.
+        // On btrfs another compartment's file can carry a watched file's inode
+        // number, and the kernel tags it: neither its own absolute name nor
+        // an unrelated relative one is a read of the watched file.
         struct stat st {};
         QCOMPARE(::stat(QFile::encodeName(logins).constData(), &st), 0);
+        const QByteArray same = QByteArray::number(qulonglong(st.st_ino));
+        append(options.auditLog, event(19, QStringLiteral("/usr/bin/systemd-tmpfiles"), QStringLiteral("/var/log/lastlog"),
+                                       QStringLiteral("/"), same));
+        append(options.auditLog, event(20, QStringLiteral("/usr/bin/flatpak"), QStringLiteral("objects"), home, same));
+        protector.readAudit();
+        QCOMPARE(alerted.size(), 2);
+        // But a watched file opened by its own name relative to an open
+        // folder is still known by its inode.
         append(options.auditLog, event(18, QStringLiteral("/usr/bin/perl"), QStringLiteral("logins.json"), QStringLiteral("/"),
                                        QByteArray::number(qulonglong(st.st_ino))));
         protector.readAudit();

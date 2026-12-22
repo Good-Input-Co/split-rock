@@ -518,7 +518,7 @@ QList<AuditRead> parseAudit(const QByteArray &log, const QString &key)
             const QString path = name.startsWith(QLatin1Char('/')) ? name : QDir::cleanPath(event.cwd + QLatin1Char('/') + name);
             if (QFileInfo(path).isDir())
                 continue;
-            reads.append(AuditRead{id, event.exe, path, event.uid, inode});
+            reads.append(AuditRead{id, event.exe, path, event.uid, inode, name});
         }
     }
     return reads;
