@@ -34,11 +34,13 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
             Text {
+                textFormat: Text.PlainText
                 text: fold.open ? "▾" : "▸"
                 color: theme.quiet
                 font.pixelSize: 13
             }
             Text {
+                textFormat: Text.PlainText
                 text: fold.title
                 color: theme.quiet
                 font.pixelSize: 13
@@ -122,6 +124,7 @@ Column {
                                 id: entrySize
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
+                                textFormat: Text.PlainText
                                 text: modelData.size || ""
                                 color: theme.quiet
                                 font.pixelSize: 13
@@ -137,6 +140,7 @@ Column {
                             Text {
                                 id: partsToggle
                                 anchors.verticalCenter: parent.verticalCenter
+                                textFormat: Text.PlainText
                                 text: (entry.partsOpen ? "▾ " : "▸ ") + "Show what's included"
                                 color: theme.quiet
                                 font.pixelSize: 13

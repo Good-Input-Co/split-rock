@@ -135,6 +135,7 @@ CardFrame {
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
                             text: group.modelData.title
                             color: theme.text
                             font.pixelSize: 15
@@ -143,6 +144,7 @@ CardFrame {
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
                             text: group.modelData.detail
                             color: theme.quiet
                             font.pixelSize: 13
@@ -156,6 +158,7 @@ CardFrame {
                         spacing: 12
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
+                            textFormat: Text.PlainText
                             text: group.modelData.size
                             color: group.modelData.chosen ? theme.text : theme.quiet
                             font.pixelSize: 13
@@ -215,6 +218,7 @@ CardFrame {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - x - 12 - fileEnd.width - 12
                                 elide: Text.ElideMiddle
+                                textFormat: Text.PlainText
                                 text: fileRow.modelData.name
                                 color: theme.text
                                 font.pixelSize: 14
@@ -226,6 +230,7 @@ CardFrame {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, parent.width * 0.55)
                                 elide: Text.ElideLeft
+                                textFormat: Text.PlainText
                                 text: fileRow.modelData.detail + " · " + fileRow.modelData.size
                                 color: theme.quiet
                                 font.pixelSize: 13

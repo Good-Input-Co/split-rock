@@ -52,6 +52,7 @@ Rectangle {
         }
         Text {
             id: label
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             color: pill.filled ? pill.toneInk : theme.text
             font.pixelSize: pill.fontSize

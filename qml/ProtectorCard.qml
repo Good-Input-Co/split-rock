@@ -150,6 +150,7 @@ CardFrame {
                         color: modelData.color
                     }
                     Text {
+                        textFormat: Text.PlainText
                         text: modelData.n + " " + modelData.words
                         color: theme.quiet
                         font.pixelSize: 13

@@ -135,6 +135,7 @@ CardFrame {
                 width: parent.width
                 elide: Text.ElideRight
                 visible: queryField.text === ""
+                textFormat: Text.PlainText
                 text: card.removing ? "Which app? Its name, as the app menu shows it" : "What do you need? A PDF editor, a photo app…"
                 color: theme.quiet
                 font: queryField.font
@@ -161,6 +162,7 @@ CardFrame {
                 Text {
                     id: ideaText
                     anchors.centerIn: parent
+                    textFormat: Text.PlainText
                     text: modelData.text
                     color: theme.text
                     font.pixelSize: 14
@@ -202,6 +204,7 @@ CardFrame {
         visible: card.stage === "searching" && stillTimer.slow
         width: card.innerWidth
         wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
         text: card.yours || card.removing ? "Still looking at the apps on this computer…"
                                           : "Still looking in " + card.job.shelf + " and Flathub…"
         color: theme.quiet

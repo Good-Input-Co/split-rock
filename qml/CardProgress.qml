@@ -44,6 +44,7 @@ Column {
         Text {
             width: parent.width - countText.width
             elide: Text.ElideRight
+            textFormat: Text.PlainText
             text: progress.now
             color: theme.text
             font.pixelSize: 15
@@ -51,6 +52,7 @@ Column {
         Text {
             id: countText
             visible: progress.total > 0 && progress.showCount
+            textFormat: Text.PlainText
             text: progress.done + " of " + progress.total
             color: theme.quiet
             font.pixelSize: 14
