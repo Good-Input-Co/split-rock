@@ -177,6 +177,27 @@ Protector warning for every account, so it waits for whoever signs in next.
   Starting a service again is followed by a fresh look five seconds later.
   What it already said lasts a restart.
 
+## Where apps come from
+
+The source rule: the Helpers install only from sources the system names,
+so an app reaches a person through a store that looked at it first.
+
+- **The system's shelf.** Install an app's `install` job asks pacman what it
+  would bring, the package and everything it needs, and refuses when any of
+  it comes from a source not named. `register.conf`'s `[Sources]` `Repos=`
+  names them; on inputOS, without that line, they are inputOS's own
+  (`inputos`, `core`, `extra`); elsewhere there is no rule. The refusal names
+  each package and its source, and the card says it in those words.
+- **Flatpak.** An app installs only from a source whose address
+  `[Sources]` `Flatpak=` names; on inputOS, Flathub's.
+- **Downloads.** An installer or script for Linux (`.sh`, `.run`,
+  `.AppImage`, `.deb`, `.rpm`, pacman's packages) that Protector checks and
+  finds nothing known in is said once, as a notification: no store looked at
+  it, so run it only if you trust where it came from.
+- **Not a lock.** pacman, flatpak and Discover in the person's own hands are
+  theirs to use: the rule is what the Helpers do, not what the computer
+  allows.
+
 ## The record
 
 The record is `record.jsonl` in the register's folder, one line per step,

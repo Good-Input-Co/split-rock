@@ -210,6 +210,22 @@ where=
 if flatpak remotes --user --columns=name 2>/dev/null | grep -qxF -- "$1"; then where=--user
 elif flatpak remotes --system --columns=name 2>/dev/null | grep -qxF -- "$1"; then where=--system
 fi
+# The source rule (docs/REGISTER.md § Where apps come from): the Flatpak
+# sources register.conf's [Sources] Flatpak= names, or on inputOS Flathub.
+conf=${SPLIT_ROCK_SETTINGS:-/etc/split-rock/register.conf}
+allowed=
+if [ -f "$conf" ] && grep -q '^\[Sources\]' "$conf"; then
+    allowed=$(awk -F= '/^\[/ { on = ($0 == "[Sources]") } on && $1 ~ /^ *Flatpak *$/ { sub(/^[^=]*=/, ""); print; exit }' "$conf" | tr ',' ' ')
+elif grep -qE '^ID="?inputos"?$' "${SPLIT_ROCK_OS_RELEASE:-/etc/os-release}" 2>/dev/null; then
+    allowed=https://dl.flathub.org/repo/
+fi
+if [ -n "$allowed" ]; then
+    url=$(flatpak remotes $where --columns=name,url 2>/dev/null | awk -v n="$1" '$1 == n { print $2; exit }')
+    case " $allowed " in
+    *" $url "*) ;;
+    *) echo "only inputOS's own shelf and Flathub install from here, and this needs $2 (from $1)"; exit 2 ;;
+    esac
+fi
 flatpak install $where -y --noninteractive "$1" "$2" 2>&1
 )SH");
 
@@ -437,6 +453,11 @@ AppInstall::AppInstall(QObject *parent)
     , m_yoursScript(YoursScript)
     , m_storeProbe([] { return core::AppStore::look().missing(); })
 {
+}
+
+QString AppInstall::flathubInstallScript()
+{
+    return FlathubScript;
 }
 
 bool AppInstall::busy() const

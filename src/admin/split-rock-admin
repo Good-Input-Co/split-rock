@@ -321,6 +321,34 @@ fetch_missing_lists() {
     rm -f -- "$one"
 }
 
+# The source rule (docs/REGISTER.md § Where apps come from): the package
+# sources a Helper installs from. register.conf's [Sources] Repos= names
+# them; on inputOS, without that line, they are inputOS's own, and elsewhere
+# there is no rule. pacman in a terminal stays the person's own to use.
+allowed_repos() {
+    conf=$etc/split-rock/register.conf
+    if [ -f "$conf" ] && grep -q '^\[Sources\]' "$conf"; then
+        awk -F= '/^\[/ { on = ($0 == "[Sources]") } on && $1 ~ /^ *Repos *$/ { sub(/^[^=]*=/, ""); print; exit }' "$conf" \
+            | tr ',' ' '
+        return 0
+    fi
+    grep -qE '^ID="?inputos"?$' "$etc/os-release" 2>/dev/null && echo "inputos core extra"
+    return 0
+}
+
+# Each package an install would bring, the one asked for and what it needs,
+# must come from a source the rule names.
+check_sources() {
+    repos=$(allowed_repos)
+    [ -n "$repos" ] || return 0
+    targets=$(pacman -Sp --needed --print-format '%r %n' -- "$1" 2>/dev/null) || refuse "$1 isn't on this computer's shelf"
+    outside=$(printf '%s\n' "$targets" | while read -r repo name; do
+        [ -n "$name" ] || continue
+        case " $repos " in *" $repo "*) ;; *) printf '%s (from %s) ' "$name" "$repo" ;; esac
+    done)
+    [ -z "$outside" ] || refuse "only inputOS's own shelf and Flathub install from here, and this needs ${outside% }"
+}
+
 job=${1-}
 [ $# -gt 0 ] && shift
 
@@ -360,6 +388,7 @@ update-rest)
 install|remove)
     [ $# -eq 3 ] && is_name "$1" && is_snap "$2" && is_package "$3" || refuse "$job takes a name, 0 or 1, and a package"
     if [ "$job" = install ]; then
+        check_sources "$3"
         transaction "$1: Install $3" "$2" "$logs/split-rock-install.log" pacman -S --needed --noconfirm --noprogressbar --color never -- "$3"
     else
         # The one package the person picked, and its settings files under

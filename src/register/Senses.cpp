@@ -404,6 +404,17 @@ bool isSecretPath(const QString &relative)
     return false;
 }
 
+bool isInstaller(const QString &name)
+{
+    const QString lower = name.toLower();
+    static const QStringList endings{QStringLiteral(".sh"), QStringLiteral(".run"), QStringLiteral(".appimage"),
+                                     QStringLiteral(".deb"), QStringLiteral(".rpm"), QStringLiteral(".pkg.tar.zst"),
+                                     QStringLiteral(".pkg.tar.xz"), QStringLiteral(".pkg.tar.gz")};
+    return std::any_of(endings.cbegin(), endings.cend(), [&lower](const QString &end) {
+        return lower.endsWith(end) && lower.size() > end.size();
+    });
+}
+
 QString familyOf(const QString &path)
 {
     if (path.contains(QLatin1String("/.ssh/")) || path.contains(QLatin1String("/.gnupg/")))

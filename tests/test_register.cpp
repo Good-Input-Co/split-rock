@@ -530,6 +530,43 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(overlap));
     }
 
+    // The source rule: an installer or script from the web is said once,
+    // plainly, even when nothing known is in it; anything else clean is
+    // quiet.
+    void aDownloadedInstallerIsSaid()
+    {
+        QTemporaryDir dir;
+        const QString home = dir.filePath(QStringLiteral("home/pat"));
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::" + home.toUtf8() + ":/bin/bash\n");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        QSignalSpy checked(&protector, &Protector::checked);
+        for (const char *name : {"photo.jpg", "setup.sh", "Tool-x86_64.AppImage", "notes.txt"}) {
+            write(home + QStringLiteral("/Downloads/") + QString::fromUtf8(name), "x");
+            protector.check(home + QStringLiteral("/Downloads/") + QString::fromUtf8(name), 1000);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 4, 10000);
+        QCOMPARE(alerted.size(), 2);
+        const QJsonObject first = alerted.first().first().toJsonObject();
+        QCOMPARE(first.value(QStringLiteral("rule")).toString(), QStringLiteral("installer"));
+        QCOMPARE(first.value(QStringLiteral("level")).toString(), QStringLiteral("ticker"));
+        QCOMPARE(first.value(QStringLiteral("for")).toInt(), 1000);
+        QCOMPARE(first.value(QStringLiteral("title")).toString(), QStringLiteral("“setup.sh” is an installer from the web"));
+        QCOMPARE(protector.alerts(1000).size(), 2);
+        QCOMPARE(protector.alerts(1001).size(), 0);
+        for (const char *yes : {"a.sh", "b.RUN", "c.deb", "d.rpm", "e-1-1-x86_64.pkg.tar.zst", "f.appimage"})
+            QVERIFY2(isInstaller(QString::fromUtf8(yes)), yes);
+        for (const char *no : {".sh", "sh", "a.shx", "a.zip", "a.exe", "a.flatpakref"})
+            QVERIFY2(!isInstaller(QString::fromUtf8(no)), no);
+    }
+
     void aHarmfulDownloadIsSetAsideAtOnce()
     {
         QTemporaryDir dir;

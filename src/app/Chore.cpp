@@ -196,6 +196,13 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
     if (exitCode == 124)
         return QStringLiteral("%1 is still running. It carries on by itself, and What changed shows when it's done.").arg(what);
     const QString text = output.toLower();
+    // The source rule: what it needs, by name and source.
+    static const QRegularExpression outside(QStringLiteral("only inputOS's own shelf and Flathub install from here, and this needs ([^\\n]*)"));
+    const QRegularExpressionMatch source = outside.match(output);
+    if (source.hasMatch())
+        return QStringLiteral("Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was "
+                              "installed.")
+            .arg(source.captured(1).trimmed().left(300));
     if (text.contains(QLatin1String("another change is running")))
         return QStringLiteral("Another change is still running, so nothing was changed. Try again when it has finished; "
                               "What changed shows when it's done.");

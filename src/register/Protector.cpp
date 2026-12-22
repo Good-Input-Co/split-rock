@@ -940,6 +940,22 @@ void Protector::scanned(const QString &path, uint uid, int exitCode, const QStri
     const QString name = QFileInfo(path).fileName();
     if (exitCode == 0) {
         Q_EMIT checked(path, false);
+        // The source rule: an installer or script from the web is one no
+        // app store looked at, so it is said once, plainly, though nothing
+        // known was found in it.
+        if (isInstaller(name))
+            raise(QJsonObject{
+                {QStringLiteral("rule"), QStringLiteral("installer")},
+                {QStringLiteral("for"), int(uid)},
+                {QStringLiteral("level"), QStringLiteral("ticker")},
+                {QStringLiteral("file"), name},
+                {QStringLiteral("path"), path},
+                {QStringLiteral("title"), QStringLiteral("“%1” is an installer from the web").arg(name)},
+                {QStringLiteral("body"),
+                 QStringLiteral("Apps from Flathub and inputOS's own shelf are checked before they reach you; this one "
+                                "isn't. Protector found nothing known in it, but run it only if you trust where it came "
+                                "from. Most apps are in Install an app.")},
+                {QStringLiteral("actions"), actions({"keep"})}});
         return;
     }
     if (exitCode != 1) {
