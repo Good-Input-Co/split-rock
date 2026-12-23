@@ -39,7 +39,7 @@ struct LayoutGroup {
     }
 };
 // The place among a group's keys: display (a name), pane and shown (true), and the
-// numbers x, y, width, height, pictureX, pictureY, pictureWidth,
+// numbers run (which run of places it stands in), x, y, width, height, pictureX, pictureY, pictureWidth,
 // pictureHeight, displayX, displayY, displayWidth and displayHeight. Any
 // other key, and a key of another type, is left out.
 QVariantMap placeOf(const QVariantMap &group);
@@ -98,6 +98,9 @@ struct LayoutPlan {
     QStringList alreadyOpen;
     // "busy" or "empty" when not accepted.
     QString reason;
+    // Those of `launch` that are open on another workspace and offer New
+    // window: each opens another window rather than calling that one here.
+    QStringList newWindow = {};
 };
 LayoutPlan layoutPlanFrom(const QVariantMap &answer);
 

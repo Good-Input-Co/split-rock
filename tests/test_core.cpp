@@ -65,6 +65,7 @@ struct Desk {
     int bringBacks = 0;
     int dismissed = 0;
     QList<QStringList> appsOpened;
+    QList<QStringList> newWindows;
     QString signIn = QStringLiteral("1");
     QStringList settingsInstalled{QStringLiteral("kcm_printer_manager"), QStringLiteral("kcm_device_automounter"),
                                   QStringLiteral("kcm_bluetooth")};
@@ -114,6 +115,7 @@ struct Desk {
         hooks.bringBack = [this] { ++bringBacks; };
         hooks.dismissSavedSession = [this] { ++dismissed; };
         hooks.openApps = [this](const QStringList &ids) { appsOpened.append(ids); };
+        hooks.openNewWindows = [this](const QStringList &ids) { newWindows.append(ids); };
         hooks.signIn = [this] { return signIn; };
         hooks.restartNeeded = [this] { return kernelGone; };
         hooks.protectorHere = [this] { return protectorHere; };
@@ -2048,12 +2050,14 @@ private Q_SLOTS:
         // Only a place's own keys are kept, each as its type.
         const QVariantMap place = placeOf({{QStringLiteral("display"), QStringLiteral(" DP-1 ")},
                                            {QStringLiteral("pane"), true},
+                                           {QStringLiteral("run"), 2},
                                            {QStringLiteral("x"), 0.5},
                                            {QStringLiteral("width"), QStringLiteral("wide")},
                                            {QStringLiteral("pictureWidth"), 0.25},
                                            {QStringLiteral("title"), QStringLiteral("Notes")}});
         QCOMPARE(place, (QVariantMap{{QStringLiteral("display"), QStringLiteral("DP-1")},
                                      {QStringLiteral("pane"), true},
+                                     {QStringLiteral("run"), 2.0},
                                      {QStringLiteral("x"), 0.5},
                                      {QStringLiteral("pictureWidth"), 0.25}}));
         QVERIFY(placeOf({{QStringLiteral("apps"), QStringList{QStringLiteral("mail")}}, {QStringLiteral("pane"), false}}).isEmpty());
@@ -2192,6 +2196,37 @@ private Q_SLOTS:
         run.finished = true;
         d.core->broughtBack(run);
         QVERIFY(d.core->openLayout(id));
+    }
+
+    void anAppOpenOnAnotherWorkspaceOpensAnotherWindow()
+    {
+        const LayoutPlan plan = layoutPlanFrom(
+            {{QStringLiteral("accepted"), true},
+             {QStringLiteral("launch"), QStringList{QStringLiteral("claude"), QStringLiteral("mail"), QStringLiteral("spotify")}},
+             {QStringLiteral("newWindow"), QStringList{QStringLiteral("claude"), QStringLiteral("claude"), QStringLiteral("other")}}});
+        QCOMPARE(plan.newWindow, QStringList{QStringLiteral("claude")});
+
+        // An automation opened Claude this sign-in: it stands somewhere, and
+        // still opens another window for the layout.
+        Desk d;
+        addAutomation(d.dir.filePath(QStringLiteral("corerc")), {QStringLiteral("claude")}, {}, d.now);
+        QVERIFY(d.core->runAutomations());
+        d.appsOpened.clear();
+        const QString id = d.core->saveLayout(
+            QStringLiteral("Work"),
+            QStringLiteral(R"([{"apps":["claude"]},{"apps":["mail"]},{"apps":["spotify"]}])"), false);
+        d.plan = plan;
+        QVERIFY(d.core->openLayout(id));
+        QCOMPARE(d.newWindows, (QList<QStringList>{{QStringLiteral("claude")}}));
+        QCOMPARE(d.appsOpened, (QList<QStringList>{{QStringLiteral("mail"), QStringLiteral("spotify")}}));
+
+        // What New window runs, as the desktop file has it.
+        const QString file = QStringLiteral("[Desktop Entry]\nExec=app %U\nActions=quit;new-window;\n"
+                                            "[Desktop Action quit]\nExec=app --quit\n"
+                                            "[Desktop Action new-window]\nName=New Window\nExec=\"/opt/An App/app\" --new-window %U 100%%\n");
+        QCOMPARE(newWindowCommand(file),
+                 (QStringList{QStringLiteral("/opt/An App/app"), QStringLiteral("--new-window"), QStringLiteral("100%")}));
+        QVERIFY(newWindowCommand(QStringLiteral("[Desktop Entry]\nExec=app\n[Desktop Action quit]\nExec=app --quit\n")).isEmpty());
     }
 
     void layoutsOpenAtSignInOnceTheMemoryQuestionIsSettled()
