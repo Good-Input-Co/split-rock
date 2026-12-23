@@ -78,6 +78,8 @@ What Split Rock does not do yet, and what it will not do.
 - No Helper opens `split-rock-bring` yet (`BRING.md`). It has been tested on
   made-up systems and with stand-ins for UDisks, not yet with a real locked
   drive, a real Windows or a real sign-in.
+- `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings
+  it up to date yet. The order of the taskbar isn't kept.
 - A home folder that belongs to another account number can't be brought over:
   it would need the administrator to read it.
 - Off-computer backups (restic) and putting a file back from the hourly

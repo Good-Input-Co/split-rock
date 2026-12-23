@@ -2,11 +2,14 @@
 """split-rock-bring on made-up systems: a Linux one with Shuffle, laid out as
 CachyOS lays out its drive, and a Windows one. Everything happens in folders of
 the test's own; no drive is opened."""
+import base64
+import gzip
 import json
 import os
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -96,6 +99,21 @@ plugin=co.goodinput.temperance
 [Containments][26][Applets][27][General]
 knownItems=new
 showDate=false
+"""
+
+# A real settings file, made with hivexsh: AppsUseLightTheme 1, and the
+# wallpaper C:\Users\Pat\Pictures\Lake house.jpg.
+HIVE = """
+H4sIAAAAAAAC/+2aTWgTQRTHX2pjbdpqmgSp0sNqq16k9iheak2VqrENmn4ccjDGaXZNuht2NxYENUfBSw9eBCsFPXjssR5EL0IQhd7sUTxIBQ
++epHjo+t5+NImdQL0VfL/wdt7MvJn/zOwQmGFNUZgLhQDIvjxaW+p5+YFcCIMH+Qp4D/KzMIK/LEzBBCQxtcEEDfJQdP15KGM6BhfhEoxiTAoy
+wOxV3mpnf/MqMAzDMAzDMAzD/B+otzTddaL1suAegPxlx3H04mlQTl14GpS96wBo82PH4wAY4pBPadVPj0q0utEGBwfT1yczk0Pjl6eprLblOF
+YRgNqRdaL1030EtD+hC4doyGubANL8ARE31wdHMBfyBhGm+4lj5Ef6KF/dUS6JH2gRP+DHj8ChpnilHh/dUY6jc+O9sYZj9IwkvNjGspb9NsXu
+o8ffMc394Lof5L3LMAzDMAzDMAzD/OP5P9p8/m/EO/8rTed/OpP6x3L4GZWf/2OSvg6g3TDm7IWcKYIyki2pIVDQySe2vkv1onW92V65nuw4TH
+cJ17S8aVgoGowXY0lvEfs8+QkevpLoLTbo1Vro9Uv0OtBmNP22sWBt6wC2f/zt/hnZvKgu0BmOyXW6JTo012TFNIVuTwvT0gy9Pi8V+1z6deKB
+bF5qg95yC73DEr39aBlVzAurrrOOfU18NPOyeVFdgONDFSsx744n0CWOo7X7fhdaGidk6LmSdk80va/z2DYz/KKyiflV9NcwvVvspbbVkN8Hpa
+PlsjVliZRWUG13zLvcx6vx3e+rHlp/Q7dNo6Skc7ooYX7DHWcbbODYXn9+9ibYz7L3sBGTr08tvnN9KPRKw/4aE1bRNsrb63IT2zy/+vU9rcsa
++uvuunS6bTbj3vzIZnKlUjpXFqbf1wrGJeGc+yWPBQJMfGYhDTmw3ZS+6bGhguXCrUlhTRF9BVQwsJzaDMEdKEPBW78u/i9lGIZhGIZhmL3OHy
+24zk0AMAAA
 """
 
 
@@ -367,6 +385,109 @@ class Bring(unittest.TestCase):
         self.assertEqual(self.bring("undo", done["id"])["result"], "undone")
         self.assertEqual(self.bring("apply")["applied"], [])
         self.assertFalse((self.home / ".config/kaduncerc").exists())
+
+    # ---- a Windows desktop
+
+    def windows(self):
+        self.shuffle()
+        shutil.rmtree(self.root)
+        user = self.root / "Users/Pat"
+        roaming, local = user / "AppData/Roaming", user / "AppData/Local"
+        (self.root / "Windows").mkdir(parents=True)
+        (user / "AppData").mkdir(parents=True)
+        (user / "NTUSER.DAT").write_bytes(gzip.decompress(base64.b64decode(HIVE)))
+        put(roaming / "Microsoft/Windows/Themes/TranscodedWallpaper", "\x7f picture")
+        bar = roaming / "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar"
+        starts = self.root / "ProgramData/Microsoft/Windows/Start Menu/Programs"
+        for name in ("Google Chrome", "Photos", "Word"):
+            put(bar / (name + ".lnk"))
+        for name in ("Google Chrome", "Adobe Photoshop 2026", "Paint 3D", "Games/Valorant", "Uninstall Zoom"):
+            put(starts / (name + ".lnk"))
+        put(local / "Packages/SpotifyAB.SpotifyMusic_zpdnekdrzrea0/x")
+        put(local / "Packages/Microsoft.WindowsCalculator_8wekyb3d8bbwe/x")
+        put(local / "Microsoft/Windows/Fonts/Hand.ttf", "font")
+        put(local / "Google/Chrome/User Data/Default/Bookmarks", json.dumps({"roots": {"bookmark_bar": {"children": [
+            {"type": "folder", "name": "Food & drink", "children": [
+                {"type": "url", "name": "Pie <best>", "url": "https://pie.example/?a=1&b=2"}]}]}, "other": {}}}), 1000)
+        put(local / "Google/Chrome/User Data/Default/Login Data", "locked")
+        plum = local / "Packages/Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe/LocalState/plum.sqlite"
+        plum.parent.mkdir(parents=True)
+        with sqlite3.connect(plum) as base:
+            base.execute("CREATE TABLE Note (Text TEXT, Id TEXT)")
+            base.execute("INSERT INTO Note VALUES (?, 'a')", (
+                "\\id=0f0e0d0c-1111-2222-3333-444455556666 \\b Milk\\b0\n\\id=0f0e0d0c-1111-2222-3333-444455556667 and eggs",))
+        places = roaming / "Mozilla/Firefox/Profiles/ab.default/places.sqlite"
+        places.parent.mkdir(parents=True)
+        with sqlite3.connect(places) as base:
+            base.execute("CREATE TABLE moz_places (id INTEGER, url TEXT)")
+            base.execute("CREATE TABLE moz_bookmarks (id INTEGER, type INTEGER, fk INTEGER, parent INTEGER, position INTEGER, title TEXT)")
+            base.executemany("INSERT INTO moz_places VALUES (?, ?)", [(1, "https://bank.example"), (2, "place:sort=8")])
+            base.executemany("INSERT INTO moz_bookmarks VALUES (?, ?, ?, ?, ?, ?)", [
+                (2, 2, None, 1, 0, "menu"), (3, 2, None, 1, 1, "toolbar"), (4, 2, None, 1, 2, "tags"),
+                (7, 2, None, 3, 0, "Money"), (8, 1, 1, 7, 0, "Bank"), (9, 1, 2, 3, 1, "Most visited"), (10, 1, 1, 4, 0, "tag")])
+        put(self.share / "applications/google-chrome.desktop")
+        put(self.share / "applications/org.kde.gwenview.desktop")
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        put(self.home / ".config/shuffledockrc", "[Pins]\nlaunchers=applications:here.desktop\n")
+        put(self.home / "Documents/here.txt")
+        return user
+
+    def test_what_a_windows_pc_holds(self):
+        self.windows()
+        before = tree(self.root)
+        person = self.person()
+        self.assertEqual(self.ids(person), ["fonts", "bookmarks/chrome", "bookmarks/firefox", "notes"])
+        self.assertEqual([p["id"] for p in person["setup"]], ["look", "wallpaper", "dock"])
+        self.assertEqual(person["missing"], [{"id": "word", "name": "Word"}])
+        found = {p["id"]: p for p in person["programs"]}
+        self.assertEqual(sorted(found), ["chrome", "photos", "photoshop", "spotify", "valorant", "word"])
+        self.assertEqual((found["chrome"]["pinned"], found["chrome"]["instead"]["app"]), (True, "google-chrome.desktop"))
+        self.assertEqual(found["photoshop"]["instead"]["name"], "Krita")
+        self.assertIsNone(found["valorant"]["instead"])
+        self.assertEqual(tree(self.root), before)
+
+    def test_bookmarks_and_sticky_notes_become_files(self):
+        self.windows()
+        done = self.bring("copy", str(self.root), "Pat")
+        self.assertEqual(done["copied"], 4)
+        page = (self.home / "Documents/Bookmarks from Chrome.html").read_text()
+        self.assertIn("<H3>Food &amp; drink</H3>", page)
+        self.assertIn('<A HREF="https://pie.example/?a=1&amp;b=2">Pie &lt;best&gt;</A>', page)
+        fox = (self.home / "Documents/Bookmarks from Firefox.html").read_text()
+        self.assertEqual((fox.count("bank.example"), fox.count("place:")), (1, 0))
+        self.assertEqual((self.home / "Documents/Gooseberry/Sticky Notes/Sticky note 1.md").read_text(), "Milk\nand eggs\n")
+        self.assertTrue((self.home / ".local/share/fonts/From Windows/Hand.ttf").is_file())
+        again = self.bring("copy", str(self.root), "Pat")
+        self.assertEqual((again["copied"], again["already"]), (0, 4))
+        self.bring("undo", done["id"])
+        self.assertEqual([p.name for p in (self.home / "Documents").iterdir()], ["here.txt"])
+
+    def test_the_windows_look_picture_and_taskbar(self):
+        self.windows()
+        before = {n: self.read(n) for n in (APPLETS, "shuffledockrc")}
+        done = self.bring("setup", str(self.root), "Pat")
+        self.assertEqual((self.home / "asked").read_text(), "look light\n")
+        self.bring("apply")
+        applets = self.read(APPLETS)
+        kept = "applications:here.desktop,applications:google-chrome.desktop,applications:org.kde.gwenview.desktop"
+        self.assertIn("launchers=" + kept, applets)
+        self.assertIn("launchers=" + kept, self.read("shuffledockrc"))
+        self.assertIn("Image=file://{}/.local/share/wallpapers/Lake house.jpg".format(self.home), applets)
+        self.bring("undo", done["id"])
+        self.bring("apply")
+        for name, text in before.items():
+            self.assertEqual(sorted(filter(None, self.read(name).split("\n"))), sorted(filter(None, text.split("\n"))))
+
+    def test_a_damaged_windows_only_says_less(self):
+        user = self.windows()
+        whole = (user / "NTUSER.DAT").read_bytes()
+        for damaged in (b"", b"regf", whole[:4200], whole[:4100] + b"\xff" * (len(whole) - 4100),
+                        whole.replace(b"nk", b"zz"), whole[:36] + b"\xf0\xff\xff\xff" + whole[40:]):
+            (user / "NTUSER.DAT").write_bytes(damaged)
+            self.assertEqual([p["id"] for p in self.person()["setup"]], ["dock"])
+        (user / "AppData/Local/Google/Chrome/User Data/Default/Bookmarks").write_text('{"roots": [1]}')
+        (user / "AppData/Roaming/Mozilla/Firefox/Profiles/ab.default/places.sqlite").write_text("not one")
+        self.assertEqual(self.ids(self.person()), ["fonts", "notes"])
 
     def test_without_shuffle_only_what_any_desktop_has(self):
         self.old_setup()

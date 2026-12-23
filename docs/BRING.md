@@ -38,9 +38,34 @@ used here.
 `Not copied.txt`, beside each bring's record in
 `~/.local/share/split-rock/bring`, names what couldn't come and why.
 
+## From Windows
+
+Windows is the main case. Besides the folders:
+
+| What | How it comes |
+| --- | --- |
+| Bookmarks from Chrome, Edge, Brave, Vivaldi, Opera and Firefox | A page in Documents that any browser imports |
+| Sticky Notes | Notes in Gooseberry's own folder |
+| Fonts the person added | Their fonts here, under "From Windows" |
+| Dark or light | The look, asked of Shuffle's own setup |
+| Wallpaper | The person's own picture. One of Microsoft's stays behind |
+| The taskbar's programs | The app here that does each one's job goes at the end of the dock, if it is installed |
+
+`look` also names every program on the old PC that `windows-apps.json` knows,
+with what does its job here and whether that is installed. The file is made
+from the Windows apps catalogue behind goodinput.co/windows, and each line in
+it is the catalogue's own. A program the catalogue doesn't know isn't named.
+
+Passwords saved in Chrome or Edge are locked to that Windows account, so they
+can't come: signing in to the browser, or exporting them in Windows, brings
+them.
+
+The old drive has to still be there. An install that replaces Windows leaves
+nothing to bring.
+
 ## The desktop's setup
 
-Only from another Linux. Where Shuffle is on both, its own parts come:
+From another Linux. Where Shuffle is on both, its own parts come:
 
 | Part | What comes |
 | --- | --- |
