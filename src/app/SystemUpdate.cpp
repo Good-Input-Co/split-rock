@@ -29,6 +29,9 @@ const QString LookScript = QStringLiteral(R"SH(echo "@@ system"
 export CHECKUPDATES_DB="${XDG_CACHE_HOME:-$HOME/.cache}/split-rock/checkup-db"
 updates=
 if command -v checkupdates >/dev/null 2>&1; then
+    # Core, this card and split-rock --look share these lists: wait for a look
+    # already fetching them rather than fail on its lock and read as nothing waiting.
+    n=0; while [ -e "$CHECKUPDATES_DB/db.lck" ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done
     updates=$(checkupdates 2>/dev/null)
     [ -n "$updates" ] && printf '%s\n' "$updates"
     echo "@@ download"
