@@ -338,8 +338,8 @@ own, and Search shows what it says.
   last read through `CurrentLayout`; a layout kept without places opens on
   the display in use.
 - Saving under a name already used, whatever its case, replaces that layout
-  and keeps its id. An id ending `.desktop` loses it, an app appears once, in
-  its first group, and a group of one app is no Stack.
+  and keeps its id. An id ending `.desktop` loses it, an app is named once
+  for each of its windows, and a group of one app is no Stack.
 - Opening one asks Cards to arrange it (`arrangeLayout`, on Kadunce's layout
   calls, version 1, at the same endpoint as Workspace Memory), then launches
   each app Cards names as the app menu would. An app open only on another

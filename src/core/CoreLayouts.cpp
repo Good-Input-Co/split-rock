@@ -124,8 +124,11 @@ bool Core::openLayout(const QString &id, std::function<void(bool)> answered)
         // What automations opened this sign-in is already on its way. One
         // that stands on another workspace opens another window all the same.
         QStringList launch;
+        QStringList another = plan.newWindow;
+        QStringList underWay = m_openedAtSignIn;
+        // An app is named once for each window it is to open.
         for (const QString &app : plan.launch) {
-            if (!m_openedAtSignIn.contains(app) && !plan.newWindow.contains(app))
+            if (!another.removeOne(app) && !underWay.removeOne(app))
                 launch.append(app);
         }
         if (!launch.isEmpty() && m_hooks.openApps)

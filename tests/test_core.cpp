@@ -1966,12 +1966,12 @@ private Q_SLOTS:
         QCOMPARE(d.core->saveLayout(QStringLiteral("Coding"), QStringLiteral("not json"), false), QString());
         QCOMPARE(changed.size(), 0);
 
-        // An id with .desktop loses it, an app is kept once, in its first
-        // group, and a group of one is no Stack.
+        // An id with .desktop loses it, an app is kept once for each
+        // of its windows, and a group of one is no Stack.
         const QString coding = d.core->saveLayout(
             QStringLiteral("Coding"),
             QStringLiteral(R"([{"apps":["com.mitchellh.ghostty.desktop","com.anthropic.claude"],"stack":true,"names":["x"]},)"
-                           R"({"apps":["org.mozilla.firefox","com.anthropic.claude"],"stack":true},{"apps":[],"stack":false}])"),
+                           R"({"apps":["org.mozilla.firefox"],"stack":true},{"apps":[],"stack":false}])"),
             false);
         QCOMPARE(coding, QStringLiteral("1"));
         QCOMPARE(changed.size(), 1);
@@ -2196,6 +2196,33 @@ private Q_SLOTS:
         run.finished = true;
         d.core->broughtBack(run);
         QVERIFY(d.core->openLayout(id));
+    }
+
+    void aSecondWindowOfAnAppIsSavedAndOpened()
+    {
+        Desk d;
+        const QString id = d.core->saveLayout(
+            QStringLiteral("Two"),
+            QStringLiteral(R"([{"apps":["ghostty"]},{"apps":["kcalc"]},{"apps":["ghostty"]}])"), false);
+        QCOMPARE(d.core->layouts().first().groups.size(), 3);
+        QCOMPARE(d.core->layouts().first().groups.at(2).apps, QStringList{QStringLiteral("ghostty")});
+
+        // Each takes the place one of them stood in.
+        const LayoutGroup one{{QStringLiteral("ghostty")}, false, {{QStringLiteral("x"), 0.0}}};
+        const LayoutGroup other{{QStringLiteral("ghostty")}, false, {{QStringLiteral("x"), 0.5}}};
+        const LayoutGroup bare{{QStringLiteral("ghostty")}, false, {}};
+        const QList<LayoutGroup> stood = placedAs({bare, bare}, {one, other});
+        QCOMPARE(stood.at(0).place, one.place);
+        QCOMPARE(stood.at(1).place, other.place);
+
+        // None is running: one is launched and then opens another window.
+        d.plan = layoutPlanFrom(
+            {{QStringLiteral("accepted"), true},
+             {QStringLiteral("launch"), QStringList{QStringLiteral("ghostty"), QStringLiteral("kcalc"), QStringLiteral("ghostty")}},
+             {QStringLiteral("newWindow"), QStringList{QStringLiteral("ghostty")}}});
+        QVERIFY(d.core->openLayout(id));
+        QCOMPARE(d.appsOpened, (QList<QStringList>{{QStringLiteral("kcalc"), QStringLiteral("ghostty")}}));
+        QCOMPARE(d.newWindows, (QList<QStringList>{{QStringLiteral("ghostty")}}));
     }
 
     void anAppOpenOnAnotherWorkspaceOpensAnotherWindow()
