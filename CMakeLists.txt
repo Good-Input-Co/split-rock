@@ -50,6 +50,9 @@ target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERS
     # The only program Split Rock runs as the administrator.
     SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin")
 install(PROGRAMS src/admin/split-rock-admin DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Brings a person's files and setup over from another system, as the person
+# (docs/BRING.md). No Helper opens it yet.
+install(PROGRAMS src/bring/split-rock-bring DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 # Its password prompt says what it is for, not the command line.
 set(SPLIT_ROCK_ADMIN_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin")
 configure_file(data/io.github.carlsonjm.splitrock.admin.policy.in
