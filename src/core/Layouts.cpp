@@ -18,6 +18,8 @@
 namespace splitrock::core {
 
 namespace {
+// No desk has more windows than this.
+constexpr int MaximumWindows = 64;
 
 const QString Path = QStringLiteral("/Kadunce");
 const QString Interface = QStringLiteral("co.goodinput.Kadunce");
@@ -116,15 +118,18 @@ QVariantMap placeOf(const QVariantMap &group)
 QList<LayoutGroup> placedAs(const QList<LayoutGroup> &groups, const QList<LayoutGroup> &desk)
 {
     QList<LayoutGroup> placed = groups;
+    // Each is taken once: two windows of one app stood in two places.
+    QList<LayoutGroup> left = desk;
     for (LayoutGroup &group : placed) {
         if (!group.place.isEmpty())
             continue;
-        for (const LayoutGroup &read : desk) {
-            if (read.apps == group.apps && !read.place.isEmpty()) {
-                group.place = read.place;
-                break;
-            }
-        }
+        const auto read = std::find_if(left.begin(), left.end(), [&group](const LayoutGroup &each) {
+            return each.apps == group.apps && !each.place.isEmpty();
+        });
+        if (read == left.end())
+            continue;
+        group.place = read->place;
+        left.erase(read);
     }
     return placed;
 }
@@ -132,16 +137,17 @@ QList<LayoutGroup> placedAs(const QList<LayoutGroup> &groups, const QList<Layout
 QList<LayoutGroup> tidyGroups(const QList<LayoutGroup> &groups)
 {
     QList<LayoutGroup> tidy;
-    QStringList seen;
+    int windows = 0;
     for (const LayoutGroup &group : groups) {
         LayoutGroup kept;
         for (QString id : group.apps) {
             id = id.trimmed();
             if (id.endsWith(QLatin1String(".desktop")))
                 id.chop(8);
-            if (id.isEmpty() || id.contains(QLatin1Char('/')) || seen.contains(id))
+            // An app is named once for each of its windows.
+            if (id.isEmpty() || id.contains(QLatin1Char('/')) || windows >= MaximumWindows)
                 continue;
-            seen.append(id);
+            ++windows;
             kept.apps.append(id);
         }
         kept.stack = group.stack && kept.apps.size() >= 2;
@@ -330,13 +336,12 @@ LayoutPlan layoutPlanFrom(const QVariantMap &answer)
     plan.accepted = answer.value(QStringLiteral("accepted")).toBool();
     plan.launch = stringsOf(answer.value(QStringLiteral("launch")));
     plan.launch.removeAll(QString());
-    plan.launch.removeDuplicates();
     plan.alreadyOpen = stringsOf(answer.value(QStringLiteral("alreadyOpen")));
     plan.alreadyOpen.removeAll(QString());
     plan.reason = answer.value(QStringLiteral("reason")).toString();
     const QStringList newWindow = stringsOf(answer.value(QStringLiteral("newWindow")));
     for (const QString &app : newWindow) {
-        if (plan.launch.contains(app) && !plan.newWindow.contains(app))
+        if (plan.launch.count(app) > plan.newWindow.count(app))
             plan.newWindow.append(app);
     }
     return plan;
@@ -446,7 +451,7 @@ void KadunceLayouts::layoutAppPlaced(const QString &token, const QString &appId,
     if (token.isEmpty() || token != m_token)
         return;
     if (placed)
-        m_placed.insert(appId);
+        m_placed.append(appId);
     // Each one keeps the run alive while apps still arrive.
     if (m_limit.isActive())
         m_limit.start();
@@ -468,8 +473,9 @@ void KadunceLayouts::finish(bool finished)
     m_limit.stop();
     if (m_run.accepted) {
         // The apps Cards never said reached their place.
+        QStringList placed = m_placed;
         for (const QString &id : m_run.launch + m_run.alreadyOpen) {
-            if (!m_placed.contains(id) && !m_run.missedApps.contains(id))
+            if (!placed.removeOne(id) && !m_run.missedApps.contains(id))
                 m_run.missedApps.append(id);
         }
         if (finished && m_run.missed == 0)
