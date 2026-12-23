@@ -992,6 +992,13 @@ void SystemUpdate::look()
     }); });
 }
 
+void SystemUpdate::lookOnce(std::function<void(const Plan &)> done)
+{
+    run(asPerson(m_lookScript), 90000, [this, done](int, const QString &output) {
+        settle(readLook(output), [done](Plan plan) { done(plan); });
+    });
+}
+
 void SystemUpdate::settle(Plan plan, std::function<void(Plan)> then)
 {
     if (plan.held.isEmpty() || plan.rest.isEmpty() || m_restScript.isEmpty()) {
