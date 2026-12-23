@@ -121,14 +121,17 @@ bool Core::openLayout(const QString &id, std::function<void(bool)> answered)
     const Layout layout = *found;
     m_layoutRunning = id;
     const auto armed = [this, answered](const LayoutPlan &plan) {
-        // What automations opened this sign-in is already on its way.
+        // What automations opened this sign-in is already on its way. One
+        // that stands on another workspace opens another window all the same.
         QStringList launch;
         for (const QString &app : plan.launch) {
-            if (!m_openedAtSignIn.contains(app))
+            if (!m_openedAtSignIn.contains(app) && !plan.newWindow.contains(app))
                 launch.append(app);
         }
         if (!launch.isEmpty() && m_hooks.openApps)
             m_hooks.openApps(launch);
+        if (!plan.newWindow.isEmpty() && m_hooks.openNewWindows)
+            m_hooks.openNewWindows(plan.newWindow);
         if (answered)
             answered(true);
     };

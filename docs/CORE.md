@@ -330,7 +330,8 @@ own, and Search shows what it says.
   Qt writes the group's space as `%20` on disk, as it does for
   `[Automation 1]`. The layout's id is its group's number.
 - A group also keeps its place as Cards read it: its `display`, a pane's
-  shape (`pane`, `x`, `y`, `width`, `height`), where it was drawn
+  shape (`pane`, `x`, `y`, `width`, `height`) and the view it stands in
+  (`run`), where it was drawn
   (`pictureX` and on), whether it was the one seen there (`shown`) and its display's position and size (`displayX` and
   on). Core hands the place back to Cards when the layout opens, and never
   reads it itself. A save that names apps alone takes the places of the desk
@@ -341,8 +342,11 @@ own, and Search shows what it says.
   its first group, and a group of one app is no Stack.
 - Opening one asks Cards to arrange it (`arrangeLayout`, on Kadunce's layout
   calls, version 1, at the same endpoint as Workspace Memory), then launches
-  each app Cards names as the app menu would. Cards brings what is already
-  open to the current workspace and forms the Stacks. Nothing is ever closed.
+  each app Cards names as the app menu would. An app open only on another
+  workspace is named too, under `newWindow` where its desktop file offers New
+  window, and Core opens another window of it with that action. Cards brings
+  the open window over when no other comes, and forms the Stacks. Nothing is
+  ever closed.
   When Cards says the run is over, Core tells Search which apps didn't come,
   by name; it stops waiting 90 seconds after Cards last said an app arrived.
 - One layout opens at a time, and none while Workspace Memory is bringing

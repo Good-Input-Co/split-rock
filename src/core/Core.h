@@ -65,6 +65,8 @@ public:
         // Launches apps by their desktop file ids, as an automation the
         // person accepted does at sign-in.
         std::function<void(const QStringList &desktopIds)> openApps;
+        // Opens another window of each, as New window in its menu does.
+        std::function<void(const QStringList &desktopIds)> openNewWindows;
         // This sign-in, so an automation runs once in it however often Core
         // starts.
         std::function<QString()> signIn = [] { return qEnvironmentVariable("XDG_SESSION_ID"); };

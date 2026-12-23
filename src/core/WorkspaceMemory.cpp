@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QLocale>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimeZone>
 #include <QUuid>
@@ -314,6 +315,52 @@ bool launchApp(const QString &desktopId)
         return QProcess::startDetached(kstart, {QStringLiteral("--application"), desktopId});
     const QString gtk = QStandardPaths::findExecutable(QStringLiteral("gtk-launch"));
     return !gtk.isEmpty() && QProcess::startDetached(gtk, {desktopId});
+}
+
+QStringList newWindowCommand(const QString &desktopFile)
+{
+    static const QRegularExpression action(QStringLiteral("^\\[Desktop Action new[-_]?window\\]$"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    bool inside = false;
+    const QStringList lines = desktopFile.split(QLatin1Char('\n'));
+    for (const QString &each : lines) {
+        const QString line = each.trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            inside = action.match(line).hasMatch();
+            continue;
+        }
+        if (!inside || !line.startsWith(QLatin1String("Exec")) || line.section(QLatin1Char('='), 0, 0).trimmed() != QLatin1String("Exec"))
+            continue;
+        QStringList command;
+        const QStringList parts = QProcess::splitCommand(line.section(QLatin1Char('='), 1).trimmed());
+        for (QString part : parts) {
+            // A field code stands for a file or an icon, and none is given.
+            static const QRegularExpression code(QStringLiteral("^%[a-zA-Z]$"));
+            if (code.match(part).hasMatch())
+                continue;
+            command.append(part.replace(QLatin1String("%%"), QLatin1String("%")));
+        }
+        return command;
+    }
+    return {};
+}
+
+bool launchNewWindow(const QString &desktopId)
+{
+    if (desktopId.isEmpty() || desktopId.contains(QLatin1Char('/')))
+        return false;
+    QFile file(QStandardPaths::locate(QStandardPaths::ApplicationsLocation, desktopId + QStringLiteral(".desktop")));
+    QStringList command;
+    if (!file.fileName().isEmpty() && file.open(QIODevice::ReadOnly | QIODevice::Text))
+        command = newWindowCommand(QString::fromUtf8(file.readAll()));
+    if (command.isEmpty())
+        return launchApp(desktopId);
+    // In a scope of its own, as launchApp() starts one.
+    const QString kstart = QStandardPaths::findExecutable(QStringLiteral("kstart"));
+    if (!kstart.isEmpty())
+        return QProcess::startDetached(kstart, QStringList{QStringLiteral("--")} + command);
+    const QString program = command.takeFirst();
+    return QProcess::startDetached(program, command);
 }
 
 } // namespace splitrock::core

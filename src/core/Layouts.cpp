@@ -90,6 +90,7 @@ QString groupOf(const QString &id)
 QVariantMap placeOf(const QVariantMap &group)
 {
     static const QStringList numbers = {
+        QStringLiteral("run"),
         QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("width"), QStringLiteral("height"),
         QStringLiteral("pictureX"), QStringLiteral("pictureY"), QStringLiteral("pictureWidth"), QStringLiteral("pictureHeight"),
         QStringLiteral("displayX"), QStringLiteral("displayY"), QStringLiteral("displayWidth"), QStringLiteral("displayHeight"),
@@ -333,6 +334,11 @@ LayoutPlan layoutPlanFrom(const QVariantMap &answer)
     plan.alreadyOpen = stringsOf(answer.value(QStringLiteral("alreadyOpen")));
     plan.alreadyOpen.removeAll(QString());
     plan.reason = answer.value(QStringLiteral("reason")).toString();
+    const QStringList newWindow = stringsOf(answer.value(QStringLiteral("newWindow")));
+    for (const QString &app : newWindow) {
+        if (plan.launch.contains(app) && !plan.newWindow.contains(app))
+            plan.newWindow.append(app);
+    }
     return plan;
 }
 
