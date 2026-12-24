@@ -12,8 +12,11 @@ Item {
     readonly property var job: helpers.bring
     readonly property string stage: card.job.stage
     readonly property bool looking: ["looking", "opening", "reading", "undoing"].indexOf(card.stage) >= 0
-    // The one drive found holds things saved before an install.
-    readonly property bool saved: card.job.drives.length === 1 && card.job.drives[0].usb === true
+    // The drive that holds things saved before an install: the one this
+    // computer's own install saved to, or the only one found.
+    readonly property var savedDrive: card.job.drives.find(d => d.awaited === true)
+                                      || (card.job.drives.length === 1 && card.job.drives[0].usb === true ? card.job.drives[0] : null)
+    readonly property bool saved: savedDrive !== null
     readonly property real innerWidth: body.width
     // The buttons stand at the foot of the window, or after a longer card.
     readonly property real gap: 20
@@ -69,7 +72,7 @@ Item {
                 switch (card.stage) {
                 case "looking": return "Looking for other systems"
                 case "drives": return n === 0 ? "No other system is on this computer"
-                                    : card.saved ? "Your things are on the " + card.job.drives[0].title
+                                    : card.saved ? "Your things are on the " + card.savedDrive.title
                                     : n === 1 ? "Another drive is on this computer" : n + " other drives are on this computer"
                 case "unlock": return card.job.recoveryKey ? "Unlock your Windows drive" : "Unlock the drive"
                 case "opening": return "Opening the drive"
@@ -90,7 +93,7 @@ Item {
                 switch (card.stage) {
                 case "looking": return "On this computer, and on any drive plugged in."
                 case "drives": return card.job.drives.length === 0 ? "Plug in the old computer's drive, or the USB drive your things were saved to, then look again."
-                                    : card.saved ? "They were saved from " + card.job.drives[0].from + " before it was replaced. Nothing on the USB drive changes."
+                                    : card.saved ? "They were saved from " + card.savedDrive.from + " before it was replaced. Nothing on the USB drive changes."
                                     : "Pick the one to bring your things from. Nothing on it changes."
                 case "unlock": return card.job.recoveryKey
                                     ? "Windows keeps it locked with a recovery key, a number 48 digits long."
@@ -153,7 +156,7 @@ Item {
         }
         Text {
             objectName: "bringAwaited"
-            visible: card.stage === "drives" && card.saved && card.job.drives[0].awaited === true
+            visible: card.stage === "drives" && card.saved && card.savedDrive.awaited === true
             width: card.innerWidth
             text: "Not now? Take the USB drive out. Plug it in and this card opens by itself, any day."
             textFormat: Text.PlainText
@@ -552,7 +555,7 @@ Item {
             filled: true
             padding: 26
             text: "Bring them in"
-            onClicked: card.job.openDrive(card.job.drives[0].device)
+            onClicked: card.job.openDrive(card.savedDrive.device)
         }
         Key {
             visible: card.stage === "drives" && card.job.drives.length === 0
