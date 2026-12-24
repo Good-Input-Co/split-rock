@@ -69,7 +69,7 @@ grep -a "starting full system upgrade" /var/log/pacman.log 2>/dev/null | tail -n
 echo "@@ snapper"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
 echo "@@ stopped"
-for kept in /run/split-rock/no-restore-point /var/lib/split-rock/no-restore-point; do
+for kept in /run/split-rock-points/no-restore-point /var/lib/split-rock/no-restore-point; do
     [ -f $kept ] && echo "$(stat -c %Y $kept) $(cat $kept)" && break
 done
 [ -d /.snapshots ] || echo gone

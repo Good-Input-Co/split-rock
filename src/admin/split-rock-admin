@@ -84,7 +84,7 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     dblock=/var/lib/pacman/db.lck
     points=/.snapshots
     state=/var/lib/split-rock
-    run=/run/split-rock
+    run=/run/split-rock-points
     loader=/usr/lib/ld-linux-x86-64.so.2
     trace=LD_TRACE_LOADED_OBJECTS
 else
@@ -95,7 +95,7 @@ else
     points=${SPLIT_ROCK_ADMIN_POINTS:-/.snapshots}
     state=${SPLIT_ROCK_ADMIN_STATE:-/var/lib/split-rock}
     # What the drive had no room for, or could not take, until a restart.
-    run=${SPLIT_ROCK_ADMIN_RUN:-/run/split-rock}
+    run=${SPLIT_ROCK_ADMIN_RUN:-/run/split-rock-points}
     loader=${SPLIT_ROCK_ADMIN_LOADER:-/usr/lib/ld-linux-x86-64.so.2}
     # What asks the loader to read a file and not run it; a stand-in for the
     # loader would itself only be read, so a test names another.
@@ -203,12 +203,17 @@ point_failed() {
     case ,$(findmnt -no OPTIONS / 2>/dev/null), in *,ro,*) why=readonly ;; esac
     # A full drive may make the file with nothing in it, or not make it at
     # all, and one that can only be read makes none: then it is remembered in
-    # memory, until a restart.
-    for kept in "$state" "$run"; do
-        mkdir -p "$kept" 2>/dev/null
-        { printf '%s\n' "$why" > "$kept/no-restore-point"; } 2>/dev/null
-        [ "$(cat "$kept/no-restore-point" 2>/dev/null)" = "$why" ] && break
-    done
+    # memory, until a restart. Health check reads it as the person, so it is
+    # open to read, and not in the register's own folder, which is closed.
+    point_taken 2>/dev/null
+    (
+        umask 022
+        for kept in "$state" "$run"; do
+            mkdir -p "$kept" 2>/dev/null
+            { printf '%s\n' "$why" > "$kept/no-restore-point"; } 2>/dev/null
+            [ "$(cat "$kept/no-restore-point" 2>/dev/null)" = "$why" ] && break
+        done
+    )
     said=$(printf '%s' "$said" | tr '\n' ' ')
 }
 

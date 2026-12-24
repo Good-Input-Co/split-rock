@@ -714,7 +714,7 @@ void Protector::lookAtUpkeep()
     // split-rock-admin remembers until one is: said ten minutes on, when
     // nobody at a card has put it right, or nobody was there.
     // On a drive with no room for that, it is remembered in memory.
-    QFileInfo noPoint(m_options.systemRoot + QStringLiteral("/run/split-rock/no-restore-point"));
+    QFileInfo noPoint(m_options.systemRoot + QStringLiteral("/run/split-rock-points/no-restore-point"));
     if (!noPoint.exists())
         noPoint.setFile(m_options.systemRoot + QStringLiteral("/var/lib/split-rock/no-restore-point"));
     if (noPoint.exists() && noPoint.lastModified().secsTo(now) > 600) {

@@ -13,7 +13,9 @@ This page names only Split Rock's own parts, each a pick from those layers.
   inside it as paper too, with the core sheet's row washes.
 - Each card has at most one main button, filled in the ink with the ground as
   its label; every other action is a second button, a raised pill. Buttons are
-  40 px tall with 14 Medium labels.
+  40 px tall with 14 Medium labels. The Update card's stay along the window's
+  bottom edge while the card runs on past it. A row's button keeps its step
+  above the row's wash when the pointer raises both.
 - Signals are the core sheet's green, yellow and red, each with its word or
   icon beside it; a small dot before a button's words is something Core
   noticed, in its signal colour.

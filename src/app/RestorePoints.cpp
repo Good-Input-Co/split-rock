@@ -24,7 +24,7 @@ command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(s
 echo "@@ stopped"
 # The last one a change asked for couldn't be taken, or the place they are
 # kept is gone, so the next can't be.
-for kept in /run/split-rock/no-restore-point /var/lib/split-rock/no-restore-point; do
+for kept in /run/split-rock-points/no-restore-point /var/lib/split-rock/no-restore-point; do
     [ -f $kept ] && echo "$(stat -c %Y $kept) $(cat $kept)" && break
 done
 [ -d /.snapshots ] || echo gone

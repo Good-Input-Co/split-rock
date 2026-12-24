@@ -1398,8 +1398,8 @@ private Q_SLOTS:
         // at its card, then said, with the repair; down once one is taken.
         // A drive with no room to remember it has it in memory.
         qsizetype taken = 0;
-        for (const QString &where : {QStringLiteral("root/var/lib"), QStringLiteral("root/run")}) {
-            const QString noPoint = dir.filePath(where + QStringLiteral("/split-rock/no-restore-point"));
+        for (const QString &where : {QStringLiteral("root/var/lib/split-rock"), QStringLiteral("root/run/split-rock-points")}) {
+            const QString noPoint = dir.filePath(where + QStringLiteral("/no-restore-point"));
             write(noPoint, "broken\n");
             alerted.clear();
             protector->lookAtUpkeep();

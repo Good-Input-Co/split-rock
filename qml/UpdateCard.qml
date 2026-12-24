@@ -530,9 +530,8 @@ CardFrame {
         visible: card.pointless
     }
 
-    Flow {
-        width: card.innerWidth
-        spacing: 10
+    CardButtons {
+        frame: card
         visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating" && !card.pointless
         Pill {
             objectName: "updateButton"

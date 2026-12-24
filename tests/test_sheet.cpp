@@ -183,6 +183,29 @@ private Q_SLOTS:
         shoot(full, QStringLiteral("21b-update-confirming"));
         QQuickItem *anyway = find(full, QStringLiteral("updateAnyway"));
         QVERIFY(anyway && anyway->isVisible());
+        // Whole and in reach whatever the window's height, before any scroll
+        // and after one to the end.
+        QQuickItem *scroller = anyway;
+        while (scroller && !scroller->inherits("QQuickFlickable"))
+            scroller = scroller->parentItem();
+        QVERIFY(scroller);
+        for (const QSize size : {QSize(560, 800), QSize(560, 680), QSize(360, 360), QSize(420, 500), QSize(560, 1200)}) {
+            window->setGeometry(0, 0, size.width(), size.height());
+            settle();
+            const qreal end = std::max(0.0, scroller->property("contentHeight").toReal() - size.height());
+            for (const qreal at : {0.0, end}) {
+                scroller->setProperty("contentY", at);
+                const QRectF drawn = anyway->mapRectToScene(QRectF(0, 0, anyway->width(), anyway->height()));
+                QVERIFY2(QRectF(QPointF(0, 0), size).contains(drawn),
+                         qPrintable(QStringLiteral("%1x%2 at %3: %4..%5").arg(size.width()).arg(size.height())
+                                        .arg(at).arg(drawn.top()).arg(drawn.bottom())));
+                shoot(full, QStringLiteral("21c-update-confirming-%1x%2%3").arg(size.width()).arg(size.height())
+                                .arg(at > 0 ? QStringLiteral("-end") : QString()));
+            }
+        }
+        scroller->setProperty("contentY", 0);
+        window->setGeometry(0, 0, 560, 800);
+        settle();
         QMetaObject::invokeMethod(anyway, "clicked");
         QTRY_COMPARE(update->stage(), QStringLiteral("updating"));
         QTRY_VERIFY(update->done() >= 2);
@@ -601,6 +624,20 @@ private Q_SLOTS:
         QVERIFY(opens(QStringLiteral("install"), QStringLiteral("pdf editor")));
         QTRY_COMPARE(install->stage(), QStringLiteral("results"));
         shows(QStringLiteral("installCard"), QStringLiteral("33-install-results"));
+        // A row's button stands off the row as clearly under the pointer as
+        // at rest.
+        QQuickItem *rowButton = nullptr;
+        QTRY_VERIFY((rowButton = find(full, QStringLiteral("rowButton"))) && rowButton->isVisible());
+        const auto step = [&] {
+            return std::abs(rowButton->property("color").value<QColor>().lightnessF()
+                            - rowButton->parentItem()->property("color").value<QColor>().lightnessF());
+        };
+        const qreal atRest = step();
+        QTest::mouseMove(full, rowButton->mapToScene(QPointF(-40, 10)).toPoint());
+        settle();
+        shoot(full, QStringLiteral("33b-install-row-hovered"));
+        QVERIFY2(step() >= atRest, qPrintable(QStringLiteral("%1 at rest, %2 under the pointer").arg(atRest).arg(step())));
+        QTest::mouseMove(full, QPoint(1, 1));
         install->install(QStringLiteral("shelf:pdfarranger"));
         QTRY_COMPARE(install->stage(), QStringLiteral("done"));
         shows(QStringLiteral("installCard"), QStringLiteral("34-install-done"));

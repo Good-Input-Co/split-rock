@@ -652,6 +652,10 @@ private Q_SLOTS:
         QFile inMemory(dir.filePath(QStringLiteral("run/no-restore-point")));
         QVERIFY(inMemory.open(QIODevice::ReadOnly));
         QCOMPARE(inMemory.readAll(), QByteArray("full\n"));
+        // Anyone may read it there: Health check runs as the person.
+        QVERIFY(inMemory.permissions().testFlag(QFileDevice::ReadOther));
+        const auto folder = QFileInfo(dir.filePath(QStringLiteral("run"))).permissions();
+        QVERIFY(folder.testFlag(QFileDevice::ReadOther) && folder.testFlag(QFileDevice::ExeOther));
         QVERIFY(QFile::remove(dir.filePath(QStringLiteral("state"))));
         // Free up space clears the rest first, which may make the room for
         // the parts' own; still none, and the parts stay.

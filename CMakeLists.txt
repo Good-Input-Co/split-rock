@@ -68,6 +68,7 @@ qt_add_resources(split-rock "sheet"
         qml/Pill.qml
         qml/Fold.qml
         qml/UpdateCard.qml
+        qml/CardButtons.qml
         qml/CardFrame.qml
         qml/CardHead.qml
         qml/CardNote.qml
