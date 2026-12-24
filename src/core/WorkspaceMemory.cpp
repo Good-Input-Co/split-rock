@@ -319,30 +319,39 @@ bool launchApp(const QString &desktopId)
 
 QStringList newWindowCommand(const QString &desktopFile)
 {
-    static const QRegularExpression action(QStringLiteral("^\\[Desktop Action new[-_]?window\\]$"),
-                                           QRegularExpression::CaseInsensitiveOption);
-    bool inside = false;
+    // As the dock reads them: New window by that name, or else the first
+    // action that is one under a longer name, as VS Code's new-empty-window,
+    // and never a private one.
+    static const QRegularExpression section(QStringLiteral("^\\[Desktop Action (.+)\\]$"));
+    static const QRegularExpression named(QStringLiteral("^new[-_]?window$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression longer(QStringLiteral("^(windownew|new.*window)$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression apart(QStringLiteral("private|incognito"), QRegularExpression::CaseInsensitiveOption);
+    QString exec, other, action;
     const QStringList lines = desktopFile.split(QLatin1Char('\n'));
     for (const QString &each : lines) {
         const QString line = each.trimmed();
         if (line.startsWith(QLatin1Char('['))) {
-            inside = action.match(line).hasMatch();
+            action = section.match(line).captured(1);
             continue;
         }
-        if (!inside || !line.startsWith(QLatin1String("Exec")) || line.section(QLatin1Char('='), 0, 0).trimmed() != QLatin1String("Exec"))
+        if (action.isEmpty() || line.section(QLatin1Char('='), 0, 0).trimmed() != QLatin1String("Exec"))
             continue;
-        QStringList command;
-        const QStringList parts = QProcess::splitCommand(line.section(QLatin1Char('='), 1).trimmed());
-        for (QString part : parts) {
-            // A field code stands for a file or an icon, and none is given.
-            static const QRegularExpression code(QStringLiteral("^%[a-zA-Z]$"));
-            if (code.match(part).hasMatch())
-                continue;
-            command.append(part.replace(QLatin1String("%%"), QLatin1String("%")));
-        }
-        return command;
+        const QString command = line.section(QLatin1Char('='), 1).trimmed();
+        if (exec.isEmpty() && named.match(action).hasMatch())
+            exec = command;
+        else if (other.isEmpty() && longer.match(action).hasMatch() && !apart.match(action).hasMatch())
+            other = command;
     }
-    return {};
+    QStringList command;
+    const QStringList parts = QProcess::splitCommand(exec.isEmpty() ? other : exec);
+    for (QString part : parts) {
+        // A field code stands for a file or an icon, and none is given.
+        static const QRegularExpression code(QStringLiteral("^%[a-zA-Z]$"));
+        if (code.match(part).hasMatch())
+            continue;
+        command.append(part.replace(QLatin1String("%%"), QLatin1String("%")));
+    }
+    return command;
 }
 
 bool launchNewWindow(const QString &desktopId)
