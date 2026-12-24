@@ -1393,6 +1393,26 @@ private Q_SLOTS:
         QVERIFY(!drive.contains(QStringLiteral("fix")));
         QVERIFY(byKey.contains(QStringLiteral("update-cut")));
 
+        // A change stopped with no restore point: not while someone may be
+        // at its card, then said, with the repair; down once one is taken.
+        const QString noPoint = dir.filePath(QStringLiteral("root/var/lib/split-rock/no-restore-point"));
+        write(noPoint, "1766000000 broken\n");
+        alerted.clear();
+        protector->lookAtUpkeep();
+        QCOMPARE(alerted.size(), 0);
+        QFile marker(noPoint);
+        QVERIFY(marker.open(QIODevice::ReadWrite));
+        QVERIFY(marker.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-900), QFileDevice::FileModificationTime));
+        marker.close();
+        protector->lookAtUpkeep();
+        QCOMPARE(alerted.size(), 1);
+        const QJsonObject stopped = alerted.first().first().toJsonObject();
+        QCOMPARE(stopped.value(QStringLiteral("title")).toString(), QStringLiteral("Restore points have stopped"));
+        QCOMPARE(stopped.value(QStringLiteral("fix")).toObject().value(QStringLiteral("job")).toString(), QStringLiteral("restore-repair"));
+        QVERIFY(QFile::remove(noPoint));
+        protector->lookAtUpkeep();
+        QCOMPARE(closed.size(), 1);
+
         // Looking again says nothing new.
         alerted.clear();
         protector->lookAtUpkeep();

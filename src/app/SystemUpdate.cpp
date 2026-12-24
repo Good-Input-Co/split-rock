@@ -76,8 +76,7 @@ for d in /sys/class/power_supply/*; do
     esac
 done
 echo "@@ snapshots"
-command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
-ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac && echo snap-pac
+command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
 echo "@@ busy"
 if [ -e /var/lib/pacman/db.lck ]; then
     # A lock with no package manager running was left by one cut off.
@@ -373,7 +372,7 @@ QVariantMap heldMap(const SystemUpdate::Plan &plan)
                                          .arg(out, wordsText, many ? QStringLiteral("them") : QStringLiteral("it"), keeps);
         map[QStringLiteral("moreLabel")] = QStringLiteral("Parts that use %1").arg(wordsText);
         map[QStringLiteral("note")] = QStringLiteral("%1When %2's build is out%3, Update brings the waiting ones too.")
-                                          .arg(plan.snapshots || plan.snapPac ? QStringLiteral("A restore point is taken first. ")
+                                          .arg(plan.snapshots ? QStringLiteral("A restore point is taken first. ")
                                                                               : QString(),
                                                forWhom, soon);
     } else {
@@ -488,7 +487,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("highlights"), highlights},
             {QStringLiteral("packages"), packages.join(QLatin1Char('\n'))},
             {QStringLiteral("restartLikely"), restartLikely},
-            {QStringLiteral("snapshots"), snapshots || snapPac},
+            {QStringLiteral("snapshots"), snapshots},
             {QStringLiteral("news"), newsList(news)},
             {QStringLiteral("warnings"), warnings},
             {QStringLiteral("blockers"), blockers},
@@ -532,7 +531,7 @@ QString SystemUpdate::quickLook()
 
 bool SystemUpdate::busy() const
 {
-    return stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
+    return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
         || stage() == QLatin1String("updating");
 }
 
@@ -691,7 +690,6 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     // Whether the update can start, and what to read first.
     const QStringList snapshots = sections.value(QStringLiteral("snapshots"));
     plan.snapshots = snapshots.contains(QStringLiteral("yes"));
-    plan.snapPac = snapshots.contains(QStringLiteral("snap-pac"));
     if (sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck")))
         plan.blockers.append(QStringLiteral("An update or install was cut off, so nothing can install until it's put right. "
                                             "Open Health check for what to do next."));
@@ -730,7 +728,7 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
             plan.warnings.append(QStringLiteral("Plugging in is safer. The battery is at %1%.").arg(battery));
     }
 
-    if (!plan.snapshots && !plan.snapPac)
+    if (!plan.snapshots)
         plan.warnings.append(QStringLiteral("This computer doesn't take restore points, so this update can't be "
                                             "gone back from."));
 
@@ -1124,6 +1122,14 @@ void SystemUpdate::confirm()
         recheck();
 }
 
+void SystemUpdate::again()
+{
+    // The same update, looked at once more first: something new can have
+    // arrived while the person decided.
+    if (stage() == QLatin1String("failed"))
+        recheck();
+}
+
 void SystemUpdate::recheck()
 {
     // The update installs what is newest when it runs, so the list the person
@@ -1159,7 +1165,7 @@ void SystemUpdate::update()
 {
     // Written down, with how to go back, before anything changes.
     m_id = QStringLiteral("update-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
-    const bool restorePoints = m_plan.snapshots || m_plan.snapPac;
+    const bool restorePoints = m_plan.snapshots && snap() == QLatin1String("1");
     // What this update installs: everything, all but what is held, or only
     // the apps.
     const int system = m_mode == Mode::Apps ? 0 : m_mode == Mode::Rest ? int(m_plan.rest.size()) : m_plan.system;
@@ -1192,15 +1198,14 @@ void SystemUpdate::update()
         return;
     }
     setNow(QStringLiteral("Waiting for your password"));
-    const QString snap = m_snapshots && !m_plan.snapPac ? QStringLiteral("1") : QStringLiteral("0");
     QStringList program;
     if (m_mode == Mode::Rest) {
-        QStringList arguments{productName(), snap};
+        QStringList arguments{productName(), snap()};
         for (const Package &p : std::as_const(m_plan.held))
             arguments.append(p.name);
         program = asAdmin(QStringLiteral("update-rest"), arguments);
     } else {
-        program = asAdmin(QStringLiteral("update"), {productName(), snap});
+        program = asAdmin(QStringLiteral("update"), {productName(), snap()});
     }
     qInfo().noquote() << QStringLiteral("%1: updating the system").arg(productName());
     // Never stopped by a timer: an update cut off halfway can leave the

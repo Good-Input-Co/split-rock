@@ -710,6 +710,27 @@ void Protector::lookAtUpkeep()
                                                  "it is finished. Open Health check for what to do next.")}});
     }
 
+    // A change stopped because no restore point could be taken, which
+    // split-rock-admin remembers until one is: said ten minutes on, when
+    // nobody at a card has put it right, or nobody was there.
+    const QFileInfo noPoint(m_options.systemRoot + QStringLiteral("/var/lib/split-rock/no-restore-point"));
+    if (noPoint.exists() && noPoint.lastModified().secsTo(now) > 600) {
+        QFile file(noPoint.filePath());
+        const bool full = file.open(QIODevice::ReadOnly) && file.read(200).trimmed().endsWith(" full");
+        QJsonObject alert{{QStringLiteral("level"), QStringLiteral("island")},
+                          {QStringLiteral("title"), QStringLiteral("Restore points have stopped")},
+                          {QStringLiteral("body"),
+                           full ? QStringLiteral("The drive is too full to take one, so a change stopped before it changed "
+                                                 "anything, and updates and installs will too. Free up some space.")
+                                : QStringLiteral("One couldn't be taken, so a change stopped before it changed anything, and "
+                                                 "updates and installs will too until they're repaired.")}};
+        if (!full)
+            alert.insert(QStringLiteral("fix"), QJsonObject{{QStringLiteral("job"), QStringLiteral("restore-repair")},
+                                                            {QStringLiteral("arguments"), QJsonArray()},
+                                                            {QStringLiteral("text"), QStringLiteral("Repair restore points")}});
+        wrong.insert(QStringLiteral("no-restore-point"), alert);
+    }
+
     // What cleared is closed, and may be said again; what is new is said.
     const QStringList open = m_upkeepOpen.keys();
     for (const QString &key : open) {
@@ -744,7 +765,7 @@ void Protector::lookAtUpkeep()
 void Protector::afterChange(const QString &job)
 {
     // A service started again shows within seconds whether it stayed up.
-    if (job == QLatin1String("start-service"))
+    if (job == QLatin1String("start-service") || job == QLatin1String("restore-repair"))
         QTimer::singleShot(5000, this, &Protector::lookAtUpkeep);
 }
 

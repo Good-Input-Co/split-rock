@@ -24,7 +24,9 @@ CardFrame {
     readonly property bool heldDone: card.stage === "done" && (card.result.heldBack || 0) > 0
     // The wait ended but the update goes on in the register: said calmly.
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
-    hue: card.carrying ? "blue" : card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
+    // Stopped before anything changed: no restore point could be taken.
+    readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
+    hue: card.carrying ? "blue" : card.pointless ? "amber" : card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
 
     // The heading: what the card is, and where it has got to.
     CardHead {
@@ -41,7 +43,7 @@ CardFrame {
             case "unfetched": return "Couldn't check for updates"
             case "updating": return "Updating this computer"
             case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
-            case "failed": return card.carrying ? "The update carries on by itself" : "The update didn't finish"
+            case "failed": return card.carrying ? "The update carries on by itself" : card.pointless ? pointsAsk.heading : "The update didn't finish"
             }
             if (card.holding)
                 return card.held.heading
@@ -65,7 +67,7 @@ CardFrame {
             case "done": return card.result.installed === 1 ? "1 package was updated."
                                : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
             case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
-                                                : card.result.why
+                                                : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why
             }
             if (card.holding)
                 return card.held.sub
@@ -521,10 +523,17 @@ CardFrame {
         body: card.stage === "updating" || card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 
+    RestorePointChoice {
+        id: pointsAsk
+        job: card.job
+        tone: card.tone
+        visible: card.pointless
+    }
+
     Flow {
         width: card.innerWidth
         spacing: 10
-        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating"
+        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating" && !card.pointless
         Pill {
             objectName: "updateButton"
             visible: card.stage === "ready" && !card.holding
@@ -595,7 +604,7 @@ CardFrame {
         }
         Pill {
             objectName: "updateAgain"
-            visible: card.stage === "unfetched" || (card.stage === "failed" && !card.carrying)
+            visible: card.stage === "unfetched" || (card.stage === "failed" && !card.carrying && !card.pointless)
             implicitHeight: 44
             padding: 16
             fontSize: 15

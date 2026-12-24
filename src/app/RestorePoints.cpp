@@ -20,7 +20,12 @@ namespace {
 // Run as the person: nothing here changes anything.
 const QString LookScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 echo "@@ snapper"
-command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
+command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
+echo "@@ stopped"
+# The last one a change asked for couldn't be taken, or the place they are
+# kept is gone, so the next can't be.
+[ -f /var/lib/split-rock/no-restore-point ] && cat /var/lib/split-rock/no-restore-point
+[ -d /.snapshots ] || echo gone
 echo "@@ list"
 command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>&1
 echo "@@ menu"
@@ -98,7 +103,7 @@ RestorePoints::RestorePoints(QObject *parent)
 
 bool RestorePoints::busy() const
 {
-    return stage() == QLatin1String("looking") || stage() == QLatin1String("deleting");
+    return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("deleting");
 }
 
 QString RestorePoints::describe(const QString &description, const QString &cleanup, QString *kind)
@@ -220,6 +225,7 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
     Look look;
     const QMap<QString, QStringList> found = sections(output);
     look.configured = found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"));
+    look.stopped = look.configured && !found.value(QStringLiteral("stopped")).isEmpty();
     const QString list = found.value(QStringLiteral("list")).join(QLatin1Char('\n'));
     if (list.contains(QLatin1String("No permissions"), Qt::CaseInsensitive)
         || list.contains(QLatin1String("permission denied"), Qt::CaseInsensitive))
@@ -359,6 +365,7 @@ void RestorePoints::listAsAdmin()
 void RestorePoints::settle()
 {
     qInfo().noquote() << QStringLiteral("%1: %2 restore points").arg(productName()).arg(m_look.points.size());
+    setPoints(m_look.stopped && m_look.bootedFrom <= 0 ? QStringLiteral("failed") : QString());
     if (m_look.bootedFrom > 0)
         setStage(QStringLiteral("booted"));
     else if (m_look.denied)

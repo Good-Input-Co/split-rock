@@ -53,7 +53,6 @@ private Q_SLOTS:
                                                QStringLiteral("Graphics drivers"), QStringLiteral("Firefox 144")}));
         QVERIFY(plan.restartLikely);
         QVERIFY(plan.snapshots);
-        QVERIFY(!plan.snapPac);
         QVERIFY(plan.blockers.isEmpty());
         // Only the notice since the last update, on 1 October.
         QCOMPARE(plan.news.size(), 1);
@@ -157,10 +156,7 @@ private Q_SLOTS:
         QString look = fixture(QStringLiteral("look.txt"));
         look.replace(QStringLiteral("@@ snapshots\nyes\n"), QStringLiteral("@@ snapshots\n"));
         QVERIFY(SystemUpdate::readLook(look, Now).warnings.join(QLatin1Char(' ')).contains(QStringLiteral("restore points")));
-        // snap-pac takes them itself.
-        look = fixture(QStringLiteral("look.txt")).replace(QStringLiteral("@@ snapshots\nyes\n"), QStringLiteral("@@ snapshots\nsnap-pac\n"));
-        const SystemUpdate::Plan plan = SystemUpdate::readLook(look, Now);
-        QVERIFY(plan.snapPac);
+        const SystemUpdate::Plan plan = SystemUpdate::readLook(fixture(QStringLiteral("look.txt")), Now);
         QVERIFY(!plan.warnings.join(QLatin1Char(' ')).contains(QStringLiteral("restore points")));
     }
 

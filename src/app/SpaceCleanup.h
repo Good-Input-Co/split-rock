@@ -64,7 +64,6 @@ public:
         QList<Item> items;
         qint64 diskKb = 0;
         qint64 freeKb = -1;
-        bool snapPac = false;
     };
 
     explicit SpaceCleanup(QObject *parent = nullptr);
@@ -107,6 +106,8 @@ private:
     void looked(const QString &output, const QString &restoreList);
     void runPerson(const QString &adminOutput);
     void finish(bool ok, const QString &output);
+    void again() override;
+    void clear();
     void eachLine(const QString &line);
 
     Look m_look;

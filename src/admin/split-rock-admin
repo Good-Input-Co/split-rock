@@ -32,6 +32,8 @@
 #                                           the one the computer runs on or
 #                                           starts from
 #   restore-undo PRE POST                   put back what changed between two
+#   restore-repair                          make taking restore points work
+#                                           again, and check that it does
 #   start-service UNIT                      start a system service that stopped
 #                                           working, and only one that did
 #   flatpak-back APP COMMIT                 take a system Flathub app back to
@@ -49,7 +51,10 @@
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
 # SNAP is 1 to take a restore point before and after, 0 not to; where
-# pacman's snap-pac hook takes them itself, none is taken here.
+# pacman's snap-pac hook takes them itself, none is taken here. Where one is
+# asked for, on a computer that takes them, and can't be taken, the job stops
+# before it changes anything: only the person says to go on without one, and
+# 0 is how a card says they did.
 
 set -u
 export LANG=C LC_ALL=C
@@ -77,12 +82,17 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     units=/usr/lib/systemd/system
     pkgcache=/var/cache/pacman/pkg
     dblock=/var/lib/pacman/db.lck
+    points=/.snapshots
+    state=/var/lib/split-rock
     loader=/usr/lib/ld-linux-x86-64.so.2
     trace=LD_TRACE_LOADED_OBJECTS
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
     dblock=${SPLIT_ROCK_ADMIN_DBLOCK:-/var/lib/pacman/db.lck}
+    # Where restore points are kept, and what is remembered between jobs.
+    points=${SPLIT_ROCK_ADMIN_POINTS:-/.snapshots}
+    state=${SPLIT_ROCK_ADMIN_STATE:-/var/lib/split-rock}
     loader=${SPLIT_ROCK_ADMIN_LOADER:-/usr/lib/ld-linux-x86-64.so.2}
     # What asks the loader to read a file and not run it; a stand-in for the
     # loader would itself only be read, so a test names another.
@@ -146,13 +156,62 @@ is_name() {
     return 1
 }
 
-# Whether Split Rock takes the restore points itself: asked to, on a computer
-# that takes them, and with no snap-pac hook, which takes a pair around every
-# pacman run by itself, so a second pair would only double the list.
-own_point() {
-    [ "${1-}" = 1 ] || return 1
-    command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] || return 1
-    ! ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac
+# Whether this computer takes restore points at all: snapper, set up for the
+# system, on a drive it can take them of. One that never did isn't asked
+# about them at every change.
+takes_points() {
+    command -v snapper >/dev/null 2>&1 && [ -f "$etc/snapper/configs/root" ] || return 1
+    [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ]
+}
+
+# pacman's snap-pac hook takes a pair around every pacman run by itself, so a
+# second pair would only double the list.
+snap_pac() {
+    ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac
+}
+
+# One restore point, its number in taken; what snapper said in said.
+take() {
+    said=$(snapper -c root create "$@" --cleanup-algorithm number --print-number 2>&1)
+    status=$?
+    taken=$(printf '%s\n' "$said" | grep -x '[0-9][0-9]*' | tail -n 1)
+    [ $status -eq 0 ] && [ -n "$taken" ]
+}
+
+# That one can be taken, by taking one and deleting it.
+try_point() {
+    take --type single --description "Split Rock: Check" || return 1
+    snapper -c root delete "$taken" >/dev/null 2>&1
+    return 0
+}
+
+# Remembered for Health check and Protector until one is taken again: when,
+# and whether the drive is full. Cleared before each try, so a restore point
+# never holds an old one.
+point_failed() {
+    why=broken
+    case $said in *"No space left"*|*"Disk quota"*) why=full ;; esac
+    free=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
+    is_number "$free" && [ "$free" -lt 102400 ] && why=full
+    mkdir -p "$state" 2>/dev/null && printf '%s\n' "$(date +%s) $why" > "$state/no-restore-point"
+    said=$(printf '%s' "$said" | tr '\n' ' ')
+}
+
+# The restore point before a change, its number in pre, or empty where none
+# is wanted, the computer takes none, or snap-pac takes it. The job stops here
+# when it can't be taken.
+point_before() {
+    pre=
+    [ "$2" = 1 ] && takes_points || return 0
+    rm -f -- "$state/no-restore-point"
+    if snap_pac; then
+        # Its hook goes on whether or not it took one, so it is tried first.
+        try_point && return 0
+    else
+        take --type pre --description "$1" && pre=$taken && return 0
+    fi
+    point_failed
+    refuse "no restore point ($why): $said"
 }
 
 # Old copies of packages, as paccache finds them keeping the newest of each
@@ -282,10 +341,7 @@ transaction() {
     desc=$1 snap=$2 log=$3
     shift 3
     trap '' HUP PIPE
-    pre=
-    if own_point "$snap"; then
-        pre=$(snapper -c root create --type pre --cleanup-algorithm number --print-number --description "$desc") || pre=
-    fi
+    point_before "$desc" "$snap"
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     : > "$log"
     command -v stdbuf >/dev/null 2>&1 && set -- stdbuf -oL "$@"
@@ -544,6 +600,13 @@ free-space)
     for package in "$@"; do
         is_package "$package" || refuse "free-space takes package names after --"
     done
+    # Whether the parts nothing uses can have their restore point is known
+    # before anything is cleared; it is taken just before they go, so it
+    # doesn't hold what was cleared.
+    if [ $# -gt 0 ] && [ "$snap" = 1 ] && takes_points; then
+        rm -f -- "$state/no-restore-point"
+        try_point || { point_failed; refuse "no restore point ($why): $said"; }
+    fi
     for one in $jobs; do
         case $one in
             pkgcache) echo "@@ step pkgcache"; clear_pkgcache ;;
@@ -569,8 +632,9 @@ free-space)
     done
     [ -n "$keep" ] || exit 0
     pre=
-    if own_point "$snap"; then
-        pre=$(snapper -c root create --type pre --cleanup-algorithm number --print-number --description "$name: Free up space") || pre=
+    if [ "$snap" = 1 ] && takes_points && ! snap_pac; then
+        take --type pre --description "$name: Free up space" && pre=$taken
+        [ -n "$pre" ] || { point_failed; refuse "the unused parts stay, with no restore point ($why): $said"; }
     fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     # shellcheck disable=SC2086 # each name checked above, one word each
@@ -623,6 +687,47 @@ restore-undo)
     [ $# -eq 2 ] && is_number "$1" && is_number "$2" && [ "$1" -gt 0 ] && [ "$2" -gt "$1" ] \
         || refuse "restore-undo takes two restore point numbers, the earlier first"
     exec snapper -c root undochange "$1..$2"
+    ;;
+
+restore-repair)
+    [ $# -eq 0 ] || refuse "restore-repair takes nothing"
+    takes_points || refuse "this computer doesn't take restore points"
+    # What stops snapper, each put right only where that adds what is missing
+    # and touches nothing that is there; then one is taken to be sure.
+    if ! try_point; then
+        # Its own list of what it looks after lost the system.
+        conf=$etc/conf.d/snapper
+        if ! grep -qE '^SNAPPER_CONFIGS="([^"]* )?root( [^"]*)?"' "$conf" 2>/dev/null; then
+            echo "Adding the system to what snapper looks after"
+            if grep -q '^SNAPPER_CONFIGS="' "$conf" 2>/dev/null; then
+                sed -i 's/^SNAPPER_CONFIGS="\([^"]*\)"/SNAPPER_CONFIGS="root \1"/; s/^SNAPPER_CONFIGS="root "/SNAPPER_CONFIGS="root"/' "$conf"
+            else
+                mkdir -p "${conf%/*}" && echo 'SNAPPER_CONFIGS="root"' >> "$conf"
+            fi
+        fi
+        # The place they are kept: mounted where the system lists it, or made
+        # again where it is gone. An empty folder in its place is not one
+        # snapper can use; one that holds anything is left alone.
+        if [ -L "$points" ]; then
+            echo "$points is a link, so it was left alone"
+        elif awk -v at="$points" '$1 !~ /^#/ && $2 == at { found = 1 } END { exit !found }' "$etc/fstab" 2>/dev/null; then
+            if ! mountpoint -q "$points"; then
+                echo "Bringing back the place restore points are kept"
+                mkdir -p "$points" && mount "$points"
+            fi
+        elif ! btrfs subvolume show "$points" >/dev/null 2>&1; then
+            [ -d "$points" ] && rmdir -- "$points"
+            if [ ! -e "$points" ]; then
+                echo "Making the place restore points are kept again"
+                btrfs subvolume create "$points" && chmod 750 "$points"
+            fi
+        fi
+        # snapper reads its list only as it starts.
+        systemctl try-restart snapperd.service
+        try_point || { point_failed; refuse "restore points still can't be taken ($why): $said"; }
+    fi
+    rm -f -- "$state/no-restore-point"
+    echo "split-rock-points=ok"
     ;;
 
 start-service)

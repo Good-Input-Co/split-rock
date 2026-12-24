@@ -465,7 +465,7 @@ QString AppInstall::flathubInstallScript()
 
 bool AppInstall::busy() const
 {
-    return stage() == QLatin1String("searching") || stage() == QLatin1String("installing")
+    return repairing() || stage() == QLatin1String("searching") || stage() == QLatin1String("installing")
         || stage() == QLatin1String("removing") || stage() == QLatin1String("adding");
 }
 
@@ -1119,6 +1119,23 @@ void AppInstall::install(const QString &key)
     if (found == m_results.cend() || found->installed)
         return;
     m_picked = *found;
+    installPicked();
+}
+
+void AppInstall::again()
+{
+    if (stage() != QLatin1String("failed"))
+        return;
+    if (m_store)
+        addMissingStore();
+    else if (m_removing)
+        removePicked();
+    else
+        installPicked();
+}
+
+void AppInstall::installPicked()
+{
     const bool shelf = m_picked.source == QLatin1String("shelf");
     m_id = QStringLiteral("install-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     QString unrecorded;
@@ -1151,7 +1168,7 @@ void AppInstall::install(const QString &key)
         finish(exitCode == 0, output);
     };
     if (shelf) {
-        run(asAdmin(QStringLiteral("install"), {productName(), QStringLiteral("1"), m_picked.package}), -1, finished,
+        run(asAdmin(QStringLiteral("install"), {productName(), snap(), m_picked.package}), -1, finished,
             eachLine);
     } else {
         run(asPerson(m_flathubScript, {m_picked.remote, m_picked.package}), 60 * 60000, finished, eachLine);
@@ -1203,8 +1220,12 @@ void AppInstall::back()
 
 void AppInstall::confirmRemove()
 {
-    if (stage() != QLatin1String("confirm"))
-        return;
+    if (stage() == QLatin1String("confirm"))
+        removePicked();
+}
+
+void AppInstall::removePicked()
+{
     const bool shelf = m_picked.source == QLatin1String("shelf");
     const bool web = m_picked.source == QLatin1String("web");
     const bool android = m_picked.source == QLatin1String("android");
@@ -1238,7 +1259,8 @@ void AppInstall::confirmRemove()
     }
     m_id = QStringLiteral("remove-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     QString unrecorded;
-    const QString undo = shelf     ? QStringLiteral("Install %1 again, or go back to the restore point taken before").arg(m_picked.package)
+    const QString undo = shelf     ? (pointed() ? QStringLiteral("Install %1 again, or go back to the restore point taken before")
+                                                 : QStringLiteral("Install %1 again")).arg(m_picked.package)
                          : web     ? QStringLiteral("Install %1 again from its website, in the browser's menu").arg(m_picked.name)
                          : android ? QStringLiteral("Install %1 again from Android's app store").arg(m_picked.name)
                                    : QStringLiteral("Install %1 again from Flathub").arg(m_picked.name);
@@ -1272,7 +1294,7 @@ void AppInstall::confirmRemove()
         // Only the app and its settings files under /etc; what came with it
         // stays, for Free up space to list. Anything another app needs stops
         // it, and nothing is removed.
-        run(asAdmin(QStringLiteral("remove"), {productName(), QStringLiteral("1"), m_picked.package}), -1, finished,
+        run(asAdmin(QStringLiteral("remove"), {productName(), snap(), m_picked.package}), -1, finished,
             eachLine);
     } else if (web) {
         run(asPerson(m_webRemoveScript, QStringList{m_picked.package} + uninstall), 5 * 60000, finished, eachLine);
@@ -1353,12 +1375,17 @@ void AppInstall::askStore()
 
 void AppInstall::addStore()
 {
-    if (!m_store || stage() != QLatin1String("store") || !m_storeMissing)
-        return;
+    if (m_store && stage() == QLatin1String("store") && m_storeMissing)
+        addMissingStore();
+}
+
+void AppInstall::addMissingStore()
+{
     m_id = QStringLiteral("appstore-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     QString unrecorded;
     if (!writeDown(m_id, QStringLiteral("Added the app store"),
-                   QStringLiteral("Remove Discover with Remove an app, or go back to the restore point taken before"),
+                   pointed() ? QStringLiteral("Remove Discover with Remove an app, or go back to the restore point taken before")
+                             : QStringLiteral("Remove Discover with Remove an app"),
                    &unrecorded)) {
         m_why = QStringLiteral("Nothing was changed: it couldn't be written in the notebook first. %1").arg(unrecorded);
         m_id.clear();
@@ -1381,7 +1408,7 @@ void AppInstall::addStore()
         else if (line.contains(QLatin1String("flathub")))
             setNow(QStringLiteral("Adding Flathub's apps"));
     };
-    run(asAdmin(QStringLiteral("appstore"), {productName(), QStringLiteral("1")}), -1,
+    run(asAdmin(QStringLiteral("appstore"), {productName(), snap()}), -1,
         [this](int exitCode, const QString &output) {
             if (exitCode != 0)
                 m_why = whyFailed(output, exitCode, QStringLiteral("Adding the app store"));

@@ -67,7 +67,10 @@ command -v udisksctl >/dev/null 2>&1 && udisksctl dump 2>/dev/null \
 echo "@@ lastupdate"
 grep -a "starting full system upgrade" /var/log/pacman.log 2>/dev/null | tail -n 1
 echo "@@ snapper"
-command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
+command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
+echo "@@ stopped"
+[ -f /var/lib/split-rock/no-restore-point ] && cat /var/lib/split-rock/no-restore-point
+[ -d /.snapshots ] || echo gone
 echo "@@ points"
 command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>/dev/null
 echo "@@ pacnew"
@@ -387,6 +390,7 @@ QString HealthCheck::tile(const Item &item)
         return detail;
     if (item.id == QLatin1String("restore"))
         return item.action == QLatin1String("ask") ? QStringLiteral("No restore points are being taken")
+            : item.actionLabel == QLatin1String("Repair them") ? QStringLiteral("Restore points have stopped")
                                                    : QStringLiteral("The newest restore point is old");
     if (item.id == QLatin1String("settings"))
         return QStringLiteral("New settings files wait beside yours");
@@ -607,6 +611,18 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                           QStringLiteral("ask"), QStringLiteral("Ask about it"),
                           QStringLiteral("My computer doesn't take restore points (snapshots). Should it, and how do I "
                                          "set them up safely?")});
+        } else if (const QStringList stopped = found.value(QStringLiteral("stopped")); !stopped.isEmpty()) {
+            // The last change that asked for one couldn't have it, or the
+            // place they are kept is gone, so the next can't.
+            const qint64 at = stopped.first().section(QLatin1Char(' '), 0, 0).toLongLong();
+            const bool full = stopped.first().endsWith(QLatin1String(" full"));
+            items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
+                          (at > 0 ? QStringLiteral("The last one couldn't be taken (%1)%2")
+                                        .arg(days(QDateTime::fromSecsSinceEpoch(at).daysTo(now)),
+                                             full ? QStringLiteral(": the drive was too full") : QString())
+                                  : QStringLiteral("The place they are kept is gone, so none can be taken"))
+                              + QStringLiteral(". Updates and installs stop before changing anything until one can be."),
+                          QStringLiteral("restore"), QStringLiteral("Repair them"), {}});
         } else {
             const QList<RestorePoints::Point> points
                 = RestorePoints::readList(found.value(QStringLiteral("points")).join(QLatin1Char('\n')));

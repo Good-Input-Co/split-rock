@@ -42,6 +42,7 @@ const QList<Job> &jobs()
         admin("restore-list", "List the restore points", true),
         admin("restore-delete", "Delete restore points"),
         admin("restore-undo", "Put back what changed between two restore points"),
+        admin("restore-repair", "Repair restore points"),
         admin("start-service", "Start a service that stopped working"),
         admin("flatpak-back", "Take an app back to its version before"),
         admin("appstore", "Add the app store"),

@@ -75,8 +75,6 @@ for f in "$HOME/.local/share/Trash/files"/* "$HOME/.local/share/Trash/files"/.[!
 done
 echo "@@ apps"
 command -v flatpak >/dev/null 2>&1 && printf 'n\n' | flatpak uninstall --unused 2>/dev/null
-echo "@@ snapshots"
-ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac && echo snap-pac
 echo "@@ restorefree"
 # Whether the restore points can be counted without a password, as Restore
 # points reads them; pkcheck asks without showing a prompt.
@@ -246,7 +244,7 @@ SpaceCleanup::SpaceCleanup(QObject *parent)
 
 bool SpaceCleanup::busy() const
 {
-    return stage() == QLatin1String("looking") || stage() == QLatin1String("clearing");
+    return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("clearing");
 }
 
 qint64 SpaceCleanup::readSize(const QString &text)
@@ -281,7 +279,6 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
         look.diskKb = disk.at(0).toLongLong();
         look.freeKb = disk.at(1).toLongLong();
     }
-    look.snapPac = found.value(QStringLiteral("snapshots")).contains(QStringLiteral("snap-pac"));
 
     // paccache's dry runs: "==> finished dry run: 23 candidates (disk space saved: 1.2 GiB)".
     {
@@ -665,10 +662,20 @@ void SpaceCleanup::choose(const QString &id, bool chosen)
     Q_EMIT changed();
 }
 
+void SpaceCleanup::again()
+{
+    if (stage() == QLatin1String("failed"))
+        clear();
+}
+
 void SpaceCleanup::start()
 {
-    if (stage() != QLatin1String("ready"))
-        return;
+    if (stage() == QLatin1String("ready"))
+        clear();
+}
+
+void SpaceCleanup::clear()
+{
     QStringList adminJobs;
     QStringList personJobs;
     QStringList orphans;
@@ -691,7 +698,8 @@ void SpaceCleanup::start()
     QString unrecorded;
     const QString undo = orphans.isEmpty()
         ? QString()
-        : QStringLiteral("Install again what was removed (%1), or go back to the restore point taken just before")
+        : (pointed() ? QStringLiteral("Install again what was removed (%1), or go back to the restore point taken just before")
+                     : QStringLiteral("Install again what was removed (%1)"))
               .arg(orphans.join(QStringLiteral(", ")));
     if (!writeDown(m_id, QStringLiteral("Freed up space: %1").arg(m_chosenTitles.join(QStringLiteral(", "))), undo,
                    &unrecorded)) {
@@ -720,7 +728,7 @@ void SpaceCleanup::start()
         return;
     }
     setNow(QStringLiteral("Waiting for your password"));
-    QStringList arguments{productName(), m_look.snapPac ? QStringLiteral("0") : QStringLiteral("1")};
+    QStringList arguments{productName(), snap()};
     arguments << adminJobs << QStringLiteral("--") << orphans;
     // Never stopped by a timer: it may be removing packages.
     run(asAdmin(QStringLiteral("free-space"), arguments), -1,

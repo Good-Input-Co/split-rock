@@ -106,9 +106,6 @@ public:
         bool changed = false;
         bool restartLikely = false;
         bool snapshots = false;
-        // The restore points come from pacman's own snap-pac hook, so Split
-        // Rock takes none of its own.
-        bool snapPac = false;
         QList<News> news;
         // Read before updating, but no reason to wait.
         QStringList warnings;
@@ -222,7 +219,6 @@ public:
     // pacman's look at the rest of a held update; given the held packages,
     // comma-separated, as its first argument.
     void setRestScript(const QString &script) { m_restScript = script; }
-    void setSnapshots(bool on) { m_snapshots = on; }
 
 Q_SIGNALS:
     // The update and everything after it finished, or failed.
@@ -241,6 +237,7 @@ private:
     void refresh();
     void afterRecheck(const QStringList &read, Plan now);
     void recheck();
+    void again() override;
     void update();
     void afterSystem(int exitCode, const QString &output);
     void finish(const QString &output);
@@ -257,7 +254,6 @@ private:
     QString m_afterScript;
     QString m_restScript;
     Mode m_mode = Mode::Everything;
-    bool m_snapshots = true;
     int m_waiting = -1;
     bool m_peeking = false;
     // The fresh look after the quick one is under way; a recheck asked for

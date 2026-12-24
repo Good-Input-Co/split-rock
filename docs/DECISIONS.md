@@ -1655,3 +1655,28 @@ and to an SSH server that is there but off.
 
 Rejected: a row per Lynis warning, which fills Health check with words most
 people can't act on.
+
+## A change stops when its restore point can't be taken
+
+Where the computer takes restore points and one can't be taken, a Helper's
+change stops before it changes anything and its card says so. The person then
+picks: Repair restore points, or Carry on without one, which holds for that
+one change. Nothing goes on without one unless they said so, so a change with
+nobody at its card stops too, and Protector says it ten minutes on. Health
+check says the last one couldn't be taken until one is. With pacman's snap-pac
+hook, which goes on whether or not it took one, one is taken and deleted first
+to see that it can.
+
+The repair adds only what is missing: snapper's own entry for the system, the
+mount the system lists for the restore points, or the place they are kept made
+again. It takes one to be sure, and leaves alone a folder that holds anything.
+
+A computer that never took them, with no snapper set up or a drive other than
+btrfs, isn't asked at every change: its cards say it takes none.
+
+Why: before, the change went on without a word, the card had promised a
+restore point, and Health check said one is taken before each change.
+
+Rejected: always stopping, which leaves a person with no updates over
+something they may not be able to mend; and going on with only a note
+afterwards, when the way back is already gone.
