@@ -13,5 +13,10 @@
     "Appearance": ["Shuffle's looks", "Your picture"],
     "Power and battery": ["Balanced", "Performance", "Quiet"]
   },
-  "Control Center": ["Add new device", "Bluetooth", "Brightness", "Volume"]
+  "Control Center": ["Add new device", "Bluetooth", "Brightness", "Volume"],
+  "Keys": {
+    "Ctrl+Shift+Esc": "End a frozen app",
+    "Meta": "Search",
+    "Meta+I": "Settings"
+  }
 }
