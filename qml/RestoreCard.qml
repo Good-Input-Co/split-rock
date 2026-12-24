@@ -139,7 +139,7 @@ CardFrame {
         visible: card.stage === "booted"
         tone: card.tone
         text: card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
-                                       : "This computer has no tool to keep it."
+                                       : "To keep it, restart normally and install Btrfs Assistant, then put back number " + card.job.bootedFrom + " there."
     }
 
     CardFact {

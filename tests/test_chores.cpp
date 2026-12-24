@@ -1131,8 +1131,19 @@ private Q_SLOTS:
         const QStringList steps = restore.steps();
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("open Snapshots")));
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("number 311")));
+        QVERIFY(steps.last().contains(QStringLiteral("tap Keep this")));
         restore.back();
         QCOMPARE(restore.stage(), QStringLiteral("ready"));
+
+        // With no tool to keep one, there is no Keep this to tap.
+        const QString look = fixture(QStringLiteral("restore-look.txt"));
+        restore.setLookScript(QStringLiteral("cat <<'EOF'\n") + look.section(QStringLiteral("@@ tools"), 0, 0) + QStringLiteral("@@ end\nEOF"));
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("ready"));
+        restore.choose(311);
+        QVERIFY(restore.keepTool().isEmpty());
+        QVERIFY(!restore.steps().last().contains(QStringLiteral("Keep this")));
+        QVERIFY(restore.steps().last().contains(QStringLiteral("install Btrfs Assistant")));
     }
 
     void eachAdministratorJobHasAPromptOfItsOwn()
