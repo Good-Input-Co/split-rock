@@ -267,8 +267,10 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
     look.listFree = found.value(QStringLiteral("free")).contains(QStringLiteral("yes"));
     const QStringList tools = found.value(QStringLiteral("tools"));
     look.keepTool = tools.value(0);
-    // Started from a restore point: / is mounted from its snapshot.
-    static const QRegularExpression snapshot(QStringLiteral(R"(\.snapshots/(\d+)/snapshot)"));
+    // Started from a restore point: / is mounted from its snapshot, in
+    // whatever folder the system keeps them: "/@/.snapshots/7/snapshot",
+    // "/@snapshots/7/snapshot".
+    static const QRegularExpression snapshot(QStringLiteral(R"(subvol=\S*/(\d+)/snapshot)"));
     if (const QRegularExpressionMatch m = snapshot.match(found.value(QStringLiteral("root")).join(QLatin1Char(' ')));
         m.hasMatch())
         look.bootedFrom = m.captured(1).toInt();

@@ -1360,6 +1360,22 @@ private Q_SLOTS:
         QString booted = fixture(QStringLiteral("restore-look.txt"));
         booted.replace(QStringLiteral("rootflags=subvol=/@"), QStringLiteral("rootflags=subvol=/@/.snapshots/313/snapshot"));
         QCOMPARE(RestorePoints::readLook(booted).bootedFrom, 313);
+        // The same with restore points in a folder of another name, and / laid
+        // over with a scratch layer, which snapper can't be asked about.
+        QTemporaryDir dir;
+        const QString inside = dir.filePath(QStringLiteral("inside.txt"));
+        QFile look2(inside);
+        QVERIFY(look2.open(QIODevice::WriteOnly));
+        look2.write("@@ snapper\n@@ stopped\n@@ list\n@@ menu\nlimine\n@@ root\nrw,relatime,lowerdir=/sysroot,upperdir=/cowspace/upper\n"
+                    "quiet root=UUID=1 rw rootflags=noatime,subvol=/@snapshots/7/snapshot splash\n@@ home\nrw,subvol=/@home\n"
+                    "@@ limits\n@@ free\n@@ tools\nlimine-snapper-restore\n@@ end\n");
+        look2.close();
+        RestorePoints running;
+        running.setLookScript(QStringLiteral("cat '%1'").arg(inside));
+        running.check();
+        QTRY_COMPARE(running.stage(), QStringLiteral("booted"));
+        QCOMPARE(running.bootedFrom(), 7);
+        QCOMPARE(running.keepTool(), QStringLiteral("limine-snapper-restore"));
 
         // Listing needs the password where the person may not.
         QCOMPARE(RestorePoints::readLook(QStringLiteral("@@ snapper\nyes\n@@ list\nNo permissions.\n@@ end\n")).denied, true);
@@ -1482,6 +1498,25 @@ private Q_SLOTS:
             QCOMPARE(job(QStringList{QStringLiteral("restore-delete")} + refused), 2);
             QCOMPARE(said(), QString());
         }
+        // Nor the one the computer was started from in the startup menu, which
+        // only the kernel's own line tells, whatever folder they are kept in.
+        const QString line = standIns.path() + QStringLiteral("/cmdline");
+        qputenv("SPLIT_ROCK_ADMIN_CMDLINE", line.toUtf8());
+        const auto startedFrom = [&line](const char *text) {
+            QFile file(line);
+            return file.open(QIODevice::WriteOnly) && file.write(text) > 0;
+        };
+        const QStringList sixth{QStringLiteral("restore-delete"), QStringLiteral("6")};
+        for (const char *from : {"quiet rw rootflags=noatime,subvol=/@snapshots/6/snapshot splash\n",
+                                 "quiet rw rootflags=subvol=/@/.snapshots/6/snapshot\n"}) {
+            QVERIFY(startedFrom(from));
+            QCOMPARE(job(sixth), 2);
+            QCOMPARE(said(), QString());
+        }
+        QVERIFY(startedFrom("quiet rw rootflags=subvol=/@\n"));
+        QCOMPARE(job(sixth), 0);
+        QCOMPARE(said(), QStringLiteral("snapper -c root delete --sync 6\n"));
+        qunsetenv("SPLIT_ROCK_ADMIN_CMDLINE");
     }
 
     void freeUpSpaceOffersOlderRestorePointsUnticked()
