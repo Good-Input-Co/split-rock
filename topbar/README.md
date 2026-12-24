@@ -5,10 +5,15 @@ title bar. This folder is that bar, and it is the same folder in every app that
 carries one. The copy in good-input-boring-apps (`pdf/topbar`) is the one to change; the
 others take it whole:
 
+    sh pdf/topbar/seal.sh
     cp -r good-input-boring-apps/pdf/topbar/. <the app's topbar folder>/
 
+`seal.sh` writes `topbar.sha256`, the sums of these files. A build stops where a
+copy no longer matches them, and two apps carry the same bar when their
+`topbar.sha256` is the same.
+
 Mail is written in Python, so it takes the drawings only (the two `.qml` files,
-the two pictures and this page); its own `windowmenu.py` opens the menu.
+the two pictures, the sums and this page), which its tests check; its own `windowmenu.py` opens the menu.
 
 - `TopBar.qml`: the icon, the window's buttons, and what a press on the empty
   bar does. An app gives it colours, an icon and whatever stands in the middle.
@@ -16,6 +21,7 @@ the two pictures and this page); its own `windowmenu.py` opens the menu.
   `make-fade.py` draws its two pictures.
 - `WindowMenu.cpp`: asks the desktop for the window's menu. It needs Wayland;
   elsewhere the bar is the same and its icon opens nothing.
+- `seal.sh`, `topbar.sha256`: see above.
 - `topbar.cmake`: `goodinput_topbar(<program>)`.
 
 ## Sizes

@@ -4,6 +4,18 @@
 # The desktop's window menu needs Wayland and Qt 6.5 with its private headers;
 # without them the bar is the same and its icon opens nothing.
 set(GOODINPUT_TOPBAR_DIR ${CMAKE_CURRENT_LIST_DIR})
+
+# Every app carries this folder whole. A copy changed by itself stops here:
+# change pdf/topbar in good-input-boring-apps, run its seal.sh, copy it again.
+file(STRINGS ${GOODINPUT_TOPBAR_DIR}/topbar.sha256 sealed)
+foreach(line IN LISTS sealed)
+    string(REGEX MATCH "^([0-9a-f]+)  (.+)$" line "${line}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GOODINPUT_TOPBAR_DIR}/${CMAKE_MATCH_2})
+    file(SHA256 ${GOODINPUT_TOPBAR_DIR}/${CMAKE_MATCH_2} found)
+    if(NOT found STREQUAL CMAKE_MATCH_1)
+        message(SEND_ERROR "${GOODINPUT_TOPBAR_DIR}/${CMAKE_MATCH_2} is not as it was sealed: see README.md there")
+    endif()
+endforeach()
 find_package(Qt6 REQUIRED COMPONENTS DBus Gui Quick)
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6GuiPrivate QUIET)

@@ -285,5 +285,22 @@ Item {
                 onPressed: bar.window.startSystemResize(modelData.at)
             }
         }
+        // Those are too thin for a finger, so a bottom corner takes one from
+        // further in. Shuffle has ways of its own to size a window by touch.
+        Repeater {
+            model: bar.edges && !bar.filled && !WindowMenu.namedElsewhere ? [Qt.LeftEdge, Qt.RightEdge] : []
+            Item {
+                id: hold
+                required property int modelData
+                x: modelData === Qt.LeftEdge ? 0 : parent.width - width
+                y: parent.height - height
+                width: 20
+                height: 20
+                PointHandler {
+                    acceptedDevices: PointerDevice.TouchScreen
+                    onActiveChanged: if (active) bar.window.startSystemResize(Qt.BottomEdge | hold.modelData)
+                }
+            }
+        }
     }
 }
