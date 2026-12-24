@@ -95,6 +95,10 @@ public:
     // Why a job that needed the administrator failed, in plain words, from
     // its output and exit code. what names the job, as "The update".
     static QString whyFailed(const QString &output, int exitCode, const QString &what);
+    // The suite's own parts, which wait for Shuffle's own build.
+    static bool suitePart(const QString &name);
+    // What a hold waits for, in a person's words.
+    static QString heldForName(const QString &holder, bool shuffle);
     // The administrator's jobs that only look, which change nothing.
     static bool readOnlyJob(const QString &job);
     // "1.2 GB", "340 MB", from a size in kilobytes.

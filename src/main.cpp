@@ -36,7 +36,7 @@
 // as one JSON object, for a script such as inputOS's terminal screens. No
 // window and no password, and nothing changes: what clearing or updating needs
 // is the card's (split-rock --card update|space). It ends with 1 when the look
-// couldn't finish, 2 for anything but update or space.
+// couldn't finish or fetch the lists of updates, 2 for anything but update or space.
 //
 // --set-shortcut sets one of the desktop's keyboard shortcuts, as What changed
 // puts one back: COMPONENT and ACTION as the shortcuts file names them, KEYS
@@ -170,7 +170,12 @@ int lookReport(int argc, char **argv, const char *which)
     splitrock::SystemUpdate update;
     splitrock::SpaceCleanup space;
     if (kind == QLatin1String("update")) {
-        update.lookOnce([&](const splitrock::SystemUpdate::Plan &plan) { finish(plan.toMap()); });
+        update.lookOnce([&](const splitrock::SystemUpdate::Plan &plan) {
+            if (!plan.unfetched)
+                return finish(plan.toMap());
+            std::fputs("Split Rock: the lists of updates couldn't be fetched.\n", stderr);
+            app.quit();
+        });
     } else if (kind == QLatin1String("space")) {
         QObject::connect(&space, &splitrock::Chore::changed, &app, [&] {
             if (space.stage() != QLatin1String("ready") && space.stage() != QLatin1String("nothing"))

@@ -30,7 +30,7 @@ CardFrame {
     CardHead {
         headingObjectName: "updateHeading"
         tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "failed" && !card.carrying ? Icons.alert : Icons.refresh
+        icon: card.stage === "done" ? Icons.check : card.stage === "unfetched" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
         spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "updating"
         heading: {
             switch (card.stage) {
@@ -38,6 +38,7 @@ CardFrame {
             case "rechecking": return "Checking the list once more"
             case "confirming": return "Shuffle may need its own update first"
             case "nothing": return "Everything is up to date"
+            case "unfetched": return "Couldn't check for updates"
             case "updating": return "Updating this computer"
             case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
             case "failed": return card.carrying ? "The update carries on by itself" : "The update didn't finish"
@@ -56,6 +57,7 @@ CardFrame {
             case "looking": return "Checking what's new, the news from Arch, and that it's a good moment."
             case "rechecking": return "Making sure nothing new arrived since you read it."
             case "confirming": return "Read the note below. Updating anyway is your call."
+            case "unfetched": return "The list of what's new couldn't be fetched. Check that this computer is online, then try again."
             case "nothing": return card.plan.community > 0
                                    ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
                                    : "Nothing needs doing."
@@ -592,7 +594,8 @@ CardFrame {
             onClicked: card.job.restart()
         }
         Pill {
-            visible: card.stage === "failed" && !card.carrying
+            objectName: "updateAgain"
+            visible: card.stage === "unfetched" || (card.stage === "failed" && !card.carrying)
             implicitHeight: 44
             padding: 16
             fontSize: 15

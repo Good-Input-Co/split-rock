@@ -468,6 +468,91 @@ private Q_SLOTS:
                                   .arg(head + head.left(24))));
     }
 
+    // Lists newer than the system, as after an update that failed once they
+    // were fetched: an app is unpacked to one side first, and one that
+    // couldn't open is not installed; the rest install as always.
+    void anAppThatCouldNotOpenIsNotInstalled()
+    {
+        StandIns standIns;
+        const QString ran = standIns.path() + QStringLiteral("/ran");
+        const QString holding = standIns.path() + QStringLiteral("/holding");
+        QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral(
+            "eval last=\\${$#}\n"
+            "case $1 in\n"
+            "-Qu) echo 'qt6-base 6.11.2-3 -> 6.12.1-2'; echo 'nodejs 26.8.1-2 -> 26.15.1-1 [ignored]' ;;\n"
+            "-Sp) case $* in *%l*) echo \"file:///cache/$last\" ;; *) echo \"$last\"; [ \"$last\" != pulls-node ] || echo nodejs ;; esac ;;\n"
+            "-Sup) [ -e '%2' ] && echo \":: installing qt6-base (6.12.1-2) breaks dependency 'qt6-base=6.11.2' required by kadunce\" ;;\n"
+            "-Sw) ;;\n"
+            "-Qqo) echo qt6-base ;;\n"
+            "*) echo \"pacman $*\" >> '%1' ;;\n"
+            "esac\n").arg(ran, holding)));
+        QVERIFY(standIns.add(QStringLiteral("pactree"), QStringLiteral("eval last=\\${$#}\necho \"$last\"\n[ \"$last\" = tree ] || echo qt6-base\n")));
+        // Unpacks a program of the package's name.
+        QVERIFY(standIns.add(QStringLiteral("bsdtar"), QStringLiteral(
+            "case $2 in */huge) echo 'usr/bin/huge: Write failed: No space left on device' >&2; exit 1 ;; */torn) exit 1 ;; esac\n"
+            "mkdir -p \"$4/usr/bin\"; printf '\\177ELF' > \"$4/usr/bin/${2##*/}\"; chmod +x \"$4/usr/bin/${2##*/}\"\n")));
+        // The path to the package's libraries reaches the loader alone, as an
+        // argument: in the environment, every tool here would load them.
+        QVERIFY(standIns.add(QStringLiteral("loader"), QStringLiteral(
+            "[ -z \"${LD_LIBRARY_PATH-}\" ] || { echo \"$0: version leaked not found (required by leak)\"; exit; }\n"
+            "[ \"$1\" = --verify ] || [ \"$STAND_IN_TRACE\" = 1 ] || { echo \"version untraced not found\"; exit; }\n"
+            "[ \"$1\" = --verify ] && exit 0\n"
+            "case $3 in\n"
+            "*/kcalc) echo \"$3: /usr/lib/libQt6Core.so.6: version \\`Qt_6.12' not found (required by $3)\" ;;\n"
+            "*/extras) echo 'libgd.so.3 => not found'; echo \"undefined symbol: gdImageLine ($3)\" ;;\n"
+            "esac\n")));
+        for (const char *tool : {"snapper", "systemd-inhibit"})
+            QVERIFY(standIns.add(QString::fromLatin1(tool), QStringLiteral("exit 1\n")));
+        QTemporaryDir etc;
+        QTemporaryDir logs;
+        QString said;
+        const auto install = [&](const QString &package) {
+            QFile::remove(ran);
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), logs.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_ETC"), etc.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOADER"), standIns.path() + QStringLiteral("/loader"));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_TRACE"), QStringLiteral("STAND_IN_TRACE"));
+            p.setProcessEnvironment(env);
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(adminInSource().first(), {QStringLiteral("install"), QStringLiteral("Split Rock"), QStringLiteral("0"), package});
+            p.closeWriteChannel();
+            if (!p.waitForFinished(20000))
+                return -1;
+            said = QString::fromUtf8(p.readAll());
+            return p.exitCode();
+        };
+        // No room, or a package that won't unpack: said, never passed.
+        QCOMPARE(install(QStringLiteral("huge")), 2);
+        QVERIFY(!QFile::exists(ran));
+        QVERIFY2(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("enough free space to check")), qPrintable(said));
+        QCOMPARE(install(QStringLiteral("torn")), 2);
+        QVERIFY(!QFile::exists(ran));
+        QVERIFY2(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("couldn't be checked")), qPrintable(said));
+        const auto why = [&said] { return Chore::whyFailed(said, 2, QStringLiteral("Installing KCalc")); };
+        QCOMPARE(install(QStringLiteral("kcalc")), 2);
+        QVERIFY2(said.contains(QStringLiteral("refused: update first: /usr/bin/kcalc: ")), qPrintable(said));
+        QVERIFY(!QFile::exists(ran));
+        QVERIFY2(why().contains(QStringLiteral("Update this computer, then try again")), qPrintable(why()));
+        // It would bring one of the system's own parts forward alone.
+        QCOMPARE(install(QStringLiteral("pulls-node")), 2);
+        QVERIFY(!QFile::exists(ran));
+        // Needs nothing that waits; and one that opens, short of an extra.
+        for (const char *opens : {"tree", "clock", "extras"}) {
+            QCOMPARE(install(QString::fromLatin1(opens)), 0);
+            QVERIFY(QFile::exists(ran));
+        }
+        // Updating can't bring what Shuffle holds back: that is said, with
+        // what can be done now.
+        QVERIFY(write(holding, QString()));
+        QCOMPARE(install(QStringLiteral("kcalc")), 2);
+        QVERIFY2(said.contains(QStringLiteral("refused: held back by kadunce: ")), qPrintable(said));
+        QVERIFY2(why().contains(QStringLiteral("waiting for Shuffle's matching build")), qPrintable(why()));
+        QVERIFY(why().contains(QStringLiteral("Flathub")));
+        QVERIFY(!why().contains(QStringLiteral("then try again")));
+    }
+
     // The source rule: a Helper installs only from the sources the system
     // names, the package and everything it brings; elsewhere there is no rule.
     void anInstallComesOnlyFromTheSystemsOwnSources()

@@ -188,6 +188,17 @@ Chore::Step Chore::pacmanStep(const QString &line, int done, int total)
     return step;
 }
 
+bool Chore::suitePart(const QString &name)
+{
+    static const QRegularExpression suite(QStringLiteral("^(kadunce|tettegouche|temperance|gooseberry|shuffle([-.].*)?)$"));
+    return suite.match(name).hasMatch();
+}
+
+QString Chore::heldForName(const QString &holder, bool shuffle)
+{
+    return shuffle && suitePart(holder) ? QStringLiteral("Shuffle") : holder;
+}
+
 QString Chore::whyFailed(const QString &output, int exitCode, const QString &what)
 {
     // pkexec's own: the prompt was dismissed, or not allowed.
@@ -207,11 +218,35 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
         return QStringLiteral("Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was "
                               "installed.")
             .arg(source.captured(1).trimmed().left(300));
+    // The install job tried the app to one side and it couldn't open here.
+    if (text.contains(QLatin1String("refused: update first:")))
+        return QStringLiteral("It needs newer parts of the system than this computer has and wouldn't open, so it wasn't "
+                              "installed. Update this computer, then try again.");
+    if (text.contains(QLatin1String("refused: no room to check")))
+        return QStringLiteral("There wasn't enough free space to check that it opens here, so nothing was installed. "
+                              "Free up some space, then try again.");
+    if (text.contains(QLatin1String("refused: couldn't check ")))
+        return QStringLiteral("It couldn't be checked that it opens on this computer, so nothing was installed. Update this "
+                              "computer, then try again.");
+    static const QRegularExpression held(QStringLiteral("refused: held back by ([^\\s:]+):"));
+    if (const QRegularExpressionMatch m = held.match(output); m.hasMatch())
+        return QStringLiteral("It needs newer parts of the system than this computer has and wouldn't open, so it wasn't "
+                              "installed. Those parts are waiting for %1's matching build: it can install once Update "
+                              "brings them. If Flathub has it, that one can install now.")
+            .arg(heldForName(m.captured(1), true));
     if (text.contains(QLatin1String("another change is running")))
         return QStringLiteral("Another change is still running, so nothing was changed. Try again when it has finished; "
                               "What changed shows when it's done.");
     if (text.contains(QLatin1String("unable to lock database")))
         return QStringLiteral("Something else was installing, so nothing was changed. Try again when it has finished.");
+    // The download's own trouble, before a lost connection: both end with
+    // the same line.
+    if (text.contains(QLatin1String("failure writing output to destination"))
+        || (text.contains(QLatin1String("failed to retrieve some files")) && text.contains(QLatin1String("no space left on device"))))
+        return QStringLiteral("The disk filled up during the download, so nothing was changed. Free up some space and try again.");
+    if (text.contains(QLatin1String("failed to retrieve some files")) && text.contains(QLatin1String("returned error: 404")))
+        return QStringLiteral("This computer's list of apps is older than the one online, so nothing was changed. "
+                              "Update this computer, then try again.");
     if (text.contains(QLatin1String("could not resolve host")) || text.contains(QLatin1String("failed to retrieve some files"))
         || text.contains(QLatin1String("failed to synchronize")))
         return QStringLiteral("Nothing could be downloaded. Check the internet connection and try again; "

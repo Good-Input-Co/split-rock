@@ -657,13 +657,24 @@ never the Do it card. A proposal whose command updates the whole system
 the package lists without updating (`pacman -Sy`), opens the Update card
 instead of a Do it card, and the assistant is told so. The Update tile on the
 upkeep shelf opens it too. Installing or removing one package is still a change like
-any other.
+any other, with one check of its own. Where the package lists are newer than the
+system, as after an update that failed once they were fetched, or while
+something holds part of one back, pacman installs an app the system can't open
+and says it worked. So there the app is unpacked to one side first and its
+programs are checked against the system's libraries: one that couldn't open is
+not installed, and the card says whether to update first or, where Shuffle or
+another package holds what it needs, what it waits for. The rest install as
+always. Rejected: refusing every app that needs a part still waiting, which
+turns away apps that would open.
 
 The card looks first, as the person: what is waiting and what of it a person
 notices, the notices Arch posted since the last update, the power, the free
 space, whether something else is installing, and whether restore points are
 taken. On battery under half, under 2 GB free, or while something else
-installs, Update is unavailable and the card says why. Arch's notices, a Plasma
+installs, Update is unavailable and the card says why. A lock left by an update
+that was cut off is told apart from one in use, and points to Health check. A
+look that couldn't fetch the package lists says it couldn't check: nothing
+listed is told as up to date only when the lists arrived. Arch's notices, a Plasma
 release Shuffle may not have caught up with, and a computer without restore
 points are said before Update, not after.
 

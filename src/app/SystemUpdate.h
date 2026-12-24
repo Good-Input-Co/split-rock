@@ -79,6 +79,9 @@ public:
         // Updates waiting from the system's own packages; -1 when they can't
         // be listed ahead on this computer.
         int system = 0;
+        // The lists of what is new couldn't be fetched, such as with no
+        // network: nothing is known, which is not that nothing is waiting.
+        bool unfetched = false;
         // Community (AUR) packages with a newer recipe; never part of the
         // update, each is offered on its own.
         int community = 0;
@@ -199,6 +202,8 @@ public:
     static QString whyFailed(const QString &output, int exitCode);
     // The quick look the card opens on, from the lists the last fetch left.
     static QString quickLook();
+    // The card's own fresh look.
+    static QString fullLook();
     // What the look after the update printed.
     static void readAfter(const QString &output, Result &result);
 
@@ -230,6 +235,8 @@ private:
     // Asks pacman whether the rest of a held update can go ahead, then
     // hands the plan on.
     void settle(Plan plan, std::function<void(Plan)> then);
+    // The card's stage for what a look found.
+    static QString stageFor(const Plan &plan);
     void look();
     void refresh();
     void afterRecheck(const QStringList &read, Plan now);
