@@ -166,8 +166,11 @@ written by anyone, so a place it names is used only if this tool could have
 written it, and a browser's or mail program's profile is known by its place,
 whatever the drive calls it.
 
-`drives` lists a FAT32 or exFAT USB drive only when it holds a finished save,
-which it opens read-only to see. The card then opens on "Your things are on
+`drives` opens each USB drive read-only to see whether it holds a finished
+save, whatever its size. A FAT32 or exFAT one, and one under 4 GB, is listed
+only then. What counts as a USB drive is the installer's own rule: `lsblk`
+shows it as hot-plugged, as removable or as on USB, any one of the three, on
+the drive itself. The card then opens on "Your things are on
 the SanDisk Ultra". It doesn't open by itself when the drive is plugged in.
 
 ## The desktop's setup

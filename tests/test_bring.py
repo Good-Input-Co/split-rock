@@ -1300,7 +1300,30 @@ esac""".format(self.base))
         drive, = self.bring("drives")["drives"]
         self.assertEqual((drive["device"], drive["usb"], drive["model"]), ("/dev/s1", True, "SanDisk Ultra"))
         self.assertEqual(drive["saves"][0]["system"], "Windows")
-        self.assertTrue((self.base / "asked").read_text().endswith("mount -b /dev/s1 -o ro --no-user-interaction\nunmount -b /dev/s1\n"))
+        self.assertIn("mount -b /dev/s1 -o ro --no-user-interaction\nunmount -b /dev/s1\n", (self.base / "asked").read_text())
+
+    def test_whatever_the_installer_saved_to_is_found(self):
+        # As lsblk shows real sticks: the signs are on the drive, not its
+        # part, and a "4 GB" one is smaller than that.
+        put(self.base / "stick/Pat's things from Windows/inputOS setup/setup.json", json.dumps(
+            {"version": 1, "name": "Pat", "kind": "windows", "system": "Windows", "items": [], "size": 5, "files": 1, "saved": 9}))
+        for sign in ({"rm": True}, {"tran": "usb"}, {"hotplug": True}, {}):
+            for kind in ("vfat", "exfat", "ntfs", "ext4", "btrfs"):
+                part = {"path": "/dev/s1", "fstype": kind, "size": 4293918720 - (1 << 20), "hotplug": False, "rm": False, "tran": None}
+                self.disks = {"blockdevices": [dict({"path": "/dev/s", "type": "disk", "size": 4293918720, "hotplug": False, "rm": False,
+                                                     "tran": "sata", "children": [part]}, **sign)]}
+                self.write()
+                for disks in ("unlocked", "mounted"):
+                    shown = json.loads(json.dumps(self.disks))
+                    shown["blockdevices"][0]["children"][0]["mountpoints"] = [str(self.base / "stick")]
+                    (self.base / (disks + ".json")).write_text(json.dumps(shown))
+                found = self.bring("drives")["drives"]
+                self.assertEqual([(d["device"], len(d["saves"])) for d in found], [("/dev/s1", 1)] if sign else [], (sign, kind))
+        # The same small drive with nothing saved on it isn't worth a row.
+        shutil.rmtree(self.base / "stick")
+        self.disks["blockdevices"][0]["rm"] = True
+        self.write()
+        self.assertEqual(self.bring("drives")["drives"], [])
 
     def test_no_log_is_written_to_a_drive_that_is_only_read(self):
         options = runpy.run_path(str(BRING), run_name="test")["mount_options"]

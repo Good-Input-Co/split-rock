@@ -127,9 +127,11 @@ def write_text(path, text, mode=0o600):
 # ---------------------------------------------------------------- drives
 
 HOLDS = {"btrfs", "ext4", "ext3", "xfs", "f2fs", "ntfs"}
+# What the installer saves to.
+SAVES_ON = {"vfat", "exfat", "ntfs", "ext4", "btrfs"}
 LOCKED = {"crypto_LUKS": "LUKS", "BitLocker": "BitLocker"}
 # Smaller than any system with a person's things on it: a recovery or start-up
-# part of the drive.
+# part of the drive. What an install saved can be on a USB drive of any size.
 SMALL = 4 * 1024 ** 3
 
 
@@ -137,7 +139,7 @@ def block_devices():
     # Only with NAME among them does lsblk put what a drive holds inside it.
     # Without, a locked drive and what it opens as are two strangers.
     code, out, err = run("lsblk", "--json", "-b", "-o",
-                         "NAME,PATH,TYPE,FSTYPE,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,HOTPLUG,MODEL")
+                         "NAME,PATH,TYPE,FSTYPE,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,HOTPLUG,RM,TRAN,MODEL")
     if code:
         raise Refused("This computer's drives couldn't be read.")
     return json.loads(out).get("blockdevices", [])
@@ -154,15 +156,22 @@ def runs_this_computer(device):
     return any(runs_this_computer(child) for child in device.get("children", []))
 
 
-def candidates(devices, model=""):
+def on_usb(device):
+    """The installer's own rule for a drive it may save to (usb_drives() in
+    its inputos-repair). Not every USB drive shows all three signs, and TRAN
+    stands only beside the whole drive, not its parts."""
+    return bool(device.get("hotplug") or device.get("rm") or device.get("tran") == "usb")
+
+
+def candidates(devices, model="", outside=False):
     found = []
     for device in devices:
         kind = device.get("fstype") or ""
         children = device.get("children", [])
         # A USB stick may hold what the installer saved there.
-        usb = bool(device.get("hotplug"))
+        usb = outside or on_usb(device)
         if kind in LOCKED or kind in HOLDS or (usb and kind in ("vfat", "exfat")):
-            if not runs_this_computer(device) and int(device.get("size") or 0) >= SMALL:
+            if not runs_this_computer(device) and (usb or int(device.get("size") or 0) >= SMALL):
                 opened = next((c for c in children if c.get("fstype") in HOLDS), None)
                 found.append({
                     "device": device["path"], "size": int(device.get("size") or 0),
@@ -171,7 +180,7 @@ def candidates(devices, model=""):
                     "lock": LOCKED.get(kind, ""), "usb": usb, "model": (device.get("model") or model or "").strip(),
                     "mounted": (mounts(opened or device) or [""])[0]})
         else:
-            found += candidates(children, device.get("model") or model)
+            found += candidates(children, device.get("model") or model, usb)
     return found
 
 
@@ -180,7 +189,7 @@ def saved_on(drive):
     again."""
     folder, opened = drive["mounted"], False
     if not folder:
-        code, out, err = run(UDISKS, "mount", "-b", drive["device"], "-o", "ro", "--no-user-interaction")
+        code, out, err = run(UDISKS, "mount", "-b", drive["device"], "-o", mount_options(drive["filesystem"]), "--no-user-interaction")
         opened = not code
         folder = (mounts(find_device(block_devices(), drive["device"]) or {}) or [""])[0]
     try:
@@ -195,12 +204,12 @@ def saved_on(drive):
 def drives():
     found = []
     for drive in candidates(block_devices()):
-        # No system lives on FAT32 or exFAT: such a drive is offered only for
-        # what an install saved there.
-        if drive["filesystem"] in ("vfat", "exfat"):
+        # No system lives on FAT32 or exFAT, nor on a small drive: such a one
+        # is offered only for what an install saved there.
+        if drive["usb"] and drive["filesystem"] in SAVES_ON:
             drive["saves"] = saved_on(drive)
-            if not drive["saves"]:
-                continue
+        if not drive.get("saves") and (drive["filesystem"] in ("vfat", "exfat") or drive["size"] < SMALL):
+            continue
         found.append(drive)
     say(drives=found)
 
