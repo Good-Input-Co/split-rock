@@ -327,6 +327,10 @@ Kadunce shows the full window as the selected card, then fades. The full view
 of `mockup/Workspace.dc.html` lives in that window, under the desktop's own
 title bar.
 
+Since 2026-12-24 that title bar is the window's own (`qml/WindowBar.qml`,
+`topbar/README.md`), the same in every Good Input app: the card's colour runs to
+the top, and what scrolls under the bar is shaded a little at its edge.
+
 It follows that signing in happens in the full window. The card sits above
 every window, so a browser an assistant opens for its sign-in could not come in
 front of it; a way to sign in chosen in the card opens the full window first,
@@ -361,7 +365,7 @@ dock pearls are, on the tile every Shuffle app icon shares. The lighthouse
 stays the mark inside Split Rock.
 
 Since 2026-10-16 a Helper's window inside Shuffle is titled by the Helper
-alone ("Free up space"), centred in its title bar, and Split Rock's own window
+alone ("Free up space"), and Split Rock's own window
 says Shuffle: Genie's chat is retired, and these windows are Shuffle's Helpers.
 The rest of Genie's name goes with the chat.
 
