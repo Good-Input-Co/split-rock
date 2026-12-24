@@ -268,8 +268,9 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
     // A power cut leaves its downloads empty or short. pacman has just
     // deleted each one it names, so the next try downloads it again.
     if (text.contains(QLatin1String("invalid or corrupted package")) || text.contains(QLatin1String("signature from")))
-        return QStringLiteral("A download was cut short, so nothing was installed. The cut copy has been cleared away: try again "
-                              "to download it afresh.");
+        return QStringLiteral("A download didn't match its maker's signature, so nothing was installed. Usually it was cut short. "
+                              "The bad copy has been cleared away: try again. If it happens again, try later: the server may be "
+                              "at fault.");
     if (text.contains(QLatin1String("conflicting files")))
         return QStringLiteral("Two packages wanted the same file, so nothing was installed.");
     if (text.contains(QLatin1String("breaks dependency")))
