@@ -141,7 +141,7 @@ CardFrame {
         tone: card.tone
         text: card.limineKeeps ? "If everything is right, tap Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it."
             : card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
-                                       : "To keep it, restart normally and install Btrfs Assistant, then put back number " + card.job.bootedFrom + " there."
+                                       : "To keep it, restart normally, then put back number " + card.job.bootedFrom + " with Btrfs Assistant. Install an app can add it."
     }
 
     CardFact {

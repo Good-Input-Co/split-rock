@@ -47,8 +47,12 @@ echo "@@ tools"
 # With Limine the kernel sits outside the restore point, and only Limine's own
 # tool puts back the one that matches: it goes first.
 command -v limine-snapper-restore >/dev/null 2>&1 && echo limine-snapper-restore
-command -v btrfs-assistant-launcher >/dev/null 2>&1 && echo btrfs-assistant-launcher
-command -v btrfs-assistant >/dev/null 2>&1 && echo btrfs-assistant
+# Btrfs Assistant works on drives in use: started from a restore point laid
+# over with a scratch layer, with no other part of the drive in use, it sees none.
+if findmnt -t btrfs >/dev/null 2>&1; then
+    command -v btrfs-assistant-launcher >/dev/null 2>&1 && echo btrfs-assistant-launcher
+    command -v btrfs-assistant >/dev/null 2>&1 && echo btrfs-assistant
+fi
 echo "@@ end"
 )SH");
 
