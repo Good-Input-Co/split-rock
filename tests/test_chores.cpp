@@ -571,7 +571,7 @@ private Q_SLOTS:
             "[ ! -e '%2' ] || { echo 'IO Error (No space left on device).' >&2; exit 1; }\n"
             "echo \"snapper $3 $5\" >> '%3'\n[ \"$3\" = create ] && echo 7\nexit 0\n").arg(kept, broken, ran)));
         QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral(
-            "case $1 in -Qdtq) echo libfoo ;; -Rn|-Syu|-S) echo \"pacman $1\" >> '%1' ;; esac\n").arg(ran)));
+            "case $1 in -Qdtq) echo libfoo ;; -Rn|-Syu|-S) echo \"pacman $1${SNAP_PAC_SKIP:+ alone}\" >> '%1' ;; esac\n").arg(ran)));
         QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'\n").arg(ran)));
         QVERIFY(standIns.add(QStringLiteral("btrfs"), QStringLiteral("[ \"$2\" = create ] && mkdir \"$3\"\n")));
         QVERIFY(standIns.add(QStringLiteral("systemctl"), QStringLiteral("[ \"$1\" != cat ]\n")));
@@ -634,10 +634,11 @@ private Q_SLOTS:
         QVERIFY(listed.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(listed.readAll()), QStringLiteral("# Kept\nSNAPPER_CONFIGS=\"root home data\"\n"));
         QCOMPARE(job(update), 0);
-        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu\nsnapper create post\n"));
+        // pacman's own hook is told that this one is taken.
+        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\n"));
         // The parts' own is taken once the rest is cleared.
         QCOMPARE(job(space), 0);
-        QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \njournal\nsnapper create pre\npacman -Rn\nsnapper create post\n"));
+        QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \njournal\nsnapper create pre\npacman -Rn alone\nsnapper create post\n"));
 
         // No room: said as that, and no repair makes room.
         QVERIFY(write(broken, QString()));
@@ -664,7 +665,7 @@ private Q_SLOTS:
         QVERIFY2(said.contains(QStringLiteral("split-rock-parts-left=full")), qPrintable(said));
         QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'; rm -f '%2'\n").arg(ran, broken)));
         QCOMPARE(job(space), 0);
-        QCOMPARE(did(), QStringLiteral("journal\nsnapper create pre\npacman -Rn\nsnapper create post\n"));
+        QCOMPARE(did(), QStringLiteral("journal\nsnapper create pre\npacman -Rn alone\nsnapper create post\n"));
         QVERIFY(!QFile::exists(failed) && !QFile::exists(inMemory.fileName()));
         QVERIFY(write(broken, QString()));
         QCOMPARE(job(space.mid(0, 3) + space.mid(4)), 2);

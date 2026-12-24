@@ -50,9 +50,8 @@
 #                                           it: nothing in, everything out
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
-# SNAP is 1 to take a restore point before and after, 0 not to; where
-# pacman's snap-pac hook takes them itself, none is taken here. Where one is
-# asked for, on a computer that takes them, and can't be taken, the job stops
+# SNAP is 1 to take a restore point before and after, 0 not to; pacman's
+# snap-pac hook is told that they are taken here. Where one is asked for, on a computer that takes them, and can't be taken, the job stops
 # before it changes anything: only the person says to go on without one, and
 # 0 is how a card says they did.
 
@@ -167,12 +166,6 @@ takes_points() {
     [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ]
 }
 
-# pacman's snap-pac hook takes a pair around every pacman run by itself, so a
-# second pair would only double the list.
-snap_pac() {
-    ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac
-}
-
 # One restore point, its number in taken; what snapper said in said.
 take() {
     said=$(snapper -c root create "$@" --cleanup-algorithm number --print-number 2>&1)
@@ -218,18 +211,15 @@ point_failed() {
 }
 
 # The restore point before a change, its number in pre, or empty where none
-# is wanted, the computer takes none, or snap-pac takes it. The job stops here
-# when it can't be taken.
+# is wanted or the computer takes none. The job stops here when it can't be
+# taken. pacman's snap-pac hook takes a pair of its own around every pacman
+# run, unless its settings leave the system out, and goes on where it can't
+# take one. So it is never counted on: ours is taken, and it is told to skip.
 point_before() {
     pre=
     [ "$2" = 1 ] && takes_points || return 0
     point_taken
-    if snap_pac; then
-        # Its hook goes on whether or not it took one, so it is tried first.
-        try_point && return 0
-    else
-        take --type pre --description "$1" && pre=$taken && return 0
-    fi
+    take --type pre --description "$1" && pre=$taken && export SNAP_PAC_SKIP=y && return 0
     point_failed
     refuse "no restore point ($why): $said"
 }
@@ -653,15 +643,13 @@ free-space)
     done
     [ -n "$keep" ] || exit 0
     pre=
-    if [ "$snap" = 1 ] && takes_points && snap_pac; then
-        try_point || { point_failed; echo "$said"; echo "split-rock-parts-left=$why"; exit 0; }
-        point_taken
-    elif [ "$snap" = 1 ] && takes_points; then
+    if [ "$snap" = 1 ] && takes_points; then
         # What was cleared is given back only once the drive has settled.
         sync -f / 2>/dev/null
         take --type pre --description "$name: Free up space" && pre=$taken
         [ -n "$pre" ] || { point_failed; echo "$said"; echo "split-rock-parts-left=$why"; exit 0; }
         point_taken
+        export SNAP_PAC_SKIP=y
     fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     # shellcheck disable=SC2086 # each name checked above, one word each
