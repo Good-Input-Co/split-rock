@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "core/SavedThings.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QList>
+
+namespace splitrock::core {
+
+namespace {
+
+QJsonObject read(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.read(64 * 1024)).object() : QJsonObject();
+}
+
+} // namespace
+
+SavedThings readSavedThings(const QString &note, const QString &answer, const QString &person)
+{
+    const QJsonObject noted = read(note);
+    const QString drive = noted.value(QStringLiteral("uuid")).toString();
+    if (noted.value(QStringLiteral("version")).toInt() != 1 || drive.isEmpty())
+        return {};
+    // A save by its folder and time, as both files name it.
+    const auto save = [](const QJsonValue &from) {
+        const QJsonObject words = from.toObject();
+        return QJsonObject{{QStringLiteral("folder"), words.value(QStringLiteral("folder"))},
+                           {QStringLiteral("saved"), words.value(QStringLiteral("saved"))}};
+    };
+    const QJsonObject first = save(noted);
+    QList<QJsonObject> mine{first};
+    // Another account is asked only where someone else's things were saved
+    // too, and until any of them came over there: the installer can't know
+    // which account will be whose.
+    const QString whose = noted.value(QStringLiteral("person")).toString();
+    if (!whose.isEmpty() && whose != person) {
+        const QJsonArray others = noted.value(QStringLiteral("others")).toArray();
+        if (others.isEmpty())
+            return {};
+        for (const QJsonValue &other : others)
+            mine.append(save(other));
+    }
+    const QJsonObject answered = read(answer);
+    for (const QJsonValue &came : answered.value(QStringLiteral("came")).toArray()) {
+        if (mine.contains(save(came)))
+            return {};
+    }
+    return {drive, save(answered.value(QStringLiteral("later"))) == first};
+}
+
+Welcome welcomeOf(const QStringList &commandLine, bool startPageReached)
+{
+    const QString program = commandLine.value(0).section(QLatin1Char('/'), -1);
+    if (program == QLatin1String("shuffle-settings")) {
+        if (commandLine.contains(QStringLiteral("--start")))
+            return Welcome::StartPage;
+        if (commandLine.contains(QStringLiteral("--first-run")))
+            return startPageReached ? Welcome::StartPage : Welcome::SettingUp;
+        return commandLine.contains(QStringLiteral("--welcome")) ? Welcome::SettingUp : Welcome::None;
+    }
+    // A script runs as its interpreter's first argument.
+    return program == QLatin1String("plasma-welcome") || program == QLatin1String("shuffle-setup")
+            || commandLine.value(1).section(QLatin1Char('/'), -1) == QLatin1String("shuffle-setup")
+        ? Welcome::SettingUp
+        : Welcome::None;
+}
+
+} // namespace splitrock::core

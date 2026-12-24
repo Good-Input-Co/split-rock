@@ -43,7 +43,7 @@ struct StartupEntry {
     QString command;
     QString sha256;
     // A sign-in script that only sets harmless variables
-    // (onlySetsVariables): known without a word.
+    // (onlySetsVariables), or split-rock-bring's own: known without a word.
     bool quiet = false;
 };
 
@@ -53,6 +53,11 @@ struct StartupEntry {
 // is only used in a test that a file is there. Anything else, any other
 // name, or any other character, is not.
 bool onlySetsVariables(const QByteArray &script);
+
+// The sign-in script split-rock-bring leaves behind once, word for word, to
+// put a desktop setup in place. It runs only the installed program, and that
+// starts nothing else. A script that differs in one letter isn't it.
+QByteArray bringSignInScript();
 
 // Every entry set to start by itself: each person's autostart folder,
 // systemd user units and Plasma's sign-in scripts, and the system's own

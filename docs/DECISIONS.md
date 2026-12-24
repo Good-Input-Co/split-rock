@@ -1644,3 +1644,87 @@ and to an SSH server that is there but off.
 
 Rejected: a row per Lynis warning, which fills Health check with words most
 people can't act on.
+
+## Bring your things asks for a drive's own password
+
+The card has a field for the password of the old system's locked drive, or
+Windows' recovery key. What is typed goes straight to the program that opens
+the drive, read-only, and is cleared from the field at once. The person's own
+password here, and the administrator's, stay with the system's prompt: this is
+the one password Split Rock asks for itself.
+
+Why: the system's prompt has no way to ask for it. It asks who the person is,
+not what opens a drive, and the product owner approved the card with the field
+in it. The recovery key is 48 digits read off a phone, so the card says where
+to find it beside the field.
+
+Rejected: sending the person to Files to open the drive first, which opens it
+for writing, and leaves it open afterwards; and keeping the password, so a
+second try needn't type it again.
+
+## A browser's whole profile comes only when ticked
+
+Every folder of the person's own starts ticked. A browser's or mail program's
+profile starts unticked, as do keys and Flathub apps' settings. The browser
+they used is the first of these. Where that program was already used here, the
+old profile comes beside the one here, and opens.
+
+Why: it holds saved passwords and sign-ins, so bringing it is a choice of its
+own; and two profiles can't be mixed. Someone who tried the browser here for a
+minute before bringing their things would otherwise never get them.
+
+## What stays behind is said before copying
+
+The files step names what won't come, only where the old drive has it, with
+what to do about it there.
+
+Why: said afterwards, it is found out a week later, when the old system may be
+gone. A list of everything that could ever be missing would teach people to
+pass over it.
+
+## Things saved to a USB drive aren't locked
+
+Before an install that erases the old system, a person's things can be saved
+to a USB drive: plain files in a folder with their name on it, read back one
+by one before the save counts.
+
+Why: Windows and any other computer can open the drive, so the person can
+check it themselves before anything is erased, and nothing depends on this
+program to get them back.
+
+Rejected: a locked container, which only inputOS could open and one forgotten
+password would lose; and trusting the copy without reading it back, since the
+originals are erased next.
+
+## Protector knows one sign-in script word for word
+
+Protector warns about any sign-in script it can't show to be harmless. The
+one Bring your things leaves, once, to put a desktop setup in place is only
+recorded, when it is that script to the letter. It runs only the installed
+program, and that step can't start another, nor write any file but the
+settings files a setup is made of.
+
+Why: the warning came at the first sign-in after bringing a setup over, about
+Split Rock itself. Its Stop, pressed before signing out, would have kept the
+setup from arriving, and a false warning teaches people to pass over a real
+one.
+
+Rejected: going by the script's name or folder, which any program can take;
+and letting any script that runs installed programs pass, since a shell or an
+interpreter is one.
+
+## An old drive isn't written to, even to finish what a crash left
+
+Bring your things opens an old Btrfs, XFS or F2FS drive with its unfinished
+log left alone. UDisks doesn't allow the words for that, so a rule adds them,
+each only as it is used, to what UDisks allows for such drives.
+
+Why: the card says that nothing on the old drive changes, and it is often the
+only copy of a person's things. Opened only for reading, Linux still wrote to
+one that had crashed, and couldn't open a locked one at all. A system that
+sleeps into a swap file can't be told from one that was shut down, and a write
+under it could harm it.
+
+Rejected: a file in `/etc/udisks2`, which belongs to the person; and refusing
+every drive that wasn't shut down cleanly, since the old system may no longer
+start. A file saved in the last half minute before a crash may not show.
