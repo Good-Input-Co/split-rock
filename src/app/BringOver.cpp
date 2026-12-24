@@ -119,6 +119,19 @@ void BringOver::close()
     setStage(QString());
 }
 
+void BringOver::notNow()
+{
+    for (const QVariant &drive : std::as_const(m_drives)) {
+        if (drive.toMap().value(QStringLiteral("awaited")).toBool()) {
+            QProcess later;
+            later.setProgram(m_program.first());
+            later.setArguments(m_program.mid(1) << QStringLiteral("later"));
+            later.startDetached();
+        }
+    }
+    close();
+}
+
 void BringOver::ask(const QStringList &arguments, const Answer &done, const QString &secret)
 {
     auto *process = new QProcess(this);
@@ -250,6 +263,7 @@ void BringOver::find()
                     m_drives.append(QVariantMap{
                         {QStringLiteral("device"), drive.value(QStringLiteral("device")).toString()},
                         {QStringLiteral("usb"), true},
+                        {QStringLiteral("awaited"), drive.value(QStringLiteral("awaited")).toBool()},
                         {QStringLiteral("from"), listed(from)},
                         {QStringLiteral("title"), !label.isEmpty() ? label : !model.isEmpty() ? model : QStringLiteral("USB drive")},
                         {QStringLiteral("detail"), QStringLiteral("%1 from %2, saved %3")

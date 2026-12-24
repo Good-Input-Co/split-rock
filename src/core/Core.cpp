@@ -26,6 +26,7 @@ const QString Health = QStringLiteral("health");
 const QString Windows = QStringLiteral("windows");
 const QString Tidy = QStringLiteral("tidy");
 const QString Devices = QStringLiteral("devices");
+const QString Bring = QStringLiteral("bring");
 const QString Focus = QStringLiteral("focus");
 const QString Memory = QStringLiteral("memory");
 const QString Automations = QStringLiteral("automations");
@@ -438,6 +439,28 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
         known.resize(DevicesKept);
     if (changed)
         saveAttention(Devices);
+}
+
+bool Core::awaitsSavedThings() const
+{
+    return enabled(Bring) && !m_hooks.savedThings().drive.isEmpty();
+}
+
+void Core::seeFilesystems(const QStringList &present)
+{
+    const bool atSignIn = !m_filesystemsSeen;
+    const bool before = m_savedHere;
+    const SavedThings saved = m_hooks.savedThings();
+    m_filesystemsSeen = true;
+    m_savedHere = saved.amongst(present);
+    if (!enabled(Bring) || !m_savedHere || before)
+        return;
+    // Not now is for a drive left in: plugging it in again asks again.
+    if (atSignIn && saved.later)
+        return;
+    write(QStringLiteral("Bring  The USB drive your things were saved to is here; opened Bring your things."));
+    if (m_hooks.openCard)
+        m_hooks.openCard(Bring, QString());
 }
 
 QVariantMap Core::windowsFact() const

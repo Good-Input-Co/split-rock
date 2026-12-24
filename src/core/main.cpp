@@ -63,6 +63,7 @@
 
 #include <chrono>
 
+#include <pwd.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
@@ -399,9 +400,11 @@ class DeviceWatcher : public QObject
     Q_OBJECT
 
 public:
-    DeviceWatcher(QDBusConnection bus, std::function<void(DeviceKind, const QList<Device> &)> seen)
+    DeviceWatcher(QDBusConnection bus, std::function<void(DeviceKind, const QList<Device> &)> seen,
+                  std::function<void(const QStringList &)> filesystems)
         : m_bus(bus)
         , m_seen(std::move(seen))
+        , m_filesystems(std::move(filesystems))
     {
         qDBusRegisterMetaType<Interfaces>();
         qDBusRegisterMetaType<ManagedObjects>();
@@ -474,6 +477,16 @@ private:
                 present.append(*device);
         }
         m_seen(kind, present);
+        if (!drives)
+            return;
+        // Each file system's own number; nothing is opened to read it.
+        QStringList filesystems;
+        for (const Interfaces &interfaces : reply.value()) {
+            const QString id = interfaces.value(QStringLiteral("org.freedesktop.UDisks2.Block")).value(QStringLiteral("IdUUID")).toString();
+            if (!id.isEmpty())
+                filesystems.append(id);
+        }
+        m_filesystems(filesystems);
     }
 
     QVariant unitProperty(const QDBusObjectPath &unit, const QString &name)
@@ -516,6 +529,7 @@ private:
 
     QDBusConnection m_bus;
     std::function<void(DeviceKind, const QList<Device> &)> m_seen;
+    std::function<void(const QStringList &)> m_filesystems;
     QTimer m_drives;
     QTimer m_bluetooth;
     QTimer m_printers;
@@ -618,6 +632,15 @@ int main(int argc, char **argv)
     hooks.trial = [](const QDate &today) {
         return readTrial(qEnvironmentVariable("SPLIT_ROCK_TRIAL_STATUS", QStringLiteral("/var/lib/inputos/shuffle/status")),
                          today);
+    };
+    // What the installer saved to a USB drive before it erased the old
+    // system, by its note, and what this person answered.
+    hooks.savedThings = [] {
+        const passwd *me = getpwuid(getuid());
+        return readSavedThings(qEnvironmentVariable("SPLIT_ROCK_SAVED_THINGS", QStringLiteral("/etc/split-rock/saved-things.json")),
+                               QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                                   + QStringLiteral("/split-rock/bring/saved-things.json"),
+                               me ? QString::fromLocal8Bit(me->pw_name) : QString());
     };
     hooks.openUrl = [](const QString &url) { QProcess::startDetached(QStringLiteral("xdg-open"), {url}); };
     // Shuffle's bottom surface is the one part every Shuffle install has.
@@ -836,9 +859,9 @@ int main(int argc, char **argv)
     // whenever the system bus says something about them changed.
     DeviceWatcher devices(QDBusConnection::systemBus(), [&desk](DeviceKind kind, const QList<Device> &present) {
         desk.seeDevices(kind, present);
-    });
+    }, [&desk](const QStringList &filesystems) { desk.seeFilesystems(filesystems); });
     QTimer::singleShot(std::chrono::seconds(30), &desk, [&devices, &desk] {
-        if (desk.watchesDevices())
+        if (desk.watchesDevices() || desk.awaitsSavedThings())
             devices.start();
     });
     // Game controllers and screens are read from the kernel's own folders,

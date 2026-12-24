@@ -173,7 +173,20 @@ save, whatever its size. A FAT32 or exFAT one, and one under 4 GB, is listed
 only then. What counts as a USB drive is the installer's own rule: `lsblk`
 shows it as hot-plugged, as removable or as on USB, any one of the three, on
 the drive itself. The card then opens on "Your things are on" and the drive's
-label, or its model where it has none, as the installer names it. It doesn't open by itself when the drive is plugged in.
+label, or its model where it has none, as the installer names it.
+
+An install that erased the old system leaves a note of the drive it saved
+things to, `/etc/split-rock/saved-things.json`, for the new system's own copy:
+
+    {"version": 1, "uuid": "1A2B-3C4D", "folder": "Pat's things from Windows",
+     "saved": 1798139984, "person": "pat"}
+
+`uuid` is the file system's own number as `lsblk` says it, `folder` and `saved`
+are as `saves` gives them, and `person` is the account they are for. Core opens
+the card when that drive is there at sign-in or goes in later (`CORE.md`
+§ Saved things). `drives` marks such a drive `awaited`. `later` is the card's
+Not now; a `copy` that finished says they came. Both answers are kept in
+`~/.local/share/split-rock/bring/saved-things.json`.
 
 ## The desktop's setup
 

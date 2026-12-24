@@ -6,6 +6,7 @@
 #include "core/Devices.h"
 #include "core/Health.h"
 #include "core/Layouts.h"
+#include "core/SavedThings.h"
 #include "core/Storage.h"
 #include "core/Trial.h"
 #include "core/Updates.h"
@@ -50,6 +51,8 @@ public:
         // Opens an upkeep card by its name, such as "space", with what the
         // person typed for the cards that take it.
         std::function<void(const QString &card, const QString &query)> openCard;
+        // Things an install saved to a USB drive, not brought over yet.
+        std::function<SavedThings()> savedThings = [] { return SavedThings(); };
         // Whether KDE's settings page by that name, such as kcm_bluetooth,
         // is installed, and opening it.
         std::function<bool(const QString &page)> hasSettings = [](const QString &) { return true; };
@@ -159,6 +162,12 @@ public:
     // news once, at the ticker; the first time Core looks at a kind, what is
     // already there is known without a word.
     void seeDevices(DeviceKind kind, const QList<Device> &present);
+    // The file systems on the drives here now, by their own numbers: opens
+    // Bring your things when the drive an install saved things to is there at
+    // sign-in, or goes in later.
+    void seeFilesystems(const QStringList &present);
+    // Whether something saved still waits for its drive.
+    bool awaitsSavedThings() const;
     // Whether the Devices topic is switched on.
     bool watchesDevices() const;
 
@@ -370,6 +379,10 @@ private:
     // looked at; the kind it spoke of last, which a tap on the ticker opens.
     QHash<QString, QStringList> m_devicesKnown;
     QString m_deviceSpoken;
+    // The drive with saved things: whether the drives were listed yet, and
+    // whether it was among them.
+    bool m_filesystemsSeen = false;
+    bool m_savedHere = false;
 
     // What Do Not Disturb kept from the island, and since when; what came in
     // the last time it ended, and how often Focus has spoken.

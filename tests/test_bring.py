@@ -1264,7 +1264,8 @@ esac""".format(self.base))
 
     def bring(self, *arguments, text=""):
         env = {"HOME": str(self.base), "PATH": "{}/bin:{}".format(self.base, os.environ["PATH"]),
-               "XDG_RUNTIME_DIR": str(self.base), "SPLIT_ROCK_BRING_TEST": "1"}
+               "XDG_RUNTIME_DIR": str(self.base), "SPLIT_ROCK_BRING_TEST": "1",
+               "SPLIT_ROCK_SAVED_THINGS": str(self.base / "note")}
         done = subprocess.run([str(BRING), *arguments], input=text, capture_output=True, text=True, env=env)
         return json.loads(done.stdout.strip().split("\n")[-1])
 
@@ -1333,6 +1334,26 @@ esac""".format(self.base))
         self.disks["blockdevices"][0]["rm"] = True
         self.write()
         self.assertEqual(self.bring("drives")["drives"], [])
+
+    def test_things_an_install_saved_are_awaited_until_they_came(self):
+        put(self.base / "stick/Pat's things from Windows/inputOS setup/setup.json", json.dumps(
+            {"version": 1, "name": "Pat", "kind": "windows", "system": "Windows", "items": [], "size": 5, "files": 1, "saved": 9}))
+        self.disks = {"blockdevices": [{"path": "/dev/s", "type": "disk", "tran": "usb", "children": [
+            {"path": "/dev/s1", "fstype": "exfat", "size": 60 * GB, "mountpoints": [str(self.base / "stick")]}]}]}
+        self.write()
+        note, answer = self.base / "note", self.base / ".local/share/split-rock/bring/saved-things.json"
+        self.assertNotIn("awaited", self.bring("drives")["drives"][0])
+        self.bring("later")
+        self.assertFalse(answer.exists())
+        note.write_text(json.dumps({"version": 1, "uuid": "2222-BBBB", "folder": "Pat's things from Windows", "saved": 9}))
+        self.assertTrue(self.bring("drives")["drives"][0]["awaited"])
+        self.bring("later")
+        said = {"folder": "Pat's things from Windows", "saved": 9}
+        self.assertEqual(json.loads(answer.read_text()), dict(said, how="later"))
+        self.assertEqual(self.bring("copy", str(self.base / "stick"), "Pat's things from Windows")["result"], "done")
+        self.assertEqual(json.loads(answer.read_text()), dict(said, how="brought"))
+        self.bring("later")
+        self.assertEqual(json.loads(answer.read_text())["how"], "brought")
 
     def test_no_log_is_written_to_a_drive_that_is_only_read(self):
         options = runpy.run_path(str(BRING), run_name="test")["mount_options"]

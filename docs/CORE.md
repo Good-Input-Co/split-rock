@@ -13,11 +13,12 @@ Core speaks in two ways:
   reads Core's facts over the session bus. It is for what should not wait.
   Without that launcher, only the ticker is seen.
 
-Core has ten topics, each switched on and off on its own: Storage, Updates,
+Core has eleven topics, each switched on and off on its own: Storage, Updates,
 Health, Windows programs (an installer arriving in Downloads), Tidy up
 Downloads (how much has piled up there), Devices, Focus (what came in during
 Do Not Disturb), Workspace Memory (bringing back the apps from the last
-sign-in), Automations (opening the apps the person always starts with) and,
+sign-in), Automations (opening the apps the person always starts with), Saved
+things (what an install saved to a USB drive) and,
 on inputOS, Shuffle trial (the days left of Shuffle's trial). Each section below gives what Core watches, the
 Helper it can open and the words it uses. Beside the topics, Core keeps the
 person's saved layouts and opens them (Layouts, below).
@@ -261,6 +262,21 @@ reads. The built-in screen is there at the first look, so it is known without
 a word.
 Where a kind's settings page isn't installed, as on a desktop without Plasma's
 printer settings, the logbook alone records the new device.
+
+## Saved things
+
+When an install saved someone's things to a USB drive before it erased the old
+system, it notes which drive (`BRING.md` § Kept on a USB drive). Core opens
+Bring your things by itself when that drive is there half a minute after
+sign-in, and whenever it is plugged in later, a few seconds after it goes in.
+
+- Once anything has been brought over from it, Core never opens the card for it
+  again.
+- Not now quiets the sign-ins while the drive stays in. Plugging it in again
+  opens the card again. Closing the window is no answer.
+- Core knows the drive by its file system's number, which UDisks2 gives on the
+  bus. It opens no drive for this, and no other drive counts.
+- `[Bring] Enabled=false` switches it off. The card always opens from Search.
 
 ## Focus
 

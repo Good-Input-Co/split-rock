@@ -151,6 +151,16 @@ Item {
                 }
             }
         }
+        Text {
+            objectName: "bringAwaited"
+            visible: card.stage === "drives" && card.saved && card.job.drives[0].awaited === true
+            width: card.innerWidth
+            text: "Not now? Take the USB drive out. Plug it in and this card opens by itself, any day."
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: theme.quiet
+            font.pixelSize: 13
+        }
         Column {
             visible: card.stage === "drives" && card.job.earlier.length > 0
             width: card.innerWidth
@@ -554,7 +564,7 @@ Item {
             visible: ["drives", "done", "undone", "failed"].indexOf(card.stage) >= 0
             filled: card.stage === "done" && !card.job.signInNeeded
             text: card.stage === "drives" ? "Not now" : card.stage === "done" ? (card.job.signInNeeded ? "Later" : "Done") : "Close"
-            onClicked: card.job.close()
+            onClicked: card.stage === "drives" ? card.job.notNow() : card.job.close()
         }
         Key {
             objectName: "bringUndo"

@@ -28,6 +28,8 @@ are replaced are copied aside first.
                                           at TARGET then finds them like a system
   split-rock-bring saves TARGET           the finished saves on a USB drive
   split-rock-bring brought                what came over before, newest first
+  split-rock-bring later                  Not now, to things an install saved: the
+                                          card waits for their drive to go in again
 
 Every answer is one line of JSON; copy also prints a line as it goes. What is
 found and what is never brought: docs/BRING.md.
@@ -57,6 +59,10 @@ DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
 CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 STATE = os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state")
 KEPT = os.path.join(DATA, "split-rock", "bring")
+# The installer's note of the USB drive it saved someone's things to, and this
+# person's answer to it. Core opens the card by them (docs/CORE.md).
+NOTE = os.environ.get("SPLIT_ROCK_SAVED_THINGS", "/etc/split-rock/saved-things.json")
+ANSWER = os.path.join(KEPT, "saved-things.json")
 SIGN_IN = os.path.join(CONFIG, "plasma-workspace", "env", "split-rock-bring.sh")
 # Room always left free on the drive copied to.
 MARGIN = 2 * 1024 ** 3
@@ -211,8 +217,42 @@ def drives():
             drive["saves"] = saved_on(drive)
         if not drive.get("saves") and (drive["filesystem"] in ("vfat", "exfat") or drive["size"] < SMALL):
             continue
+        # Core opens the card by itself when this one goes in.
+        if any(noted(s["folder"], s["saved"]) for s in drive.get("saves", [])):
+            drive["awaited"] = True
         found.append(drive)
     say(drives=found)
+
+
+def note():
+    """What the installer noted of the things it saved."""
+    try:
+        words = json.loads(read_text(NOTE) or "{}")
+        return words if words["version"] == 1 and words["folder"] and words["saved"] else {}
+    except (ValueError, KeyError, TypeError):
+        return {}
+
+
+def noted(folder, saved):
+    words = note()
+    return bool(words) and (words["folder"], words["saved"]) == (folder, saved)
+
+
+def answer(how):
+    """Not now, or brought over, which holds whatever comes after it."""
+    words = note()
+    if not words:
+        return
+    words = {"folder": words["folder"], "saved": words["saved"]}
+    if how == "later" and read_text(ANSWER) == json.dumps(dict(words, how="brought")):
+        return
+    os.makedirs(KEPT, exist_ok=True)
+    write_text(ANSWER, json.dumps(dict(words, how=how)))
+
+
+def later():
+    answer("later")
+    say(later=True)
 
 
 def find_device(devices, path):
@@ -1975,6 +2015,8 @@ def copy_with(root, who, wanted, made):
             listed += ["\n"] * bool(listed) + ["Never saved to the USB drive:\n"] + [line + "\n" for line in unsaved]
         if listed:
             write_text(os.path.join(record, "Not copied.txt"), "".join(listed))
+    if not problem and person["kind"] == "saved" and noted(person["id"], person["about"].get("saved")):
+        answer("brought")
     work.tell("", force=True)
     say(result="stopped" if problem else "done", why=problem, id=ident, copied=work.copied, already=work.already,
         beside=work.renamed, example=work.first_beside, left=len(work.left), unsaved=unsaved_count,
@@ -3367,7 +3409,7 @@ def save(root, target, who, wanted):
 def main(arguments):
     jobs = {"brought": (brought, 0, 0), "saves": (saves, 1, 1),
             "save": (lambda r, t, w, *i: save(r, t, w, list(i)), 3, 10000),
-            "drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1),
+            "drives": (drives, 0, 0), "later": (later, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1),
             "look": (look, 1, 1), "apply": (apply, 0, 0), "undo": (undo, 1, 1),
             "copy": (lambda r, w, *i: copy(r, w, list(i)), 2, 10000),
             "setup": (lambda r, w, *p: setup(r, w, list(p)), 2, 100)}

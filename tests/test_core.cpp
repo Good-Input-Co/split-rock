@@ -88,6 +88,7 @@ struct Desk {
     // Shuffle's trial as inputOS keeps it, and pages opened in the browser.
     TrialLook trial;
     QStringList urlsOpened;
+    SavedThings savedThings;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -123,6 +124,7 @@ struct Desk {
         hooks.shuffle = [this] { return shuffle; };
         hooks.trial = [this](const QDate &) { return trial; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
+        hooks.savedThings = [this] { return savedThings; };
         hooks.appName = [](const QString &id) {
             return id == QLatin1String("org.mozilla.firefox") ? QStringLiteral("Firefox") : appName(id);
         };
@@ -1355,6 +1357,75 @@ private Q_SLOTS:
         QCOMPARE(printerFrom(QStringLiteral("LaserJet_M110we"))->name, QStringLiteral("LaserJet M110we"));
         QVERIFY(!printerFrom(QStringLiteral("  ")));
         QCOMPARE(deviceSettingsPage(DeviceKind::Bluetooth), QStringLiteral("kcm_bluetooth"));
+    }
+
+    void theDriveWithSavedThingsOpensTheirCard()
+    {
+        const QString own = QStringLiteral("1111-AAAA");
+        const QString saved = QStringLiteral("2222-BBBB");
+        const QStringList bring{QStringLiteral("bring")};
+        {
+            // In at the first sign-in; said once while it stays in.
+            Desk d;
+            d.savedThings = {saved, false};
+            QVERIFY(d.core->awaitsSavedThings());
+            d.core->seeFilesystems({own, saved.toLower()});
+            QCOMPARE(d.opened, bring);
+            d.core->seeFilesystems({own, saved, QStringLiteral("3333-CCCC")});
+            QCOMPARE(d.opened, bring);
+        }
+        Desk d;
+        d.savedThings = {saved, false};
+        d.core->seeFilesystems({own});
+        QVERIFY(d.opened.isEmpty());
+        // Plugged in later, and again after Not now.
+        d.core->seeFilesystems({own, saved});
+        QCOMPARE(d.opened, bring);
+        d.savedThings.later = true;
+        d.core->seeFilesystems({own});
+        d.core->seeFilesystems({own, saved});
+        QCOMPARE(d.opened, bring + bring);
+        // Left in after Not now, the next sign-in says nothing.
+        d.opened.clear();
+        d.make();
+        d.core->seeFilesystems({own, saved});
+        QVERIFY(d.opened.isEmpty());
+        // Brought over, or nothing saved: nothing waits.
+        d.savedThings = {};
+        QVERIFY(!d.core->awaitsSavedThings());
+        d.core->seeFilesystems({own});
+        d.core->seeFilesystems({own, saved, QString()});
+        QVERIFY(d.opened.isEmpty());
+        // Switched off.
+        d.savedThings = {saved, false};
+        QSettings(d.dir.filePath(QStringLiteral("corerc")), QSettings::IniFormat).setValue(QStringLiteral("Bring/Enabled"), false);
+        d.core->seeFilesystems({own});
+        d.core->seeFilesystems({own, saved});
+        QVERIFY(d.opened.isEmpty() && !d.core->awaitsSavedThings());
+    }
+
+    void theInstallersNoteAndTheAnswerToItAreRead()
+    {
+        QTemporaryDir dir;
+        const QString note = dir.filePath(QStringLiteral("note"));
+        const QString answer = dir.filePath(QStringLiteral("answer"));
+        const auto put = [](const QString &path, const QByteArray &words) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(words) == words.size());
+        };
+        const QString pat = QStringLiteral("pat");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat's things", "saved": 9, "person": "pat"})");
+        QCOMPARE(readSavedThings(note, answer, pat).drive, QStringLiteral("2222-BBBB"));
+        QVERIFY(readSavedThings(note, answer, QStringLiteral("ann")).drive.isEmpty());
+        put(answer, R"({"folder": "Pat's things", "saved": 9, "how": "later"})");
+        QVERIFY(readSavedThings(note, answer, pat).later);
+        put(answer, R"({"folder": "Pat's things", "saved": 9, "how": "brought"})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(answer, R"({"folder": "Pat's things", "saved": 8, "how": "brought"})");
+        QVERIFY(!readSavedThings(note, answer, pat).drive.isEmpty() && !readSavedThings(note, answer, pat).later);
+        put(note, "not json");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
     }
 
     void aNewDeviceSpeaksOnceAtTheTickerAndOpensItsSettings()

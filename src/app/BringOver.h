@@ -121,6 +121,9 @@ public:
     bool canUndo() const { return !m_made.isEmpty(); }
     QString progressWords() const;
 
+    // Not now: the card doesn't open by itself again for saved things until
+    // their drive is plugged in anew.
+    Q_INVOKABLE void notNow();
     // Looks for other systems' drives, and what came over before.
     Q_INVOKABLE void check();
     // Picks a drive: a locked one asks for its password first.
