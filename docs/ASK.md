@@ -109,8 +109,8 @@ and A question about this computer is answered, not refused):
    request that picks none is answered in words.
 8. Anything else that changes the computer is a bigger change. Once Codex
    is signed in, the answer says so and `handOff` is set, and Search offers
-   Ask Codex; until then, it is answered in words, and nobody is sent to
-   sign in.
+   Ask Codex; until then, it is answered in words, which say Codex is set
+   up in Settings, and nobody is sent to sign in or to download it.
 
 ## The model and its download
 
@@ -145,9 +145,17 @@ and A question about this computer is answered, not refused):
 
 The bigger fixes: OpenAI's Codex, with the person's own ChatGPT plan, through
 its Agent Client Protocol adapter, `codex-acp` (`DECISIONS.md`, Codex comes
-back in a window of its own). Shuffle installs the adapter in
-`lib/split-rock/codex`; elsewhere Split Rock uses one on the PATH, and says
-Codex isn't installed when there is none.
+back in a window of its own). Shuffle's package for it, `split-rock-codex`,
+is optional, so it and Node.js come only on the person's yes; it installs the
+adapter in `lib/split-rock/codex`. Elsewhere Split Rock uses one on the PATH,
+and says Codex isn't installed when there is none.
+
+- **Adding it:** where Codex isn't installed and the package lists have
+  `split-rock-codex`, Settings offers Add with what it downloads and takes on
+  disk, read as Ask starts from the lists (`pacman -Sp` for what the install
+  brings, Node.js included where it's missing, then each one's sizes), never
+  written into the words. Add opens Install an app at the package, which
+  waits for the person's yes. A Search answer never offers it.
 
 The adapter is `@agentclientprotocol/codex-acp`, which replaced Zed's
 codex-acp; Zed's last release, 0.16.0, carried a Codex too old for ChatGPT
@@ -192,7 +200,8 @@ for a computer with or without Shuffle; the app launcher lists it by that
 name. Four things, each a row: Ask in Search, on or off (`[Ask] Enabled`); who
 answers, the model with Codex for bigger fixes, the default, or Codex only
 (`SetCodexOnly`); the model, with Download, Stop or Remove; and Codex's
-sign-in, through Codex's own window. Opening it changes nothing. Shuffle's own
+sign-in, through Codex's own window, or Add where Codex isn't installed.
+Opening it changes nothing. Shuffle's own
 Settings has the same choices on its Ask Your Computer page.
 
 ## On the bus
@@ -210,7 +219,8 @@ Name `io.github.carlsonjm.splitrock.Ask`, object `/Ask`, interface
 | `DownloadModel()` | Downloads the model, after the person's tap |
 | `CancelDownload()` | Stops the download; it carries on from there next time |
 | `RemoveModel()` | Deletes the model from this computer |
-| `Codex() → a{sv}` | Codex: `installed`, `signedIn`, `handOff` (the switch in Settings), `only` (Codex only), and `problem` when it can't start |
+| `Codex() → a{sv}` | Codex: `installed`, `signedIn`, `handOff` (the switch in Settings), `only` (Codex only), and `problem` when it can't start; where it isn't installed and the package lists have it, `canAdd`, with `download` and `onDisk`, such as "172 MB" |
+| `AddCodex() → b` | Opens Install an app at `split-rock-codex`, which asks before anything downloads. False where it can't be added |
 | `OpenCodex(s question) → b` | Opens Ask Codex with the question; with none, it only signs in |
 | `SignOutCodex() → b` | Forgets Codex's sign-in |
 | `SetCodexOnly(b only) → b` | The person's choice: Codex only, or the model on this computer. False for Codex only where Codex isn't installed |
@@ -220,7 +230,7 @@ Name `io.github.carlsonjm.splitrock.Ask`, object `/Ask`, interface
 | `Said(u id, s text)` | The next words of the answer, as they are written |
 | `Answered(u id, a{sv} result)` | The question is done |
 | `ModelChanged(a{sv} model)` | The download moved on, as `Model()` |
-| `CodexChanged(a{sv} codex)` | Codex signed in or out, as `Codex()` |
+| `CodexChanged(a{sv} codex)` | Codex signed in or out, or what adding it costs was read, as `Codex()` |
 
 `Answered` carries:
 

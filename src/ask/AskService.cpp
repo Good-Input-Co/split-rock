@@ -2,7 +2,9 @@
 #include "ask/AskService.h"
 
 #include "ask/Ask.h"
+#include "ask/CodexPackage.h"
 #include "ask/LocalModel.h"
+#include "app/Chore.h"
 
 #include <QDir>
 #include <QProcess>
@@ -55,6 +57,15 @@ bool AskService::publish(QDBusConnection bus)
     return bus.registerObject(QLatin1String(Path), this, QDBusConnection::ExportScriptableContents);
 }
 
+void AskService::setCodexPackage(CodexPackage *package)
+{
+    m_package = package;
+    if (!m_package || !m_codex.missing)
+        return;
+    connect(m_package, &CodexPackage::changed, this, [this] { Q_EMIT CodexChanged(Codex()); });
+    m_package->look();
+}
+
 uint AskService::ProtocolVersion() const
 {
     return Version;
@@ -98,11 +109,26 @@ void AskService::RemoveModel()
 
 QVariantMap AskService::Codex() const
 {
-    return {{QStringLiteral("installed"), m_codex.unavailable.isEmpty()},
-            {QStringLiteral("signedIn"), m_codex.unavailable.isEmpty() && m_codex.signedIn()},
-            {QStringLiteral("handOff"), m_ask->handsToCodex()},
-            {QStringLiteral("only"), m_codex.unavailable.isEmpty() && m_ask->codexOnly()},
-            {QStringLiteral("problem"), m_codex.unavailable}};
+    QVariantMap codex{{QStringLiteral("installed"), m_codex.unavailable.isEmpty()},
+                      {QStringLiteral("signedIn"), m_codex.unavailable.isEmpty() && m_codex.signedIn()},
+                      {QStringLiteral("handOff"), m_ask->handsToCodex()},
+                      {QStringLiteral("only"), m_codex.unavailable.isEmpty() && m_ask->codexOnly()},
+                      {QStringLiteral("problem"), m_codex.unavailable}};
+    if (m_codex.missing && m_package && m_package->looked() && m_package->sizes().found) {
+        const CodexPackage::Sizes sizes = m_package->sizes();
+        codex.insert(QStringLiteral("canAdd"), true);
+        codex.insert(QStringLiteral("download"), sizes.downloadKb < 0 ? QString() : Chore::size(sizes.downloadKb));
+        codex.insert(QStringLiteral("onDisk"), sizes.installedKb < 0 ? QString() : Chore::size(sizes.installedKb));
+    }
+    return codex;
+}
+
+bool AskService::AddCodex()
+{
+    if (!Codex().value(QStringLiteral("canAdd")).toBool() || m_window.isEmpty())
+        return false;
+    return QProcess::startDetached(m_window, {QStringLiteral("--card"), QStringLiteral("install"), QStringLiteral("--query"),
+                                              QLatin1String(CodexPackage::Name)});
 }
 
 bool AskService::OpenCodex(const QString &question)

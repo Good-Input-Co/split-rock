@@ -57,8 +57,10 @@ Agent codex(const QString &adapter, const QString &home)
     // An adapter in the home folder, as a developer's own build.
     if (!adapter.isEmpty())
         a.readable = {QFileInfo(adapter).absolutePath()};
-    if (adapter.isEmpty() || !QFileInfo(adapter).isExecutable())
+    if (adapter.isEmpty() || !QFileInfo(adapter).isExecutable()) {
         a.unavailable = QStringLiteral("Codex isn't installed on this computer.");
+        a.missing = true;
+    }
     else if (ask::fenceProgram().isEmpty())
         a.unavailable = QStringLiteral("Codex can't be kept to its own folder on this computer, which lacks "
                                        "the sandbox it runs in (bubblewrap).");

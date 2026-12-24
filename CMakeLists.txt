@@ -159,6 +159,7 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/io.github.carlsonjm.splitrock.Cor
 add_library(splitrock_ask STATIC
     src/ask/Ask.cpp
     src/ask/AskService.cpp
+    src/ask/CodexPackage.cpp
     src/ask/Engine.cpp
     src/ask/LocalModel.cpp
     src/desk/FrontDesk.cpp

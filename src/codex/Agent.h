@@ -41,6 +41,8 @@ struct Agent {
     bool mayRunUnfenced = false;
     // Empty when it can start; otherwise why not, in plain words.
     QString unavailable;
+    // Its program isn't on this computer at all, so it can be added.
+    bool missing = false;
 
     bool signedIn() const;
     // Forgets the sign-in: Codex's own file, and what a conversation left.

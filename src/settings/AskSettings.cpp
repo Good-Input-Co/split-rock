@@ -98,6 +98,11 @@ void AskSettings::signOutOfCodex()
     call(QStringLiteral("SignOutCodex"));
 }
 
+void AskSettings::addCodex()
+{
+    call(QStringLiteral("AddCodex"));
+}
+
 void AskSettings::takeModel(const QVariantMap &model)
 {
     m_model = model;

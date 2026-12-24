@@ -245,15 +245,21 @@ Window {
                     rowName: "settings-codex"
                     title: !askSettings.codexInstalled ? "Codex isn't installed"
                         : askSettings.codexSignedIn ? "Signed in with ChatGPT" : "Sign in with ChatGPT"
-                    detail: !askSettings.codexInstalled
+                    detail: !askSettings.codexInstalled && askSettings.codexCanAdd
+                        ? (askSettings.codexDownload.length > 0 && askSettings.codexOnDisk.length > 0
+                           ? "Codex handles bigger fixes. It downloads " + askSettings.codexDownload + " and takes "
+                             + askSettings.codexOnDisk + " on disk."
+                           : "Codex handles bigger fixes. Install an app adds it.")
+                        : !askSettings.codexInstalled
                         ? (askSettings.codexProblem.length > 0 ? askSettings.codexProblem : "Codex isn't installed on this computer.")
                         : askSettings.codexSignedIn ? "Your plan pays for what Codex does. Split Rock never sees your account or bill."
                         : "Codex signs you in through its own page, and your ChatGPT plan pays for what it does. Split Rock never sees your password, your account or your bill."
                     Pill {
                         objectName: "settings-codex-action"
-                        visible: askSettings.codexInstalled
-                        text: askSettings.codexSignedIn ? "Sign out" : "Sign in"
-                        onClicked: askSettings.codexSignedIn ? askSettings.signOutOfCodex() : askSettings.signInToCodex()
+                        visible: askSettings.codexInstalled || askSettings.codexCanAdd
+                        text: !askSettings.codexInstalled ? "Add" : askSettings.codexSignedIn ? "Sign out" : "Sign in"
+                        onClicked: !askSettings.codexInstalled ? askSettings.addCodex()
+                            : askSettings.codexSignedIn ? askSettings.signOutOfCodex() : askSettings.signInToCodex()
                     }
                 }
             }
