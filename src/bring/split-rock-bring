@@ -404,9 +404,7 @@ NOT_PEOPLE = {"public", "default", "default user", "all users", "defaultuser0", 
 
 def people(root):
     """Everyone with a home folder on the drive: kind, name, where."""
-    found = saved_people(root)
-    if found:
-        return found
+    found = []
     users = any_case(root, "Users")
     if users and any_case(root, "Windows"):
         for name in folders(users):
@@ -433,6 +431,10 @@ def people(root):
                           "home": who["home"], "system": system})
         if found:
             break
+    # A save counts only on a drive with no system or home of its own: one
+    # copied from a USB drive onto it doesn't hide the people there.
+    if not any(inside(p["path"], ".config") for p in found):
+        found = saved_people(root) or found
     return found
 
 

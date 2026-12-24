@@ -814,6 +814,23 @@ class Bring(unittest.TestCase):
         self.assertEqual(sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*") if ".local" not in str(p)), ["Documents", "Documents/a.txt"])
         self.assertEqual((self.home / "Documents/a.txt").stat().st_mode & 0o7777, 0o777)
 
+    def test_a_save_copied_onto_an_old_drive_does_not_hide_its_people(self):
+        def with_save():
+            put(self.root / "Pat's things from Windows/inputOS setup/setup.json", json.dumps(
+                {"version": 1, "name": "Pat", "kind": "windows", "system": "Windows", "items": []}))
+            return [(p["id"], p["kind"]) for p in self.bring("look", str(self.root))["people"]]
+        put(self.old / ".config/x")
+        self.assertEqual(with_save(), [("test", "linux")])
+        self.windows()
+        self.assertEqual(with_save(), [("Pat", "windows")])
+        self.assertTrue(self.save("Pat")["finished"])
+        # What the installer adds beside a save's own files is nothing to it.
+        put(self.stick / "Pat's things from Windows/inputOS setup/source.json", "{}")
+        person, = self.bring("look", self.usb())["people"]
+        copied = self.bring("copy", self.usb(), person["id"])
+        self.assertEqual((person["kind"], copied["left"]), ("saved", 0))
+        self.assertFalse(list(self.home.rglob("source.json")))
+
     def test_a_fat_drive_leaves_out_what_it_cannot_hold(self):
         put(self.old / "Documents/a.txt")
         with open(self.old / "Documents/film.mkv", "wb") as file:
