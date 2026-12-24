@@ -435,7 +435,7 @@ def people(root):
             if name not in known and not place and not inside(path, ".config"):
                 continue
             who = known.get(name, {"name": name, "home": "/home/" + name})
-            found.append({"id": name, "name": who["name"], "kind": "linux", "path": path,
+            found.append({"id": name, "name": who["name"], "kind": "linux", "path": path, "root": root,
                           "home": who["home"], "system": system})
         if found:
             break
@@ -613,6 +613,22 @@ BROWSERS = [("Chrome", ("Local", "Google", "Chrome", "User Data")),
             ("Edge", ("Local", "Microsoft", "Edge", "User Data")),
             ("Brave", ("Local", "BraveSoftware", "Brave-Browser", "User Data")),
             ("Vivaldi", ("Local", "Vivaldi", "User Data")), ("Opera", ("Roaming", "Opera Software", "Opera Stable"))]
+# On Linux: in .config, or in a Flathub app's own folder.
+LINUX_BROWSERS = [("Chrome", "google-chrome", "com.google.Chrome"), ("Chromium", "chromium", "org.chromium.Chromium"),
+                  ("Edge", "microsoft-edge", "com.microsoft.Edge"), ("Vivaldi", "vivaldi", "com.vivaldi.Vivaldi"),
+                  ("Brave", "BraveSoftware/Brave-Browser", "com.brave.Browser"), ("Opera", "opera", "com.opera.Opera")]
+
+
+def browser_homes(person):
+    """(name, folder) of each Chromium browser this person used."""
+    path = person["path"]
+    if person["kind"] == "windows":
+        data = below(path, "AppData")
+        found = [(title, below(data, *where) if data else "") for title, where in BROWSERS]
+    else:
+        found = [(title, inside(path, place)) for title, own, app in LINUX_BROWSERS
+                 for place in (".config/" + own, ".var/app/{}/config/{}".format(app, own))]
+    return [(title, where) for title, where in found if where]
 
 
 def chromium_marks(path):
@@ -695,11 +711,9 @@ def sticky_words(text):
 
 
 def made_items(person, folder):
-    """What Windows keeps inside its programs, written out as files anyone
-    can open: bookmarks, and sticky notes. (id, title, made in, to)"""
-    data, here, items = below(person["path"], "AppData"), user_dirs(USER_DIRS, HOME), []
-    if not data:
-        return items
+    """What is kept inside programs, written out as files anyone can open:
+    bookmarks, and Windows' sticky notes. (id, title, made in, to)"""
+    here, items = user_dirs(USER_DIRS, HOME), []
 
     def keep(where, name, text, source):
         path = os.path.join(folder, where, name)
@@ -718,11 +732,16 @@ def made_items(person, folder):
             items.append({"id": "bookmarks/" + title.lower(), "title": "Bookmarks from " + title, "kind": "bookmarks",
                           "from": os.path.join(folder, "bookmarks-" + title), "to": here["documents"], "made": True})
 
-    for title, where in BROWSERS:
-        base = below(data, *where)
-        profiles = [below(base, name, "Bookmarks") for name in folders(base)
-                    if name == "Default" or name.startswith("Profile ")] if base else []
-        marks(title, sorted(filter(None, profiles + [below(base, "Bookmarks") if base else ""])), chromium_marks)
+    kept = {}
+    for title, base in browser_homes(person):
+        kept.setdefault(title, []).extend(sorted(filter(None, [
+            below(base, name, "Bookmarks") for name in folders(base) if name == "Default" or name.startswith("Profile ")]
+            + [below(base, "Bookmarks")])))
+    for title, sources in kept.items():
+        marks(title, sources, chromium_marks)
+    data = below(person["path"], "AppData") if person["kind"] == "windows" else ""
+    if not data:
+        return items
     base = below(data, "Roaming", "Mozilla", "Firefox", "Profiles")
     marks("Firefox", sorted(filter(None, (below(base, name, "places.sqlite") for name in folders(base)))) if base else [],
           firefox_marks)
@@ -744,9 +763,28 @@ XDG = [("desktop", "DESKTOP", "Desktop"), ("documents", "DOCUMENTS", "Documents"
 SKIP_WINDOWS = {"appdata", "application data", "cookies", "local settings", "nethood", "printhood", "recent",
                 "sendto", "start menu", "templates", "links", "searches", "contacts", "favorites",
                 "microsoftedgebackups", "intelgraphicsprofiles", "my documents", "onedrive"}
-PROFILES = (("firefox", "Firefox", ".mozilla/firefox"), ("firefox", "Firefox", ".config/mozilla/firefox"),
-            ("output", "Output Browser", ".local/share/output-browser-gecko/profile"),
-            ("thunderbird", "Thunderbird", ".thunderbird"))
+# Apps whose saved sites, mail and passwords come whole, only when asked for:
+# id, name, the place a save calls it by, and where it is on Linux and Windows.
+PROFILES = (("firefox", "Firefox", ".mozilla/firefox",
+             (".mozilla/firefox", ".config/mozilla/firefox", ".var/app/org.mozilla.firefox/.mozilla/firefox",
+              ".var/app/org.mozilla.firefox/config/mozilla/firefox"), ("Roaming", "Mozilla", "Firefox")),
+            ("thunderbird", "Thunderbird", ".thunderbird",
+             (".thunderbird", ".var/app/org.mozilla.thunderbird/.thunderbird", ".var/app/org.mozilla.Thunderbird/.thunderbird"),
+             ("Roaming", "Thunderbird")),
+            ("librewolf", "LibreWolf, opened in Firefox", ".librewolf",
+             (".librewolf", ".var/app/io.gitlab.librewolf-community/.librewolf"), ()),
+            ("cachy", "CachyOS Browser, opened in Firefox", ".cachy", (".cachy",), ()),
+            ("output", "Output Browser", ".local/share/output-browser-gecko", (".local/share/output-browser-gecko",), ()))
+# The same profiles opened by Firefox, while Output itself isn't here yet.
+OUTPUT_IN_FIREFOX = ("app/output-firefox", "Output Browser, opened in Firefox")
+# Which program here opens each one's profiles. Those made by another program
+# leave its looks and choices behind.
+OPENED_BY = {"app/firefox": "firefox", "app/librewolf": "firefox", "app/cachy": "firefox", OUTPUT_IN_FIREFOX[0]: "firefox",
+             "app/thunderbird": "thunderbird", "app/output": "output"}
+GUESTS = ("app/librewolf", "app/cachy", OUTPUT_IN_FIREFOX[0])
+# Others that come only when asked for, by the place a save calls them by.
+KEY_FILES, FLATHUB = ".ssh and .gnupg", ".var/app"
+ASKED = {KEY_FILES: ("app/keys", "SSH and signing keys"), FLATHUB: ("app/flathub", "Your Flathub apps' settings")}
 LEAVE = {"desktop.ini", "thumbs.db", ".ds_store", ".directory"}
 
 
@@ -763,7 +801,7 @@ def user_dirs(listed, home):
     return {key: os.path.join(home, named.get(xdg, plain)) for key, xdg, plain in XDG}
 
 
-OUTPUT = os.path.join(DATA, "output-browser-gecko/profile")
+OUTPUT = os.path.join(DATA, "output-browser-gecko")
 
 
 def items_of(person, made):
@@ -771,6 +809,10 @@ def items_of(person, made):
     written out first is, in the folder made."""
     if person["kind"] == "saved":
         return saved_items(person)
+    return own_items(person, made) + asked_items(person)
+
+
+def own_items(person, made):
     path, items = person["path"], []
     here = user_dirs(USER_DIRS, HOME)
     titles = {key: plain for key, _, plain in XDG}
@@ -811,12 +853,435 @@ def items_of(person, made):
     for name in folders(path):
         if not name.startswith(".") and name not in tops and name != "snap":
             add("folder/" + name, name, os.path.join(path, name), os.path.join(HOME, name), "other")
-    # A browser's saved sites, tabs and passwords live in its profile. It
-    # comes whole, and only where that browser hasn't been used yet.
-    for key, title, rel in PROFILES:
-        if not any(i["id"] == "app/" + key for i in items):
-            add("app/" + key, title, inside(path, rel), os.path.join(HOME, rel), "app")
-    return items
+    for n, rel in enumerate((".local/share/fonts", ".fonts")):
+        add("fonts%s" % (n or ""), "Fonts you added", inside(path, rel), os.path.join(DATA, "fonts"), "other")
+    return items + made_items(person, made)
+
+
+# ------------------------------------------------- what comes only when asked
+
+def asked_items(person):
+    """What holds passwords, sign-ins or keys. Each comes whole or not at all,
+    and only when the person says so by name."""
+    path, items = person["path"], []
+
+    def add(key, title, source, target, **more):
+        if source and os.path.isdir(source) and not os.path.islink(source):
+            items.append(dict({"id": "app/" + key, "title": title, "from": source, "to": target, "kind": "app"}, **more))
+
+    windows = person["kind"] == "windows"
+    for key, title, place, linux, there in PROFILES:
+        data = below(path, "AppData") if windows else ""
+        homes = [below(data, *there) if data and there else ""] if windows else [inside(path, rel) for rel in linux]
+        homes = [h for h in homes if h and (output_used(h) if key == "output" else profiles_beside(h))]
+        if homes and key == "output":
+            add(key, title, homes[0], OUTPUT, tops=list(OUTPUT_TOPS), pick=output_part)
+            if not output_here():
+                items.append(dict(items[-1], id=OUTPUT_IN_FIREFOX[0], title=OUTPUT_IN_FIREFOX[1]))
+        elif homes:
+            # Where there are two, such as Flathub's too, the one used last.
+            newest = max(homes, key=lambda h: os.stat(os.path.join(h, profiles_beside(h)[0][0])).st_mtime)
+            add(key, title, newest, os.path.join(HOME, place), pick=profile_part)
+    tops = [n for n in (".ssh", ".gnupg", ".gitconfig", ".config/git")
+            if any(info is None or stat.S_ISREG(info.st_mode) for _, _, info in walk_tops(path, [n], key_part))]
+    if tops:
+        add("keys", ASKED[KEY_FILES][1], path, HOME, tops=tops, pick=key_part, private=True, place=["home", KEY_FILES])
+    where = "" if windows else inside(path, FLATHUB)
+    apps = [n for n in folders(where) if flathub_part(n)] if where else []
+    if apps:
+        add("flathub", ASKED[FLATHUB][1], where, os.path.join(HOME, FLATHUB), tops=apps, pick=flathub_part,
+            names=[old_app_name(person, n) for n in apps])
+    # The browser this person used is the first they'll look for.
+    for item in items:
+        item["default"] = item["id"] in ("app/" + default_browser(person), "app/{}-firefox".format(default_browser(person)))
+    return sorted(items, key=lambda item: not item["default"])
+
+
+# By a word in its launcher's name, or in what Windows calls it.
+BROWSER_WORDS = (("output-browser", "output"), ("goodinput.output", "output"), ("librewolf", "librewolf"), ("cachy", "cachy"),
+                 ("firefox", "firefox"), ("chromium", "Chromium"), ("chrome", "Chrome"), ("edge", "Edge"), ("vivaldi", "Vivaldi"),
+                 ("brave", "Brave"), ("opera", "Opera"))
+
+
+def default_browser(person):
+    """The browser that opened links there: the name of one above, or ""."""
+    if person["kind"] == "windows":
+        said = [Registry(below(person["path"], "NTUSER.DAT")).words(
+            r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "ProgId")]
+    else:
+        said = [Ini(read_text(inside(person["path"], place))).get("[Default Applications]", "x-scheme-handler/https")
+                for place in (".config/kde-mimeapps.list", ".config/mimeapps.list", ".local/share/applications/mimeapps.list")]
+        said.append(Ini(read_text(inside(person["path"], ".config/kdeglobals"))).get("[General]", "BrowserApplication"))
+    for one in said:
+        for word, key in BROWSER_WORDS:
+            if word in one.split(";")[0].lower():
+                return key
+    return ""
+
+
+# Output keeps its first profile in one folder, any others in another, and
+# their names in a list. Its own program files lie beside them.
+OUTPUT_TOPS = ("profile", "profiles", "profiles.json")
+
+
+def output_part(rel):
+    """A profile's own things, without the files Output is made of: they are
+    this computer's Output's, and run as part of it."""
+    if rel in OUTPUT_TOPS:
+        return True
+    top, _, inner = rel.partition("/")
+    if top == "profiles":
+        inner = inner.partition("/")[2]
+    return top in ("profile", "profiles") and inner.split("/")[0] not in ("chrome", "user.js") and profile_part(inner)
+
+
+def output_used(kit):
+    """Whether someone has browsed with the Output whose folder this is."""
+    return any(os.path.isfile(os.path.join(kit, "profile", name)) for name in ("places.sqlite", "key4.db", "prefs.js"))
+
+
+def output_here():
+    return os.path.isfile(os.path.join(OUTPUT, "run.sh"))
+
+
+# In a profile: what belongs to the program that last ran it, or to one run.
+PROFILE_LEAVES = {"lock", ".parentlock", "parent.lock", "pkcs11.txt", "addonstartup.json.lz4", "crashes", "minidumps",
+                  "crash reports", "pending pings", "saved-telemetry-pings", "startupcache", "cache2", "installs.ini"}
+
+
+def profile_part(rel):
+    return not any(part.lower() in PROFILE_LEAVES for part in rel.split("/"))
+
+
+def key_part(rel):
+    """The person's own keys and names. Never what lets someone else in, runs
+    at a sign-in, or changes how the program that keeps the keys works."""
+    if rel.startswith(".ssh/"):
+        return not re.match(r"(authorized_keys|environment|rc$)", rel.rsplit("/", 1)[-1], re.I)
+    if rel == ".gnupg" or rel.startswith(".gnupg/"):
+        return (".gnupg" in OWN or ".gnupg" in projects_kept().get(UNFINISHED, []) or not gpg_used()) and bool(re.fullmatch(
+            r"\.gnupg(/(private-keys-v1\.d(/[0-9A-F]{40}\.key)?|openpgp-revocs\.d(/[0-9A-F]+\.rev)?|public-keys\.d(/pubring\.db)?"
+            r"|pubring\.(kbx|gpg)|secring\.gpg|trustdb\.gpg))?", rel))
+    return rel in (".ssh", ".gitconfig", ".config", ".config/git", ".config/git/config", ".config/git/ignore", ".config/git/attributes")
+
+
+def gpg_used():
+    here = os.path.join(HOME, ".gnupg")
+    return any(n in ("pubring.kbx", "pubring.gpg", "private-keys-v1.d", "public-keys.d") and
+               (not os.path.isdir(os.path.join(here, n)) or used(os.path.join(here, n)))
+               for n in (os.listdir(here) if os.path.isdir(here) else []))
+
+
+# The profiles above come by themselves, and Steam's folder is its games.
+NOT_FLATHUB = {"org.mozilla.firefox", "org.mozilla.thunderbird", "com.valvesoftware.steam"}
+
+
+def flathub_part(rel):
+    """An app's settings and data, unless that app was used here."""
+    app, _, rest = rel.partition("/")
+    if not re.fullmatch(r"[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*){2,}", app) or app.lower() in NOT_FLATHUB:
+        return False
+    if app not in OWN and any(used(os.path.join(HOME, FLATHUB, app, part)) for part in ("config", "data")) \
+            and app not in projects_kept().get(UNFINISHED, []):
+        return False
+    return rest.split("/")[0] not in ("cache", ".cache", ".ld.so", "Trash")
+
+
+# Those this bring puts there itself, now or before it was stopped: they
+# aren't in use for that.
+OWN, UNFINISHED = set(), "unfinished apps"
+PROJECTS = os.path.join(KEPT, "projects.json")
+
+
+def projects_kept():
+    try:
+        kept = json.loads(read_text(PROJECTS) or "{}")
+        return kept if isinstance(kept, dict) else {}
+    except ValueError:
+        return {}
+
+
+def old_app_name(person, app):
+    for start in starts(person["root"]) if person.get("root") else ():
+        for place in ("var/lib/flatpak/exports/share/applications", "usr/share/applications"):
+            name = Ini(read_text(inside(start, "{}/{}.desktop".format(place, app)))).get("[Desktop Entry]", "Name")
+            if name:
+                return plain(name, app)
+    return app.split(".")[-1]
+
+
+def walk_tops(source, tops, pick):
+    """walk() of only some things in a folder, by their place in it."""
+    told = set()
+    for top in tops:
+        path, way = source, []
+        try:
+            for part in top.split("/"):
+                path = os.path.join(path, part)
+                info = os.lstat(path)
+                if stat.S_ISLNK(info.st_mode):
+                    break
+                way.append((path, os.path.relpath(path, source), info))
+        except OSError:
+            continue
+        for one in way:
+            if stat.S_ISDIR(one[2].st_mode) and one[1] not in told and pick(one[1]):
+                told.add(one[1])
+                yield one
+        if stat.S_ISREG(info.st_mode):
+            if pick(top):
+                yield path, top, info
+        elif stat.S_ISDIR(info.st_mode):
+            for inner, rel, more in walk(path):
+                rel = top + "/" + rel if rel else top
+                if pick(rel) and not (more and not stat.S_ISREG(more.st_mode) and not stat.S_ISDIR(more.st_mode) and not stat.S_ISLNK(more.st_mode)):
+                    yield inner, rel, more
+
+
+OPENS = {"firefox": "Firefox", "thunderbird": "Thunderbird", "output": "Output"}
+
+
+def still_here(key):
+    """Whether the program that owns a profile is open. It writes over its
+    list of profiles when it closes."""
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.stat("/proc/" + pid).st_uid != os.getuid():
+                continue
+            with open("/proc/{}/cmdline".format(pid), "rb") as file:
+                name = os.path.basename(file.read().split(b"\0")[0]).decode("utf-8", "replace")
+        except OSError:
+            continue
+        if name in ((key, key + "-bin", key + "-esr") if key != "output" else ("output-browser-gecko", "output-browser-gecko-bin")):
+            return True
+    return False
+
+
+def profile_home(key):
+    """Where the Firefox or Thunderbird of this computer keeps its profiles:
+    one from Flathub has a home of its own, and is what inputOS adds."""
+    flat = "org.mozilla." + key
+    if key == "thunderbird" and not app_here(flat + ".desktop") and app_here("org.mozilla.Thunderbird.desktop"):
+        flat = "org.mozilla.Thunderbird"
+    box = os.path.join(HOME, FLATHUB, flat)
+    if key == "firefox":
+        # A new one makes its folder among the settings, and every one uses
+        # the older place where that is there.
+        boxed, own = [new if used(new) and not os.path.isdir(old) else old for old, new in (
+            (os.path.join(box, ".mozilla/firefox"), os.path.join(box, "config/mozilla/firefox")),
+            (os.path.join(HOME, ".mozilla/firefox"), os.path.join(CONFIG, "mozilla/firefox")))]
+    else:
+        boxed, own = os.path.join(box, ".thunderbird"), os.path.join(HOME, ".thunderbird")
+    if shutil.which(key) and (not app_here(flat + ".desktop") or (used(own) and not used(boxed))):
+        return own
+    return boxed
+
+
+def profiles_beside(home):
+    """profiles_in() a folder that is walked no further than it must be."""
+    there = set(folders(home))
+    there |= {a + "/" + b for a in there for b in folders(os.path.join(home, a))}
+    return profiles_in(read_text(os.path.join(home, "profiles.ini")), there)
+
+
+def profiles_in(listed, there):
+    """The profiles an old list names, the one it opened first, by their place
+    beside the list. there: the folders really beside it."""
+    ini = Ini(listed)
+
+    def place(path):
+        path = os.path.normpath(path.replace("\\", "/")) if path else ""
+        return path if path in there and path != "." else ""
+    found = [(place(keys.get("Path", "")), keys.get("Name", "")) for g, keys in ini.groups.items()
+             if g.startswith("[Profile") and keys.get("IsRelative", "1") == "1"]
+    found = [(path, name) for path, name in found if path]
+    first = [place(keys.get("Default", "")) for g, keys in ini.groups.items() if g.startswith("[Install")] \
+        + [place(keys.get("Path", "")) for g, keys in ini.groups.items() if g.startswith("[Profile") and keys.get("Default") == "1"]
+    first = next((f for f in first if f in [path for path, _ in found]), "")
+    return sorted(found, key=lambda one: one[0] != first)
+
+
+def numbered(ini, kept):
+    """The list with only these profiles; the program stops reading at the
+    first number that is missing."""
+    groups = {g: keys for g, keys in ini.groups.items() if not re.fullmatch(r"\[Profile\d+\]", g)}
+    for n, keys in enumerate(kept):
+        groups["[Profile%d]" % n] = keys
+    ini.groups = groups
+
+
+def profile_groups(ini):
+    return [keys for g, keys in ini.groups.items() if re.fullmatch(r"\[Profile\d+\]", g)]
+
+
+def open_first(home, places, system):
+    """Adds profiles to this computer's list and has the first one open. The
+    profile that opened until now stays in the list. Gives what it was."""
+    path = os.path.join(home, "profiles.ini")
+    ini = Ini(read_settings(path))
+    here, was = profile_groups(ini), {"installs": {}, "default": ""}
+    names = {keys.get("Name") for keys in here}
+    for keys in here:
+        if keys.pop("Default", "") == "1":
+            was["default"] = keys.get("Path", "")
+    for n, (place, name) in enumerate(places):
+        base = name = "{} from {}".format(plain(name, "Profile"), system)
+        tries = 1
+        while name in names:
+            tries += 1
+            name = "{} {}".format(base, tries)
+        names.add(name)
+        here.append(dict({"Name": name, "IsRelative": "1", "Path": place}, **({"Default": "1"} if n == 0 else {})))
+    numbered(ini, here)
+    if "[General]" not in ini.groups:
+        ini.groups["[General]"] = {"StartWithLastProfile": "1", "Version": "2"}
+    for group, keys in ini.groups.items():
+        if group.startswith("[Install"):
+            was["installs"][group] = keys.get("Default", "")
+            keys.update(Default=places[0][0], Locked="1")
+    write_text(path, ini.text())
+    return was
+
+
+def close_first(entry, gone):
+    """Takes back what open_first() did, as far as it still stands. gone: the
+    profiles that aren't there any more."""
+    path = os.path.join(entry["profiles"], "profiles.ini")
+    if not os.path.isfile(path):
+        return
+    ini, ours = Ini(read_settings(path)), entry["ours"]
+    here = [keys for keys in profile_groups(ini) if keys.get("Path") not in gone]
+    if not here:
+        os.unlink(path)
+        return
+    left = [keys.get("Path") for keys in here]
+    before = entry["was"]["default"] if entry["was"]["default"] in left else next((p for p in left if p not in ours), "")
+    if before:
+        for keys in here:
+            keys.pop("Default", "")
+            if keys.get("Path") == before:
+                keys["Default"] = "1"
+        for group, keys in ini.groups.items():
+            if group.startswith("[Install") and keys.get("Default") in ours:
+                old = entry["was"]["installs"].get(group, "")
+                keys["Default"] = old if old in left else before
+    numbered(ini, here)
+    write_text(path, ini.text())
+
+
+# What Firefox keeps of another browser's choices: who is signed in, and the
+# extensions' own names for themselves. The rest is that browser's look.
+GUEST_PREFS = re.compile(r'user_pref\("(extensions\.webextensions\.uuids|services\.sync\.|identity\.fxaccounts\.|intl\.accept_languages|signon\.)')
+
+
+def guest_prefs(text):
+    kept = [line for line in text.split("\n") if GUEST_PREFS.match(line)]
+    # The old one's open tabs come back the first time and every time.
+    return "\n".join(kept + ['user_pref("browser.startup.page", 3);', ""])
+
+
+def output_list(text):
+    """What Output's own list says of its profiles, by their folder."""
+    try:
+        listed = json.loads(text or "{}")["profiles"]
+        return {os.path.basename(p["dir"]): p for p in listed if isinstance(p, dict) and isinstance(p.get("dir"), str)}
+    except (ValueError, KeyError, TypeError):
+        return {}
+
+
+def output_profiles(listed, there):
+    """Output's profiles, the first one first: (folder, name)."""
+    known = output_list(listed)
+    return [(place, str(known.get(os.path.basename(place), {}).get("name") or ("Personal" if place == "profile" else "Profile")))
+            for place in sorted(there) if place == "profile" or re.fullmatch(r"profiles/[^/]+", place)]
+
+
+def name_in_output(kit, places, listed, system):
+    """Puts the profiles in this computer's list, under their old names and
+    colours."""
+    path, known = os.path.join(kit, "profiles.json"), output_list(listed)
+    try:
+        here = json.loads(read_settings(path) or "{}")
+        if not isinstance(here.get("profiles"), list):
+            raise ValueError
+    except (ValueError, AttributeError):
+        here = {"v": 1, "profiles": []}
+    if not any(isinstance(p, dict) and p.get("dir") == os.path.join(kit, "profile") for p in here["profiles"]) \
+            and "profile" not in [place for place, _ in places]:
+        here["profiles"].insert(0, {"id": "main", "dir": os.path.join(kit, "profile"), "name": "Personal", "colour": "#6fa8c9"})
+    names = {p.get("name") for p in here["profiles"] if isinstance(p, dict)}
+    for place, name in places:
+        old = next((p for d, p in known.items() if p.get("name") == name), {})
+        name = plain(name, "Profile")
+        if name in names:
+            name = "{} from {}".format(name, system)
+        names.add(name)
+        new = {"id": "main" if place == "profile" else os.path.basename(place), "dir": os.path.join(kit, place), "name": name}
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", str(old.get("colour"))):
+            new["colour"] = old["colour"]
+        if re.fullmatch(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]{1,2000000}", str(old.get("picture"))):
+            new["picture"] = old["picture"]
+        here["profiles"] = [p for p in here["profiles"] if not (isinstance(p, dict) and p.get("dir") == new["dir"])]
+        here["profiles"].insert(0 if place == "profile" else len(here["profiles"]), new)
+    write_text(path, json.dumps(here))
+
+
+def unname_in_output(kit, gone):
+    path = os.path.join(kit, "profiles.json")
+    try:
+        here = json.loads(read_settings(path) or "{}")
+        here["profiles"] = [p for p in here["profiles"] if p.get("dir") not in [os.path.join(kit, g) for g in gone]]
+    except (Refused, ValueError, KeyError, TypeError, AttributeError):
+        return
+    if any(p.get("id") != "main" or p.get("name") != "Personal" for p in here["profiles"]):
+        write_text(path, json.dumps(here))
+    else:
+        os.unlink(path)
+
+
+# ------------------------------------------------------- what stays behind
+
+def stays(person, root):
+    """What a person may look for later and won't find, found on this drive
+    and said before anything is copied. (title, detail)"""
+    if person["kind"] == "saved":
+        said = person["about"].get("stays")
+        return [{"title": plain(t, "Something else", 120), "detail": ""} for t in (said if isinstance(said, list) else [])[:20] if isinstance(t, str)]
+    path, windows, out = person["path"], person["kind"] == "windows", []
+
+    def say_of(title, detail):
+        out.append({"title": title, "detail": detail})
+
+    def has(*places):
+        return any(below(path, *p.split("/")) if windows else inside(path, p) for p in places)
+    system = person["system"]
+    browsers = list(dict.fromkeys(title for title, _ in browser_homes(person)))
+    if browsers:
+        main = default_browser(person)
+        browsers.sort(key=lambda b: b != main)
+        say_of("Passwords, open tabs and sign-ins in " + in_words(browsers),
+               "{} keeps them locked to itself. Sign in to the browser here, or export them there first.".format(system))
+    wallet = "" if windows or not has(".local/share/kwalletd", ".local/share/keyrings") else " and other passwords {} kept for you".format(system)
+    say_of("Wi-Fi" + (" passwords" if not wallet else wallet), "Have them at hand. Bluetooth devices, printers and VPNs are set up again too.")
+    steam = has("AppData/Local/Steam", "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Steam") if windows else \
+        has(".local/share/Steam", ".steam", ".var/app/com.valvesoftware.Steam")
+    if steam or (windows and has("Saved Games", "AppData/LocalLow")) or has(".config/heroic", ".local/share/lutris", ".var/app/com.heroicgameslauncher.hgl"):
+        say_of("Games and their saves", "Games are downloaded again. Saves come back by themselves only for games that keep them online, such as in Steam Cloud. "
+               "Copy any others from the old drive.")
+    mail = has("AppData/Local/Microsoft/Outlook") if windows else has(".local/share/akonadi", ".local/share/evolution", ".local/share/local-mail")
+    if mail:
+        say_of("Mail, calendars and contacts in " + ("Outlook" if windows else "the old mail and calendar apps"),
+               "Accounts fill up again once added here. Anything kept only on that computer stays there, so export it first.")
+    if not windows and (has(".local/share/libvirt", ".local/share/gnome-boxes", ".local/share/containers") or any(
+            os.path.lexists(os.path.join(start, place)) for start in starts(root) for place in ("var/lib/docker", "var/lib/libvirt/images"))):
+        say_of("Virtual machines and containers", "They stay where they are.")
+    say_of("Programs' own settings", "Each one starts fresh, and asks you to sign in again." if windows else
+           "Each one starts fresh, and asks you to sign in again. So does anything else in hidden folders, such as terminal settings and scripts.")
+    return out
+
+
+def in_words(names):
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def used(target):
@@ -862,6 +1327,14 @@ WINDOWS_OWN = {"windows", "program files", "program files (x86)", "programdata",
                "boot", "esd", "onedrivetemp"}
 
 
+LINUX_OWN = {"bin", "boot", "dev", "efi", "etc", "home", "lib", "lib32", "lib64", "lost+found", "media", "mnt", "nix", "opt", "proc", "root",
+             "run", "sbin", "snap", "swap", "sys", "timeshift-btrfs", "tmp", "usr", "var"}
+
+
+def holds_files(folder):
+    return any(info is None or stat.S_ISREG(info.st_mode) for _, _, info in walk(folder))
+
+
 def loose_files(home):
     """(name, details) of each plain file lying in a home folder itself."""
     try:
@@ -882,9 +1355,13 @@ def loose_files(home):
 
 
 def walk_item(item):
-    """walk(), or for the files lying loose in a home folder, only those."""
+    """walk(), or only the part of a folder that this item is."""
     if not item.get("loose"):
-        yield from walk(item["from"])
+        pick = item.get("pick")
+        if item.get("tops"):
+            yield from walk_tops(item["from"], item["tops"], pick)
+        else:
+            yield from (one for one in walk(item["from"]) if not pick or not one[1] or pick(one[1]))
         return
     for name, info in loose_files(item["from"]):
         yield os.path.join(item["from"], name), name, info
@@ -921,9 +1398,13 @@ def apart(person):
 
 
 def elsewhere(root):
-    """What someone put on a Windows drive outside their own folder."""
+    """What someone put on an old system's drive outside their own folder."""
     if not any_case(root, "Users") or not any_case(root, "Windows"):
-        return []
+        found = []
+        for start in starts(root):
+            if inside(start, "etc"):
+                found += [n for n in folders(start) if n not in LINUX_OWN and not n.startswith((".", "@")) and holds_files(os.path.join(start, n))]
+        return sorted(set(found))
     found = [n for n in folders(root) if n.lower() not in WINDOWS_OWN and not n.startswith(("$", "."))]
     public = any_case(any_case(root, "Users"), "Public")
     if public and any(info and stat.S_ISREG(info.st_mode) and not rel.lower().endswith(".lnk") for _, rel, info in walk(public)):
@@ -969,15 +1450,25 @@ def look_at(root, made):
         entry["was"] = person["about"]["kind"] if person["kind"] == "saved" else person["kind"]
         entry["readable"] = os.access(person["path"], os.R_OK | os.X_OK)
         entry["items"], entry["setup"], entry["missing"], entry["linked"], entry["apart"] = [], [], [], [], []
+        entry["offers"], entry["stays"] = [], []
         if entry["readable"]:
-            entry["linked"], entry["apart"] = linked(person), apart(person)
+            entry["linked"], entry["apart"], entry["stays"] = linked(person), apart(person), stays(person, root)
             for item in items_of(person, os.path.join(made, str(n))):
                 numbers = measure(item, person["kind"])
                 if numbers["files"] or numbers["online"] or numbers["unread"]:
                     row = {"id": item["id"], "title": item["title"], "kind": item["kind"], **numbers}
                     if item["kind"] == "app":
-                        row["taken"] = used(item["to"])
-                    entry["items"].append(row)
+                        # One used here keeps its own beside the old one's.
+                        opened = OPENED_BY.get(item["id"], "")
+                        row["here"] = output_used(OUTPUT) if opened == "output" else bool(opened) and used(profile_home(opened))
+                        row["default"] = item.get("default", False)
+                        row["waits"] = item["id"] == "app/output" and not output_here()
+                        row["names"] = item.get("names", [])
+                    # The installer ticks what it is given, and saves to a USB
+                    # drive that isn't locked: these it must ask about.
+                    if installing() and item["id"] == OUTPUT_IN_FIREFOX[0]:
+                        continue  # how it is opened is chosen when it comes back
+                    entry["offers" if item["kind"] == "app" and installing() else "items"].append(row)
             setup = setup_of(person)
             entry["setup"], entry["missing"] = setup.found(), setup.missing()
             # For the card's small picture of the old desktop.
@@ -985,8 +1476,18 @@ def look_at(root, made):
             if hasattr(setup, "programs"):
                 entry["programs"] = setup.programs
         found.append(entry)
+    # Someone whose files can't be read is named to the one whose can.
+    for person in found:
+        for other in found:
+            if person["readable"] and not other["readable"]:
+                person["stays"].insert(0, {"title": other["name"] + "'s files", "detail": "They belong to another account, so yours can't read them."})
     room = os.statvfs(HOME)
     say(people=found, elsewhere=elsewhere(root), free=free_room(), room=room.f_blocks * room.f_frsize)
+
+
+def installing():
+    test = os.environ.get("SPLIT_ROCK_BRING_TEST")
+    return test == "installer" or (not test and os.geteuid() == 0)
 
 
 def free_room():
@@ -1042,7 +1543,7 @@ class Copy:
         self.copied = self.already = self.renamed = 0
         self.first_beside = self.title = ""
         self.left = []
-        self.part = None
+        self.part, self.private = None, False
 
     def note(self, **line):
         self.record.write(json.dumps(line, ensure_ascii=False) + "\n")
@@ -1053,6 +1554,8 @@ class Copy:
             say(done=self.done, total=self.total, now=now, item=self.title)
 
     def folder(self, path, info=None):
+        if self.private:
+            info = types.SimpleNamespace(st_mode=0o700)
         missing = []
         while not os.path.isdir(path):
             if os.path.lexists(path):
@@ -1112,6 +1615,8 @@ class Copy:
                 os.chmod(self.part, (stat.S_IMODE(info.st_mode) & run_too) | 0o600)
             else:
                 os.chmod(self.part, 0o644)
+            if self.private:
+                os.chmod(self.part, 0o600)
             os.utime(self.part, ns=(info.st_atime_ns, info.st_mtime_ns))
             # link() never replaces, if something took the name meanwhile.
             try:
@@ -1131,6 +1636,10 @@ class Copy:
         if os.path.basename(path) != os.path.basename(target):
             self.renamed += 1
             self.first_beside = self.first_beside or os.path.basename(path)
+        self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
+
+    def noted(self, path):
+        info = os.stat(path)
         self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
 
     def drop(self):
@@ -1162,6 +1671,10 @@ class Copy:
 
     def item(self, item, projects):
         source, moved, times, self.title = item["from"], {}, [], item["title"]
+        self.private = bool(item.get("private"))
+        if item["id"] in OPENED_BY:
+            self.profiles(item, projects)
+            return
         self.folder(item["to"])
         for path, rel, info in walk_saved(item) if "listed" in item else walk_item(item):
             # A folder put beside the person's own takes all in it along.
@@ -1208,6 +1721,82 @@ class Copy:
             self.link(os.path.join(source, rel), rel, os.path.join(item["to"], rel), to)
 
 
+    def profiles(self, item, projects):
+        """A browser's or mail program's profiles, each put beside those here
+        under a name of its own, and the one it opened set to open here."""
+        opened, listed, there, inner = OPENED_BY[item["id"]], "", set(), []
+        home, whose = OUTPUT if opened == "output" else profile_home(opened), "profiles.json" if "output" in item["id"] else "profiles.ini"
+        for path, rel, info in walk_saved(item) if "listed" in item else walk_item(item):
+            if info is None:
+                self.left.append((path, "it can't be read from your account"))
+            elif stat.S_ISDIR(info.st_mode):
+                there.add(rel)
+                inner.append((path, rel, info))
+            elif rel == whose:
+                listed = read_text(path)
+            elif stat.S_ISREG(info.st_mode):
+                inner.append((path, rel, info))
+        found, places = output_profiles(listed, there) if whose == "profiles.json" else profiles_in(listed, there), []
+        if not found:
+            self.left.append((item["from"], "no profile was found in it"))
+            return
+        self.folder(home, types.SimpleNamespace(st_mode=0o700))
+        guest, first = item["id"] in GUESTS, os.path.join(home, "profile")
+        for place, name in found:
+            key = os.path.join(item["from"], place)
+            # Carried on where it was, when the last try was cut short.
+            target, n = projects.get(key), 0
+            # Output opens this one first, so one that was used here stays it.
+            if not target and opened == "output" and place == "profile" and not output_used(home):
+                target = projects[key] = first
+            while not target or (projects.get(key) != target and os.path.lexists(target)):
+                own = plain(os.path.basename(place), "profile", 100)
+                target = os.path.join(home, "profiles" if opened == "output" else "",
+                                      beside(own + ".", self.system, n).rstrip(".") if n else own)
+                n += 1
+            projects[key] = target
+            self.folder(target, types.SimpleNamespace(st_mode=0o700))
+            version = ""
+            for path, rel, info in inner:
+                if not rel.startswith(place + "/") or any(rel.startswith(p + "/") for p, _ in found if p.startswith(place + "/")):
+                    continue
+                rel = rel[len(place) + 1:]
+                try:
+                    if stat.S_ISDIR(info.st_mode):
+                        self.folder(os.path.join(target, rel), types.SimpleNamespace(st_mode=0o700))
+                    elif rel == "compatibility.ini":
+                        version = Ini(read_text(path)).get("[Compatibility]", "LastVersion")
+                    elif guest and rel == "prefs.js":
+                        own_words = os.path.join(target, rel)
+                        write_text(own_words, guest_prefs(read_text(path)))
+                        self.noted(own_words)
+                    elif guest and rel.split("/")[0] in ("chrome", "user.js"):
+                        continue
+                    else:
+                        self.one(path, os.path.join(target, rel), info)
+                except OSError as error:
+                    if error.errno == 28:
+                        raise Refused("This computer ran out of room. What was copied so far is kept.")
+                    self.left.append((path, error.strerror or str(error)))
+            # One that says which program last ran it is left alone by any
+            # other, and a new, empty one opens instead. Its version stays, so
+            # an older program here still says that it is too old.
+            compat = os.path.join(target, "compatibility.ini")
+            version = version if re.fullmatch(r"[\w./-]{1,100}", version) else ""
+            write_text(compat, "[Compatibility]\n" + ("LastVersion={}\n".format(version) if version else ""))
+            self.noted(compat)
+            places.append((os.path.relpath(target, home), name))
+        if opened == "output":
+            name_in_output(home, places, listed, self.system)
+            self.note(profiles=home, opens=opened, ours=[p for p, _ in places])
+        else:
+            was = open_first(home, places, self.system)
+            self.note(profiles=home, opens=opened, ours=[p for p, _ in places], was=was)
+        # The next time is another one: these are in use now.
+        for place, _ in found:
+            projects[os.path.join(item["from"], place)] = ""
+
+
 def clear_parts():
     """Removes the half of a big file that a bring cut off by a power cut
     left. Its record names it."""
@@ -1235,19 +1824,25 @@ def copy_with(root, who, wanted, made):
         raise Refused("There's no “{}” to bring.".format(unknown[0]))
     chosen = [i for i in items if i["id"] in wanted] if wanted else \
         [i for i in items if i["kind"] != "app"]
+    # The one brought last is the one that opens.
+    chosen.sort(key=lambda i: bool(i.get("default")))
     for item in chosen:
-        if item["kind"] == "app" and used(item["to"]):
-            raise Refused("{} has already been used here, so its old things can't go in place of these.".format(item["title"]))
+        opened = OPENED_BY.get(item["id"], "")
+        if opened and still_here(opened):
+            raise Refused("{} is open. Close it, then start again.".format(OPENS[opened]))
+        if item["id"] == "app/flathub":
+            OWN.update(n for n in folders(item["from"]) if flathub_part(n))
+        if item["id"] == "app/keys" and key_part(".gnupg"):
+            OWN.add(".gnupg")
     total = sum(measure(i, person["kind"])["size"] for i in chosen)
     if total > free_room():
         raise Refused("Not enough room: this needs {}, and {} can be used here.".format(words(total), words(free_room())))
     clear_parts()
     ident, record = new_bring(person["system"])
-    projects_file = os.path.join(KEPT, "projects.json")
-    try:
-        projects = json.loads(read_text(projects_file) or "{}")
-    except ValueError:
-        projects = {}
+    projects = projects_kept()
+    if OWN:
+        projects[UNFINISHED] = sorted(OWN)
+        write_text(PROJECTS, json.dumps(projects))
     # Remembered by the system and person, not by where the drive opened.
     key = lambda p: "{}/{}:{}".format(person["system"], who, os.path.relpath(p, person["path"]))
     known = Projects(projects, key)
@@ -1260,6 +1855,9 @@ def copy_with(root, who, wanted, made):
     try:
         for item in chosen:
             work.item(item, known)
+            mine = {"app/flathub": {n for n in OWN if n != ".gnupg"}, "app/keys": {".gnupg"}}.get(item["id"])
+            if mine and projects.get(UNFINISHED):
+                projects[UNFINISHED] = [n for n in projects[UNFINISHED] if n not in mine]
         # Too late to stop: only the record is left to write.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     except Refused as why:
@@ -1270,7 +1868,7 @@ def copy_with(root, who, wanted, made):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         work.drop()
         work.record.close()
-        write_text(projects_file, json.dumps(projects))
+        write_text(PROJECTS, json.dumps(projects))
         write_text(os.path.join(record, "about.json"), json.dumps({
             "kind": "files", "system": person["system"], "items": [i["title"] for i in chosen]}))
         if work.left:
@@ -2060,8 +2658,12 @@ def undo(ident):
         say(result="waiting")
         return
     gone = kept = 0
-    made, files = [], []
-    for line in read_text(os.path.join(record, "files.jsonl"), 1 << 30).split("\n"):
+    made, files, lists, changed = [], [], [], []
+    lines = read_text(os.path.join(record, "files.jsonl"), 1 << 30).split("\n")
+    for key, title in OPENS.items():
+        if any(line.startswith('{"profiles": ') and '"opens": "%s"' % key in line for line in lines) and still_here(key):
+            raise Refused("{} is open. Close it, then start again.".format(title))
+    for line in lines:
         if not line:
             continue
         try:
@@ -2072,6 +2674,9 @@ def undo(ident):
             continue
         if "folder" in entry:
             made.append(entry["folder"])
+            continue
+        if "profiles" in entry:
+            lists.append(entry)
             continue
         path = entry.get("file") or entry.get("link")
         try:
@@ -2087,16 +2692,34 @@ def undo(ident):
             files.append(path)
         else:
             kept += 1
+            changed.append(path)
+    # A profile that was opened here is one thing, and stays whole. Whatever
+    # opened before it opens again.
+    for entry in lists:
+        whole = [os.path.join(entry["profiles"], n) + "/" for n in entry["ours"]]
+        whole = [w for w in whole if any(p.startswith(w) for p in changed)]
+        kept += sum(any(p.startswith(w) for w in whole) for p in files)
+        files = [p for p in files if not any(p.startswith(w) for w in whole)]
     for start in range(0, len(files), 200):
         batch = files[start:start + 200]
         run("gio", "trash", "--", *batch)
         gone += sum(not os.path.lexists(p) for p in batch)
         kept += sum(os.path.lexists(p) for p in batch)
-    for path in reversed(made):
-        try:
-            os.rmdir(path)
-        except OSError:
-            pass
+    def empty():
+        for path in reversed(made):
+            try:
+                os.rmdir(path)
+            except OSError:
+                pass
+    empty()
+    for entry in reversed(lists):
+        left = [n for n in entry["ours"] if not os.path.isdir(os.path.join(entry["profiles"], n))]
+        if "was" in entry:
+            close_first(entry, left)
+        else:
+            unname_in_output(entry["profiles"], left)
+    # A list that only named what came is gone now, and its folder with it.
+    empty()
     write_text(os.path.join(record, "state"), "undone")
     say(result="undone", trashed=gone, kept=kept)
 
@@ -2170,9 +2793,9 @@ def place_here(place):
     rel = os.path.normpath(rel)
     if not where or rel.startswith(("/", "..")) or "\x00" in rel:
         return ""
-    if word == "data" and rel != "fonts/From Windows" and rel != os.path.relpath(OUTPUT, DATA):
+    if word == "data" and rel not in ("fonts", "fonts/From Windows") and rel != os.path.relpath(OUTPUT, DATA):
         return ""
-    if word == "home" and (rel == "." or rel.startswith(".")) and rel not in [p[2] for p in PROFILES]:
+    if word == "home" and (rel == "." or rel.startswith(".")) and rel not in [p[2] for p in PROFILES] and rel not in ASKED:
         return ""
     return os.path.normpath(os.path.join(where, rel))
 
@@ -2232,12 +2855,22 @@ def saved_items(person):
                 # An app's profile is known by its place, never by what the
                 # drive says it is: it comes only when asked for by name, and
                 # only where that app hasn't been used.
-                app = next((p for p in PROFILES if target in (os.path.join(HOME, p[2]), OUTPUT if p[0] == "output" else "")), None)
+                app = next((p for p in PROFILES if target == (OUTPUT if p[0] == "output" else os.path.join(HOME, p[2]))), None)
                 kind = str(item["kind"])
+                asked = next((dict(id=i, title=words) for rel, (i, words) in ASKED.items() if target == os.path.join(HOME, rel)), None)
+                if asked:
+                    keys = asked["id"] == "app/keys"
+                    items.append(dict(asked, kind="app", loose=False, to=HOME if keys else target, private=keys,
+                                      pick=key_part if keys else flathub_part, listed=listed.get(item["folder"], []), **{"from": source}))
+                    continue
                 items.append({"id": "app/" + app[0] if app else re.sub("^app/", "folder/", str(item["id"])),
                               "title": app[1] if app else str(item["title"]),
                               "kind": "app" if app else kind if kind != "app" else "other", "from": source,
                               "loose": loose, "to": target, "listed": listed.get(item["folder"], [])})
+                if app:
+                    items[-1]["pick"] = output_part if app[0] == "output" else profile_part
+                    if app[0] == "output" and not output_here():
+                        items.append(dict(items[-1], id=OUTPUT_IN_FIREFOX[0], title=OUTPUT_IN_FIREFOX[1]))
         except (KeyError, TypeError, AttributeError):
             continue
     return items
@@ -2257,6 +2890,8 @@ def walk_saved(item):
         if item.get("loose") and own.startswith("."):
             own = "_" + own
         names[rel] = os.path.join(names.get(folder, folder), own)
+        if item.get("pick") and not item["pick"](names[rel]):
+            continue
         if info is None or stat.S_ISDIR(info.st_mode):
             yield path, names[rel], info
             continue
@@ -2362,6 +2997,10 @@ class Save:
         if force or time.monotonic() - self.told > 0.25:
             self.told = time.monotonic()
             say(stage=self.stage, done=min(self.done, self.total), total=self.total)
+
+    def noted(self, path):
+        info = os.stat(path)
+        self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
 
     def drop(self):
         if self.part:
@@ -2579,7 +3218,8 @@ def save(root, target, who, wanted):
             work.left += [(os.path.join(person["path"], n), "a link, and what it leads to isn't copied") for n in linked(person)]
             missing = [{"what": os.path.relpath(p, person["path"]) if p.startswith(person["path"] + "/") else os.path.basename(p),
                         "why": why} for p, why in work.left]
-            never = apart(person)
+            came = {top.split("/")[0] for i in chosen for top in i.get("tops") or [os.path.relpath(i["from"], person["path"])]}
+            never = [n for n in apart(person) if n not in came]
             if missing or never:
                 lines = ["{what}  ({why})\n".format(**m) for m in missing]
                 if never:
@@ -2589,8 +3229,8 @@ def save(root, target, who, wanted):
             files = [e for e in work.entries if "sum" in e]
             about = {"version": 1, "name": person["name"], "kind": person["kind"], "system": person["system"], "home": person["home"],
                      "saved": int(time.time()), "files": len(files), "size": sum(e["size"] for e in files),
-                     "left": len(missing), "setup": kept,
-                     "items": [{"id": i["id"], "title": i["title"], "kind": i["kind"], "folder": top, "to": place_word(i["to"])}
+                     "left": len(missing), "setup": kept, "stays": [s["title"] for s in stays(person, root)],
+                     "items": [{"id": i["id"], "title": i["title"], "kind": i["kind"], "folder": top, "to": i.get("place") or place_word(i["to"])}
                                for i, top in zip(chosen, tops)]}
             work.usb(os.sync)
             signal.signal(signal.SIGTERM, signal.SIG_IGN)

@@ -20,6 +20,21 @@ Item {
     readonly property real spare: Math.max(gap, (card.Window.height || 0) - 32 - body.implicitHeight - buttons.implicitHeight)
     implicitHeight: 32 + body.implicitHeight + spare + buttons.implicitHeight
 
+    // The rows of the files step: those of plain files, or those that come
+    // only when ticked by name.
+    function filesOf(asked) { return card.stage === "files" ? card.job.files.filter(f => f.asked === asked) : [] }
+    component FileRow: CardRow {
+        required property int index
+        property var entry: ({})
+        objectName: "bringFile-" + entry.id
+        checkable: true
+        checked: entry.chosen === true
+        title: entry.title || ""
+        detail: entry.detail || ""
+        trailing: entry.size || ""
+        onClicked: card.job.choose(entry.id, !entry.chosen)
+    }
+
     component Key: Pill {
         implicitHeight: 44
         padding: 18
@@ -294,23 +309,54 @@ Item {
             }
         }
         Column {
-            visible: card.stage === "files"
+            visible: card.stage === "files" && card.filesOf(false).length > 0
             width: card.innerWidth
             spacing: 8
             Repeater {
-                model: card.stage === "files" ? card.job.files.length : 0
+                model: card.filesOf(false).length
+                FileRow { entry: card.filesOf(false)[index] || ({}) }
+            }
+        }
+        // What holds passwords or keys is never taken without asking.
+        Column {
+            visible: card.stage === "files" && card.filesOf(true).length > 0
+            width: card.innerWidth
+            spacing: 8
+            Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: "These hold passwords, keys or sign-ins, so they come only if you tick them"
+                color: theme.quiet
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+            }
+            Repeater {
+                model: card.filesOf(true).length
+                FileRow { entry: card.filesOf(true)[index] || ({}) }
+            }
+        }
+        // Said before anything is copied, while the old system is still there.
+        Column {
+            objectName: "bringStays"
+            visible: card.stage === "files" && card.job.stays.length > 0
+            width: card.innerWidth
+            spacing: 8
+            Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: card.job.usb !== "" ? "These weren't saved" : "These stay behind"
+                color: theme.quiet
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+            }
+            Repeater {
+                model: card.stage === "files" ? card.job.stays : []
                 CardRow {
-                    required property int index
-                    readonly property var entry: card.job.files[index] || ({})
-                    objectName: "bringFile-" + entry.id
-                    checkable: true
-                    enabled: !entry.taken
-                    opacity: entry.taken ? 0.5 : 1
-                    checked: entry.chosen === true
-                    title: entry.title || ""
-                    detail: entry.detail || ""
-                    trailing: entry.size || ""
-                    onClicked: card.job.choose(entry.id, !entry.chosen)
+                    required property var modelData
+                    icon: Icons.lock
+                    tone: theme.quiet
+                    title: modelData.title
+                    detail: modelData.detail
                 }
             }
         }

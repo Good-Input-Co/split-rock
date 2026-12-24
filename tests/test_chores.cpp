@@ -2173,12 +2173,19 @@ private Q_SLOTS:
         bring->unlock(QStringLiteral("right"));
         QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
         QCOMPARE(bring->system(), QStringLiteral("CachyOS"));
-        QVariantMap browser;
+        QCOMPARE(bring->stays().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Wi-Fi and other passwords CachyOS kept for you"));
+        QStringList asked;
         for (const QVariant &each : bring->files()) {
             const QVariantMap file = each.toMap();
             // Saved passwords come only when the person ticks them.
-            QCOMPARE(file.value(QStringLiteral("chosen")).toBool(), file.value(QStringLiteral("id")) != QStringLiteral("app/firefox"));
+            QCOMPARE(file.value(QStringLiteral("chosen")).toBool(), !file.value(QStringLiteral("asked")).toBool());
+            if (file.value(QStringLiteral("asked")).toBool())
+                asked.append(file.value(QStringLiteral("title")).toString());
         }
+        // The browser they used is the first they look for.
+        QCOMPARE(asked, (QStringList{QStringLiteral("Output Browser"), QStringLiteral("Output Browser, opened in Firefox"),
+                                     QStringLiteral("Firefox"), QStringLiteral("SSH and signing keys")}));
         // Back lets go of the drive, and it is locked again.
         bring->back();
         QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
@@ -2255,7 +2262,7 @@ private Q_SLOTS:
         for (const QVariant &each : bring->results())
             said.append(each.toMap().value(QStringLiteral("title")).toString());
         QCOMPARE(said, (QStringList{QStringLiteral("Your desktop waits for your next sign-in"), QStringLiteral("One app was added"),
-                                    QStringLiteral("One app couldn't be added"), QStringLiteral("Sign in to Chrome for your passwords")}));
+                                    QStringLiteral("One app couldn't be added")}));
         QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
         QVERIFY(old.locked());
         // The dock is told of the app just added, not only of those here before.

@@ -78,6 +78,10 @@ What Split Rock does not do yet, and what it will not do.
 - Bring your things (`BRING.md`) has been tested on
   made-up systems, opened by the real UDisks in a virtual computer, not yet
   with a real old drive or a real Windows.
+- Firefox 162's profiles, and Output's opened by it, have been brought to
+  Flathub's own Firefox and read back there, on one computer and without
+  Flatpak around it. Thunderbird's, LibreWolf's and a Windows Firefox's
+  haven't.
 - Saving to a USB drive has been tested on FAT32 and exFAT drive images, not
   on a real USB drive, nor one pulled out half way.
 - `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings

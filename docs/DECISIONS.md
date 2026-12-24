@@ -1665,11 +1665,22 @@ second try needn't type it again.
 ## A browser's whole profile comes only when ticked
 
 Every folder of the person's own starts ticked. A browser's or mail program's
-profile starts unticked, and can't be ticked where that program was already
-used here.
+profile starts unticked, as do keys and Flathub apps' settings. The browser
+they used is the first of these. Where that program was already used here, the
+old profile comes beside the one here, and opens.
 
 Why: it holds saved passwords and sign-ins, so bringing it is a choice of its
-own; and two profiles can't be mixed.
+own; and two profiles can't be mixed. Someone who tried the browser here for a
+minute before bringing their things would otherwise never get them.
+
+## What stays behind is said before copying
+
+The files step names what won't come, only where the old drive has it, with
+what to do about it there.
+
+Why: said afterwards, it is found out a week later, when the old system may be
+gone. A list of everything that could ever be missing would teach people to
+pass over it.
 
 ## Things saved to a USB drive aren't locked
 

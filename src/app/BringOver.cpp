@@ -397,20 +397,43 @@ void BringOver::show(const QJsonObject &person)
     setStage(QStringLiteral("files"));
 }
 
+// What an app's things are, for a row that is ticked only by name.
+static QString appDetail(const QJsonObject &item)
+{
+    const QString id = item.value(QStringLiteral("id")).toString();
+    const bool here = item.value(QStringLiteral("here")).toBool();
+    if (id == QLatin1String("app/keys"))
+        return QStringLiteral("What you sign in to servers and sign your work with, and Git's settings");
+    if (id == QLatin1String("app/flathub")) {
+        QStringList names;
+        for (const QJsonValue &each : item.value(QStringLiteral("names")).toArray())
+            names.append(each.toString());
+        return QStringLiteral("%1. Add each app here to use them").arg(listed(names));
+    }
+    if (id == QLatin1String("app/thunderbird"))
+        return here ? QStringLiteral("Mail, accounts and passwords. What's here now is kept beside it")
+                    : QStringLiteral("Mail, accounts and passwords");
+    QString detail = item.value(QStringLiteral("default")).toBool() ? QStringLiteral("The browser you used. Bookmarks, passwords, open tabs and sign-ins")
+                                                                    : QStringLiteral("Bookmarks, passwords, open tabs and sign-ins");
+    if (here)
+        detail += QStringLiteral(". What's here now is kept beside it");
+    else if (item.value(QStringLiteral("waits")).toBool())
+        detail += QStringLiteral(". They wait until Output is added here");
+    return detail;
+}
+
 QVariantList BringOver::files() const
 {
     QVariantList out;
     for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {
         const QJsonObject item = each.toObject();
         const QString id = item.value(QStringLiteral("id")).toString();
-        const bool taken = item.value(QStringLiteral("taken")).toBool();
+        const bool asked = item.value(QStringLiteral("kind")).toString() == QLatin1String("app");
         const qint64 count = item.value(QStringLiteral("files")).toInteger();
         const qint64 projects = item.value(QStringLiteral("projects")).toInteger();
         QString detail;
-        if (item.value(QStringLiteral("kind")).toString() == QLatin1String("app"))
-            detail = taken ? QStringLiteral("Already used here, so what's here stays")
-                : id == QLatin1String("app/thunderbird") ? QStringLiteral("Mail, accounts and saved passwords")
-                                                         : QStringLiteral("Bookmarks, tabs and saved passwords");
+        if (asked)
+            detail = appDetail(item);
         else if (projects > 0)
             detail = QStringLiteral("%1, kept whole").arg(counted(projects, QStringLiteral("project"), QStringLiteral("projects")));
         else
@@ -424,9 +447,14 @@ QVariantList BringOver::files() const
                                {QStringLiteral("detail"), detail},
                                {QStringLiteral("size"), size(kilobytes(item.value(QStringLiteral("size"))))},
                                {QStringLiteral("chosen"), m_items.contains(id)},
-                               {QStringLiteral("taken"), taken}});
+                               {QStringLiteral("asked"), asked}});
     }
     return out;
+}
+
+QVariantList BringOver::stays() const
+{
+    return m_person.value(QStringLiteral("stays")).toArray().toVariantList();
 }
 
 QVariantList BringOver::parts() const
@@ -588,7 +616,7 @@ void BringOver::choose(const QString &item, bool chosen)
         return;
     for (const QVariant &each : files()) {
         const QVariantMap file = each.toMap();
-        if (file.value(QStringLiteral("id")).toString() == item && !file.value(QStringLiteral("taken")).toBool()) {
+        if (file.value(QStringLiteral("id")).toString() == item) {
             chosen ? void(m_items.insert(item)) : void(m_items.remove(item));
             Q_EMIT changed();
         }
@@ -788,19 +816,29 @@ void BringOver::finish(const QJsonObject &setup)
                                 example.isEmpty() ? QStringLiteral("The old one is beside yours, with “from %1” in its name").arg(system())
                                                   : QStringLiteral("The old one came in as “%1”").arg(example)));
     }
+    bool said = false;
     qint64 online = 0;
-    QString browser;
     for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {
         const QJsonObject item = each.toObject();
         if (!m_items.contains(item.value(QStringLiteral("id")).toString()))
             continue;
         online += item.value(QStringLiteral("online")).toInteger();
-        if (browser.isEmpty() && item.value(QStringLiteral("kind")).toString() == QLatin1String("bookmarks"))
-            browser = item.value(QStringLiteral("title")).toString().section(QLatin1Char(' '), -1);
+        // Two of them are here now, so say how to get to the other.
+        if (m_copied.isEmpty() || !item.value(QStringLiteral("here")).toBool())
+            continue;
+        const QString id = item.value(QStringLiteral("id")).toString();
+        if (id == QLatin1String("app/output"))
+            m_results.append(result(QStringLiteral("person"), QStringLiteral("Your old Output is a profile of its own"),
+                                    QStringLiteral("Pick it in Output's profile menu, on a new tab")));
+        else if (id == QLatin1String("app/thunderbird"))
+            m_results.append(result(QStringLiteral("person"), QStringLiteral("Thunderbird opens your old mail now"),
+                                    QStringLiteral("What was here is kept: Help, Troubleshooting Information, about:profiles")));
+        else if (!said) {
+            said = true;
+            m_results.append(result(QStringLiteral("person"), QStringLiteral("Firefox opens your old one now"),
+                                    QStringLiteral("What was here is kept. Type about:profiles in its address bar to go back to it")));
+        }
     }
-    if (windows() && !browser.isEmpty())
-        m_results.append(result(QStringLiteral("lock"), QStringLiteral("Sign in to %1 for your passwords").arg(browser),
-                                QStringLiteral("Windows locks saved passwords to itself, so they come through your account")));
     online = m_copied.isEmpty() ? 0 : std::min(online, m_copied.value(QStringLiteral("left")).toInteger());
     if (online > 0)
         m_results.append(result(QStringLiteral("folder"),
@@ -813,9 +851,6 @@ void BringOver::finish(const QJsonObject &setup)
                                 left == 1 ? QStringLiteral("One thing couldn't come") : QStringLiteral("%1 couldn't come")
                                     .arg(counted(left, QStringLiteral("thing"), QStringLiteral("things"))),
                                 QStringLiteral("The list says which, and why"), m_copied.value(QStringLiteral("list")).toString()));
-    if (!windows())
-        m_results.append(result(QStringLiteral("lock"), QStringLiteral("Some things never come"),
-                                QStringLiteral("Wi-Fi passwords, app sign-ins, games and apps")));
     letGo([this, refused](bool closed) { ended(refused, closed); });
 }
 

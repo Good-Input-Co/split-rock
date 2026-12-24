@@ -34,8 +34,11 @@ class BringOver : public Chore
     Q_PROPERTY(QVariantList earlier READ earlier NOTIFY changed)
     // Each: id and name.
     Q_PROPERTY(QVariantList people READ people NOTIFY changed)
-    // Each: id, title, detail, size, chosen and taken (it can't come).
+    // Each: id, title, detail, size, chosen and asked (it holds passwords or
+    // keys, so it comes only when ticked by name).
     Q_PROPERTY(QVariantList files READ files NOTIFY changed)
+    // What someone may look for later and won't find: title and detail.
+    Q_PROPERTY(QVariantList stays READ stays NOTIFY changed)
     // Each: id, title, detail and chosen.
     Q_PROPERTY(QVariantList parts READ parts NOTIFY changed)
     // What lies where it isn't offered, in words, such as a folder that is a
@@ -91,6 +94,7 @@ public:
     QVariantList earlier() const { return m_earlier; }
     QVariantList people() const;
     QVariantList files() const;
+    QVariantList stays() const;
     QVariantList parts() const;
     QString picture() const;
     QStringList dock() const;

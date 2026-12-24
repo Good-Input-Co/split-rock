@@ -606,6 +606,11 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(secret, "send");
         QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
         shows(QStringLiteral("bringCard"), QStringLiteral("63-bring-files"));
+        // All of it at once: what is asked about, and what stays behind.
+        QVERIFY(find(full, QStringLiteral("bringStays"))->isVisible());
+        full->setGeometry(0, 0, 560, 1600);
+        shows(QStringLiteral("bringCard"), QStringLiteral("63-bring-files-whole"));
+        full->setGeometry(0, 0, 560, 680);
         QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
         QTRY_COMPARE(bring->stage(), QStringLiteral("setup"));
         settle();

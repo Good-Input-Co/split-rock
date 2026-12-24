@@ -52,9 +52,50 @@ It is on no command line, in no log and in no file.
 Each of the usual folders goes to its match here, whatever either system calls
 it, and every other folder the person can see in their home keeps its name.
 From Windows, folders kept in OneDrive come too; a file that was only online is
-listed, not copied. Firefox, Output Browser and Thunderbird come whole, with
-their saved passwords, only when asked for and only where that app hasn't been
-used here.
+listed, not copied. Fonts the person added come too, and each Chrome-like
+browser's bookmarks as a page that any browser imports.
+
+### What is asked about
+
+These hold passwords, keys or sign-ins, so none comes unless it is ticked, and
+the browser the person used comes first in the list (`default`).
+
+| What | How it comes |
+| --- | --- |
+| Output Browser | Every profile. In the place of the one here if that wasn't used, else as profiles of their own. Output's own code never comes with it |
+| Output Browser, opened in Firefox | The same, for Firefox, offered until Output is here |
+| Firefox, LibreWolf, CachyOS's browser, Thunderbird | Every profile, beside those here; the one that opened there opens here |
+| SSH and signing keys | `.ssh`, `.gnupg` and Git's settings, for the person alone to read. Never what lets someone else in (`authorized_keys`), and signing keys only where none are in use |
+| Flathub apps' settings | Each app's data, unless that app was used here |
+
+A profile brings bookmarks, saved passwords, open tabs and cookies, so most
+sites stay signed in; its key is inside it, and a primary password is asked for
+as before. Firefox opens a profile only if no other program is written down as
+its last (`compatibility.ini`), so the program is left out and its version
+kept: an older Firefox here then says that it is too old, and nothing is
+damaged. What another browser changed about its own look isn't
+given to Firefox. A profile already here is never written into, and Undo opens
+it again; an old one that was used since stays, and stays in the list. Firefox
+keeps its profiles in one of two places, and Flathub's in its own: the one the
+Firefox here uses is found by the rules in its source.
+
+The program has to be closed, since it writes over its list as it closes.
+
+### What stays behind
+
+`stays` says, before anything is copied, what the person may look for later
+and won't find, and what to do about it while the old system is still there:
+passwords in Chrome-like browsers, which their system locks, Wi-Fi and other
+passwords the system kept, games and their saves, mail kept on that computer,
+virtual machines, programs' own settings, and the files of anyone whose
+folder the person can't read. Only what is on that drive is named. A save on a
+USB drive keeps the names, and shows them when it is brought in.
+
+The installer gets what is asked about in `offers`, not in `items`, since a
+save isn't locked on the USB drive. It shows both `offers` and `stays` before
+anything is erased.
+
+### The rest
 
 Files lying loose in the home folder, outside any other, are an item of their
 own. A folder at its top that is a link isn't followed: `look` names it under
@@ -87,10 +128,6 @@ The card shows each with a tick where its app here comes from Flathub, and
 adds the ticked ones after the files and before the dock is set, one at a
 time, the way Install an app does. An app that can't be added is named and
 leaves the others be. Undo leaves added apps in place and says so.
-
-Passwords saved in Chrome or Edge are locked to that Windows account, so they
-can't come: signing in to the browser, or exporting them in Windows, brings
-them.
 
 The old drive has to still be there, or its things saved to a USB drive
 before the install replaces it.
@@ -160,5 +197,5 @@ again.
 
 ## Never brought
 
-Saved permissions and tokens, KWallet, Wi-Fi passwords, screen sizes and
-positions, apps, games and caches.
+Saved permissions, KWallet, Wi-Fi passwords, screen sizes and positions, apps,
+games and caches.

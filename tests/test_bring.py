@@ -275,14 +275,258 @@ class Bring(unittest.TestCase):
         self.assertEqual(self.bring("copy", str(self.root), "test")["result"], "done")
         self.assertEqual(len(list((self.home / "Videos").iterdir())), 6)
 
-    def test_a_browser_comes_only_where_it_is_unused(self):
-        put(self.old / ".mozilla/firefox/profiles.ini")
-        self.assertFalse(next(i for i in self.person()["items"] if i["id"] == "app/firefox")["taken"])
+    OLD_FIREFOX = ("[Install4F96D1932A9F858E]\nDefault=abc.default-release\nLocked=1\n\n[Profile1]\nName=default\nIsRelative=1\n"
+                   "Path=xyz.default\nDefault=1\n\n[Profile0]\nName=default-release\nIsRelative=1\nPath=abc.default-release\n\n"
+                   "[Profile2]\nName=odd\nIsRelative=1\nPath=../../.ssh\n\n[General]\nStartWithLastProfile=1\nVersion=2\n")
+    NEW_FIREFOX = ".var/app/org.mozilla.firefox/.mozilla/firefox"
+
+    def old_firefox(self, where=".mozilla/firefox"):
+        put(self.old / where / "profiles.ini", self.OLD_FIREFOX)
+        for name in ("abc.default-release", "xyz.default"):
+            put(self.old / where / name / "logins.json", name)
+            put(self.old / where / name / "compatibility.ini", "[Compatibility]\nLastVersion=161.0_1/1\nLastPlatformDir=/usr/lib/firefox\n")
+            put(self.old / where / name / "pkcs11.txt", "library=/tmp/x.so")
+            (self.old / where / name / "lock").symlink_to("127.0.1.1:+99")
+
+    def profiles(self, where=NEW_FIREFOX):
+        """What Firefox reads from its list: each profile's place, and the one it opens."""
+        text = (self.home / where / "profiles.ini").read_text()
+        numbers = [int(n) for n in re.findall(r"\[Profile(\d+)\]", text)]
+        self.assertEqual(numbers, list(range(len(numbers))))
+        first = re.findall(r"\[Profile\d+\]\n(?:(?!\[).+\n)*?Default=1", text)
+        self.assertEqual(len(first), 1)
+        return sorted(re.findall(r"^Path=(.+)$", text, re.M)), re.search(r"Path=(.+)", first[0]).group(1), re.findall(r"^Default=(.{2,})$", text, re.M)
+
+    def test_firefox_goes_where_the_one_here_looks(self):
+        self.old_firefox()
+        self.assertIn("app/firefox", self.ids(self.person()))
         self.bring("copy", str(self.root), "test")
-        self.assertFalse((self.home / ".mozilla").exists())
+        self.assertFalse((self.home / ".var").exists() or (self.home / ".mozilla").exists())
+        done = self.bring("copy", str(self.root), "test", "app/firefox")
+        self.assertEqual(done["left"], 0)
+        here = self.home / self.NEW_FIREFOX
+        self.assertEqual(self.profiles(), (["abc.default-release", "xyz.default"], "abc.default-release", []))
+        self.assertEqual(sorted(p.name for p in (here / "abc.default-release").iterdir()), ["compatibility.ini", "logins.json"])
+        # Firefox leaves alone a profile that says another program ran it last.
+        self.assertEqual((here / "abc.default-release/compatibility.ini").read_text(), "[Compatibility]\nLastVersion=161.0_1/1\n")
+        self.assertEqual(here.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(self.bring("undo", done["id"])["kept"], 0)
+        self.assertFalse((self.home / ".var").exists())
+
+    def test_a_firefox_that_was_opened_here_keeps_its_own_beside_the_old_one(self):
+        self.old_firefox(".config/mozilla/firefox")
+        here = self.home / self.NEW_FIREFOX
+        put(here / "profiles.ini", "[InstallAA]\nDefault=abc.default-release\nLocked=1\n\n[Profile0]\nName=default-release\nIsRelative=1\n"
+                                   "Path=abc.default-release\nDefault=1\n\n[General]\nStartWithLastProfile=1\nVersion=2\n")
+        put(here / "abc.default-release/logins.json", "mine")
+        row = next(i for i in self.person()["items"] if i["id"] == "app/firefox")
+        self.assertTrue(row["here"])
+        done = self.bring("copy", str(self.root), "test", "app/firefox")
+        old = "abc.default-release (from CachyOS)"
+        self.assertEqual(self.profiles(), (["abc.default-release", old, "xyz.default"], old, [old]))
+        self.assertEqual((here / "abc.default-release/logins.json").read_text(), "mine")
+        self.assertEqual((here / old / "logins.json").read_text(), "abc.default-release")
+        # A second time is another one, never written into the one in use.
+        put(here / old / "logins.json", "used since")
+        again = self.bring("copy", str(self.root), "test", "app/firefox")
+        self.assertEqual(self.profiles()[1], "abc.default-release (from CachyOS 2)")
+        self.bring("undo", again["id"])
+        self.assertEqual(self.profiles()[1:], (old, [old]))
+        # Opened since it came: it stays whole, and the one from before opens.
+        undone = self.bring("undo", done["id"])
+        self.assertEqual((here / old / "logins.json").read_text(), "used since")
+        self.assertTrue((here / old / "compatibility.ini").is_file())
+        self.assertFalse((here / "xyz.default").exists())
+        self.assertEqual(self.profiles(), (["abc.default-release", old], "abc.default-release", ["abc.default-release"]))
+        self.assertEqual(undone["kept"], 2)
+
+    def test_a_new_flathub_firefox_keeps_its_profiles_among_its_settings(self):
+        self.old_firefox()
+        there = ".var/app/org.mozilla.firefox/config/mozilla/firefox"
+        # The folder Flathub keeps for it says nothing until Firefox uses it.
+        (self.home / ".var/app/org.mozilla.firefox/.mozilla").mkdir(parents=True)
+        put(self.home / there / "profiles.ini", "[Profile0]\nName=default-release\nIsRelative=1\nPath=n.default\nDefault=1\n")
+        put(self.home / there / "n.default/logins.json", "mine")
         self.bring("copy", str(self.root), "test", "app/firefox")
-        self.assertTrue((self.home / ".mozilla/firefox/profiles.ini").is_file())
-        self.assertIn("already been used", self.bring("copy", str(self.root), "test", "app/firefox", fails=True)["refused"])
+        self.assertEqual(self.profiles(there), (["abc.default-release", "n.default", "xyz.default"], "abc.default-release", []))
+        self.assertEqual(list((self.home / ".var/app/org.mozilla.firefox/.mozilla").iterdir()), [])
+
+    def test_an_open_firefox_is_not_touched(self):
+        self.old_firefox()
+        program = subprocess.Popen(["/app/lib/firefox/firefox", "60"], executable="/usr/bin/sleep")
+        self.addCleanup(program.kill)
+        self.assertIn("Firefox is open", self.bring("copy", str(self.root), "test", "app/firefox", fails=True)["refused"])
+        self.assertFalse((self.home / ".var").exists())
+
+    def test_a_windows_firefox_comes_whole(self):
+        user = self.windows()
+        where = user / "AppData/Roaming/Mozilla/Firefox"
+        put(where / "profiles.ini", "[Profile0]\r\nName=default\r\nIsRelative=1\r\nPath=Profiles/w.default\r\nDefault=1\r\n")
+        put(where / "Profiles/w.default/logins.json", "windows")
+        self.assertIn("app/firefox", self.ids(self.person()))
+        self.bring("copy", str(self.root), "Pat", "app/firefox")
+        self.assertEqual(self.profiles(), (["w.default"], "w.default", []))
+        self.assertEqual((self.home / self.NEW_FIREFOX / "w.default/logins.json").read_text(), "windows")
+
+    KIT = ".local/share/output-browser-gecko"
+
+    def old_output(self):
+        kit = self.old / self.KIT
+        for name in ("profile", "profiles/pwork"):
+            for file in ("places.sqlite", "key4.db", "logins.json"):
+                put(kit / name / file, name)
+            put(kit / name / "chrome/output.uc.js", "old code")
+            put(kit / name / "user.js", "old code")
+            put(kit / name / "prefs.js", 'user_pref("services.sync.username", "a");\nuser_pref("ui.highlight", "red");\nnonsense\n')
+        put(kit / "run.sh", "old code")
+        put(kit / "firefox/omni.ja", "old code")
+        put(kit / "profiles.json", json.dumps({"v": 1, "profiles": [
+            {"id": "main", "dir": "/home/test/" + self.KIT + "/profile", "name": "Mine", "colour": "#112233", "picture": "javascript:x"},
+            {"id": "pwork", "dir": "/home/test/" + self.KIT + "/profiles/pwork", "name": "Work"}]}))
+        put(self.old / ".config/mimeapps.list", "[Default Applications]\nx-scheme-handler/https=output-browser-gecko.desktop;\n")
+
+    def named(self):
+        kit = self.home / self.KIT
+        return [(p["name"], str(Path(p["dir"]).relative_to(kit))) for p in json.loads((kit / "profiles.json").read_text())["profiles"]]
+
+    def test_output_comes_with_every_profile_and_none_of_its_code(self):
+        self.old_output()
+        self.old_firefox()
+        rows = [(i["id"], i["default"]) for i in self.person()["items"]]
+        self.assertEqual(rows, [("app/output", True), ("app/output-firefox", True), ("app/firefox", False)])
+        done = self.bring("copy", str(self.root), "test", "app/output")
+        kit = self.home / self.KIT
+        self.assertEqual(sorted(str(p.relative_to(kit)) for p in kit.rglob("*") if p.is_file()), sorted(
+            ["profiles.json"] + [n + "/" + f for n in ("profile", "profiles/pwork")
+                                 for f in ("compatibility.ini", "key4.db", "logins.json", "places.sqlite", "prefs.js")]))
+        self.assertEqual(self.named(), [("Mine", "profile"), ("Work", "profiles/pwork")])
+        self.assertNotIn("javascript", (kit / "profiles.json").read_text())
+        self.assertEqual(self.bring("undo", done["id"])["kept"], 0)
+        self.assertFalse(kit.exists())
+
+    def test_an_output_used_here_stays_the_one_that_opens(self):
+        self.old_output()
+        kit = self.home / self.KIT
+        put(kit / "run.sh", "here")
+        put(kit / "profile/chrome/output.uc.js", "here")
+        put(kit / "profile/places.sqlite", "here")
+        rows = [(i["id"], i["here"]) for i in self.person()["items"]]
+        self.assertEqual(rows, [("app/output", True)])
+        done = self.bring("copy", str(self.root), "test", "app/output")
+        self.assertEqual((kit / "profile/places.sqlite").read_text(), "here")
+        self.assertEqual((kit / "profiles/profile/places.sqlite").read_text(), "profile")
+        self.assertEqual(self.named(), [("Personal", "profile"), ("Mine", "profiles/profile"), ("Work", "profiles/pwork")])
+        self.bring("undo", done["id"])
+        self.assertEqual(sorted(str(p.relative_to(kit)) for p in kit.rglob("*") if p.is_file()),
+                         ["profile/chrome/output.uc.js", "profile/places.sqlite", "run.sh"])
+
+    def test_an_output_only_installed_here_opens_the_old_one(self):
+        self.old_output()
+        kit = self.home / self.KIT
+        put(kit / "run.sh", "here")
+        put(kit / "profile/chrome/output.uc.js", "here")
+        put(kit / "profile/user.js", "here")
+        self.bring("copy", str(self.root), "test", "app/output")
+        self.assertEqual((kit / "profile/places.sqlite").read_text(), "profile")
+        self.assertEqual((kit / "profile/user.js").read_text() + (kit / "profile/chrome/output.uc.js").read_text(), "herehere")
+
+    def test_output_opens_in_firefox_until_it_is_here(self):
+        self.old_output()
+        self.old_firefox()
+        done = self.bring("copy", str(self.root), "test", "app/firefox", "app/output-firefox")
+        here = self.home / self.NEW_FIREFOX
+        self.assertEqual(self.profiles(), (["abc.default-release", "profile", "pwork", "xyz.default"], "profile", []))
+        self.assertEqual((here / "profile/prefs.js").read_text(),
+                         'user_pref("services.sync.username", "a");\nuser_pref("browser.startup.page", 3);\n')
+        self.assertEqual(sorted(p.name for p in (here / "profile").iterdir()),
+                         ["compatibility.ini", "key4.db", "logins.json", "places.sqlite", "prefs.js"])
+        self.assertIn("Name=Mine from CachyOS", (here / "profiles.ini").read_text())
+        self.assertFalse((self.home / self.KIT).exists())
+        self.assertEqual(self.bring("undo", done["id"])["kept"], 0)
+        self.assertFalse((self.home / ".var").exists())
+
+    def test_keys_that_were_cut_short_carry_on(self):
+        key = ".gnupg/private-keys-v1.d/{}.key".format("A" * 40)
+        put(self.old / key)
+        put(self.old / ".gnupg/pubring.kbx")
+        put(self.home / ".gnupg/pubring.kbx")
+        self.bring("copy", str(self.root), "test", "app/keys", fails=True)
+        put(self.home / ".local/share/split-rock/bring/projects.json", json.dumps({"unfinished apps": [".gnupg"]}))
+        self.bring("copy", str(self.root), "test", "app/keys")
+        self.assertTrue((self.home / key).is_file())
+
+    def test_keys_come_only_when_asked_and_never_let_anyone_in(self):
+        for name in (".ssh/id_ed25519", ".ssh/config", ".ssh/authorized_keys", ".ssh/authorized_keys2", ".ssh/rc", ".gitconfig",
+                     ".config/git/ignore", ".gnupg/pubring.kbx", ".gnupg/gpg-agent.conf", ".gnupg/private-keys-v1.d/{}.key".format("A" * 40)):
+            put(self.old / name)
+        self.assertEqual(self.ids(self.person()), ["app/keys"])
+        self.assertEqual(self.bring("copy", str(self.root), "test")["copied"], 0)
+        self.bring("copy", str(self.root), "test", "app/keys")
+        came = sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*") if p.is_file() and ".local" not in str(p))
+        self.assertEqual(came, [".config/git/ignore", ".gitconfig", ".gnupg/private-keys-v1.d/{}.key".format("A" * 40), ".gnupg/pubring.kbx",
+                                ".ssh/config", ".ssh/id_ed25519"])
+        for name in (".ssh", ".gnupg", ".ssh/id_ed25519"):
+            self.assertEqual((self.home / name).stat().st_mode & 0o077, 0, name)
+        put(self.old / ".gnupg/pubring.kbx", "changed")
+        self.bring("copy", str(self.root), "test", "app/keys")
+        self.assertEqual([p.name for p in (self.home / ".gnupg").iterdir() if p.is_file()], ["pubring.kbx"])
+
+    def test_flathub_apps_come_with_their_settings_where_unused(self):
+        old = self.old / ".var/app"
+        for name in ("com.discordapp.Discord/config/a", "com.discordapp.Discord/cache/big", "org.gimp.GIMP/config/b",
+                     "com.valvesoftware.Steam/data/game", "org.mozilla.firefox/config/x", "odd/config/x"):
+            put(old / name)
+        put(self.home / ".var/app/org.gimp.GIMP/config/mine")
+        row, = self.person()["items"]
+        self.assertEqual((row["id"], row["names"], row["files"], row["kind"]), ("app/flathub", ["Discord"], 1, "app"))
+        self.bring("copy", str(self.root), "test", "app/flathub")
+        self.assertEqual(sorted(str(p.relative_to(self.home / ".var/app")) for p in (self.home / ".var/app").rglob("*") if p.is_file()),
+                         ["com.discordapp.Discord/config/a", "org.gimp.GIMP/config/mine"])
+        self.assertEqual(self.person()["items"], [])
+
+    def test_fonts_and_bookmarks_come_from_linux(self):
+        put(self.old / ".local/share/fonts/Mine.ttf")
+        put(self.old / ".config/google-chrome/Default/Bookmarks", json.dumps(
+            {"roots": {"bookmark_bar": {"children": [{"type": "url", "name": "Lake", "url": "https://lake.example/"}]}}}))
+        person = self.person()
+        self.assertEqual(self.ids(person), ["fonts", "bookmarks/chrome"])
+        self.bring("copy", str(self.root), "test")
+        self.assertTrue((self.home / ".local/share/fonts/Mine.ttf").is_file())
+        self.assertIn("lake.example", (self.home / "Documents/Bookmarks from Chrome.html").read_text())
+        self.assertIn("Passwords, open tabs and sign-ins in Chrome", [s["title"] for s in person["stays"]])
+
+    def test_what_stays_behind_is_said_before(self):
+        put(self.old / "Documents/a.txt")
+        self.assertEqual([s["title"] for s in self.person()["stays"]], ["Wi-Fi passwords", "Programs' own settings"])
+        for name in (".local/share/kwalletd/kdewallet.kwl", ".local/share/Steam/x", ".local/share/akonadi/x", ".local/share/libvirt/x"):
+            put(self.old / name)
+        self.assertEqual([s["title"] for s in self.person()["stays"]],
+                         ["Wi-Fi and other passwords CachyOS kept for you", "Games and their saves",
+                          "Mail, calendars and contacts in the old mail and calendar apps", "Virtual machines and containers",
+                          "Programs' own settings"])
+        put(self.root / "@/data/films/a.mkv")
+        (self.root / "@/srv/http").mkdir(parents=True)
+        self.assertEqual(self.bring("look", str(self.root))["elsewhere"], ["data"])
+
+    def test_the_installer_is_asked_about_keys_and_passwords(self):
+        put(self.old / "Documents/a.txt")
+        put(self.old / ".ssh/id_ed25519", "key")
+        self.old_firefox()
+        env = dict(self.env(), SPLIT_ROCK_BRING_TEST="installer")
+        done = subprocess.run([str(BRING), "look", str(self.root)], capture_output=True, text=True, env=env)
+        person, = json.loads(done.stdout)["people"]
+        self.assertEqual((self.ids(person), [i["id"] for i in person["offers"]]), (["documents"], ["app/firefox", "app/keys"]))
+        self.assertNotIn(b"key", b"".join(p.read_bytes() for p in self.stick_of(self.save("test")).rglob("*") if p.is_file() and "setup" not in str(p)))
+        shutil.rmtree(self.stick)
+        self.save("test", "documents", "app/firefox", "app/keys")
+        self.root = self.stick
+        person = self.bring("look", self.usb())["people"][0]
+        self.assertEqual(self.ids(person), ["documents", "app/firefox", "app/keys"])
+        self.bring("copy", self.usb(), person["id"])
+        self.assertFalse((self.home / ".ssh").exists())
+        self.bring("copy", self.usb(), person["id"], "app/firefox", "app/keys")
+        self.assertEqual(self.profiles()[1], "abc.default-release")
+        self.assertEqual((self.home / ".ssh/id_ed25519").stat().st_mode & 0o777, 0o600)
 
     def test_undo_keeps_what_was_worked_on(self):
         put(self.old / "Documents/a.txt")
@@ -853,17 +1097,25 @@ class Bring(unittest.TestCase):
             self.assertEqual(self.bring("look", str(self.stick))["people"][0]["items"], [], to)
         # Whatever the drive calls it, an app's profile comes only by its own
         # name, and never into one that is in use here.
-        put(self.home / ".mozilla/firefox/abc.default/prefs.js", "mine")
-        about["items"] = [dict(good, to=["home", ".mozilla/firefox"]), dict(good, id="app/x", kind="app", to=["documents", "x"])]
+        put(self.home / ".local/share/output-browser-gecko/profile/prefs.js", "mine")
+        put(folder / "Documents/profile/key4.db", "theirs")
+        put(folder / "Documents/profile/chrome/output.uc.js", "theirs")
+        put(folder / "Documents/run.sh", "theirs")
+        put(self.home / ".local/share/output-browser-gecko/run.sh", "mine")
+        about["items"] = [dict(good, to=["data", "output-browser-gecko"]), dict(good, id="app/x", kind="app", to=["documents", "x"])]
         (folder / "inputOS setup/setup.json").write_text(json.dumps(about))
         items = self.bring("look", str(self.stick))["people"][0]["items"]
-        self.assertEqual([(i["id"], i["title"], i["kind"], i.get("taken")) for i in items],
-                         [("app/firefox", "Firefox", "app", True), ("folder/x", "Documents", "other", None)])
+        self.assertEqual([(i["id"], i["title"], i["kind"], i.get("here")) for i in items],
+                         [("app/output", "Output Browser", "app", True), ("folder/x", "Documents", "other", None)])
         self.bring("copy", str(self.stick), folder.name)
-        self.assertEqual([p.name for p in (self.home / ".mozilla/firefox").iterdir()], ["abc.default"])
-        self.assertIn("already been used", self.bring("copy", str(self.stick), folder.name, "app/firefox", fails=True)["refused"])
-        shutil.rmtree(self.home / ".mozilla")
+        self.assertEqual([p.name for p in (self.home / ".local/share/output-browser-gecko/profile").iterdir()], ["prefs.js"])
+        self.bring("copy", str(self.stick), folder.name, "app/output")
+        kit = self.home / ".local/share/output-browser-gecko"
+        self.assertEqual(sorted(p.name for p in kit.rglob("*") if p.is_file()), ["compatibility.ini", "key4.db", "prefs.js", "profiles.json", "run.sh"])
+        self.assertEqual((kit / "run.sh").read_text(), "mine")
         shutil.rmtree(self.home / "Documents")
+        shutil.rmtree(folder / "Documents/profile")
+        (folder / "Documents/run.sh").unlink()
         about["items"] = [good, dict(good, folder="../.."), dict(good, folder="inputOS setup/x"), 5]
         (folder / "inputOS setup/setup.json").write_text(json.dumps(about))
         listed = folder / "inputOS setup/files.jsonl"
