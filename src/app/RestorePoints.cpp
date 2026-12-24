@@ -20,15 +20,30 @@ namespace {
 // Run as the person: nothing here changes anything.
 const QString LookScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 echo "@@ snapper"
-command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
+command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
+echo "@@ stopped"
+# The last one a change asked for couldn't be taken, or the place they are
+# kept is gone, so the next can't be.
+for kept in /run/split-rock-points/no-restore-point /var/lib/split-rock/no-restore-point; do
+    [ -f $kept ] && echo "$(stat -c %Y $kept) $(cat $kept)" && break
+done
+[ -d /.snapshots ] || echo gone
 echo "@@ list"
 command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>&1
 echo "@@ menu"
 command -v limine-snapper-sync >/dev/null 2>&1 && echo limine
-[ -e /etc/grub.d/41_snapshots-btrfs ] && echo grub
+# GRUB lists them once their menu is written, which sets the last one aside for
+# a while after each new one; a closed /boot can't be asked.
+[ -e /etc/grub.d/41_snapshots-btrfs ] && { [ ! -x /boot ] || { [ -d /boot/grub ] && [ ! -x /boot/grub ]; } \
+    || ls /boot/grub/grub-btrfs.* >/dev/null 2>&1; } && echo grub
 echo "@@ root"
 findmnt -no OPTIONS / 2>/dev/null
 cat /proc/cmdline 2>/dev/null
+echo "@@ inside"
+# The restore point the computer is looking around in, by its number. One kept
+# for good that still starts by its number can be written to, and isn't it.
+[ "$(btrfs property get -ts / ro 2>/dev/null)" = ro=false ] \
+    || sed -n 's|.*subvol=[^ ]*/\([0-9][0-9]*\)/snapshot.*|\1|p' /proc/cmdline 2>/dev/null | head -n 1
 echo "@@ home"
 findmnt -no OPTIONS /home 2>/dev/null
 echo "@@ limits"
@@ -41,8 +56,15 @@ command -v pkcheck >/dev/null 2>&1 \
     && pkcheck --action-id io.github.carlsonjm.splitrock.admin.restore-list --process $$ >/dev/null 2>&1 \
     && echo yes
 echo "@@ tools"
-command -v btrfs-assistant-launcher >/dev/null 2>&1 && echo btrfs-assistant-launcher
-command -v btrfs-assistant >/dev/null 2>&1 && echo btrfs-assistant
+# With Limine the kernel sits outside the restore point, and only Limine's own
+# tool puts back the one that matches: it goes first.
+command -v limine-snapper-restore >/dev/null 2>&1 && echo limine-snapper-restore
+# Btrfs Assistant works on drives in use: started from a restore point laid
+# over with a scratch layer, with no other part of the drive in use, it sees none.
+if findmnt -t btrfs >/dev/null 2>&1; then
+    command -v btrfs-assistant-launcher >/dev/null 2>&1 && echo btrfs-assistant-launcher
+    command -v btrfs-assistant >/dev/null 2>&1 && echo btrfs-assistant
+fi
 echo "@@ end"
 )SH");
 
@@ -98,7 +120,7 @@ RestorePoints::RestorePoints(QObject *parent)
 
 bool RestorePoints::busy() const
 {
-    return stage() == QLatin1String("looking") || stage() == QLatin1String("deleting");
+    return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("deleting");
 }
 
 QString RestorePoints::describe(const QString &description, const QString &cleanup, QString *kind)
@@ -220,6 +242,7 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
     Look look;
     const QMap<QString, QStringList> found = sections(output);
     look.configured = found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"));
+    look.stopped = look.configured && !found.value(QStringLiteral("stopped")).isEmpty();
     const QString list = found.value(QStringLiteral("list")).join(QLatin1Char('\n'));
     if (list.contains(QLatin1String("No permissions"), Qt::CaseInsensitive)
         || list.contains(QLatin1String("permission denied"), Qt::CaseInsensitive))
@@ -249,11 +272,14 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
     look.listFree = found.value(QStringLiteral("free")).contains(QStringLiteral("yes"));
     const QStringList tools = found.value(QStringLiteral("tools"));
     look.keepTool = tools.value(0);
-    // Started from a restore point: / is mounted from its snapshot.
-    static const QRegularExpression snapshot(QStringLiteral(R"(\.snapshots/(\d+)/snapshot)"));
+    // Started from a restore point: / is mounted from its snapshot, in
+    // whatever folder the system keeps them: "/@/.snapshots/7/snapshot",
+    // "/@snapshots/7/snapshot".
+    static const QRegularExpression snapshot(QStringLiteral(R"(subvol=\S*/(\d+)/snapshot)"));
     if (const QRegularExpressionMatch m = snapshot.match(found.value(QStringLiteral("root")).join(QLatin1Char(' ')));
         m.hasMatch())
         look.bootedFrom = m.captured(1).toInt();
+    look.inside = !found.value(QStringLiteral("inside")).isEmpty();
     return look;
 }
 
@@ -289,17 +315,25 @@ QStringList RestorePoints::steps() const
 {
     if (m_chosen.number <= 0)
         return {};
-    const QString which = QStringLiteral("Pick the one from %1, number %2.").arg(when(m_chosen.date)).arg(m_chosen.number);
+    QString from = when(m_chosen.date);
+    if (from.startsWith(QLatin1String("Today")) || from.startsWith(QLatin1String("Yesterday")))
+        from = from.left(1).toLower() + from.mid(1);
+    const QString which = QStringLiteral("Pick the one from %1, number %2.").arg(from).arg(m_chosen.number);
+    // Trying one takes only the startup menu; keeping it takes a tool for it.
+    const QString keep = m_look.keepTool.isEmpty()
+        ? QStringLiteral("To keep it, restart normally and install Btrfs Assistant: it puts a restore point back.")
+        : QStringLiteral("If it's right, open %1 again and tap Keep this.").arg(productName());
     if (m_look.menu == QLatin1String("limine"))
         return {QStringLiteral("Restart the computer."),
                 QStringLiteral("In the startup menu, open Snapshots."), which,
                 QStringLiteral("Look around. Nothing is kept until you say so: restarting normally comes back to now."),
-                QStringLiteral("If it's right, open %1 again and tap Keep this.").arg(productName())};
+                keep};
     if (m_look.menu == QLatin1String("grub"))
         return {QStringLiteral("Restart the computer."),
-                QStringLiteral("In the startup menu, open the snapshots entry."), which,
+                QStringLiteral("In the startup menu, open the snapshots entry."),
+                which + QStringLiteral(" Then start the line below its date."),
                 QStringLiteral("Look around. Nothing is kept until you say so: restarting normally comes back to now."),
-                QStringLiteral("If it's right, open %1 again and tap Keep this.").arg(productName())};
+                keep};
     return {};
 }
 
@@ -315,6 +349,13 @@ void RestorePoints::check()
     setStage(QStringLiteral("looking"));
     run(asPerson(m_lookScript), 30000, [this](int, const QString &output) {
         m_look = readLook(output);
+        // Cut short, the look knows nothing of the list: never none.
+        if (!sections(output).contains(QStringLiteral("end"))) {
+            m_look.denied = true;
+            m_look.listFree = false;
+            m_look.points.clear();
+            m_notShown = QStringLiteral("The computer was too busy to read the list. Nothing changed.");
+        }
         // Where the system lets the person read the list without a password,
         // it is read straight away, with no prompt and no tap.
         if (m_look.denied && m_look.listFree) {
@@ -342,7 +383,7 @@ void RestorePoints::listAsAdmin()
         const Look listed = readLook(output);
         // A prompt closed or refused, or a list that didn't come, leaves the
         // card where it was, saying so, with Show them to try again.
-        if (exitCode != 0 || !output.contains(QLatin1String("@@ list"))) {
+        if (exitCode != 0 || !sections(output).contains(QStringLiteral("end"))) {
             m_look.denied = true;
             m_look.points.clear();
             m_notShown = exitCode == 126 || exitCode == 127
@@ -359,7 +400,8 @@ void RestorePoints::listAsAdmin()
 void RestorePoints::settle()
 {
     qInfo().noquote() << QStringLiteral("%1: %2 restore points").arg(productName()).arg(m_look.points.size());
-    if (m_look.bootedFrom > 0)
+    setPoints(m_look.stopped && !m_look.inside ? QStringLiteral("failed") : QString());
+    if (m_look.inside && m_look.bootedFrom > 0)
         setStage(QStringLiteral("booted"));
     else if (m_look.denied)
         setStage(QStringLiteral("denied"));

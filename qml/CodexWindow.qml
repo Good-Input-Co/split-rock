@@ -17,6 +17,7 @@ Window {
     minimumWidth: 360
     minimumHeight: 420
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     Theme { id: theme }
 
@@ -25,13 +26,19 @@ Window {
 
     onClosing: chat.end()
 
+    WindowBar {
+        id: bar
+        window: codexWindow
+        page: scroller
+    }
+
     Flickable {
         id: scroller
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: foot.top
-        contentHeight: frame.implicitHeight
+        contentHeight: frame.y + frame.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // The newest words stay in sight as they come.
@@ -41,6 +48,7 @@ Window {
 
         CardFrame {
             id: frame
+            y: bar.tall - 8
             width: scroller.width
 
             CardHead {

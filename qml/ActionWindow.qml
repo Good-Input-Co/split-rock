@@ -50,6 +50,7 @@ Window {
     minimumWidth: 360
     minimumHeight: 360
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     Theme { id: theme }
 
@@ -93,10 +94,16 @@ Window {
             actionWindow.job.close()
     }
 
+    WindowBar {
+        id: bar
+        window: actionWindow
+        page: scroller
+    }
+
     Flickable {
         id: scroller
         anchors.fill: parent
-        contentHeight: body.height
+        contentHeight: body.y + body.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
@@ -104,6 +111,7 @@ Window {
 
         Loader {
             id: body
+            y: bar.tall - 8
             width: scroller.width
             sourceComponent: {
                 switch (helpers.chore) {
@@ -121,7 +129,7 @@ Window {
         }
     }
 
-    Component { id: updateCard; UpdateCard {} }
+    Component { id: updateCard; UpdateCard { viewBottom: scroller.contentY + scroller.height - body.y } }
     Component { id: spaceCard; SpaceCard {} }
     Component { id: installCard; InstallCard {} }
     Component { id: restoreCard; RestoreCard {} }

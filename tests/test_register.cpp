@@ -231,6 +231,7 @@ private Q_SLOTS:
         const QString sr = QStringLiteral("Split Rock");
         QCOMPARE(title("update", {sr, QStringLiteral("1")}), QStringLiteral("Update this computer, with a restore point first"));
         QCOMPARE(title("update", {sr, QStringLiteral("0")}), QStringLiteral("Update this computer"));
+        QCOMPARE(titleFor(*findJob(QStringLiteral("update")), {sr, QStringLiteral("1")}, false), QStringLiteral("Update this computer"));
         QCOMPARE(title("update-rest", {sr, QStringLiteral("0"), QStringLiteral("linux"), QStringLiteral("mesa")}),
                  QStringLiteral("Update this computer, leaving linux and mesa as they are"));
         QCOMPARE(title("update-rest", {sr, QStringLiteral("0"), QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"),
@@ -1372,6 +1373,25 @@ private Q_SLOTS:
             byKey.insert(alert.value(QStringLiteral("key")).toString(), alert);
         }
         QCOMPARE(byKey.keys().size(), 4);
+        // Started from a restore point, the lock that came with it is no
+        // update cut off; one made since is.
+        const auto saysCutOff = [&](const QByteArray &line, qint64 ago) {
+            write(options.proc + QStringLiteral("/cmdline"), line);
+            write(options.proc + QStringLiteral("/stat"),
+                  "cpu 1 2\nbtime " + QByteArray::number(QDateTime::currentSecsSinceEpoch() - ago) + "\nprocesses 9\n");
+            Protector::Options other = options;
+            other.folder = dir.filePath(QStringLiteral("protector-") + QString::number(ago) + QString::number(line.size()));
+            Protector inside(&record, other);
+            QSignalSpy said(&inside, &Protector::alerted);
+            inside.start();
+            inside.lookAtUpkeep();
+            return std::any_of(said.cbegin(), said.cend(), [](const auto &one) {
+                return one.first().toJsonObject().value(QStringLiteral("title")).toString() == QStringLiteral("An update was cut off");
+            });
+        };
+        QVERIFY(!saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 1800));
+        QVERIFY(saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 7200));
+        QVERIFY(saysCutOff("rw rootflags=subvol=/@\n", 1800));
         // A stopped service, with its Do it.
         const QJsonObject cups = byKey.value(QStringLiteral("service:cups.service"));
         QCOMPARE(cups.value(QStringLiteral("title")).toString(), QStringLiteral("“CUPS Scheduler” stopped working"));
@@ -1392,6 +1412,30 @@ private Q_SLOTS:
         QVERIFY(drive.value(QStringLiteral("body")).toString().contains(QStringLiteral("4 read or write errors")));
         QVERIFY(!drive.contains(QStringLiteral("fix")));
         QVERIFY(byKey.contains(QStringLiteral("update-cut")));
+
+        // A change stopped with no restore point: not while someone may be
+        // at its card, then said, with the repair; down once one is taken.
+        // A drive with no room to remember it has it in memory.
+        qsizetype taken = 0;
+        for (const QString &where : {QStringLiteral("root/var/lib/split-rock"), QStringLiteral("root/run/split-rock-points")}) {
+            const QString noPoint = dir.filePath(where + QStringLiteral("/no-restore-point"));
+            write(noPoint, "broken\n");
+            alerted.clear();
+            protector->lookAtUpkeep();
+            QCOMPARE(alerted.size(), 0);
+            QFile marker(noPoint);
+            QVERIFY(marker.open(QIODevice::ReadWrite));
+            QVERIFY(marker.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-900), QFileDevice::FileModificationTime));
+            marker.close();
+            protector->lookAtUpkeep();
+            QCOMPARE(alerted.size(), 1);
+            const QJsonObject stopped = alerted.first().first().toJsonObject();
+            QCOMPARE(stopped.value(QStringLiteral("title")).toString(), QStringLiteral("Restore points have stopped"));
+            QCOMPARE(stopped.value(QStringLiteral("fix")).toObject().value(QStringLiteral("job")).toString(), QStringLiteral("restore-repair"));
+            QVERIFY(QFile::remove(noPoint));
+            protector->lookAtUpkeep();
+            QCOMPARE(closed.size(), ++taken);
+        }
 
         // Looking again says nothing new.
         alerted.clear();

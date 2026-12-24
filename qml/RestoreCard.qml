@@ -14,7 +14,9 @@ CardFrame {
     readonly property var chosen: card.job.chosen
     property bool all: false
     readonly property int kept: card.job.kept
-    readonly property string keepName: card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
+    readonly property bool limineKeeps: card.job.keepTool === "limine-snapper-restore"
+    readonly property string keepName: card.limineKeeps ? "Limine's restore tool" : card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
+    readonly property bool stopped: card.job.pointsState !== "" && (card.stage === "ready" || card.stage === "nothing" || card.stage === "denied")
     hue: "amber"
 
     function iconFor(kind) {
@@ -43,7 +45,7 @@ CardFrame {
         sub: {
             switch (card.stage) {
             case "looking": return "Each is how the system was just before a change."
-            case "nothing": return card.job.note !== "" ? card.job.note : card.job.configured ? "One is taken before each update and install."
+            case "nothing": return card.job.note !== "" ? card.job.note : card.stopped ? "One is taken before each update and install, when they work." : card.job.configured ? "One is taken before each update and install."
                                                        : "This computer isn't set up to take them."
             case "denied": return card.job.notShown !== "" ? card.job.notShown : "It only reads the list; nothing changes."
             case "chosen": return (card.job.note !== "" ? card.job.note + " " : "") + card.chosen.what + "."
@@ -138,8 +140,9 @@ CardFrame {
     CardNote {
         visible: card.stage === "booted"
         tone: card.tone
-        text: card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
-                                       : "This computer has no tool to keep it."
+        text: card.limineKeeps ? "If everything is right, tap Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it."
+            : card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
+                                       : "To keep it, restart normally, then put back number " + card.job.bootedFrom + " with Btrfs Assistant. Install an app can add it."
     }
 
     CardFact {
@@ -150,10 +153,23 @@ CardFrame {
                                               : "Clearing needs your password. The newest " + card.kept + " always stay."
     }
 
+    // The last one couldn't be taken, or the next can't be.
+    CardNote {
+        objectName: "restoreStopped"
+        visible: card.stopped && card.job.pointsState === "failed"
+        text: "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."
+    }
+    RestorePointChoice {
+        job: card.job
+        tone: card.tone
+        waiting: false
+        visible: card.stopped
+    }
+
     Flow {
         width: card.innerWidth
         spacing: 10
-        visible: card.stage !== "looking" && card.stage !== "deleting"
+        visible: card.stage !== "looking" && card.stage !== "deleting" && card.job.pointsState !== "repairing"
         Pill {
             objectName: "restoreShow"
             visible: card.stage === "denied"

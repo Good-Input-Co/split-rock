@@ -68,6 +68,7 @@ qt_add_resources(split-rock "sheet"
         qml/Pill.qml
         qml/Fold.qml
         qml/UpdateCard.qml
+        qml/CardButtons.qml
         qml/CardFrame.qml
         qml/CardHead.qml
         qml/CardNote.qml
@@ -75,6 +76,7 @@ qt_add_resources(split-rock "sheet"
         qml/CardProgress.qml
         qml/CardLooking.qml
         qml/CardRow.qml
+        qml/RestorePointChoice.qml
         qml/SpaceCard.qml
         qml/TidyCard.qml
         qml/InstallCard.qml
@@ -86,8 +88,19 @@ qt_add_resources(split-rock "sheet"
         qml/CodexWindow.qml
         qml/SettingsWindow.qml
         qml/WheelScroll.qml
+        qml/WindowBar.qml
 )
 target_link_libraries(split-rock PRIVATE splitrock_core splitrock_codex Qt6::DBus Qt6::Gui Qt6::Quick)
+# The windows' own bar, the same folder in every Good Input app
+# (topbar/README.md), and the icon it shows.
+include(topbar/topbar.cmake)
+function(splitrock_topbar target)
+    goodinput_topbar(${target})
+    qt_add_resources(${target} topbar_icon PREFIX /goodinput
+        BASE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/data
+        FILES ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/data/io.github.carlsonjm.SplitRock.svg)
+endfunction()
+splitrock_topbar(split-rock)
 
 # The developer install (install.sh), for every account on this computer: the
 # program, its desktop file, its icon, and the guide and the tour. Milestone 3

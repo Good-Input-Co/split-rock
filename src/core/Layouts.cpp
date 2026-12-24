@@ -336,6 +336,9 @@ LayoutPlan layoutPlanFrom(const QVariantMap &answer)
     plan.accepted = answer.value(QStringLiteral("accepted")).toBool();
     plan.launch = stringsOf(answer.value(QStringLiteral("launch")));
     plan.launch.removeAll(QString());
+    // However many it asks for, no more start than a layout holds.
+    if (plan.launch.size() > MaximumWindows)
+        plan.launch = plan.launch.first(MaximumWindows);
     plan.alreadyOpen = stringsOf(answer.value(QStringLiteral("alreadyOpen")));
     plan.alreadyOpen.removeAll(QString());
     plan.reason = answer.value(QStringLiteral("reason")).toString();

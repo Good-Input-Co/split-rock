@@ -28,41 +28,11 @@ namespace {
 // a line "@@ name".
 const QString LookScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 since=$(date -d "-14 days" +%Y-%m-%d 2>/dev/null)
+echo "@@ snapper"
+command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
 echo "@@ pacman"
 [ -r /var/log/pacman.log ] && grep -a '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' /var/log/pacman.log \
     | awk -v s="[$since" '$1 >= s' | tail -n 4000
-# The app a package brings, by the name its launcher shows, as
-# "package|launcher|Name": for those installed, from what pacman lists; for
-# those removed, from the copy in pacman's cache.
-echo "@@ apps"
-launcher() {
-    awk -F= '/^\[/ { entry = ($0 == "[Desktop Entry]") }
-        entry && $1 == "Name" && name == "" { name = substr($0, 6) }
-        entry && ($1 == "NoDisplay" || $1 == "Hidden") && $2 == "true" { hidden = 1 }
-        entry && $1 == "Type" && $2 != "Application" { hidden = 1 }
-        END { if (name != "" && !hidden) print name }'
-}
-if [ -r /var/log/pacman.log ]; then
-    added=$(grep -a '\[ALPM\] installed ' /var/log/pacman.log | awk -v s="[$since" '$1 >= s { print $4 }' | sort -u | head -n 400)
-    [ -n "$added" ] && pacman -Ql $added 2>/dev/null | while read -r pkg path; do
-        case "$path" in /usr/share/applications/*.desktop) ;; *) continue ;; esac
-        name=$(launcher < "$path")
-        [ -n "$name" ] && echo "$pkg|${path##*/}|$name"
-    done
-    command -v bsdtar >/dev/null 2>&1 && grep -a '\[ALPM\] removed ' /var/log/pacman.log \
-        | awk -v s="[$since" '$1 >= s { v = $5; gsub(/[()]/, "", v); print $4, v }' | sort -u | head -n 40 \
-        | while read -r pkg version; do
-            for file in /var/cache/pacman/pkg/"$pkg-$version"-*.pkg.tar.*; do
-                case "$file" in *.sig) continue ;; esac
-                [ -r "$file" ] || continue
-                bsdtar -tf "$file" 2>/dev/null | grep '^usr/share/applications/[^/]*\.desktop$' | while read -r path; do
-                    name=$(bsdtar -xOf "$file" "$path" 2>/dev/null | launcher)
-                    [ -n "$name" ] && echo "$pkg|${path##*/}|$name"
-                done
-                break
-            done
-        done
-fi
 echo "@@ flatpak"
 command -v flatpak >/dev/null 2>&1 && flatpak history --since="$since 00:00:00" --columns=time,change,application 2>/dev/null \
     | tail -n 400
@@ -98,8 +68,40 @@ ls /var/cache/pacman/pkg 2>/dev/null | grep -v '\.sig$' | tail -n 20000
 # What went wrong since, for whoever helps.
 echo "@@ errors"
 journalctl -p 3 --since "$since" -o short-unix --no-pager -q 2>/dev/null | tail -n 300
-echo "@@ snapper"
-command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
+# The app a package brings, by the name its launcher shows, as
+# "package|launcher|Name": for those installed or updated, from what pacman lists; for
+# those removed, from the copy in pacman's cache. Last, as the slowest.
+echo "@@ apps"
+launcher() {
+    awk -F= '/^\[/ { entry = ($0 == "[Desktop Entry]") }
+        entry && $1 == "Name" && name == "" { name = substr($0, 6) }
+        entry && ($1 == "NoDisplay" || $1 == "Hidden") && $2 == "true" { hidden = 1 }
+        entry && $1 == "Type" && $2 != "Application" { hidden = 1 }
+        END { if (name != "" && !hidden) print name }'
+}
+if [ -r /var/log/pacman.log ]; then
+    added=$(grep -a '\[ALPM\] \(installed\|upgraded\|downgraded\|reinstalled\) ' /var/log/pacman.log \
+        | awk -v s="[$since" '$1 >= s { print $4 }' | sort -u | head -n 4000)
+    # Sieved before the shell reads them: a full update lists a file on each
+    # of some hundred thousand lines.
+    [ -n "$added" ] && pacman -Ql $added 2>/dev/null | grep ' /usr/share/applications/[^/]*\.desktop$' | while read -r pkg path; do
+        name=$(launcher < "$path")
+        [ -n "$name" ] && echo "$pkg|${path##*/}|$name"
+    done
+    command -v bsdtar >/dev/null 2>&1 && grep -a '\[ALPM\] removed ' /var/log/pacman.log \
+        | awk -v s="[$since" '$1 >= s { v = $5; gsub(/[()]/, "", v); print $4, v }' | sort -u | head -n 40 \
+        | while read -r pkg version; do
+            for file in /var/cache/pacman/pkg/"$pkg-$version"-*.pkg.tar.*; do
+                case "$file" in *.sig) continue ;; esac
+                [ -r "$file" ] || continue
+                bsdtar -tf "$file" 2>/dev/null | grep '^usr/share/applications/[^/]*\.desktop$' | while read -r path; do
+                    name=$(bsdtar -xOf "$file" "$path" 2>/dev/null | launcher)
+                    [ -n "$name" ] && echo "$pkg|${path##*/}|$name"
+                done
+                break
+            done
+        done
+fi
 echo "@@ end"
 )SH");
 
@@ -374,6 +376,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
     const QDate today = now.toLocalTime().date();
     const QDate since = today.addDays(-Days);
     Look look;
+    look.whole = found.contains(QStringLiteral("end"));
     look.restorePoints = found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"));
     const QString backAction = look.restorePoints ? QStringLiteral("restore") : QStringLiteral("ask");
     const QString backLabel = look.restorePoints ? QStringLiteral("Go back") : QStringLiteral("Ask about it");
@@ -437,7 +440,10 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             QStringList parts;
             QStringList removed;
             QDateTime first;
-            QDateTime last;
+            // The last update, install and removal of the day.
+            QDateTime lastUpdate;
+            QDateTime lastInstall;
+            QDateTime lastRemoval;
         };
         QMap<QDate, Day> days;
         static const QRegularExpression entry(QStringLiteral(R"(\[ALPM\] (installed|upgraded|removed|downgraded|reinstalled) (\S+) \((.*)\)\s*$)"));
@@ -449,20 +455,25 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             Day &day = days[at.date()];
             if (!day.first.isValid() || at < day.first)
                 day.first = at;
-            day.last = std::max(day.last, at);
             const QString what = m.captured(1);
             const QString name = m.captured(2);
             const QString versions = m.captured(3);
             day.versions.insert(name, versions);
             if (what == QLatin1String("upgraded") || what == QLatin1String("downgraded") || what == QLatin1String("reinstalled")) {
                 day.updated.insert(name, versions.section(QStringLiteral(" -> "), -1));
+                day.lastUpdate = at;
             } else if (what == QLatin1String("installed")) {
+                day.lastInstall = at;
+                if (day.installed.contains(name))
+                    continue;
                 if (!appName(name).isEmpty())
                     day.installed.append(name);
-                else
+                else if (!day.parts.contains(name))
                     day.parts.append(name);
             } else {
-                day.removed.append(name);
+                day.lastRemoval = at;
+                if (!day.removed.contains(name))
+                    day.removed.append(name);
             }
         }
         // Each package with its versions, as "mesa 26.1.2-1 to 26.1.3-1".
@@ -500,21 +511,30 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             const QDate &date = it.key();
             const Day &day = it.value();
             const QString key = date.toString(Qt::ISODate);
-            const QString at = SettingRows::timeWords(day.first);
             const QString after = errorsAfter(errors, day.first);
             if (!day.updated.isEmpty()) {
-                const QStringList noticed = noticeable(day.updated);
+                const QString at = SettingRows::timeWords(day.lastUpdate);
+                QStringList noticed = noticeable(day.updated);
+                QStringList brought;
+                for (auto updated = day.updated.cbegin(); updated != day.updated.cend(); ++updated) {
+                    if (const QString app = apps.value(updated.key()); !app.isEmpty()) {
+                        brought.append(app);
+                        if (noticeable({{updated.key(), updated.value()}}).isEmpty())
+                            noticed.append(app);
+                    }
+                }
                 Item item;
                 item.id = QStringLiteral("update-") + key;
                 item.day = date;
-                item.when = day.last;
+                item.when = day.lastUpdate;
                 item.kind = QStringLiteral("update");
                 const qsizetype n = day.updated.size();
-                item.title = n == 1 ? QStringLiteral("1 part of the system updated")
-                                    : QStringLiteral("%1 parts of the system updated").arg(n);
-                item.detail = noticed.isEmpty() ? QStringLiteral("Nothing a person would notice by name")
-                                                : QStringLiteral("Including %1").arg(listed(noticed, QStringLiteral("others")));
-                item.detail += QStringLiteral(" · ") + at;
+                const bool onlyApps = brought.size() == n;
+                item.title = onlyApps ? QStringLiteral("Updated %1").arg(listed(brought)) : partsWords(n, QStringLiteral("updated"));
+                item.detail = onlyApps ? at
+                            : (noticed.isEmpty() ? QStringLiteral("Nothing a person would notice by name")
+                                                 : QStringLiteral("Including %1").arg(listed(noticed, QStringLiteral("others"))))
+                                  + QStringLiteral(" · ") + at;
                 item.action = backAction;
                 item.actionLabel = backLabel;
                 item.question = QStringLiteral("My computer updated %1 parts of the system %2%3. Could that be why "
@@ -531,6 +551,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 look.items.append(item);
             }
             if (!day.installed.isEmpty() || !day.parts.isEmpty()) {
+                const QString at = SettingRows::timeWords(day.lastInstall);
                 QStringList names;
                 for (const QString &name : day.installed)
                     names.append(appName(name));
@@ -538,7 +559,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 Item item;
                 item.id = QStringLiteral("install-") + key;
                 item.day = date;
-                item.when = day.last;
+                item.when = day.lastInstall;
                 item.kind = QStringLiteral("install");
                 item.title = names.isEmpty() ? partsWords(day.parts.size(), QStringLiteral("installed"))
                                              : QStringLiteral("Installed %1").arg(what);
@@ -555,6 +576,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 look.items.append(item);
             }
             if (!day.removed.isEmpty()) {
+                const QString at = SettingRows::timeWords(day.lastRemoval);
                 QStringList names;
                 qsizetype parts = 0;
                 for (const QString &name : day.removed) {
@@ -567,7 +589,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 Item item;
                 item.id = QStringLiteral("remove-") + key;
                 item.day = date;
-                item.when = day.last;
+                item.when = day.lastRemoval;
                 item.kind = QStringLiteral("remove");
                 item.title = names.isEmpty() ? partsWords(parts, QStringLiteral("removed")) : QStringLiteral("Removed %1").arg(what);
                 item.detail = names.isEmpty() || parts == 0 ? at
@@ -1058,7 +1080,8 @@ void RecentChanges::finishJob(const QString &said)
         m_look = readLook(m_lastOutput, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
                           m_settings, m_keptSince);
         settle();
-        m_notice = said;
+        // Beside what the job came to, that the fresh look was cut short.
+        m_notice = m_look.whole ? said : QStringList{said, m_notice}.join(QLatin1Char(' ')).trimmed();
         Q_EMIT changed();
     });
 }
@@ -1151,6 +1174,9 @@ void RecentChanges::openSettings(const QString &page)
 void RecentChanges::settle()
 {
     qInfo().noquote() << QStringLiteral("%1: %2 recent changes").arg(productName()).arg(m_look.items.size());
+    // Cut short on a busy computer, the look may miss anything.
+    if (!m_look.whole)
+        m_notice = QStringLiteral("This computer was too busy to look at everything, so some changes may be missing. Look again in a moment.");
     setStage(m_look.items.isEmpty() ? QStringLiteral("nothing") : QStringLiteral("ready"));
     Q_EMIT changed();
 }

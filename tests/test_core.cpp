@@ -588,6 +588,10 @@ private Q_SLOTS:
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
         // Without an app store, Add the app store comes just before Install
         // an app.
+        // Update promises a restore point only where one is taken.
+        const auto updates = [](bool takes) { return Core::actions(false, true, takes).first().value(QStringLiteral("sub")).toString(); };
+        QCOMPARE(updates(true), QStringLiteral("Everything, with a restore point first"));
+        QCOMPARE(updates(false), QStringLiteral("The system and your apps"));
         const QList<QVariantMap> missing = Core::actions(true);
         QCOMPARE(missing.at(1).value(QStringLiteral("id")).toString(), QStringLiteral("appstore"));
         QCOMPARE(missing.at(2).value(QStringLiteral("id")).toString(), QStringLiteral("install"));
@@ -2233,6 +2237,14 @@ private Q_SLOTS:
              {QStringLiteral("newWindow"), QStringList{QStringLiteral("claude"), QStringLiteral("claude"), QStringLiteral("other")}}});
         QCOMPARE(plan.newWindow, QStringList{QStringLiteral("claude")});
 
+        // However many are asked for, no more start than a layout holds.
+        const LayoutPlan many = layoutPlanFrom(
+            {{QStringLiteral("accepted"), true},
+             {QStringLiteral("launch"), QStringList(500, QStringLiteral("claude"))},
+             {QStringLiteral("newWindow"), QStringList(499, QStringLiteral("claude"))}});
+        QCOMPARE(many.launch.size(), 64);
+        QCOMPARE(many.newWindow.size(), 64);
+
         // An automation opened Claude this sign-in: it stands somewhere, and
         // still opens another window for the layout.
         Desk d;
@@ -2254,6 +2266,14 @@ private Q_SLOTS:
         QCOMPARE(newWindowCommand(file),
                  (QStringList{QStringLiteral("/opt/An App/app"), QStringLiteral("--new-window"), QStringLiteral("100%")}));
         QVERIFY(newWindowCommand(QStringLiteral("[Desktop Entry]\nExec=app\n[Desktop Action quit]\nExec=app --quit\n")).isEmpty());
+        // Under a longer name, as VS Code has it, and never a private window.
+        const QString code = QStringLiteral("[Desktop Entry]\nExec=code %F\nActions=new-empty-window;\n"
+                                            "[Desktop Action new-empty-window]\nName=New Empty Window\nExec=code --new-window %F\n");
+        QCOMPARE(newWindowCommand(code), (QStringList{QStringLiteral("code"), QStringLiteral("--new-window")}));
+        const QString apart = QStringLiteral("[Desktop Action new-private-window]\nExec=app --private\n");
+        QVERIFY(newWindowCommand(apart).isEmpty());
+        QCOMPARE(newWindowCommand(apart + code + QStringLiteral("[Desktop Action NewWindow]\nExec=app --new\n")),
+                 (QStringList{QStringLiteral("app"), QStringLiteral("--new")}));
     }
 
     void layoutsOpenAtSignInOnceTheMemoryQuestionIsSettled()
