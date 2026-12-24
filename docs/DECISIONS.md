@@ -1644,3 +1644,29 @@ and to an SSH server that is there but off.
 
 Rejected: a row per Lynis warning, which fills Health check with words most
 people can't act on.
+
+## Bring your things asks for a drive's own password
+
+The card has a field for the password of the old system's locked drive, or
+Windows' recovery key. What is typed goes straight to the program that opens
+the drive, read-only, and is cleared from the field at once. The person's own
+password here, and the administrator's, stay with the system's prompt: this is
+the one password Split Rock asks for itself.
+
+Why: the system's prompt has no way to ask for it. It asks who the person is,
+not what opens a drive, and the product owner approved the card with the field
+in it. The recovery key is 48 digits read off a phone, so the card says where
+to find it beside the field.
+
+Rejected: sending the person to Files to open the drive first, which opens it
+for writing, and leaves it open afterwards; and keeping the password, so a
+second try needn't type it again.
+
+## A browser's whole profile comes only when ticked
+
+Every folder of the person's own starts ticked. A browser's or mail program's
+profile starts unticked, and can't be ticked where that program was already
+used here.
+
+Why: it holds saved passwords and sign-ins, so bringing it is a choice of its
+own; and two profiles can't be mixed.

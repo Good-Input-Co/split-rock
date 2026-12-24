@@ -2,7 +2,9 @@
 
 `split-rock-bring` moves a person's files, and the way they set their desktop
 up, from another system on the same computer: Windows, or another Linux. It is
-the part that finds and copies; no Helper opens it yet.
+the part that finds and copies. The Bring your things card
+(`src/app/BringOver.h`, `split-rock --card bring`) shows what it found, holds
+what is ticked and runs it.
 
 ## What holds
 
@@ -24,7 +26,12 @@ the part that finds and copies; no Helper opens it yet.
 asked by the system's own prompt. A Btrfs drive is opened whole
 (`subvolid=5`), to reach a home folder kept apart from the system; an ext one
 with `noload`, so its journal isn't written. `close` lets go of only what
-`open` opened.
+`open` opened. A drive left open by a run cut short is used again, and closed
+as usual. Parts under 4 GB are left out: they are recovery or start-up parts.
+
+The card asks for a locked drive's own password, or Windows' recovery key, and
+writes it to `split-rock-bring`'s input, which hands it to UDisks the same way.
+It is on no command line, in no log and in no file.
 
 ## Files
 

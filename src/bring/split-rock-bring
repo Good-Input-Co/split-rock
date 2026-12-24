@@ -21,6 +21,7 @@ are replaced are copied aside first.
                                           before the desktop starts
   split-rock-bring apply                  puts it in place (the sign-in runs it)
   split-rock-bring undo ID                takes one bring back out
+  split-rock-bring brought                what came over before, newest first
 
 Every answer is one line of JSON; copy also prints a line as it goes. What is
 found and what is never brought: docs/BRING.md.
@@ -99,6 +100,9 @@ def write_text(path, text, mode=0o600):
 
 HOLDS = {"btrfs", "ext4", "ext3", "xfs", "f2fs", "ntfs"}
 LOCKED = {"crypto_LUKS": "LUKS", "BitLocker": "BitLocker"}
+# Smaller than any system with a person's things on it: a recovery or start-up
+# part of the drive.
+SMALL = 4 * 1024 ** 3
 
 
 def block_devices():
@@ -126,7 +130,7 @@ def candidates(devices):
         kind = device.get("fstype") or ""
         children = device.get("children", [])
         if kind in LOCKED or kind in HOLDS:
-            if not runs_this_computer(device):
+            if not runs_this_computer(device) and int(device.get("size") or 0) >= SMALL:
                 opened = next((c for c in children if c.get("fstype") in HOLDS), None)
                 found.append({
                     "device": device["path"], "size": int(device.get("size") or 0),
@@ -171,8 +175,23 @@ def mount_options(filesystem):
     return {"btrfs": "ro,subvolid=5", "ext4": "ro,noload", "ext3": "ro,noload"}.get(filesystem, "ro")
 
 
+def opened_before():
+    try:
+        return json.loads(read_text(ours_file()) or "{}")
+    except ValueError:
+        return {}
+
+
 def open_drive(path):
     device = asked_device(path)
+    # Left open by an earlier run that was cut short: still ours, to use and
+    # to close.
+    before = opened_before()
+    if before.get("device") == path and before.get("mounted"):
+        folder = (mounts(find_device(block_devices(), before["mounted"]) or {}) or [""])[0]
+        if folder:
+            say(folder=folder)
+            return
     ours = {"device": path, "unlocked": False, "mounted": ""}
     if device.get("fstype") in LOCKED:
         inner = next((c for c in device.get("children", []) if c.get("fstype") in HOLDS), None)
@@ -218,10 +237,7 @@ def open_drive(path):
 
 
 def close_drive(path):
-    try:
-        ours = json.loads(read_text(ours_file()) or "{}")
-    except ValueError:
-        ours = {}
+    ours = opened_before()
     # Only what open() opened is closed.
     if ours.get("device") == path:
         if ours.get("mounted"):
@@ -732,18 +748,20 @@ def only_online(info, kind):
 
 
 def measure(item, kind):
-    size = count = online = unread = 0
+    size = count = online = unread = projects = 0
     kind = "" if item.get("made") else kind
     for path, rel, info in walk(item["from"]):
         if info is None:
             unread += 1
+        elif stat.S_ISDIR(info.st_mode):
+            projects += os.path.basename(rel) == ".git"
         elif stat.S_ISREG(info.st_mode):
             if only_online(info, kind):
                 online += 1
             else:
                 size += info.st_size
                 count += 1
-    return {"size": size, "files": count, "online": online, "unread": unread}
+    return {"size": size, "files": count, "online": online, "unread": unread, "projects": projects}
 
 
 def look(root):
@@ -767,10 +785,13 @@ def look_at(root, made):
                     entry["items"].append(row)
             setup = setup_of(person)
             entry["setup"], entry["missing"] = setup.found(), setup.missing()
+            # For the card's small picture of the old desktop.
+            entry["picture"], entry["pins"] = setup.picture(), [app_icon(app) for app in setup.for_dock()]
             if person["kind"] == "windows":
                 entry["programs"] = setup.programs
         found.append(entry)
-    say(people=found, free=free_room())
+    room = os.statvfs(HOME)
+    say(people=found, free=free_room(), room=room.f_blocks * room.f_frsize)
 
 
 def free_room():
@@ -823,6 +844,7 @@ class Copy:
         self.record = open(os.path.join(record, "files.jsonl"), "a", encoding="utf-8")
         self.total, self.done, self.told = total, 0, 0.0
         self.copied = self.already = self.renamed = 0
+        self.first_beside = self.title = ""
         self.left = []
         self.part = None
 
@@ -832,7 +854,7 @@ class Copy:
     def tell(self, now, force=False):
         if force or time.monotonic() - self.told > 0.25:
             self.told = time.monotonic()
-            say(done=self.done, total=self.total, now=now)
+            say(done=self.done, total=self.total, now=now, item=self.title)
 
     def folder(self, path, info=None):
         missing = []
@@ -907,6 +929,7 @@ class Copy:
         self.copied += 1
         if os.path.basename(path) != os.path.basename(target):
             self.renamed += 1
+            self.first_beside = self.first_beside or os.path.basename(path)
         self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
 
     def drop(self):
@@ -931,7 +954,7 @@ class Copy:
         self.note(link=target, to=to)
 
     def item(self, item, projects):
-        source, moved, times = item["from"], {}, []
+        source, moved, times, self.title = item["from"], {}, [], item["title"]
         self.folder(item["to"])
         for path, rel, info in walk(source):
             # A folder put beside the person's own takes all in it along.
@@ -1013,11 +1036,14 @@ def copy_with(root, who, wanted, made):
     try:
         for item in chosen:
             work.item(item, known)
+        # Too late to stop: only the record is left to write.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
     except Refused as why:
         problem = str(why)
     except KeyboardInterrupt:
         problem = "Stopped. What was copied so far is kept, and starting again carries on from here."
     finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         work.drop()
         work.record.close()
         write_text(projects_file, json.dumps(projects))
@@ -1028,7 +1054,7 @@ def copy_with(root, who, wanted, made):
                 "{}  ({})\n".format(os.path.relpath(p, person["path"]), why) for p, why in work.left))
     work.tell("", force=True)
     say(result="stopped" if problem else "done", why=problem, id=ident, copied=work.copied, already=work.already,
-        beside=work.renamed, left=len(work.left),
+        beside=work.renamed, example=work.first_beside, left=len(work.left),
         list=os.path.join(record, "Not copied.txt") if work.left else "")
 
 
@@ -1123,6 +1149,15 @@ def app_here(ident):
     return any(os.path.isfile(os.path.join(d, "applications", ident)) for d in data_dirs())
 
 
+def app_icon(ident):
+    """The names an installed app's icon goes by, best first."""
+    for folder in data_dirs():
+        icon = Ini(read_text(os.path.join(folder, "applications", ident))).get("[Desktop Entry]", "Icon")
+        if icon:
+            return [icon, ident[:-len(".desktop")]]
+    return [ident[:-len(".desktop")]]
+
+
 def shuffle_here():
     return next((d for d in data_dirs() if os.path.isfile(os.path.join(d, "shuffle/setup/shuffle-setup"))), "")
 
@@ -1207,6 +1242,11 @@ class Setup:
 
     def picture_name(self):
         return os.path.basename(self.picture())
+
+    def for_dock(self):
+        """The apps in the old dock that are here too, in its order."""
+        where = self.panels(self.applets).get("dock", [""])[0]
+        return [pin_app(p) for p in pins(self.applets.get(where, "launchers")) if pin_app(p) and app_here(pin_app(p))]
 
     def layouts(self):
         ini = self.old("split-rock-corerc")
@@ -1713,8 +1753,28 @@ def undo(ident):
     say(result="undone", trashed=gone, kept=kept)
 
 
+def brought():
+    """What came over and can still be taken back out."""
+    found = []
+    for ident in sorted(os.listdir(KEPT), reverse=True) if os.path.isdir(KEPT) else []:
+        record = os.path.join(KEPT, ident)
+        try:
+            about = json.loads(read_text(os.path.join(record, "about.json")) or "{}")
+        except ValueError:
+            continue
+        state = read_text(os.path.join(record, "state"))
+        # A setup is in place, or waits for the sign-in; files have no state
+        # until they are taken back out.
+        waits = read_text(os.path.join(record, "waiting"))
+        if about and state not in ("undone", "failed") and waits != "undo" \
+                and (about.get("kind") == "files" or state == "in place" or waits == "apply"):
+            found.append({"id": ident, "kind": about["kind"], "system": about.get("system", ""),
+                          "items": about.get("items", []), "waiting": waits == "apply"})
+    say(brought=found)
+
+
 def main(arguments):
-    jobs = {"drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1),
+    jobs = {"brought": (brought, 0, 0), "drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1),
             "look": (look, 1, 1), "apply": (apply, 0, 0), "undo": (undo, 1, 1),
             "copy": (lambda r, w, *i: copy(r, w, list(i)), 2, 10000),
             "setup": (lambda r, w, *p: setup(r, w, list(p)), 2, 100)}

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+
+// Another system on a pretend locked drive, and a home folder of its own to
+// bring its things to: split-rock-bring as the source has it, with stand-ins
+// for lsblk and udisksctl. The drive's password is "right".
+class OldComputer
+{
+public:
+    // videoMb: the size of the one video, to be stopped halfway through.
+    bool make(int videoMb = 1)
+    {
+        const QString home = QStringLiteral("drive/@home/pat/");
+        const QByteArray applets =
+            "[Containments][2]\nplugin=co.goodinput.shuffle.bottomsurface\n\n[Containments][2][General]\n"
+            "launchers=applications:files.desktop,applications:gone.desktop\n\n"
+            "[Containments][5]\nlastScreen=0\nplugin=org.kde.desktopcontainment\nwallpaperplugin=org.kde.image\n\n"
+            "[Containments][5][Wallpaper][org.kde.image][General]\nImage=file:///home/pat/Pictures/lake.png\n";
+        const QByteArray drives =
+            R"({"blockdevices": [{"path": "/dev/disk", "type": "disk", "children": [{"path": "/dev/here", "fstype": "btrfs",)"
+            R"( "size": 900000000000, "mountpoints": ["/"]}, {"path": "/dev/old", "fstype": "crypto_LUKS", "size": 800000000000,)"
+            R"( "mountpoints": [null]%1}]}]})";
+        const QByteArray opened = R"(, "children": [{"path": "/dev/mapper/old", "fstype": "btrfs", "mountpoints": [%2]}])";
+        const auto lsblk = [&](const QByteArray &inner, const QByteArray &where = {}) {
+            return QByteArray(drives).replace("%1", QByteArray(inner).replace("%2", where));
+        };
+        return m_dir.isValid()
+            && put(QStringLiteral("drive/@/usr/lib/os-release"), "NAME=\"CachyOS Linux\"\n")
+            && put(QStringLiteral("drive/@/etc/passwd"), "pat:x:1000:1000:Pat Sample,,:/home/pat:/bin/bash\n")
+            && put(QStringLiteral("drive/@/usr/share/applications/gone.desktop"), "[Desktop Entry]\nName=Heroic\n")
+            && put(home + QStringLiteral("Documents/letter.txt"), "a letter")
+            && put(home + QStringLiteral("Documents/Budget.ods"), "theirs")
+            && put(home + QStringLiteral("Videos/lake.mkv"), QByteArray(videoMb * 1024 * 1024, 'v'))
+            && put(home + QStringLiteral("Projects/app/.git/HEAD"), "ref")
+            && put(home + QStringLiteral(".mozilla/firefox/profiles.ini"), "[Profile0]\n")
+            && put(home + QStringLiteral(".config/plasma-org.kde.plasma.desktop-appletsrc"), applets)
+            && put(home + QStringLiteral(".config/kaduncerc"), "[Spread]\nGap=24\n")
+            && QFile::copy(QStringLiteral(PROJECT_DIR "/assets/readme/hero-dec.jpg"), path(folder(home + QStringLiteral("Pictures")) + QStringLiteral("/lake.png")))
+            && put(QStringLiteral("new/Documents/Budget.ods"), "mine")
+            && put(QStringLiteral("share/applications/files.desktop"), "[Desktop Entry]\nName=Files\nIcon=system-file-manager\n")
+            && put(QStringLiteral("share/shuffle/setup/shuffle-setup"), "#!/bin/sh\n", true)
+            && put(QStringLiteral("shut.json"), lsblk({})) && put(QStringLiteral("open.json"), lsblk(opened, "null"))
+            && put(QStringLiteral("mounted.json"), lsblk(opened, '"' + path(QStringLiteral("drive")).toUtf8() + '"'))
+            && put(QStringLiteral("now.json"), lsblk({}))
+            && put(QStringLiteral("bin/lsblk"), script("cat \"$here/now.json\""), true)
+            && put(QStringLiteral("bin/udevadm"), script("true"), true)
+            // The Trash, kept beside the pretend home.
+            && put(QStringLiteral("bin/gio"), script("shift 2; mkdir -p \"$here/trash\"; mv --backup=numbered -- \"$@\" \"$here/trash/\""), true)
+            && put(QStringLiteral("bin/udisksctl"), script("echo \"$@\" >> \"$here/asked\"\ncase \"$1\" in\n"
+                                                          "unlock) [ \"$(cat)\" = right ] || exit 1; cp \"$here/open.json\" \"$here/now.json\" ;;\n"
+                                                          "mount) cp \"$here/mounted.json\" \"$here/now.json\" ;;\n"
+                                                          "unmount) cp \"$here/open.json\" \"$here/now.json\" ;;\n"
+                                                          "lock) cp \"$here/shut.json\" \"$here/now.json\" ;;\nesac"), true);
+    }
+
+    QStringList program() const
+    {
+        return {QStringLiteral("/usr/bin/env"),
+                QStringLiteral("-i"),
+                QStringLiteral("PATH=%1:/usr/bin:/bin").arg(path(QStringLiteral("bin"))),
+                QStringLiteral("HOME=%1").arg(path(QStringLiteral("new"))),
+                QStringLiteral("XDG_DATA_DIRS=%1").arg(path(QStringLiteral("share"))),
+                QStringLiteral("XDG_RUNTIME_DIR=%1").arg(m_dir.path()),
+                QStringLiteral("SPLIT_ROCK_BRING_TEST=1"),
+                QStringLiteral(PROJECT_DIR "/src/bring/split-rock-bring")};
+    }
+
+    QString path(const QString &inner) const { return m_dir.filePath(inner); }
+
+    QByteArray read(const QString &inner) const
+    {
+        QFile file(path(inner));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    bool locked() const { return read(QStringLiteral("now.json")) == read(QStringLiteral("shut.json")); }
+
+private:
+    QByteArray script(const QByteArray &body) const { return "#!/bin/sh\nhere='" + m_dir.path().toUtf8() + "'\n" + body + "\n"; }
+
+    QString folder(const QString &inner) const
+    {
+        QDir().mkpath(path(inner));
+        return inner;
+    }
+
+    bool put(const QString &inner, const QByteArray &bytes, bool program = false) const
+    {
+        QDir().mkpath(QFileInfo(path(inner)).absolutePath());
+        QFile file(path(inner));
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size())
+            return false;
+        return !program || file.setPermissions(file.permissions() | QFileDevice::ExeOwner);
+    }
+
+    QTemporaryDir m_dir;
+};

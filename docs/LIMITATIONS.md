@@ -75,7 +75,7 @@ What Split Rock does not do yet, and what it will not do.
   set before Protector turned it on.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- No Helper opens `split-rock-bring` yet (`BRING.md`). It has been tested on
+- Bring your things (`BRING.md`) has been tested on
   made-up systems and with stand-ins for UDisks, not yet with a real locked
   drive, a real Windows or a real sign-in.
 - `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings

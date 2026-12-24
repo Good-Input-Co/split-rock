@@ -940,6 +940,9 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
                {"restore", "restore point", "restore points", "snapshot", "go back", "system restore"}),
+        action("bring", "Bring your things", "Files and setup from another system", "folder-download", false,
+               {"bring your things", "bring", "move files", "import", "migrate", "migration", "transfer", "old computer",
+                "from windows", "copy from windows", "from cachyos", "move from another system", "old files"}),
     };
     return listed;
 }

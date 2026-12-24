@@ -26,6 +26,7 @@
 #include <QTest>
 
 #include "AdminStandIn.h"
+#include "OldComputer.h"
 
 #include <algorithm>
 #include <unistd.h>
@@ -2144,6 +2145,98 @@ private Q_SLOTS:
         // Biggest first, what is kept last.
         QCOMPARE(look.groups.at(0).files.first().name, QStringLiteral("zoom-6.2.0-1-x86_64.pkg.tar.zst"));
         QCOMPARE(look.groups.at(0).files.last().name, QStringLiteral("Obsidian-1.7.AppImage"));
+    }
+
+    // The card and split-rock-bring itself, on a pretend locked drive.
+    void bringingThingsOver()
+    {
+        OldComputer old;
+        QVERIFY(old.make());
+        QTemporaryDir store;
+        Helpers h(store.path());
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        QStringList written;
+        bring->setWriteDown([&written](const QString &, const QString &title, const QString &, QString *) {
+            written.append(title);
+            return true;
+        });
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QCOMPARE(bring->drives().size(), 1);
+        bring->openDrive(QStringLiteral("/dev/old"));
+        QCOMPARE(bring->stage(), QStringLiteral("unlock"));
+        bring->unlock(QStringLiteral("wrong"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("unlock"));
+        QTRY_COMPARE(bring->problem(), QStringLiteral("That password didn't open the drive."));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QCOMPARE(bring->system(), QStringLiteral("CachyOS"));
+        QVariantMap browser;
+        for (const QVariant &each : bring->files()) {
+            const QVariantMap file = each.toMap();
+            // Saved passwords come only when the person ticks them.
+            QCOMPARE(file.value(QStringLiteral("chosen")).toBool(), file.value(QStringLiteral("id")) != QStringLiteral("app/firefox"));
+        }
+        // Back lets go of the drive, and it is locked again.
+        bring->back();
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QVERIFY(bring->drives().first().toMap().value(QStringLiteral("locked")).toBool());
+        bring->openDrive(QStringLiteral("/dev/old"));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        bring->choose(QStringLiteral("videos"), false);
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        bring->start();
+        QVERIFY(bring->busy());
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(written, QStringList{QStringLiteral("Brought things over from CachyOS")});
+        QCOMPARE(old.read(QStringLiteral("new/Documents/Budget.ods")), QByteArray("mine"));
+        QCOMPARE(old.read(QStringLiteral("new/Documents/Budget (from CachyOS).ods")), QByteArray("theirs"));
+        QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Videos/lake.mkv"))));
+        QVERIFY(bring->signInNeeded());
+        QVERIFY(old.locked());
+        // The password reached the program that opens the drive, and no log.
+        QVERIFY(!old.read(QStringLiteral("asked")).contains("right"));
+        QVERIFY(!bring->log().contains(QStringLiteral("right")));
+
+        bring->undo();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("undone"), 15000);
+        QVERIFY(!bring->signInNeeded());
+        QCOMPARE(old.read(QStringLiteral("new/Documents/Budget.ods")), QByteArray("mine"));
+        QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Documents/letter.txt"))));
+        bring->close();
+        QVERIFY(bring->stage().isEmpty());
+    }
+
+    void stoppingABringCarriesOnLater()
+    {
+        OldComputer old;
+        QVERIFY(old.make(300));
+        QTemporaryDir store;
+        Helpers h(store.path());
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        bring->openDrive(QStringLiteral("/dev/old"));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        bring->next();
+        bring->start();
+        QTRY_VERIFY(bring->done() > 0);
+        bring->stop();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("files"), 10000);
+        QVERIFY(bring->problem().startsWith(QStringLiteral("Stopped.")));
+        bring->next();
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 20000);
+        QCOMPARE(QFileInfo(old.path(QStringLiteral("new/Videos/lake.mkv"))).size(), qint64(300) * 1024 * 1024);
+        // Both runs, the one cut short too, can be taken back out.
+        bring->undo();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("undone"), 15000);
+        QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Videos/lake.mkv"))));
     }
 
     void tidyUpMovesWhatIsTickedToTheTrash()

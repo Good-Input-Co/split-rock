@@ -34,6 +34,7 @@ add_library(splitrock_core STATIC
     src/app/SpaceCleanup.cpp
     src/app/PackageNames.cpp
     src/app/TidyUp.cpp
+    src/app/BringOver.cpp
     src/app/AppInstall.cpp
     src/app/RestorePoints.cpp
     src/app/RecentChanges.cpp
@@ -48,10 +49,12 @@ target_link_libraries(splitrock_core PUBLIC Qt6::Core splitrock_settings)
 target_compile_options(splitrock_core PRIVATE -Wall -Wextra)
 target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERSION}"
     # The only program Split Rock runs as the administrator.
-    SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin")
+    SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin"
+    # What the Bring your things card runs, as the person.
+    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring")
 install(PROGRAMS src/admin/split-rock-admin DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 # Brings a person's files and setup over from another system, as the person
-# (docs/BRING.md). No Helper opens it yet.
+# (docs/BRING.md), for the Bring your things card.
 install(PROGRAMS src/bring/split-rock-bring DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 # The Windows programs it knows, and what does their job here; from the
 # Windows apps catalogue (docs/BRING.md).
@@ -83,6 +86,7 @@ qt_add_resources(split-rock "sheet"
         qml/CardRow.qml
         qml/SpaceCard.qml
         qml/TidyCard.qml
+        qml/BringCard.qml
         qml/InstallCard.qml
         qml/RestoreCard.qml
         qml/HealthCard.qml

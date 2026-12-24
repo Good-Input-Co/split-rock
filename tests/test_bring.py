@@ -117,6 +117,9 @@ PlsjVliZRWUG13zLvcx6vx3e+rHlp/Q7dNo6Skc7ooYX7DHWcbbODYXn9+9ibYz7L3sBGTr08tvnN9KP
 """
 
 
+GB = 1024 ** 3
+
+
 def put(path, text="x", when=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -286,8 +289,11 @@ class Bring(unittest.TestCase):
         put(self.home / "Documents/mine.txt")
         done = self.bring("copy", str(self.root), "test")
         put(self.home / "Documents/b.txt", "worked on")
+        self.assertEqual(self.bring("brought")["brought"], [
+            {"id": done["id"], "kind": "files", "system": "CachyOS", "items": ["Documents"], "waiting": False}])
         undone = self.bring("undo", done["id"])
         self.assertEqual((undone["trashed"], undone["kept"]), (1, 1))
+        self.assertEqual(self.bring("brought")["brought"], [])
         self.assertEqual(sorted(p.name for p in (self.home / "Documents").iterdir()), ["b.txt", "mine.txt"])
 
     # ---- the setup
@@ -505,9 +511,10 @@ class Drives(unittest.TestCase):
         (self.base / "bin").mkdir()
         self.disks = {"blockdevices": [{"path": "/dev/n", "type": "disk", "children": [
             {"path": "/dev/n1", "fstype": "vfat", "size": 1},
-            {"path": "/dev/n3", "fstype": "ntfs", "size": 3, "label": "Windows", "mountpoints": [None]},
-            {"path": "/dev/n8", "fstype": "btrfs", "size": 8, "mountpoints": ["/home", "/"]},
-            {"path": "/dev/n10", "fstype": "crypto_LUKS", "size": 10, "mountpoints": [None]}]}]}
+            {"path": "/dev/n3", "fstype": "ntfs", "size": 300 * GB, "label": "Windows", "mountpoints": [None]},
+            {"path": "/dev/n4", "fstype": "ntfs", "size": GB, "label": "Recovery", "mountpoints": [None]},
+            {"path": "/dev/n8", "fstype": "btrfs", "size": 300 * GB, "mountpoints": ["/home", "/"]},
+            {"path": "/dev/n10", "fstype": "crypto_LUKS", "size": 300 * GB, "mountpoints": [None]}]}]}
         self.write()
         self.tool("lsblk", 'cat "{}/disks.json"'.format(self.base))
         self.tool("udevadm", "true")
@@ -518,7 +525,7 @@ mount) cp "{0}/mounted.json" "{0}/disks.json" ;;
 esac""".format(self.base))
         for name, where in (("unlocked", None), ("mounted", "/run/media/test/old")):
             disks = json.loads(json.dumps(self.disks))
-            disks["blockdevices"][0]["children"][3]["children"] = [
+            disks["blockdevices"][0]["children"][4]["children"] = [
                 {"path": "/dev/mapper/luks", "fstype": "btrfs", "mountpoints": [where]}]
             (self.base / (name + ".json")).write_text(json.dumps(disks))
 
@@ -543,6 +550,8 @@ esac""".format(self.base))
     def test_opens_a_locked_drive_read_only_and_locks_it_again(self):
         self.assertIn("didn't open", self.bring("open", "/dev/n10", text="wrong\n")["refused"])
         self.assertEqual(self.bring("open", "/dev/n10", text="right\n")["folder"], "/run/media/test/old")
+        # Cut short before it was closed: the same drive again, still ours.
+        self.assertEqual(self.bring("open", "/dev/n10"), {"folder": "/run/media/test/old"})
         self.assertEqual(self.bring("close", "/dev/n10"), {"closed": True})
         asked = (self.base / "asked").read_text()
         self.assertIn("mount -b /dev/mapper/luks -o ro,subvolid=5", asked)
