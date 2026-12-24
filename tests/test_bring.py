@@ -428,10 +428,22 @@ class Bring(unittest.TestCase):
         # Nor by way of a link among the notes themselves.
         (self.home / ".config/kaduncerc").write_text(bad)
         start.parent.mkdir(exist_ok=True)
-        record = waits("apply", plan=dict(empty, whole={"kaduncerc": "[Spread]\nGap=1\n"}))
+        fine = dict(empty, whole={"kaduncerc": "[Spread]\nGap=1\n"})
+        record = waits("apply", plan=fine)
         (record / "before-0").symlink_to(start)
         self.assertFalse(self.bring("apply")["applied"][0]["ok"])
         self.assertFalse(start.exists())
+        start.write_text("[Desktop Entry]\nHidden=true\n")
+        for name in ("before-0", "problems.txt", "state"):
+            record = waits("apply", plan=fine)
+            (record / name).hardlink_to(start)
+            self.assertFalse(self.bring("apply")["applied"][0]["ok"])
+            self.assertEqual(start.read_text(), "[Desktop Entry]\nHidden=true\n")
+        # And a copy to put back is one that was set aside, not any file.
+        (self.home / "secret").write_text("[Private]\nkey=1\n")
+        waits("apply", plan=dict(empty, layouts=7), before={str(self.home / ".config/kaduncerc"): "../../../../../secret"})
+        self.assertFalse(self.bring("apply")["applied"][0]["ok"])
+        self.assertEqual(self.read("kaduncerc"), bad)
 
     def test_undo_before_the_sign_in(self):
         self.old_setup()
