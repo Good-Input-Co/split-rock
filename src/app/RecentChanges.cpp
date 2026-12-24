@@ -440,7 +440,10 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             QStringList parts;
             QStringList removed;
             QDateTime first;
-            QDateTime last;
+            // The last update, install and removal of the day.
+            QDateTime lastUpdate;
+            QDateTime lastInstall;
+            QDateTime lastRemoval;
         };
         QMap<QDate, Day> days;
         static const QRegularExpression entry(QStringLiteral(R"(\[ALPM\] (installed|upgraded|removed|downgraded|reinstalled) (\S+) \((.*)\)\s*$)"));
@@ -452,22 +455,25 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             Day &day = days[at.date()];
             if (!day.first.isValid() || at < day.first)
                 day.first = at;
-            day.last = std::max(day.last, at);
             const QString what = m.captured(1);
             const QString name = m.captured(2);
             const QString versions = m.captured(3);
             day.versions.insert(name, versions);
             if (what == QLatin1String("upgraded") || what == QLatin1String("downgraded") || what == QLatin1String("reinstalled")) {
                 day.updated.insert(name, versions.section(QStringLiteral(" -> "), -1));
+                day.lastUpdate = at;
             } else if (what == QLatin1String("installed")) {
+                day.lastInstall = at;
                 if (day.installed.contains(name))
                     continue;
                 if (!appName(name).isEmpty())
                     day.installed.append(name);
                 else if (!day.parts.contains(name))
                     day.parts.append(name);
-            } else if (!day.removed.contains(name)) {
-                day.removed.append(name);
+            } else {
+                day.lastRemoval = at;
+                if (!day.removed.contains(name))
+                    day.removed.append(name);
             }
         }
         // Each package with its versions, as "mesa 26.1.2-1 to 26.1.3-1".
@@ -505,9 +511,9 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             const QDate &date = it.key();
             const Day &day = it.value();
             const QString key = date.toString(Qt::ISODate);
-            const QString at = SettingRows::timeWords(day.first);
             const QString after = errorsAfter(errors, day.first);
             if (!day.updated.isEmpty()) {
+                const QString at = SettingRows::timeWords(day.lastUpdate);
                 QStringList noticed = noticeable(day.updated);
                 QStringList brought;
                 for (auto updated = day.updated.cbegin(); updated != day.updated.cend(); ++updated) {
@@ -520,7 +526,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 Item item;
                 item.id = QStringLiteral("update-") + key;
                 item.day = date;
-                item.when = day.last;
+                item.when = day.lastUpdate;
                 item.kind = QStringLiteral("update");
                 const qsizetype n = day.updated.size();
                 const bool onlyApps = brought.size() == n;
@@ -545,6 +551,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 look.items.append(item);
             }
             if (!day.installed.isEmpty() || !day.parts.isEmpty()) {
+                const QString at = SettingRows::timeWords(day.lastInstall);
                 QStringList names;
                 for (const QString &name : day.installed)
                     names.append(appName(name));
@@ -552,7 +559,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 Item item;
                 item.id = QStringLiteral("install-") + key;
                 item.day = date;
-                item.when = day.last;
+                item.when = day.lastInstall;
                 item.kind = QStringLiteral("install");
                 item.title = names.isEmpty() ? partsWords(day.parts.size(), QStringLiteral("installed"))
                                              : QStringLiteral("Installed %1").arg(what);
@@ -569,6 +576,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 look.items.append(item);
             }
             if (!day.removed.isEmpty()) {
+                const QString at = SettingRows::timeWords(day.lastRemoval);
                 QStringList names;
                 qsizetype parts = 0;
                 for (const QString &name : day.removed) {
@@ -581,7 +589,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 Item item;
                 item.id = QStringLiteral("remove-") + key;
                 item.day = date;
-                item.when = day.last;
+                item.when = day.lastRemoval;
                 item.kind = QStringLiteral("remove");
                 item.title = names.isEmpty() ? partsWords(parts, QStringLiteral("removed")) : QStringLiteral("Removed %1").arg(what);
                 item.detail = names.isEmpty() || parts == 0 ? at
