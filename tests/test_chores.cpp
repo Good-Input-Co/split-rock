@@ -487,11 +487,17 @@ private Q_SLOTS:
         QVERIFY(standIns.add(QStringLiteral("pactree"), QStringLiteral("eval last=\\${$#}\necho \"$last\"\n[ \"$last\" = tree ] || echo qt6-base\n")));
         // Unpacks a program of the package's name.
         QVERIFY(standIns.add(QStringLiteral("bsdtar"), QStringLiteral(
+            "case $2 in */huge) echo 'usr/bin/huge: Write failed: No space left on device' >&2; exit 1 ;; */torn) exit 1 ;; esac\n"
             "mkdir -p \"$4/usr/bin\"; printf '\\177ELF' > \"$4/usr/bin/${2##*/}\"; chmod +x \"$4/usr/bin/${2##*/}\"\n")));
-        QVERIFY(standIns.add(QStringLiteral("ldd"), QStringLiteral(
-            "case $2 in\n"
-            "*/kcalc) echo \"$2: /usr/lib/libQt6Core.so.6: version \\`Qt_6.12' not found (required by $2)\" ;;\n"
-            "*/extras) echo 'libgd.so.3 => not found'; echo \"undefined symbol: gdImageLine ($2)\" ;;\n"
+        // The path to the package's libraries reaches the loader alone, as an
+        // argument: in the environment, every tool here would load them.
+        QVERIFY(standIns.add(QStringLiteral("loader"), QStringLiteral(
+            "[ -z \"${LD_LIBRARY_PATH-}\" ] || { echo \"$0: version leaked not found (required by leak)\"; exit; }\n"
+            "[ \"$1\" = --verify ] || [ \"$STAND_IN_TRACE\" = 1 ] || { echo \"version untraced not found\"; exit; }\n"
+            "[ \"$1\" = --verify ] && exit 0\n"
+            "case $3 in\n"
+            "*/kcalc) echo \"$3: /usr/lib/libQt6Core.so.6: version \\`Qt_6.12' not found (required by $3)\" ;;\n"
+            "*/extras) echo 'libgd.so.3 => not found'; echo \"undefined symbol: gdImageLine ($3)\" ;;\n"
             "esac\n")));
         for (const char *tool : {"snapper", "systemd-inhibit"})
             QVERIFY(standIns.add(QString::fromLatin1(tool), QStringLiteral("exit 1\n")));
@@ -504,6 +510,8 @@ private Q_SLOTS:
             QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
             env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), logs.path());
             env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_ETC"), etc.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOADER"), standIns.path() + QStringLiteral("/loader"));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_TRACE"), QStringLiteral("STAND_IN_TRACE"));
             p.setProcessEnvironment(env);
             p.setProcessChannelMode(QProcess::MergedChannels);
             p.start(adminInSource().first(), {QStringLiteral("install"), QStringLiteral("Split Rock"), QStringLiteral("0"), package});
@@ -513,6 +521,13 @@ private Q_SLOTS:
             said = QString::fromUtf8(p.readAll());
             return p.exitCode();
         };
+        // No room, or a package that won't unpack: said, never passed.
+        QCOMPARE(install(QStringLiteral("huge")), 2);
+        QVERIFY(!QFile::exists(ran));
+        QVERIFY2(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("enough free space to check")), qPrintable(said));
+        QCOMPARE(install(QStringLiteral("torn")), 2);
+        QVERIFY(!QFile::exists(ran));
+        QVERIFY2(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("couldn't be checked")), qPrintable(said));
         const auto why = [&said] { return Chore::whyFailed(said, 2, QStringLiteral("Installing KCalc")); };
         QCOMPARE(install(QStringLiteral("kcalc")), 2);
         QVERIFY2(said.contains(QStringLiteral("refused: update first: /usr/bin/kcalc: ")), qPrintable(said));

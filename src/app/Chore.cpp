@@ -222,6 +222,12 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
     if (text.contains(QLatin1String("refused: update first:")))
         return QStringLiteral("It needs newer parts of the system than this computer has and wouldn't open, so it wasn't "
                               "installed. Update this computer, then try again.");
+    if (text.contains(QLatin1String("refused: no room to check")))
+        return QStringLiteral("There wasn't enough free space to check that it opens here, so nothing was installed. "
+                              "Free up some space, then try again.");
+    if (text.contains(QLatin1String("refused: couldn't check ")))
+        return QStringLiteral("It couldn't be checked that it opens on this computer, so nothing was installed. Update this "
+                              "computer, then try again.");
     static const QRegularExpression held(QStringLiteral("refused: held back by ([^\\s:]+):"));
     if (const QRegularExpressionMatch m = held.match(output); m.hasMatch())
         return QStringLiteral("It needs newer parts of the system than this computer has and wouldn't open, so it wasn't "

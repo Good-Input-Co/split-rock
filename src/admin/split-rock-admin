@@ -77,10 +77,16 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     units=/usr/lib/systemd/system
     pkgcache=/var/cache/pacman/pkg
     dblock=/var/lib/pacman/db.lck
+    loader=/usr/lib/ld-linux-x86-64.so.2
+    trace=LD_TRACE_LOADED_OBJECTS
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
     dblock=${SPLIT_ROCK_ADMIN_DBLOCK:-/var/lib/pacman/db.lck}
+    loader=${SPLIT_ROCK_ADMIN_LOADER:-/usr/lib/ld-linux-x86-64.so.2}
+    # What asks the loader to read a file and not run it; a stand-in for the
+    # loader would itself only be read, so a test names another.
+    trace=${SPLIT_ROCK_ADMIN_TRACE:-LD_TRACE_LOADED_OBJECTS}
     # Where the system's settings folders are, for Protector's switches.
     etc=${SPLIT_ROCK_ADMIN_ETC:-/etc}
     units=${SPLIT_ROCK_ADMIN_UNITS:-/usr/lib/systemd/system}
@@ -372,11 +378,11 @@ check_sources() {
 # may not open. pacman sees to a library whose name carries its version; it
 # says nothing of one such as Qt, whose apps need at least the 6.x they were
 # built with. So where anything the app needs waits for an update, the app is
-# fetched and unpacked to one side, and its programs are asked, with the
-# system's own loader, whether everything they use is here. Only one that
-# can't open is refused; most can, and install as always.
+# fetched and unpacked to one side, and the system's own loader reads its
+# programs and says whether everything they use is here. Nothing of the app
+# runs. Only one that can't open is refused; most can, and install as always.
 check_opens() {
-    command -v pactree >/dev/null 2>&1 || return 0
+    command -v pactree >/dev/null 2>&1 && [ -x "$loader" ] || return 0
     behind=$(pacman -Qu 2>/dev/null | awk '$3 == "->" { print $1 }')
     [ -n "$behind" ] || return 0
     needs=$(for app in "$@"; do pactree -slu -- "$app" 2>/dev/null; done)
@@ -393,15 +399,22 @@ check_opens() {
     if [ -z "$why" ]; then
         echo "Checking that it opens on this computer"
         pacman -Sw --needed --noconfirm --noprogressbar --color never -- "$@" || exit 1
-        aside=$(mktemp -d /var/tmp/split-rock-XXXXXX) || refuse "there is nowhere to check $1"
+        # Any left by a check that was cut off.
+        find /var/tmp -mindepth 1 -maxdepth 1 -type d -name 'split-rock-check-??????' -user "$(id -u)" -mmin +60 \
+            -exec rm -rf -- {} + 2>/dev/null
+        aside=$(mktemp -d /var/tmp/split-rock-check-XXXXXX) || refuse "no room to check $1"
         trap 'rm -rf -- "$aside"' EXIT
-        trap 'exit 1' HUP INT TERM
-        pacman -Sp --needed --noconfirm --print-format '%l' -- "$@" 2>/dev/null | sed -n 's|^file://||p' \
-            | while IFS= read -r f; do bsdtar -xf "$f" -C "$aside" --exclude '.*' usr 2>/dev/null || echo "$f"; done > "$aside/unread"
-        [ -s "$aside/unread" ] && refuse "not enough free disk space to check $1"
+        trap 'exit 1' HUP INT TERM PIPE
+        # A package's file name has no spaces.
+        for f in $(pacman -Sp --needed --noconfirm --print-format '%l' -- "$@" 2>/dev/null | sed -n 's|^file://||p'); do
+            said=$(bsdtar -xf "$f" -C "$aside" --exclude '.*' usr 2>&1) && continue
+            rm -rf -- "$aside"
+            case $said in *"No space left"*|*"Disk quota"*) refuse "no room to check $1" ;; esac
+            refuse "couldn't check $1: $said"
+        done
         why=$(cannot_open "$aside")
         rm -rf -- "$aside"
-        trap - EXIT HUP INT TERM
+        trap - EXIT HUP INT TERM PIPE
     fi
     [ -n "$why" ] || return 0
 
@@ -435,17 +448,27 @@ among() {
 # The first program or library unpacked in $1 that asks for something the
 # system's own libraries don't have; nothing when all of them would start.
 # One that lacks a whole library is passed over: pacman sees to those an app
-# needs, and the rest are its optional extras.
+# needs, and the rest are its optional extras. The path to the package's own
+# libraries is given to the file being read and to nothing else, so no tool
+# here ever loads one. Each file is read as it would run, then, if something is
+# missing, with every folder of the package that holds libraries, as a private
+# one is named by where it will be installed: it opens if either way finds all.
 cannot_open() {
     libs=$(find "$1/usr/lib" -name '*.so*' -printf '%h\n' 2>/dev/null | sort -u | tr '\n' ':')
     find "$1/usr/bin" "$1/usr/lib" -type f \( -perm -u+x -o -name '*.so*' \) 2>/dev/null | while IFS= read -r f; do
         head -c 4 "$f" 2>/dev/null | grep -q ELF || continue
-        said=$(LD_LIBRARY_PATH=${libs%:} ldd -r "$f" 2>&1)
+        # 0 for a program, 2 for a library, else nothing this loader opens.
+        "$loader" --verify "$f" >/dev/null 2>&1
+        case $? in 0|2) ;; *) continue ;; esac
         # A library's own missing symbols may be its program's to give.
         case $f in "$1"/usr/bin/*) wrong="version .* not found|undefined symbol" ;; *) wrong="version .* not found" ;; esac
-        missing=$(printf '%s\n' "$said" | grep -E "$wrong" | head -n 1)
+        for path in "$1/usr/lib" "${libs%:}"; do
+            said=$(env "$trace=1" LD_WARN=yes LD_BIND_NOW=yes "$loader" --library-path "$path" "$f" 2>&1)
+            missing=$(printf '%s\n' "$said" | grep -E "$wrong" | head -n 1)
+            case $missing in *"undefined symbol"*) printf '%s\n' "$said" | grep -q '=> not found' && missing= ;; esac
+            [ -n "$missing" ] || break
+        done
         [ -n "$missing" ] || continue
-        case $missing in *"undefined symbol"*) printf '%s\n' "$said" | grep -q '=> not found' && continue ;; esac
         printf '%s\n' "$missing" | sed "s|$1||g; s/^[[:space:]]*//" | tr '\t' ' '
         break
     done
