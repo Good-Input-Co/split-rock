@@ -707,7 +707,7 @@ void Protector::lookAtUpkeep()
                                  {QStringLiteral("title"), QStringLiteral("An update was cut off")},
                                  {QStringLiteral("body"),
                                   QStringLiteral("An update stopped part way, so nothing can be installed or updated until "
-                                                 "it is finished. Open Health check for what to do next.")}});
+                                                 "it's put right. Open Update to do that.")}});
     }
 
     // What cleared is closed, and may be said again; what is new is said.

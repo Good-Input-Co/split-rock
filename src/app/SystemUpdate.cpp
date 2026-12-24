@@ -76,8 +76,12 @@ command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo y
 ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac && echo snap-pac
 echo "@@ busy"
 if [ -e /var/lib/pacman/db.lck ]; then
-    # A lock with no package manager running was left by one cut off.
-    if pgrep -x 'pacman|paru|yay|pamac|pamac-daemon|packagekitd' >/dev/null 2>&1; then echo locked; else echo stuck; fi
+    # A lock with no package manager running was left by one cut off. One older
+    # than this start of the computer was too: a service that only waits, as
+    # the app store's does, isn't what made it.
+    managers='pacman|paru|yay|pamac'
+    [ "$(stat -c %Y /var/lib/pacman/db.lck)" -lt "$(awk '/^btime/ {print $2}' /proc/stat)" ] || managers="$managers|pamac-daemon|packagekitd"
+    if pgrep -x "$managers" >/dev/null 2>&1; then echo locked; else echo stuck; fi
 fi
 echo "@@ shuffle"
 pacman -Q shuffle-plasma 2>/dev/null
@@ -492,6 +496,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("news"), newsList(news)},
             {QStringLiteral("warnings"), warnings},
             {QStringLiteral("blockers"), blockers},
+            {QStringLiteral("cutOff"), cutOff},
             {QStringLiteral("held"), heldMap(*this)},
             {QStringLiteral("nothing"), nothing()}};
 }
@@ -533,7 +538,39 @@ QString SystemUpdate::quickLook()
 bool SystemUpdate::busy() const
 {
     return stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
-        || stage() == QLatin1String("updating");
+        || stage() == QLatin1String("updating") || stage() == QLatin1String("clearing");
+}
+
+void SystemUpdate::clearCutOff()
+{
+    if (stage() != QLatin1String("cutoff"))
+        return;
+    m_cutOffNote.clear();
+    const QString id = QStringLiteral("cutoff-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+    QString unrecorded;
+    if (!writeDown(id, QStringLiteral("Cleared the lock an update left behind"), QString(), &unrecorded)) {
+        m_cutOffNote = QStringLiteral("Nothing was changed: it couldn't be written in the notebook first. %1").arg(unrecorded);
+        Q_EMIT changed();
+        return;
+    }
+    setStage(QStringLiteral("clearing"));
+    // Never stopped by a timer: the password prompt waits for the person.
+    run(asAdmin(QStringLiteral("clear-lock")), -1, [this, id](int exitCode, const QString &output) {
+        const bool ok = exitCode == 0;
+        m_cutOffNote = ok ? QString()
+            : exitCode == 126 || exitCode == 127 ? QStringLiteral("The password prompt was closed, so nothing was changed.")
+            : output.contains(QLatin1String("refused: something is installing"))
+            ? QStringLiteral("Something is installing right now, so nothing was changed. Try again when it has finished.")
+            : QStringLiteral("It couldn't be put right, and nothing was changed.");
+        report(id, ok, ok ? QStringLiteral("Cleared the lock an update left behind") : QStringLiteral("Clearing a cut-off update's lock didn't finish"),
+               QStringLiteral("%1 cleared the lock left by an update that was cut off, as the person asked. %2\nThe end of the output:\n%3")
+                   .arg(productName(), m_cutOffNote, output.right(2000)));
+        setStage(QStringLiteral("cutoff"));
+        // The update itself is offered again, from a fresh look.
+        if (ok)
+            check();
+        Q_EMIT changed();
+    });
 }
 
 QList<SystemUpdate::News> SystemUpdate::readNews(const QString &rss)
@@ -697,9 +734,10 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     const QStringList snapshots = sections.value(QStringLiteral("snapshots"));
     plan.snapshots = snapshots.contains(QStringLiteral("yes"));
     plan.snapPac = snapshots.contains(QStringLiteral("snap-pac"));
-    if (sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck")))
+    plan.cutOff = sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck"));
+    if (plan.cutOff)
         plan.blockers.append(QStringLiteral("An update or install was cut off, so nothing can install until it's put right. "
-                                            "Open Health check for what to do next."));
+                                            "Open Update to do that."));
     else if (!sections.value(QStringLiteral("busy")).isEmpty())
         plan.blockers.append(QStringLiteral("Something else is installing right now. Try again when it has finished."));
 
@@ -960,6 +998,7 @@ void SystemUpdate::check()
         return;
     m_plan = Plan();
     m_result = Result();
+    m_cutOffNote.clear();
     m_mode = Mode::Everything;
     clearProgress();
     setStage(QStringLiteral("looking"));
@@ -979,7 +1018,9 @@ void SystemUpdate::check()
             m_plan = settled;
             setStage(stageFor(m_plan));
             Q_EMIT changed();
-            refresh();
+            // What was cut off comes first; the fresh look follows it.
+            if (!m_plan.cutOff)
+                refresh();
         });
     });
 }
@@ -1004,7 +1045,7 @@ void SystemUpdate::refresh()
         // The list the last fetch left still stands when this one fails, and
         // Update looks again before it installs. That nothing is waiting
         // can't be said from an old list.
-        if (now.unfetched && stage() != QLatin1String("nothing"))
+        if (now.unfetched && !now.cutOff && stage() != QLatin1String("nothing"))
             return;
         m_plan = now;
         setStage(stageFor(m_plan));
@@ -1015,6 +1056,9 @@ void SystemUpdate::refresh()
 
 QString SystemUpdate::stageFor(const Plan &plan)
 {
+    // Nothing installs until it's put right, whatever is waiting.
+    if (plan.cutOff)
+        return QStringLiteral("cutoff");
     return plan.unfetched ? QStringLiteral("unfetched") : plan.nothing() ? QStringLiteral("nothing") : QStringLiteral("ready");
 }
 

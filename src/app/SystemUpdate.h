@@ -41,6 +41,8 @@ class SystemUpdate : public Chore
 {
     Q_OBJECT
     Q_PROPERTY(QVariantMap plan READ planMap NOTIFY changed)
+    // Why a cut-off update couldn't be put right, when it couldn't.
+    Q_PROPERTY(QString cutOffNote READ cutOffNote NOTIFY changed)
     Q_PROPERTY(QVariantMap result READ resultMap NOTIFY changed)
     // Updates waiting, system and apps together, from the last look; -1 when
     // not looked yet or they can't be listed on this computer.
@@ -82,6 +84,9 @@ public:
         // The lists of what is new couldn't be fetched, such as with no
         // network: nothing is known, which is not that nothing is waiting.
         bool unfetched = false;
+        // pacman's lock was left by an update or install that was cut off:
+        // nothing installs until it is cleared.
+        bool cutOff = false;
         // Community (AUR) packages with a newer recipe; never part of the
         // update, each is offered on its own.
         int community = 0;
@@ -177,6 +182,10 @@ public:
     // first when the update moves the desktop a step under Shuffle, then
     // looks again and updates only when the list is the one the person read.
     Q_INVOKABLE void start();
+    // Clears the lock a cut-off update left, with the password, after the
+    // person asked; then looks at what is waiting again.
+    Q_INVOKABLE void clearCutOff();
+    QString cutOffNote() const { return m_cutOffNote; }
     // The person read the desktop warning and updates anyway.
     Q_INVOKABLE void confirm();
     // With part of the update held back: the rest of the system and the apps,
@@ -264,6 +273,7 @@ private:
     // meanwhile is answered by it, against the list read then.
     bool m_refreshing = false;
     std::optional<QStringList> m_recheckRead;
+    QString m_cutOffNote;
 };
 
 } // namespace splitrock

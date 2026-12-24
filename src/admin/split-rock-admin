@@ -34,6 +34,9 @@
 #   restore-undo PRE POST                   put back what changed between two
 #   start-service UNIT                      start a system service that stopped
 #                                           working, and only one that did
+#   clear-lock                              remove pacman's lock when the update
+#                                           that made it was cut off, and never
+#                                           while anything installs
 #   flatpak-back APP COMMIT                 take a system Flathub app back to
 #                                           the commit it had before
 #   appstore NAME SNAP                      add the app store: Discover and
@@ -634,6 +637,21 @@ start-service)
     systemctl restart -- "$1" && sleep 2 && systemctl is-active --quiet -- "$1" && exit 0
     journalctl -u "$1" -n 12 -o cat --no-pager -q
     exit 1
+    ;;
+
+clear-lock)
+    [ $# -eq 0 ] || refuse "clear-lock takes nothing"
+    [ -e "$dblock" ] || exit 0
+    [ -f "$dblock" ] && [ ! -L "$dblock" ] || refuse "the lock isn't a file"
+    # pacman keeps its lock open for as long as it works; one that is open,
+    # or a package manager at work, means nothing was cut off.
+    managers='pacman|paru|yay|pamac'
+    [ "$(stat -c %Y -- "$dblock")" -lt "$(awk '/^btime/ {print $2}' /proc/stat)" ] || managers="$managers|pamac-daemon|packagekitd"
+    pgrep -x "$managers" >/dev/null 2>&1 && refuse "something is installing"
+    [ -z "$(find /proc/[0-9]*/fd -lname "$dblock" -print -quit 2>/dev/null)" ] || refuse "something is installing"
+    rm -f -- "$dblock" || exit 1
+    echo "The lock an update left behind is cleared."
+    exit 0
     ;;
 
 flatpak-back)

@@ -43,6 +43,7 @@ const QList<Job> &jobs()
         admin("restore-delete", "Delete restore points"),
         admin("restore-undo", "Put back what changed between two restore points"),
         admin("start-service", "Start a service that stopped working"),
+        admin("clear-lock", "Clear the lock a cut-off update left"),
         admin("flatpak-back", "Take an app back to its version before"),
         admin("appstore", "Add the app store"),
         // Protector's switches that change the system, also in
