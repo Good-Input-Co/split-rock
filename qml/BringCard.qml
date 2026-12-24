@@ -106,6 +106,12 @@ Item {
             text: card.job.problem
         }
 
+        CardNote {
+            objectName: "bringOutside"
+            visible: card.stage === "files" && card.job.outside !== ""
+            text: card.job.outside
+        }
+
         CardLooking {
             visible: card.looking
             width: card.innerWidth

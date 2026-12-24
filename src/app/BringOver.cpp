@@ -324,6 +324,9 @@ void BringOver::read()
         m_freeKb = kilobytes(found.value(QStringLiteral("free")));
         m_roomKb = kilobytes(found.value(QStringLiteral("room")));
         m_people.clear();
+        m_elsewhere.clear();
+        for (const QJsonValue &each : found.value(QStringLiteral("elsewhere")).toArray())
+            m_elsewhere.append(each.toString());
         QString shut;
         for (const QJsonValue &each : found.value(QStringLiteral("people")).toArray()) {
             const QJsonObject person = each.toObject();
@@ -452,6 +455,20 @@ QVariantList BringOver::parts() const
                                {QStringLiteral("chosen"), m_parts.contains(group.id)}});
     }
     return out;
+}
+
+QString BringOver::outside() const
+{
+    QStringList said;
+    QStringList linked;
+    for (const QJsonValue &each : m_person.value(QStringLiteral("linked")).toArray())
+        linked.append(each.toString());
+    if (!linked.isEmpty())
+        said.append(linked.size() == 1 ? QStringLiteral("%1 is a link to somewhere else, so it isn't here.").arg(linked.first())
+                                       : QStringLiteral("%1 are links to somewhere else, so they aren't here.").arg(listed(linked)));
+    if (!m_elsewhere.isEmpty())
+        said.append(QStringLiteral("Outside your own folder, the old drive also has %1. Copy what you need from it in Files.").arg(listed(m_elsewhere)));
+    return said.join(QLatin1Char(' '));
 }
 
 QVariantList BringOver::programs() const

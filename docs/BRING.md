@@ -53,6 +53,12 @@ listed, not copied. Firefox, Output Browser and Thunderbird come whole, with
 their saved passwords, only when asked for and only where that app hasn't been
 used here.
 
+Files lying loose in the home folder, outside any other, are an item of their
+own. A folder at its top that is a link isn't followed: `look` names it under
+`linked`. Programs' own hidden folders and AppData never come (`apart`), and
+what is on a Windows drive outside the person's folder is only named
+(`elsewhere`). A desktop file never comes able to run.
+
 `Not copied.txt`, beside each bring's record in
 `~/.local/share/split-rock/bring`, names what couldn't come and why.
 
@@ -93,7 +99,7 @@ before the install replaces it.
 that erases the old system. No item named means all but the apps' profiles.
 Nothing on the USB drive is replaced.
 
-- Every file is read back from the USB drive and compared before the save
+- Every file, and the save's own lists, are read back from the USB drive and compared before the save
   counts. One that differs ends it, and the drive isn't trusted.
 - `inputOS setup/setup.json` is written last. A save without it was cut short:
   it isn't offered by `saves` or `look`, and saving again carries it on.
@@ -106,8 +112,12 @@ Nothing on the USB drive is replaced.
 - The files aren't locked on the USB drive. Whoever holds it can read them.
 
 It answers with lines of `{"stage": "copy" or "check", "done", "total"}`, then
-`{"saved": true, "folder", "files", "size", "online", "left"}`, or
-`{"refused": "why"}`. SIGTERM stops it and removes the half-written file.
+`{"saved", "finished": true, "folder", "files", "size", "online", "left",
+"missing": [{"what", "why"}]}`, or `{"refused": "why"}`. `saved` is true only
+when nothing asked for was left out. Otherwise `missing` names what was (the
+first 500; `Not copied.txt` has all), and whoever erases the old system next
+shows it and asks the person first. `online` files are only in OneDrive;
+`left` counts the rest. SIGTERM stops it and removes the half-written file.
 
 `look`, `copy` and `setup` read a USB drive with saves on it as they do an old
 system, each save a person of the kind `saved`. What is on it may have been

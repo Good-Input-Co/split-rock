@@ -38,6 +38,9 @@ class BringOver : public Chore
     Q_PROPERTY(QVariantList files READ files NOTIFY changed)
     // Each: id, title, detail and chosen.
     Q_PROPERTY(QVariantList parts READ parts NOTIFY changed)
+    // What lies where it isn't offered, in words, such as a folder that is a
+    // link to another drive; empty when there is nothing to say.
+    Q_PROPERTY(QString outside READ outside NOTIFY changed)
     // The programs a Windows PC had, and what does each one's job here: id,
     // title, detail, trailing, adds (it can be added now) and chosen.
     Q_PROPERTY(QVariantList programs READ programs NOTIFY changed)
@@ -96,6 +99,7 @@ public:
     bool windows() const { return m_person.value(QStringLiteral("was")).toString() == QLatin1String("windows"); }
     QString usb() const { return m_drive.value(QStringLiteral("usb")).toBool() ? m_drive.value(QStringLiteral("title")).toString() : QString(); }
     QVariantList programs() const;
+    QString outside() const;
     bool recoveryKey() const { return m_drive.value(QStringLiteral("windows")).toBool(); }
     bool wasLocked() const { return m_drive.value(QStringLiteral("locked")).toBool(); }
     bool closed() const { return m_closed; }
@@ -179,6 +183,7 @@ private:
     QString m_folder;
     QList<QJsonObject> m_people;
     QJsonObject m_person;
+    QStringList m_elsewhere;
     QSet<QString> m_items;
     QSet<QString> m_parts;
     // Flathub ids: those ticked, and, id and name, those still to add.

@@ -502,7 +502,87 @@ class Bring(unittest.TestCase):
         self.assertEqual([p["id"] for p in self.person()["setup"]],
                          ["wallpaper", "workspaces", "keys", "keyboard"])
 
+    # ---- what lies outside the usual folders
+
+    def test_files_lying_loose_come_and_what_does_not_is_named(self):
+        put(self.old / "todo.txt", "mine")
+        put(self.old / ".profile", "old")
+        put(self.old / ".config/x")
+        put(self.old / "Documents/a.txt")
+        (self.old / "Films").symlink_to("/mnt/big")
+        person = self.person()
+        self.assertEqual(self.ids(person), ["loose", "documents"])
+        self.assertEqual((person["items"][0]["files"], person["linked"]), (1, ["Films"]))
+        self.assertIn(".config", person["apart"])
+        saved = self.save("test")
+        self.assertEqual((saved["saved"], saved["left"]), (False, 1))
+        self.assertEqual(saved["missing"], [{"what": "Films", "why": "a link, and what it leads to isn't copied"}])
+        listed = (self.stick_of(saved) / "Not copied.txt").read_text()
+        self.assertIn("never copied: ", listed)
+        (self.old / "Films").unlink()
+        self.assertTrue(self.save("test")["saved"])
+        # A file on the USB drive can't come in under a hidden name.
+        names = self.stick_of(saved) / "inputOS setup/files.jsonl"
+        names.write_text(names.read_text().replace('todo.txt"', 'todo.txt", "name": ".bash_profile"')
+                         + '{"at": "Files outside any folder/l", "to": "todo.txt"}\n')
+        person = self.bring("look", self.usb())["people"][0]
+        self.assertEqual(self.bring("copy", self.usb(), person["id"])["copied"], 2)
+        self.assertEqual(sorted(p.name for p in self.home.iterdir() if p.name != ".local"), ["Documents", "_.bash_profile"])
+
+    def test_loose_files_of_a_windows_home_and_drive(self):
+        user = self.windows()
+        put(user / "todo.txt", "mine")
+        put(user / "Favorites/shop.url")
+        (user / "My Documents").symlink_to("/mnt/Users/Pat/Documents")
+        (user / "Work").symlink_to("/mnt/D/Work")
+        put(self.root / "Data/books.xls")
+        put(self.root / "Users/Public/Documents/shared.txt")
+        put(self.root / "$Recycle.Bin/x")
+        found = self.bring("look", str(self.root))
+        self.assertEqual(sorted(found["elsewhere"]), ["Data", "Users/Public"])
+        person = self.person()
+        self.assertEqual(person["items"][0]["id"], "loose")
+        self.assertEqual(person["items"][0]["files"], 1)
+        self.assertEqual(person["linked"], ["Work"])
+        self.assertEqual(person["apart"], ["AppData", "Favorites"])
+        self.bring("copy", str(self.root), "Pat", "loose")
+        self.assertEqual((self.home / "todo.txt").read_text(), "mine")
+
     # ---- a drive made to do harm
+
+    def test_a_systems_name_is_only_a_name(self):
+        put(self.root / "@/usr/lib/os-release", 'NAME="x/../../.config/plasma-workspace/env/y"\n')
+        put(self.root / "@/etc/os-release", 'NAME="x/../../.config/plasma-workspace/env/y"\n')
+        put(self.old / ".config/user-dirs.dirs", 'XDG_DOCUMENTS_DIR="$HOME/Docs"\n')
+        put(self.old / "Docs/a.sh", "one")
+        put(self.home / "Documents/a.sh", "mine")
+        (self.old / "Docs/a (from x").mkdir()
+        person = self.person()
+        self.assertNotIn("/", person["system"])
+        self.assertEqual(self.bring("copy", str(self.root), "test")["beside"], 1)
+        self.assertFalse((self.home / ".config").exists())
+        self.assertEqual(len(list((self.home / "Documents").glob("a (from x*.sh"))), 1)
+
+    def test_a_saved_pictures_name_writes_no_settings(self):
+        self.windows()
+        folder = self.stick_of(self.save("Pat"))
+        path = folder / "inputOS setup/setup.json"
+        about = json.loads(path.read_text())
+        about["setup"]["picture"] = "a\n[Containments][99]\nplugin=injected\nx=.jpg"
+        about["system"] = "../../x\n"
+        path.write_text(json.dumps(about))
+        person = self.bring("look", self.usb())["people"][0]
+        self.assertNotIn("/", person["system"])
+        self.bring("setup", self.usb(), person["id"], "wallpaper")
+        self.bring("apply")
+        self.assertNotIn("\n[Containments][99]", self.read(APPLETS))
+        self.assertIn("Image=file://", self.read(APPLETS))
+
+    def test_a_desktop_file_never_comes_able_to_run(self):
+        put(self.old / "Desktop/x.desktop")
+        (self.old / "Desktop/x.desktop").chmod(0o755)
+        self.bring("copy", str(self.root), "test")
+        self.assertEqual((self.home / "Desktop/x.desktop").stat().st_mode & 0o111, 0)
 
     def test_a_link_named_like_a_half_copied_file_is_not_written_through(self):
         put(self.home / "Documents/thesis.odt", "mine")
@@ -595,8 +675,9 @@ class Bring(unittest.TestCase):
         put(self.base / "usb/Pat's things from Windows/mine.txt", "someone else's")
         before = tree(self.root)
         saved = self.save("Pat")
-        self.assertEqual(saved, {"saved": True, "folder": "Pat's things from Windows 2", "files": 5, "size": saved["size"],
-                                 "online": 1, "left": 0})
+        self.assertEqual(saved, {"saved": False, "finished": True, "folder": "Pat's things from Windows 2", "files": 5,
+                                 "size": saved["size"], "online": 1, "left": 0,
+                                 "missing": [{"what": "Documents/online.docx", "why": "only in OneDrive, not on the PC"}]})
         self.assertEqual(tree(self.root), before)
         self.assertEqual(self.bring("saves", self.usb())["saves"][0]["folder"], saved["folder"])
         folder = self.stick / saved["folder"]
@@ -681,6 +762,14 @@ class Bring(unittest.TestCase):
         done = subprocess.run([sys.executable, str(hurt), "save", str(self.root), self.usb(), "test"], capture_output=True, text=True, env=self.env())
         self.assertIn("came back different", json.loads(done.stdout.strip().split("\n")[-1])["refused"])
         self.assertEqual(self.bring("saves", self.usb())["saves"], [])
+        # The save's own files are read back as well.
+        for file in ("files.jsonl", "setup.json"):
+            hurt.write_text(BRING.read_text().replace(
+                "        self.same(at, text", "        if at.endswith('{}'):\n            open(self.inside(at), 'w').write('wrong')\n"
+                "        self.same(at, text".format(file)))
+            done = subprocess.run([sys.executable, str(hurt), "save", str(self.root), self.usb(), "test"], capture_output=True, text=True, env=self.env())
+            self.assertIn("came back different", json.loads(done.stdout.strip().split("\n")[-1])["refused"])
+            self.assertEqual(self.bring("saves", self.usb())["saves"], [])
         self.save("test")
         self.assertEqual(next(self.stick.rglob("a.txt")).read_text(), "right")
 
