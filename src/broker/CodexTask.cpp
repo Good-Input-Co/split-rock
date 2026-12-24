@@ -2,6 +2,7 @@
 #include "broker/CodexTask.h"
 
 #include "acp/Client.h"
+#include "app/ShuffleSettings.h"
 #include "ask/Fence.h"
 
 #include <QDir>
@@ -36,7 +37,7 @@ void CodexTask::start(const QString &prompt)
         return;
     }
     if (!m_agent.signedIn()) {
-        end(QStringLiteral("Codex isn't signed in. Sign in from Settings, under Shuffle Core."));
+        end(QStringLiteral("Codex isn't signed in. Sign in from %1.").arg(codexSignIn()));
         return;
     }
     codex::removeLeftovers(m_agent);
@@ -88,7 +89,7 @@ void CodexTask::session()
         return;
     m_client->newSession(m_work->path(), [this](const std::optional<acp::RpcError> &error) {
         if (error && error->code == acp::AuthRequiredCode) {
-            end(QStringLiteral("Codex isn't signed in. Sign in from Settings, under Shuffle Core."));
+            end(QStringLiteral("Codex isn't signed in. Sign in from %1.").arg(codexSignIn()));
             return;
         }
         if (error) {
@@ -114,7 +115,7 @@ void CodexTask::ask()
                                         {QStringLiteral("text"), m_prompt}}};
     m_client->prompt(blocks, [this](const QString &stopReason, const std::optional<acp::RpcError> &error) {
         if (error && error->code == acp::AuthRequiredCode)
-            end(QStringLiteral("Codex isn't signed in. Sign in from Settings, under Shuffle Core."));
+            end(QStringLiteral("Codex isn't signed in. Sign in from %1.").arg(codexSignIn()));
         else if (error && error->code == acp::AgentStoppedCode)
             end(QStringLiteral("Codex stopped."));
         else if (error)
