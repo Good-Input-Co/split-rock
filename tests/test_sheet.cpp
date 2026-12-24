@@ -8,6 +8,7 @@
 #include "desktop/AppIcons.h"
 #include "settings/SettingsHistory.h"
 
+#include <QQmlEngine>
 #include <QDir>
 #include <QFile>
 #include <QClipboard>
@@ -966,6 +967,32 @@ private Q_SLOTS:
         shows(QStringLiteral("spaceCard"), QStringLiteral("41-space-narrow"));
         space->close();
         QTRY_VERIFY(!full->isVisible());
+    }
+
+    // The bar moves back and forth until there is a count, then fills from
+    // its start: wherever it was at that moment, it goes back there.
+    void aBarWithACountStartsAtItsStart()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import \"file://" PROJECT_DIR "/qml\"\n"
+                          "Item { id: top; width: 400; height: 60\n"
+                          "property alias total: bar.total\n"
+                          "QtObject { id: theme; property color accent: 'black'; property color chip: 'grey'\n"
+                          "property color text: 'black'; property color quiet: 'grey'; property bool dark: false }\n"
+                          "CardProgress { id: bar; barObjectName: 'bar'; done: 40 } }", QUrl());
+        QScopedPointer<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        QQuickWindow window;
+        qobject_cast<QQuickItem *>(made.data())->setParentItem(window.contentItem());
+        window.show();
+        auto *fill = made->findChild<QQuickItem *>(QStringLiteral("bar"))->childItems().first();
+        QTRY_VERIFY(fill->x() > 20);
+        made->setProperty("total", 100);
+        QCOMPARE(fill->x(), 0.0);
+        QTRY_COMPARE(fill->width(), 160.0);
+        QCOMPARE(fill->x(), 0.0);
     }
 };
 
