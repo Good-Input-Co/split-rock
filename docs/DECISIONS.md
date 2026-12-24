@@ -1690,7 +1690,8 @@ originals are erased next.
 Protector warns about any sign-in script it can't show to be harmless. The
 one Bring your things leaves, once, to put a desktop setup in place is only
 recorded, when it is that script to the letter. It runs only the installed
-program, and that step can't start another.
+program, and that step can't start another, nor write any file but the
+settings files a setup is made of.
 
 Why: the warning came at the first sign-in after bringing a setup over, about
 Split Rock itself. Its Stop, pressed before signing out, would have kept the

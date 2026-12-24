@@ -393,6 +393,46 @@ class Bring(unittest.TestCase):
         self.assertTrue(json.loads(done.stdout)["applied"][0]["ok"])
         self.assertIn("'NoneType' object is not callable", done.stderr)
 
+    def test_the_sign_in_step_writes_only_a_setups_own_files(self):
+        # What it reads lies in the home, where any program can write.
+        self.old_setup()
+        bad = "[Desktop Entry]\nExec=/tmp/x\n"
+        start = self.home / ".config/autostart/x.desktop"
+        def waits(what, **notes):
+            done = self.bring("setup", str(self.root), "test", "cards")
+            record = self.home / ".local/share/split-rock/bring" / done["id"]
+            (record / "waiting").write_text(what)
+            for name, value in notes.items():
+                (record / (name + ".json")).write_text(json.dumps(value))
+            return record
+        empty = {"files": {}, "whole": {}, "panels": {}, "layouts": [], "wallpaper": "", "shortcuts": []}
+        for name in ("autostart/x.desktop", "../.config/autostart/x.desktop", str(start), "gooseberry/../autostart/x.desktop"):
+            keys = [["[Desktop Entry]", "Exec", "/tmp/x"]]
+            for plan in (dict(empty, whole={name: bad}), dict(empty, files={name: keys})):
+                waits("apply", plan=plan)
+                self.assertFalse(self.bring("apply")["applied"][0]["ok"])
+            waits("undo", plan=empty, wrote=[[name, "[Desktop Entry]", "Exec", "/tmp/x", None]])
+            self.assertFalse(self.bring("apply")["applied"][0]["ok"])
+            record = waits("undo", plan=dict(empty, whole={name: ""}), wrote=[], before={str(start): "kept"})
+            (record / "kept").write_text(bad)
+            self.assertFalse(self.bring("apply")["applied"][0]["ok"])
+            # Putting back after a failure reads the same notes.
+            record = waits("apply", plan=dict(empty, layouts=7), before={str(start): "kept"})
+            (record / "kept").write_text(bad)
+            self.assertFalse(self.bring("apply")["applied"][0]["ok"])
+        # Nor by way of a link with the right name.
+        (self.home / ".config/kaduncerc").symlink_to(start)
+        waits("apply", plan=dict(empty, whole={"kaduncerc": bad}))
+        self.assertFalse(self.bring("apply")["applied"][0]["ok"])
+        (self.home / ".config/kaduncerc").unlink()
+        # Nor by way of a link among the notes themselves.
+        (self.home / ".config/kaduncerc").write_text(bad)
+        start.parent.mkdir(exist_ok=True)
+        record = waits("apply", plan=dict(empty, whole={"kaduncerc": "[Spread]\nGap=1\n"}))
+        (record / "before-0").symlink_to(start)
+        self.assertFalse(self.bring("apply")["applied"][0]["ok"])
+        self.assertFalse(start.exists())
+
     def test_undo_before_the_sign_in(self):
         self.old_setup()
         done = self.bring("setup", str(self.root), "test", "cards")

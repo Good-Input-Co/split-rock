@@ -1787,6 +1787,21 @@ def setup(root, who, parts):
     say(result="waiting", id=ident, parts=parts, missing=have.missing())
 
 
+# The settings files a setup is made of, the only ones the sign-in may write.
+BROUGHT = {file for _, files in PARTS.values() for file in files} | {
+    APPLETS, "kglobalshortcutsrc", "split-rock-corerc", "shuffledockrc"}
+
+
+def settings_file(file):
+    """Where one of them is. What a bring notes down lies in the person's
+    home, where any program can write: a file of any other name, or a link to
+    one, could be something that starts by itself."""
+    path = os.path.join(CONFIG, file)
+    if file not in BROUGHT or os.path.basename(os.path.realpath(path)) != os.path.basename(file):
+        raise Refused("“{}” isn't a file a setup is made of.".format(file))
+    return path
+
+
 def waiting():
     found = []
     for ident in sorted(os.listdir(KEPT)) if os.path.isdir(KEPT) else []:
@@ -1815,7 +1830,7 @@ def put_in_place(record):
     plan, wrote = json.loads(read_settings(os.path.join(record, "plan.json"))), []
 
     def change(file, edit):
-        path = os.path.join(CONFIG, file)
+        path = settings_file(file)
         text = read_settings(path)
         ini, was = Ini(text), Ini(text)
         edit(ini)
@@ -1843,7 +1858,7 @@ def put_in_place(record):
     if plan["shortcuts"]:
         change("kglobalshortcutsrc", edit_keys(plan["shortcuts"]))
     for file, text in plan["whole"].items():
-        path = os.path.join(CONFIG, file)
+        path = settings_file(file)
         aside(record, path)
         write_text(path, text)
     if plan["layouts"]:
@@ -1909,6 +1924,7 @@ def run_look(record, commands):
 def put_back(record):
     """Every settings file as it was: for a bring that failed part way."""
     for path, name in json.loads(read_text(os.path.join(record, "before.json")) or "{}").items():
+        path = settings_file(os.path.relpath(path, CONFIG))
         if name:
             write_text(path, read_settings(os.path.join(record, name)))
         elif os.path.isfile(path):
@@ -1922,7 +1938,7 @@ def take_out(record):
     for file, *setting in json.loads(read_settings(os.path.join(record, "wrote.json")) or "[]"):
         files.setdefault(file, []).append(setting)
     for file, settings in files.items():
-        path = os.path.join(CONFIG, file)
+        path = settings_file(file)
         ini = Ini(read_settings(path))
         for group, key, old, new in settings:
             keys = ini.groups.setdefault(group, {})
@@ -1937,7 +1953,7 @@ def take_out(record):
         write_text(path, ini.text())
     before = json.loads(read_text(os.path.join(record, "before.json")) or "{}")
     for file, text in json.loads(read_settings(os.path.join(record, "plan.json")))["whole"].items():
-        path = os.path.join(CONFIG, file)
+        path = settings_file(file)
         if read_text(path) == text:
             if before.get(path):
                 write_text(path, read_settings(os.path.join(record, before[path])))
@@ -1959,8 +1975,8 @@ def apply():
     """At sign-in, before the desktop reads its settings. One that fails is
     put back, and never tried again at the next sign-in."""
     results = []
-    # Protector lets this step pass because it only writes settings: here,
-    # starting any program fails.
+    # Protector lets this step pass because it only writes the settings files
+    # in BROUGHT: here, starting any program fails.
     subprocess.Popen = None
 
     def late(*_):
@@ -1972,6 +1988,11 @@ def apply():
         pass
     for record, what in waiting():
         os.unlink(os.path.join(record, "waiting"))
+        # This tool puts no links among its notes, and writing through one
+        # would write anywhere.
+        if os.path.islink(record) or any(e.is_symlink() for e in os.scandir(record)):
+            results.append({"id": os.path.basename(record), "ok": False})
+            continue
         ok = True
         try:
             put_in_place(record) if what == "apply" else take_out(record)
