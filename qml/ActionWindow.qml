@@ -121,7 +121,7 @@ Window {
         }
     }
 
-    Component { id: updateCard; UpdateCard {} }
+    Component { id: updateCard; UpdateCard { viewBottom: scroller.contentY + scroller.height } }
     Component { id: spaceCard; SpaceCard {} }
     Component { id: installCard; InstallCard {} }
     Component { id: restoreCard; RestoreCard {} }

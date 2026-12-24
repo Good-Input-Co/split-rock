@@ -519,9 +519,8 @@ CardFrame {
         body: card.stage === "updating" || card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 
-    Flow {
-        width: card.innerWidth
-        spacing: 10
+    CardButtons {
+        frame: card
         visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating"
         Pill {
             objectName: "updateButton"
