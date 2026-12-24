@@ -16,7 +16,9 @@ Mail is written in Python, so it takes the drawings only (the two `.qml` files,
 the two pictures, the sums and this page), which its tests check; its own `windowmenu.py` opens the menu.
 
 - `TopBar.qml`: the icon, the window's buttons, and what a press on the empty
-  bar does. An app gives it colours, an icon and whatever stands in the middle.
+  bar does. An app gives it colours, an icon and whatever stands in the middle,
+  and `words`, what a screen reader says, where the app is translated: this
+  folder asks no translator of its own, as each app has a different one.
 - `TopBarFade.qml`: the shade on a paper that has gone under the bar.
   `make-fade.py` draws its two pictures.
 - `WindowMenu.cpp`: asks the desktop for the window's menu. It needs Wayland;

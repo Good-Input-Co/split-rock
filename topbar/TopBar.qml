@@ -19,6 +19,15 @@ Item {
     property bool iconEdge: false          // a white icon needs a hairline on a light window
     property string name: ""               // the window's name, for a screen reader and where it shows
     property bool named: true              // it may stand beside the icon
+    // What a screen reader says. An app that speaks other languages hands
+    // these over in its own way, all five.
+    property var words: ({
+        menu: name + ", window menu",
+        minimize: "Minimize",
+        maximize: "Maximize",
+        restore: "Restore size",
+        close: "Close"
+    })
     property color ink: "#141414"
     property color ground: window ? window.color : "transparent"
     property color wash: Qt.alpha(ink, 0.10)
@@ -150,7 +159,7 @@ Item {
         objectName: "topBarIcon"
         width: bar.before
         face: false
-        label: qsTr("%1, window menu").arg(bar.name)
+        label: bar.words.menu
         onStruck: if (bar.own) bar.openMenu(9, 40); else bar.iconPressed()
         Image {
             id: picture
@@ -231,7 +240,7 @@ Item {
         visible: bar.canMinimize
         x: bar.width - (bar.canMaximize ? 104 : 72)
         width: 32
-        label: qsTr("Minimize")
+        label: bar.words.minimize
         onClicked: bar.window.showMinimized()
         Mark { lines: [[5.5, 9, 12, 15.5, 18.5, 9]] }
     }
@@ -240,7 +249,7 @@ Item {
         visible: bar.canMaximize
         x: bar.width - 72
         width: 32
-        label: bar.filled ? qsTr("Restore size") : qsTr("Maximize")
+        label: bar.filled ? bar.words.restore : bar.words.maximize
         onClicked: bar.toggleSize()
         Mark { closed: bar.filled; lines: bar.filled ? [[12, 4.5, 19.5, 12, 12, 19.5, 4.5, 12]] : [[5.5, 15, 12, 8.5, 18.5, 15]] }
     }
@@ -248,7 +257,7 @@ Item {
         objectName: "topBarClose"
         x: bar.width - 40
         width: 32
-        label: qsTr("Close")
+        label: bar.words.close
         onClicked: bar.window.close()
         Mark { lines: [[6, 6, 18, 18], [18, 6, 6, 18]] }
     }
