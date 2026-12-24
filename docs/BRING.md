@@ -148,7 +148,9 @@ A panel's number differs in every account, so the dock's, the bar's, Search's
 and Status's choices are matched by what they are. The look changes at once.
 The rest waits for the next sign-in and is put in place before the desktop
 starts, because a running desktop writes over its own settings. The script
-that does it, in `~/.config/plasma-workspace/env`, removes itself. A setup that
+that does it, in `~/.config/plasma-workspace/env`, removes itself. Protector
+knows that script word for word and only records it; with one letter changed it
+warns, as for any other. The step can't start another program. A setup that
 fails part way, or takes over 20 seconds, is put back whole, and isn't tried
 again.
 

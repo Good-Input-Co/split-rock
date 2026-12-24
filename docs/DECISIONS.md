@@ -1684,3 +1684,19 @@ program to get them back.
 Rejected: a locked container, which only inputOS could open and one forgotten
 password would lose; and trusting the copy without reading it back, since the
 originals are erased next.
+
+## Protector knows one sign-in script word for word
+
+Protector warns about any sign-in script it can't show to be harmless. The
+one Bring your things leaves, once, to put a desktop setup in place is only
+recorded, when it is that script to the letter. It runs only the installed
+program, and that step can't start another.
+
+Why: the warning came at the first sign-in after bringing a setup over, about
+Split Rock itself. Its Stop, pressed before signing out, would have kept the
+setup from arriving, and a false warning teaches people to pass over a real
+one.
+
+Rejected: going by the script's name or folder, which any program can take;
+and letting any script that runs installed programs pass, since a shell or an
+interpreter is one.

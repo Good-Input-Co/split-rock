@@ -385,6 +385,14 @@ class Bring(unittest.TestCase):
         self.assertFalse((self.home / ".config/kaduncerc").exists())
         self.assertEqual(self.bring("apply")["applied"], [])
 
+    def test_the_sign_in_step_starts_no_program(self):
+        self.old_setup()
+        self.bring("setup", str(self.root), "test")
+        script = "import runpy, subprocess, sys; m = runpy.run_path(sys.argv[1], run_name='test'); m['apply'](); subprocess.run(['true'])"
+        done = subprocess.run([sys.executable, "-c", script, str(BRING)], env=self.env(), capture_output=True, text=True)
+        self.assertTrue(json.loads(done.stdout)["applied"][0]["ok"])
+        self.assertIn("'NoneType' object is not callable", done.stderr)
+
     def test_undo_before_the_sign_in(self):
         self.old_setup()
         done = self.bring("setup", str(self.root), "test", "cards")

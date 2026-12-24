@@ -297,7 +297,8 @@ QList<StartupEntry> startupEntries(const QList<Home> &homes, const QString &syst
         for (const QString &path : files(home.home + QStringLiteral("/.config/plasma-workspace/env"), {QStringLiteral("*.sh")})) {
             const QByteArray bytes = readPlain(path);
             found.append(StartupEntry{path, QStringLiteral("user"), uid, QFileInfo(path).fileName(),
-                                      QStringLiteral("/bin/sh ") + path, sha256(bytes), onlySetsVariables(bytes)});
+                                      QStringLiteral("/bin/sh ") + path, sha256(bytes),
+                                      onlySetsVariables(bytes) || bytes == bringSignInScript()});
         }
         wanted(home.home + QStringLiteral("/.config/systemd/user"), QStringLiteral("user"), uid);
     }
@@ -422,6 +423,13 @@ QString familyOf(const QString &path)
     if (path.contains(QLatin1String("/keyrings/")) || path.contains(QLatin1String("/kwalletd/")))
         return QStringLiteral("keyring");
     return QStringLiteral("browser");
+}
+
+QByteArray bringSignInScript()
+{
+    return "# Split Rock: puts what was brought over in place, once.\n"
+           "if [ -x '" SPLIT_ROCK_BRING "' ]; then /usr/bin/timeout -k 10 20 '" SPLIT_ROCK_BRING
+           "' apply >/dev/null 2>&1 || true; fi\n";
 }
 
 bool onlySetsVariables(const QByteArray &script)

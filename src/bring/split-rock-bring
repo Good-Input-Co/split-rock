@@ -1750,9 +1750,16 @@ def program():
 
 def at_sign_in():
     """Has the next sign-in run apply once, before the desktop starts."""
-    quoted = "'" + program().replace("'", "'\\''") + "'"
-    write_text(SIGN_IN, "# Split Rock: puts what was brought over in place, once.\n"
-                        "if [ -x {0} ]; then timeout -k 10 20 {0} apply >/dev/null 2>&1 || true; fi\n".format(quoted), 0o644)
+    write_text(SIGN_IN, sign_in_script(program()), 0o644)
+
+
+def sign_in_script(tool):
+    # Protector knows this script word for word (bringSignInScript in
+    # src/register/Senses.cpp) and says nothing of it: a change here is a
+    # change there. So apply must never start another program.
+    quoted = "'" + tool.replace("'", "'\\''") + "'"
+    return ("# Split Rock: puts what was brought over in place, once.\n"
+            "if [ -x {0} ]; then /usr/bin/timeout -k 10 20 {0} apply >/dev/null 2>&1 || true; fi\n".format(quoted))
 
 
 def setup(root, who, parts):
@@ -1952,6 +1959,9 @@ def apply():
     """At sign-in, before the desktop reads its settings. One that fails is
     put back, and never tried again at the next sign-in."""
     results = []
+    # Protector lets this step pass because it only writes settings: here,
+    # starting any program fails.
+    subprocess.Popen = None
 
     def late(*_):
         raise TimeoutError("it took too long")

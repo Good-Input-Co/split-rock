@@ -275,6 +275,8 @@ add_library(splitrock_register STATIC
 target_include_directories(splitrock_register PUBLIC src)
 target_link_libraries(splitrock_register PUBLIC Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_register PRIVATE -Wall -Wextra)
+target_compile_definitions(splitrock_register PRIVATE
+    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring")
 qt_add_executable(split-rock-register src/register/main.cpp)
 target_link_libraries(split-rock-register PRIVATE splitrock_register)
 target_compile_definitions(split-rock-register PRIVATE
