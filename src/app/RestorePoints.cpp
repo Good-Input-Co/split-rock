@@ -315,6 +315,13 @@ void RestorePoints::check()
     setStage(QStringLiteral("looking"));
     run(asPerson(m_lookScript), 30000, [this](int, const QString &output) {
         m_look = readLook(output);
+        // Cut short, the look knows nothing of the list: never none.
+        if (!sections(output).contains(QStringLiteral("end"))) {
+            m_look.denied = true;
+            m_look.listFree = false;
+            m_look.points.clear();
+            m_notShown = QStringLiteral("The computer was too busy to read the list. Nothing changed.");
+        }
         // Where the system lets the person read the list without a password,
         // it is read straight away, with no prompt and no tap.
         if (m_look.denied && m_look.listFree) {
@@ -342,7 +349,7 @@ void RestorePoints::listAsAdmin()
         const Look listed = readLook(output);
         // A prompt closed or refused, or a list that didn't come, leaves the
         // card where it was, saying so, with Show them to try again.
-        if (exitCode != 0 || !output.contains(QLatin1String("@@ list"))) {
+        if (exitCode != 0 || !sections(output).contains(QStringLiteral("end"))) {
             m_look.denied = true;
             m_look.points.clear();
             m_notShown = exitCode == 126 || exitCode == 127

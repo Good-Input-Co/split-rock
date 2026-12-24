@@ -1828,6 +1828,25 @@ private Q_SLOTS:
         recent.check();
         QTRY_VERIFY(!recent.busy() && recent.stage() == QLatin1String("nothing") && recent.whole());
         QVERIFY(recent.notice().isEmpty());
+
+        // Nor that there are no restore points, nothing to clear or nothing to
+        // tidy up.
+        const QString cut = QStringLiteral("printf '@@ snapper\\nyes\\n@@ list\\n{\\n'");
+        RestorePoints restore;
+        restore.setLookScript(cut);
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("denied"));
+        QVERIFY(restore.notShown().contains(QLatin1String("too busy")));
+        SpaceCleanup space;
+        space.setLookScript(cut);
+        space.check();
+        QTRY_COMPARE(space.stage(), QStringLiteral("nothing"));
+        QVERIFY(!space.whole());
+        TidyUp tidy;
+        tidy.setLookScript(cut);
+        tidy.check();
+        QTRY_COMPARE(tidy.stage(), QStringLiteral("nothing"));
+        QVERIFY(!tidy.whole());
     }
 
     // What the register did that no other log shows comes from its record:

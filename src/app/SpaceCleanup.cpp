@@ -618,6 +618,7 @@ void SpaceCleanup::check()
     clearProgress();
     setStage(QStringLiteral("looking"));
     run(asPerson(m_lookScript), 120000, [this](int, const QString &output) {
+        m_whole = sections(output).contains(QStringLiteral("end"));
         // Then the parts nothing uses, as the administrator's job counts
         // them; none are offered when it can't run.
         run(asPersonJob(QStringLiteral("unused")), 120000, [this, output](int code, const QString &unused) {
