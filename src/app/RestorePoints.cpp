@@ -25,8 +25,9 @@ echo "@@ list"
 command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>&1
 echo "@@ menu"
 command -v limine-snapper-sync >/dev/null 2>&1 && echo limine
-# GRUB lists them once their menu is written; a closed /boot can't be asked.
-[ -e /etc/grub.d/41_snapshots-btrfs ] && { [ -e /boot/grub/grub-btrfs.cfg ] || [ ! -x /boot/grub ]; } && echo grub
+# GRUB lists them once their menu is written, which sets the last one aside for
+# a while after each new one; a closed /boot can't be asked.
+[ -e /etc/grub.d/41_snapshots-btrfs ] && { [ ! -x /boot/grub ] || ls /boot/grub/grub-btrfs.* >/dev/null 2>&1; } && echo grub
 echo "@@ root"
 findmnt -no OPTIONS / 2>/dev/null
 cat /proc/cmdline 2>/dev/null
