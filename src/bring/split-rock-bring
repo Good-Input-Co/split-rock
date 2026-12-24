@@ -883,7 +883,7 @@ def asked_items(person):
             # stays() names the others.
             add(key, title, homes[0], os.path.join(HOME, place), pick=profile_part)
     tops = [n for n in (".ssh", ".gnupg", ".gitconfig", ".config/git")
-            if any(info is None or stat.S_ISREG(info.st_mode) for _, _, info in walk_tops(path, [n], key_part))]
+            if any(info is None or not stat.S_ISDIR(info.st_mode) for _, _, info in walk_tops(path, [n], key_part))]
     if tops:
         add("keys", ASKED[KEY_FILES][1], path, HOME, tops=tops, pick=key_part, private=True, place=["home", KEY_FILES])
     where = "" if windows else inside(path, FLATHUB)
@@ -998,20 +998,21 @@ def git_words(text):
 def ssh_words(text):
     """The servers in SSH's settings, and who the person is to each. The rest
     can start programs, or read other files that do."""
-    kept, host = [], True
+    kept, host = [], False
     for line in text.split("\n"):
         found = re.fullmatch(r"\s*([A-Za-z]+)(?:\s*=\s*|\s+)(\"?)(.*?)\2\s*", line)
         if not found:
             continue
         key, value = found.group(1).lower(), found.group(3)
-        # What follows a Match belongs to it alone, until the next Host.
+        # What follows a Match belongs to it alone, until the next Host; what
+        # stands before any would go for every server.
         if key in ("host", "match"):
             host = key == "host" and bool(re.fullmatch(r"[\w.*?!:\[\]@ \t-]{1,300}", value)) and not value.startswith("-")
             if host:
                 kept.append("Host " + value)
         elif host and key in SSH_KEEPS and PLAIN_VALUE.fullmatch(value):
             quoted = '"{}"'.format(value) if " " in value else value
-            kept.append(("    " if any(k.startswith("Host ") for k in kept) else "") + found.group(1) + " " + quoted)
+            kept.append("    " + found.group(1) + " " + quoted)
     return "".join(line + "\n" for line in kept)
 
 
@@ -1082,9 +1083,9 @@ def walk_tops(source, tops, pick):
             if stat.S_ISDIR(one[2].st_mode) and one[1] not in told and pick(one[1]):
                 told.add(one[1])
                 yield one
-        if stat.S_ISREG(info.st_mode):
+        if stat.S_ISREG(info.st_mode) or (stat.S_ISLNK(info.st_mode) and path == os.path.join(source, top)):
             if pick(top):
-                yield path, top, info
+                yield path, top, info  # a link is only named, as what didn't come
         elif stat.S_ISDIR(info.st_mode):
             for inner, rel, more in walk(path):
                 rel = top + "/" + rel if rel else top
@@ -1787,6 +1788,8 @@ class Copy:
                 elif stat.S_ISLNK(info.st_mode):
                     if self.person["kind"] == "windows":
                         self.left.append((path, "only online, or a link"))
+                    elif item["id"] == "app/keys":
+                        self.left.append((path, "a link, and keys and their settings come only as files"))
                     else:
                         self.link(path, rel, target)
                 elif stat.S_ISREG(info.st_mode):
@@ -1800,7 +1803,7 @@ class Copy:
                 if error.errno == 28:
                     raise Refused("This computer ran out of room. What was copied so far is kept.")
                 self.left.append((path, error.strerror or str(error)))
-        for rel, to in saved_links(item) if "listed" in item else ():
+        for rel, to in saved_links(item) if "listed" in item and item["id"] != "app/keys" else ():
             self.link(os.path.join(source, rel), rel, os.path.join(item["to"], rel), to)
 
 

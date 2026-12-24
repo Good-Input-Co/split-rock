@@ -460,6 +460,28 @@ class Bring(unittest.TestCase):
         self.assertEqual(self.bring("undo", done["id"])["kept"], 0)
         self.assertFalse((self.home / ".var").exists())
 
+    def test_no_link_comes_among_the_keys(self):
+        names = (".ssh/config", ".gitconfig", ".config/git/config")
+        put(self.old / "Documents/g", "Match exec x")
+        put(self.old / ".ssh/id_ed25519")
+        put(self.old / ".config/git/ignore")
+        for name in names:
+            (self.old / name).symlink_to("../" * name.count("/") + "Documents/g")
+        (self.old / ".ssh/more").symlink_to("../Documents")
+        def check(done):
+            for name in (*names, ".ssh/more"):
+                self.assertFalse(os.path.lexists(self.home / name), name)
+            self.assertTrue((self.home / ".ssh/id_ed25519").is_file() and (self.home / "Documents/g").is_file())
+            self.bring("undo", done["id"])
+        done = self.bring("copy", str(self.root), "test", "documents", "app/keys")
+        self.assertEqual(done["left"], 4)
+        check(done)
+        folder = self.stick_of(self.save("test", "documents", "app/keys"))
+        with open(folder / "inputOS setup/files.jsonl", "a") as listed:
+            for name in names:
+                listed.write(json.dumps({"at": "SSH and signing keys/" + name, "to": "../Documents/g"}) + "\n")
+        check(self.bring("copy", str(self.stick), folder.name, "documents", "app/keys"))
+
     def test_keys_that_were_cut_short_carry_on(self):
         key = ".gnupg/private-keys-v1.d/{}.key".format("A" * 40)
         put(self.old / key)
@@ -484,7 +506,7 @@ class Bring(unittest.TestCase):
         # Both can start programs: only plain words come, and that is said.
         self.assertEqual((self.home / ".gitconfig").read_text(),
                          '[user]\n\tname = "Pat O\'Test"\n\temail = "pat@example.org"\n[commit]\n\tgpgsign = "true"\n')
-        self.assertEqual((self.home / ".ssh/config").read_text(), "User pat\nHost lake shore\n    HostName lake.example\n    Port 2222\n"
+        self.assertEqual((self.home / ".ssh/config").read_text(), "Host lake shore\n    HostName lake.example\n    Port 2222\n"
                                                                   "    IdentityFile ~/.ssh/id_ed25519\nHost b\n    User b\n")
         self.assertEqual(done["left"], 2)
         self.assertIn(".gitconfig  (only names", Path(done["list"]).read_text())

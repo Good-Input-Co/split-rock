@@ -84,7 +84,7 @@ What Split Rock does not do yet, and what it will not do.
   haven't.
 - A browser brought whole trusts the old drive: its extensions, its proxy and
   the certificate authorities it was told to trust come with it. So does a
-  Flathub app's own data.
+  Flathub app's own data, and the servers SSH knew there.
 - Saving to a USB drive has been tested on FAT32 and exFAT drive images, not
   on a real USB drive, nor one pulled out half way.
 - `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings
