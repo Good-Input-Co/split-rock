@@ -1002,10 +1002,8 @@ def new_bring(system):
 def same_file(one, two, a, b):
     if a.st_size != b.st_size:
         return False
-    # Both read, unless the time is the same to a finer part than any two
-    # files share by chance.
-    if a.st_mtime_ns == b.st_mtime_ns and a.st_mtime_ns % 10 ** 9:
-        return True
+    # Always read: two files written in the same tick of the clock have the
+    # same time to the last digit.
     with open(one, "rb") as left, open(two, "rb") as right:
         while True:
             x, y = left.read(1 << 20), right.read(1 << 20)

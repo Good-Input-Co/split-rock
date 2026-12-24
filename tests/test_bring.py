@@ -550,6 +550,13 @@ class Bring(unittest.TestCase):
 
     # ---- a drive made to do harm
 
+    def test_two_files_of_one_size_and_time_both_come(self):
+        put(self.old / "Documents/a.txt", "one")
+        put(self.home / "Documents/a.txt", "two")
+        for path in (self.old, self.home):
+            os.utime(path / "Documents/a.txt", ns=(5, 1700000000123456789))
+        self.assertEqual(self.bring("copy", str(self.root), "test")["beside"], 1)
+
     def test_a_systems_name_is_only_a_name(self):
         put(self.root / "@/usr/lib/os-release", 'NAME="x/../../.config/plasma-workspace/env/y"\n')
         put(self.root / "@/etc/os-release", 'NAME="x/../../.config/plasma-workspace/env/y"\n')
