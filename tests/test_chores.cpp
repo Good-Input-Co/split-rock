@@ -1805,6 +1805,9 @@ private Q_SLOTS:
             twice.insert(item.kind, item);
         QCOMPARE(twice.value(QStringLiteral("update")).title, QStringLiteral("2 parts of the system updated"));
         QVERIFY(twice.value(QStringLiteral("update")).detail.startsWith(QStringLiteral("Including KCalc · ")));
+        // Each at its own time, the last of the day.
+        QVERIFY(twice.value(QStringLiteral("update")).when != twice.value(QStringLiteral("remove")).when);
+        QCOMPARE(twice.value(QStringLiteral("remove")).when.toUTC().time(), QTime(15, 0));
         QCOMPARE(twice.value(QStringLiteral("remove")).title, QStringLiteral("1 part of the system removed"));
         // Nothing at all: nothing to show.
         QVERIFY(RecentChanges::readLook(QStringLiteral("@@ kernel\n6.1\npresent\n@@ end\n"), {}, Now).items.isEmpty());
