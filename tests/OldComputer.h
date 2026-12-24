@@ -114,7 +114,10 @@ private:
     // The programs split-rock-bring asks, each with its answers beside it.
     bool tools() const
     {
-        return put(QStringLiteral("bin/lsblk"), script("cat \"$here/now.json\""), true)
+        // The real lsblk puts what a drive holds inside it only when NAME is
+        // among the columns; without it, this one has nothing to show.
+        return put(QStringLiteral("bin/lsblk"), script("case \",$4,\" in *,NAME,*) exec cat \"$here/now.json\" ;; esac\n"
+                                                       "echo '{\"blockdevices\": []}'"), true)
             && put(QStringLiteral("bin/udevadm"), script("true"), true)
             // The Trash, kept beside the pretend home.
             && put(QStringLiteral("bin/gio"), script("shift 2; mkdir -p \"$here/trash\"; mv --backup=numbered -- \"$@\" \"$here/trash/\""), true)
