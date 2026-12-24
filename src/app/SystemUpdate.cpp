@@ -61,10 +61,6 @@ fi
 echo "@@ launchers"
 # Each package the update changes, by the name its launcher gives it.
 [ -n "$updates" ] && printf '%s\n' "$updates" | awk '{ print $1 }' | @LAUNCHERS@
-echo "@@ community"
-if command -v paru >/dev/null 2>&1; then paru -Qua 2>/dev/null; elif command -v yay >/dev/null 2>&1; then yay -Qua 2>/dev/null; fi
-echo "@@ apps"
-command -v flatpak >/dev/null 2>&1 && flatpak remote-ls --updates --columns=application 2>/dev/null
 echo "@@ free"
 df -Pk / 2>/dev/null | awk 'NR==2 {print $4}'
 echo "@@ power"
@@ -90,6 +86,10 @@ for d in "${XDG_DATA_HOME:-$HOME/.local/share}" /usr/share; do
 done
 echo "@@ lastupdate"
 grep -a "starting full system upgrade" /var/log/pacman.log 2>/dev/null | tail -n 1
+echo "@@ community"
+if command -v paru >/dev/null 2>&1; then paru -Qua 2>/dev/null; elif command -v yay >/dev/null 2>&1; then yay -Qua 2>/dev/null; fi
+echo "@@ apps"
+command -v flatpak >/dev/null 2>&1 && flatpak remote-ls --updates --columns=application 2>/dev/null
 echo "@@ news"
 command -v curl >/dev/null 2>&1 && curl -fsS --max-time 10 https://archlinux.org/feeds/news/ 2>/dev/null
 echo
@@ -593,7 +593,7 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     } else if (sections.contains(QStringLiteral("unfetched"))
                || (!sections.contains(QStringLiteral("community")) && !sections.contains(QStringLiteral("end")))) {
         // The lists couldn't be fetched, or the look ran out of time before
-        // it got past them.
+        // it got past them and past what an update has to wait for.
         plan.system = -1;
         plan.unfetched = true;
     } else {
@@ -687,6 +687,11 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     }
     plan.appIds = sections.value(QStringLiteral("apps"));
     plan.apps = plan.appIds.size();
+    // Cut short while asking for apps, the look can't say nothing is waiting.
+    if (plan.nothing() && !sections.contains(QStringLiteral("news")) && !sections.contains(QStringLiteral("end"))) {
+        plan.system = -1;
+        plan.unfetched = true;
+    }
 
     // Whether the update can start, and what to read first.
     const QStringList snapshots = sections.value(QStringLiteral("snapshots"));

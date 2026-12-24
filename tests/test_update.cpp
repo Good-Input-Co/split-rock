@@ -377,6 +377,19 @@ private Q_SLOTS:
 
         // Stopped while it was still fetching.
         QVERIFY(SystemUpdate::readLook(QStringLiteral("@@ system\n\nStopped: it was still running when its time was up."), Now).unfetched);
+        // Cut while asking for apps: nothing waiting isn't known, and an update
+        // that is known keeps every reason to wait.
+        const QString cut = QStringLiteral("@@ system\n%1@@ free\n1000\n@@ busy\nlocked\n@@ community\n@@ apps\n");
+        QVERIFY(SystemUpdate::readLook(cut.arg(QString()), Now).unfetched);
+        const SystemUpdate::Plan known = SystemUpdate::readLook(cut.arg(QStringLiteral("htop 3.4-1 -> 3.5-1\n")), Now);
+        QVERIFY(!known.unfetched);
+        QCOMPARE(known.blockers.size(), 2);
+        // Those reasons are read before anything only the network has.
+        const QString look = SystemUpdate::fullLook();
+        for (const char *section : {"free", "power", "snapshots", "busy"}) {
+            const qsizetype at = look.indexOf(QStringLiteral("echo \"@@ %1\"").arg(QLatin1String(section)));
+            QVERIFY(at > 0 && at < look.indexOf(QStringLiteral("echo \"@@ community\"")));
+        }
         // A list from the last fetch stands; that nothing waits doesn't.
         QVERIFY(!SystemUpdate::quickLook().contains(QStringLiteral("unfetched")));
         update.setLookScript(QStringLiteral("sleep 0.3; echo '@@ system'; echo '@@ unfetched'"));
