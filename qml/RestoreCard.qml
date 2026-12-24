@@ -14,7 +14,8 @@ CardFrame {
     readonly property var chosen: card.job.chosen
     property bool all: false
     readonly property int kept: card.job.kept
-    readonly property string keepName: card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
+    readonly property bool limineKeeps: card.job.keepTool === "limine-snapper-restore"
+    readonly property string keepName: card.limineKeeps ? "Limine's restore tool" : card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
     hue: "amber"
 
     function iconFor(kind) {
@@ -138,7 +139,8 @@ CardFrame {
     CardNote {
         visible: card.stage === "booted"
         tone: card.tone
-        text: card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
+        text: card.limineKeeps ? "If everything is right, tap Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it."
+            : card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
                                        : "To keep it, restart normally and install Btrfs Assistant, then put back number " + card.job.bootedFrom + " there."
     }
 

@@ -1072,6 +1072,10 @@ private Q_SLOTS:
         QVERIFY(look.configured);
         QCOMPARE(look.menu, QStringLiteral("limine"));
         QCOMPARE(look.keepTool, QStringLiteral("btrfs-assistant-launcher"));
+        // Limine's own tool, where it is there, puts the matching kernel back.
+        QString limine = fixture(QStringLiteral("restore-look.txt"));
+        limine.replace(QStringLiteral("@@ tools\n"), QStringLiteral("@@ tools\nlimine-snapper-restore\n"));
+        QCOMPARE(RestorePoints::readLook(limine).keepTool, QStringLiteral("limine-snapper-restore"));
         QCOMPARE(look.bootedFrom, -1);
         QVERIFY(look.homeSeparate);
         // Pairs are one point; the one after is left out, newest first.
