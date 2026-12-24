@@ -321,7 +321,7 @@ is_build_input() {
 # suite's own parts, and any package another installed package needs.
 system_part() {
     case $1 in
-        base|filesystem|glibc|bash|coreutils|pacman|sudo|dbus|polkit|mesa|snapper|btrfs-progs|networkmanager|grub|sddm|plasma-login-manager|pipewire|wireplumber|flatpak|konsole|dolphin|systemsettings|kinfocenter|plasma-systemmonitor|kadunce|tettegouche|temperance|gooseberry|linux|linux-*|systemd*|limine*|cachyos-*|split-rock*|shuffle*|pipewire-*|xorg-server*|xdg-desktop-portal*|qt6-*|kf6*|nvidia*|*-firmware|base-*|plasma*|kwin*|breeze*|kde-*|kscreen*|libplasma*|polkit-*|sddm-*)
+        base|filesystem|glibc|bash|coreutils|pacman|sudo|dbus|polkit|mesa|snapper|btrfs-progs|networkmanager|grub|sddm|plasma-login-manager|pipewire|wireplumber|flatpak|konsole|dolphin|systemsettings|kinfocenter|plasma-systemmonitor|kadunce|tettegouche|temperance|gooseberry|linux|linux-*|systemd*|limine*|cachyos-*|split-rock*|shuffle*|pipewire-*|xorg-server*|xdg-desktop-portal*|qt6-*|kf6*|nvidia*|*-firmware|base-*|plasma*|kwin*|breeze*|kde-*|kscreen*|libplasma*|polkit-*|sddm-*|inputos*)
             echo "system"; return 0 ;;
     esac
     info=$(pacman -Qi -- "$1" 2>/dev/null) || return 1
