@@ -93,13 +93,13 @@ CardFrame {
         heading: card.asking ? card.confirming.confirmTitle
                : card.stage === "looking" ? "Looking at what changed"
                : card.stage === "working" ? card.job.now
-               : card.stage === "nothing" ? "Nothing changed lately"
+               : card.stage === "nothing" ? (card.job.whole ? "Nothing changed lately" : "Not everything was looked at")
                : card.latest.title !== undefined ? "Your last change: " + card.latest.title
                : "What changed lately"
         sub: card.asking ? card.confirming.confirmSub
            : card.stage === "looking" ? "The last two weeks. It only reads; nothing changes."
            : card.stage === "working" ? "This takes a moment. What changed looks again when it's done."
-           : card.stage === "nothing" ? "No updates, installs, settings or stopped services in the last two weeks."
+           : card.stage === "nothing" ? (card.job.whole ? "No updates, installs, settings or stopped services in the last two weeks." : "Nothing was found in what was.")
            : card.latest.title !== undefined ? card.latest.day + ". Undo puts it back as it was; below is everything else from the last two weeks."
            : "The last two weeks, newest first. Each has its way back."
     }
