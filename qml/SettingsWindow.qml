@@ -17,6 +17,7 @@ Window {
     minimumWidth: 360
     minimumHeight: 420
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     Theme { id: theme }
 
@@ -95,17 +96,23 @@ Window {
         border.color: chosen ? theme.accent : theme.edge
     }
 
+    WindowBar {
+        id: bar
+        window: settingsWindow
+        page: scroller
+    }
+
     Flickable {
         id: scroller
         anchors.fill: parent
-        contentHeight: page.implicitHeight + 48
+        contentHeight: page.y + page.implicitHeight + 24
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         WheelScroll { flickable: scroller }
 
         Column {
             id: page
-            x: 24; y: 24
+            x: 24; y: bar.tall + 8
             width: scroller.width - 48
             spacing: 20
 

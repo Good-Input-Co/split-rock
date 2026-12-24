@@ -8,3 +8,4 @@ Icon=io.github.carlsonjm.SplitRock
 Categories=Settings;Utility;System;
 Keywords=ask;codex;qwen;model;split rock;
 StartupNotify=true
+SingleMainWindow=true

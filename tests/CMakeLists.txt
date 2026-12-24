@@ -60,6 +60,7 @@ foreach(name test_protocol test_codex)
 endforeach()
 split_rock_test(test_codex_window PretendFixture.h)
 target_link_libraries(test_codex_window PRIVATE splitrock_codex Qt6::Gui Qt6::Quick)
+splitrock_topbar(test_codex_window)
 target_compile_definitions(test_codex_window PRIVATE
     PRETEND_PROGRAM="$<TARGET_FILE:split-rock-pretend-assistant>"
     SCRIPTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/pretend-scripts")
@@ -79,6 +80,7 @@ qt_add_resources(test_codex_window "codex_window_for_test"
         ${PROJECT_SOURCE_DIR}/qml/CardHead.qml
         ${PROJECT_SOURCE_DIR}/qml/CardRow.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
 )
 
 # Core, the front desk: its judgement, when it speaks, its files and its bus
@@ -118,6 +120,7 @@ set_tests_properties(test_battery PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMEN
 split_rock_test(test_sheet)
 target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
+splitrock_topbar(test_sheet)
 qt_add_resources(test_sheet "sheet_for_test"
     PREFIX "/"
     BASE "${PROJECT_SOURCE_DIR}"
@@ -147,6 +150,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/ProtectorCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ChangesCard.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
 )
 
 # What changed's ways back on the real desktop: it changes the person's own
@@ -183,6 +187,7 @@ set_tests_properties(test_tools PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}
 # Split Rock Settings, against Ask on a bus of the test's own.
 add_executable(test_settings_window test_settings_window.cpp)
 target_link_libraries(test_settings_window PRIVATE splitrock_ask splitrock_settings Qt6::Gui Qt6::Quick Qt6::Test)
+splitrock_topbar(test_settings_window)
 qt_add_resources(test_settings_window "settings_window_for_test"
     PREFIX "/"
     BASE "${PROJECT_SOURCE_DIR}"
@@ -193,6 +198,7 @@ qt_add_resources(test_settings_window "settings_window_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
 )
 add_test(NAME test_settings_window COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_settings_window>)
