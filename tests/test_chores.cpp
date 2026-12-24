@@ -2195,6 +2195,14 @@ private Q_SLOTS:
             if (i.id == QLatin1String("packages"))
                 QCOMPARE(HealthCheck::tile(i), QStringLiteral("An update was cut off"));
         }
+        // One that left a package half changed can't be finished: the row leads
+        // back to before it.
+        stuck.replace(QStringLiteral("@@ downloads\n"), QStringLiteral("@@ halfway\nkcalc-26.12.0-1\n@@ downloads\n"));
+        const QList<HealthCheck::Item> half = HealthCheck::readLook(stuck, Now);
+        const auto cut = std::find_if(half.cbegin(), half.cend(), [](const HealthCheck::Item &i) { return i.id == QLatin1String("packages"); });
+        QVERIFY(cut != half.cend());
+        QCOMPARE(cut->action, QStringLiteral("restore"));
+        QCOMPARE(HealthCheck::tile(*cut), QStringLiteral("An update was cut off"));
         // Nothing found, nothing said.
         for (const HealthCheck::Item &i : HealthCheck::readLook(fixture(QStringLiteral("health-look.txt")), Now))
             QVERIFY(i.id != QLatin1String("restart") && i.id != QLatin1String("packages") && i.id != QLatin1String("downloads"));

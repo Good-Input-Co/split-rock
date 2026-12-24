@@ -21,6 +21,8 @@ CardFrame {
     // what can go ahead now.
     readonly property var held: card.plan.held || ({})
     readonly property bool holding: card.reading && !!card.held.heading
+    // Cut off with a package half changed: only a restore point finishes it.
+    readonly property bool goBack: card.stage === "cutoff" && card.plan.halfway === true && card.plan.snapshots === true
     readonly property bool heldDone: card.stage === "done" && (card.result.heldBack || 0) > 0
     // The wait ended but the update goes on in the register: said calmly.
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
@@ -63,8 +65,9 @@ CardFrame {
             case "nothing": return card.plan.community > 0
                                    ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
                                    : "Nothing needs doing."
-            case "cutoff": return card.job.cutOffNote !== "" ? card.job.cutOffNote
-                                  : "It stopped before it finished, so nothing can install. Put it right, then update again to finish it."
+            case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+                                  : card.job.cutOffNote !== "" ? card.job.cutOffNote
+                                  : "It stopped before it finished, so nothing can install. Put it right, then update again."
             case "clearing": return "Clearing what it left behind."
             case "updating": return "You can keep working. The computer stays awake until it's done."
             case "done": return card.result.installed === 1 ? "1 package was updated."
@@ -539,9 +542,9 @@ CardFrame {
             filled: true
             tone: card.tone
             toneInk: theme.hueInk
-            iconPath: Icons.lock
-            text: "Put it right"
-            onClicked: card.job.clearCutOff()
+            iconPath: card.goBack ? Icons.history : Icons.lock
+            text: card.goBack ? "Restore points" : "Put it right"
+            onClicked: card.goBack ? helpers.openChore("restore") : card.job.clearCutOff()
         }
         Pill {
             objectName: "updateButton"

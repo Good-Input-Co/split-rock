@@ -87,6 +87,9 @@ public:
         // pacman's lock was left by an update or install that was cut off:
         // nothing installs until it is cleared.
         bool cutOff = false;
+        // It left a package half changed: pacman refuses to update or
+        // reinstall that one, so only a restore point puts it right.
+        bool halfway = false;
         // Community (AUR) packages with a newer recipe; never part of the
         // update, each is offered on its own.
         int community = 0;
