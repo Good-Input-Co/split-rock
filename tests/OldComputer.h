@@ -47,15 +47,45 @@ public:
             && put(QStringLiteral("shut.json"), lsblk({})) && put(QStringLiteral("open.json"), lsblk(opened, "null"))
             && put(QStringLiteral("mounted.json"), lsblk(opened, '"' + path(QStringLiteral("drive")).toUtf8() + '"'))
             && put(QStringLiteral("now.json"), lsblk({}))
-            && put(QStringLiteral("bin/lsblk"), script("cat \"$here/now.json\""), true)
-            && put(QStringLiteral("bin/udevadm"), script("true"), true)
-            // The Trash, kept beside the pretend home.
-            && put(QStringLiteral("bin/gio"), script("shift 2; mkdir -p \"$here/trash\"; mv --backup=numbered -- \"$@\" \"$here/trash/\""), true)
-            && put(QStringLiteral("bin/udisksctl"), script("echo \"$@\" >> \"$here/asked\"\ncase \"$1\" in\n"
-                                                          "unlock) [ \"$(cat)\" = right ] || exit 1; cp \"$here/open.json\" \"$here/now.json\" ;;\n"
-                                                          "mount) cp \"$here/mounted.json\" \"$here/now.json\" ;;\n"
-                                                          "unmount) cp \"$here/open.json\" \"$here/now.json\" ;;\n"
-                                                          "lock) cp \"$here/shut.json\" \"$here/now.json\" ;;\nesac"), true);
+            && tools();
+    }
+
+    // A USB drive with what an install saved from Windows, instead.
+    bool makeSaved()
+    {
+        const QString save = QStringLiteral("drive/Pat's things from Windows/");
+        const auto lsblk = [](const QByteArray &where) {
+            return QByteArray(R"({"blockdevices": [{"path": "/dev/usb", "type": "disk", "model": "SanDisk Ultra", "children": [)"
+                              R"({"path": "/dev/usb1", "fstype": "exfat", "size": 64000000000, "hotplug": true, "mountpoints": [%1]}]}]})")
+                .replace("%1", where);
+        };
+        const QByteArray setup =
+            R"({"version": 1, "name": "Pat", "kind": "windows", "system": "Windows", "home": "", "files": 2, "size": 2097159, "saved": 1,)"
+            R"( "items": [{"id": "documents", "title": "Documents", "kind": "folder", "folder": "Documents", "to": ["documents", "."]},)"
+            R"( {"id": "bookmarks/chrome", "title": "Bookmarks from Chrome", "kind": "bookmarks", "folder": "Marks", "to": ["documents", "."]}],)"
+            R"( "setup": {"look": "dark", "picture": "Lake.png", "programs": [)"
+            R"({"id": "chrome", "name": "Google Chrome", "pinned": true}, {"id": "word", "name": "Word", "pinned": true},)"
+            R"( {"id": "spotify", "name": "Spotify", "pinned": false}, {"id": "photos", "name": "Photos", "pinned": true},)"
+            R"( {"id": "canva", "name": "Canva", "pinned": false}, {"id": "valorant", "name": "VALORANT", "pinned": false}]}})";
+        return m_dir.isValid() && put(save + QStringLiteral("inputOS setup/setup.json"), setup)
+            && put(save + QStringLiteral("Documents/letter.txt"), "a letter")
+            && put(save + QStringLiteral("Marks/Bookmarks from Chrome.html"), "marks")
+            && QFile::copy(QStringLiteral(PROJECT_DIR "/assets/readme/hero-dec.jpg"), path(save + QStringLiteral("inputOS setup/wallpaper")))
+            && put(QStringLiteral("new/.config/plasma-org.kde.plasma.desktop-appletsrc"),
+                   "[Containments][2]\nplugin=co.goodinput.shuffle.bottomsurface\n\n[Containments][2][General]\nlaunchers=\n")
+            && put(QStringLiteral("share/applications/org.kde.gwenview.desktop"), "[Desktop Entry]\nName=Gwenview\nIcon=gwenview\n")
+            && put(QStringLiteral("share/shuffle/setup/shuffle-setup"), "#!/bin/sh\n", true)
+            && put(QStringLiteral("shut.json"), lsblk("null")) && put(QStringLiteral("open.json"), lsblk("null"))
+            && put(QStringLiteral("mounted.json"), lsblk('"' + path(QStringLiteral("drive")).toUtf8() + '"'))
+            && put(QStringLiteral("now.json"), lsblk("null"))
+            && tools();
+    }
+
+    // Adds a Flathub app to this pretend computer; Spotify can't be.
+    QString appScript() const
+    {
+        return QStringLiteral("[ \"$2\" != com.spotify.Client ] || exit 1\necho \"$1 $2\" >> '%1/added'\n"
+                              "echo '[Desktop Entry]' > \"%1/share/applications/$2.desktop\"\n").arg(m_dir.path());
     }
 
     QStringList program() const
@@ -81,6 +111,20 @@ public:
     bool locked() const { return read(QStringLiteral("now.json")) == read(QStringLiteral("shut.json")); }
 
 private:
+    // The programs split-rock-bring asks, each with its answers beside it.
+    bool tools() const
+    {
+        return put(QStringLiteral("bin/lsblk"), script("cat \"$here/now.json\""), true)
+            && put(QStringLiteral("bin/udevadm"), script("true"), true)
+            // The Trash, kept beside the pretend home.
+            && put(QStringLiteral("bin/gio"), script("shift 2; mkdir -p \"$here/trash\"; mv --backup=numbered -- \"$@\" \"$here/trash/\""), true)
+            && put(QStringLiteral("bin/udisksctl"), script("echo \"$@\" >> \"$here/asked\"\ncase \"$1\" in\n"
+                                                          "unlock) [ \"$(cat)\" = right ] || exit 1; cp \"$here/open.json\" \"$here/now.json\" ;;\n"
+                                                          "mount) cp \"$here/mounted.json\" \"$here/now.json\" ;;\n"
+                                                          "unmount) cp \"$here/open.json\" \"$here/now.json\" ;;\n"
+                                                          "lock) cp \"$here/shut.json\" \"$here/now.json\" ;;\nesac"), true);
+    }
+
     QByteArray script(const QByteArray &body) const { return "#!/bin/sh\nhere='" + m_dir.path().toUtf8() + "'\n" + body + "\n"; }
 
     QString folder(const QString &inner) const

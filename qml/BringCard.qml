@@ -12,6 +12,8 @@ Item {
     readonly property var job: helpers.bring
     readonly property string stage: card.job.stage
     readonly property bool looking: ["looking", "opening", "reading", "undoing"].indexOf(card.stage) >= 0
+    // The one drive found holds things saved before an install.
+    readonly property bool saved: card.job.drives.length === 1 && card.job.drives[0].usb === true
     readonly property real innerWidth: body.width
     // The buttons stand at the foot of the window, or after a longer card.
     readonly property real gap: 20
@@ -38,6 +40,7 @@ Item {
                 case "unlock": return Icons.lock
                 case "people": return Icons.person
                 case "files": return Icons.folder
+                case "programs": return Icons.apps
                 case "setup": return Icons.sliders
                 case "copying": return Icons.bring
                 case "done": return Icons.check
@@ -51,12 +54,14 @@ Item {
                 switch (card.stage) {
                 case "looking": return "Looking for other systems"
                 case "drives": return n === 0 ? "No other system is on this computer"
+                                    : card.saved ? "Your things are on the " + card.job.drives[0].title
                                     : n === 1 ? "Another drive is on this computer" : n + " other drives are on this computer"
                 case "unlock": return card.job.recoveryKey ? "Unlock your Windows drive" : "Unlock the drive"
                 case "opening": return "Opening the drive"
                 case "reading": return "Looking through it"
                 case "people": return "Whose things are yours?"
                 case "files": return "Pick what comes"
+                case "programs": return "Your programs, and what they become"
                 case "setup": return card.job.shuffle ? "Your Shuffle setup" : "Your desktop"
                 case "copying": return "Bringing your things over"
                 case "done": return card.job.cameSize !== "0 KB" ? card.job.cameSize + " came over" : "Your setup came over"
@@ -69,7 +74,8 @@ Item {
             sub: {
                 switch (card.stage) {
                 case "looking": return "On this computer, and on any drive plugged in."
-                case "drives": return card.job.drives.length === 0 ? "Plug in the old computer's drive, then look again."
+                case "drives": return card.job.drives.length === 0 ? "Plug in the old computer's drive, or the USB drive your things were saved to, then look again."
+                                    : card.saved ? "They were saved from " + card.job.drives[0].from + " before it was replaced. Nothing on the USB drive changes."
                                     : "Pick the one to bring your things from. Nothing on it changes."
                 case "unlock": return card.job.recoveryKey
                                     ? "Windows keeps it locked with a recovery key, a number 48 digits long."
@@ -78,13 +84,16 @@ Item {
                 case "reading": return "Counting files and finding your setup. A full drive takes a few minutes."
                 case "people": return "More than one person has files on that drive."
                 case "files": return "Each goes to the same folder here. If a file here is different, both stay."
-                case "setup": return "This is how it looked on " + card.job.system + ". Untick anything you'd rather start fresh."
+                case "programs": return "Ticked ones are added for you, free. Untick any you don't want."
+                case "setup": return card.job.windows ? "A few things from Windows, so this feels like yours. Untick any to start fresh."
+                                   : "This is how it looked on " + card.job.system + ". Untick anything you'd rather start fresh."
                 case "copying": return "You can keep working. If you stop, it carries on from there next time."
-                case "done": return card.job.wasLocked && card.job.closed ? card.job.system + " is locked again, just as it was."
+                case "done": return card.job.usb !== "" ? "They're still on the USB drive too. Keep it until you've had a look around."
+                                   : card.job.wasLocked && card.job.closed ? card.job.system + " is locked again, just as it was."
                                                        : "Nothing on " + card.job.system + " changed."
                 case "confirm": return "Files that came go to the Trash, and settings go back at your next sign-in. What you've changed since stays."
                 case "undoing": return "Files go to the Trash."
-                case "undone": return "The files that came are in the Trash. The old system never changed."
+                case "undone": return "The files that came are in the Trash. " + (card.job.usb !== "" ? "The USB drive" : "The old system") + " never changed."
                 case "failed": return card.job.why
                 }
                 return ""
@@ -300,6 +309,29 @@ Item {
             }
         }
 
+        // Each program the old PC had: one that can be added has a tick, the
+        // rest say what to use.
+        Column {
+            visible: card.stage === "programs"
+            width: card.innerWidth
+            spacing: 8
+            Repeater {
+                model: card.stage === "programs" ? card.job.programs.length : 0
+                CardRow {
+                    required property int index
+                    readonly property var entry: card.job.programs[index] || ({})
+                    objectName: "bringProgram-" + entry.id
+                    checkable: entry.adds === true
+                    checked: entry.chosen === true
+                    icon: entry.adds ? "" : Icons.apps
+                    title: entry.title || ""
+                    detail: entry.detail || ""
+                    trailing: entry.trailing || ""
+                    onClicked: card.job.chooseProgram(entry.id, !entry.chosen)
+                }
+            }
+        }
+
         // The old desktop in small: its picture and the apps of its dock that
         // are here, each only while its part is ticked.
         Rectangle {
@@ -407,11 +439,12 @@ Item {
         spacing: 10
         Key {
             objectName: "bringNext"
-            visible: card.stage === "files"
+            readonly property bool asks: card.stage === "files" && card.job.programs.length > 0
+            visible: card.stage === "files" || card.stage === "programs"
             filled: true
             padding: 26
-            enabled: card.job.fits && (card.job.parts.length > 0 || card.job.anything)
-            text: card.job.parts.length === 0 ? "Bring it over" : card.job.shuffle ? "Next, your setup" : "Next, your desktop"
+            enabled: card.job.fits && (asks || card.job.parts.length > 0 || card.job.anything)
+            text: asks ? "Next, your programs" : card.job.parts.length === 0 ? "Bring it over" : card.job.shuffle ? "Next, your setup" : "Next, your desktop"
             onClicked: card.job.next()
         }
         Key {
@@ -447,9 +480,17 @@ Item {
         }
         Key {
             objectName: "bringBack"
-            visible: ["unlock", "people", "files", "setup", "confirm", "failed"].indexOf(card.stage) >= 0
+            visible: ["unlock", "people", "files", "programs", "setup", "confirm", "failed"].indexOf(card.stage) >= 0
             text: "Back"
             onClicked: card.job.back()
+        }
+        Key {
+            objectName: "bringSaved"
+            visible: card.stage === "drives" && card.saved
+            filled: true
+            padding: 26
+            text: "Bring them in"
+            onClicked: card.job.openDrive(card.job.drives[0].device)
         }
         Key {
             visible: card.stage === "drives" && card.job.drives.length === 0

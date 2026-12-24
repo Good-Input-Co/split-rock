@@ -173,8 +173,32 @@ def candidates(devices, model=""):
     return found
 
 
+def saved_on(drive):
+    """The finished saves on a USB drive, looked at read-only and let go of
+    again."""
+    folder, opened = drive["mounted"], False
+    if not folder:
+        code, out, err = run(UDISKS, "mount", "-b", drive["device"], "-o", "ro", "--no-user-interaction")
+        opened = not code
+        folder = (mounts(find_device(block_devices(), drive["device"]) or {}) or [""])[0]
+    try:
+        return saves_in(folder) if folder else []
+    finally:
+        if opened:
+            run(UDISKS, "unmount", "-b", drive["device"])
+
+
 def drives():
-    say(drives=candidates(block_devices()))
+    found = []
+    for drive in candidates(block_devices()):
+        # No system lives on FAT32 or exFAT: such a drive is offered only for
+        # what an install saved there.
+        if drive["filesystem"] in ("vfat", "exfat"):
+            drive["saves"] = saved_on(drive)
+            if not drive["saves"]:
+                continue
+        found.append(drive)
+    say(drives=found)
 
 
 def find_device(devices, path):
@@ -536,8 +560,9 @@ def instead_of(entry):
 
 
 def program_row(entry, name, pinned):
+    instead = instead_of(entry)
     return {"id": entry["id"], "name": name, "pinned": pinned, "verdict": entry["verdict"], "line": entry["line"],
-            "instead": instead_of(entry)}
+            "instead": instead, "same": bool(instead and known_program(instead["name"], [entry]))}
 
 
 def programs(person):
@@ -700,6 +725,9 @@ XDG = [("desktop", "DESKTOP", "Desktop"), ("documents", "DOCUMENTS", "Documents"
 SKIP_WINDOWS = {"appdata", "application data", "cookies", "local settings", "nethood", "printhood", "recent",
                 "sendto", "start menu", "templates", "links", "searches", "contacts", "favorites",
                 "microsoftedgebackups", "intelgraphicsprofiles", "my documents", "onedrive"}
+PROFILES = (("firefox", "Firefox", ".mozilla/firefox"), ("firefox", "Firefox", ".config/mozilla/firefox"),
+            ("output", "Output Browser", ".local/share/output-browser-gecko/profile"),
+            ("thunderbird", "Thunderbird", ".thunderbird"))
 LEAVE = {"desktop.ini", "thumbs.db", ".ds_store", ".directory"}
 
 
@@ -714,6 +742,9 @@ def user_dirs(listed, home):
             if rel and not rel.startswith(("..", "/")) and rel != ".":
                 named[m.group(1)] = rel
     return {key: os.path.join(home, named.get(xdg, plain)) for key, xdg, plain in XDG}
+
+
+OUTPUT = os.path.join(DATA, "output-browser-gecko/profile")
 
 
 def items_of(person, made):
@@ -759,10 +790,7 @@ def items_of(person, made):
             add("folder/" + name, name, os.path.join(path, name), os.path.join(HOME, name), "other")
     # A browser's saved sites, tabs and passwords live in its profile. It
     # comes whole, and only where that browser hasn't been used yet.
-    for key, title, rel in (("firefox", "Firefox", ".mozilla/firefox"),
-                            ("firefox", "Firefox", ".config/mozilla/firefox"),
-                            ("output", "Output Browser", ".local/share/output-browser-gecko/profile"),
-                            ("thunderbird", "Thunderbird", ".thunderbird")):
+    for key, title, rel in PROFILES:
         if not any(i["id"] == "app/" + key for i in items):
             add("app/" + key, title, inside(path, rel), os.path.join(HOME, rel), "app")
     return items
@@ -840,6 +868,7 @@ def look_at(root, made):
     found = []
     for n, person in enumerate(people(root)):
         entry = {k: person[k] for k in ("id", "name", "kind", "system")}
+        entry["was"] = person["about"]["kind"] if person["kind"] == "saved" else person["kind"]
         entry["readable"] = os.access(person["path"], os.R_OK | os.X_OK)
         entry["items"], entry["setup"], entry["missing"] = [], [], []
         if entry["readable"]:
@@ -1587,7 +1616,9 @@ class WindowsSetup(Setup):
 
     def found(self):
         have = {"look": self.shuffle and bool(self.commands()), "wallpaper": bool(self.picture()),
-                "dock": self.shuffle and bool(self.for_dock())}
+                "dock": self.shuffle and bool(self.for_dock() or any(
+                    # One that can be added first counts: the dock is set after.
+                    p["pinned"] and p["instead"] and p["instead"]["from"] == "flathub" for p in self.programs))}
         names = dict(TITLES, look="Dark or light", dock="Your taskbar's apps, in the dock")
         return [{"id": part, "title": names[part]} for part in ORDER if have.get(part)]
 
@@ -1977,10 +2008,9 @@ def place_here(place):
     rel = os.path.normpath(rel)
     if not where or rel.startswith(("/", "..")) or "\x00" in rel:
         return ""
-    if word == "data" and rel != "fonts/From Windows" and rel != "output-browser-gecko/profile":
+    if word == "data" and rel != "fonts/From Windows" and rel != os.path.relpath(OUTPUT, DATA):
         return ""
-    if word == "home" and (rel == "." or rel.startswith(".")) and rel not in (
-            ".mozilla/firefox", ".config/mozilla/firefox", ".thunderbird"):
+    if word == "home" and (rel == "." or rel.startswith(".")) and rel not in [p[2] for p in PROFILES]:
         return ""
     return os.path.normpath(os.path.join(where, rel))
 
@@ -1997,14 +2027,18 @@ def finished(folder):
     return None
 
 
-def saves(target):
+def saves_in(target):
     found = []
     for name in folders(target):
         about = finished(os.path.join(target, name))
         if about:
             found.append({"folder": name, "name": about["name"], "system": about["system"], "saved": about.get("saved", 0),
                           "files": about.get("files", 0), "size": about.get("size", 0)})
-    say(saves=found)
+    return found
+
+
+def saves(target):
+    say(saves=saves_in(target))
 
 
 def saved_people(root):
@@ -2032,8 +2066,14 @@ def saved_items(person):
             source = below(person["path"], item["folder"])
             target = place_here(item["to"])
             if target and source and "/" not in item["folder"] and os.path.isdir(source):
-                items.append({"id": str(item["id"]), "title": str(item["title"]), "kind": str(item["kind"]),
-                              "from": source, "to": target, "listed": listed.get(item["folder"], [])})
+                # An app's profile is known by its place, never by what the
+                # drive says it is: it comes only when asked for by name, and
+                # only where that app hasn't been used.
+                app = next((p for p in PROFILES if target in (os.path.join(HOME, p[2]), OUTPUT if p[0] == "output" else "")), None)
+                kind = str(item["kind"])
+                items.append({"id": "app/" + app[0] if app else re.sub("^app/", "folder/", str(item["id"])),
+                              "title": app[1] if app else str(item["title"]),
+                              "kind": "app" if app else kind if kind != "app" else "other", "from": source, "to": target, "listed": listed.get(item["folder"], [])})
         except (KeyError, TypeError, AttributeError):
             continue
     return items

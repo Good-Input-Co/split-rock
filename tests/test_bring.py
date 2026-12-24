@@ -694,6 +694,19 @@ class Bring(unittest.TestCase):
             about["items"] = [dict(good, to=to)]
             (folder / "inputOS setup/setup.json").write_text(json.dumps(about))
             self.assertEqual(self.bring("look", str(self.stick))["people"][0]["items"], [], to)
+        # Whatever the drive calls it, an app's profile comes only by its own
+        # name, and never into one that is in use here.
+        put(self.home / ".mozilla/firefox/abc.default/prefs.js", "mine")
+        about["items"] = [dict(good, to=["home", ".mozilla/firefox"]), dict(good, id="app/x", kind="app", to=["documents", "x"])]
+        (folder / "inputOS setup/setup.json").write_text(json.dumps(about))
+        items = self.bring("look", str(self.stick))["people"][0]["items"]
+        self.assertEqual([(i["id"], i["title"], i["kind"], i.get("taken")) for i in items],
+                         [("app/firefox", "Firefox", "app", True), ("folder/x", "Documents", "other", None)])
+        self.bring("copy", str(self.stick), folder.name)
+        self.assertEqual([p.name for p in (self.home / ".mozilla/firefox").iterdir()], ["abc.default"])
+        self.assertIn("already been used", self.bring("copy", str(self.stick), folder.name, "app/firefox", fails=True)["refused"])
+        shutil.rmtree(self.home / ".mozilla")
+        shutil.rmtree(self.home / "Documents")
         about["items"] = [good, dict(good, folder="../.."), dict(good, folder="inputOS setup/x"), 5]
         (folder / "inputOS setup/setup.json").write_text(json.dumps(about))
         listed = folder / "inputOS setup/files.jsonl"
@@ -782,8 +795,20 @@ esac""".format(self.base))
             {"path": "/dev/s2", "fstype": "vfat", "label": "INPUTOS", "size": 64 << 20, "hotplug": True, "mountpoints": [None]}]},
             {"path": "/dev/n", "type": "disk", "children": [{"path": "/dev/n1", "fstype": "vfat", "size": 9 * GB, "hotplug": False}]}]}
         self.write()
-        drives = self.bring("drives")["drives"]
-        self.assertEqual([(d["device"], d["usb"], d["model"]) for d in drives], [("/dev/s1", True, "SanDisk Ultra")])
+        for disks in ("unlocked", "mounted"):
+            shown = json.loads(json.dumps(self.disks))
+            shown["blockdevices"][0]["children"][0]["mountpoints"] = [str(self.base / "stick")]
+            (self.base / (disks + ".json")).write_text(json.dumps(shown))
+        # Nothing saved on it yet: it isn't worth a row.
+        put(self.base / "stick/holiday.jpg")
+        self.assertEqual(self.bring("drives")["drives"], [])
+        self.write()
+        put(self.base / "stick/Pat's things from Windows/inputOS setup/setup.json", json.dumps(
+            {"version": 1, "name": "Pat", "kind": "windows", "system": "Windows", "items": [], "size": 5, "files": 1, "saved": 9}))
+        drive, = self.bring("drives")["drives"]
+        self.assertEqual((drive["device"], drive["usb"], drive["model"]), ("/dev/s1", True, "SanDisk Ultra"))
+        self.assertEqual(drive["saves"][0]["system"], "Windows")
+        self.assertTrue((self.base / "asked").read_text().endswith("mount -b /dev/s1 -o ro --no-user-interaction\nunmount -b /dev/s1\n"))
 
     def test_opens_a_locked_drive_read_only_and_locks_it_again(self):
         self.assertIn("didn't open", self.bring("open", "/dev/n10", text="wrong\n")["refused"])

@@ -74,6 +74,11 @@ with what does its job here and whether that is installed. The file is made
 from the Windows apps catalogue behind goodinput.co/windows, and each line in
 it is the catalogue's own. A program the catalogue doesn't know isn't named.
 
+The card shows each with a tick where its app here comes from Flathub, and
+adds the ticked ones after the files and before the dock is set, one at a
+time, the way Install an app does. An app that can't be added is named and
+leaves the others be. Undo leaves added apps in place and says so.
+
 Passwords saved in Chrome or Edge are locked to that Windows account, so they
 can't come: signing in to the browser, or exporting them in Windows, brings
 them.
@@ -107,7 +112,12 @@ It answers with lines of `{"stage": "copy" or "check", "done", "total"}`, then
 `look`, `copy` and `setup` read a USB drive with saves on it as they do an old
 system, each save a person of the kind `saved`. What is on it may have been
 written by anyone, so a place it names is used only if this tool could have
-written it.
+written it, and a browser's or mail program's profile is known by its place,
+whatever the drive calls it.
+
+`drives` lists a FAT32 or exFAT USB drive only when it holds a finished save,
+which it opens read-only to see. The card then opens on "Your things are on
+the SanDisk Ultra". It doesn't open by itself when the drive is plugged in.
 
 ## The desktop's setup
 

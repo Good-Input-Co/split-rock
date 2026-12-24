@@ -15,6 +15,7 @@
 #include "settings/SettingsHistory.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QProcess>
 #include <QRegularExpression>
@@ -2208,6 +2209,68 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Documents/letter.txt"))));
         bring->close();
         QVERIFY(bring->stage().isEmpty());
+    }
+
+    // What an install saved from Windows, brought in from its USB drive, with
+    // the apps that do its programs' jobs.
+    void bringingThingsInFromAUsbDrive()
+    {
+        OldComputer old;
+        QVERIFY(old.makeSaved());
+        Helpers h;
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        bring->setAppScript(old.appScript());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QCOMPARE(bring->drives().size(), 1);
+        QCOMPARE(bring->drives().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("SanDisk Ultra"));
+        QVERIFY(old.locked());
+        bring->openDrive(QStringLiteral("/dev/usb1"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(bring->windows());
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        QMap<QString, QVariantMap> programs;
+        for (const QVariant &each : bring->programs())
+            programs.insert(each.toMap().value(QStringLiteral("id")).toString(), each.toMap());
+        QCOMPARE(programs.size(), 6);
+        QCOMPARE(programs[QStringLiteral("chrome")].value(QStringLiteral("detail")).toString(), QStringLiteral("The same app"));
+        for (const char *ticked : {"chrome", "word", "spotify"})
+            QVERIFY2(programs[QLatin1String(ticked)].value(QStringLiteral("chosen")).toBool(), ticked);
+        for (const char *said : {"photos", "canva", "valorant"})
+            QVERIFY2(!programs[QLatin1String(said)].value(QStringLiteral("adds")).toBool(), said);
+        QCOMPARE(programs[QStringLiteral("photos")].value(QStringLiteral("detail")).toString(), QStringLiteral("Gwenview, already here"));
+        bring->chooseProgram(QStringLiteral("valorant"), true);
+        bring->chooseProgram(QStringLiteral("word"), false);
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        bring->back();
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        bring->next();
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(old.read(QStringLiteral("added")), QByteArray("flathub com.google.Chrome\n"));
+        QStringList said;
+        for (const QVariant &each : bring->results())
+            said.append(each.toMap().value(QStringLiteral("title")).toString());
+        QCOMPARE(said, (QStringList{QStringLiteral("Your desktop waits for your next sign-in"), QStringLiteral("One app was added"),
+                                    QStringLiteral("One app couldn't be added"), QStringLiteral("Sign in to Chrome for your passwords")}));
+        QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
+        QVERIFY(old.locked());
+        // The dock is told of the app just added, not only of those here before.
+        bool pinned = false;
+        QDirIterator records(old.path(QStringLiteral("new/.local/share/split-rock/bring")), {QStringLiteral("plan.json")}, QDir::Files, QDirIterator::Subdirectories);
+        while (records.hasNext()) {
+            QFile plan(records.next());
+            QVERIFY(plan.open(QIODevice::ReadOnly));
+            pinned = plan.readAll().contains("com.google.Chrome.desktop");
+        }
+        QVERIFY(pinned);
+        bring->undo();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("undone"), 15000);
+        QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Documents/letter.txt"))));
+        QCOMPARE(bring->results().last().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("The apps that were added stayed"));
     }
 
     void stoppingABringCarriesOnLater()

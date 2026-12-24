@@ -27,7 +27,8 @@ namespace splitrock {
 class BringOver : public Chore
 {
     Q_OBJECT
-    // Each: device, title, detail and locked.
+    // Each: device, title, detail, locked and usb (it holds things saved
+    // before an install that erased the old system).
     Q_PROPERTY(QVariantList drives READ drives NOTIFY changed)
     // What came over before and can be taken back: id, title and detail.
     Q_PROPERTY(QVariantList earlier READ earlier NOTIFY changed)
@@ -37,6 +38,9 @@ class BringOver : public Chore
     Q_PROPERTY(QVariantList files READ files NOTIFY changed)
     // Each: id, title, detail and chosen.
     Q_PROPERTY(QVariantList parts READ parts NOTIFY changed)
+    // The programs a Windows PC had, and what does each one's job here: id,
+    // title, detail, trailing, adds (it can be added now) and chosen.
+    Q_PROPERTY(QVariantList programs READ programs NOTIFY changed)
     // The old desktop's own picture, as a file's address, and the icons of
     // the apps in its dock, for the small picture of it.
     Q_PROPERTY(QString picture READ picture NOTIFY changed)
@@ -44,6 +48,9 @@ class BringOver : public Chore
     // The system the things come from, such as CachyOS; empty until opened.
     Q_PROPERTY(QString system READ system NOTIFY changed)
     Q_PROPERTY(bool shuffle READ shuffle NOTIFY changed)
+    Q_PROPERTY(bool windows READ windows NOTIFY changed)
+    // The things come from a USB drive, by its name; empty for a system.
+    Q_PROPERTY(QString usb READ usb NOTIFY changed)
     // The drive picked is locked the way Windows locks one.
     Q_PROPERTY(bool recoveryKey READ recoveryKey NOTIFY changed)
     // It was locked, so it is locked again afterwards.
@@ -86,6 +93,9 @@ public:
     QStringList dock() const;
     QString system() const { return m_person.value(QStringLiteral("system")).toString(); }
     bool shuffle() const;
+    bool windows() const { return m_person.value(QStringLiteral("was")).toString() == QLatin1String("windows"); }
+    QString usb() const { return m_drive.value(QStringLiteral("usb")).toBool() ? m_drive.value(QStringLiteral("title")).toString() : QString(); }
+    QVariantList programs() const;
     bool recoveryKey() const { return m_drive.value(QStringLiteral("windows")).toBool(); }
     bool wasLocked() const { return m_drive.value(QStringLiteral("locked")).toBool(); }
     bool closed() const { return m_closed; }
@@ -111,12 +121,16 @@ public:
     Q_INVOKABLE void pickPerson(const QString &id);
     Q_INVOKABLE void choose(const QString &item, bool chosen);
     Q_INVOKABLE void choosePart(const QString &part, bool chosen);
+    // Ticks a program's app to be added; every program it stands in for is
+    // ticked with it.
+    Q_INVOKABLE void chooseProgram(const QString &id, bool chosen);
     // The next step, and the one before; back from the first lets go of the
     // drive.
     Q_INVOKABLE void next();
     Q_INVOKABLE void back();
     Q_INVOKABLE void start();
-    // Stops copying: whole files stay, and starting again carries on.
+    // Stops copying: whole files stay, and starting again carries on. While
+    // apps are added, the one being added is finished and the rest are left.
     Q_INVOKABLE void stop();
     // Takes back what this card just brought, or, after a yes, something
     // from before.
@@ -127,6 +141,7 @@ public:
 
     // The program that finds and copies; tests give a stand-in.
     void setProgram(const QStringList &program) { m_program = program; }
+    void setAppScript(const QString &script) { m_appScript = script; }
     void setSignOut(const QStringList &program) { m_signOut = program; }
 
 private:
@@ -143,6 +158,8 @@ private:
     // or waited for, with then given whether it could be.
     void letGo();
     void letGo(const std::function<void(bool closed)> &then);
+    void addApps();
+    void addNextApp();
     void bringSetup();
     void finish(const QJsonObject &setup);
     void ended(const QString &refused, bool closed);
@@ -154,6 +171,7 @@ private:
 
     QStringList m_program;
     QStringList m_signOut;
+    QString m_appScript;
     QProcess *m_running = nullptr;
     QVariantList m_drives;
     QVariantList m_earlier;
@@ -163,6 +181,12 @@ private:
     QJsonObject m_person;
     QSet<QString> m_items;
     QSet<QString> m_parts;
+    // Flathub ids: those ticked, and, id and name, those still to add.
+    QSet<QString> m_apps;
+    QList<std::pair<QString, QString>> m_toAdd;
+    QStringList m_added;
+    QStringList m_notAdded;
+    bool m_adding = false;
     qint64 m_freeKb = 0;
     qint64 m_roomKb = 0;
     qint64 m_cameKb = 0;

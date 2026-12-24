@@ -621,6 +621,31 @@ private Q_SLOTS:
         QCOMPARE(bring->earlier().size(), 2);
         shows(QStringLiteral("bringCard"), QStringLiteral("67-bring-earlier"));
         bring->close();
+        // From the USB drive an install saved Windows' things to.
+        OldComputer saved;
+        QVERIFY(saved.makeSaved());
+        bring->setProgram(saved.program());
+        bring->setAppScript(saved.appScript());
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("68-bring-usb"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringSaved")), "clicked");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("69-bring-usb-files"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("70-bring-programs"));
+        full->setGeometry(0, 0, 420, 800);
+        shows(QStringLiteral("bringCard"), QStringLiteral("71-bring-programs-narrow"));
+        full->setGeometry(0, 0, 560, 680);
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        settle();
+        shows(QStringLiteral("bringCard"), QStringLiteral("72-bring-usb-setup"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringStart")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        shows(QStringLiteral("bringCard"), QStringLiteral("73-bring-usb-done"));
+        bring->close();
         full->setGeometry(0, 0, 560, 800);
 
         QVERIFY(opens(QStringLiteral("restore")));

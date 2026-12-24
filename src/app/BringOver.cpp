@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/BringOver.h"
 
+#include "app/AppInstall.h"
 #include "app/Product.h"
 
 #include <QDate>
@@ -71,6 +72,16 @@ QVariantMap result(const QString &icon, const QString &title, const QString &det
             {QStringLiteral("list"), list}};
 }
 
+// The Flathub app that does a program's job here, when it isn't here yet.
+QString flathubApp(const QJsonObject &program)
+{
+    const QJsonObject instead = program.value(QStringLiteral("instead")).toObject();
+    if (program.value(QStringLiteral("verdict")).toString() == QLatin1String("no") || !instead.value(QStringLiteral("app")).toString().isEmpty()
+        || instead.value(QStringLiteral("from")).toString() != QLatin1String("flathub"))
+        return {};
+    return instead.value(QStringLiteral("ref")).toString();
+}
+
 } // namespace
 
 BringOver::BringOver(QObject *parent)
@@ -78,6 +89,7 @@ BringOver::BringOver(QObject *parent)
     , m_program{QStringLiteral(SPLIT_ROCK_BRING)}
     , m_signOut{QStringLiteral("qdbus6"), QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("/LogoutPrompt"),
                 QStringLiteral("promptLogout")}
+    , m_appScript(AppInstall::flathubScript())
 {
 }
 
@@ -163,6 +175,8 @@ void BringOver::moved(const QJsonObject &line)
 
 QString BringOver::progressWords() const
 {
+    if (m_adding)
+        return QStringLiteral("%1 of %2").arg(done() + 1).arg(total());
     return total() > 0 ? QStringLiteral("%1 of %2").arg(size(done()), size(total())) : QString();
 }
 
@@ -183,6 +197,7 @@ void BringOver::check()
     m_results.clear();
     m_made.clear();
     m_asked.clear();
+    m_added.clear();
     m_signIn = false;
     setStage(QStringLiteral("looking"));
     // One still open is closed first, so it is found again as it is.
@@ -219,6 +234,32 @@ void BringOver::find()
                 const QJsonObject drive = each.toObject();
                 const QString kind = drive.value(QStringLiteral("filesystem")).toString();
                 const QString label = drive.value(QStringLiteral("label")).toString();
+                if (const QJsonArray saves = drive.value(QStringLiteral("saves")).toArray(); !saves.isEmpty()) {
+                    const QString model = drive.value(QStringLiteral("model")).toString();
+                    qint64 kb = 0;
+                    QStringList from;
+                    QDate day;
+                    for (const QJsonValue &one : saves) {
+                        kb += kilobytes(one.toObject().value(QStringLiteral("size")));
+                        const QString system = one.toObject().value(QStringLiteral("system")).toString();
+                        if (!from.contains(system))
+                            from.append(system);
+                        day = std::max(day, QDateTime::fromSecsSinceEpoch(one.toObject().value(QStringLiteral("saved")).toInteger()).date());
+                    }
+                    const QDate today = QDate::currentDate();
+                    m_drives.append(QVariantMap{
+                        {QStringLiteral("device"), drive.value(QStringLiteral("device")).toString()},
+                        {QStringLiteral("usb"), true},
+                        {QStringLiteral("from"), listed(from)},
+                        {QStringLiteral("title"), !model.isEmpty() ? model : !label.isEmpty() ? label : QStringLiteral("USB drive")},
+                        {QStringLiteral("detail"), QStringLiteral("%1 from %2, saved %3")
+                                                       .arg(size(kb), listed(from),
+                                                            day == today ? QStringLiteral("today")
+                                                                : day == today.addDays(-1) ? QStringLiteral("yesterday")
+                                                                : QLocale(QLocale::English).toString(day, QStringLiteral("MMM d")))},
+                        {QStringLiteral("locked"), false}});
+                    continue;
+                }
                 const bool windows = kind == QLatin1String("ntfs") || kind == QLatin1String("BitLocker");
                 // What is on a drive isn't known until it is open, so it is
                 // called only what can be seen: its own name, or its kind.
@@ -330,12 +371,21 @@ void BringOver::show(const QJsonObject &person)
     m_person = person;
     m_items.clear();
     m_parts.clear();
+    m_apps.clear();
     // Everything of the person's own; an app's whole profile, with its saved
     // passwords, only when they say so.
     for (const QJsonValue &each : person.value(QStringLiteral("items")).toArray()) {
         const QJsonObject item = each.toObject();
         if (item.value(QStringLiteral("kind")).toString() != QLatin1String("app"))
             m_items.insert(item.value(QStringLiteral("id")).toString());
+    }
+    // An app that does the same job is added unless they untick it; one that
+    // does it differently only when its program was kept on the taskbar.
+    for (const QJsonValue &each : person.value(QStringLiteral("programs")).toArray()) {
+        const QJsonObject program = each.toObject();
+        if (const QString app = flathubApp(program); !app.isEmpty()
+            && (program.value(QStringLiteral("verdict")).toString() == QLatin1String("works") || program.value(QStringLiteral("pinned")).toBool()))
+            m_apps.insert(app);
     }
     const QVariantList offered = parts();
     for (const QVariant &part : offered)
@@ -381,7 +431,7 @@ QVariantList BringOver::parts() const
     QSet<QString> have;
     for (const QJsonValue &each : m_person.value(QStringLiteral("setup")).toArray())
         have.insert(each.toObject().value(QStringLiteral("id")).toString());
-    const bool windows = m_person.value(QStringLiteral("kind")).toString() == QLatin1String("windows");
+    const bool windows = this->windows();
     QVariantList out;
     for (const Group &group : groups()) {
         if (!std::any_of(group.parts.cbegin(), group.parts.cend(), [&have](const QString &part) { return have.contains(part); }))
@@ -402,6 +452,41 @@ QVariantList BringOver::parts() const
                                {QStringLiteral("chosen"), m_parts.contains(group.id)}});
     }
     return out;
+}
+
+QVariantList BringOver::programs() const
+{
+    QVariantList out;
+    for (const QJsonValue &each : m_person.value(QStringLiteral("programs")).toArray()) {
+        const QJsonObject program = each.toObject();
+        const QJsonObject instead = program.value(QStringLiteral("instead")).toObject();
+        const QString name = instead.value(QStringLiteral("name")).toString();
+        const QString app = flathubApp(program);
+        const bool here = !instead.value(QStringLiteral("app")).toString().isEmpty();
+        const bool same = program.value(QStringLiteral("same")).toBool();
+        const bool works = program.value(QStringLiteral("verdict")).toString() == QLatin1String("works");
+        out.append(QVariantMap{{QStringLiteral("id"), program.value(QStringLiteral("id")).toString()},
+                               {QStringLiteral("title"), program.value(QStringLiteral("name")).toString()},
+                               {QStringLiteral("detail"), here ? QStringLiteral("%1, already here").arg(name)
+                                                              : same && works && !app.isEmpty() ? QStringLiteral("The same app")
+                                                                                               : program.value(QStringLiteral("line")).toString()},
+                               {QStringLiteral("trailing"), app.isEmpty() || same ? QString() : name},
+                               {QStringLiteral("adds"), !app.isEmpty()},
+                               {QStringLiteral("chosen"), m_apps.contains(app)}});
+    }
+    return out;
+}
+
+void BringOver::chooseProgram(const QString &id, bool chosen)
+{
+    if (stage() != QLatin1String("programs"))
+        return;
+    for (const QJsonValue &each : m_person.value(QStringLiteral("programs")).toArray()) {
+        const QString app = flathubApp(each.toObject());
+        if (each.toObject().value(QStringLiteral("id")).toString() == id && !app.isEmpty())
+            chosen ? void(m_apps.insert(app)) : void(m_apps.remove(app));
+    }
+    Q_EMIT changed();
 }
 
 QStringList BringOver::chosenItems() const
@@ -450,7 +535,7 @@ double BringOver::chosenShare() const
 
 bool BringOver::anything() const
 {
-    return !m_items.isEmpty() || !m_parts.isEmpty();
+    return !m_items.isEmpty() || !m_parts.isEmpty() || !m_apps.isEmpty();
 }
 
 QString BringOver::picture() const
@@ -475,7 +560,7 @@ bool BringOver::shuffle() const
 {
     for (const QJsonValue &each : m_person.value(QStringLiteral("setup")).toArray()) {
         if (each.toObject().value(QStringLiteral("id")).toString() == QLatin1String("dock"))
-            return m_person.value(QStringLiteral("kind")).toString() != QLatin1String("windows");
+            return !windows();
     }
     return false;
 }
@@ -503,16 +588,21 @@ void BringOver::choosePart(const QString &part, bool chosen)
 
 void BringOver::next()
 {
-    if (stage() != QLatin1String("files") || !fits())
+    if ((stage() != QLatin1String("files") && stage() != QLatin1String("programs")) || !fits())
         return;
     m_problem.clear();
-    parts().isEmpty() ? start() : setStage(QStringLiteral("setup"));
+    if (stage() == QLatin1String("files") && !programs().isEmpty())
+        setStage(QStringLiteral("programs"));
+    else
+        parts().isEmpty() ? start() : setStage(QStringLiteral("setup"));
 }
 
 void BringOver::back()
 {
     m_problem.clear();
-    if (stage() == QLatin1String("setup"))
+    if (stage() == QLatin1String("setup") && !programs().isEmpty())
+        setStage(QStringLiteral("programs"));
+    else if (stage() == QLatin1String("setup") || stage() == QLatin1String("programs"))
         setStage(QStringLiteral("files"));
     else if (stage() == QLatin1String("files") && m_people.size() > 1)
         setStage(QStringLiteral("people"));
@@ -530,18 +620,21 @@ void BringOver::back()
 
 void BringOver::start()
 {
-    if ((stage() != QLatin1String("files") && stage() != QLatin1String("setup")) || !anything() || !fits())
+    static const QSet<QString> from{QStringLiteral("files"), QStringLiteral("programs"), QStringLiteral("setup")};
+    if (!from.contains(stage()) || !anything() || !fits())
         return;
     m_problem.clear();
     m_results.clear();
     m_copied = {};
     m_cameKb = 0;
+    m_added.clear();
+    m_notAdded.clear();
     m_signIn = false;
     m_id = QStringLiteral("bring-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     QString unrecorded;
     if (!writeDown(m_id, QStringLiteral("Brought things over from %1").arg(system()),
                    QStringLiteral("Open Bring your things and choose Undo beside what came over. Files go to the Trash, and "
-                                  "settings go back at the next sign-in."),
+                                  "settings go back at the next sign-in. Apps that were added stay: remove them in Your apps."),
                    &unrecorded)) {
         fail(QStringLiteral("Nothing was brought over: it couldn't be written in the notebook first. %1").arg(unrecorded));
         return;
@@ -550,7 +643,7 @@ void BringOver::start()
     setStage(QStringLiteral("copying"));
     const QStringList items = chosenItems();
     if (items.isEmpty()) {
-        bringSetup();
+        addApps();
         return;
     }
     ask(QStringList{QStringLiteral("copy"), m_folder, m_person.value(QStringLiteral("id")).toString()} + items,
@@ -561,7 +654,7 @@ void BringOver::start()
             if (answer.value(QStringLiteral("result")).toString() == QLatin1String("done")) {
                 m_copied = answer;
                 m_cameKb = done();
-                bringSetup();
+                addApps();
                 return;
             }
             const QString why = answer.value(answer.contains(QStringLiteral("refused")) ? QStringLiteral("refused")
@@ -575,9 +668,53 @@ void BringOver::start()
 
 void BringOver::stop()
 {
+    if (m_adding) {
+        m_toAdd.clear();
+        setNow(QStringLiteral("Finishing this one, then the rest are left"));
+        return;
+    }
     // Only the copying stops part way; the setup is one short step.
     if (stage() == QLatin1String("copying") && m_running && m_copied.isEmpty() && !chosenItems().isEmpty())
         m_running->terminate();
+}
+
+void BringOver::addApps()
+{
+    m_toAdd.clear();
+    QSet<QString> listed;
+    for (const QJsonValue &each : m_person.value(QStringLiteral("programs")).toArray()) {
+        const QString app = flathubApp(each.toObject());
+        if (!m_apps.contains(app) || listed.contains(app))
+            continue;
+        listed.insert(app);
+        m_toAdd.append({app, each.toObject().value(QStringLiteral("instead")).toObject().value(QStringLiteral("name")).toString()});
+    }
+    if (m_toAdd.isEmpty()) {
+        bringSetup();
+        return;
+    }
+    m_adding = true;
+    setProgress(0, int(m_toAdd.size()));
+    addNextApp();
+}
+
+void BringOver::addNextApp()
+{
+    if (m_toAdd.isEmpty()) {
+        m_adding = false;
+        clearProgress();
+        // The dock's pins come after, so they find the apps just added.
+        bringSetup();
+        return;
+    }
+    const auto [app, name] = m_toAdd.takeFirst();
+    setNow(QStringLiteral("Adding %1").arg(name));
+    // One at a time: one that can't be added leaves the others be.
+    run(asPerson(m_appScript, {QStringLiteral("flathub"), app}), 60 * 60000, [this, name = name](int exitCode, const QString &) {
+        (exitCode == 0 ? m_added : m_notAdded).append(name);
+        setProgress(std::min(done() + 1, std::max(0, total() - 1)), total());
+        addNextApp();
+    });
 }
 
 void BringOver::bringSetup()
@@ -598,13 +735,24 @@ void BringOver::finish(const QJsonObject &setup)
     if (const QString id = setup.value(QStringLiteral("id")).toString(); !id.isEmpty()) {
         m_made.append(id);
         m_signIn = true;
-        m_results.append(result(QStringLiteral("sliders"), QStringLiteral("Your setup waits for your next sign-in"),
+        m_results.append(result(QStringLiteral("sliders"), windows() ? QStringLiteral("Your desktop waits for your next sign-in")
+                                                                     : QStringLiteral("Your setup waits for your next sign-in"),
                                 QStringLiteral("It goes in place before the desktop starts")));
     } else if (!refused.isEmpty()) {
         m_results.append(result(QStringLiteral("alert"), QStringLiteral("Your setup didn't come"), refused));
     }
+    if (!m_added.isEmpty())
+        m_results.append(result(QStringLiteral("apps"),
+                                m_added.size() == 1 ? QStringLiteral("One app was added") : QStringLiteral("%1 apps were added").arg(m_added.size()),
+                                listed(m_added)));
+    if (!m_notAdded.isEmpty())
+        m_results.append(result(QStringLiteral("alert"),
+                                m_notAdded.size() == 1 ? QStringLiteral("One app couldn't be added")
+                                                       : QStringLiteral("%1 apps couldn't be added").arg(m_notAdded.size()),
+                                QStringLiteral("%1. Try again with Install an app").arg(listed(m_notAdded))));
+    // A program with nothing here for it was said beside it, as it was picked.
     QStringList lost;
-    if (setup.value(QStringLiteral("parts")).toArray().contains(QStringLiteral("dock"))) {
+    if (!windows() && setup.value(QStringLiteral("parts")).toArray().contains(QStringLiteral("dock"))) {
         for (const QJsonValue &each : setup.value(QStringLiteral("missing")).toArray())
             lost.append(each.toObject().value(QStringLiteral("name")).toString());
     }
@@ -623,13 +771,34 @@ void BringOver::finish(const QJsonObject &setup)
                                 example.isEmpty() ? QStringLiteral("The old one is beside yours, with “from %1” in its name").arg(system())
                                                   : QStringLiteral("The old one came in as “%1”").arg(example)));
     }
-    if (const qint64 left = m_copied.value(QStringLiteral("left")).toInteger(); left > 0)
+    qint64 online = 0;
+    QString browser;
+    for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {
+        const QJsonObject item = each.toObject();
+        if (!m_items.contains(item.value(QStringLiteral("id")).toString()))
+            continue;
+        online += item.value(QStringLiteral("online")).toInteger();
+        if (browser.isEmpty() && item.value(QStringLiteral("kind")).toString() == QLatin1String("bookmarks"))
+            browser = item.value(QStringLiteral("title")).toString().section(QLatin1Char(' '), -1);
+    }
+    if (windows() && !browser.isEmpty())
+        m_results.append(result(QStringLiteral("lock"), QStringLiteral("Sign in to %1 for your passwords").arg(browser),
+                                QStringLiteral("Windows locks saved passwords to itself, so they come through your account")));
+    online = m_copied.isEmpty() ? 0 : std::min(online, m_copied.value(QStringLiteral("left")).toInteger());
+    if (online > 0)
+        m_results.append(result(QStringLiteral("folder"),
+                                online == 1 ? QStringLiteral("One file is only in OneDrive")
+                                            : QStringLiteral("%1 are only in OneDrive").arg(counted(online, QStringLiteral("file"), QStringLiteral("files"))),
+                                QStringLiteral("They were never on the PC. They're listed, and still at onedrive.com"),
+                                m_copied.value(QStringLiteral("list")).toString()));
+    if (const qint64 left = m_copied.value(QStringLiteral("left")).toInteger() - online; left > 0)
         m_results.append(result(QStringLiteral("alert"),
                                 left == 1 ? QStringLiteral("One thing couldn't come") : QStringLiteral("%1 couldn't come")
                                     .arg(counted(left, QStringLiteral("thing"), QStringLiteral("things"))),
                                 QStringLiteral("The list says which, and why"), m_copied.value(QStringLiteral("list")).toString()));
-    m_results.append(result(QStringLiteral("lock"), QStringLiteral("Some things never come"),
-                            QStringLiteral("Wi-Fi passwords, app sign-ins, games and apps")));
+    if (!windows())
+        m_results.append(result(QStringLiteral("lock"), QStringLiteral("Some things never come"),
+                                QStringLiteral("Wi-Fi passwords, app sign-ins, games and apps")));
     letGo([this, refused](bool closed) { ended(refused, closed); });
 }
 
@@ -700,6 +869,10 @@ void BringOver::takeBack(const QStringList &ids)
             m_results.append(result(QStringLiteral("folder"),
                                     m_kept == 1 ? QStringLiteral("One file stayed") : QStringLiteral("%1 files stayed").arg(m_kept),
                                     QStringLiteral("You've worked on them since, or they couldn't go to the Trash")));
+        if (!m_added.isEmpty())
+            m_results.append(result(QStringLiteral("apps"), QStringLiteral("The apps that were added stayed"),
+                                    QStringLiteral("%1. Remove any in Your apps").arg(listed(m_added))));
+        m_added.clear();
         setStage(QStringLiteral("undone"));
         return;
     }
