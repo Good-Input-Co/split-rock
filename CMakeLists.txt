@@ -59,6 +59,9 @@ install(PROGRAMS src/bring/split-rock-bring DESTINATION ${CMAKE_INSTALL_LIBDIR}/
 # The Windows programs it knows, and what does their job here; from the
 # Windows apps catalogue (docs/BRING.md).
 install(FILES src/bring/windows-apps.json DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Lets an old drive be opened without writing its unfinished log to it. Rules
+# are read from lib, wherever the libraries go.
+install(FILES data/bring/90-split-rock-bring.rules DESTINATION lib/udev/rules.d)
 # Its password prompt says what it is for, not the command line.
 set(SPLIT_ROCK_ADMIN_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin")
 configure_file(data/io.github.carlsonjm.splitrock.admin.policy.in

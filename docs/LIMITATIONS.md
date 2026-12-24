@@ -76,8 +76,8 @@ What Split Rock does not do yet, and what it will not do.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
 - Bring your things (`BRING.md`) has been tested on
-  made-up systems and with stand-ins for UDisks, not yet with a real locked
-  drive, a real Windows or a real sign-in.
+  made-up systems, opened by the real UDisks in a virtual computer, not yet
+  with a real old drive or a real Windows.
 - Saving to a USB drive has been tested on FAT32 and exFAT drive images, not
   on a real USB drive, nor one pulled out half way.
 - `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings

@@ -7,6 +7,7 @@ import gzip
 import json
 import os
 import re
+import runpy
 import shutil
 import signal
 import sqlite3
@@ -1000,6 +1001,19 @@ esac""".format(self.base))
         self.assertEqual(drive["saves"][0]["system"], "Windows")
         self.assertTrue((self.base / "asked").read_text().endswith("mount -b /dev/s1 -o ro --no-user-interaction\nunmount -b /dev/s1\n"))
 
+    def test_no_log_is_written_to_a_drive_that_is_only_read(self):
+        options = runpy.run_path(str(BRING), run_name="test")["mount_options"]
+        rules = (BRING.parents[2] / "data/bring/90-split-rock-bring.rules").read_text()
+        for kind in ("btrfs", "xfs", "f2fs"):
+            asked = options(kind).split(",")
+            self.assertEqual(asked[0], "ro")
+            allowed = re.search(r'ENV\{{UDISKS_MOUNT_OPTIONS_{}_ALLOW\}}="([^"]+)"'.format(kind.upper()), rules).group(1).split(",")
+            self.assertIn(asked[-1], allowed)
+        self.tool("udisksctl", "echo 'Error mounting: GDBus.Error:org.freedesktop.UDisks2.Error.OptionNotPermitted: no' >&2; exit 1")
+        self.disks["blockdevices"][0]["children"][3]["mountpoints"] = [None]
+        self.write()
+        self.assertIn("needs a restart", self.bring("open", "/dev/n8")["refused"])
+
     def test_opens_a_locked_drive_read_only_and_locks_it_again(self):
         self.assertIn("didn't open", self.bring("open", "/dev/n10", text="wrong\n")["refused"])
         self.assertEqual(self.bring("open", "/dev/n10", text="right\n")["folder"], "/run/media/test/old")
@@ -1007,7 +1021,7 @@ esac""".format(self.base))
         self.assertEqual(self.bring("open", "/dev/n10"), {"folder": "/run/media/test/old"})
         self.assertEqual(self.bring("close", "/dev/n10"), {"closed": True})
         asked = (self.base / "asked").read_text()
-        self.assertIn("mount -b /dev/mapper/luks -o ro,subvolid=5", asked)
+        self.assertIn("mount -b /dev/mapper/luks -o ro,subvolid=5,rescue=nologreplay", asked)
         self.assertNotIn("right", asked)
         self.assertTrue(asked.endswith("unmount -b /dev/mapper/luks\nlock -b /dev/n10\n"))
         for line in asked.split("\n"):

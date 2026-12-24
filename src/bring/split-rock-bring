@@ -228,9 +228,12 @@ def ours_file():
 
 
 def mount_options(filesystem):
-    # The whole of a Btrfs drive, not only the part it starts from; and an
-    # ext drive that wasn't shut down cleanly isn't repaired, only read.
-    return {"btrfs": "ro,subvolid=5", "ext4": "ro,noload", "ext3": "ro,noload"}.get(filesystem, "ro")
+    # The whole of a Btrfs drive, not only the part it starts from. And a
+    # drive that wasn't shut down cleanly isn't repaired, only read: "ro" by
+    # itself still writes the unfinished log out. udisks allows the words for
+    # that by data/bring/90-split-rock-bring.rules.
+    return {"btrfs": "ro,subvolid=5,rescue=nologreplay", "ext4": "ro,noload", "ext3": "ro,noload",
+            "xfs": "ro,norecovery", "f2fs": "ro,norecovery"}.get(filesystem, "ro")
 
 
 def opened_before():
@@ -292,6 +295,9 @@ def open_drive(path):
     if code:
         if ours["unlocked"]:
             run(UDISKS, "lock", "-b", path)
+        if "OptionNotPermitted" in err:
+            raise Refused("This computer needs a restart before it can open that drive without changing it. "
+                          "Restart it, then try again.")
         if "NotAuthorized" in err:
             raise Refused("Opening the drive needs your password.")
         raise Refused("The drive couldn't be opened for reading. If its system wasn't shut down properly, "

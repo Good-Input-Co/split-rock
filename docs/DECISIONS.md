@@ -1701,3 +1701,19 @@ one.
 Rejected: going by the script's name or folder, which any program can take;
 and letting any script that runs installed programs pass, since a shell or an
 interpreter is one.
+
+## An old drive isn't written to, even to finish what a crash left
+
+Bring your things opens an old Btrfs, XFS or F2FS drive with its unfinished
+log left alone. UDisks doesn't allow the words for that, so a rule adds them,
+each only as it is used, to what UDisks allows for such drives.
+
+Why: the card says that nothing on the old drive changes, and it is often the
+only copy of a person's things. Opened only for reading, Linux still wrote to
+one that had crashed, and couldn't open a locked one at all. A system that
+sleeps into a swap file can't be told from one that was shut down, and a write
+under it could harm it.
+
+Rejected: a file in `/etc/udisks2`, which belongs to the person; and refusing
+every drive that wasn't shut down cleanly, since the old system may no longer
+start. A file saved in the last half minute before a crash may not show.

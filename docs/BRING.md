@@ -31,14 +31,17 @@ with `noload`, so its journal isn't written. `close` lets go of only what
 `open` opened. A drive left open by a run cut short is used again, and closed
 as usual. Parts under 4 GB are left out: they are recovery or start-up parts.
 
-Opening a Btrfs, XFS or F2FS drive read-only still lets Linux finish what a
-crash left half written there, the same small write the old system makes at
-its next start. UDisks has no option to stop it. After a proper shutdown
-there is nothing to finish. A locked drive can't be written to at all, so one
-left like that doesn't open, and the refusal says to start and shut down its
-system. A system that was hibernated is refused, since a write under it could
-harm it; one that sleeps into a swap file, not a swap part, can't be told. A
-drive already open in Files is used as it is.
+Read-only by itself still lets Linux finish what a crash left half written on
+a Btrfs, XFS or F2FS drive. So `open` also asks for that to be left alone
+(`rescue=nologreplay`, `norecovery`), and the drive stays as it was to the last
+byte. UDisks allows those words only by
+`data/bring/90-split-rock-bring.rules`, a rule for the device manager; where it
+isn't in force yet, `open` refuses and asks for a restart. After a crash, a
+file saved in the last half minute before it may not show; starting the old
+system once and shutting it down brings it back. A system that was
+hibernated is refused, since what it holds on the drive isn't settled; one that
+sleeps into a swap file, not a swap part, can't be told, but nothing is written
+under it. A drive already open in Files is used as it is.
 
 The card asks for a locked drive's own password, or Windows' recovery key, and
 writes it to `split-rock-bring`'s input, which hands it to UDisks the same way.
