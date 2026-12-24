@@ -1058,6 +1058,12 @@ class Bring(unittest.TestCase):
         # What the save couldn't take is still named, though Windows is gone.
         self.assertEqual(Path(done["list"]).read_text(), "Never saved to the USB drive:\n"
                          "Documents/online.docx  (only in OneDrive, not on the PC)\n")
+        # However long that list is, only so much of it is copied.
+        (self.stick / person["id"] / "Not copied.txt").write_text("a\u202e  (why)\n" * 10002)
+        done = self.bring("copy", str(self.stick), person["id"])
+        self.assertEqual(done["unsaved"], 10002)
+        listed = Path(done["list"]).read_text().split("\n")
+        self.assertEqual((len(listed), listed[1], listed[-2]), (10003, "a   (why)", "and 2 more, in the list on the USB drive"))
         self.assertEqual((self.home / "Documents/cv.docx").stat().st_mtime, 1000)
         self.assertTrue((self.home / "Documents/Gooseberry/Sticky Notes/Sticky note 1.md").is_file())
         self.bring("setup", str(self.stick), person["id"])
