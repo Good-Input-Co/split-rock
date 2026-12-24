@@ -657,6 +657,10 @@ int main(int argc, char **argv)
         for (const QString &id : ids)
             launchApp(id);
     };
+    hooks.openNewWindows = [](const QStringList &ids) {
+        for (const QString &id : ids)
+            launchNewWindow(id);
+    };
     hooks.currentLayout = [&kadunceLayouts](std::function<void(std::optional<CurrentDesk>)> answered) {
         kadunceLayouts.currentLayout(std::move(answered));
     };
