@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "register/Protector.h"
 
+#include "app/ShuffleSettings.h"
 #include "register/HomeCopies.h"
 #include "register/Upkeep.h"
 
@@ -604,9 +605,9 @@ void Protector::lookAtAccounts()
                  admin ? QStringLiteral("“%1” has the administrator's full rights. If you didn't make it, get help before "
                                         "signing in again.")
                              .arg(it.key())
-                       : QStringLiteral("Someone can now sign in to this computer as %1. If you didn't add them, remove "
-                                        "the account in System Settings, Users.")
-                             .arg(it.key())},
+                       : QStringLiteral("Someone can now sign in to this computer as %2. If you didn't add them, remove "
+                                        "the account in %1.")
+                             .arg(accountsPlace(), it.key())},
                 {QStringLiteral("actions"), actions({"keep"})}});
             // Past the hour's allowance: said on a later look.
             if (said.isEmpty())

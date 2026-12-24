@@ -2,6 +2,7 @@
 #include "ask/Ask.h"
 
 #include "app/Notebook.h"
+#include "app/ShuffleSettings.h"
 #include "ask/LocalModel.h"
 #include "desk/Gate.h"
 #include "desk/Model.h"
@@ -14,7 +15,6 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QSysInfo>
 
 namespace splitrock::ask {
@@ -40,10 +40,10 @@ const QList<std::pair<QString, QString>> &upkeep()
     return cards;
 }
 
-// Where things are, in the names the person sees, so an answer never sends
-// them to a menu that isn't there.
 // Where things are, one place for each job, as lines for the jobs an ask
-// is about: a small model given every line borrows from the wrong one.
+// is about: a small model given every line borrows from the wrong one. They
+// use the names the person sees, so an answer never sends them to a menu that
+// isn't there (tests/verify-directions.py).
 QString places(const QString &question)
 {
     struct Place {
@@ -54,7 +54,7 @@ QString places(const QString &question)
         // isn't about the sound.
         const char *unless = "";
     };
-    const bool shuffle = !QStandardPaths::findExecutable(QStringLiteral("shuffle-settings")).isEmpty();
+    const bool shuffle = shuffleSettingsHere();
     QList<Place> list;
     if (shuffle) {
         list = {
@@ -62,7 +62,8 @@ QString places(const QString &question)
                                 "Meta key (the Windows key); type the name. Apps and Files are in it; Files is like File "
                                 "Explorer, with Downloads, Documents and Pictures. The dock along the bottom holds apps; "
                                 "there is no taskbar or Start menu.")},
-            {"", QStringLiteral("Shuffle's own Settings: Meta+I. KDE's System Settings: type its name in Search.")},
+            {"", QStringLiteral("Settings: Meta+I, or type Settings in Search. KDE's System Settings isn't used here and "
+                                "isn't in Search.")},
             {"wi-?fi|internet|network|hotspot|online|connect",
              QStringLiteral("Wi-Fi: Control Center, opened with a tap on the network icon at the top right. Tap a "
                             "network's name in its list to join. There is no Add network button.")},
@@ -74,16 +75,40 @@ QString places(const QString &question)
                             "device. Control Center opens with a tap on the network icon at the top right.")},
             {"sound|volume|loud|quiet|speaker|headphone|mute|audio|hear",
              QStringLiteral("Volume: the volume slider in Control Center, opened with a tap on the network icon at the "
-                            "top right. Control Center has no other sound page; the output device is chosen on the "
-                            "Sound page of System Settings."),
+                            "top right. Which speakers or headphones play: %1.").arg(inShuffleSettings("Sound", "Output")),
              "\\bfans?\\b|noisy|hot\\b"},
             {"bright|dim|dark|screen",
              QStringLiteral("Brightness: the brightness slider in Control Center, opened with a tap on the network icon "
                             "at the top right.")},
             {"wallpaper|background|desktop (picture|image|photo)|backdrop",
-             QStringLiteral("The wallpaper: Shuffle's own Settings (Meta+I), Appearance, then Your look. Tap one of the "
-                            "looks to use its picture, or Your picture to pick a photo of your own. It changes at once; "
-                            "there is no Apply button.")},
+             QStringLiteral("The wallpaper: %1. Tap Your picture to pick a photo of your own, or Shuffle's looks to see "
+                            "Shuffle's. It changes at once; there is no Apply button.")
+                 .arg(inShuffleSettings("Appearance", "Wallpaper"))},
+            {"fan|noisy|loud|hot|power|battery|quiet",
+             QStringLiteral("Fans and power: %1, set to Quiet, Balanced or Performance. The fans follow it. A fan gets loud "
+                            "when the computer works hard, so closing apps that aren't in use quiets it too.")
+                 .arg(inShuffleSettings("Power and battery", "Power mode"))},
+            {"print|scanner",
+             QStringLiteral("Printers: %1.").arg(inShuffleSettings("Devices", "Add a printer"))},
+            {"monitor|display|screen|text|font|small|big|scale|night",
+             QStringLiteral("Displays and a second monitor: %1. Everything larger or smaller: %2. Night light: %3. Text "
+                            "size: %4.")
+                 .arg(inShuffleSettings("Screens"), inShuffleSettings("Screens", "Size of everything"),
+                      inShuffleSettings("Screens", "Night light"), inShuffleSettings("Appearance", "Fonts"))},
+            {"password|account|user|picture|photo of me|profile",
+             QStringLiteral("Your password: %1. Your account's picture: %2. Another person's account: %3.")
+                 .arg(inShuffleSettings("People and accounts", "Change password"),
+                      inShuffleSettings("People and accounts", "Change picture"),
+                      inShuffleSettings("People and accounts", "Add a person"))},
+            {"\\bstart|sign.?in|log.?in|boot|autostart",
+             QStringLiteral("Apps that start at sign-in: %1.").arg(inShuffleSettings("Apps and files", "Start at sign-in"))},
+            {"updat|up to date|upgrade",
+             QStringLiteral("Updates: the Check for updates Helper, opened by typing its name in Search, which updates "
+                            "everything at once. Settings has no Updates page, and Discover isn't used for them.")},
+            {"space|full|disk|storage|drive|room",
+             QStringLiteral("Disk space: the Free up space Helper, opened by typing its name in Search, shows what fills "
+                            "the disk and clears it. A USB drive or memory card: %1.")
+                 .arg(inShuffleSettings("Devices", "Drives and memory cards"))},
         };
     } else {
         list = {
@@ -94,34 +119,35 @@ QString places(const QString &question)
             {"wallpaper|background|desktop (picture|image|photo)|backdrop",
              QStringLiteral("The wallpaper: right-click an empty part of the desktop and choose Desktop and Wallpaper, "
                             "or the Wallpaper page of System Settings.")},
+            {"fan|noisy|loud|hot|power|battery|quiet",
+             QStringLiteral("Fans and power: the fans follow the power profile, which no settings page shows. A fan "
+                            "gets loud when the computer works hard, so closing apps that aren't in use quiets it.")},
+            {"print|scanner",
+             QStringLiteral("Printers: the Printers page of System Settings, with Add Printer.")},
+            {"monitor|display|screen|text|font|small|big|scale|night",
+             QStringLiteral("Displays, a second monitor, text size and night light: the Display & Monitor page of System "
+                            "Settings.")},
+            {"password|account|user|picture|photo of me|profile",
+             QStringLiteral("Passwords and the account picture: the Users page of System Settings.")},
+            {"\\bstart|sign.?in|log.?in|boot|autostart",
+             QStringLiteral("Apps that start at sign-in: the Autostart page of System Settings.")},
+            {"updat|up to date|upgrade",
+             QStringLiteral("Updates: the Check for updates Helper, opened by typing its name in Search, which updates "
+                            "everything at once. System Settings has no Updates page, and Discover isn't used for them.")},
+            {"space|full|disk|storage|drive|room",
+             QStringLiteral("Disk space: the Free up space Helper, opened by typing its name in Search, shows what "
+                            "fills the disk. No settings page shows it.")},
         };
     }
     list += {
-        {"fan|noisy|loud|hot|power|battery|quiet",
-         QStringLiteral("Fans and power: the fans follow the power profile, which no settings page shows. A fan "
-                        "gets loud when the computer works hard, so closing apps that aren't in use quiets it.")},
-        {"print|scanner",
-         QStringLiteral("Printers: the Printers page of System Settings, with Add Printer.")},
-        {"monitor|display|screen|text|font|small|big|scale|night",
-         QStringLiteral("Displays, a second monitor, text size and night light: the Display & Monitor page of System "
-                        "Settings.")},
-        {"password|account|user|picture|photo of me|profile",
-         QStringLiteral("Passwords and the account picture: the Users page of System Settings.")},
-        {"\\bstart|sign.?in|log.?in|boot|autostart",
-         QStringLiteral("Apps that start at sign-in: the Autostart page of System Settings.")},
-        {"updat|up to date|upgrade",
-         QStringLiteral("Updates: the Check for updates Helper, opened by typing its name in Search, which updates everything at once. Neither Settings "
-                        "has an Updates page or section, and Discover isn't used for them.")},
-        {"space|full|disk|storage|drive|room",
-         QStringLiteral("Disk space: the Free up space Helper, opened by typing its name in Search, shows what "
-                        "fills the disk. No settings page shows it.")},
         {"download",
          QStringLiteral("Downloads: the Downloads folder in Files. Tidy up Downloads clears old downloads.")},
         {"install|uninstall|remove|app|program|zoom|chrome|game|software",
          QStringLiteral("Installing or removing an app: the Install an app Helper, told the app's name. It does "
                         "both, so the person needs no store or app list.")},
         {"frozen|freez|not responding|stuck|hang|crash",
-         QStringLiteral("A frozen app: its window's close button, then Close when asked. There is no shortcut for it.")},
+         QStringLiteral("A frozen app: its window's close button, then Close when asked. If it stays: Meta+Ctrl+Esc, then "
+                        "a click on its window, which ends it without saving.")},
         {"pdf",
          QStringLiteral("PDFs: double-click one in Files, and it opens in the PDF reader already on this "
                         "computer.")},
@@ -138,8 +164,10 @@ QString places(const QString &question)
                         "the Health check Helper, which looks for what slows it.")},
         {"slow|restart|reboot|wrong|problem|broken|stopped|keeps|crash|error|help",
          QStringLiteral("A problem that stays: the Health check and What changed Helpers, each opened by typing its "
-                        "name in Search, and Codex once signed in under Ask Your Computer in Settings. Helpers aren't "
-                        "in System Settings. There is no support line or helpdesk to contact.")},
+                        "name in Search, and Codex once signed in: %1. Helpers %2. There is no support line or "
+                        "helpdesk to contact.")
+             .arg(codexSignIn(), shuffle ? QStringLiteral("aren't opened from Settings")
+                                         : QStringLiteral("aren't in System Settings"))},
     };
     const QString asked = question.toLower();
     QStringList lines;

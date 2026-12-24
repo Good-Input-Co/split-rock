@@ -20,6 +20,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -277,6 +278,37 @@ private Q_SLOTS:
         QVERIFY(!f.ask->context().facts.contains(QStringLiteral("hotspot")));
         f.ask->ask(QStringLiteral("how do I uninstall an app"));
         QVERIFY(!f.ask->context().facts.contains(QStringLiteral("comes from Discover")));
+    }
+
+    // With Shuffle's Settings installed, an answer names its pages, never
+    // KDE's, which Shuffle leaves out of Search; without it, only KDE's. The
+    // names themselves are held to Shuffle's by verify-directions.py.
+    void placesNameTheSettingsThatAreHere()
+    {
+        Fixture f;
+        const QString ask = QStringLiteral("text size, my account password, the printer, updates, a full disk, the fan, "
+                                           "apps at startup and a problem that keeps crashing");
+        f.ask->ask(ask);
+        QString facts = f.ask->context().facts;
+        QVERIFY2(facts.contains(QStringLiteral("Display & Monitor page of System Settings")), qPrintable(facts));
+        QVERIFY(facts.contains(QStringLiteral("signed in: Split Rock Settings.")));
+        QVERIFY(!facts.contains(QStringLiteral("Meta+I,")));
+
+        QTemporaryDir programs;
+        QFile settings(programs.filePath(QStringLiteral("shuffle-settings")));
+        QVERIFY(settings.open(QIODevice::WriteOnly));
+        settings.close();
+        QVERIFY(settings.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", QFile::encodeName(programs.path()) + ':' + path);
+        const auto back = qScopeGuard([&path] { qputenv("PATH", path); });
+        f.ask->ask(ask);
+        facts = f.ask->context().facts;
+        QVERIFY2(facts.contains(QStringLiteral("Settings (Meta+I), Screens, Size of everything.")), qPrintable(facts));
+        QVERIFY(facts.contains(QStringLiteral("Settings (Meta+I), People and accounts, Change password.")));
+        QVERIFY(facts.contains(QStringLiteral("signed in: Settings (Meta+I), Search and Ask, Codex, for bigger fixes.")));
+        QVERIFY(!facts.contains(QStringLiteral("page of System Settings")));
+        QVERIFY(!facts.contains(QLatin1Char('%')));
     }
 
     void switchedOffIsSilent()
