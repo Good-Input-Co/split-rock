@@ -1111,6 +1111,11 @@ void AppInstall::search(const QString &query)
     });
 }
 
+QString AppInstall::flathubScript()
+{
+    return FlathubScript;
+}
+
 void AppInstall::install(const QString &key)
 {
     if (stage() != QLatin1String("results"))

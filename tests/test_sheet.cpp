@@ -23,6 +23,7 @@
 #include <QTest>
 
 #include "AdminStandIn.h"
+#include "OldComputer.h"
 
 #include <algorithm>
 #include <functional>
@@ -576,6 +577,75 @@ private Q_SLOTS:
         QTRY_COMPARE(tidy->stage(), QStringLiteral("ready"));
         shows(QStringLiteral("tidyCard"), QStringLiteral("55-tidy-narrow"));
         tidy->close();
+        full->setGeometry(0, 0, 560, 800);
+
+        // Bring your things: each step, on a pretend locked drive.
+        OldComputer old;
+        QVERIFY(old.make());
+        BringOver *bring = c.bringOver();
+        bring->setProgram(old.program());
+        full->setGeometry(0, 0, 560, 680);
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QCOMPARE(full->title(), QStringLiteral("Bring your things"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("60-bring-drives"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringDrive-/dev/old")), "clicked");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("unlock"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("61-bring-unlock"));
+        // Typed and sent with Enter; the field is empty again at once.
+        QQuickItem *secret = find(full, QStringLiteral("bringSecret"));
+        QVERIFY(secret && secret->isVisible());
+        QVERIFY(secret->property("focus").toBool());
+        secret->setProperty("text", QStringLiteral("wrong"));
+        QMetaObject::invokeMethod(secret, "send");
+        QVERIFY(secret->property("text").toString().isEmpty());
+        QTRY_VERIFY(!bring->problem().isEmpty());
+        shows(QStringLiteral("bringCard"), QStringLiteral("62-bring-wrong"));
+        secret->setProperty("text", QStringLiteral("right"));
+        QMetaObject::invokeMethod(secret, "send");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("63-bring-files"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("setup"));
+        settle();
+        shows(QStringLiteral("bringCard"), QStringLiteral("64-bring-setup"));
+        full->setGeometry(0, 0, 420, 800);
+        shows(QStringLiteral("bringCard"), QStringLiteral("65-bring-narrow"));
+        full->setGeometry(0, 0, 560, 680);
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringStart")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        shows(QStringLiteral("bringCard"), QStringLiteral("66-bring-done"));
+        bring->close();
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QCOMPARE(bring->earlier().size(), 2);
+        shows(QStringLiteral("bringCard"), QStringLiteral("67-bring-earlier"));
+        bring->close();
+        // From the USB drive an install saved Windows' things to.
+        OldComputer saved;
+        QVERIFY(saved.makeSaved());
+        bring->setProgram(saved.program());
+        bring->setAppScript(saved.appScript());
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("68-bring-usb"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringSaved")), "clicked");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("69-bring-usb-files"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("70-bring-programs"));
+        full->setGeometry(0, 0, 420, 800);
+        shows(QStringLiteral("bringCard"), QStringLiteral("71-bring-programs-narrow"));
+        full->setGeometry(0, 0, 560, 680);
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        settle();
+        shows(QStringLiteral("bringCard"), QStringLiteral("72-bring-usb-setup"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringStart")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        shows(QStringLiteral("bringCard"), QStringLiteral("73-bring-usb-done"));
+        bring->close();
         full->setGeometry(0, 0, 560, 800);
 
         QVERIFY(opens(QStringLiteral("restore")));

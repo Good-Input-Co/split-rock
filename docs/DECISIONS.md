@@ -1644,3 +1644,60 @@ and to an SSH server that is there but off.
 
 Rejected: a row per Lynis warning, which fills Health check with words most
 people can't act on.
+
+## Bring your things asks for a drive's own password
+
+The card has a field for the password of the old system's locked drive, or
+Windows' recovery key. What is typed goes straight to the program that opens
+the drive, read-only, and is cleared from the field at once. The person's own
+password here, and the administrator's, stay with the system's prompt: this is
+the one password Split Rock asks for itself.
+
+Why: the system's prompt has no way to ask for it. It asks who the person is,
+not what opens a drive, and the product owner approved the card with the field
+in it. The recovery key is 48 digits read off a phone, so the card says where
+to find it beside the field.
+
+Rejected: sending the person to Files to open the drive first, which opens it
+for writing, and leaves it open afterwards; and keeping the password, so a
+second try needn't type it again.
+
+## A browser's whole profile comes only when ticked
+
+Every folder of the person's own starts ticked. A browser's or mail program's
+profile starts unticked, and can't be ticked where that program was already
+used here.
+
+Why: it holds saved passwords and sign-ins, so bringing it is a choice of its
+own; and two profiles can't be mixed.
+
+## Things saved to a USB drive aren't locked
+
+Before an install that erases the old system, a person's things can be saved
+to a USB drive: plain files in a folder with their name on it, read back one
+by one before the save counts.
+
+Why: Windows and any other computer can open the drive, so the person can
+check it themselves before anything is erased, and nothing depends on this
+program to get them back.
+
+Rejected: a locked container, which only inputOS could open and one forgotten
+password would lose; and trusting the copy without reading it back, since the
+originals are erased next.
+
+## Protector knows one sign-in script word for word
+
+Protector warns about any sign-in script it can't show to be harmless. The
+one Bring your things leaves, once, to put a desktop setup in place is only
+recorded, when it is that script to the letter. It runs only the installed
+program, and that step can't start another, nor write any file but the
+settings files a setup is made of.
+
+Why: the warning came at the first sign-in after bringing a setup over, about
+Split Rock itself. Its Stop, pressed before signing out, would have kept the
+setup from arriving, and a false warning teaches people to pass over a real
+one.
+
+Rejected: going by the script's name or folder, which any program can take;
+and letting any script that runs installed programs pass, since a shell or an
+interpreter is one.
