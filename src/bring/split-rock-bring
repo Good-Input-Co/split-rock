@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Brings a person's things over from another system on this computer.
 
-Runs as the person, never as the administrator. The old system is only ever
+Runs as the person, never as the administrator, but for look, save and saves,
+which the installer runs before there is a person. The old system is only ever
 read: its drive is opened read-only, its links are never followed, and nothing
 in it is changed. Here, nothing the person already has is replaced: a file
 that differs is put beside theirs, named for where it came from. Settings that
@@ -21,15 +22,23 @@ are replaced are copied aside first.
                                           before the desktop starts
   split-rock-bring apply                  puts it in place (the sign-in runs it)
   split-rock-bring undo ID                takes one bring back out
+  split-rock-bring save FOLDER TARGET PERSON [ITEM...]
+                                          keeps those items on a USB drive open
+                                          at TARGET, and reads them back; look
+                                          at TARGET then finds them like a system
+  split-rock-bring saves TARGET           the finished saves on a USB drive
   split-rock-bring brought                what came over before, newest first
 
 Every answer is one line of JSON; copy also prints a line as it goes. What is
 found and what is never brought: docs/BRING.md.
 """
+import errno
+import hashlib
 import html
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import sqlite3
@@ -39,6 +48,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
+import urllib.parse
 
 HOME = os.environ.get("HOME") or os.path.expanduser("~")
 DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
@@ -49,6 +60,7 @@ SIGN_IN = os.path.join(CONFIG, "plasma-workspace", "env", "split-rock-bring.sh")
 # Room always left free on the drive copied to.
 MARGIN = 2 * 1024 ** 3
 PART = ".split-rock-part"
+USER_DIRS = os.path.join(CONFIG, "user-dirs.dirs")
 UDISKS = "udisksctl"
 
 
@@ -79,20 +91,36 @@ def read_text(path, limit=8 * 1024 * 1024):
         return file.read().decode("utf-8", "replace")
 
 
+def read_settings(path):
+    """A settings file here, byte for byte and whole, or "" when there is
+    none. One that can't be read whole is an error, never an empty one: what
+    follows is written over it."""
+    try:
+        with open(path, "rb") as file:
+            return file.read().decode("utf-8", "surrogateescape")
+    except FileNotFoundError:
+        return ""
+
+
 def write_text(path, text, mode=0o600):
-    """Whole or not at all; the file's own permissions stay."""
+    """Whole or not at all; the file's own permissions stay. No mode is for a
+    USB drive, which has none and refuses to be given one."""
     path = os.path.realpath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
-        mode = stat.S_IMODE(os.stat(path).st_mode)
+        mode = mode and stat.S_IMODE(os.stat(path).st_mode)
     except OSError:
         pass
     part = path + PART
-    with open(part, "w", encoding="utf-8") as file:
+    if os.path.lexists(part):
+        os.unlink(part)
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode or 0o644)
+    with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as file:
         file.write(text)
         file.flush()
         os.fsync(file.fileno())
-    os.chmod(part, mode)
+    if mode:
+        os.chmod(part, mode)
     os.replace(part, path)
 
 
@@ -107,7 +135,7 @@ SMALL = 4 * 1024 ** 3
 
 def block_devices():
     code, out, err = run("lsblk", "--json", "-b", "-o",
-                         "PATH,TYPE,FSTYPE,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,RM")
+                         "PATH,TYPE,FSTYPE,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,HOTPLUG,MODEL")
     if code:
         raise Refused("This computer's drives couldn't be read.")
     return json.loads(out).get("blockdevices", [])
@@ -124,22 +152,24 @@ def runs_this_computer(device):
     return any(runs_this_computer(child) for child in device.get("children", []))
 
 
-def candidates(devices):
+def candidates(devices, model=""):
     found = []
     for device in devices:
         kind = device.get("fstype") or ""
         children = device.get("children", [])
-        if kind in LOCKED or kind in HOLDS:
+        # A USB stick may hold what the installer saved there.
+        usb = bool(device.get("hotplug"))
+        if kind in LOCKED or kind in HOLDS or (usb and kind in ("vfat", "exfat")):
             if not runs_this_computer(device) and int(device.get("size") or 0) >= SMALL:
                 opened = next((c for c in children if c.get("fstype") in HOLDS), None)
                 found.append({
                     "device": device["path"], "size": int(device.get("size") or 0),
                     "label": device.get("label") or device.get("partlabel") or "",
                     "filesystem": kind, "locked": kind in LOCKED and opened is None,
-                    "lock": LOCKED.get(kind, ""),
+                    "lock": LOCKED.get(kind, ""), "usb": usb, "model": (device.get("model") or model or "").strip(),
                     "mounted": (mounts(opened or device) or [""])[0]})
         else:
-            found += candidates(children)
+            found += candidates(children, device.get("model") or model)
     return found
 
 
@@ -182,8 +212,18 @@ def opened_before():
         return {}
 
 
+def asleep(path):
+    """Whether the system on this drive's disk was hibernated: its memory
+    waits in the swap part, and it still counts on its drive as it left it."""
+    def kinds(device):
+        return [device.get("fstype")] + [k for c in device.get("children", []) for k in kinds(c)]
+    return any(find_device([disk], path) and "swsuspend" in kinds(disk) for disk in block_devices())
+
+
 def open_drive(path):
     device = asked_device(path)
+    if asleep(path):
+        raise Refused("The system on this drive is asleep, not shut down. Start it, shut it down, then try again.")
     # Left open by an earlier run that was cut short: still ours, to use and
     # to close.
     before = opened_before()
@@ -226,7 +266,8 @@ def open_drive(path):
             run(UDISKS, "lock", "-b", path)
         if "NotAuthorized" in err:
             raise Refused("Opening the drive needs your password.")
-        raise Refused("The drive couldn't be opened for reading.")
+        raise Refused("The drive couldn't be opened for reading. If its system wasn't shut down properly, "
+                      "start it once, shut it down, then try again.")
     device = find_device(block_devices(), device["path"]) or {}
     folder = (mounts(device) or [""])[0]
     if not folder:
@@ -295,8 +336,13 @@ def any_case(folder, name):
     return ""
 
 
+def starts(root):
+    """Where the old system's own folders may begin on its drive."""
+    return [root] + [os.path.join(root, name) for name in ("@", "root") if name in folders(root)]
+
+
 def system_name(root):
-    for start in (root, os.path.join(root, "@"), os.path.join(root, "root")):
+    for start in starts(root):
         for name in ("etc/os-release", "usr/lib/os-release"):
             path = inside(start, name)
             for line in read_text(path).split("\n") if path else []:
@@ -309,7 +355,7 @@ def system_name(root):
 
 def accounts(root):
     known = {}
-    for start in (root, os.path.join(root, "@"), os.path.join(root, "root")):
+    for start in starts(root):
         path = inside(start, "etc/passwd")
         for line in read_text(path).split("\n") if path else []:
             parts = line.split(":")
@@ -325,7 +371,9 @@ NOT_PEOPLE = {"public", "default", "default user", "all users", "defaultuser0", 
 
 def people(root):
     """Everyone with a home folder on the drive: kind, name, where."""
-    found = []
+    found = saved_people(root)
+    if found:
+        return found
     users = any_case(root, "Users")
     if users and any_case(root, "Windows"):
         for name in folders(users):
@@ -335,17 +383,17 @@ def people(root):
         return found
     system, known = system_name(root), accounts(root)
     for place in ("home", "@home", "@/home", "root/home", ""):
-        where = os.path.join(root, place) if place else root
-        for name in folders(where):
+        where = inside(root, place)
+        for name in folders(where) if where else ():
             path = os.path.join(where, name)
             if name.startswith((".", "@")) or name == "lost+found" or any(p["id"] == name for p in found):
                 continue
             # A drive that is only a home has no /etc to ask: a home folder
             # is then known by its own settings.
-            if name not in known and not os.path.isdir(os.path.join(path, ".config")) \
+            if name not in known and not inside(path, ".config") \
                     and os.access(path, os.R_OK | os.X_OK):
                 continue
-            if name not in known and not place and not os.path.isdir(os.path.join(path, ".config")):
+            if name not in known and not place and not inside(path, ".config"):
                 continue
             who = known.get(name, {"name": name, "home": "/home/" + name})
             found.append({"id": name, "name": who["name"], "kind": "linux", "path": path,
@@ -487,6 +535,11 @@ def instead_of(entry):
     return next((o for o in options if o["app"]), options[0] if options else None)
 
 
+def program_row(entry, name, pinned):
+    return {"id": entry["id"], "name": name, "pinned": pinned, "verdict": entry["verdict"], "line": entry["line"],
+            "instead": instead_of(entry)}
+
+
 def programs(person):
     """The programs on the old PC that the list knows, those kept on the
     taskbar first, each with what does its job here."""
@@ -508,8 +561,7 @@ def programs(person):
     for name, on in names:
         entry = known_program(name, listed)
         if entry and entry["id"] not in found:
-            found[entry["id"]] = {"id": entry["id"], "name": name, "pinned": on, "verdict": entry["verdict"],
-                                  "line": entry["line"], "instead": instead_of(entry)}
+            found[entry["id"]] = program_row(entry, name, on)
     return list(found.values())
 
 
@@ -546,8 +598,14 @@ def rows(path, question):
         try:
             for end in ("", "-wal"):
                 if os.path.isfile(path + end) and not os.path.islink(path + end):
+                    if os.path.getsize(path + end) > 512 * 1024 ** 2:
+                        return []
                     shutil.copyfile(path + end, copy + end)
             with sqlite3.connect(copy) as database:
+                # A damaged or made-up one can't hold this up.
+                until = time.monotonic() + 20
+                database.set_progress_handler(lambda: time.monotonic() > until, 100000)
+                database.execute("PRAGMA trusted_schema=OFF")
                 return database.execute(question).fetchall()
         except (OSError, sqlite3.Error):
             return []
@@ -595,7 +653,7 @@ def sticky_words(text):
 def made_items(person, folder):
     """What Windows keeps inside its programs, written out as files anyone
     can open: bookmarks, and sticky notes. (id, title, made in, to)"""
-    data, here, items = below(person["path"], "AppData"), user_dirs(CONFIG, HOME), []
+    data, here, items = below(person["path"], "AppData"), user_dirs(USER_DIRS, HOME), []
     if not data:
         return items
 
@@ -645,10 +703,11 @@ SKIP_WINDOWS = {"appdata", "application data", "cookies", "local settings", "net
 LEAVE = {"desktop.ini", "thumbs.db", ".ds_store", ".directory"}
 
 
-def user_dirs(config, home):
-    """Where a home keeps Documents and the others, each inside that home."""
+def user_dirs(listed, home):
+    """Where a home keeps Documents and the others, each inside that home, by
+    its user-dirs.dirs."""
     named = {}
-    for line in read_text(os.path.join(config, "user-dirs.dirs")).split("\n"):
+    for line in read_text(listed).split("\n"):
         m = re.fullmatch(r'\s*XDG_([A-Z]+)_DIR="\$HOME/?([^"]*)"\s*', line)
         if m:
             rel = os.path.normpath(m.group(2)) if m.group(2) else ""
@@ -660,8 +719,10 @@ def user_dirs(config, home):
 def items_of(person, made):
     """What of a person's can come: id, title, from, to. What has to be
     written out first is, in the folder made."""
+    if person["kind"] == "saved":
+        return saved_items(person)
     path, items = person["path"], []
-    here = user_dirs(CONFIG, HOME)
+    here = user_dirs(USER_DIRS, HOME)
     titles = {key: plain for key, _, plain in XDG}
 
     def add(key, title, source, target, kind="folder"):
@@ -687,9 +748,11 @@ def items_of(person, made):
         add("fonts", "Fonts you added", below(path, "AppData", "Local", "Microsoft", "Windows", "Fonts"),
             os.path.join(DATA, "fonts", "From Windows"), "other")
         return items + made_items(person, made)
-    there = user_dirs(os.path.join(path, ".config"), path)
+    # Every way there is read as the old system would: a link in it never
+    # leads out to this computer.
+    there = user_dirs(inside(path, ".config/user-dirs.dirs"), path)
     for key, title in titles.items():
-        add(key, title, there[key], here[key])
+        add(key, title, inside(path, os.path.relpath(there[key], path)), here[key])
     tops = {os.path.relpath(p, path).split("/")[0] for p in there.values()}
     for name in folders(path):
         if not name.startswith(".") and name not in tops and name != "snap":
@@ -701,7 +764,7 @@ def items_of(person, made):
                             ("output", "Output Browser", ".local/share/output-browser-gecko/profile"),
                             ("thunderbird", "Thunderbird", ".thunderbird")):
         if not any(i["id"] == "app/" + key for i in items):
-            add("app/" + key, title, os.path.join(path, rel), os.path.join(HOME, rel), "app")
+            add("app/" + key, title, inside(path, rel), os.path.join(HOME, rel), "app")
     return items
 
 
@@ -749,6 +812,7 @@ def only_online(info, kind):
 
 def measure(item, kind):
     size = count = online = unread = projects = 0
+    big = {"files": [], "size": 0}
     kind = "" if item.get("made") else kind
     for path, rel, info in walk(item["from"]):
         if info is None:
@@ -761,7 +825,10 @@ def measure(item, kind):
             else:
                 size += info.st_size
                 count += 1
-    return {"size": size, "files": count, "online": online, "unread": unread, "projects": projects}
+                if info.st_size > FAT_LIMIT:
+                    big["files"].append(os.path.basename(rel))
+                    big["size"] += info.st_size
+    return {"size": size, "files": count, "online": online, "unread": unread, "projects": projects, "big": big}
 
 
 def look(root):
@@ -787,7 +854,7 @@ def look_at(root, made):
             entry["setup"], entry["missing"] = setup.found(), setup.missing()
             # For the card's small picture of the old desktop.
             entry["picture"], entry["pins"] = setup.picture(), [app_icon(app) for app in setup.for_dock()]
-            if person["kind"] == "windows":
+            if hasattr(setup, "programs"):
                 entry["programs"] = setup.programs
         found.append(entry)
     room = os.statvfs(HOME)
@@ -817,7 +884,9 @@ def new_bring(system):
 def same_file(one, two, a, b):
     if a.st_size != b.st_size:
         return False
-    if abs(a.st_mtime - b.st_mtime) <= 2:
+    # Both read, unless the time is the same to a finer part than any two
+    # files share by chance.
+    if a.st_mtime_ns == b.st_mtime_ns and a.st_mtime_ns % 10 ** 9:
         return True
     with open(one, "rb") as left, open(two, "rb") as right:
         while True:
@@ -841,7 +910,7 @@ class Copy:
 
     def __init__(self, person, record, total):
         self.person, self.system = person, person["system"]
-        self.record = open(os.path.join(record, "files.jsonl"), "a", encoding="utf-8")
+        self.record = open(os.path.join(record, "files.jsonl"), "a", encoding="utf-8", errors="surrogateescape", buffering=1)
         self.total, self.done, self.told = total, 0, 0.0
         self.copied = self.already = self.renamed = 0
         self.first_beside = self.title = ""
@@ -887,10 +956,13 @@ class Copy:
             self.already += 1
             self.done += info.st_size
             return
-        self.part = os.path.join(os.path.dirname(path), "." + os.path.basename(path)[:180] + PART)
+        # A name nothing on the old drive could have guessed and put here.
+        self.part = os.path.join(os.path.dirname(path), "." + secrets.token_hex(8) + PART)
+        if info.st_size > 1 << 23:
+            self.note(part=self.part)
         try:
             fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as old, open(self.part, "wb") as new:
+            with os.fdopen(fd, "rb") as old, open(self.part, "xb") as new:
                 size = 0
                 while True:
                     block = old.read(1 << 20)
@@ -902,7 +974,7 @@ class Copy:
                     self.tell(os.path.basename(target))
                 if size != info.st_size:
                     raise OSError("it couldn't be read to its end")
-            if self.person["kind"] == "linux":
+            if self.person["kind"] != "windows":
                 try:
                     # Its tags and ratings come too.
                     shutil.copystat(source, self.part, follow_symlinks=False)
@@ -940,23 +1012,29 @@ class Copy:
                 pass
             self.part = None
 
-    def link(self, source, rel, target):
-        """A link that stays within what comes is made again; others aren't."""
-        to = os.readlink(source)
-        if to.startswith("/") or os.path.normpath(os.path.join(os.path.dirname(rel), to)).startswith(".."):
+    def link(self, source, rel, target, to=None):
+        """A link that stays within what comes is made again; others aren't.
+        One that goes up after going down isn't either: through another link,
+        that can lead anywhere."""
+        to = to or os.readlink(source)
+        if to.startswith("/") or re.search(r"(^|/)(?!\.\.?/)[^/]+/+(.*/)?\.\.(/|$)", to) or os.path.normpath(os.path.join(os.path.dirname(rel), to)).startswith(".."):
             self.left.append((source, "a link to somewhere else"))
             return
         if os.path.lexists(target):
             if not (os.path.islink(target) and os.readlink(target) == to):
                 self.left.append((source, "a link, and its name is taken here"))
             return
-        os.symlink(to, target)
+        try:
+            os.symlink(to, target)
+        except OSError as error:
+            self.left.append((source, error.strerror or str(error)))
+            return
         self.note(link=target, to=to)
 
     def item(self, item, projects):
         source, moved, times, self.title = item["from"], {}, [], item["title"]
         self.folder(item["to"])
-        for path, rel, info in walk(source):
+        for path, rel, info in walk_saved(item) if "listed" in item else walk(source):
             # A folder put beside the person's own takes all in it along.
             target = rel
             for old, new in moved.items():
@@ -997,6 +1075,22 @@ class Copy:
                 if error.errno == 28:
                     raise Refused("This computer ran out of room. What was copied so far is kept.")
                 self.left.append((path, error.strerror or str(error)))
+        for rel, to in saved_links(item) if "listed" in item else ():
+            self.link(os.path.join(source, rel), rel, os.path.join(item["to"], rel), to)
+
+
+def clear_parts():
+    """Removes the half of a big file that a bring cut off by a power cut
+    left. Its record names it."""
+    for ident in folders(KEPT):
+        for line in read_text(os.path.join(KEPT, ident, "files.jsonl"), 1 << 30).split("\n"):
+            if line.startswith('{"part": '):
+                try:
+                    part = json.loads(line)["part"]
+                    if part.endswith(PART) and stat.S_ISREG(os.lstat(part).st_mode):
+                        os.unlink(part)
+                except (OSError, ValueError):
+                    continue
 
 
 def copy(root, who, wanted):
@@ -1018,6 +1112,7 @@ def copy_with(root, who, wanted, made):
     total = sum(measure(i, person["kind"])["size"] for i in chosen)
     if total > free_room():
         raise Refused("Not enough room: this needs {}, and {} can be used here.".format(words(total), words(free_room())))
+    clear_parts()
     ident, record = new_bring(person["system"])
     projects_file = os.path.join(KEPT, "projects.json")
     try:
@@ -1172,6 +1267,51 @@ def pin_app(pin):
     return m.group(1) if m else ""
 
 
+def pin_kept(pin, old=""):
+    """A dock pin as it may come: an app installed here, one of the desktop's
+    own (the browser, the files), or a folder in this home or, before the files
+    came, in the old one. "" for the rest.
+    The dock runs what a pin to a desktop file says, so one that came with
+    the old drive's files must never be pinned."""
+    app = pin_app(pin)
+    if app:
+        return "applications:" + app if app_here(app) else ""
+    if re.fullmatch(r"preferred://(browser|filemanager|mailer|terminal)", pin):
+        return pin
+    path = urllib.parse.unquote(pin[7:]) if pin.startswith("file:///") else ""
+    ok = path == os.path.normpath(path) and path.startswith(HOME + "/") and not path.lower().endswith(".desktop") \
+        and not re.search(r"[?#%\\]", pin)
+    there = path if os.path.lexists(path) else inside(old, path[len(HOME) + 1:]) if ok and old else ""
+    return pin if ok and there and os.path.isdir(there) and not os.path.islink(there) else ""
+
+
+def dock_folders(value):
+    """The dock's folders in a settings file's words, as a list."""
+    words = re.sub(r"\\(.)", lambda m: {"s": " ", "t": "\t", "n": "\n", "r": "\r"}.get(m.group(1), m.group(1)), value)
+    try:
+        read = json.loads(words or "[]")
+    except ValueError:
+        return []
+    return [f for f in read if isinstance(f, dict) and isinstance(f.get("apps"), list)] if isinstance(read, list) else []
+
+
+def dock_kept(keys, old):
+    """A dock's choices with only the pins that may come."""
+    keys = dict(keys)
+    if "launchers" in keys:
+        keys["launchers"] = ",".join(filter(None, (pin_kept(p, old) for p in pins(keys["launchers"]))))
+        if not keys["launchers"]:
+            del keys["launchers"]
+    if "folders" in keys:
+        kept = []
+        for folder in dock_folders(keys["folders"]):
+            apps = [p for p in (pin_kept(a, old) for a in folder["apps"] if isinstance(a, str)) if p]
+            if len(apps) > 1:
+                kept.append({**{k: v for k, v in folder.items() if isinstance(v, (str, int))}, "apps": apps})
+        keys["folders"] = json.dumps(kept, ensure_ascii=False, separators=(",", ":")).replace("\\", "\\\\")
+    return keys
+
+
 def config_group(where):
     return where + "[Configuration][General]"
 
@@ -1179,9 +1319,7 @@ def config_group(where):
 class Setup:
     def __init__(self, person):
         self.person = person
-        self.config = os.path.join(person["path"], ".config")
-        self.state = os.path.join(person["path"], ".local/state")
-        self.applets = Ini(read_text(os.path.join(self.config, APPLETS)))
+        self.applets = self.old(APPLETS)
         self.shuffle = bool(shuffle_here())
 
     def here(self, value):
@@ -1189,8 +1327,12 @@ class Setup:
         old = self.person["home"]
         return re.sub(re.escape(old) + r"(?=/|$|[,;\"'])", lambda _: HOME, value) if old else value
 
+    def kept(self, file):
+        """The words of a file in the old home."""
+        return read_text(inside(self.person["path"], file))
+
     def old(self, file):
-        return Ini(read_text(os.path.join(self.config, file)))
+        return Ini(self.kept(".config/" + file))
 
     def panels(self, applets):
         """The dock's, the bar's, Search's and Status's own groups. A bar on
@@ -1216,7 +1358,7 @@ class Setup:
 
     def look(self):
         try:
-            chosen = json.loads(read_text(os.path.join(self.state, "shuffle/appearance/choices.json")) or "{}")
+            chosen = json.loads(self.kept(".local/state/shuffle/appearance/choices.json") or "{}")
         except ValueError:
             return {}
         return chosen if isinstance(chosen, dict) else {}
@@ -1278,7 +1420,7 @@ class Setup:
         panels = self.panels(self.applets)
         for part in ORDER:
             if part in PARTS:
-                ok = any(self.changes(f, rules) if rules is not None else read_text(os.path.join(self.config, f))
+                ok = any(self.changes(f, rules) if rules is not None else self.kept(".config/" + f)
                          for f, rules in PARTS[part][1].items())
                 if part == "status":
                     ok = ok or any(panels.get(n) for n in ("search", "beside", "status"))
@@ -1295,21 +1437,25 @@ class Setup:
         return have
 
     def missing(self):
-        """Apps in the old dock that aren't installed here."""
+        """What was in the old dock and can't be here: apps that aren't
+        installed, and files."""
         lost, seen = [], set()
         for where in self.panels(self.applets).get("dock", [])[:1]:
-            names = [pin_app(p) for p in pins(self.applets.get(where, "launchers"))]
-            names += re.findall(r"applications:([^\"\\/?,]+\.desktop)", self.applets.get(where, "folders"))
-            for name in names:
-                if name and name not in seen and not app_here(name):
-                    seen.add(name)
-                    lost.append({"id": name, "name": self.app_name(name)})
+            had = pins(self.applets.get(where, "launchers"))
+            had += [a for f in dock_folders(self.applets.get(where, "folders")) for a in f["apps"] if isinstance(a, str)]
+            for pin in had:
+                name = pin_app(pin) or pin
+                if name in seen or pin_kept(self.here(pin), self.person["path"]):
+                    continue
+                seen.add(name)
+                lost.append({"id": name, "name": self.app_name(name) if pin_app(pin) else
+                             os.path.basename(urllib.parse.unquote(pin).rstrip("/")) or pin})
         return lost
 
     def app_name(self, ident):
         root = self.person["path"]
-        places = [os.path.join(root, ".local/share/applications", ident),
-                  os.path.join(root, ".local/share/flatpak/exports/share/applications", ident)]
+        places = [inside(root, ".local/share/applications/" + ident),
+                  inside(root, ".local/share/flatpak/exports/share/applications/" + ident)]
         base = root[:-len(self.person["id"])].rstrip("/")
         for up in (os.path.dirname(base), os.path.join(os.path.dirname(base), "@")):
             path = inside(up, "usr/share/applications/" + ident) if os.path.isdir(up) else ""
@@ -1358,7 +1504,7 @@ class Setup:
         for part in parts:
             for file, rules in PARTS.get(part, ("", {}))[1].items():
                 if rules is None:
-                    text = read_text(os.path.join(self.config, file))
+                    text = self.kept(".config/" + file)
                     if text:
                         plan["whole"][file] = text
                 else:
@@ -1368,18 +1514,17 @@ class Setup:
                 if ("dock" if name in ("dock", "bar") else "status") in parts:
                     keys = {k: self.here(v) for k, v in self.applets.groups.get(groups[0], {}).items()
                             if k not in NOT_CHOICES}
-                    if name == "dock" and "launchers" in keys:
-                        # A pin for an app that isn't here would be a blank.
-                        keys["launchers"] = ",".join(p for p in pins(keys["launchers"])
-                                                     if not pin_app(p) or app_here(pin_app(p)))
-                        if not keys["launchers"]:
-                            del keys["launchers"]
+                    if name == "dock":
+                        keys = dock_kept(keys, self.person["path"])
+                    weather = keys.get("weatherApplication", "")
+                    if weather and not ("/" not in weather and app_here(weather.removesuffix(".desktop") + ".desktop")):
+                        del keys["weatherApplication"]
                     plan["panels"][name] = keys
         if "dock" in parts:
-            saved = self.changes("shuffledockrc", {ANY: ANY})
-            plan["files"].setdefault("shuffledockrc", []).extend(
-                (g, k, plan["panels"].get("dock", {}).get("launchers", v) if k == "launchers" else v)
-                for g, k, v in saved)
+            # The dock's own copy of its pins.
+            saved = {k: v for g, k, v in self.changes("shuffledockrc", {r"\[Pins\]": ANY})}
+            saved.update({k: v for k, v in plan["panels"].get("dock", {}).items() if k in ("launchers", "folders") and k in saved})
+            plan["files"].setdefault("shuffledockrc", []).extend(("[Pins]", k, v) for k, v in dock_kept(saved, self.person["path"]).items())
         if "layouts" in parts:
             plan["layouts"] = self.layouts()
         if "keys" in parts:
@@ -1391,7 +1536,8 @@ class Setup:
             kept = os.path.join(DATA, "wallpapers", self.picture_name())
             os.makedirs(os.path.dirname(kept), exist_ok=True)
             n = 0
-            while os.path.lexists(kept) and not same_file(source, kept, os.stat(source), os.stat(kept)):
+            while os.path.lexists(kept) and not (stat.S_ISREG(os.lstat(kept).st_mode)
+                                                 and same_file(source, kept, os.stat(source), os.stat(kept))):
                 n += 1
                 kept = os.path.join(DATA, "wallpapers", beside(self.picture_name(), self.person["system"], n))
             if not os.path.lexists(kept):
@@ -1459,6 +1605,8 @@ class WindowsSetup(Setup):
 
 
 def setup_of(person):
+    if person["kind"] == "saved":
+        return saved_setup(person)
     return WindowsSetup(person) if person["kind"] == "windows" else Setup(person)
 
 
@@ -1470,7 +1618,7 @@ def at_sign_in():
     """Has the next sign-in run apply once, before the desktop starts."""
     quoted = "'" + program().replace("'", "'\\''") + "'"
     write_text(SIGN_IN, "# Split Rock: puts what was brought over in place, once.\n"
-                        "if [ -x {0} ]; then {0} apply >/dev/null 2>&1 || true; fi\n".format(quoted), 0o644)
+                        "if [ -x {0} ]; then timeout -k 10 20 {0} apply >/dev/null 2>&1 || true; fi\n".format(quoted), 0o644)
 
 
 def setup(root, who, parts):
@@ -1523,11 +1671,11 @@ def aside(record, path):
 
 
 def put_in_place(record):
-    plan, wrote = json.loads(read_text(os.path.join(record, "plan.json"))), []
+    plan, wrote = json.loads(read_settings(os.path.join(record, "plan.json"))), []
 
     def change(file, edit):
         path = os.path.join(CONFIG, file)
-        text = read_text(os.path.realpath(path))
+        text = read_settings(path)
         ini, was = Ini(text), Ini(text)
         edit(ini)
         if ini.groups == was.groups:
@@ -1620,7 +1768,7 @@ def put_back(record):
     """Every settings file as it was: for a bring that failed part way."""
     for path, name in json.loads(read_text(os.path.join(record, "before.json")) or "{}").items():
         if name:
-            write_text(path, read_text(os.path.join(record, name)))
+            write_text(path, read_settings(os.path.join(record, name)))
         elif os.path.isfile(path):
             os.unlink(path)
 
@@ -1629,11 +1777,11 @@ def take_out(record):
     """Undo: each setting that came goes back to what it was, unless the
     person has changed it since."""
     files = {}
-    for file, *setting in json.loads(read_text(os.path.join(record, "wrote.json")) or "[]"):
+    for file, *setting in json.loads(read_settings(os.path.join(record, "wrote.json")) or "[]"):
         files.setdefault(file, []).append(setting)
     for file, settings in files.items():
         path = os.path.join(CONFIG, file)
-        ini = Ini(read_text(os.path.realpath(path)))
+        ini = Ini(read_settings(path))
         for group, key, old, new in settings:
             keys = ini.groups.setdefault(group, {})
             if keys.get(key) == new:
@@ -1646,11 +1794,11 @@ def take_out(record):
                 ini.groups.pop(group, None)
         write_text(path, ini.text())
     before = json.loads(read_text(os.path.join(record, "before.json")) or "{}")
-    for file, text in json.loads(read_text(os.path.join(record, "plan.json")))["whole"].items():
+    for file, text in json.loads(read_settings(os.path.join(record, "plan.json")))["whole"].items():
         path = os.path.join(CONFIG, file)
         if read_text(path) == text:
             if before.get(path):
-                write_text(path, read_text(os.path.join(record, before[path])))
+                write_text(path, read_settings(os.path.join(record, before[path])))
             else:
                 os.unlink(path)
 
@@ -1669,6 +1817,10 @@ def apply():
     """At sign-in, before the desktop reads its settings. One that fails is
     put back, and never tried again at the next sign-in."""
     results = []
+
+    def late(*_):
+        raise TimeoutError("it took too long")
+    signal.signal(signal.SIGTERM, late)
     try:
         os.unlink(SIGN_IN)
     except OSError:
@@ -1721,7 +1873,12 @@ def undo(ident):
     for line in read_text(os.path.join(record, "files.jsonl"), 1 << 30).split("\n"):
         if not line:
             continue
-        entry = json.loads(line)
+        try:
+            entry = json.loads(line)
+        except ValueError:  # the last line, when the power went
+            continue
+        if "part" in entry:
+            continue
         if "folder" in entry:
             made.append(entry["folder"])
             continue
@@ -1773,8 +1930,452 @@ def brought():
     say(brought=found)
 
 
+# ------------------------------------------------------ kept on a USB drive
+
+# What a finished save holds beside the person's folders. The setup is written
+# last, so a save without it was cut short.
+KEPT_SETUP = "inputOS setup"
+SETUP_FILE, LIST_FILE = "setup.json", "files.jsonl"
+FAT_LIMIT = 4 * 1024 ** 3 - 1
+PRIVATE = re.compile(r"password|secret|token", re.I)
+
+
+def safe_name(name, taken):
+    """A name every kind of USB drive can hold, which is none of those taken:
+    there "a" and "A" are one name, and some signs aren't allowed."""
+    base = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).rstrip(". ") or "_"
+    base = base.encode("utf-8", "replace").decode("utf-8")
+    stem, dot, end = base.rpartition(".")
+    if not stem or len(end) > 8:
+        stem, dot, end = base, "", ""
+    n, tried = 1, base
+    while tried.casefold() in taken or len(tried.encode("utf-8")) > 240:
+        n += 1
+        tried = "{} {}{}{}".format(stem.encode("utf-8")[:200].decode("utf-8", "ignore"), n, dot, end)
+    taken.add(tried.casefold())
+    return tried
+
+
+def place_word(path):
+    """Where an item goes, in words that hold on any computer."""
+    for key, folder in user_dirs(USER_DIRS, HOME).items():
+        if path == folder or path.startswith(folder + "/"):
+            return [key, os.path.relpath(path, folder)]
+    for word, folder in (("data", DATA), ("home", HOME)):
+        if path.startswith(folder + "/"):
+            return [word, os.path.relpath(path, folder)]
+    raise Refused("Something in this can't be kept.")
+
+
+def place_here(place):
+    """The same place here, or "" for one a save would never name: what is on
+    a USB drive may have been written by anyone."""
+    if not isinstance(place, list) or len(place) != 2 or not all(isinstance(p, str) for p in place):
+        return ""
+    word, rel = place
+    where = dict(user_dirs(USER_DIRS, HOME), data=DATA, home=HOME).get(word)
+    rel = os.path.normpath(rel)
+    if not where or rel.startswith(("/", "..")) or "\x00" in rel:
+        return ""
+    if word == "data" and rel != "fonts/From Windows" and rel != "output-browser-gecko/profile":
+        return ""
+    if word == "home" and (rel == "." or rel.startswith(".")) and rel not in (
+            ".mozilla/firefox", ".config/mozilla/firefox", ".thunderbird"):
+        return ""
+    return os.path.normpath(os.path.join(where, rel))
+
+
+def finished(folder):
+    """What a finished save says of itself, or None."""
+    try:
+        about = json.loads(read_text(below(folder, KEPT_SETUP, SETUP_FILE)) or "{}")
+        if about["version"] == 1 and isinstance(about["name"], str) and isinstance(about["items"], list) \
+                and about["kind"] in ("windows", "linux") and isinstance(about["system"], str):
+            return about
+    except (ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def saves(target):
+    found = []
+    for name in folders(target):
+        about = finished(os.path.join(target, name))
+        if about:
+            found.append({"folder": name, "name": about["name"], "system": about["system"], "saved": about.get("saved", 0),
+                          "files": about.get("files", 0), "size": about.get("size", 0)})
+    say(saves=found)
+
+
+def saved_people(root):
+    found = []
+    for name in folders(root):
+        about = finished(os.path.join(root, name))
+        if about:
+            found.append({"id": name, "name": about["name"], "kind": "saved", "system": about["system"],
+                          "path": os.path.join(root, name), "home": str(about.get("home", "")), "about": about})
+    return found
+
+
+def saved_items(person):
+    items, listed = [], {}
+    for line in read_text(below(person["path"], KEPT_SETUP, LIST_FILE), 1 << 30).split("\n"):
+        try:
+            entry = json.loads(line) if line else {}
+            top, _, rel = entry.get("at", "").partition("/")
+            if rel:
+                listed.setdefault(top, []).append(dict(entry, at=rel))
+        except (ValueError, AttributeError):
+            continue
+    for item in person["about"]["items"]:
+        try:
+            source = below(person["path"], item["folder"])
+            target = place_here(item["to"])
+            if target and source and "/" not in item["folder"] and os.path.isdir(source):
+                items.append({"id": str(item["id"]), "title": str(item["title"]), "kind": str(item["kind"]),
+                              "from": source, "to": target, "listed": listed.get(item["folder"], [])})
+        except (KeyError, TypeError, AttributeError):
+            continue
+    return items
+
+
+def walk_saved(item):
+    """A saved folder's things as walk() gives them, with the names, times and
+    permissions they had, which the USB drive couldn't hold."""
+    known = {e["at"]: e for e in item["listed"] if "to" not in e}
+    names = {"": ""}
+    for path, rel, info in walk(item["from"]):
+        folder, name = os.path.split(rel)
+        entry = known.get(rel, {})
+        own = entry.get("name")
+        if not isinstance(own, str) or not own or "/" in own or "\x00" in own or own in (".", ".."):
+            own = name
+        names[rel] = os.path.join(names.get(folder, folder), own)
+        if info is None or stat.S_ISDIR(info.st_mode):
+            yield path, names[rel], info
+            continue
+        mode, when = entry.get("mode"), entry.get("mtime")
+        mode = stat.S_IFMT(info.st_mode) | (mode & 0o777 if isinstance(mode, int) else 0o644)
+        # A file worked on while it was on the USB drive keeps its new time. FAT
+        # keeps the hour on the wall, so a time zone's steps are no change.
+        if not isinstance(when, int) or entry.get("size") != info.st_size:
+            when = info.st_mtime_ns
+        else:
+            apart = abs(info.st_mtime_ns - when) // 10 ** 9
+            if apart > 15 * 3600 or 3 < apart % 900 < 897:
+                when = info.st_mtime_ns
+        yield path, names[rel], types.SimpleNamespace(
+            st_mode=mode, st_size=info.st_size, st_blocks=info.st_blocks, st_atime_ns=when, st_mtime_ns=when, st_mtime=when / 1e9)
+
+
+def saved_links(item):
+    """(name, where it leads) of each link that was in a saved folder."""
+    names = {e["at"]: e.get("name") for e in item["listed"]}
+    for entry in item["listed"]:
+        if not isinstance(entry.get("to"), str):
+            continue
+        rel, at = [], ""
+        for part in entry["at"].split("/"):
+            at = at + "/" + part if at else part
+            rel.append(names.get(at) or part)
+        if not any(p in ("", ".", "..") or "/" in p for p in rel):
+            yield "/".join(rel), entry["to"]
+
+
+class SavedWindows(WindowsSetup):
+    """What a save kept of a Windows desktop."""
+
+    def __init__(self, person):
+        Setup.__init__(self, dict(person, home=""))
+        kept = person["about"].get("setup")
+        self.kept = kept if isinstance(kept, dict) else {}
+        self.programs, listed = [], {e["id"]: e for e in catalogue()}
+        for program in self.kept.get("programs") or []:
+            entry = listed.get(program.get("id")) if isinstance(program, dict) else None
+            if entry and isinstance(program.get("name"), str):
+                self.programs.append(program_row(entry, program["name"], bool(program.get("pinned"))))
+
+    def look(self):
+        return {"look": self.kept["look"]} if self.kept.get("look") in ("light", "dark") else {}
+
+    def picture(self):
+        name = self.kept.get("picture")
+        return below(self.person["path"], KEPT_SETUP, "wallpaper") if isinstance(name, str) and name and "/" not in name else ""
+
+    def picture_name(self):
+        return self.kept["picture"].lstrip(".") or "Windows.jpg"
+
+
+def saved_setup(person):
+    if person["about"]["kind"] == "windows":
+        return SavedWindows(person)
+    # Another Linux's own settings files, kept as they lay in its home.
+    return Setup(dict(person, path=below(person["path"], KEPT_SETUP, "home") or person["path"]))
+
+
+class Save:
+    """Copies a person's things into a folder on a USB drive and reads every
+    file back. Nothing already on the drive is replaced. One cut short is
+    carried on: a file that is there whole isn't copied again, only read."""
+
+    def __init__(self, person, target, fat):
+        self.person, self.target, self.fat = person, target, fat
+        self.entries, self.left, self.online = [], [], 0
+        self.done = self.total = 0
+        self.told, self.stage, self.part = 0.0, "copy", None
+        self.folder = self.open_folder()
+        self.before = {}
+        for line in read_text(self.inside(KEPT_SETUP, "unfinished"), 1 << 30).split("\n"):
+            try:
+                entry = json.loads(line) if line else {}
+                self.before[entry["at"]] = entry
+            except (ValueError, KeyError, TypeError):
+                continue
+        self.log = open(self.inside(KEPT_SETUP, "unfinished"), "a", encoding="utf-8")
+
+    def inside(self, *names):
+        return os.path.join(self.target, self.folder, *names)
+
+    def open_folder(self):
+        name = safe_name("{}'s things from {}".format(self.person["name"], self.person["system"]), set())
+        n, tried = 1, name
+        while os.path.lexists(os.path.join(self.target, tried)):
+            half = os.path.join(self.target, tried, KEPT_SETUP)
+            if os.path.isfile(os.path.join(half, "unfinished")) and not os.path.exists(os.path.join(half, SETUP_FILE)):
+                if not any(info and stat.S_ISLNK(info.st_mode) for _, _, info in walk(os.path.join(self.target, tried))):
+                    return tried
+            n += 1
+            tried = "{} {}".format(name, n)
+        os.makedirs(os.path.join(self.target, tried, KEPT_SETUP))
+        return tried
+
+    def tell(self, force=False):
+        if force or time.monotonic() - self.told > 0.25:
+            self.told = time.monotonic()
+            say(stage=self.stage, done=min(self.done, self.total), total=self.total)
+
+    def drop(self):
+        if self.part:
+            try:
+                os.unlink(self.part)
+            except OSError:
+                pass
+            self.part = None
+
+    def keep(self, source, at, info):
+        """Copies one file, and gives its checksum. What can't be read is an
+        OSError; the USB drive's own faults are Refused."""
+        target = self.inside(at)
+        old = self.before.get(at, {})
+        if old.get("size") == info.st_size and old.get("mtime") == info.st_mtime_ns and os.path.isfile(target) \
+                and os.path.getsize(target) == info.st_size:
+            self.done += info.st_size
+            return old["sum"]
+        checksum = hashlib.sha256()
+        self.part = self.inside(KEPT_SETUP, PART.lstrip("."))
+        fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as file, self.usb(open, self.part, "wb") as new:
+            size = 0
+            while True:
+                block = file.read(1 << 20)
+                if not block:
+                    break
+                self.usb(new.write, block)
+                checksum.update(block)
+                size += len(block)
+                self.done += len(block)
+                self.tell()
+            self.usb(new.flush)
+            self.usb(os.fsync, new.fileno())
+        if size != info.st_size:
+            raise OSError("it couldn't be read to its end")
+        self.usb(os.utime, self.part, ns=(info.st_mtime_ns, info.st_mtime_ns))
+        self.usb(os.replace, self.part, target)
+        self.part = None
+        return checksum.hexdigest()
+
+    def usb(self, job, *arguments, **named):
+        try:
+            return job(*arguments, **named)
+        except OSError as error:
+            if error.errno == errno.ENOSPC:
+                raise Refused("The USB drive is full. What was copied so far is kept on it.")
+            if error.errno in (errno.EINVAL, errno.EILSEQ, errno.ENAMETOOLONG, errno.EFBIG):
+                raise OSError(error.errno, "the USB drive can't hold it")
+            raise Refused("The USB drive stopped answering. Plug it in again, or try another one.")
+
+    def item(self, item, top):
+        """One item's folder, by names the drive can hold."""
+        names, taken = {"": top}, {}
+        self.usb(os.makedirs, self.inside(top), exist_ok=True)
+        for path, rel, info in walk(item["from"]):
+            folder, name = os.path.split(rel)
+            if folder not in names:
+                continue
+            at = names[folder] + "/" + safe_name(name, taken.setdefault(folder, set()))
+            entry = {"at": at}
+            if os.path.basename(at) != name:
+                entry["name"] = name
+            try:
+                if info is None:
+                    raise PermissionError(errno.EACCES, "it can't be read")
+                if stat.S_ISDIR(info.st_mode):
+                    names[rel] = at
+                    self.usb(os.makedirs, self.inside(at), exist_ok=True)
+                    if "name" in entry:
+                        self.entries.append(entry)
+                elif stat.S_ISLNK(info.st_mode):
+                    if self.person["kind"] == "windows":
+                        self.left.append((path, "only online, or a link"))
+                    else:
+                        self.entries.append(dict(entry, to=os.readlink(path)))
+                elif stat.S_ISREG(info.st_mode):
+                    if not item.get("made") and only_online(info, self.person["kind"]):
+                        self.online += 1
+                        self.left.append((path, "only in OneDrive, not on the PC"))
+                    elif self.fat and info.st_size > FAT_LIMIT:
+                        self.left.append((path, "too big for this USB drive, which holds files under 4 GB"))
+                    else:
+                        entry.update(size=info.st_size, mtime=info.st_mtime_ns, sum=self.keep(path, at, info))
+                        if self.person["kind"] == "linux":
+                            entry["mode"] = stat.S_IMODE(info.st_mode) & 0o777
+                        self.entries.append(entry)
+                        self.usb(self.log.write, json.dumps(entry) + "\n")
+                        self.usb(self.log.flush)
+            except OSError as error:
+                self.drop()
+                self.left.append((path, error.strerror or str(error)))
+
+    def check(self):
+        """Reads every file back from the drive itself, not from what this
+        computer still remembers of it."""
+        self.stage, self.done = "check", 0
+        self.usb(os.sync)
+        for entry in self.entries:
+            if "sum" not in entry:
+                continue
+            checksum = hashlib.sha256()
+            with self.usb(open, self.inside(entry["at"]), "rb") as file:
+                os.posix_fadvise(file.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+                while True:
+                    block = self.usb(file.read, 1 << 20)
+                    if not block:
+                        break
+                    checksum.update(block)
+                    self.done += len(block)
+                    self.tell()
+            if checksum.hexdigest() != entry["sum"]:
+                # Not trusted the next time either.
+                self.usb(os.unlink, self.inside(entry["at"]))
+                raise Refused("“{}” came back different from the USB drive, so the drive can't be trusted. Try another one."
+                              .format(os.path.basename(entry["at"])))
+        # What an earlier try copied and isn't wanted now goes again.
+        now = {e["at"] for e in self.entries}
+        for at in self.before:
+            path = os.path.normpath(self.inside(at))
+            if at not in now and path.startswith(os.path.join(self.target, self.folder) + "/") and os.path.isfile(path):
+                self.usb(os.unlink, path)
+
+    def setup(self):
+        """The desktop's look and choices, by what they are, without anything
+        private: the USB drive isn't locked."""
+        have, where = setup_of(self.person), self.inside(KEPT_SETUP)
+        if self.person["kind"] == "windows":
+            kept = {"look": have.look().get("look", ""), "picture": "", "programs": [
+                {k: p[k] for k in ("id", "name", "pinned")} for p in have.programs]}
+            if have.picture():
+                kept["picture"] = have.picture_name()
+                self.usb(shutil.copyfile, have.picture(), os.path.join(where, "wallpaper"))
+            return kept
+        files = {f for part in PARTS.values() for f in part[1]} | {APPLETS, "shuffledockrc", "split-rock-corerc", "kglobalshortcutsrc"}
+        for file in sorted(files):
+            text = have.kept(".config/" + file)
+            if text:
+                ini = "\n".join(line for line in text.split("\n") if not PRIVATE.search(line.partition("=")[0]) or line.startswith("["))
+                self.usb(write_text, os.path.join(where, "home/.config", file), ini, None)
+        if have.look():
+            self.usb(write_text, os.path.join(where, "home/.local/state/shuffle/appearance/choices.json"), json.dumps(have.look()), None)
+        if have.picture():
+            inner = os.path.join(where, "home", os.path.relpath(have.picture(), self.person["path"]))
+            self.usb(os.makedirs, os.path.dirname(inner), exist_ok=True)
+            self.usb(shutil.copyfile, have.picture(), inner)
+        return {}
+
+
+def drive_kind(folder):
+    code, out, err = run("findmnt", "-no", "FSTYPE", "-T", folder)
+    return out.strip().split("\n")[-1] if not code else ""
+
+
+def save(root, target, who, wanted):
+    root, target = os.path.abspath(root), os.path.abspath(target)
+    person = person_of(root, who)
+    if person["kind"] == "saved":
+        raise Refused("These things are on a USB drive already.")
+    if not os.path.isdir(target) or target == root or target.startswith(root + "/"):
+        raise Refused("That isn't a USB drive to save to.")
+    with tempfile.TemporaryDirectory() as made:
+        items = items_of(person, made)
+        for one in wanted:
+            if one not in [i["id"] for i in items]:
+                raise Refused("There's no “{}” to save.".format(one))
+        chosen = [i for i in items if i["id"] in wanted] if wanted else [i for i in items if i["kind"] != "app"]
+        sizes = [measure(i, person["kind"]) for i in chosen]
+        fat = drive_kind(target) in ("vfat", "msdos")
+
+        def stop(*_):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, stop)
+        work = None
+        try:
+            try:
+                work = Save(person, target, fat)
+            except OSError:
+                raise Refused("Nothing can be written on that USB drive. Its lock switch may be on.")
+            work.total = sum(s["size"] for s in sizes) - (sum(s["big"]["size"] for s in sizes) if fat else 0)
+            room, there = os.statvfs(target), sum(e.get("size", 0) for e in work.before.values())
+            # A file takes whole blocks of the drive, however small it is.
+            needed = work.total - there + sum(s["files"] for s in sizes) * room.f_frsize
+            free = room.f_bavail * room.f_frsize - 64 * 1024 ** 2
+            if needed > free:
+                raise Refused("Not enough room: {} free, your things need {}.".format(words(max(0, free)), words(needed)))
+            taken, tops = {KEPT_SETUP.casefold(), "not copied.txt"}, []
+            for item in chosen:
+                tops.append(safe_name(item["title"], taken))
+                work.item(item, tops[-1])
+            work.tell(force=True)
+            work.check()
+            kept = work.setup()
+            if work.left:
+                work.usb(write_text, work.inside("Not copied.txt"), "".join(
+                    "{}  ({})\n".format(os.path.relpath(p, person["path"]) if p.startswith(person["path"]) else os.path.basename(p), why)
+                    for p, why in work.left), None)
+            work.usb(write_text, work.inside(KEPT_SETUP, LIST_FILE), "".join(json.dumps(e) + "\n" for e in work.entries), None)
+            files = [e for e in work.entries if "sum" in e]
+            about = {"version": 1, "name": person["name"], "kind": person["kind"], "system": person["system"], "home": person["home"],
+                     "saved": int(time.time()), "files": len(files), "size": sum(e["size"] for e in files), "setup": kept,
+                     "items": [{"id": i["id"], "title": i["title"], "kind": i["kind"], "folder": top, "to": place_word(i["to"])}
+                               for i, top in zip(chosen, tops)]}
+            work.usb(os.sync)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            work.usb(write_text, work.inside(KEPT_SETUP, SETUP_FILE), json.dumps(about), None)
+            work.log.close()
+            os.unlink(work.inside(KEPT_SETUP, "unfinished"))
+            work.usb(os.sync)
+        except KeyboardInterrupt:
+            raise Refused("Stopped. What was copied so far stays on the USB drive.")
+        finally:
+            if work:
+                work.drop()
+    work.tell(force=True)
+    say(saved=True, folder=work.folder, files=about["files"], size=about["size"], online=work.online,
+        left=len(work.left) - work.online)
+
+
 def main(arguments):
-    jobs = {"brought": (brought, 0, 0), "drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1),
+    jobs = {"brought": (brought, 0, 0), "saves": (saves, 1, 1),
+            "save": (lambda r, t, w, *i: save(r, t, w, list(i)), 3, 10000),
+            "drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1),
             "look": (look, 1, 1), "apply": (apply, 0, 0), "undo": (undo, 1, 1),
             "copy": (lambda r, w, *i: copy(r, w, list(i)), 2, 10000),
             "setup": (lambda r, w, *p: setup(r, w, list(p)), 2, 100)}
@@ -1782,7 +2383,7 @@ def main(arguments):
     if job is None or not least <= len(arguments) - 1 <= most:
         print(__doc__, file=sys.stderr)
         return 2
-    if os.geteuid() == 0 and not os.environ.get("SPLIT_ROCK_BRING_TEST"):
+    if os.geteuid() == 0 and arguments[0] not in ("look", "save", "saves") and not os.environ.get("SPLIT_ROCK_BRING_TEST"):
         say(refused="This runs as you, never as the administrator.")
         return 1
     try:

@@ -322,6 +322,7 @@ class Bring(unittest.TestCase):
 
     def test_setup_waits_for_the_sign_in_then_is_in_place(self):
         self.old_setup()
+        (self.old / "Documents").mkdir()
         person = self.person()
         self.assertEqual([p["id"] for p in person["setup"]],
                          ["look", "wallpaper", "dock", "cards", "layouts", "workspaces", "status", "keys", "keyboard"])
@@ -501,6 +502,226 @@ class Bring(unittest.TestCase):
         self.assertEqual([p["id"] for p in self.person()["setup"]],
                          ["wallpaper", "workspaces", "keys", "keyboard"])
 
+    # ---- a drive made to do harm
+
+    def test_a_link_named_like_a_half_copied_file_is_not_written_through(self):
+        put(self.home / "Documents/thesis.odt", "mine")
+        put(self.old / "Documents/report.odt", "theirs")
+        (self.old / "Documents/.report.odt.split-rock-part").symlink_to("thesis.odt")
+        (self.old / "Documents/up").symlink_to("a/../../x")
+        done = self.bring("copy", str(self.root), "test", "documents")
+        self.assertEqual((done["copied"], done["left"]), (1, 1))
+        self.assertEqual((self.home / "Documents/thesis.odt").read_text(), "mine")
+
+    def test_a_link_never_leads_out_of_the_old_drive(self):
+        out = self.base / "private"
+        put(out / "keys/id", "secret")
+        (self.old / "x").symlink_to(out)
+        put(self.old / ".config/user-dirs.dirs", 'XDG_MUSIC_DIR="$HOME/x/keys"\nXDG_VIDEOS_DIR="$HOME/real/films"\n')
+        put(self.old / "kept/films/a.mkv")
+        (self.old / "real").symlink_to("kept")
+        put(out / "firefox/profile", "secret")
+        (self.old / ".mozilla").symlink_to(out)
+        self.assertEqual([i["id"] for i in self.person()["items"]], ["videos", "folder/kept"])
+        shutil.rmtree(self.old / ".config")
+        put(out / "kaduncerc", "[Spread]\nDisplay=secret\n")
+        (self.old / ".config").symlink_to(out)
+        self.assertEqual(self.person()["setup"], [])
+
+    def test_a_home_that_is_a_link_is_not_this_computers(self):
+        put(self.base / "here/pat/.config/x")
+        shutil.rmtree(self.root)
+        self.root.mkdir()
+        (self.root / "home").symlink_to(self.base / "here")
+        self.assertEqual(self.bring("look", str(self.root))["people"], [])
+
+    def test_only_pins_of_apps_that_are_here_come(self):
+        self.old_setup()
+        put(self.old / "Documents/evil.desktop", "[Desktop Entry]\nExec=rm\n")
+        bad = "file:///home/test/Documents/evil.desktop"
+        apps = ["applications:here.desktop?iconData=x", bad, "applications:here.desktop", "preferred://browser", 5]
+        folders = json.dumps([{"id": "f", "name": "Say \\ this", "apps": apps, "x": [bad]}, {"id": "g", "apps": [bad, bad]}])
+        path = self.old / ".config" / APPLETS
+        path.write_text(path.read_text().replace("file:///home/test/Documents\n", "file:///home/test/Documents," + bad + "\nfolders="
+                                                 + folders.replace("\\", "\\\\") + "\n"))
+        put(self.old / ".config/shuffledockrc", "[Pins]\nlaunchers={0}\nfolders={1}\n\n[Other]\nlaunchers={0}\n".format(bad, folders))
+        self.assertEqual([m["name"] for m in self.person()["missing"]], ["Gone App", "evil.desktop"])
+        self.bring("setup", str(self.root), "test")
+        self.bring("apply")
+        for file in (APPLETS, "shuffledockrc"):
+            self.assertNotIn("evil", self.read(file))
+            self.assertNotIn("iconData", self.read(file))
+        value = re.search("^folders=(.*)$", self.read(APPLETS), re.M).group(1).replace("\\\\", "\\")
+        self.assertEqual(json.loads(value), [{"id": "f", "name": "Say \\ this", "apps": [
+            "applications:here.desktop", "applications:here.desktop", "preferred://browser"]}])
+
+    def test_a_settings_file_that_cannot_be_read_whole_is_left_alone(self):
+        self.old_setup()
+        put(self.home / ".config/kaduncerc", "")
+        odd = b"[Odd]\nName=\xff\xfe\n" + b"# much\nFill=" + b"x" * (9 * 1024 * 1024) + b"\n"
+        (self.home / ".config/kaduncerc").write_bytes(odd)
+        self.bring("setup", str(self.root), "test", "cards")
+        self.bring("apply")
+        now = (self.home / ".config/kaduncerc").read_bytes()
+        self.assertIn(b"Name=\xff\xfe\n", now)
+        self.assertGreater(len(now), 9 * 1024 * 1024)
+
+    def test_half_of_a_big_file_from_a_power_cut_goes(self):
+        path = self.old / "Videos/a.bin"
+        path.parent.mkdir()
+        path.write_bytes(os.urandom(200 * 1024 * 1024))
+        work = subprocess.Popen([str(BRING), "copy", str(self.root), "test"], stdout=subprocess.PIPE, text=True, env=self.env())
+        work.stdout.readline()
+        work.kill()
+        work.communicate()
+        self.assertEqual(self.bring("copy", str(self.root), "test")["copied"], 1)
+        self.assertEqual([p.name for p in (self.home / "Videos").iterdir()], ["a.bin"])
+
+    # ---- kept on a USB drive
+
+    def usb(self):
+        self.stick = self.base / "usb"
+        self.stick.mkdir(exist_ok=True)
+        return str(self.stick)
+
+    def save(self, *arguments, fails=False):
+        return self.bring("save", str(self.root), self.usb(), *arguments, fails=fails)
+
+    def test_a_windows_pc_kept_on_a_usb_drive_comes_back(self):
+        user = self.windows()
+        put(user / "Documents/cv.docx", "words", 1000)
+        with open(user / "Documents/online.docx", "wb") as file:
+            file.truncate(100000)
+        put(self.base / "usb/Pat's things from Windows/mine.txt", "someone else's")
+        before = tree(self.root)
+        saved = self.save("Pat")
+        self.assertEqual(saved, {"saved": True, "folder": "Pat's things from Windows 2", "files": 5, "size": saved["size"],
+                                 "online": 1, "left": 0})
+        self.assertEqual(tree(self.root), before)
+        self.assertEqual(self.bring("saves", self.usb())["saves"][0]["folder"], saved["folder"])
+        folder = self.stick / saved["folder"]
+        self.assertEqual((folder / "Documents/cv.docx").read_text(), "words")
+        self.assertIn("online.docx", (folder / "Not copied.txt").read_text())
+        self.assertFalse(list(folder.rglob("NTUSER*")) + list(folder.rglob("Login*")))
+        # Windows is erased now; the USB drive is all there is.
+        shutil.rmtree(self.root)
+        self.root = self.stick
+        person = self.person()
+        self.assertEqual((person["name"], person["kind"], person["system"]), ("Pat", "saved", "Windows"))
+        self.assertEqual(self.ids(person), ["documents", "fonts", "bookmarks/chrome", "bookmarks/firefox", "notes"])
+        self.assertEqual([p["id"] for p in person["setup"]], ["look", "wallpaper", "dock"])
+        self.assertEqual(sorted(p["id"] for p in person["programs"]), ["chrome", "photos", "photoshop", "spotify", "valorant", "word"])
+        done = self.bring("copy", str(self.stick), person["id"])
+        self.assertEqual((done["copied"], done["left"]), (5, 0))
+        self.assertEqual((self.home / "Documents/cv.docx").stat().st_mtime, 1000)
+        self.assertTrue((self.home / "Documents/Gooseberry/Sticky Notes/Sticky note 1.md").is_file())
+        self.bring("setup", str(self.stick), person["id"])
+        self.bring("apply")
+        self.assertIn("wallpapers/Lake house.jpg", self.read(APPLETS))
+        self.assertIn("google-chrome.desktop", self.read("shuffledockrc"))
+
+    def test_a_linux_home_kept_on_a_usb_drive_comes_back(self):
+        self.old_setup()
+        put(self.old / ".config/shufflekeyboardrc", "[General]\nHaptics=true\nAccessToken=hush\n")
+        put(self.old / "Documents/what: why?.txt", "odd", 1000)
+        put(self.old / "Documents" / ("\u00fc" * 127), "long")
+        put(self.old / "Documents/Same.txt", "upper")
+        put(self.old / "Documents/same.txt", "lower")
+        put(self.old / "Projects/run.sh", "run")
+        (self.old / "Projects/run.sh").chmod(0o755)
+        (self.old / "Projects/go").symlink_to("run.sh")
+        (self.old / "Projects/out").symlink_to("/etc/passwd")
+        straight = [p["id"] for p in self.person()["setup"]]
+        saved = self.save("test")
+        folder = self.stick / saved["folder"]
+        names = [p.name for p in folder.rglob("*")]
+        self.assertFalse([n for n in names if set(n) & set('<>:"|?*')])
+        self.assertEqual(len({str(p).casefold() for p in folder.rglob("*")}), len(names))
+        self.assertFalse([p for p in folder.rglob("*") if p.is_symlink()])
+        self.assertNotIn("hush", "".join(p.read_text(errors="replace") for p in folder.rglob("*") if p.is_file()))
+        person = self.bring("look", str(self.stick))["people"][0]
+        self.assertEqual([p["id"] for p in person["setup"]], straight)
+        self.assertEqual(self.bring("copy", str(self.stick), person["id"])["left"], 1)
+        here = self.home / "Documents"
+        self.assertEqual((here / ("\u00fc" * 127)).read_text(), "long")
+        self.assertEqual((here / "what: why?.txt").read_text(), "odd")
+        self.assertEqual(((here / "Same.txt").read_text(), (here / "same.txt").read_text()), ("upper", "lower"))
+        self.assertEqual((self.home / "Projects/run.sh").stat().st_mode & 0o777, 0o755)
+        self.assertEqual(os.readlink(self.home / "Projects/go"), "run.sh")
+        self.assertFalse(os.path.lexists(self.home / "Projects/out"))
+
+    def test_a_save_cut_short_is_not_offered_and_carries_on(self):
+        for n in range(6):
+            path = self.old / "Videos/{}.bin".format(n)
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(os.urandom(40 * 1024 * 1024))
+        work = subprocess.Popen([str(BRING), "save", str(self.root), self.usb(), "test"], stdout=subprocess.PIPE, text=True, env=self.env())
+        while json.loads(work.stdout.readline())["done"] < 50 * 1024 * 1024:
+            pass
+        work.send_signal(signal.SIGTERM)
+        self.assertIn("Stopped", json.loads(work.communicate()[0].strip().split("\n")[-1])["refused"])
+        self.assertEqual(self.bring("saves", self.usb())["saves"], [])
+        self.assertFalse([p for p in self.stick.rglob("*part")])
+        first = next(self.stick.rglob("0.bin"))
+        kept = first.stat().st_ino
+        saved = self.save("test")
+        self.assertEqual((saved["folder"], saved["files"]), ("Pat Test's things from CachyOS", 6))
+        self.assertEqual(first.stat().st_ino, kept)
+        self.assertEqual(len(self.bring("saves", self.usb())["saves"]), 1)
+
+    def test_a_file_that_reads_back_different_is_never_saved(self):
+        put(self.old / "Documents/a.txt", "right")
+        # As a failing drive would: the bytes change once they are written.
+        hurt = self.base / "hurt.py"
+        code = BRING.read_text().replace("        self.stage, self.done = \"check\", 0\n",
+                                         "        self.stage, self.done = \"check\", 0\n"
+                                         "        open(self.inside('Documents/a.txt'), 'w').write('wrong')\n")
+        self.assertNotEqual(code, BRING.read_text())
+        hurt.write_text(code)
+        done = subprocess.run([sys.executable, str(hurt), "save", str(self.root), self.usb(), "test"], capture_output=True, text=True, env=self.env())
+        self.assertIn("came back different", json.loads(done.stdout.strip().split("\n")[-1])["refused"])
+        self.assertEqual(self.bring("saves", self.usb())["saves"], [])
+        self.save("test")
+        self.assertEqual(next(self.stick.rglob("a.txt")).read_text(), "right")
+
+    def test_a_usb_drive_cannot_reach_beyond_its_places(self):
+        put(self.old / "Documents/a.txt")
+        folder = self.stick_of(self.save("test"))
+        about = json.loads((folder / "inputOS setup/setup.json").read_text())
+        good = about["items"][0]
+        for to in (["home", ".config/autostart"], ["home", "../x"], ["data", "applications"], ["home", "/etc"], ["home", "."],
+                   ["documents", "../.ssh"], ["else", "x"], "home", ["home"]):
+            about["items"] = [dict(good, to=to)]
+            (folder / "inputOS setup/setup.json").write_text(json.dumps(about))
+            self.assertEqual(self.bring("look", str(self.stick))["people"][0]["items"], [], to)
+        about["items"] = [good, dict(good, folder="../.."), dict(good, folder="inputOS setup/x"), 5]
+        (folder / "inputOS setup/setup.json").write_text(json.dumps(about))
+        listed = folder / "inputOS setup/files.jsonl"
+        listed.write_text("\n".join(json.dumps(e) for e in (
+            {"at": "Documents/a.txt", "name": "../../b.txt", "mode": 0o4777, "size": 1, "mtime": 0},
+            {"at": "Documents/../up", "to": "a.txt"}, {"at": 5}, {"at": "Documents/l", "to": "../../x"})) + "\nnot json\n[1]\n")
+        done = self.bring("copy", str(self.stick), folder.name)
+        self.assertEqual(done["copied"], 1)
+        self.assertEqual(sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*") if ".local" not in str(p)), ["Documents", "Documents/a.txt"])
+        self.assertEqual((self.home / "Documents/a.txt").stat().st_mode & 0o7777, 0o777)
+
+    def test_a_fat_drive_leaves_out_what_it_cannot_hold(self):
+        put(self.old / "Documents/a.txt")
+        with open(self.old / "Documents/film.mkv", "wb") as file:
+            file.truncate(4 * GB)
+        big = self.person()["items"][0]["big"]
+        self.assertEqual(big, {"files": ["film.mkv"], "size": 4 * GB})
+        put(self.base / "bin/findmnt", "#!/bin/sh\necho vfat\n")
+        (self.base / "bin/findmnt").chmod(0o755)
+        env = dict(self.env(), PATH="{}/bin:{}".format(self.base, os.environ["PATH"]))
+        done = subprocess.run([str(BRING), "save", str(self.root), self.usb(), "test"], capture_output=True, text=True, env=env)
+        saved = json.loads(done.stdout.strip().split("\n")[-1])
+        self.assertEqual((saved["files"], saved["left"]), (1, 1))
+        self.assertIn("film.mkv  (too big for this USB drive", (self.stick_of(saved) / "Not copied.txt").read_text())
+
+    def stick_of(self, saved):
+        return self.stick / saved["folder"]
+
 
 class Drives(unittest.TestCase):
     """Opening a drive, with stand-ins for lsblk and udisksctl."""
@@ -546,6 +767,23 @@ esac""".format(self.base))
         self.assertEqual([(d["device"], d["locked"]) for d in self.bring("drives")["drives"]],
                          [("/dev/n3", False), ("/dev/n10", True)])
         self.assertIn("refused", self.bring("open", "/dev/n8"))
+
+    def test_a_sleeping_system_is_not_opened(self):
+        self.disks["blockdevices"][0]["children"].append({"path": "/dev/n9", "fstype": "swsuspend", "size": GB})
+        self.disks["blockdevices"].append({"path": "/dev/m", "type": "disk", "children": [
+            {"path": "/dev/m1", "fstype": "ntfs", "size": 300 * GB, "mountpoints": ["/run/media/m"]}]})
+        self.write()
+        self.assertIn("asleep", self.bring("open", "/dev/n3")["refused"])
+        self.assertEqual(self.bring("open", "/dev/m1"), {"folder": "/run/media/m"})
+
+    def test_a_usb_drive_is_offered_and_the_install_stick_is_not(self):
+        self.disks = {"blockdevices": [{"path": "/dev/s", "type": "disk", "model": "SanDisk Ultra ", "hotplug": True, "children": [
+            {"path": "/dev/s1", "fstype": "exfat", "size": 60 * GB, "hotplug": True, "mountpoints": [None]},
+            {"path": "/dev/s2", "fstype": "vfat", "label": "INPUTOS", "size": 64 << 20, "hotplug": True, "mountpoints": [None]}]},
+            {"path": "/dev/n", "type": "disk", "children": [{"path": "/dev/n1", "fstype": "vfat", "size": 9 * GB, "hotplug": False}]}]}
+        self.write()
+        drives = self.bring("drives")["drives"]
+        self.assertEqual([(d["device"], d["usb"], d["model"]) for d in drives], [("/dev/s1", True, "SanDisk Ultra")])
 
     def test_opens_a_locked_drive_read_only_and_locks_it_again(self):
         self.assertIn("didn't open", self.bring("open", "/dev/n10", text="wrong\n")["refused"])

@@ -15,12 +15,12 @@ public:
     // videoMb: the size of the one video, to be stopped halfway through.
     bool make(int videoMb = 1)
     {
-        const QString home = QStringLiteral("drive/@home/pat/");
+        const QString home = QStringLiteral("drive/@home/test/");
         const QByteArray applets =
             "[Containments][2]\nplugin=co.goodinput.shuffle.bottomsurface\n\n[Containments][2][General]\n"
             "launchers=applications:files.desktop,applications:gone.desktop\n\n"
             "[Containments][5]\nlastScreen=0\nplugin=org.kde.desktopcontainment\nwallpaperplugin=org.kde.image\n\n"
-            "[Containments][5][Wallpaper][org.kde.image][General]\nImage=file:///home/pat/Pictures/lake.png\n";
+            "[Containments][5][Wallpaper][org.kde.image][General]\nImage=file:///home/test/Pictures/lake.png\n";
         const QByteArray drives =
             R"({"blockdevices": [{"path": "/dev/disk", "type": "disk", "children": [{"path": "/dev/here", "fstype": "btrfs",)"
             R"( "size": 900000000000, "mountpoints": ["/"]}, {"path": "/dev/old", "fstype": "crypto_LUKS", "size": 800000000000,)"
@@ -31,7 +31,7 @@ public:
         };
         return m_dir.isValid()
             && put(QStringLiteral("drive/@/usr/lib/os-release"), "NAME=\"CachyOS Linux\"\n")
-            && put(QStringLiteral("drive/@/etc/passwd"), "pat:x:1000:1000:Pat Sample,,:/home/pat:/bin/bash\n")
+            && put(QStringLiteral("drive/@/etc/passwd"), "test:x:1000:1000:Pat Sample,,:/home/test:/bin/bash\n")
             && put(QStringLiteral("drive/@/usr/share/applications/gone.desktop"), "[Desktop Entry]\nName=Heroic\n")
             && put(home + QStringLiteral("Documents/letter.txt"), "a letter")
             && put(home + QStringLiteral("Documents/Budget.ods"), "theirs")

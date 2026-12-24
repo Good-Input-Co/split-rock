@@ -8,9 +8,11 @@ what is ticked and runs it.
 
 ## What holds
 
-- It runs as the person, never as the administrator.
-- The old system is only read. Its drive is opened read-only, a locked one is
-  unlocked read-only, and a link in it is never followed out of it.
+- It runs as the person, never as the administrator. The installer runs
+  `look`, `save` and `saves` before there is a person; nothing else accepts it.
+- Nothing is ever written to the old system by this. Its drive is opened
+  read-only, a locked one is unlocked read-only, and a link in it is never
+  followed out of it. [Drives](#drives) says what Linux itself may still do.
 - Nothing the person has here is replaced. The same file is left as it is; one
   that differs goes beside theirs, as "report (from CachyOS).odt". A folder
   kept with git is one thing, so two copies' histories are never mixed.
@@ -28,6 +30,15 @@ asked by the system's own prompt. A Btrfs drive is opened whole
 with `noload`, so its journal isn't written. `close` lets go of only what
 `open` opened. A drive left open by a run cut short is used again, and closed
 as usual. Parts under 4 GB are left out: they are recovery or start-up parts.
+
+Opening a Btrfs, XFS or F2FS drive read-only still lets Linux finish what a
+crash left half written there, the same small write the old system makes at
+its next start. UDisks has no option to stop it. After a proper shutdown
+there is nothing to finish. A locked drive can't be written to at all, so one
+left like that doesn't open, and the refusal says to start and shut down its
+system. A system that was hibernated is refused, since a write under it could
+harm it; one that sleeps into a swap file, not a swap part, can't be told. A
+drive already open in Files is used as it is.
 
 The card asks for a locked drive's own password, or Windows' recovery key, and
 writes it to `split-rock-bring`'s input, which hands it to UDisks the same way.
@@ -67,8 +78,36 @@ Passwords saved in Chrome or Edge are locked to that Windows account, so they
 can't come: signing in to the browser, or exporting them in Windows, brings
 them.
 
-The old drive has to still be there. An install that replaces Windows leaves
-nothing to bring.
+The old drive has to still be there, or its things saved to a USB drive
+before the install replaces it.
+
+## Kept on a USB drive
+
+`save FOLDER TARGET PERSON [ITEM...]` copies a person's things into
+"Pat's things from Windows" on a USB drive open at `TARGET`, for an install
+that erases the old system. No item named means all but the apps' profiles.
+Nothing on the USB drive is replaced.
+
+- Every file is read back from the USB drive and compared before the save
+  counts. One that differs ends it, and the drive isn't trusted.
+- `inputOS setup/setup.json` is written last. A save without it was cut short:
+  it isn't offered by `saves` or `look`, and saving again carries it on.
+- Names a USB drive can't hold are changed, and `files.jsonl` beside it holds
+  the real ones, with times, permissions, links and checksums. FAT32 can't
+  hold a file of 4 GB; `look` counts those as `big`, and `Not copied.txt`
+  names them.
+- The desktop comes as what it was, not as Windows' own settings file, and
+  without any key that names a password or token.
+- The files aren't locked on the USB drive. Whoever holds it can read them.
+
+It answers with lines of `{"stage": "copy" or "check", "done", "total"}`, then
+`{"saved": true, "folder", "files", "size", "online", "left"}`, or
+`{"refused": "why"}`. SIGTERM stops it and removes the half-written file.
+
+`look`, `copy` and `setup` read a USB drive with saves on it as they do an old
+system, each save a person of the kind `saved`. What is on it may have been
+written by anyone, so a place it names is used only if this tool could have
+written it.
 
 ## The desktop's setup
 
@@ -78,7 +117,7 @@ From another Linux. Where Shuffle is on both, its own parts come:
 | --- | --- |
 | Look and colors | The look, tint and title bar buttons, asked of Shuffle's own setup |
 | Wallpaper | A picture of the person's own |
-| Dock and top bar | Pins, folders, sizes and the clock. A pin for an app that isn't here is left out and named |
+| Dock and top bar | Pins, folders, sizes and the clock. Only pins for apps that are here come, and for folders; the rest are left out and named |
 | Cards, Search and Status | Their settings |
 | Saved layouts | Added to the ones here |
 | Workspaces | Their number and names, in place of the ones here |
@@ -90,7 +129,8 @@ and Status's choices are matched by what they are. The look changes at once.
 The rest waits for the next sign-in and is put in place before the desktop
 starts, because a running desktop writes over its own settings. The script
 that does it, in `~/.config/plasma-workspace/env`, removes itself. A setup that
-fails part way is put back whole, and isn't tried again.
+fails part way, or takes over 20 seconds, is put back whole, and isn't tried
+again.
 
 ## Never brought
 

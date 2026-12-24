@@ -78,6 +78,8 @@ What Split Rock does not do yet, and what it will not do.
 - Bring your things (`BRING.md`) has been tested on
   made-up systems and with stand-ins for UDisks, not yet with a real locked
   drive, a real Windows or a real sign-in.
+- Saving to a USB drive has been tested on FAT32 and exFAT drive images, not
+  on a real USB drive, nor one pulled out half way.
 - `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings
   it up to date yet. The order of the taskbar isn't kept.
 - A home folder that belongs to another account number can't be brought over:
