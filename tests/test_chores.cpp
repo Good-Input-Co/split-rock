@@ -1313,6 +1313,10 @@ private Q_SLOTS:
         QVERIFY(look.configured);
         QCOMPARE(look.menu, QStringLiteral("limine"));
         QCOMPARE(look.keepTool, QStringLiteral("btrfs-assistant-launcher"));
+        // Limine's own tool, where it is there, puts the matching kernel back.
+        QString limine = fixture(QStringLiteral("restore-look.txt"));
+        limine.replace(QStringLiteral("@@ tools\n"), QStringLiteral("@@ tools\nlimine-snapper-restore\n"));
+        QCOMPARE(RestorePoints::readLook(limine).keepTool, QStringLiteral("limine-snapper-restore"));
         QCOMPARE(look.bootedFrom, -1);
         QVERIFY(look.homeSeparate);
         // Pairs are one point; the one after is left out, newest first.
@@ -1372,8 +1376,19 @@ private Q_SLOTS:
         const QStringList steps = restore.steps();
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("open Snapshots")));
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("number 311")));
+        QVERIFY(steps.last().contains(QStringLiteral("tap Keep this")));
         restore.back();
         QCOMPARE(restore.stage(), QStringLiteral("ready"));
+
+        // With no tool to keep one, there is no Keep this to tap.
+        const QString look = fixture(QStringLiteral("restore-look.txt"));
+        restore.setLookScript(QStringLiteral("cat <<'EOF'\n") + look.section(QStringLiteral("@@ tools"), 0, 0) + QStringLiteral("@@ end\nEOF"));
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("ready"));
+        restore.choose(311);
+        QVERIFY(restore.keepTool().isEmpty());
+        QVERIFY(!restore.steps().last().contains(QStringLiteral("Keep this")));
+        QVERIFY(restore.steps().last().contains(QStringLiteral("install Btrfs Assistant")));
     }
 
     void eachAdministratorJobHasAPromptOfItsOwn()

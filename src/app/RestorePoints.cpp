@@ -32,7 +32,10 @@ echo "@@ list"
 command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>&1
 echo "@@ menu"
 command -v limine-snapper-sync >/dev/null 2>&1 && echo limine
-[ -e /etc/grub.d/41_snapshots-btrfs ] && echo grub
+# GRUB lists them once their menu is written, which sets the last one aside for
+# a while after each new one; a closed /boot can't be asked.
+[ -e /etc/grub.d/41_snapshots-btrfs ] && { [ ! -x /boot ] || { [ -d /boot/grub ] && [ ! -x /boot/grub ]; } \
+    || ls /boot/grub/grub-btrfs.* >/dev/null 2>&1; } && echo grub
 echo "@@ root"
 findmnt -no OPTIONS / 2>/dev/null
 cat /proc/cmdline 2>/dev/null
@@ -48,8 +51,15 @@ command -v pkcheck >/dev/null 2>&1 \
     && pkcheck --action-id io.github.carlsonjm.splitrock.admin.restore-list --process $$ >/dev/null 2>&1 \
     && echo yes
 echo "@@ tools"
-command -v btrfs-assistant-launcher >/dev/null 2>&1 && echo btrfs-assistant-launcher
-command -v btrfs-assistant >/dev/null 2>&1 && echo btrfs-assistant
+# With Limine the kernel sits outside the restore point, and only Limine's own
+# tool puts back the one that matches: it goes first.
+command -v limine-snapper-restore >/dev/null 2>&1 && echo limine-snapper-restore
+# Btrfs Assistant works on drives in use: started from a restore point laid
+# over with a scratch layer, with no other part of the drive in use, it sees none.
+if findmnt -t btrfs >/dev/null 2>&1; then
+    command -v btrfs-assistant-launcher >/dev/null 2>&1 && echo btrfs-assistant-launcher
+    command -v btrfs-assistant >/dev/null 2>&1 && echo btrfs-assistant
+fi
 echo "@@ end"
 )SH");
 
@@ -297,17 +307,25 @@ QStringList RestorePoints::steps() const
 {
     if (m_chosen.number <= 0)
         return {};
-    const QString which = QStringLiteral("Pick the one from %1, number %2.").arg(when(m_chosen.date)).arg(m_chosen.number);
+    QString from = when(m_chosen.date);
+    if (from.startsWith(QLatin1String("Today")) || from.startsWith(QLatin1String("Yesterday")))
+        from = from.left(1).toLower() + from.mid(1);
+    const QString which = QStringLiteral("Pick the one from %1, number %2.").arg(from).arg(m_chosen.number);
+    // Trying one takes only the startup menu; keeping it takes a tool for it.
+    const QString keep = m_look.keepTool.isEmpty()
+        ? QStringLiteral("To keep it, restart normally and install Btrfs Assistant: it puts a restore point back.")
+        : QStringLiteral("If it's right, open %1 again and tap Keep this.").arg(productName());
     if (m_look.menu == QLatin1String("limine"))
         return {QStringLiteral("Restart the computer."),
                 QStringLiteral("In the startup menu, open Snapshots."), which,
                 QStringLiteral("Look around. Nothing is kept until you say so: restarting normally comes back to now."),
-                QStringLiteral("If it's right, open %1 again and tap Keep this.").arg(productName())};
+                keep};
     if (m_look.menu == QLatin1String("grub"))
         return {QStringLiteral("Restart the computer."),
-                QStringLiteral("In the startup menu, open the snapshots entry."), which,
+                QStringLiteral("In the startup menu, open the snapshots entry."),
+                which + QStringLiteral(" Then start the line below its date."),
                 QStringLiteral("Look around. Nothing is kept until you say so: restarting normally comes back to now."),
-                QStringLiteral("If it's right, open %1 again and tap Keep this.").arg(productName())};
+                keep};
     return {};
 }
 
