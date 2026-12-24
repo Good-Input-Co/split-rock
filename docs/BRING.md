@@ -105,7 +105,9 @@ what is on a Windows drive outside the person's folder is only named
 (`elsewhere`). A desktop file never comes able to run.
 
 `Not copied.txt`, beside each bring's record in
-`~/.local/share/split-rock/bring`, names what couldn't come and why.
+`~/.local/share/split-rock/bring`, names what couldn't come and why. From a USB
+drive it also names what the save itself couldn't take, counted as `unsaved`:
+the old system may be erased by then.
 
 ## From Windows
 
@@ -170,8 +172,8 @@ whatever the drive calls it.
 save, whatever its size. A FAT32 or exFAT one, and one under 4 GB, is listed
 only then. What counts as a USB drive is the installer's own rule: `lsblk`
 shows it as hot-plugged, as removable or as on USB, any one of the three, on
-the drive itself. The card then opens on "Your things are on
-the SanDisk Ultra". It doesn't open by itself when the drive is plugged in.
+the drive itself. The card then opens on "Your things are on" and the drive's
+label, or its model where it has none, as the installer names it. It doesn't open by itself when the drive is plugged in.
 
 ## The desktop's setup
 

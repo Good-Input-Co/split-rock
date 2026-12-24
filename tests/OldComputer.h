@@ -61,7 +61,7 @@ public:
         const QString save = QStringLiteral("drive/Pat's things from Windows/");
         const auto lsblk = [](const QByteArray &where) {
             return QByteArray(R"({"blockdevices": [{"path": "/dev/usb", "type": "disk", "model": "SanDisk Ultra", "children": [)"
-                              R"({"path": "/dev/usb1", "fstype": "exfat", "size": 64000000000, "hotplug": true, "mountpoints": [%1]}]}]})")
+                              R"({"path": "/dev/usb1", "fstype": "exfat", "label": "PAT", "size": 64000000000, "hotplug": true, "mountpoints": [%1]}]}]})")
                 .replace("%1", where);
         };
         const QByteArray setup =
@@ -74,6 +74,7 @@ public:
             R"( {"id": "canva", "name": "Canva", "pinned": false}, {"id": "valorant", "name": "VALORANT", "pinned": false}]}})";
         return m_dir.isValid() && put(save + QStringLiteral("inputOS setup/setup.json"), setup)
             && put(save + QStringLiteral("Documents/letter.txt"), "a letter")
+            && put(save + QStringLiteral("Not copied.txt"), "Films  (a link, and what it leads to isn't copied)\n\nPrograms' own settings\n")
             && put(save + QStringLiteral("Marks/Bookmarks from Chrome.html"), "marks")
             && QFile::copy(QStringLiteral(PROJECT_DIR "/assets/readme/hero-dec.jpg"), path(save + QStringLiteral("inputOS setup/wallpaper")))
             && put(QStringLiteral("new/.config/plasma-org.kde.plasma.desktop-appletsrc"),

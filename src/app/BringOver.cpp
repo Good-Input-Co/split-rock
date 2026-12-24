@@ -251,7 +251,7 @@ void BringOver::find()
                         {QStringLiteral("device"), drive.value(QStringLiteral("device")).toString()},
                         {QStringLiteral("usb"), true},
                         {QStringLiteral("from"), listed(from)},
-                        {QStringLiteral("title"), !model.isEmpty() ? model : !label.isEmpty() ? label : QStringLiteral("USB drive")},
+                        {QStringLiteral("title"), !label.isEmpty() ? label : !model.isEmpty() ? model : QStringLiteral("USB drive")},
                         {QStringLiteral("detail"), QStringLiteral("%1 from %2, saved %3")
                                                        .arg(size(kb), listed(from),
                                                             day == today ? QStringLiteral("today")
@@ -850,6 +850,11 @@ void BringOver::finish(const QJsonObject &setup)
         m_results.append(result(QStringLiteral("alert"),
                                 left == 1 ? QStringLiteral("One thing couldn't come") : QStringLiteral("%1 couldn't come")
                                     .arg(counted(left, QStringLiteral("thing"), QStringLiteral("things"))),
+                                QStringLiteral("The list says which, and why"), m_copied.value(QStringLiteral("list")).toString()));
+    if (const qint64 unsaved = m_copied.value(QStringLiteral("unsaved")).toInteger(); unsaved > 0)
+        m_results.append(result(QStringLiteral("alert"),
+                                unsaved == 1 ? QStringLiteral("One thing was never on the USB drive") : QStringLiteral("%1 were never on the USB drive")
+                                    .arg(counted(unsaved, QStringLiteral("thing"), QStringLiteral("things"))),
                                 QStringLiteral("The list says which, and why"), m_copied.value(QStringLiteral("list")).toString()));
     letGo([this, refused](bool closed) { ended(refused, closed); });
 }

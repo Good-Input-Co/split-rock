@@ -1968,13 +1968,16 @@ def copy_with(root, who, wanted, made):
         write_text(PROJECTS, json.dumps(projects))
         write_text(os.path.join(record, "about.json"), json.dumps({
             "kind": "files", "system": person["system"], "items": [i["title"] for i in chosen]}))
-        if work.left:
-            write_text(os.path.join(record, "Not copied.txt"), "".join(
-                "{}  ({})\n".format(os.path.relpath(p, person["path"]), why) for p, why in work.left))
+        unsaved = never_saved(person)
+        listed = ["{}  ({})\n".format(os.path.relpath(p, person["path"]), why) for p, why in work.left]
+        if unsaved:
+            listed += ["\n"] * bool(listed) + ["Never saved to the USB drive:\n"] + [line + "\n" for line in unsaved]
+        if listed:
+            write_text(os.path.join(record, "Not copied.txt"), "".join(listed))
     work.tell("", force=True)
     say(result="stopped" if problem else "done", why=problem, id=ident, copied=work.copied, already=work.already,
-        beside=work.renamed, example=work.first_beside, left=len(work.left),
-        list=os.path.join(record, "Not copied.txt") if work.left else "")
+        beside=work.renamed, example=work.first_beside, left=len(work.left), unsaved=len(unsaved),
+        list=os.path.join(record, "Not copied.txt") if listed else "")
 
 
 class Projects:
@@ -2907,6 +2910,19 @@ def finished(folder):
     except (ValueError, KeyError, TypeError):
         pass
     return None
+
+
+def never_saved(person):
+    """What a save's own list says it couldn't take. The old system may be
+    erased by now, so this is the last word of those things."""
+    if person["kind"] != "saved":
+        return []
+    lines = []
+    for line in read_text(below(person["path"], "Not copied.txt"), 1 << 26).split("\n"):
+        if not line.strip():
+            break  # below it stand the programs' settings, never copied anyway
+        lines.append(re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", line)[:8000])
+    return lines
 
 
 def saves_in(target):

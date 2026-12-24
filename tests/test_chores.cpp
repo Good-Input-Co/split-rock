@@ -2231,7 +2231,7 @@ private Q_SLOTS:
         QVERIFY(h.openChore(QStringLiteral("bring")));
         QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
         QCOMPARE(bring->drives().size(), 1);
-        QCOMPARE(bring->drives().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("SanDisk Ultra"));
+        QCOMPARE(bring->drives().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("PAT"));
         QVERIFY(old.locked());
         bring->openDrive(QStringLiteral("/dev/usb1"));
         QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
@@ -2262,7 +2262,7 @@ private Q_SLOTS:
         for (const QVariant &each : bring->results())
             said.append(each.toMap().value(QStringLiteral("title")).toString());
         QCOMPARE(said, (QStringList{QStringLiteral("Your desktop waits for your next sign-in"), QStringLiteral("One app was added"),
-                                    QStringLiteral("One app couldn't be added")}));
+                                    QStringLiteral("One app couldn't be added"), QStringLiteral("One thing was never on the USB drive")}));
         QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
         QVERIFY(old.locked());
         // The dock is told of the app just added, not only of those here before.

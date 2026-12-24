@@ -1054,7 +1054,10 @@ class Bring(unittest.TestCase):
         self.assertEqual([p["id"] for p in person["setup"]], ["look", "wallpaper", "dock"])
         self.assertEqual(sorted(p["id"] for p in person["programs"]), ["chrome", "photos", "photoshop", "spotify", "valorant", "word"])
         done = self.bring("copy", str(self.stick), person["id"])
-        self.assertEqual((done["copied"], done["left"]), (5, 0))
+        self.assertEqual((done["copied"], done["left"], done["unsaved"]), (5, 0, 1))
+        # What the save couldn't take is still named, though Windows is gone.
+        self.assertEqual(Path(done["list"]).read_text(), "Never saved to the USB drive:\n"
+                         "Documents/online.docx  (only in OneDrive, not on the PC)\n")
         self.assertEqual((self.home / "Documents/cv.docx").stat().st_mtime, 1000)
         self.assertTrue((self.home / "Documents/Gooseberry/Sticky Notes/Sticky note 1.md").is_file())
         self.bring("setup", str(self.stick), person["id"])
