@@ -57,6 +57,7 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | `restore-list` | Read only | Not recorded |
 | `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
+| `home-network on\|off UUID` | inputOS only: adds the saved Wi-Fi or wired network to `/etc/inputos/home-networks`, or takes it off, and where that network is up runs inputOS's NetworkManager script at once, which opens KDE Connect's ports on it from its own private range, or closes them. A VPN or any other kind is refused | Each time |
 | `tightening on\|off` | System tightening: the kernel settings and rarely used modules below | Each time |
 | `quarantine-restore ID` | Puts a set-aside file back where it was, exactly; the prompt and What changed name the file ("Put back “eicar.com”") | Each time |
 | `quarantine-delete ID` | Deletes a set-aside file for good ("Deleted “eicar.com” for good") | Each time |

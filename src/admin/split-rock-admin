@@ -46,6 +46,10 @@
 #                                           linked from /etc when on
 #   firewall on|off                         the firewall (ufw), as inputOS sets
 #                                           it: nothing in, everything out
+#   home-network on|off UUID                mark a saved network as home, or not:
+#                                           on inputOS, phones (KDE Connect) can
+#                                           reach this computer on it, from its
+#                                           own addresses only
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
 # SNAP is 1 to take a restore point before and after, 0 not to; where
@@ -77,6 +81,7 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     units=/usr/lib/systemd/system
     pkgcache=/var/cache/pacman/pkg
     dblock=/var/lib/pacman/db.lck
+    nmhook=/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
@@ -84,11 +89,17 @@ else
     # Where the system's settings folders are, for Protector's switches.
     etc=${SPLIT_ROCK_ADMIN_ETC:-/etc}
     units=${SPLIT_ROCK_ADMIN_UNITS:-/usr/lib/systemd/system}
+    nmhook=${SPLIT_ROCK_ADMIN_NMHOOK:-/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network}
 fi
 
 is_switch() {
     case ${1-} in on|off) return 0 ;; esac
     return 1
+}
+
+# A NetworkManager connection's UUID, as it writes them.
+is_uuid() {
+    printf '%s' "${1-}" | grep -qxE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 }
 
 is_snap() {
@@ -651,6 +662,49 @@ firewall)
     else
         ufw disable
     fi
+    ;;
+
+home-network)
+    [ $# -eq 2 ] && is_switch "$1" && is_uuid "$2" || refuse "home-network takes on or off and a network's UUID"
+    list=$etc/inputos/home-networks
+    # inputOS's own: its NetworkManager script does the opening and closing.
+    [ -f "$list" ] && [ -x "$nmhook" ] || refuse "home networks are an inputOS setting"
+    command -v nmcli >/dev/null 2>&1 || refuse "NetworkManager isn't installed"
+    if [ "$1" = on ]; then
+        # Only a saved Wi-Fi or wired network the computer knows; never a VPN
+        # or anything else that could carry another network's addresses.
+        kind=$(nmcli -g connection.type connection show "$2" 2>/dev/null) || refuse "no saved network has that UUID"
+        case $kind in
+            802-11-wireless|802-3-ethernet) ;;
+            *) refuse "only a Wi-Fi or wired network can be a home network" ;;
+        esac
+        grep -qx -- "$2" "$list" || printf '%s\n' "$2" >> "$list" || refuse "$list can't be written"
+    else
+        grep -vx -- "$2" "$list" > "$list.new" ; cat -- "$list.new" > "$list" && rm -f -- "$list.new" \
+            || refuse "$list can't be written"
+    fi
+    # Where that network is up now, the firewall follows at once: the same
+    # script NetworkManager runs, with what NetworkManager would tell it.
+    for dev in $(nmcli -g GENERAL.DEVICES connection show "$2" 2>/dev/null | tr ',' ' '); do
+        case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) continue ;; esac
+        vars=
+        for v in 4 6; do
+            n=0
+            # nmcli -g writes IPv6's colons as \: and joins addresses with |.
+            for a in $(nmcli -g "IP$v.ADDRESS" device show "$dev" 2>/dev/null | sed 's/\\:/:/g' | tr '|' ' '); do
+                case $a in *[!0-9a-fA-F.:/]*) continue ;; esac
+                vars="$vars IP${v}_ADDRESS_$n=$a"; n=$((n + 1))
+            done
+        done
+        # shellcheck disable=SC2086
+        env -i PATH="$PATH" CONNECTION_UUID="$2" $vars "$nmhook" "$dev" up
+    done
+    if [ "$1" = on ]; then
+        echo "Phones can reach this computer on that network."
+    else
+        echo "That network isn't a home network any more."
+    fi
+    exit 0
     ;;
 
 *)

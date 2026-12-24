@@ -50,6 +50,7 @@ const QList<Job> &jobs()
         protector("remote-login", "Remote login", false, false),
         protector("tightening", "System tightening", false, false),
         protector("firewall", "Firewall", false, false),
+        protector("home-network", "Home network", false, false),
         protector("weekly-check", "Security check", true),
         // Protector's own, done by the register.
         protector("quarantine-restore", "Put back a file Protector set aside"),
@@ -214,6 +215,13 @@ QString titleFor(const Job &job, const QStringList &arguments)
     }
     if (name == QLatin1String("remote-login") || name == QLatin1String("tightening") || name == QLatin1String("firewall"))
         return QStringLiteral("%1 %2").arg(job.title, arguments.value(0) == QLatin1String("on") ? QStringLiteral("on") : QStringLiteral("off"));
+    if (name == QLatin1String("home-network")) {
+        static const QRegularExpression uuid(QStringLiteral(R"x(^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)x"));
+        if (n != 2 || !uuid.match(arguments.at(1)).hasMatch())
+            return job.title;
+        return arguments.at(0) == QLatin1String("on") ? QStringLiteral("Let phones reach this computer on a home network")
+                                                      : QStringLiteral("Stop letting phones reach this computer on a network");
+    }
     if (name == QLatin1String("protector-set"))
         return QStringLiteral("Protector: %1 %2").arg(arguments.value(0), arguments.value(1));
     return job.title;
