@@ -63,7 +63,7 @@ echo "@@ disk"
 df -Pk / 2>/dev/null | awk 'NR==2 {print $2, $4}'
 echo "@@ drive"
 command -v udisksctl >/dev/null 2>&1 && udisksctl dump 2>/dev/null \
-    | grep -E '^[[:space:]]*(SmartFailing|SmartCriticalWarning|SmartPercentUsed):'
+    | grep -E '^[[:space:]]*(SmartFailing|SmartCriticalWarning|SmartPercentUsed|SmartUpdated):'
 echo "@@ lastupdate"
 grep -a "starting full system upgrade" /var/log/pacman.log 2>/dev/null | tail -n 1
 echo "@@ snapper"
@@ -537,6 +537,11 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         bool failing = false;
         bool warning = false;
         int worn = -1;
+        // A drive that has never given its report, as many outside ones and
+        // every virtual one, says 0 for when it last did: no word from it is
+        // not a clean report.
+        bool reports = false;
+        bool dated = false;
         for (const QString &line : found.value(QStringLiteral("drive"))) {
             const QString value = line.section(QLatin1Char(':'), 1).trimmed();
             if (line.startsWith(QLatin1String("SmartFailing")))
@@ -545,6 +550,10 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                 warning = warning || (!value.isEmpty() && value != QLatin1String("[]") && value != QLatin1String("0"));
             else if (line.startsWith(QLatin1String("SmartPercentUsed")))
                 worn = std::max(worn, value.toInt());
+            else if (line.startsWith(QLatin1String("SmartUpdated"))) {
+                dated = true;
+                reports = reports || value.toLongLong() > 0;
+            }
         }
         if (failing || warning) {
             items.append({QStringLiteral("drive"), QStringLiteral("Drive"), QStringLiteral("bad"),
@@ -552,7 +561,7 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                           QStringLiteral("ask"), QStringLiteral("Ask about it"),
                           QStringLiteral("My computer's drive reports a health problem. How do I back up my files, and "
                                          "what should I do next?")});
-        } else if (!found.value(QStringLiteral("drive")).isEmpty()) {
+        } else if (reports || (!dated && !found.value(QStringLiteral("drive")).isEmpty())) {
             items.append({QStringLiteral("drive"), QStringLiteral("Drive"),
                           worn >= 90 ? QStringLiteral("warn") : QStringLiteral("good"),
                           worn >= 90 ? QStringLiteral("It reports %1% of its life used.").arg(worn)

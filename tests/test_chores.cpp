@@ -1539,6 +1539,16 @@ private Q_SLOTS:
         QCOMPARE(byId.value(QStringLiteral("space")).state, QStringLiteral("warn"));
         QCOMPARE(byId.value(QStringLiteral("space")).action, QStringLiteral("space"));
         QCOMPARE(byId.value(QStringLiteral("drive")).state, QStringLiteral("good"));
+        // A drive that never gave a report is not called healthy.
+        const auto drives = [](const QString &lines) {
+            QStringList ids;
+            for (const HealthCheck::Item &item : HealthCheck::readLook(QStringLiteral("@@ drive\n") + lines + QStringLiteral("@@ end\n")))
+                ids.append(item.id);
+            return ids.contains(QStringLiteral("drive"));
+        };
+        QVERIFY(!drives(QStringLiteral("    SmartFailing:  false\n    SmartUpdated:  0\n")));
+        QVERIFY(drives(QStringLiteral("    SmartFailing:  false\n    SmartUpdated:  1798126000\n")));
+        QVERIFY(drives(QStringLiteral("    SmartFailing:  true\n    SmartUpdated:  0\n")));
         QVERIFY(byId.value(QStringLiteral("battery")).detail.contains(QStringLiteral("86%")));
         QCOMPARE(byId.value(QStringLiteral("updates")).state, QStringLiteral("warn"));
         QCOMPARE(byId.value(QStringLiteral("updates")).action, QStringLiteral("update"));
