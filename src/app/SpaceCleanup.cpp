@@ -353,7 +353,12 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
             item.count += m.captured(1).toInt();
             item.kb += std::max<qint64>(0, readSize(m.captured(2)));
         }
-        item.count = std::max(0, item.count - kept) + partial.copies;
+        // Without the list of what is installed, which copies are in use isn't
+        // known: none is offered.
+        if (item.count > 0 && !found.contains(QStringLiteral("launchers")) && !found.contains(QStringLiteral("end")))
+            item.count = partial.copies = 0;
+        else
+            item.count = std::max(0, item.count - kept) + partial.copies;
         item.kb = std::max<qint64>(0, item.kb - keptKb) + partial.kb;
         item.list.sort(Qt::CaseInsensitive);
         item.list = capped(item.list);

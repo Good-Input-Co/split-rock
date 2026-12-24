@@ -53,7 +53,8 @@ CardFrame {
                     return card.job.heldBack
                 break
             }
-            return card.job.diskKb > 0 ? card.size(card.job.freeKb) + " free of " + card.size(card.job.diskKb) + "." : ""
+            return (card.job.diskKb > 0 ? card.size(card.job.freeKb) + " free of " + card.size(card.job.diskKb) + "." : "")
+                + (card.stage === "ready" && !card.job.whole ? " The computer was too busy to look at everything." : "")
         }
     }
 

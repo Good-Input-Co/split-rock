@@ -388,7 +388,7 @@ void TidyUp::check()
     m_why.clear();
     clearProgress();
     setStage(QStringLiteral("looking"));
-    run(asPerson(m_lookScript, m_folders), 5 * 60000, [this](int, const QString &output) { looked(output); });
+    run(asPerson(m_lookScript, m_folders), m_lookLimit, [this](int, const QString &output) { looked(output); });
 }
 
 void TidyUp::looked(const QString &output)
