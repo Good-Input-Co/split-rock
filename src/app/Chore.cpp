@@ -207,11 +207,22 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
         return QStringLiteral("Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was "
                               "installed.")
             .arg(source.captured(1).trimmed().left(300));
+    if (text.contains(QLatin1String("refused: update first:")))
+        return QStringLiteral("It's built for newer parts of the system than this computer has, so nothing was installed. "
+                              "Update this computer, then try again.");
     if (text.contains(QLatin1String("another change is running")))
         return QStringLiteral("Another change is still running, so nothing was changed. Try again when it has finished; "
                               "What changed shows when it's done.");
     if (text.contains(QLatin1String("unable to lock database")))
         return QStringLiteral("Something else was installing, so nothing was changed. Try again when it has finished.");
+    // The download's own trouble, before a lost connection: both end with
+    // the same line.
+    if (text.contains(QLatin1String("failure writing output to destination"))
+        || (text.contains(QLatin1String("failed to retrieve some files")) && text.contains(QLatin1String("no space left on device"))))
+        return QStringLiteral("The disk filled up during the download, so nothing was changed. Free up some space and try again.");
+    if (text.contains(QLatin1String("failed to retrieve some files")) && text.contains(QLatin1String("returned error: 404")))
+        return QStringLiteral("This computer's list of apps is older than the one online, so nothing was changed. "
+                              "Update this computer, then try again.");
     if (text.contains(QLatin1String("could not resolve host")) || text.contains(QLatin1String("failed to retrieve some files"))
         || text.contains(QLatin1String("failed to synchronize")))
         return QStringLiteral("Nothing could be downloaded. Check the internet connection and try again; "
