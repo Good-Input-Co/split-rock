@@ -403,7 +403,7 @@ static QString appDetail(const QJsonObject &item)
     const QString id = item.value(QStringLiteral("id")).toString();
     const bool here = item.value(QStringLiteral("here")).toBool();
     if (id == QLatin1String("app/keys"))
-        return QStringLiteral("What you sign in to servers and sign your work with, and Git's settings");
+        return QStringLiteral("What you sign in to servers and sign your work with, and your name in Git");
     if (id == QLatin1String("app/flathub")) {
         QStringList names;
         for (const QJsonValue &each : item.value(QStringLiteral("names")).toArray())

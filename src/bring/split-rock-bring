@@ -873,15 +873,15 @@ def asked_items(person):
     for key, title, place, linux, there in PROFILES:
         data = below(path, "AppData") if windows else ""
         homes = [below(data, *there) if data and there else ""] if windows else [inside(path, rel) for rel in linux]
-        homes = [h for h in homes if h and (output_used(h) if key == "output" else profiles_beside(h))]
+        homes = [h for h in homes if h and output_used(h)] if key == "output" else by_use(homes)
         if homes and key == "output":
             add(key, title, homes[0], OUTPUT, tops=list(OUTPUT_TOPS), pick=output_part)
             if not output_here():
                 items.append(dict(items[-1], id=OUTPUT_IN_FIREFOX[0], title=OUTPUT_IN_FIREFOX[1]))
         elif homes:
             # Where there are two, such as Flathub's too, the one used last.
-            newest = max(homes, key=lambda h: os.stat(os.path.join(h, profiles_beside(h)[0][0])).st_mtime)
-            add(key, title, newest, os.path.join(HOME, place), pick=profile_part)
+            # stays() names the others.
+            add(key, title, homes[0], os.path.join(HOME, place), pick=profile_part)
     tops = [n for n in (".ssh", ".gnupg", ".gitconfig", ".config/git")
             if any(info is None or stat.S_ISREG(info.st_mode) for _, _, info in walk_tops(path, [n], key_part))]
     if tops:
@@ -944,13 +944,21 @@ def output_here():
     return os.path.isfile(os.path.join(OUTPUT, "run.sh"))
 
 
+def by_use(homes):
+    """Those of these folders that hold a profile, the one used last first."""
+    return sorted((h for h in homes if h and profiles_beside(h)), reverse=True,
+                  key=lambda h: os.stat(os.path.join(h, profiles_beside(h)[0][0])).st_mtime)
+
+
 # In a profile: what belongs to the program that last ran it, or to one run.
 PROFILE_LEAVES = {"lock", ".parentlock", "parent.lock", "pkcs11.txt", "addonstartup.json.lz4", "crashes", "minidumps",
-                  "crash reports", "pending pings", "saved-telemetry-pings", "startupcache", "cache2", "installs.ini"}
+                  "crash reports", "pending pings", "saved-telemetry-pings", "startupcache", "cache2", "installs.ini",
+                  # Programs that a browser starts by itself, or loads into itself.
+                  "handlers.json", "mimetypes.rdf"}
 
 
 def profile_part(rel):
-    return not any(part.lower() in PROFILE_LEAVES for part in rel.split("/"))
+    return not any(part.lower() in PROFILE_LEAVES or part.lower().startswith("gmp-") for part in rel.split("/"))
 
 
 def key_part(rel):
@@ -963,6 +971,52 @@ def key_part(rel):
             r"\.gnupg(/(private-keys-v1\.d(/[0-9A-F]{40}\.key)?|openpgp-revocs\.d(/[0-9A-F]+\.rev)?|public-keys\.d(/pubring\.db)?"
             r"|pubring\.(kbx|gpg)|secring\.gpg|trustdb\.gpg))?", rel))
     return rel in (".ssh", ".gitconfig", ".config", ".config/git", ".config/git/config", ".config/git/ignore", ".config/git/attributes")
+
+
+# A setting's value that is only a word, a name or a place: nothing in it is
+# an option, a program or another setting.
+PLAIN_VALUE = re.compile(r"[^\s\-\"'`$|;&<>\\#!=%\x00-\x1f\x7f][^\"'`$|;&<>\\#\x00-\x1f\x7f]{0,300}")
+GIT_KEEPS = {"user": ("name", "email", "signingkey"), "commit": ("gpgsign",), "tag": ("gpgsign",), "gpg": ("format",),
+             "init": ("defaultbranch",), "pull": ("rebase", "ff"), "core": ("autocrlf",)}
+SSH_KEEPS = {"hostname", "user", "port", "identityfile", "identitiesonly", "serveraliveinterval", "serveralivecountmax", "compression"}
+
+
+def git_words(text):
+    """Who the person is to Git, out of its settings. The rest can name
+    programs, which Git starts by itself, or other files that do."""
+    section, kept = "", {}
+    for line in text.split("\n"):
+        head = re.match(r"\s*\[([^\]]*)\]", line)
+        if head:
+            section, line = head.group(1).strip().lower(), line[head.end():]
+        found = re.fullmatch(r"\s*([A-Za-z][\w-]*)\s*=\s*(\"?)(.*?)\2\s*", line)
+        if found and found.group(1).lower() in GIT_KEEPS.get(section, ()) and PLAIN_VALUE.fullmatch(found.group(3).replace("'", "")):
+            kept.setdefault(section, {})[found.group(1)] = found.group(3)
+    return "".join("[{}]\n{}".format(name, "".join('\t{} = "{}"\n'.format(*pair) for pair in keys.items())) for name, keys in kept.items())
+
+
+def ssh_words(text):
+    """The servers in SSH's settings, and who the person is to each. The rest
+    can start programs, or read other files that do."""
+    kept, host = [], True
+    for line in text.split("\n"):
+        found = re.fullmatch(r"\s*([A-Za-z]+)(?:\s*=\s*|\s+)(\"?)(.*?)\2\s*", line)
+        if not found:
+            continue
+        key, value = found.group(1).lower(), found.group(3)
+        # What follows a Match belongs to it alone, until the next Host.
+        if key in ("host", "match"):
+            host = key == "host" and bool(re.fullmatch(r"[\w.*?!:\[\]@ \t-]{1,300}", value)) and not value.startswith("-")
+            if host:
+                kept.append("Host " + value)
+        elif host and key in SSH_KEEPS and PLAIN_VALUE.fullmatch(value):
+            quoted = '"{}"'.format(value) if " " in value else value
+            kept.append(("    " if any(k.startswith("Host ") for k in kept) else "") + found.group(1) + " " + quoted)
+    return "".join(line + "\n" for line in kept)
+
+
+# Settings among the keys that can start programs: only plain words of them come.
+KEY_WORDS = {".gitconfig": git_words, ".config/git/config": git_words, ".ssh/config": ssh_words}
 
 
 def gpg_used():
@@ -1114,9 +1168,10 @@ def profile_groups(ini):
     return [keys for g, keys in ini.groups.items() if re.fullmatch(r"\[Profile\d+\]", g)]
 
 
-def open_first(home, places, system):
+def open_first(home, places, system, note):
     """Adds profiles to this computer's list and has the first one open. The
-    profile that opened until now stays in the list. Gives what it was."""
+    profile that opened until now stays in the list; note() is told what it
+    was before the list changes."""
     path = os.path.join(home, "profiles.ini")
     ini = Ini(read_settings(path))
     here, was = profile_groups(ini), {"installs": {}, "default": ""}
@@ -1139,8 +1194,8 @@ def open_first(home, places, system):
         if group.startswith("[Install"):
             was["installs"][group] = keys.get("Default", "")
             keys.update(Default=places[0][0], Locked="1")
+    note(was)
     write_text(path, ini.text())
-    return was
 
 
 def close_first(entry, gone):
@@ -1171,7 +1226,15 @@ def close_first(entry, gone):
 
 # What Firefox keeps of another browser's choices: who is signed in, and the
 # extensions' own names for themselves. The rest is that browser's look.
-GUEST_PREFS = re.compile(r'user_pref\("(extensions\.webextensions\.uuids|services\.sync\.|identity\.fxaccounts\.|intl\.accept_languages|signon\.)')
+GUEST_PREFS = re.compile(r'user_pref\("(extensions\.webextensions\.uuids|services\.sync\.(username|client\.|engine\.|declinedEngines)'
+                         r'|identity\.fxaccounts\.account\.|intl\.accept_languages|signon\.(rememberSignons|autofillForms))[^"]*"')
+# Settings fetched from elsewhere, and parts that Firefox downloaded: those
+# don't come, and are fetched again only while nothing says they are there.
+LEFT_PREFS = re.compile(r"autoadmin\.|general\.config\.|media\.gmp-[\w-]+\.(version|lastInstall|lastDownload|lastUpdate|abi|hashValue)")
+
+
+def own_prefs(text):
+    return "\n".join(line for line in text.split("\n") if not LEFT_PREFS.search(line))
 
 
 def guest_prefs(text):
@@ -1261,6 +1324,10 @@ def stays(person, root):
         browsers.sort(key=lambda b: b != main)
         say_of("Passwords, open tabs and sign-ins in " + in_words(browsers),
                "{} keeps them locked to itself. Sign in to the browser here, or export them there first.".format(system))
+    for key, title, _, linux, _ in PROFILES:
+        for other in ([] if windows or key == "output" else by_use([inside(path, rel) for rel in linux])[1:]):
+            say_of("An older " + title.split(",")[0], "Two were used there. The one used last is offered above; the other's things stay in {}."
+                   .format(os.path.relpath(other, path)))
     wallet = "" if windows or not has(".local/share/kwalletd", ".local/share/keyrings") else " and other passwords {} kept for you".format(system)
     say_of("Wi-Fi" + (" passwords" if not wallet else wallet), "Have them at hand. Bluetooth devices, printers and VPNs are set up again too.")
     steam = has("AppData/Local/Steam", "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Steam") if windows else \
@@ -1638,6 +1705,20 @@ class Copy:
             self.first_beside = self.first_beside or os.path.basename(path)
         self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
 
+    def plain_words(self, path, rel, target, info):
+        """Copies only what KEY_WORDS keeps of a settings file, and says so."""
+        text = read_text(path)
+        kept = KEY_WORDS[rel](text)
+        with tempfile.TemporaryDirectory() as held:
+            made = os.path.join(held, "words")
+            write_text(made, kept)
+            if kept:
+                self.one(made, target, types.SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_size=os.path.getsize(made),
+                                                             st_atime_ns=info.st_mtime_ns, st_mtime_ns=info.st_mtime_ns))
+        lines = [n for n in text.split("\n") if n.strip() and not n.strip().startswith(("#", ";"))]
+        if len(lines) > len(kept.split("\n")) - 1:
+            self.left.append((path, "only names, servers and signing choices came; the rest can start programs"))
+
     def noted(self, path):
         info = os.stat(path)
         self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
@@ -1711,6 +1792,8 @@ class Copy:
                 elif stat.S_ISREG(info.st_mode):
                     if not item.get("made") and only_online(info, self.person["kind"]):
                         self.left.append((path, "only in OneDrive, not on the PC"))
+                    elif item["id"] == "app/keys" and rel in KEY_WORDS:
+                        self.plain_words(path, rel, target, info)
                     else:
                         self.one(path, target, info)
             except OSError as error:
@@ -1751,6 +1834,8 @@ class Copy:
                 target = projects[key] = first
             while not target or (projects.get(key) != target and os.path.lexists(target)):
                 own = plain(os.path.basename(place), "profile", 100)
+                if own.lower() in ("profiles.ini", "installs.ini"):
+                    own = "profile " + own  # the names of the lists themselves
                 target = os.path.join(home, "profiles" if opened == "output" else "",
                                       beside(own + ".", self.system, n).rstrip(".") if n else own)
                 n += 1
@@ -1766,12 +1851,12 @@ class Copy:
                         self.folder(os.path.join(target, rel), types.SimpleNamespace(st_mode=0o700))
                     elif rel == "compatibility.ini":
                         version = Ini(read_text(path)).get("[Compatibility]", "LastVersion")
-                    elif guest and rel == "prefs.js":
-                        own_words = os.path.join(target, rel)
-                        write_text(own_words, guest_prefs(read_text(path)))
-                        self.noted(own_words)
                     elif guest and rel.split("/")[0] in ("chrome", "user.js"):
                         continue
+                    elif rel in ("prefs.js", "user.js"):
+                        words_of, own_words = guest_prefs if guest else own_prefs, os.path.join(target, rel)
+                        write_text(own_words, words_of(read_text(path)))
+                        self.noted(own_words)
                     else:
                         self.one(path, os.path.join(target, rel), info)
                 except OSError as error:
@@ -1787,11 +1872,11 @@ class Copy:
             self.noted(compat)
             places.append((os.path.relpath(target, home), name))
         if opened == "output":
-            name_in_output(home, places, listed, self.system)
             self.note(profiles=home, opens=opened, ours=[p for p, _ in places])
+            name_in_output(home, places, listed, self.system)
         else:
-            was = open_first(home, places, self.system)
-            self.note(profiles=home, opens=opened, ours=[p for p, _ in places], was=was)
+            open_first(home, places, self.system,
+                       lambda was: self.note(profiles=home, opens=opened, ours=[p for p, _ in places], was=was))
         # The next time is another one: these are in use now.
         for place, _ in found:
             projects[os.path.join(item["from"], place)] = ""
@@ -2997,10 +3082,6 @@ class Save:
         if force or time.monotonic() - self.told > 0.25:
             self.told = time.monotonic()
             say(stage=self.stage, done=min(self.done, self.total), total=self.total)
-
-    def noted(self, path):
-        info = os.stat(path)
-        self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
 
     def drop(self):
         if self.part:

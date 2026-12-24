@@ -65,7 +65,7 @@ the browser the person used comes first in the list (`default`).
 | Output Browser | Every profile. In the place of the one here if that wasn't used, else as profiles of their own. Output's own code never comes with it |
 | Output Browser, opened in Firefox | The same, for Firefox, offered until Output is here |
 | Firefox, LibreWolf, CachyOS's browser, Thunderbird | Every profile, beside those here; the one that opened there opens here |
-| SSH and signing keys | `.ssh`, `.gnupg` and Git's settings, for the person alone to read. Never what lets someone else in (`authorized_keys`), and signing keys only where none are in use |
+| SSH and signing keys | `.ssh`, `.gnupg` and who the person is to Git, for the person alone to read. Never what lets someone else in (`authorized_keys`), and signing keys only where none are in use. Git's and SSH's settings can start programs, so only names, servers and signing choices come out of them, and the list says so |
 | Flathub apps' settings | Each app's data, unless that app was used here |
 
 A profile brings bookmarks, saved passwords, open tabs and cookies, so most
@@ -74,7 +74,8 @@ as before. Firefox opens a profile only if no other program is written down as
 its last (`compatibility.ini`), so the program is left out and its version
 kept: an older Firefox here then says that it is too old, and nothing is
 damaged. What another browser changed about its own look isn't
-given to Firefox. A profile already here is never written into, and Undo opens
+given to Firefox. The programs a profile has files opened with stay behind,
+since Firefox can start one without asking, as do parts it loads into itself. A profile already here is never written into, and Undo opens
 it again; an old one that was used since stays, and stays in the list. Firefox
 keeps its profiles in one of two places, and Flathub's in its own: the one the
 Firefox here uses is found by the rules in its source.

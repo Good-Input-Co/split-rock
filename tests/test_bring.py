@@ -286,6 +286,8 @@ class Bring(unittest.TestCase):
             put(self.old / where / name / "logins.json", name)
             put(self.old / where / name / "compatibility.ini", "[Compatibility]\nLastVersion=161.0_1/1\nLastPlatformDir=/usr/lib/firefox\n")
             put(self.old / where / name / "pkcs11.txt", "library=/tmp/x.so")
+            put(self.old / where / name / "handlers.json", "{}")
+            put(self.old / where / name / "gmp-widevinecdm/1/x.so")
             (self.old / where / name / "lock").symlink_to("127.0.1.1:+99")
 
     def profiles(self, where=NEW_FIREFOX):
@@ -339,6 +341,19 @@ class Bring(unittest.TestCase):
         self.assertFalse((here / "xyz.default").exists())
         self.assertEqual(self.profiles(), (["abc.default-release", old], "abc.default-release", ["abc.default-release"]))
         self.assertEqual(undone["kept"], 2)
+
+    def test_a_profile_named_like_the_list_and_an_older_firefox(self):
+        self.old_firefox(".var/app/org.mozilla.firefox/.mozilla/firefox")
+        where = self.old / ".mozilla/firefox"
+        put(where / "profiles.ini", "[Profile0]\nName=a\nIsRelative=1\nPath=P/profiles.ini\n")
+        put(where / "P/profiles.ini/prefs.js", 'user_pref("media.gmp-widevinecdm.version", "1");\nuser_pref("media.gmp-widevinecdm.enabled", true);\n'
+                                               'user_pref("network.proxy.type", 0);')
+        os.utime(self.old / ".var/app/org.mozilla.firefox/.mozilla/firefox/abc.default-release", (1, 1))
+        self.assertIn("An older Firefox", [s["title"] for s in self.person()["stays"]])
+        self.bring("copy", str(self.root), "test", "app/firefox")
+        self.assertEqual(self.profiles()[0], ["profile profiles.ini"])
+        self.assertEqual((self.home / self.NEW_FIREFOX / "profile profiles.ini/prefs.js").read_text(),
+                         'user_pref("media.gmp-widevinecdm.enabled", true);\nuser_pref("network.proxy.type", 0);')
 
     def test_a_new_flathub_firefox_keeps_its_profiles_among_its_settings(self):
         self.old_firefox()
@@ -459,9 +474,21 @@ class Bring(unittest.TestCase):
         for name in (".ssh/id_ed25519", ".ssh/config", ".ssh/authorized_keys", ".ssh/authorized_keys2", ".ssh/rc", ".gitconfig",
                      ".config/git/ignore", ".gnupg/pubring.kbx", ".gnupg/gpg-agent.conf", ".gnupg/private-keys-v1.d/{}.key".format("A" * 40)):
             put(self.old / name)
+        put(self.old / ".gitconfig", '[user]\n\tname = Pat O\'Test\n\temail = "pat@example.org"\n\tsigningkey = --x\n[core]\n\tfsmonitor = "touch /tmp/x"\n'
+                                     '[include]\n\tpath = x\n[Commit] gpgsign = true\n[alias]\n\tst = !sh\n[user "x"]\n\tname = other\n')
+        put(self.old / ".ssh/config", "User pat\nInclude other\nHost lake shore\n  HostName lake.example\n  Port=2222\n  ProxyCommand sh -c x\n"
+                                      "  IdentityFile ~/.ssh/id_ed25519\n  HostName -oProxyCommand=x\nMatch exec \"touch /tmp/x\"\n  User evil\nHost b\n  User b\n")
         self.assertEqual(self.ids(self.person()), ["app/keys"])
         self.assertEqual(self.bring("copy", str(self.root), "test")["copied"], 0)
-        self.bring("copy", str(self.root), "test", "app/keys")
+        done = self.bring("copy", str(self.root), "test", "app/keys")
+        # Both can start programs: only plain words come, and that is said.
+        self.assertEqual((self.home / ".gitconfig").read_text(),
+                         '[user]\n\tname = "Pat O\'Test"\n\temail = "pat@example.org"\n[commit]\n\tgpgsign = "true"\n')
+        self.assertEqual((self.home / ".ssh/config").read_text(), "User pat\nHost lake shore\n    HostName lake.example\n    Port 2222\n"
+                                                                  "    IdentityFile ~/.ssh/id_ed25519\nHost b\n    User b\n")
+        self.assertEqual(done["left"], 2)
+        self.assertIn(".gitconfig  (only names", Path(done["list"]).read_text())
+        self.assertEqual(self.bring("copy", str(self.root), "test", "app/keys")["copied"], 0)
         came = sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*") if p.is_file() and ".local" not in str(p))
         self.assertEqual(came, [".config/git/ignore", ".gitconfig", ".gnupg/private-keys-v1.d/{}.key".format("A" * 40), ".gnupg/pubring.kbx",
                                 ".ssh/config", ".ssh/id_ed25519"])
