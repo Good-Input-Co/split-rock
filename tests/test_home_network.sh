@@ -47,7 +47,7 @@ if [ "\$1" = --router ]; then
     echo aa:bb:cc:00:11:22
     exit 0
 fi
-echo "\$1 \$2 uuid=\$CONNECTION_UUID 4=\${IP4_ADDRESS_0-} 6a=\${IP6_ADDRESS_0-} 6b=\${IP6_ADDRESS_1-} ROOT=\${ROOT-none}" >> "$root/calls"
+echo "\$1 \$2 uuid=\$CONNECTION_UUID gw=\${IP4_GATEWAY-} 4=\${IP4_ADDRESS_0-} 6a=\${IP6_ADDRESS_0-} 6b=\${IP6_ADDRESS_1-} ROOT=\${ROOT-none}" >> "$root/calls"
 S
 chmod +x "$root"/bin/* "$root/hook"
 
@@ -93,7 +93,7 @@ fresh
 touch "$root/up"
 check "on while it is up" job on "$home" "$name"
 check "the script runs for its interface with its addresses, and nothing of the caller's" \
-    grep -qx "wlan0 up uuid=$home 4=192.168.1.23/24 6a=fe80::1234/64 6b=2a02:8070::5/64 ROOT=none" "$root/calls"
+    grep -qx "wlan0 up uuid=$home gw=192.168.1.1 4=192.168.1.23/24 6a=fe80::1234/64 6b=2a02:8070::5/64 ROOT=none" "$root/calls"
 check "off takes it off" job off "$home" "$name"
 check "not listed" bash -c "! grep -q $home '$root/etc/inputos/home-networks'"
 check "and the script runs again, to close" test "$(grep -c " up " "$root/calls")" = 2
