@@ -536,11 +536,7 @@ QString SystemUpdate::quickLook()
 
 bool SystemUpdate::busy() const
 {
-<<<<<<< HEAD
     return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
-        || stage() == QLatin1String("updating");
-=======
-    return stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
         || stage() == QLatin1String("updating") || stage() == QLatin1String("clearing");
 }
 
@@ -574,7 +570,6 @@ void SystemUpdate::clearCutOff()
             check();
         Q_EMIT changed();
     });
->>>>>>> claude/project-thread-7uw66r-cut-off
 }
 
 QList<SystemUpdate::News> SystemUpdate::readNews(const QString &rss)
@@ -737,13 +732,8 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     // Whether the update can start, and what to read first.
     const QStringList snapshots = sections.value(QStringLiteral("snapshots"));
     plan.snapshots = snapshots.contains(QStringLiteral("yes"));
-<<<<<<< HEAD
-    if (sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck")))
-=======
-    plan.snapPac = snapshots.contains(QStringLiteral("snap-pac"));
     plan.cutOff = sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck"));
     if (plan.cutOff)
->>>>>>> claude/project-thread-7uw66r-cut-off
         plan.blockers.append(QStringLiteral("An update or install was cut off, so nothing can install until it's put right. "
                                             "Open Update to do that."));
     else if (!sections.value(QStringLiteral("busy")).isEmpty())
