@@ -109,6 +109,10 @@ QString places(const QString &question)
              QStringLiteral("Disk space: the Free up space Helper, opened by typing its name in Search, shows what fills "
                             "the disk and clears it. A USB drive or memory card: %1.")
                  .arg(inShuffleSettings("Devices", "Drives and memory cards"))},
+            {"frozen|freez|not responding|stuck|hang|crash",
+             QStringLiteral("A frozen app: its window's close button, then Close when asked. If it stays: System Monitor, "
+                            "opened with Ctrl+Shift+Esc or by typing its name in Search; choose the app there "
+                            "and end it, which loses what it hadn't saved.")},
         };
     } else {
         list = {
@@ -137,6 +141,10 @@ QString places(const QString &question)
             {"space|full|disk|storage|drive|room",
              QStringLiteral("Disk space: the Free up space Helper, opened by typing its name in Search, shows what "
                             "fills the disk. No settings page shows it.")},
+            {"frozen|freez|not responding|stuck|hang|crash",
+             QStringLiteral("A frozen app: its window's close button, then Close when asked. If it stays: System Monitor, "
+                            "opened by typing its name in the application launcher; choose the app there "
+                            "and end it, which loses what it hadn't saved.")},
         };
     }
     list += {
@@ -145,9 +153,6 @@ QString places(const QString &question)
         {"install|uninstall|remove|app|program|zoom|chrome|game|software",
          QStringLiteral("Installing or removing an app: the Install an app Helper, told the app's name. It does "
                         "both, so the person needs no store or app list.")},
-        {"frozen|freez|not responding|stuck|hang|crash",
-         QStringLiteral("A frozen app: its window's close button, then Close when asked. If it stays: Meta+Ctrl+Esc, then "
-                        "a click on its window, which ends it without saving.")},
         {"pdf",
          QStringLiteral("PDFs: double-click one in Files, and it opens in the PDF reader already on this "
                         "computer.")},

@@ -4,7 +4,9 @@
 
 A place in Shuffle's Settings is written inShuffleSettings("Page", "Part")
 (src/app/ShuffleSettings.h). Each must be in tests/shuffle-screens.json, and
-nothing may stay in that list once no direction uses it. Shuffle's own checks
+nothing may stay in that list once no direction uses it. In the lines Ask gives
+the model, every other name, written with a capital, must be in the list, a
+Helper's, or one of the few below, and so must every shortcut. Shuffle's checks
 read the same list and fail when one of its screens loses a name here, so a
 renamed page is caught on both sides. Split Rock's Helpers are held to the
 titles their cards show.
@@ -62,16 +64,39 @@ for page, parts in settings.items():
         errors.append(f"tests/shuffle-screens.json: no direction names {page!r}, {part!r} any more")
 
 ask = re.sub(r'"\s*\n\s*"', "", text[root / "src/ask/Ask.cpp"])
-for words in [*listed["Shuffle words"].values(), listed["Control Center"]]:
+HELPERS = ["Check for updates", "Free up space", "Health check", "Install an app", "Tidy up Downloads", "What changed"]
+# KDE's screens, for a computer without Shuffle, and names that are no screen.
+OTHERS = ["Add Printer", "Autostart", "Desktop and Wallpaper", "Display & Monitor", "Dolphin", "Printers", "System Monitor",
+          "System Settings", "Users", "Wallpaper", "Split Rock Settings", "Control Center", "Settings", "Shuffle", "Search",
+          "Apps", "Files", "Documents", "Downloads", "Pictures", "Close", "File Explorer", "Start", "Windows", "KDE Plasma", "KDE",
+          "AirPods", "Bluetooth", "Codex", "Discover", "Excel", "LibreOffice", "Linux", "Microsoft", "ONLYOFFICE", "Office", "PDF",
+          "PowerPoint", "USB", "Wi-Fi", "Word", "A", "Helper", "Helpers",
+          # Named as not there.
+          "Add network", "Apply", "Updates"]
+known = sorted({*HELPERS, *OTHERS, *listed["Control Center"], *listed["Keys"],
+                *(word for words in listed["Shuffle words"].values() for word in words)}, key=len, reverse=True)
+places = ask[ask.index("QString places("):ask.index("QString facts(")]
+for literal in re.findall(STRING, places):
+    if " " not in literal:
+        continue
+    for keys in re.findall(r"\b(?:Meta|Ctrl|Alt|Shift)(?:\+\w+)+", literal):
+        if keys not in listed["Keys"]:
+            errors.append(f"src/ask/Ask.cpp gives the shortcut {keys}, which tests/shuffle-screens.json doesn't have")
+    rest = re.sub(r"\b(?:Meta|Ctrl|Alt|Shift)(?:\+\w+)+", "x", literal)
+    for word in known:
+        rest = re.sub(rf"(?<![\w]){re.escape(word)}(?![\w])", "x", rest)
+    # What opens a sentence or a line has its capital from that.
+    for name in re.findall(r"(?<![.:?] )(?<!^)\b[A-Z][\w-]*(?: [\w-]+){0,2}", rest):
+        errors.append(f"src/ask/Ask.cpp names {name!r}, which is neither in tests/shuffle-screens.json nor a known name")
+for words in [*listed["Shuffle words"].values(), listed["Control Center"], listed["Keys"]]:
     for word in words:
         if word.lower() not in ask.lower():
             errors.append(f"tests/shuffle-screens.json: src/ask/Ask.cpp doesn't say {word!r} any more")
 
 # The Helpers, by the names Search and their own windows give them.
 shown = "\n".join(path.read_text() for path in (root / "qml").rglob("*.qml")) + "\n".join(text.values())
-for helper in sorted({found for found in re.findall(
-        r"\b(Check for updates|Free up space|Install an app|Health check|What changed|Tidy up Downloads)\b", ask)}):
-    if f'"{helper}"' not in shown:
+for helper in HELPERS:
+    if helper in ask and f'"{helper}"' not in shown:
         errors.append(f"src/ask/Ask.cpp sends people to {helper!r}, which no Helper is called")
 
 if errors:

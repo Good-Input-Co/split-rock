@@ -307,6 +307,7 @@ private Q_SLOTS:
         QVERIFY2(facts.contains(QStringLiteral("Settings (Meta+I), Screens, Size of everything.")), qPrintable(facts));
         QVERIFY(facts.contains(QStringLiteral("Settings (Meta+I), People and accounts, Change password.")));
         QVERIFY(facts.contains(QStringLiteral("signed in: Settings (Meta+I), Search and Ask, Codex, for bigger fixes.")));
+        QVERIFY(facts.contains(QStringLiteral("opened with Ctrl+Shift+Esc")));
         QVERIFY(!facts.contains(QStringLiteral("page of System Settings")));
         QVERIFY(!facts.contains(QLatin1Char('%')));
     }
