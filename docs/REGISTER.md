@@ -53,7 +53,7 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 
 | Job | What it does | Asks |
 | --- | --- | --- |
-| `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `start-service`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
+| `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `start-service`, `clear-lock`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
 | `restore-list` | Read only | Not recorded |
 | `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
@@ -172,7 +172,7 @@ Protector warning for every account, so it waits for whoever signs in next.
 | A system service listed as failed | "“CUPS Scheduler” stopped working", a notification | Start it again (`start-service`, with the password prompt) |
 | The hourly copies of the homes, where the installer set them up: none newer than three hours once the register has run that long, or their service failed | "The hourly copies of your files stopped", the island | Start it again, when their service failed |
 | Read, write or corruption errors that btrfs counts on the system's drive, more than were already said | "The drive is reporting errors", the island | None: copy your files, then Health check |
-| pacman's lock left behind for ten minutes with no package manager running | "An update was cut off", the island | None: Health check says what to do next |
+| pacman's lock left behind for ten minutes with no package manager running | "An update was cut off", the island | None: Update offers to put it right, or the restore point from before it when a package was left half changed |
 
 - **Do it** is a button on the warning in Protector. It runs only the one job
   the warning names, and the register checks that job again and asks for the

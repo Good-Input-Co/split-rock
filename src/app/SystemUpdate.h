@@ -41,6 +41,8 @@ class SystemUpdate : public Chore
 {
     Q_OBJECT
     Q_PROPERTY(QVariantMap plan READ planMap NOTIFY changed)
+    // Why a cut-off update couldn't be put right, when it couldn't.
+    Q_PROPERTY(QString cutOffNote READ cutOffNote NOTIFY changed)
     Q_PROPERTY(QVariantMap result READ resultMap NOTIFY changed)
     // Updates waiting, system and apps together, from the last look; -1 when
     // not looked yet or they can't be listed on this computer.
@@ -79,6 +81,15 @@ public:
         // Updates waiting from the system's own packages; -1 when they can't
         // be listed ahead on this computer.
         int system = 0;
+        // The lists of what is new couldn't be fetched, such as with no
+        // network: nothing is known, which is not that nothing is waiting.
+        bool unfetched = false;
+        // pacman's lock was left by an update or install that was cut off:
+        // nothing installs until it is cleared.
+        bool cutOff = false;
+        // It left a package half changed: pacman refuses to update or
+        // reinstall that one, so only a restore point puts it right.
+        bool halfway = false;
         // Community (AUR) packages with a newer recipe; never part of the
         // update, each is offered on its own.
         int community = 0;
@@ -174,6 +185,10 @@ public:
     // first when the update moves the desktop a step under Shuffle, then
     // looks again and updates only when the list is the one the person read.
     Q_INVOKABLE void start();
+    // Clears the lock a cut-off update left, with the password, after the
+    // person asked; then looks at what is waiting again.
+    Q_INVOKABLE void clearCutOff();
+    QString cutOffNote() const { return m_cutOffNote; }
     // The person read the desktop warning and updates anyway.
     Q_INVOKABLE void confirm();
     // With part of the update held back: the rest of the system and the apps,
@@ -199,6 +214,8 @@ public:
     static QString whyFailed(const QString &output, int exitCode);
     // The quick look the card opens on, from the lists the last fetch left.
     static QString quickLook();
+    // The card's own fresh look.
+    static QString fullLook();
     // What the look after the update printed.
     static void readAfter(const QString &output, Result &result);
 
@@ -230,6 +247,8 @@ private:
     // Asks pacman whether the rest of a held update can go ahead, then
     // hands the plan on.
     void settle(Plan plan, std::function<void(Plan)> then);
+    // The card's stage for what a look found.
+    static QString stageFor(const Plan &plan);
     void look();
     void refresh();
     void afterRecheck(const QStringList &read, Plan now);
@@ -257,6 +276,7 @@ private:
     // meanwhile is answered by it, against the list read then.
     bool m_refreshing = false;
     std::optional<QStringList> m_recheckRead;
+    QString m_cutOffNote;
 };
 
 } // namespace splitrock

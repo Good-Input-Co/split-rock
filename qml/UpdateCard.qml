@@ -21,6 +21,8 @@ CardFrame {
     // what can go ahead now.
     readonly property var held: card.plan.held || ({})
     readonly property bool holding: card.reading && !!card.held.heading
+    // Cut off with a package half changed: only a restore point finishes it.
+    readonly property bool goBack: card.stage === "cutoff" && card.plan.halfway === true && card.plan.snapshots === true
     readonly property bool heldDone: card.stage === "done" && (card.result.heldBack || 0) > 0
     // The wait ended but the update goes on in the register: said calmly.
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
@@ -30,14 +32,17 @@ CardFrame {
     CardHead {
         headingObjectName: "updateHeading"
         tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "failed" && !card.carrying ? Icons.alert : Icons.refresh
-        spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "updating"
+        icon: card.stage === "done" ? Icons.check : card.stage === "unfetched" || card.stage === "cutoff" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
+        spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "clearing" || card.stage === "updating"
         heading: {
             switch (card.stage) {
             case "looking": return "Looking for updates"
             case "rechecking": return "Checking the list once more"
             case "confirming": return "Shuffle may need its own update first"
             case "nothing": return "Everything is up to date"
+            case "unfetched": return "Couldn't check for updates"
+            case "cutoff": return "The last update was cut off"
+            case "clearing": return "Putting it right"
             case "updating": return "Updating this computer"
             case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
             case "failed": return card.carrying ? "The update carries on by itself" : "The update didn't finish"
@@ -56,9 +61,14 @@ CardFrame {
             case "looking": return "Checking what's new, the news from Arch, and that it's a good moment."
             case "rechecking": return "Making sure nothing new arrived since you read it."
             case "confirming": return "Read the note below. Updating anyway is your call."
+            case "unfetched": return "The list of what's new couldn't be fetched. Check that this computer is online, then try again."
             case "nothing": return card.plan.community > 0
                                    ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
                                    : "Nothing needs doing."
+            case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+                                  : card.job.cutOffNote !== "" ? card.job.cutOffNote
+                                  : "It stopped before it finished, so nothing can install. Put it right, then update again."
+            case "clearing": return "Clearing what it left behind."
             case "updating": return "You can keep working. The computer stays awake until it's done."
             case "done": return card.result.installed === 1 ? "1 package was updated."
                                : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
@@ -522,7 +532,20 @@ CardFrame {
     Flow {
         width: card.innerWidth
         spacing: 10
-        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating"
+        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "clearing" && card.stage !== "updating"
+        Pill {
+            objectName: "updateCutOff"
+            visible: card.stage === "cutoff"
+            implicitHeight: 44
+            padding: 30
+            fontSize: 16
+            filled: true
+            tone: card.tone
+            toneInk: theme.hueInk
+            iconPath: card.goBack ? Icons.history : Icons.lock
+            text: card.goBack ? "Restore points" : "Put it right"
+            onClicked: card.goBack ? helpers.openChore("restore") : card.job.clearCutOff()
+        }
         Pill {
             objectName: "updateButton"
             visible: card.stage === "ready" && !card.holding
@@ -592,7 +615,8 @@ CardFrame {
             onClicked: card.job.restart()
         }
         Pill {
-            visible: card.stage === "failed" && !card.carrying
+            objectName: "updateAgain"
+            visible: card.stage === "unfetched" || (card.stage === "failed" && !card.carrying)
             implicitHeight: 44
             padding: 16
             fontSize: 15
@@ -605,7 +629,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             text: card.holding && card.plan.apps <= 0 && card.held.restOk !== true ? "Close"
-                  : card.reading ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
+                  : card.reading || card.stage === "cutoff" ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
             onClicked: card.job.close()
         }
     }

@@ -200,6 +200,37 @@ private Q_SLOTS:
         update->close();
         QTRY_VERIFY(!full->isVisible());
     }
+    // The lists couldn't be fetched: the card says so and offers another
+    // try, with no word that anything is up to date.
+    void theUpdateCardSaysItCouldNotCheck()
+    {
+        QTemporaryDir store;
+        Helpers h(store.path());
+        SystemUpdate *update = h.systemUpdate();
+        update->setElevate({});
+        update->setLookScript(QStringLiteral("printf '@@ system\\n@@ unfetched\\n@@ community\\n@@ end\\n'"));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("update")));
+        window->show();
+        window->setGeometry(0, 0, 560, 800);
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QQuickWindow *full = window.get();
+        QTRY_COMPARE(update->stage(), QStringLiteral("unfetched"));
+        settle();
+        QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
+                 QStringLiteral("Couldn't check for updates"));
+        QVERIFY(!find(full, QStringLiteral("updateButton"))->isVisible());
+        QVERIFY(find(full, QStringLiteral("updateAgain"))->isVisible());
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23c-update-unfetched"));
+        update->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("updateAgain")), "clicked");
+        QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
+        update->close();
+    }
+
     // The card stopped waiting but the update goes on in the register: said
     // calmly, with no Try again.
     void theUpdateCardSaysAChangeCarriesOn()
