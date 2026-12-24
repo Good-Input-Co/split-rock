@@ -23,6 +23,7 @@ package.
 | `--notebook DIR` | With `--card`: the notebook folder, `~/Documents/Notebook` by default (`MEMORY.md`) |
 | `--health-report` | No window: it looks the computer over as Health check does, prints what it finds, and ends. It needs no desktop and changes nothing, not even the last look Health check keeps. It ends with 1 only when the look could not run to its end. Shuffle's install checks run it on a freshly installed system |
 | `--health-facts` | The same look for Core, one line per item: its state (`good`, `look` or `problem`), id, title and detail, separated by tabs |
+| `--look update`, `--look space` | No window: the Update or Free up space card's own look, with the cards' code, printed as one line of JSON (`{"look": ..., "version": 1, "found": {...}}`, `found` as the card's plan or list) for a script, such as inputOS's terminal screens. No password and nothing changes; updating or clearing is the card's. It ends with 1 when the look didn't finish, 2 for another name |
 | No `--card` | Nothing: it says how to start a Helper, and ends |
 
 Only one Split Rock runs at a time. A second start hands its arguments to the

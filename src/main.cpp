@@ -7,6 +7,7 @@
 //   split-rock --settings
 //   split-rock --health-report
 //   split-rock --health-facts
+//   split-rock --look update|space
 //   split-rock --set-shortcut COMPONENT ACTION KEYS NAME
 //
 // --card opens one Helper, such as space, in an ordinary window: Core and
@@ -30,6 +31,13 @@
 // Core, one line per item: its state (good, look or problem), id, title and
 // detail, separated by tabs.
 //
+// --look update and --look space look the computer over as the Update and
+// Free up space cards do, with the cards' own code, and print what they found
+// as one JSON object, for a script such as inputOS's terminal screens. No
+// window and no password, and nothing changes: what clearing or updating needs
+// is the card's (split-rock --card update|space). It ends with 1 when the look
+// couldn't finish, 2 for anything but update or space.
+//
 // --set-shortcut sets one of the desktop's keyboard shortcuts, as What changed
 // puts one back: COMPONENT and ACTION as the shortcuts file names them, KEYS
 // as it writes them, several apart by tabs, or empty for none. The running
@@ -38,6 +46,8 @@
 
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
+#include "app/SpaceCleanup.h"
+#include "app/SystemUpdate.h"
 #include "app/Helpers.h"
 #include "app/Notebook.h"
 #include "app/QmlContext.h"
@@ -58,6 +68,8 @@
 #include <QKeySequence>
 #include <QDBusReply>
 #include <QDesktopServices>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -136,6 +148,53 @@ int healthReport(int argc, char **argv, bool facts)
     const QString printed = facts ? splitrock::HealthCheck::facts(items) : splitrock::HealthCheck::report(items);
     std::fputs(printed.toUtf8().constData(), stdout);
     return 0;
+}
+
+// The Update or Free up space card's look, as JSON on one line, with a
+// version so a script can tell if the shape changes.
+int lookReport(int argc, char **argv, const char *which)
+{
+    QCoreApplication app(argc, argv);
+    const QString kind = QString::fromLatin1(which);
+    QJsonObject printed{{QStringLiteral("look"), kind}, {QStringLiteral("version"), 1}};
+    int code = 1;
+    const auto finish = [&](const QVariantMap &found) {
+        if (code == 0)
+            return; // the card says it's ready more than once
+        printed.insert(QStringLiteral("found"), QJsonObject::fromVariantMap(found));
+        std::fputs(QJsonDocument(printed).toJson(QJsonDocument::Compact).constData(), stdout);
+        std::fputs("\n", stdout);
+        code = 0;
+        app.quit();
+    };
+    splitrock::SystemUpdate update;
+    splitrock::SpaceCleanup space;
+    if (kind == QLatin1String("update")) {
+        update.lookOnce([&](const splitrock::SystemUpdate::Plan &plan) { finish(plan.toMap()); });
+    } else if (kind == QLatin1String("space")) {
+        QObject::connect(&space, &splitrock::Chore::changed, &app, [&] {
+            if (space.stage() != QLatin1String("ready") && space.stage() != QLatin1String("nothing"))
+                return;
+            finish({{QStringLiteral("stage"), space.stage()},
+                    {QStringLiteral("items"), space.itemList()},
+                    {QStringLiteral("chosenKb"), space.chosenKb()},
+                    {QStringLiteral("diskKb"), space.diskKb()},
+                    {QStringLiteral("freeKb"), space.freeKb()},
+                    {QStringLiteral("yoursKb"), space.yoursKb()},
+                    {QStringLiteral("needsPassword"), space.needsPassword()}});
+        });
+        space.check();
+    } else {
+        std::fputs("split-rock --look update|space\n", stderr);
+        return 2;
+    }
+    // The cards' own limits are longer; past these the look has stalled.
+    QTimer::singleShot(kind == QLatin1String("update") ? 150000 : 300000, &app, [&] {
+        std::fprintf(stderr, "Split Rock: the %s look didn't finish.\n", which);
+        app.quit();
+    });
+    app.exec();
+    return code;
 }
 
 // One shortcut's keys as KDE's shortcuts service takes them on the bus: up
@@ -312,6 +371,8 @@ int main(int argc, char **argv)
             return healthReport(argc, argv, std::strcmp(argv[i], "--health-facts") == 0);
         if (std::strcmp(argv[i], "--set-shortcut") == 0)
             return setShortcut(argc, argv);
+        if (std::strcmp(argv[i], "--look") == 0)
+            return lookReport(argc, argv, i + 1 < argc ? argv[i + 1] : "");
     }
 
     QGuiApplication app(argc, argv);

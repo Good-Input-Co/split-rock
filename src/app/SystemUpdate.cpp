@@ -29,6 +29,10 @@ const QString LookScript = QStringLiteral(R"SH(echo "@@ system"
 export CHECKUPDATES_DB="${XDG_CACHE_HOME:-$HOME/.cache}/split-rock/checkup-db"
 updates=
 if command -v checkupdates >/dev/null 2>&1; then
+    # Core, this card and split-rock --look share these lists: wait for a look
+    # already fetching them rather than fail on its lock and read as nothing waiting.
+    # A lock older than ten minutes was left by a look that died: don't wait on it.
+    n=0; while [ -n "$(find "$CHECKUPDATES_DB/db.lck" -mmin -10 2>/dev/null)" ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done
     updates=$(checkupdates 2>/dev/null)
     [ -n "$updates" ] && printf '%s\n' "$updates"
     echo "@@ download"
@@ -124,6 +128,9 @@ QString quickLookOf(QString script)
     script.replace(QStringLiteral("flatpak remote-ls --updates "), QStringLiteral("flatpak remote-ls --updates --cached "));
     script.replace(QStringLiteral("command -v curl >/dev/null 2>&1 && curl -fsS --max-time 10 https://archlinux.org/feeds/news/ "
                                   "2>/dev/null\n"),
+                   QString());
+    // The quick look only reads (pacman -Q takes no lock): it never waits for a fetch.
+    script.replace(QStringLiteral("    n=0; while [ -n \"$(find \"$CHECKUPDATES_DB/db.lck\" -mmin -10 2>/dev/null)\" ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done\n"),
                    QString());
     const qsizetype lists = script.indexOf(QStringLiteral("if command -v checkupdates"));
     script.insert(lists, QStringLiteral("[ -d \"$CHECKUPDATES_DB/sync\" ] || { echo \"@@ stale\"; exit 0; }\n"));
@@ -990,6 +997,13 @@ void SystemUpdate::look()
         setWaiting(m_plan);
         Q_EMIT changed();
     }); });
+}
+
+void SystemUpdate::lookOnce(std::function<void(const Plan &)> done)
+{
+    run(asPerson(m_lookScript), 90000, [this, done](int, const QString &output) {
+        settle(readLook(output), [done](Plan plan) { done(plan); });
+    });
 }
 
 void SystemUpdate::settle(Plan plan, std::function<void(Plan)> then)
