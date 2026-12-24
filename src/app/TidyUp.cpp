@@ -394,6 +394,7 @@ void TidyUp::check()
 void TidyUp::looked(const QString &output)
 {
     m_look = readLook(output, QDateTime::currentSecsSinceEpoch());
+    m_whole = sections(output).contains(QStringLiteral("end"));
     qInfo().noquote() << QStringLiteral("%1: %2 groups to tidy up, %3 ticked").arg(productName()).arg(m_look.groups.size())
                              .arg(size(chosenKb()));
     setStage(m_look.groups.isEmpty() ? QStringLiteral("nothing") : QStringLiteral("ready"));

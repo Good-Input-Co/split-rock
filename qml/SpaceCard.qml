@@ -35,7 +35,7 @@ CardFrame {
         heading: {
             switch (card.stage) {
             case "looking": return "Looking for space to free up"
-            case "nothing": return "Nothing needs clearing"
+            case "nothing": return card.job.whole ? "Nothing needs clearing" : "Not everything was looked at"
             case "clearing": return "Freeing up space"
             case "done": return "Freed up " + card.job.freed
             case "failed": return card.carrying ? "Freeing up space carries on by itself" : card.pointless ? pointsAsk.heading : "Freeing up space didn't finish"
@@ -47,7 +47,7 @@ CardFrame {
         sub: {
             switch (card.stage) {
             case "looking": return "Old copies, logs, crash reports and leftovers. Nothing changes until you say."
-            case "nothing": return "There are no leftovers worth clearing."
+            case "nothing": return card.job.whole ? "There are no leftovers worth clearing." : "The computer was too busy. Try again in a moment."
             case "clearing": return "You can keep working."
             case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
             case "done":

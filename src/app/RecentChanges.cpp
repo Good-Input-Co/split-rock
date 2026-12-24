@@ -1080,7 +1080,8 @@ void RecentChanges::finishJob(const QString &said)
         m_look = readLook(m_lastOutput, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
                           m_settings, m_keptSince);
         settle();
-        m_notice = said;
+        // Beside what the job came to, that the fresh look was cut short.
+        m_notice = m_look.whole ? said : QStringList{said, m_notice}.join(QLatin1Char(' ')).trimmed();
         Q_EMIT changed();
     });
 }
