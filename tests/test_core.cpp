@@ -2233,6 +2233,14 @@ private Q_SLOTS:
              {QStringLiteral("newWindow"), QStringList{QStringLiteral("claude"), QStringLiteral("claude"), QStringLiteral("other")}}});
         QCOMPARE(plan.newWindow, QStringList{QStringLiteral("claude")});
 
+        // However many are asked for, no more start than a layout holds.
+        const LayoutPlan many = layoutPlanFrom(
+            {{QStringLiteral("accepted"), true},
+             {QStringLiteral("launch"), QStringList(500, QStringLiteral("claude"))},
+             {QStringLiteral("newWindow"), QStringList(499, QStringLiteral("claude"))}});
+        QCOMPARE(many.launch.size(), 64);
+        QCOMPARE(many.newWindow.size(), 64);
+
         // An automation opened Claude this sign-in: it stands somewhere, and
         // still opens another window for the layout.
         Desk d;
