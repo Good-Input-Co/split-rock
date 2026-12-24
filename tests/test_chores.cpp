@@ -428,7 +428,8 @@ private Q_SLOTS:
                                              QStringList{QStringLiteral("update-rest"), name, QStringLiteral("0"), QStringLiteral("qt6-base")},
                                              QStringList{QStringLiteral("install"), name, QStringLiteral("0"), QStringLiteral("kcalc")},
                                              QStringList{QStringLiteral("remove"), name, QStringLiteral("0"), QStringLiteral("kcalc")},
-                                             QStringList{QStringLiteral("appstore"), name, QStringLiteral("0")}}) {
+                                             QStringList{QStringLiteral("appstore"), name, QStringLiteral("0")},
+                                             QStringList{QStringLiteral("restore-repair")}}) {
                 QString output;
                 QCOMPARE(change(asked, &output), 2);
                 QVERIFY2(Chore::whyFailed(output, 2, QString()).contains(QStringLiteral("started from a restore point")), qPrintable(output));
@@ -1813,10 +1814,10 @@ private Q_SLOTS:
         // and the lock that came with it, are no fault.
         const QList<HealthCheck::Item> inside = HealthCheck::readLook(
             QStringLiteral("@@ failed\nsystemd-remount-fs.service|Remount Root and Kernel File Systems\n@@ snapper\n@@ inside\n7\n"
-                           "@@ lock\nstuck\n@@ halfway\nkcalc-26.12.0-1\n@@ end\n"), Now);
+                           "@@ lock\nstuck\n@@ halfway\nkcalc-26.12.0-1\n@@ disk\n1480000 1400000\n@@ end\n"), Now);
         for (const HealthCheck::Item &i : inside) {
             QVERIFY2(i.state != QLatin1String("bad"), qPrintable(i.detail));
-            QVERIFY(i.id != QLatin1String("packages"));
+            QVERIFY(i.id != QLatin1String("packages") && i.id != QLatin1String("space"));
             if (i.id == QLatin1String("restore"))
                 QVERIFY(i.detail.contains(QStringLiteral("restore point 7")) && i.action == QLatin1String("restore"));
         }

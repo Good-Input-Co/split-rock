@@ -539,7 +539,8 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
     // Space.
     {
         const QStringList disk = found.value(QStringLiteral("disk")).value(0).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        if (disk.size() == 2 && disk.at(0).toLongLong() > 0) {
+        // In a restore point the room is what memory holds, not the drive's.
+        if (inside.isEmpty() && disk.size() == 2 && disk.at(0).toLongLong() > 0) {
             const qint64 total = disk.at(0).toLongLong();
             const qint64 free = disk.at(1).toLongLong();
             // Full as Core counts it, whole percent rounded down, so the row
