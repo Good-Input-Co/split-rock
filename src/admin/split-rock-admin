@@ -51,12 +51,15 @@
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
 # SNAP is 1 to take a restore point before and after, 0 not to; pacman's
-# snap-pac hook is told that they are taken here. Where one is asked for, on a computer that takes them, and can't be taken, the job stops
-# before it changes anything: only the person says to go on without one, and
-# 0 is how a card says they did.
+# snap-pac hook is told that they are taken here. Where one is asked for, on a
+# computer that takes them, and can't be taken, the job stops before it changes
+# anything: only the person says to go on without one, and 0 is how a card says
+# they did.
 
 set -u
 export LANG=C LC_ALL=C
+# Set only once a restore point of this program's own is taken.
+unset SNAP_PAC_SKIP
 
 refuse() {
     echo "split-rock-admin: refused: $*" >&2
