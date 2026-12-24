@@ -5,7 +5,9 @@
 
 #include "ask/Ask.h"
 #include "ask/AskService.h"
+#include "ask/CodexPackage.h"
 #include "ask/LocalModel.h"
+#include "app/Chore.h"
 #include "broker/BrokerService.h"
 #include "broker/Toolbox.h"
 #include "NotesStandIn.h"
@@ -451,6 +453,70 @@ http.server.HTTPServer(("127.0.0.1", port), Reply).serve_forever()
         bus.unregisterObject(QLatin1String(broker::BrokerService::Path));
         QDBusConnection::disconnectFromBus(QStringLiteral("broker"));
         notes.unpublish();
+    }
+
+    void codexPackageSizes()
+    {
+        // The package and Node.js, which it brings where it's missing.
+        const CodexPackage::Sizes both = CodexPackage::read(QStringLiteral(
+            "Name            : split-rock-codex\n"
+            "Download Size   : 52.00 MiB\n"
+            "Installed Size  : 243.00 MiB\n"
+            "Name            : nodejs\n"
+            "Download Size   : 120.00 MiB\n"
+            "Installed Size  : 300.00 MiB\n"));
+        QVERIFY(both.found);
+        QCOMPARE(both.downloadKb, qint64(172 * 1024));
+        QCOMPARE(both.installedKb, qint64(543 * 1024));
+        QCOMPARE(Chore::size(both.downloadKb), QStringLiteral("172 MB"));
+        // A size in bytes counts as nothing.
+        const CodexPackage::Sizes small = CodexPackage::read(QStringLiteral(
+            "Name : split-rock-codex\nDownload Size : 512.00 B\nInstalled Size : 2.00 KiB\n"));
+        QCOMPARE(small.downloadKb, qint64(0));
+        QCOMPARE(small.installedKb, qint64(2));
+        // Not on the lists: nothing to offer.
+        QVERIFY(!CodexPackage::read(QString()).found);
+        // A size that can't be read leaves both unknown, never too small.
+        const CodexPackage::Sizes odd = CodexPackage::read(QStringLiteral(
+            "Name : split-rock-codex\nDownload Size : lots\nInstalled Size : 2.00 MiB\n"));
+        QVERIFY(odd.found);
+        QCOMPARE(odd.downloadKb, qint64(-1));
+        QCOMPARE(odd.installedKb, qint64(-1));
+    }
+
+    void codexCanBeAdded()
+    {
+        Fixture f;
+        CodexPackage package;
+        package.setScript(QStringLiteral(
+            "[ \"$1\" = split-rock-codex ] || exit 0\n"
+            "printf 'Name : split-rock-codex\\nDownload Size : 52.00 MiB\\nInstalled Size : 243.00 MiB\\n'\n"
+            "printf 'Name : nodejs\\nDownload Size : 120.00 MiB\\nInstalled Size : 300.00 MiB\\n'\n"));
+        AskService service(f.ask.get(), f.model.get(), codex::codex(QString(), f.dir.filePath(QStringLiteral("codex"))),
+                           QStringLiteral("/bin/true"));
+        QVERIFY(!service.Codex().contains(QStringLiteral("canAdd")));
+        QVERIFY(!service.AddCodex());
+        QSignalSpy changed(&service, &AskService::CodexChanged);
+        service.setCodexPackage(&package);
+        QTRY_COMPARE_WITH_TIMEOUT(changed.size(), 1, 10000);
+        const QVariantMap codex = service.Codex();
+        QVERIFY(!codex.value(QStringLiteral("installed")).toBool());
+        QVERIFY(codex.value(QStringLiteral("canAdd")).toBool());
+        QCOMPARE(codex.value(QStringLiteral("download")).toString(), QStringLiteral("172 MB"));
+        QCOMPARE(codex.value(QStringLiteral("onDisk")).toString(), QStringLiteral("543 MB"));
+        QVERIFY(service.AddCodex());
+
+        // Where the lists don't have it, Settings says only that it isn't
+        // installed.
+        CodexPackage none;
+        none.setScript(QStringLiteral("exit 0"));
+        AskService bare(f.ask.get(), f.model.get(), codex::codex(QString(), f.dir.filePath(QStringLiteral("codex"))),
+                        QStringLiteral("/bin/true"));
+        QSignalSpy looked(&bare, &AskService::CodexChanged);
+        bare.setCodexPackage(&none);
+        QTRY_COMPARE_WITH_TIMEOUT(looked.size(), 1, 10000);
+        QVERIFY(!bare.Codex().value(QStringLiteral("canAdd")).toBool());
+        QVERIFY(!bare.AddCodex());
     }
 
     void onTheBus()

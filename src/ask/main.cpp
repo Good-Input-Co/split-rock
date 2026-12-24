@@ -27,6 +27,7 @@
 
 #include "ask/Ask.h"
 #include "ask/AskService.h"
+#include "ask/CodexPackage.h"
 #include "ask/LocalModel.h"
 #include "codex/Agent.h"
 #include "desk/Model.h"
@@ -223,6 +224,7 @@ int main(int argc, char **argv)
 
     model.survey();
     QDBusConnection bus = QDBusConnection::sessionBus();
+    ask::CodexPackage codexPackage;
     ask::AskService service(&asking, &model, setup.codex,
                             beside(QStringLiteral("split-rock"), QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM)));
     if (!bus.isConnected() || !service.publish(bus)
@@ -230,6 +232,7 @@ int main(int argc, char **argv)
         // Another Ask already answers, or there is no bus to answer on.
         return 0;
     }
+    service.setCodexPackage(&codexPackage);
 
     // Ends once nothing has been asked or downloaded for a while.
     QTimer idle;

@@ -30,6 +30,12 @@ class AskSettings : public QObject
     Q_PROPERTY(bool codexSignedIn READ codexSignedIn NOTIFY codexChanged)
     Q_PROPERTY(bool codexOnly READ codexOnly NOTIFY codexChanged)
     Q_PROPERTY(QString codexProblem READ codexProblem NOTIFY codexChanged)
+    // Codex isn't installed, and Install an app can add it: what that
+    // downloads and takes on disk, from the package lists; empty when not
+    // known.
+    Q_PROPERTY(bool codexCanAdd READ codexCanAdd NOTIFY codexChanged)
+    Q_PROPERTY(QString codexDownload READ codexDownload NOTIFY codexChanged)
+    Q_PROPERTY(QString codexOnDisk READ codexOnDisk NOTIFY codexChanged)
 
 public:
     static constexpr char Service[] = "io.github.carlsonjm.splitrock.Ask";
@@ -51,6 +57,9 @@ public:
     bool codexSignedIn() const { return m_codex.value(QStringLiteral("signedIn")).toBool(); }
     bool codexOnly() const { return m_codex.value(QStringLiteral("only")).toBool(); }
     QString codexProblem() const { return m_codex.value(QStringLiteral("problem")).toString(); }
+    bool codexCanAdd() const { return m_codex.value(QStringLiteral("canAdd")).toBool(); }
+    QString codexDownload() const { return m_codex.value(QStringLiteral("download")).toString(); }
+    QString codexOnDisk() const { return m_codex.value(QStringLiteral("onDisk")).toString(); }
 
     // Reads Ask's model and Codex afresh, as the window opens.
     Q_INVOKABLE void refresh();
@@ -62,6 +71,8 @@ public:
     // Codex's own window, on its sign-in.
     Q_INVOKABLE void signInToCodex();
     Q_INVOKABLE void signOutOfCodex();
+    // Install an app, at Codex's package; it asks before anything downloads.
+    Q_INVOKABLE void addCodex();
 
 Q_SIGNALS:
     void enabledChanged();

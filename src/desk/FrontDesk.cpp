@@ -1399,7 +1399,7 @@ void FrontDesk::handOff(const QString &why)
     Q_EMIT routed(QStringLiteral("handoff: ") + why);
     if (m_context.handOffTo.isEmpty()) {
         say(QStringLiteral("That's a bigger change than I can make on this computer by myself. With a ChatGPT "
-                           "account, Codex can make changes like this one; you can sign in to it in Settings, "
+                           "account, Codex can make changes like this one; you can set it up in Settings, "
                            "under Ask Your Computer."));
         finish(false);
         return;

@@ -15,6 +15,7 @@ class LocalModel;
 namespace splitrock::ask {
 
 class Ask;
+class CodexPackage;
 
 // Ask on the session bus, beside Core (docs/ASK.md § On the bus). The bus
 // starts the program on the first call; it ends on its own when idle.
@@ -34,6 +35,9 @@ public:
                QObject *parent = nullptr);
 
     bool publish(QDBusConnection bus);
+    // Where Codex isn't installed, what adding it costs, which Codex() then
+    // carries; looked at once, as the service starts.
+    void setCodexPackage(CodexPackage *package);
 
 public Q_SLOTS:
     Q_SCRIPTABLE uint ProtocolVersion() const;
@@ -48,8 +52,14 @@ public Q_SLOTS:
     Q_SCRIPTABLE void RemoveModel();
     // Codex, for the bigger questions: installed, signedIn, handOff (the
     // switch in Settings), only (every question goes to Codex) and, when it
-    // can't start, problem.
+    // can't start, problem. Where it isn't installed and the package lists
+    // have it, canAdd, with download and onDisk: what adding it downloads and
+    // takes on disk, such as "172 MB", read from the lists, empty when not
+    // known.
     Q_SCRIPTABLE QVariantMap Codex() const;
+    // Opens Install an app at Codex's package, which asks the person before
+    // anything downloads. False where it can't be added.
+    Q_SCRIPTABLE bool AddCodex();
     // Opens Ask Codex with the question; with none, it only signs in.
     Q_SCRIPTABLE bool OpenCodex(const QString &question);
     Q_SCRIPTABLE bool SignOutCodex();
@@ -69,6 +79,7 @@ private:
     ask::Ask *m_ask;
     LocalModel *m_model;
     codex::Agent m_codex;
+    CodexPackage *m_package = nullptr;
     QString m_window;
     QFileSystemWatcher m_watch;
     bool m_signedIn = false;
