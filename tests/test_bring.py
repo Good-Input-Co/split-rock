@@ -863,7 +863,15 @@ class Drives(unittest.TestCase):
             {"path": "/dev/n8", "fstype": "btrfs", "size": 300 * GB, "mountpoints": ["/home", "/"]},
             {"path": "/dev/n10", "fstype": "crypto_LUKS", "size": 300 * GB, "mountpoints": [None]}]}]}
         self.write()
-        self.tool("lsblk", 'cat "{}/disks.json"'.format(self.base))
+        # As the real one does, a flat list unless NAME is asked for.
+        self.tool("lsblk", """case ",$4," in *,NAME,*) exec cat "{0}/disks.json" ;; esac
+exec python3 -c 'import json
+def flat(devices):
+    for device in devices:
+        inner = device.pop("children", [])
+        yield device
+        yield from flat(inner)
+print(json.dumps({{"blockdevices": list(flat(json.load(open("{0}/disks.json"))["blockdevices"]))}}))'""".format(self.base))
         self.tool("udevadm", "true")
         self.tool("udisksctl", """echo "$@" >> "{0}/asked"
 case "$1" in
@@ -893,6 +901,15 @@ esac""".format(self.base))
         self.assertEqual([(d["device"], d["locked"]) for d in self.bring("drives")["drives"]],
                          [("/dev/n3", False), ("/dev/n10", True)])
         self.assertIn("refused", self.bring("open", "/dev/n8"))
+
+    def test_a_locked_drive_in_use_is_this_computer(self):
+        self.disks["blockdevices"][0]["children"][4]["children"] = [
+            {"path": "/dev/mapper/luks", "type": "crypt", "fstype": "btrfs", "size": 300 * GB,
+             "mountpoints": ["/var/log", "/home", "/"]}]
+        self.write()
+        self.assertEqual([d["device"] for d in self.bring("drives")["drives"]], ["/dev/n3"])
+        for device in ("/dev/n10", "/dev/mapper/luks"):
+            self.assertIn("refused", self.bring("open", device))
 
     def test_a_sleeping_system_is_not_opened(self):
         self.disks["blockdevices"][0]["children"].append({"path": "/dev/n9", "fstype": "swsuspend", "size": GB})

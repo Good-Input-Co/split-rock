@@ -134,8 +134,10 @@ SMALL = 4 * 1024 ** 3
 
 
 def block_devices():
+    # Only with NAME among them does lsblk put what a drive holds inside it.
+    # Without, a locked drive and what it opens as are two strangers.
     code, out, err = run("lsblk", "--json", "-b", "-o",
-                         "PATH,TYPE,FSTYPE,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,HOTPLUG,MODEL")
+                         "NAME,PATH,TYPE,FSTYPE,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,HOTPLUG,MODEL")
     if code:
         raise Refused("This computer's drives couldn't be read.")
     return json.loads(out).get("blockdevices", [])
