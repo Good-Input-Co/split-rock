@@ -878,7 +878,7 @@ void BringOver::finish(const QJsonObject &setup)
         m_results.append(result(QStringLiteral("alert"),
                                 waiting.size() == 1 ? QStringLiteral("%1's things are still on the USB drive").arg(waiting.first())
                                                     : QStringLiteral("%1 more people's things are still on the USB drive").arg(waiting.size()),
-                                QStringLiteral("Don't empty it until theirs have come over too")));
+                                QStringLiteral("Ask them before you empty it")));
     letGo([this, refused](bool closed) { ended(refused, closed); });
 }
 

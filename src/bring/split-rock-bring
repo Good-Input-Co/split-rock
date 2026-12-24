@@ -249,9 +249,14 @@ def answer(words):
     write_text(ANSWER, json.dumps(words))
 
 
+def the_save(person):
+    """A save by its folder and time, as the installer's note names it."""
+    return {"folder": person["id"], "saved": person["about"].get("saved", 0)}
+
+
 def came_over(person, root):
     """Remembers that a save came, and names whose are still on its drive."""
-    words, this = answers(), {"folder": person["id"], "saved": person["about"].get("saved", 0)}
+    words, this = answers(), the_save(person)
     if this not in words["came"]:
         words["came"].append(this)
         answer(words)
@@ -2020,7 +2025,8 @@ def copy_with(root, who, wanted, made):
         work.record.close()
         write_text(PROJECTS, json.dumps(projects))
         write_text(os.path.join(record, "about.json"), json.dumps({
-            "kind": "files", "system": person["system"], "items": [i["title"] for i in chosen]}))
+            "kind": "files", "system": person["system"], "items": [i["title"] for i in chosen],
+            "save": the_save(person) if person["kind"] == "saved" else None}))
         unsaved, unsaved_count = never_saved(person)
         listed = ["{}  ({})\n".format(os.path.relpath(p, person["path"]), why) for p, why in work.left]
         if unsaved:
@@ -2875,6 +2881,11 @@ def undo(ident):
     # A list that only named what came is gone now, and its folder with it.
     empty()
     write_text(os.path.join(record, "state"), "undone")
+    # Whoever took the wrong person's things back out is asked again.
+    words = answers()
+    if about.get("save") in words["came"]:
+        words["came"].remove(about["save"])
+        answer(words)
     say(result="undone", trashed=gone, kept=kept)
 
 

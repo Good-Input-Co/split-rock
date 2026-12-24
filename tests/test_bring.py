@@ -1361,6 +1361,11 @@ esac""".format(self.base))
         self.assertEqual(self.bring("copy", str(self.base / "stick"), ann["folder"])["waiting"], [])
         self.assertEqual(self.bring("copy", str(self.base / "stick"), pat["folder"])["waiting"], [])
         self.assertEqual(json.loads(answer.read_text())["came"], [pat, ann])
+        # Taking a save's things back out asks for it again.
+        back = self.bring("copy", str(self.base / "stick"), ann["folder"])["id"]
+        self.assertEqual(self.bring("undo", back)["result"], "undone")
+        self.assertEqual(json.loads(answer.read_text())["came"], [pat])
+        self.bring("copy", str(self.base / "stick"), ann["folder"])
         # Not now afterwards takes nothing back.
         self.bring("later")
         self.assertEqual(json.loads(answer.read_text())["came"], [pat, ann])
