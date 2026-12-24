@@ -132,6 +132,18 @@
     <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">start-service</annotate>
   </action>
+  <action id="io.github.carlsonjm.splitrock.admin.clear-lock">
+    <description>Clear the lock a cut-off update left</description>
+    <message>Your password is needed to put right an update that was cut off</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">clear-lock</annotate>
+  </action>
   <action id="io.github.carlsonjm.splitrock.admin.flatpak-back">
     <description>Take an app back to its earlier version</description>
     <message>Your password is needed to take an app back to its earlier version</message>

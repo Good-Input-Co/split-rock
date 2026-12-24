@@ -32,8 +32,8 @@ CardFrame {
     CardHead {
         headingObjectName: "updateHeading"
         tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "unfetched" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
-        spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "updating"
+        icon: card.stage === "done" ? Icons.check : card.stage === "unfetched" || card.stage === "cutoff" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
+        spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "clearing" || card.stage === "updating"
         heading: {
             switch (card.stage) {
             case "looking": return "Looking for updates"
@@ -41,6 +41,8 @@ CardFrame {
             case "confirming": return "Shuffle may need its own update first"
             case "nothing": return "Everything is up to date"
             case "unfetched": return "Couldn't check for updates"
+            case "cutoff": return "The last update was cut off"
+            case "clearing": return "Putting it right"
             case "updating": return "Updating this computer"
             case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
             case "failed": return card.carrying ? "The update carries on by itself" : card.pointless ? pointsAsk.heading : "The update didn't finish"
@@ -63,6 +65,9 @@ CardFrame {
             case "nothing": return card.plan.community > 0
                                    ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
                                    : "Nothing needs doing."
+            case "cutoff": return card.job.cutOffNote !== "" ? card.job.cutOffNote
+                                  : "It stopped before it finished, so nothing can install. Put it right, then update again to finish it."
+            case "clearing": return "Clearing what it left behind."
             case "updating": return "You can keep working. The computer stays awake until it's done."
             case "done": return card.result.installed === 1 ? "1 package was updated."
                                : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
@@ -532,7 +537,20 @@ CardFrame {
 
     CardButtons {
         frame: card
-        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating" && !card.pointless
+        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "clearing" && card.stage !== "updating" && !card.pointless
+        Pill {
+            objectName: "updateCutOff"
+            visible: card.stage === "cutoff"
+            implicitHeight: 44
+            padding: 30
+            fontSize: 16
+            filled: true
+            tone: card.tone
+            toneInk: theme.hueInk
+            iconPath: Icons.lock
+            text: "Put it right"
+            onClicked: card.job.clearCutOff()
+        }
         Pill {
             objectName: "updateButton"
             visible: card.stage === "ready" && !card.holding
@@ -616,7 +634,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             text: card.holding && card.plan.apps <= 0 && card.held.restOk !== true ? "Close"
-                  : card.reading ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
+                  : card.reading || card.stage === "cutoff" ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
             onClicked: card.job.close()
         }
     }

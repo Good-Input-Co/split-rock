@@ -144,11 +144,52 @@ private Q_SLOTS:
         // A lock left by an update that was cut off never clears by waiting.
         look = fixture(QStringLiteral("look.txt")).replace(QStringLiteral("@@ busy\n"), QStringLiteral("@@ busy\nstuck\n"));
         QCOMPARE(SystemUpdate::readLook(look, Now).blockers.size(), 1);
-        QVERIFY(SystemUpdate::readLook(look, Now).blockers.first().contains(QStringLiteral("Open Health check")));
+        QVERIFY(SystemUpdate::readLook(look, Now).blockers.first().contains(QStringLiteral("Open Update")));
+        QVERIFY(SystemUpdate::readLook(look, Now).cutOff);
 
         // Plugged in, nothing about the battery.
         look = fixture(QStringLiteral("look.txt")).replace(QStringLiteral("ac 0"), QStringLiteral("ac 1"));
         QVERIFY(!SystemUpdate::readLook(look, Now).warnings.join(QLatin1Char(' ')).contains(QStringLiteral("battery")));
+    }
+
+    void aCutOffUpdateIsPutRightFirst()
+    {
+        QTemporaryDir dir;
+        const QString lock = dir.filePath(QStringLiteral("db.lck"));
+        const auto leave = [&lock] { QFile file(lock); return file.open(QIODevice::WriteOnly); };
+        QVERIFY(leave());
+        SystemUpdate update;
+        update.setElevate({});
+        update.setRegister({}, {});
+        QStringList written;
+        update.setWriteDown([&written](const QString &, const QString &title, const QString &, QString *) {
+            written.append(title);
+            return true;
+        });
+        // Nothing is waiting, and still the card says what was cut off.
+        update.setLookScript(QStringLiteral("echo '@@ system'; [ -n \"$1\" ]; echo '@@ busy'; [ -e '%1' ] && echo stuck; "
+                                            "printf '@@ community\\n@@ apps\\n@@ news\\n@@ end\\n'").arg(lock));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("cutoff"));
+        update.start();
+        QCOMPARE(update.stage(), QStringLiteral("cutoff"));
+
+        // The password box closed: nothing changed, and it says so.
+        update.setAdmin({QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("exit 126")});
+        update.clearCutOff();
+        QCOMPARE(update.stage(), QStringLiteral("clearing"));
+        QTRY_COMPARE(update.stage(), QStringLiteral("cutoff"));
+        QVERIFY(update.cutOffNote().contains(QStringLiteral("nothing was changed")));
+        QVERIFY(QFile::exists(lock));
+
+        // Put right: the lock goes, and the card looks again by itself.
+        update.setAdmin({QStringLiteral("/bin/sh"), QStringLiteral("-c"),
+                         QStringLiteral("[ \"$1\" = clear-lock ] && rm '%1'").arg(lock), QStringLiteral("admin")});
+        update.clearCutOff();
+        QTRY_COMPARE(update.stage(), QStringLiteral("nothing"));
+        QVERIFY(!QFile::exists(lock));
+        QVERIFY(update.cutOffNote().isEmpty());
+        QCOMPARE(written.size(), 2);
     }
 
     void withoutRestorePointsItSaysSo()

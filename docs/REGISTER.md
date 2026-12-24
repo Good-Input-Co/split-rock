@@ -53,7 +53,7 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 
 | Job | What it does | Asks |
 | --- | --- | --- |
-| `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `restore-repair`, `start-service`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
+| `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `restore-repair`, `start-service`, `clear-lock`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
 | `restore-list` | Read only | Not recorded |
 | `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |

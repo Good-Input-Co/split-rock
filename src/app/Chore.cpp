@@ -322,7 +322,8 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
         return QStringLiteral("Another change is still running, so nothing was changed. Try again when it has finished; "
                               "What changed shows when it's done.");
     if (text.contains(QLatin1String("unable to lock database")))
-        return QStringLiteral("Something else was installing, so nothing was changed. Try again when it has finished.");
+        return QStringLiteral("Something else was installing, so nothing was changed. Try again when it has finished. "
+                              "If nothing is, open Update: it can put right one that was cut off.");
     // The download's own trouble, before a lost connection: both end with
     // the same line.
     if (text.contains(QLatin1String("failure writing output to destination"))

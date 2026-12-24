@@ -374,6 +374,47 @@ private Q_SLOTS:
         QDir(cache).removeRecursively();
     }
 
+    void onlyALockLeftBehindIsCleared()
+    {
+        QTemporaryDir dir;
+        const QString lock = dir.filePath(QStringLiteral("db.lck"));
+        const auto job = [&lock](const QStringList &arguments = {}) {
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_DBLOCK"), lock);
+            p.setProcessEnvironment(env);
+            p.start(adminInSource().first(), QStringList{QStringLiteral("clear-lock")} + arguments);
+            p.closeWriteChannel();
+            return p.waitForFinished(20000) ? p.exitCode() : -1;
+        };
+        StandIns standIns;
+        QVERIFY(standIns.add(QStringLiteral("pgrep"), QStringLiteral("exit 0\n")));
+        QCOMPARE(job(), 0);
+        QVERIFY(write(lock, QString()));
+        QCOMPARE(job({QStringLiteral("now")}), 2);
+        // A package manager is at work.
+        QCOMPARE(job(), 2);
+        QVERIFY(standIns.add(QStringLiteral("pgrep"), QStringLiteral("exit 1\n")));
+        // None by a name it knows, yet something holds the lock open.
+        QFile held(lock);
+        QVERIFY(held.open(QIODevice::ReadOnly));
+        QCOMPARE(job(), 2);
+        QVERIFY(QFile::exists(lock));
+        held.close();
+        QCOMPARE(job(), 0);
+        QVERIFY(!QFile::exists(lock));
+
+        // Older than this start of the computer: the app store's service,
+        // which only waits, isn't asked about.
+        QVERIFY(write(lock, QString()));
+        QVERIFY(held.open(QIODevice::ReadWrite));
+        QVERIFY(held.setFileTime(QDateTime::fromSecsSinceEpoch(1000), QFileDevice::FileModificationTime));
+        held.close();
+        QVERIFY(standIns.add(QStringLiteral("pgrep"), QStringLiteral("case \"$2\" in *packagekitd*) exit 0 ;; esac\nexit 1\n")));
+        QCOMPARE(job(), 0);
+        QVERIFY(!QFile::exists(lock));
+    }
+
     // The administrator's jobs take only their checked arguments: anything
     // else is refused before a thing runs.
     void theAdministratorTakesOnlyItsNamedJobs()
