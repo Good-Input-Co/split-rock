@@ -58,7 +58,7 @@ CardFrame {
             case "done": return card.job.movedSize + ". Empty the Trash to free the space for good."
                                 + (card.job.missed !== "" ? " " + card.job.missed : "")
             }
-            return card.job.heldWords
+            return card.job.heldWords + (card.stage === "ready" && !card.job.whole ? " The computer was too busy to look at everything." : "")
         }
     }
 

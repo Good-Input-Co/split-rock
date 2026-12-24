@@ -102,6 +102,7 @@ public:
     // The folders to look in; Downloads and the Desktop otherwise.
     void setFolders(const QStringList &folders) { m_folders = folders; }
     void setLookScript(const QString &script) { m_lookScript = script; }
+    void setLookLimit(int msecs) { m_lookLimit = msecs; }
     // What opens the Trash: the desktop's file manager, asked on the bus
     // (Files, where Shuffle installed it), or xdg-open where none is there.
     static QStringList trashOpener();
@@ -112,6 +113,7 @@ private:
 
     Look m_look;
     bool m_whole = true;
+    int m_lookLimit = 5 * 60000;
     int m_moved = 0;
     qint64 m_movedKb = 0;
     QString m_missed;

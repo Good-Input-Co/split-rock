@@ -2120,6 +2120,21 @@ private Q_SLOTS:
         tidy.check();
         QTRY_COMPARE(tidy.stage(), QStringLiteral("nothing"));
         QVERIFY(!tidy.whole());
+
+        // Half a line is no line: "notes.txt" isn't "notes.txt.bak".
+        tidy.setLookScript(QStringLiteral("printf '@@ files\\n9\\t1\\t1\\t/h/old.txt\\n9\\t1\\t1\\t/h/notes.txt'; sleep 9"));
+        tidy.setLookLimit(1500);
+        tidy.check();
+        QTRY_COMPARE(tidy.stage(), QStringLiteral("ready"));
+        QCOMPARE(tidy.groups().size(), 1);
+        QCOMPARE(tidy.groups().first().files.size(), 1);
+        QCOMPARE(tidy.groups().first().files.first().name, QStringLiteral("old.txt"));
+
+        // The copy in use can't be told from the rest: none is offered.
+        const QString copies = QStringLiteral("@@ pkgcache\nfile 900000 foo-1-1-x86_64.pkg.tar.zst\n"
+                                              "==> finished dry run: 1 candidates (disk space saved: 1.2 GiB)\n");
+        QVERIFY(SpaceCleanup::readLook(copies).items.isEmpty());
+        QCOMPARE(SpaceCleanup::readLook(copies + QStringLiteral("@@ installed\nfoo 2-1\n@@ launchers\n")).items.size(), 1);
     }
 
     // What the register did that no other log shows comes from its record:

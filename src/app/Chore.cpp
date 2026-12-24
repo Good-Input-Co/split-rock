@@ -423,8 +423,13 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
         const bool timedOut = process->property("timedOut").toBool();
         if (timedOut && viaRegister)
             *output += QStringLiteral("\nStill running: it carries on by itself.");
-        else if (timedOut)
+        else if (timedOut) {
+            // A look stopped halfway through a line leaves part of one, such
+            // as the start of a longer file name: it's no line at all.
+            if (output->startsWith(QLatin1String("@@ ")))
+                output->truncate(output->lastIndexOf(QLatin1Char('\n')) + 1);
             *output += QStringLiteral("\nStopped: it was still running when its time was up.");
+        }
         if (m_process == process)
             m_process = nullptr;
         process->deleteLater();
