@@ -153,6 +153,21 @@ QString splitRockProgram()
     return QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM);
 }
 
+// Whether a program of this person's is setting the desktop up or welcoming
+// them to it (isWelcome).
+bool welcoming()
+{
+    const uint me = getuid();
+    for (const QString &pid : QDir(QStringLiteral("/proc")).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (!pid.at(0).isDigit() || QFileInfo(QStringLiteral("/proc/") + pid).ownerId() != me)
+            continue;
+        QFile file(QStringLiteral("/proc/%1/cmdline").arg(pid));
+        if (file.open(QIODevice::ReadOnly) && isWelcome(QString::fromLocal8Bit(file.readAll()).split(QChar::Null, Qt::SkipEmptyParts)))
+            return true;
+    }
+    return false;
+}
+
 // Notifications Core sent, by id, so a tap on one opens its topic's card.
 class Ticker : public QObject
 {
@@ -192,6 +207,8 @@ public:
             ? Words{QStringLiteral("Downloads"), QStringLiteral("folder-download"), QStringLiteral("Tidy up Downloads")}
             : topic == QLatin1String("memory")
             ? Words{QStringLiteral("Workspace Memory"), QStringLiteral("window-restore"), QStringLiteral("Bring back")}
+            : topic == QLatin1String("bring")
+            ? Words{QStringLiteral("Bring your things"), QStringLiteral("drive-removable-media-usb"), QStringLiteral("Bring them in")}
             : topic == QLatin1String("protector")
             ? Words{QStringLiteral("Protector"), QStringLiteral("security-medium"), QStringLiteral("Open Protector")}
             : Words{QStringLiteral("Storage"), QStringLiteral("drive-harddisk"), QStringLiteral("Free up space")};
@@ -575,14 +592,29 @@ int main(int argc, char **argv)
         return 0;
 
     const QString drive = parser.isSet(driveOption) ? parser.value(driveOption) : QDir::homePath();
-    const auto openCard = [](const QString &card, const QString &query) {
+    Core *core = nullptr;
+    const auto openCard = [&core](const QString &card, const QString &query) {
+        if (card == QLatin1String("bring")) {
+            // Stays when Core goes, as any card does: it has no parent, and
+            // is never deleted while it runs. A desktop that restarts takes
+            // its windows' programs with it, so Core hears of that.
+            auto *process = new QProcess;
+            process->setProcessChannelMode(QProcess::ForwardedChannels);
+            process->setStandardInputFile(QProcess::nullDevice());
+            QObject::connect(process, &QProcess::finished, process, [process, &core](int code, QProcess::ExitStatus status) {
+                process->deleteLater();
+                if (core && (status == QProcess::CrashExit || code != 0))
+                    core->savedCardFell();
+            });
+            process->start(splitRockProgram(), {QStringLiteral("--card"), card});
+            return;
+        }
         QStringList arguments{QStringLiteral("--card"), card};
         if (!query.isEmpty())
             arguments << QStringLiteral("--query") << query;
         QProcess::startDetached(splitRockProgram(), arguments);
     };
 
-    Core *core = nullptr;
     CoreService *offeredService = nullptr;
     // Cards, from Kadunce, where it runs: Workspace Memory's saved session
     // and the apps opened together.
@@ -642,6 +674,7 @@ int main(int argc, char **argv)
                                    + QStringLiteral("/split-rock/bring/saved-things.json"),
                                me ? QString::fromLocal8Bit(me->pw_name) : QString());
     };
+    hooks.welcoming = [] { return welcoming(); };
     hooks.openUrl = [](const QString &url) { QProcess::startDetached(QStringLiteral("xdg-open"), {url}); };
     // Shuffle's bottom surface is the one part every Shuffle install has.
     hooks.shuffle = [] {
@@ -860,6 +893,15 @@ int main(int argc, char **argv)
     DeviceWatcher devices(QDBusConnection::systemBus(), [&desk](DeviceKind kind, const QList<Device> &present) {
         desk.seeDevices(kind, present);
     }, [&desk](const QStringList &filesystems) { desk.seeFilesystems(filesystems); });
+    // A card that waits for the welcome to end; nothing is looked at while
+    // none does.
+    QTimer waiting;
+    waiting.setInterval(std::chrono::seconds(5));
+    QObject::connect(&waiting, &QTimer::timeout, &desk, [&desk] {
+        if (desk.openWaits())
+            desk.openWaiting();
+    });
+    waiting.start();
     QTimer::singleShot(std::chrono::seconds(30), &desk, [&devices, &desk] {
         if (desk.watchesDevices() || desk.awaitsSavedThings())
             devices.start();

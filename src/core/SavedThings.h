@@ -27,4 +27,9 @@ struct SavedThings {
 // split-rock-bring keeps.
 SavedThings readSavedThings(const QString &note, const QString &answer, const QString &person);
 
+// Whether a program running for the person, by its command line, is setting
+// the desktop up or welcoming them to it: Shuffle's Set up and its first start
+// page, or Plasma's own welcome. A card doesn't open over those.
+bool isWelcome(const QStringList &commandLine);
+
 } // namespace splitrock::core

@@ -270,6 +270,14 @@ system, it notes which drive (`BRING.md` § Kept on a USB drive). Core opens
 Bring your things by itself when that drive is there half a minute after
 sign-in, and whenever it is plugged in later, a few seconds after it goes in.
 
+- It never opens over a welcome. While Shuffle's Set up, the start page it
+  leads to or Plasma's own welcome is open, Core waits, and opens the card about
+  ten seconds after the last of them closes. Meanwhile the ticker says "Your
+  things are here · Bring them in": at once for a drive just plugged in, after
+  ten minutes for one that was there at sign-in.
+- A desktop that restarts takes its windows with it. A card that ends that way
+  opens again, twice at most. What was copied so far is kept, and starting
+  again carries on.
 - Once anything has been brought over from it, Core never opens the card for it
   again.
 - Not now quiets the sign-ins while the drive stays in. Plugging it in again

@@ -89,6 +89,7 @@ struct Desk {
     TrialLook trial;
     QStringList urlsOpened;
     SavedThings savedThings;
+    bool welcoming = false;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -125,6 +126,7 @@ struct Desk {
         hooks.trial = [this](const QDate &) { return trial; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
         hooks.savedThings = [this] { return savedThings; };
+        hooks.welcoming = [this] { return welcoming; };
         hooks.appName = [](const QString &id) {
             return id == QLatin1String("org.mozilla.firefox") ? QStringLiteral("Firefox") : appName(id);
         };
@@ -1370,38 +1372,113 @@ private Q_SLOTS:
             d.savedThings = {saved, false};
             QVERIFY(d.core->awaitsSavedThings());
             d.core->seeFilesystems({own, saved.toLower()});
+            d.core->openWaiting();
             QCOMPARE(d.opened, bring);
             d.core->seeFilesystems({own, saved, QStringLiteral("3333-CCCC")});
+            d.core->openWaiting();
             QCOMPARE(d.opened, bring);
         }
         Desk d;
         d.savedThings = {saved, false};
         d.core->seeFilesystems({own});
+        d.core->openWaiting();
         QVERIFY(d.opened.isEmpty());
         // Plugged in later, and again after Not now.
         d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
         QCOMPARE(d.opened, bring);
         d.savedThings.later = true;
         d.core->seeFilesystems({own});
+        d.core->openWaiting();
         d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
         QCOMPARE(d.opened, bring + bring);
         // Left in after Not now, the next sign-in says nothing.
         d.opened.clear();
         d.make();
         d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
         QVERIFY(d.opened.isEmpty());
         // Brought over, or nothing saved: nothing waits.
         d.savedThings = {};
         QVERIFY(!d.core->awaitsSavedThings());
         d.core->seeFilesystems({own});
+        d.core->openWaiting();
         d.core->seeFilesystems({own, saved, QString()});
+        d.core->openWaiting();
         QVERIFY(d.opened.isEmpty());
         // Switched off.
         d.savedThings = {saved, false};
         QSettings(d.dir.filePath(QStringLiteral("corerc")), QSettings::IniFormat).setValue(QStringLiteral("Bring/Enabled"), false);
         d.core->seeFilesystems({own});
+        d.core->openWaiting();
         d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
         QVERIFY(d.opened.isEmpty() && !d.core->awaitsSavedThings());
+    }
+
+    void theCardOfSavedThingsWaitsForTheWelcome()
+    {
+        const QString saved = QStringLiteral("2222-BBBB");
+        const QStringList bring{QStringLiteral("bring")};
+        Desk d;
+        d.savedThings = {saved, false};
+        d.welcoming = true;
+        d.core->seeFilesystems({saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && d.ticker.isEmpty() && d.core->openWaits());
+        // A moment between Set up's programs is not its end.
+        d.welcoming = false;
+        d.core->openWaiting();
+        d.welcoming = true;
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Left open for long, the ticker says it, once.
+        d.now = d.now.addSecs(700);
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Your things are here · Bring them in | The USB drive they were saved to is plugged in")});
+        d.welcoming = false;
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring);
+        QVERIFY(!d.core->openWaits());
+        // The desktop restarted under the card: again, but not without end.
+        for (int fell = 0; fell < 4; ++fell) {
+            d.core->savedCardFell();
+            d.core->openWaiting();
+        }
+        QCOMPARE(d.opened, bring + bring + bring);
+        // Plugged in over the welcome: said at once, and opened from there.
+        d.opened.clear();
+        d.ticker.clear();
+        d.welcoming = true;
+        d.core->seeFilesystems({});
+        d.core->seeFilesystems({saved});
+        QCOMPARE(d.ticker.size(), 1);
+        QVERIFY(d.core->act(QStringLiteral("bring"), QStringLiteral("open")));
+        QCOMPARE(d.opened, bring);
+        // Taken out, or answered, while it waited.
+        d.opened.clear();
+        d.core->seeFilesystems({});
+        d.core->seeFilesystems({saved});
+        QVERIFY(d.core->openWaits());
+        d.core->seeFilesystems({});
+        QVERIFY(!d.core->openWaits());
+        d.core->seeFilesystems({saved});
+        d.savedThings = {};
+        d.welcoming = false;
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && !d.core->openWaits());
+
+        const auto run = [](const QString &line) { return isWelcome(line.split(QLatin1Char(' '))); };
+        QVERIFY(run(QStringLiteral("/usr/bin/shuffle-settings --first-run")));
+        QVERIFY(run(QStringLiteral("/usr/bin/shuffle-settings --welcome setup")));
+        QVERIFY(run(QStringLiteral("/bin/bash /usr/bin/shuffle-setup on")));
+        QVERIFY(!run(QStringLiteral("/usr/bin/shuffle-settings")));
+        QVERIFY(!run(QStringLiteral("/usr/bin/shuffle-settings --start")));
+        QVERIFY(!run(QString()));
     }
 
     void theInstallersNoteAndTheAnswerToItAreRead()

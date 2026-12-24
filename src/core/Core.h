@@ -53,6 +53,8 @@ public:
         std::function<void(const QString &card, const QString &query)> openCard;
         // Things an install saved to a USB drive, not brought over yet.
         std::function<SavedThings()> savedThings = [] { return SavedThings(); };
+        // Whether the desktop is being set up, or welcoming the person.
+        std::function<bool()> welcoming = [] { return false; };
         // Whether KDE's settings page by that name, such as kcm_bluetooth,
         // is installed, and opening it.
         std::function<bool(const QString &page)> hasSettings = [](const QString &) { return true; };
@@ -166,6 +168,13 @@ public:
     // Bring your things when the drive an install saved things to is there at
     // sign-in, or goes in later.
     void seeFilesystems(const QStringList &present);
+    // Asked every few seconds while openWaits(): opens the card once nothing
+    // is in its way.
+    void openWaiting();
+    bool openWaits() const { return m_bringWaits; }
+    // The card ended by itself, as when the desktop restarted under it,
+    // before the person was done: it opens again, twice at most.
+    void savedCardFell();
     // Whether something saved still waits for its drive.
     bool awaitsSavedThings() const;
     // Whether the Devices topic is switched on.
@@ -383,6 +392,16 @@ private:
     // whether it was among them.
     bool m_filesystemsSeen = false;
     bool m_savedHere = false;
+    // The card is to open once nothing is in its way: since when, whether at
+    // sign-in, how many looks found the way clear, and whether the ticker
+    // has said it meanwhile.
+    bool m_bringWaits = false;
+    bool m_bringAtSignIn = false;
+    bool m_bringSaid = false;
+    int m_bringClear = 0;
+    int m_bringFell = 0;
+    QDateTime m_bringSince;
+    void waitToBring(bool atSignIn);
 
     // What Do Not Disturb kept from the island, and since when; what came in
     // the last time it ended, and how often Focus has spoken.

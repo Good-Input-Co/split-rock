@@ -453,14 +453,65 @@ void Core::seeFilesystems(const QStringList &present)
     const SavedThings saved = m_hooks.savedThings();
     m_filesystemsSeen = true;
     m_savedHere = saved.amongst(present);
+    if (!m_savedHere)
+        m_bringWaits = false;
     if (!enabled(Bring) || !m_savedHere || before)
         return;
     // Not now is for a drive left in: plugging it in again asks again.
     if (atSignIn && saved.later)
         return;
+    m_bringFell = 0;
+    waitToBring(atSignIn);
+}
+
+void Core::waitToBring(bool atSignIn)
+{
+    m_bringWaits = true;
+    m_bringAtSignIn = atSignIn;
+    m_bringSaid = false;
+    m_bringClear = 0;
+    m_bringSince = m_hooks.now();
+    openWaiting();
+}
+
+void Core::openWaiting()
+{
+    if (!m_bringWaits)
+        return;
+    // Answered meanwhile, on a card the person opened, or switched off.
+    if (!awaitsSavedThings()) {
+        m_bringWaits = false;
+        return;
+    }
+    if (m_hooks.welcoming()) {
+        m_bringClear = 0;
+        // Someone who just plugged the drive in, or leaves the start page
+        // open, still hears of it.
+        if (!m_bringSaid && (!m_bringAtSignIn || m_bringSince.secsTo(m_hooks.now()) >= 600)) {
+            m_bringSaid = true;
+            write(QStringLiteral("Bring  The USB drive your things were saved to is here; said so, as the welcome is open."));
+            if (m_hooks.notify)
+                m_hooks.notify(Bring, QStringLiteral("Your things are here · Bring them in"),
+                               QStringLiteral("The USB drive they were saved to is plugged in"));
+        }
+        return;
+    }
+    // Set up may hand over from one of its programs to the next.
+    if (++m_bringClear < 2)
+        return;
+    m_bringWaits = false;
     write(QStringLiteral("Bring  The USB drive your things were saved to is here; opened Bring your things."));
     if (m_hooks.openCard)
         m_hooks.openCard(Bring, QString());
+}
+
+void Core::savedCardFell()
+{
+    if (!m_savedHere || !awaitsSavedThings() || m_hooks.savedThings().later || m_bringFell >= 2)
+        return;
+    ++m_bringFell;
+    write(QStringLiteral("Bring  Bring your things ended by itself; it opens again."));
+    waitToBring(true);
 }
 
 QVariantMap Core::windowsFact() const
@@ -748,6 +799,15 @@ bool Core::actOn(const QString &topic, const QString &action)
         saveAttention(Health);
         if (islandBefore != m_healthAttention.islandOpen)
             Q_EMIT factChanged(healthFact());
+        return true;
+    }
+    if (topic == Bring) {
+        if (!enabled(Bring) || action != QLatin1String("open"))
+            return false;
+        m_bringWaits = false;
+        write(QStringLiteral("Bring  You opened Bring your things."));
+        if (m_hooks.openCard)
+            m_hooks.openCard(Bring, QString());
         return true;
     }
     if (topic == Devices) {
