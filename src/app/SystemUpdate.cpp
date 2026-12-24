@@ -35,20 +35,22 @@ if command -v checkupdates >/dev/null 2>&1; then
     case $? in 0|2) ;; *) echo "@@ unfetched" ;; esac
     [ -n "$updates" ] && printf '%s\n' "$updates"
     echo "@@ download"
-    refused=$(mktemp 2>/dev/null) || refused=/dev/null
-    [ -d "$CHECKUPDATES_DB/sync" ] && pacman -Sup --dbpath "$CHECKUPDATES_DB" --logfile /dev/null --noconfirm \
-        --print-format '%n %v %s' 2>"$refused"
+    # pacman prints why it refuses an update beside what it would install,
+    # not with its errors: both are read.
+    planned=
+    [ -d "$CHECKUPDATES_DB/sync" ] && planned=$(LC_ALL=C pacman -Sup --dbpath "$CHECKUPDATES_DB" --logfile /dev/null \
+        --noconfirm --print-format '%n %v %s' 2>&1)
+    [ -n "$planned" ] && printf '%s\n' "$planned"
     # pacman refused the update because something installed needs a package
     # at the version it has: what is installed, and what the update's
     # packages need and provide, so the card can tell what is tied to it.
     echo "@@ hold"
-    if grep -a 'breaks dependency' "$refused" 2>/dev/null; then
+    if printf '%s\n' "$planned" | grep -a 'breaks dependency'; then
         echo "@@ local"
         LC_ALL=C pacman -Qi 2>/dev/null | @GRAPH@
         echo "@@ sync"
         printf '%s\n' "$updates" | awk '{ print $1 }' | LC_ALL=C xargs -r pacman -Si --dbpath "$CHECKUPDATES_DB" 2>/dev/null | @GRAPH@
     fi
-    [ "$refused" = /dev/null ] || rm -f -- "$refused"
 else
     echo "@@ nochecker"
 fi
@@ -264,19 +266,6 @@ QDateTime logTime(const QString &line)
     if (!m.hasMatch())
         return {};
     return QDateTime::fromString(m.captured(1) + m.captured(2) + QLatin1Char(':') + m.captured(3), Qt::ISODate);
-}
-
-// The suite's own parts, which wait for Shuffle's own build.
-bool suitePart(const QString &name)
-{
-    static const QRegularExpression suite(QStringLiteral("^(kadunce|tettegouche|temperance|gooseberry|shuffle([-.].*)?)$"));
-    return suite.match(name).hasMatch();
-}
-
-// What a hold waits for, in a person's words.
-QString heldForName(const QString &holder, bool shuffle)
-{
-    return shuffle && suitePart(holder) ? QStringLiteral("Shuffle") : holder;
 }
 
 // pacman's refusal of an update for a package something installed needs at

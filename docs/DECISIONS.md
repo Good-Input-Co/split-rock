@@ -657,10 +657,15 @@ never the Do it card. A proposal whose command updates the whole system
 the package lists without updating (`pacman -Sy`), opens the Update card
 instead of a Do it card, and the assistant is told so. The Update tile on the
 upkeep shelf opens it too. Installing or removing one package is still a change like
-any other, with one check of its own: where the package lists are newer than the
-system, as after an update that failed once they were fetched, an app that needs
-a part still waiting to move a version step is not installed until the update
-is, because pacman would install it and it couldn't open.
+any other, with one check of its own. Where the package lists are newer than the
+system, as after an update that failed once they were fetched, or while
+something holds part of one back, pacman installs an app the system can't open
+and says it worked. So there the app is unpacked to one side first and its
+programs are checked against the system's libraries: one that couldn't open is
+not installed, and the card says whether to update first or, where Shuffle or
+another package holds what it needs, what it waits for. The rest install as
+always. Rejected: refusing every app that needs a part still waiting, which
+turns away apps that would open.
 
 The card looks first, as the person: what is waiting and what of it a person
 notices, the notices Arch posted since the last update, the power, the free

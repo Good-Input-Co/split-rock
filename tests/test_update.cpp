@@ -385,6 +385,43 @@ private Q_SLOTS:
         QTRY_COMPARE(update.stage(), QStringLiteral("unfetched"));
     }
 
+    // pacman prints what holds an update back beside its list, not with its
+    // errors: the card's own look, run against a pacman that does the same.
+    void theLookFindsWhatHoldsAnUpdateBack()
+    {
+        QTemporaryDir home;
+        const auto standIn = [&home](const QString &name, const QByteArray &body) {
+            QFile file(home.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("#!/bin/sh\n" + body + "\n");
+            file.close();
+            QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+        };
+        standIn(QStringLiteral("checkupdates"), "echo 'qt6-base 6.11.2-3 -> 6.12.1-2'; echo 'htop 3.4.1-1 -> 3.4.2-1'");
+        standIn(QStringLiteral("pacman"),
+                "case $1 in\n"
+                "-Sup) echo \":: installing qt6-base (6.12.1-2) breaks dependency 'qt6-base=6.11.2' required by kadunce\"\n"
+                "  echo 'error: failed to prepare transaction (could not satisfy dependencies)' >&2; exit 1 ;;\n"
+                "-Q) echo 'shuffle-plasma 1.1-1' ;;\n"
+                "-Qi|-Si) printf 'Name : qt6-base\\nDepends On : None\\nProvides : None\\n\\nName : htop\\nDepends On : None\\nProvides : None\\n\\n' ;;\n"
+                "*) exit 1 ;;\n"
+                "esac");
+        for (const QString &tool : {QStringLiteral("curl"), QStringLiteral("flatpak"), QStringLiteral("paru")})
+            standIn(tool, "exit 1");
+        QVERIFY(QDir(home.path()).mkpath(QStringLiteral("cache/split-rock/checkup-db/sync")));
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("PATH='%1':\"$PATH\"; XDG_CACHE_HOME='%1/cache'; export PATH XDG_CACHE_HOME\n").arg(home.path())
+                             + SystemUpdate::fullLook());
+        update.setRestScript(QStringLiteral("echo 'htop 3.4.2-1 100'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        QCOMPARE(update.plan().heldFor, QStringLiteral("Shuffle"));
+        QCOMPARE(update.plan().held.size(), 1);
+        QCOMPARE(update.plan().rest.size(), 1);
+        QVERIFY(update.plan().restOk);
+    }
+
     void theListShowsAtOnceThenFreshens()
     {
         const QString quick = SystemUpdate::quickLook();

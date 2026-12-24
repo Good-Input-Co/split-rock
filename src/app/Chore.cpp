@@ -188,6 +188,17 @@ Chore::Step Chore::pacmanStep(const QString &line, int done, int total)
     return step;
 }
 
+bool Chore::suitePart(const QString &name)
+{
+    static const QRegularExpression suite(QStringLiteral("^(kadunce|tettegouche|temperance|gooseberry|shuffle([-.].*)?)$"));
+    return suite.match(name).hasMatch();
+}
+
+QString Chore::heldForName(const QString &holder, bool shuffle)
+{
+    return shuffle && suitePart(holder) ? QStringLiteral("Shuffle") : holder;
+}
+
 QString Chore::whyFailed(const QString &output, int exitCode, const QString &what)
 {
     // pkexec's own: the prompt was dismissed, or not allowed.
@@ -207,9 +218,16 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
         return QStringLiteral("Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was "
                               "installed.")
             .arg(source.captured(1).trimmed().left(300));
+    // The install job tried the app to one side and it couldn't open here.
     if (text.contains(QLatin1String("refused: update first:")))
-        return QStringLiteral("It's built for newer parts of the system than this computer has, so nothing was installed. "
-                              "Update this computer, then try again.");
+        return QStringLiteral("It needs newer parts of the system than this computer has and wouldn't open, so it wasn't "
+                              "installed. Update this computer, then try again.");
+    static const QRegularExpression held(QStringLiteral("refused: held back by ([^\\s:]+):"));
+    if (const QRegularExpressionMatch m = held.match(output); m.hasMatch())
+        return QStringLiteral("It needs newer parts of the system than this computer has and wouldn't open, so it wasn't "
+                              "installed. Those parts are waiting for %1's matching build: it can install once Update "
+                              "brings them. If Flathub has it, that one can install now.")
+            .arg(heldForName(m.captured(1), true));
     if (text.contains(QLatin1String("another change is running")))
         return QStringLiteral("Another change is still running, so nothing was changed. Try again when it has finished; "
                               "What changed shows when it's done.");
