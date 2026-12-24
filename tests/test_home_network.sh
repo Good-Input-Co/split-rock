@@ -26,11 +26,10 @@ case "$*" in
     "-g connection.type connection show $wired") echo 802-3-ethernet ;;
     "-g connection.type connection show 11111111-2222-3333-4444-555555555555") echo vpn ;;
     "-g connection.type connection show "*) exit 10 ;;
-    "-g connection.id connection show $h") echo "Home: 5G" ;;
-    "-g connection.id connection show $open") echo "Library" ;;
+    "-g 802-11-wireless.ssid connection show $open") echo "Library" ;;
     "-g 802-11-wireless-security.key-mgmt connection show $h") echo wpa-psk ;;
     "-g 802-11-wireless-security.key-mgmt connection show $open") echo "" ;;
-    "-g 802-11-wireless.ssid connection show $h") echo "Home" ;;
+    "-g 802-11-wireless.ssid connection show $h") echo "Home: 5G" ;;
     "-g GENERAL.DEVICES connection show $h") [ -e "$ROOT/up" ] && echo wlan0 ;;
     "-g GENERAL.DEVICES connection show "*) ;;
     "-g IP4.ADDRESS device show wlan0") echo "192.168.1.23/24" ;;
@@ -63,7 +62,7 @@ refused() { ! job "$@"; }
 
 fresh
 check "on adds a saved Wi-Fi network" job on "$home" "$name"
-check "it is listed once, with its network name" test "$(grep -cx "$home 486f6d65" "$root/etc/inputos/home-networks")" = 1
+check "it is listed once, with its network name" test "$(grep -cx "$home 486f6d653a203547" "$root/etc/inputos/home-networks")" = 1
 check "on again lists it still once" job on "$home" "$name"
 check "still once" test "$(grep -c "^$home " "$root/etc/inputos/home-networks")" = 1
 check "the comment line stays" grep -qx '# list' "$root/etc/inputos/home-networks"
