@@ -1791,8 +1791,40 @@ private Q_SLOTS:
             if (item.kind == QLatin1String("update"))
                 QCOMPARE(item.action, QStringLiteral("ask"));
         }
+        // An app that was updated is said by its name, and one changed twice in
+        // a day is counted once.
+        const QString day = QStringLiteral("@@ pacman\n[2026-10-09T08:00:00-0500] [ALPM] upgraded kcalc (26.11-1 -> 26.12-1)\n%1"
+                                           "@@ apps\nkcalc|org.kde.kcalc.desktop|KCalc\n@@ end\n");
+        QCOMPARE(RecentChanges::readLook(day.arg(QString()), {}, Now).items.value(0).title, QStringLiteral("Updated KCalc"));
+        const RecentChanges::Look mixed = RecentChanges::readLook(
+            day.arg(QStringLiteral("[2026-10-09T08:00:01-0500] [ALPM] upgraded libfoo (1-1 -> 2-1)\n"
+                                   "[2026-10-09T09:00:00-0500] [ALPM] removed nano (9-1)\n"
+                                   "[2026-10-09T10:00:00-0500] [ALPM] removed nano (9-1)\n")), {}, Now);
+        QMap<QString, RecentChanges::Item> twice;
+        for (const RecentChanges::Item &item : mixed.items)
+            twice.insert(item.kind, item);
+        QCOMPARE(twice.value(QStringLiteral("update")).title, QStringLiteral("2 parts of the system updated"));
+        QVERIFY(twice.value(QStringLiteral("update")).detail.startsWith(QStringLiteral("Including KCalc · ")));
+        QCOMPARE(twice.value(QStringLiteral("remove")).title, QStringLiteral("1 part of the system removed"));
         // Nothing at all: nothing to show.
         QVERIFY(RecentChanges::readLook(QStringLiteral("@@ kernel\n6.1\npresent\n@@ end\n"), {}, Now).items.isEmpty());
+    }
+
+    // A look cut short on a busy computer says so, never that nothing
+    // changed or that there is no way back.
+    void aLookCutShortSaysSo()
+    {
+        RecentChanges recent;
+        recent.setLookScript(QStringLiteral("printf '@@ snapper\\nyes\\n@@ pacman\\n'"));
+        recent.setRegisterEntries([] { return QStringLiteral("[]"); });
+        recent.check();
+        QTRY_COMPARE(recent.stage(), QStringLiteral("nothing"));
+        QVERIFY(!recent.whole());
+        QVERIFY2(recent.notice().contains(QLatin1String("too busy to look at everything")), qPrintable(recent.notice()));
+        recent.setLookScript(QStringLiteral("printf '@@ snapper\\nyes\\n@@ pacman\\n@@ end\\n'"));
+        recent.check();
+        QTRY_VERIFY(!recent.busy() && recent.stage() == QLatin1String("nothing") && recent.whole());
+        QVERIFY(recent.notice().isEmpty());
     }
 
     // What the register did that no other log shows comes from its record:
