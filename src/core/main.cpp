@@ -611,6 +611,10 @@ int main(int argc, char **argv)
                 if (core && (status == QProcess::CrashExit || code != 0))
                     core->savedCardFell();
             });
+            QObject::connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
+                if (error == QProcess::FailedToStart)
+                    process->deleteLater();
+            });
             process->start(splitRockProgram(), {QStringLiteral("--card"), card});
             return;
         }

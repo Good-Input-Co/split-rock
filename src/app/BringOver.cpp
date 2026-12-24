@@ -870,6 +870,15 @@ void BringOver::finish(const QJsonObject &setup)
                                 unsaved == 1 ? QStringLiteral("One thing was never on the USB drive") : QStringLiteral("%1 were never on the USB drive")
                                     .arg(counted(unsaved, QStringLiteral("thing"), QStringLiteral("things"))),
                                 QStringLiteral("The list says which, and why"), m_copied.value(QStringLiteral("list")).toString()));
+    // Whoever empties the USB drive next should know.
+    QStringList waiting;
+    for (const QJsonValue &name : m_copied.value(QStringLiteral("waiting")).toArray())
+        waiting.append(name.toString());
+    if (!waiting.isEmpty())
+        m_results.append(result(QStringLiteral("alert"),
+                                waiting.size() == 1 ? QStringLiteral("%1's things are still on the USB drive").arg(waiting.first())
+                                                    : QStringLiteral("%1 more people's things are still on the USB drive").arg(waiting.size()),
+                                QStringLiteral("Don't empty it until theirs have come over too")));
     letGo([this, refused](bool closed) { ended(refused, closed); });
 }
 

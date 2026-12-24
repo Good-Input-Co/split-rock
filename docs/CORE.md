@@ -280,8 +280,9 @@ sign-in, and whenever it is plugged in later, a few seconds after it goes in.
 - A desktop that restarts takes its windows with it. A card that ends that way
   opens again, twice at most. What was copied so far is kept, and starting
   again carries on.
-- Once anything has been brought over from it, Core never opens the card for it
-  again.
+- Once a person's things have come over from it, even in part, Core never opens
+  the card for it again in their account. Where it holds someone else's too,
+  their own account is asked at its own sign-in.
 - Not now quiets the sign-ins while the drive stays in. Plugging it in again
   opens the card again. Closing the window is no answer.
 - Core knows the drive by its file system's number, which UDisks2 gives on the

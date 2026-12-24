@@ -218,40 +218,52 @@ def drives():
         if not drive.get("saves") and (drive["filesystem"] in ("vfat", "exfat") or drive["size"] < SMALL):
             continue
         # Core opens the card by itself when this one goes in.
-        if any(noted(s["folder"], s["saved"]) for s in drive.get("saves", [])):
+        if any((s["folder"], s["saved"]) in noted() for s in drive.get("saves", [])):
             drive["awaited"] = True
         found.append(drive)
     say(drives=found)
 
 
-def note():
-    """What the installer noted of the things it saved."""
+def noted():
+    """The saves the installer noted, its own person's first."""
     try:
         words = json.loads(read_text(NOTE) or "{}")
-        return words if words["version"] == 1 and words["folder"] and words["saved"] else {}
+        if words["version"] == 1:
+            return [(w["folder"], w["saved"]) for w in [words] + (words.get("others") or [])]
     except (ValueError, KeyError, TypeError):
-        return {}
+        pass
+    return []
 
 
-def noted(folder, saved):
-    words = note()
-    return bool(words) and (words["folder"], words["saved"]) == (folder, saved)
+def answers():
+    """What this person said: the saves that came over, and Not now."""
+    try:
+        words = json.loads(read_text(ANSWER) or "{}")
+        return {"came": [w for w in words["came"] if isinstance(w, dict)], "later": words.get("later")}
+    except (ValueError, KeyError, TypeError):
+        return {"came": [], "later": None}
 
 
-def answer(how):
-    """Not now, or brought over, which holds whatever comes after it."""
-    words = note()
-    if not words:
-        return
-    words = {"folder": words["folder"], "saved": words["saved"]}
-    if how == "later" and read_text(ANSWER) == json.dumps(dict(words, how="brought")):
-        return
+def answer(words):
     os.makedirs(KEPT, exist_ok=True)
-    write_text(ANSWER, json.dumps(dict(words, how=how)))
+    write_text(ANSWER, json.dumps(words))
+
+
+def came_over(person, root):
+    """Remembers that a save came, and names whose are still on its drive."""
+    words, this = answers(), {"folder": person["id"], "saved": person["about"].get("saved", 0)}
+    if this not in words["came"]:
+        words["came"].append(this)
+        answer(words)
+    there = saves_in(root)
+    # Another by the same name from the same system is an earlier try at saving.
+    had = {(s["name"], s["system"]) for s in there if {"folder": s["folder"], "saved": s["saved"]} in words["came"]}
+    return list(dict.fromkeys(s["name"] for s in there if (s["name"], s["system"]) not in had))
 
 
 def later():
-    answer("later")
+    for folder, saved in noted()[:1]:
+        answer(dict(answers(), later={"folder": folder, "saved": saved}))
     say(later=True)
 
 
@@ -2015,11 +2027,10 @@ def copy_with(root, who, wanted, made):
             listed += ["\n"] * bool(listed) + ["Never saved to the USB drive:\n"] + [line + "\n" for line in unsaved]
         if listed:
             write_text(os.path.join(record, "Not copied.txt"), "".join(listed))
-    if not problem and person["kind"] == "saved" and noted(person["id"], person["about"].get("saved")):
-        answer("brought")
+    waiting = came_over(person, root) if not problem and person["kind"] == "saved" else []
     work.tell("", force=True)
     say(result="stopped" if problem else "done", why=problem, id=ident, copied=work.copied, already=work.already,
-        beside=work.renamed, example=work.first_beside, left=len(work.left), unsaved=unsaved_count,
+        beside=work.renamed, example=work.first_beside, left=len(work.left), unsaved=unsaved_count, waiting=waiting,
         list=os.path.join(record, "Not copied.txt") if listed else "")
 
 

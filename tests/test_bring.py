@@ -1336,8 +1336,11 @@ esac""".format(self.base))
         self.assertEqual(self.bring("drives")["drives"], [])
 
     def test_things_an_install_saved_are_awaited_until_they_came(self):
-        put(self.base / "stick/Pat's things from Windows/inputOS setup/setup.json", json.dumps(
-            {"version": 1, "name": "Pat", "kind": "windows", "system": "Windows", "items": [], "size": 5, "files": 1, "saved": 9}))
+        def save(folder, name, saved):
+            put(self.base / "stick" / folder / "inputOS setup/setup.json", json.dumps(
+                {"version": 1, "name": name, "kind": "windows", "system": "Windows", "items": [], "size": 5, "files": 1, "saved": saved}))
+        pat, ann = {"folder": "Pat's things from Windows", "saved": 9}, {"folder": "Ann's things from Windows", "saved": 10}
+        save(pat["folder"], "Pat", 9)
         self.disks = {"blockdevices": [{"path": "/dev/s", "type": "disk", "tran": "usb", "children": [
             {"path": "/dev/s1", "fstype": "exfat", "size": 60 * GB, "mountpoints": [str(self.base / "stick")]}]}]}
         self.write()
@@ -1345,15 +1348,22 @@ esac""".format(self.base))
         self.assertNotIn("awaited", self.bring("drives")["drives"][0])
         self.bring("later")
         self.assertFalse(answer.exists())
-        note.write_text(json.dumps({"version": 1, "uuid": "2222-BBBB", "folder": "Pat's things from Windows", "saved": 9}))
+        note.write_text(json.dumps(dict(pat, version=1, uuid="2222-BBBB", others=[ann])))
         self.assertTrue(self.bring("drives")["drives"][0]["awaited"])
         self.bring("later")
-        said = {"folder": "Pat's things from Windows", "saved": 9}
-        self.assertEqual(json.loads(answer.read_text()), dict(said, how="later"))
-        self.assertEqual(self.bring("copy", str(self.base / "stick"), "Pat's things from Windows")["result"], "done")
-        self.assertEqual(json.loads(answer.read_text()), dict(said, how="brought"))
+        self.assertEqual(json.loads(answer.read_text()), {"came": [], "later": pat})
+        # Whose are still on the drive is said; an earlier try of the same person's isn't.
+        save(ann["folder"], "Ann", 10)
+        save("Pat's things from Windows 2", "Pat", 8)
+        done = self.bring("copy", str(self.base / "stick"), pat["folder"])
+        self.assertEqual((done["result"], done["waiting"]), ("done", ["Ann"]))
+        self.assertEqual(json.loads(answer.read_text())["came"], [pat])
+        self.assertEqual(self.bring("copy", str(self.base / "stick"), ann["folder"])["waiting"], [])
+        self.assertEqual(self.bring("copy", str(self.base / "stick"), pat["folder"])["waiting"], [])
+        self.assertEqual(json.loads(answer.read_text())["came"], [pat, ann])
+        # Not now afterwards takes nothing back.
         self.bring("later")
-        self.assertEqual(json.loads(answer.read_text())["how"], "brought")
+        self.assertEqual(json.loads(answer.read_text())["came"], [pat, ann])
 
     def test_no_log_is_written_to_a_drive_that_is_only_read(self):
         options = runpy.run_path(str(BRING), run_name="test")["mount_options"]

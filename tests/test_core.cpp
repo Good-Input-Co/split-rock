@@ -1501,15 +1501,23 @@ private Q_SLOTS:
         };
         const QString pat = QStringLiteral("pat");
         QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
-        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat's things", "saved": 9, "person": "pat"})");
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat"})");
         QCOMPARE(readSavedThings(note, answer, pat).drive, QStringLiteral("2222-BBBB"));
         QVERIFY(readSavedThings(note, answer, QStringLiteral("ann")).drive.isEmpty());
-        put(answer, R"({"folder": "Pat's things", "saved": 9, "how": "later"})");
+        put(answer, R"({"came": [], "later": {"folder": "Pat", "saved": 9}})");
         QVERIFY(readSavedThings(note, answer, pat).later);
-        put(answer, R"({"folder": "Pat's things", "saved": 9, "how": "brought"})");
-        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
-        put(answer, R"({"folder": "Pat's things", "saved": 8, "how": "brought"})");
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 8}], "later": {"folder": "Pat", "saved": 8}})");
         QVERIFY(!readSavedThings(note, answer, pat).drive.isEmpty() && !readSavedThings(note, answer, pat).later);
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 9}]})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        // Two people's: each account is asked until theirs came over there.
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat", "others": [{"folder": "Ann", "saved": 10}]})");
+        const QString ann = QStringLiteral("ann");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), ann).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Ann", "saved": 10}]})");
+        QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
+        QVERIFY(!readSavedThings(note, answer, pat).drive.isEmpty());
         put(note, "not json");
         QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
     }

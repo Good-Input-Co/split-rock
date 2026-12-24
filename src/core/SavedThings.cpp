@@ -2,8 +2,10 @@
 #include "core/SavedThings.h"
 
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QList>
 
 namespace splitrock::core {
 
@@ -21,19 +23,33 @@ SavedThings readSavedThings(const QString &note, const QString &answer, const QS
 {
     const QJsonObject noted = read(note);
     const QString drive = noted.value(QStringLiteral("uuid")).toString();
+    if (noted.value(QStringLiteral("version")).toInt() != 1 || drive.isEmpty())
+        return {};
+    // A save by its folder and time, as both files name it.
+    const auto save = [](const QJsonValue &from) {
+        const QJsonObject words = from.toObject();
+        return QJsonObject{{QStringLiteral("folder"), words.value(QStringLiteral("folder"))},
+                           {QStringLiteral("saved"), words.value(QStringLiteral("saved"))}};
+    };
+    const QJsonObject first = save(noted);
+    QList<QJsonObject> mine{first};
+    // Another account is asked only where someone else's things were saved
+    // too, and until any of them came over there: the installer can't know
+    // which account will be whose.
     const QString whose = noted.value(QStringLiteral("person")).toString();
-    if (noted.value(QStringLiteral("version")).toInt() != 1 || drive.isEmpty() || (!whose.isEmpty() && whose != person))
-        return {};
-    const QJsonObject answered = read(answer);
-    // An answer to an earlier save says nothing of this one.
-    for (const QString &same : {QStringLiteral("folder"), QStringLiteral("saved")}) {
-        if (answered.value(same) != noted.value(same))
-            return {drive, false};
+    if (!whose.isEmpty() && whose != person) {
+        const QJsonArray others = noted.value(QStringLiteral("others")).toArray();
+        if (others.isEmpty())
+            return {};
+        for (const QJsonValue &other : others)
+            mine.append(save(other));
     }
-    const QString how = answered.value(QStringLiteral("how")).toString();
-    if (how == QLatin1String("brought"))
-        return {};
-    return {drive, how == QLatin1String("later")};
+    const QJsonObject answered = read(answer);
+    for (const QJsonValue &came : answered.value(QStringLiteral("came")).toArray()) {
+        if (mine.contains(save(came)))
+            return {};
+    }
+    return {drive, save(answered.value(QStringLiteral("later"))) == first};
 }
 
 Welcome welcomeOf(const QStringList &commandLine, bool startPageReached)
