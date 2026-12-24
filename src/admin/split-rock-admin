@@ -46,7 +46,7 @@
 #                                           linked from /etc when on
 #   firewall on|off                         the firewall (ufw), as inputOS sets
 #                                           it: nothing in, everything out
-#   home-network on|off UUID                mark a saved network as home, or not:
+#   home-network on|off UUID NAME           mark a saved Wi-Fi network as home:
 #                                           on inputOS, phones (KDE Connect) can
 #                                           reach this computer on it, from its
 #                                           own addresses only
@@ -99,7 +99,19 @@ is_switch() {
 
 # A NetworkManager connection's UUID, as it writes them.
 is_uuid() {
-    printf '%s' "${1-}" | grep -qxE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+    case ${1-} in
+        [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) return 0 ;;
+    esac
+    return 1
+}
+
+# A network's name as the person sees it: 1 to 64 characters, no control
+# characters (so it shows as one plain line in the password prompt).
+is_label() {
+    case ${1-} in
+        ''|*[[:cntrl:]]*) return 1 ;;
+    esac
+    [ ${#1} -le 64 ]
 }
 
 is_snap() {
@@ -665,33 +677,45 @@ firewall)
     ;;
 
 home-network)
-    [ $# -eq 2 ] && is_switch "$1" && is_uuid "$2" || refuse "home-network takes on or off and a network's UUID"
+    # NAME is the network's name as Settings showed it, which the prompt
+    # names; it must be that saved network's own name.
+    [ $# -eq 3 ] && is_switch "$1" && is_uuid "$2" && is_label "$3" \
+        || refuse "home-network takes on or off, a network's UUID and its name"
     list=$etc/inputos/home-networks
     # inputOS's own: its NetworkManager script does the opening and closing.
     [ -f "$list" ] && [ -x "$nmhook" ] || refuse "home networks are an inputOS setting"
     command -v nmcli >/dev/null 2>&1 || refuse "NetworkManager isn't installed"
+    nm() { nmcli --escape no -g "$1" connection show "$2" 2>/dev/null; }
     if [ "$1" = on ]; then
-        # Only a saved Wi-Fi or wired network the computer knows; never a VPN
-        # or anything else that could carry another network's addresses.
-        kind=$(nmcli -g connection.type connection show "$2" 2>/dev/null) || refuse "no saved network has that UUID"
-        case $kind in
-            802-11-wireless|802-3-ethernet) ;;
-            *) refuse "only a Wi-Fi or wired network can be a home network" ;;
+        kind=$(nm connection.type "$2") || refuse "no saved network has that UUID"
+        # Wi-Fi only: a wired profile has the same UUID on any cable, so a
+        # mark would follow the computer to a hotel's socket.
+        [ "$kind" = 802-11-wireless ] || refuse "only a Wi-Fi network can be a home network"
+        [ "$(nm connection.id "$2")" = "$3" ] || refuse "that saved network has another name"
+        # A network with no password can be copied by anyone who knows its name.
+        case $(nm 802-11-wireless-security.key-mgmt "$2") in
+            wpa-psk|sae|wpa-eap|wpa-eap-suite-b-192) ;;
+            *) refuse "a Wi-Fi network without a WPA password can't be a home network" ;;
         esac
-        grep -qx -- "$2" "$list" || printf '%s\n' "$2" >> "$list" || refuse "$list can't be written"
+        # Its network name is kept with it: renaming the saved network to
+        # another one's name later doesn't carry the mark across.
+        ssid=$(nm 802-11-wireless.ssid "$2") && [ -n "$ssid" ] || refuse "that saved network has no network name"
+        # As hex, the way the inputOS script compares it (nmcli's line, less its newline).
+        ssid=$(printf '%s' "$ssid" | od -An -tx1 | tr -d ' \n')
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && printf '%s %s\n' "$2" "$ssid" >> "$list.new" \
+            && cat -- "$list.new" > "$list" && rm -f -- "$list.new" || refuse "$list can't be written"
     else
-        grep -vx -- "$2" "$list" > "$list.new" ; cat -- "$list.new" > "$list" && rm -f -- "$list.new" \
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && cat -- "$list.new" > "$list" && rm -f -- "$list.new" \
             || refuse "$list can't be written"
     fi
     # Where that network is up now, the firewall follows at once: the same
     # script NetworkManager runs, with what NetworkManager would tell it.
-    for dev in $(nmcli -g GENERAL.DEVICES connection show "$2" 2>/dev/null | tr ',' ' '); do
+    for dev in $(nm GENERAL.DEVICES "$2" | tr ',' ' '); do
         case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) continue ;; esac
         vars=
         for v in 4 6; do
             n=0
-            # nmcli -g writes IPv6's colons as \: and joins addresses with |.
-            for a in $(nmcli -g "IP$v.ADDRESS" device show "$dev" 2>/dev/null | sed 's/\\:/:/g' | tr '|' ' '); do
+            for a in $(nmcli --escape no -g "IP$v.ADDRESS" device show "$dev" 2>/dev/null | tr '|' ' '); do
                 case $a in *[!0-9a-fA-F.:/]*) continue ;; esac
                 vars="$vars IP${v}_ADDRESS_$n=$a"; n=$((n + 1))
             done

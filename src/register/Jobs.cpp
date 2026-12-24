@@ -217,10 +217,13 @@ QString titleFor(const Job &job, const QStringList &arguments)
         return QStringLiteral("%1 %2").arg(job.title, arguments.value(0) == QLatin1String("on") ? QStringLiteral("on") : QStringLiteral("off"));
     if (name == QLatin1String("home-network")) {
         static const QRegularExpression uuid(QStringLiteral(R"x(^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)x"));
-        if (n != 2 || !uuid.match(arguments.at(1)).hasMatch())
+        static const QRegularExpression control(QStringLiteral(R"x([\x00-\x1f\x7f])x"));
+        if (n != 3 || !uuid.match(arguments.at(1)).hasMatch() || arguments.at(2).isEmpty() || arguments.at(2).size() > 64
+            || control.match(arguments.at(2)).hasMatch())
             return job.title;
-        return arguments.at(0) == QLatin1String("on") ? QStringLiteral("Let phones reach this computer on a home network")
-                                                      : QStringLiteral("Stop letting phones reach this computer on a network");
+        return arguments.at(0) == QLatin1String("on")
+            ? QStringLiteral("Let phones reach this computer on the Wi-Fi network “%1”").arg(arguments.at(2))
+            : QStringLiteral("Stop letting phones reach this computer on the Wi-Fi network “%1”").arg(arguments.at(2));
     }
     if (name == QLatin1String("protector-set"))
         return QStringLiteral("Protector: %1 %2").arg(arguments.value(0), arguments.value(1));
