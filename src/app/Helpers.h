@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app/AppInstall.h"
+#include "app/BringOver.h"
 #include "app/HealthCheck.h"
 #include "app/ProtectorHelper.h"
 #include "app/RecentChanges.h"
@@ -36,6 +37,7 @@ class Helpers : public QObject
     Q_PROPERTY(QObject *health READ healthObject CONSTANT)
     Q_PROPERTY(QObject *protector READ protectorObject CONSTANT)
     Q_PROPERTY(QObject *tidy READ tidyObject CONSTANT)
+    Q_PROPERTY(QObject *bring READ bringObject CONSTANT)
     // The Helper open now, by its name, or empty; and whether one is looking
     // or changing something, when no other may start.
     Q_PROPERTY(QString chore READ chore NOTIFY choreChanged)
@@ -60,6 +62,7 @@ public:
     HealthCheck *healthCheck() const { return m_health; }
     RecentChanges *recentChanges() const { return m_recent; }
     TidyUp *tidyUp() const { return m_tidy; }
+    BringOver *bringOver() const { return m_bring; }
     ChangeRunner *changeRunner() const { return m_runner; }
     QObject *systemUpdateObject() const { return m_update; }
     QObject *spaceObject() const { return m_space; }
@@ -70,6 +73,7 @@ public:
     QObject *protectorObject() const { return m_protector; }
     ProtectorHelper *protectorHelper() const { return m_protector; }
     QObject *tidyObject() const { return m_tidy; }
+    QObject *bringObject() const { return m_bring; }
 
     QString chore() const;
     bool choreBusy() const;
@@ -104,6 +108,7 @@ private:
     HealthCheck *m_health = nullptr;
     ProtectorHelper *m_protector = nullptr;
     TidyUp *m_tidy = nullptr;
+    BringOver *m_bring = nullptr;
 };
 
 } // namespace splitrock

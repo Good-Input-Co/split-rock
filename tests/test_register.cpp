@@ -780,6 +780,56 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 2, 5000);
     }
 
+    // Protector knows split-rock-bring's sign-in script word for word: the
+    // one it knows is the one the program writes.
+    void theSignInScriptIsTheOneBringWrites()
+    {
+        const QByteArray known = bringSignInScript();
+        const qsizetype from = known.indexOf('\'') + 1;
+        QProcess tool;
+        tool.start(QStringLiteral("python3"),
+                   {QStringLiteral("-c"),
+                    QStringLiteral("import runpy, sys; "
+                                   "sys.stdout.write(runpy.run_path(sys.argv[1], run_name='test')['sign_in_script'](sys.argv[2]))"),
+                    QStringLiteral(PROJECT_DIR "/src/bring/split-rock-bring"),
+                    QString::fromUtf8(known.mid(from, known.indexOf('\'', from) - from))});
+        QVERIFY(tool.waitForFinished());
+        QCOMPARE(tool.readAllStandardOutput(), known);
+    }
+
+    // Bring your things' own one-time script, exactly: noted, not said. With
+    // anything more in it, or running a program from somewhere else, it is
+    // said like any other.
+    void bringsOwnSignInScriptIsNoted()
+    {
+        QTemporaryDir dir;
+        const QString home = dir.filePath(QStringLiteral("home/pat"));
+        QDir().mkpath(home);
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::" + home.toUtf8() + ":/bin/bash\n");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        protector.start();
+
+        const QString script = home + QStringLiteral("/.config/plasma-workspace/env/split-rock-bring.sh");
+        write(script, bringSignInScript());
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 0);
+        write(script, bringSignInScript() + "/tmp/x\n");
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 1);
+        QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("level")).toString(), QStringLiteral("island"));
+        write(script, bringSignInScript().replace("/split-rock/split-rock-bring", "/tmp/split-rock-bring"));
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 2);
+    }
+
     void somethingNewSetToStartIsSaid()
     {
         QTemporaryDir dir;

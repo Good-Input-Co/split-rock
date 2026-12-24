@@ -15,6 +15,7 @@
 #include "settings/SettingsHistory.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QProcess>
 #include <QRegularExpression>
@@ -26,6 +27,7 @@
 #include <QTest>
 
 #include "AdminStandIn.h"
+#include "OldComputer.h"
 
 #include <algorithm>
 #include <unistd.h>
@@ -2536,6 +2538,167 @@ private Q_SLOTS:
         // Biggest first, what is kept last.
         QCOMPARE(look.groups.at(0).files.first().name, QStringLiteral("zoom-6.2.0-1-x86_64.pkg.tar.zst"));
         QCOMPARE(look.groups.at(0).files.last().name, QStringLiteral("Obsidian-1.7.AppImage"));
+    }
+
+    // The card and split-rock-bring itself, on a pretend locked drive.
+    void bringingThingsOver()
+    {
+        OldComputer old;
+        QVERIFY(old.make());
+        QTemporaryDir store;
+        Helpers h(store.path());
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        QStringList written;
+        bring->setWriteDown([&written](const QString &, const QString &title, const QString &, QString *) {
+            written.append(title);
+            return true;
+        });
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QCOMPARE(bring->drives().size(), 1);
+        bring->openDrive(QStringLiteral("/dev/old"));
+        QCOMPARE(bring->stage(), QStringLiteral("unlock"));
+        bring->unlock(QStringLiteral("wrong"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("unlock"));
+        QTRY_COMPARE(bring->problem(), QStringLiteral("That password didn't open the drive."));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QCOMPARE(bring->system(), QStringLiteral("CachyOS"));
+        QCOMPARE(bring->stays().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Wi-Fi and other passwords CachyOS kept for you"));
+        QStringList asked;
+        for (const QVariant &each : bring->files()) {
+            const QVariantMap file = each.toMap();
+            // Saved passwords come only when the person ticks them.
+            QCOMPARE(file.value(QStringLiteral("chosen")).toBool(), !file.value(QStringLiteral("asked")).toBool());
+            if (file.value(QStringLiteral("asked")).toBool())
+                asked.append(file.value(QStringLiteral("title")).toString());
+        }
+        // The browser they used is the first they look for.
+        QCOMPARE(asked, (QStringList{QStringLiteral("Output Browser"), QStringLiteral("Output Browser, opened in Firefox"),
+                                     QStringLiteral("Firefox"), QStringLiteral("SSH and signing keys")}));
+        // Back lets go of the drive, and it is locked again.
+        bring->back();
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QVERIFY(bring->drives().first().toMap().value(QStringLiteral("locked")).toBool());
+        bring->openDrive(QStringLiteral("/dev/old"));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        bring->choose(QStringLiteral("videos"), false);
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        bring->start();
+        QVERIFY(bring->busy());
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(written, QStringList{QStringLiteral("Brought things over from CachyOS")});
+        QCOMPARE(old.read(QStringLiteral("new/Documents/Budget.ods")), QByteArray("mine"));
+        QCOMPARE(old.read(QStringLiteral("new/Documents/Budget (from CachyOS).ods")), QByteArray("theirs"));
+        QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Videos/lake.mkv"))));
+        QVERIFY(bring->signInNeeded());
+        QVERIFY(old.locked());
+        // The password reached the program that opens the drive, and no log.
+        QVERIFY(!old.read(QStringLiteral("asked")).contains("right"));
+        QVERIFY(!bring->log().contains(QStringLiteral("right")));
+
+        bring->undo();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("undone"), 15000);
+        QVERIFY(!bring->signInNeeded());
+        QCOMPARE(old.read(QStringLiteral("new/Documents/Budget.ods")), QByteArray("mine"));
+        QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Documents/letter.txt"))));
+        bring->close();
+        QVERIFY(bring->stage().isEmpty());
+    }
+
+    // What an install saved from Windows, brought in from its USB drive, with
+    // the apps that do its programs' jobs.
+    void bringingThingsInFromAUsbDrive()
+    {
+        OldComputer old;
+        QVERIFY(old.makeSaved());
+        Helpers h;
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        bring->setAppScript(old.appScript());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QCOMPARE(bring->drives().size(), 1);
+        QCOMPARE(bring->drives().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("PAT"));
+        QVERIFY(old.locked());
+        bring->openDrive(QStringLiteral("/dev/usb1"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(bring->windows());
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        QMap<QString, QVariantMap> programs;
+        for (const QVariant &each : bring->programs())
+            programs.insert(each.toMap().value(QStringLiteral("id")).toString(), each.toMap());
+        QCOMPARE(programs.size(), 6);
+        QCOMPARE(programs[QStringLiteral("chrome")].value(QStringLiteral("detail")).toString(), QStringLiteral("The same app"));
+        for (const char *ticked : {"chrome", "word", "spotify"})
+            QVERIFY2(programs[QLatin1String(ticked)].value(QStringLiteral("chosen")).toBool(), ticked);
+        for (const char *said : {"photos", "canva", "valorant"})
+            QVERIFY2(!programs[QLatin1String(said)].value(QStringLiteral("adds")).toBool(), said);
+        QCOMPARE(programs[QStringLiteral("photos")].value(QStringLiteral("detail")).toString(), QStringLiteral("Gwenview, already here"));
+        bring->chooseProgram(QStringLiteral("valorant"), true);
+        bring->chooseProgram(QStringLiteral("word"), false);
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        bring->back();
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        bring->next();
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(old.read(QStringLiteral("added")), QByteArray("flathub com.google.Chrome\n"));
+        QStringList said;
+        for (const QVariant &each : bring->results())
+            said.append(each.toMap().value(QStringLiteral("title")).toString());
+        QCOMPARE(said, (QStringList{QStringLiteral("Your desktop waits for your next sign-in"), QStringLiteral("One app was added"),
+                                    QStringLiteral("One app couldn't be added"), QStringLiteral("One thing was never on the USB drive")}));
+        QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
+        QVERIFY(old.locked());
+        // The dock is told of the app just added, not only of those here before.
+        bool pinned = false;
+        QDirIterator records(old.path(QStringLiteral("new/.local/share/split-rock/bring")), {QStringLiteral("plan.json")}, QDir::Files, QDirIterator::Subdirectories);
+        while (records.hasNext()) {
+            QFile plan(records.next());
+            QVERIFY(plan.open(QIODevice::ReadOnly));
+            pinned = plan.readAll().contains("com.google.Chrome.desktop");
+        }
+        QVERIFY(pinned);
+        bring->undo();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("undone"), 15000);
+        QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Documents/letter.txt"))));
+        QCOMPARE(bring->results().last().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("The apps that were added stayed"));
+    }
+
+    void stoppingABringCarriesOnLater()
+    {
+        OldComputer old;
+        QVERIFY(old.make(300));
+        QTemporaryDir store;
+        Helpers h(store.path());
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        bring->openDrive(QStringLiteral("/dev/old"));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        bring->next();
+        bring->start();
+        QTRY_VERIFY(bring->done() > 0);
+        bring->stop();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("files"), 10000);
+        QVERIFY(bring->problem().startsWith(QStringLiteral("Stopped.")));
+        bring->next();
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 20000);
+        QCOMPARE(QFileInfo(old.path(QStringLiteral("new/Videos/lake.mkv"))).size(), qint64(300) * 1024 * 1024);
+        // Both runs, the one cut short too, can be taken back out.
+        bring->undo();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("undone"), 15000);
+        QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Videos/lake.mkv"))));
     }
 
     void tidyUpMovesWhatIsTickedToTheTrash()

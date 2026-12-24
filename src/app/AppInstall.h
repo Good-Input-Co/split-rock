@@ -167,6 +167,9 @@ public:
     static qint64 totalKb(const QList<App> &apps);
 
     void setSearchScript(const QString &script) { m_searchScript = script; }
+    // The script that installs a Flatpak app as the person: $1 the remote, $2
+    // the app's id. Bring your things adds apps with it too.
+    static QString flathubScript();
     void setFlathubScript(const QString &script) { m_flathubScript = script; }
     // The script Flathub's apps install through, run as the person with the
     // remote and the app: tests run it with stand-ins.

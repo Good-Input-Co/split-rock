@@ -9,6 +9,8 @@ Column {
     property string now
     // "3 of 12" beside what it is doing; off where the count means nothing.
     property bool showCount: true
+    // How far, in words of the card's own, such as "4 GB of 12 GB".
+    property string count: progress.done + " of " + progress.total
     property color tone: theme.accent
     property alias barObjectName: bar.objectName
     width: parent ? parent.width : 0
@@ -33,10 +35,11 @@ Column {
             SequentialAnimation on x {
                 running: progress.total <= 0 && progress.visible
                 loops: Animation.Infinite
+                // Once there is a count, the bar fills from its start.
+                onStopped: fill.x = 0
                 NumberAnimation { from: 0; to: bar.width - fill.width; duration: 1100; easing.type: Easing.InOutSine }
                 NumberAnimation { from: bar.width - fill.width; to: 0; duration: 1100; easing.type: Easing.InOutSine }
             }
-            onVisibleChanged: if (progress.total > 0) x = 0
         }
     }
     Row {
@@ -53,7 +56,7 @@ Column {
             id: countText
             visible: progress.total > 0 && progress.showCount
             textFormat: Text.PlainText
-            text: progress.done + " of " + progress.total
+            text: progress.count
             color: theme.quiet
             font.pixelSize: 14
         }

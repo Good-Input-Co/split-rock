@@ -8,6 +8,7 @@
 #include "desktop/AppIcons.h"
 #include "settings/SettingsHistory.h"
 
+#include <QQmlEngine>
 #include <QDir>
 #include <QFile>
 #include <QClipboard>
@@ -23,6 +24,7 @@
 #include <QTest>
 
 #include "AdminStandIn.h"
+#include "OldComputer.h"
 
 #include <algorithm>
 #include <functional>
@@ -742,6 +744,80 @@ private Q_SLOTS:
         tidy->close();
         full->setGeometry(0, 0, 560, 800);
 
+        // Bring your things: each step, on a pretend locked drive.
+        OldComputer old;
+        QVERIFY(old.make());
+        BringOver *bring = c.bringOver();
+        bring->setProgram(old.program());
+        full->setGeometry(0, 0, 560, 680);
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QCOMPARE(full->title(), QStringLiteral("Bring your things"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("60-bring-drives"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringDrive-/dev/old")), "clicked");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("unlock"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("61-bring-unlock"));
+        // Typed and sent with Enter; the field is empty again at once.
+        QQuickItem *secret = find(full, QStringLiteral("bringSecret"));
+        QVERIFY(secret && secret->isVisible());
+        QVERIFY(secret->property("focus").toBool());
+        secret->setProperty("text", QStringLiteral("wrong"));
+        QMetaObject::invokeMethod(secret, "send");
+        QVERIFY(secret->property("text").toString().isEmpty());
+        QTRY_VERIFY(!bring->problem().isEmpty());
+        shows(QStringLiteral("bringCard"), QStringLiteral("62-bring-wrong"));
+        secret->setProperty("text", QStringLiteral("right"));
+        QMetaObject::invokeMethod(secret, "send");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("63-bring-files"));
+        // All of it at once: what is asked about, and what stays behind.
+        QVERIFY(find(full, QStringLiteral("bringStays"))->isVisible());
+        full->setGeometry(0, 0, 560, 1600);
+        shows(QStringLiteral("bringCard"), QStringLiteral("63-bring-files-whole"));
+        full->setGeometry(0, 0, 560, 680);
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("setup"));
+        settle();
+        shows(QStringLiteral("bringCard"), QStringLiteral("64-bring-setup"));
+        full->setGeometry(0, 0, 420, 800);
+        shows(QStringLiteral("bringCard"), QStringLiteral("65-bring-narrow"));
+        full->setGeometry(0, 0, 560, 680);
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringStart")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        shows(QStringLiteral("bringCard"), QStringLiteral("66-bring-done"));
+        bring->close();
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QCOMPARE(bring->earlier().size(), 2);
+        shows(QStringLiteral("bringCard"), QStringLiteral("67-bring-earlier"));
+        bring->close();
+        // From the USB drive an install saved Windows' things to.
+        OldComputer saved;
+        QVERIFY(saved.makeSaved());
+        bring->setProgram(saved.program());
+        bring->setAppScript(saved.appScript());
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("68-bring-usb"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringSaved")), "clicked");
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("69-bring-usb-files"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("70-bring-programs"));
+        full->setGeometry(0, 0, 420, 800);
+        shows(QStringLiteral("bringCard"), QStringLiteral("71-bring-programs-narrow"));
+        full->setGeometry(0, 0, 560, 680);
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        settle();
+        shows(QStringLiteral("bringCard"), QStringLiteral("72-bring-usb-setup"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringStart")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        shows(QStringLiteral("bringCard"), QStringLiteral("73-bring-usb-done"));
+        bring->close();
+        full->setGeometry(0, 0, 560, 800);
+
         QVERIFY(opens(QStringLiteral("restore")));
         QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
         shows(QStringLiteral("restoreCard"), QStringLiteral("35-restore-ready"));
@@ -1060,6 +1136,32 @@ private Q_SLOTS:
         shows(QStringLiteral("spaceCard"), QStringLiteral("41-space-narrow"));
         space->close();
         QTRY_VERIFY(!full->isVisible());
+    }
+
+    // The bar moves back and forth until there is a count, then fills from
+    // its start: wherever it was at that moment, it goes back there.
+    void aBarWithACountStartsAtItsStart()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import \"file://" PROJECT_DIR "/qml\"\n"
+                          "Item { id: top; width: 400; height: 60\n"
+                          "property alias total: bar.total\n"
+                          "QtObject { id: theme; property color accent: 'black'; property color chip: 'grey'\n"
+                          "property color text: 'black'; property color quiet: 'grey'; property bool dark: false }\n"
+                          "CardProgress { id: bar; barObjectName: 'bar'; done: 40 } }", QUrl());
+        QScopedPointer<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        QQuickWindow window;
+        qobject_cast<QQuickItem *>(made.data())->setParentItem(window.contentItem());
+        window.show();
+        auto *fill = made->findChild<QQuickItem *>(QStringLiteral("bar"))->childItems().first();
+        QTRY_VERIFY(fill->x() > 20);
+        made->setProperty("total", 100);
+        QCOMPARE(fill->x(), 0.0);
+        QTRY_COMPARE(fill->width(), 160.0);
+        QCOMPARE(fill->x(), 0.0);
     }
 };
 
