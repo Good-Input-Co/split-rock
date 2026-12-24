@@ -89,7 +89,7 @@ struct Desk {
     TrialLook trial;
     QStringList urlsOpened;
     SavedThings savedThings;
-    bool welcoming = false;
+    Welcome welcome = Welcome::None;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -126,7 +126,7 @@ struct Desk {
         hooks.trial = [this](const QDate &) { return trial; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
         hooks.savedThings = [this] { return savedThings; };
-        hooks.welcoming = [this] { return welcoming; };
+        hooks.welcome = [this] { return welcome; };
         hooks.appName = [](const QString &id) {
             return id == QLatin1String("org.mozilla.firefox") ? QStringLiteral("Firefox") : appName(id);
         };
@@ -1423,14 +1423,14 @@ private Q_SLOTS:
         const QStringList bring{QStringLiteral("bring")};
         Desk d;
         d.savedThings = {saved, false};
-        d.welcoming = true;
+        d.welcome = Welcome::SettingUp;
         d.core->seeFilesystems({saved});
         d.core->openWaiting();
         QVERIFY(d.opened.isEmpty() && d.ticker.isEmpty() && d.core->openWaits());
         // A moment between Set up's programs is not its end.
-        d.welcoming = false;
+        d.welcome = Welcome::None;
         d.core->openWaiting();
-        d.welcoming = true;
+        d.welcome = Welcome::SettingUp;
         d.core->openWaiting();
         QVERIFY(d.opened.isEmpty());
         // Left open for long, the ticker says it, once.
@@ -1438,7 +1438,7 @@ private Q_SLOTS:
         d.core->openWaiting();
         d.core->openWaiting();
         QCOMPARE(d.ticker, QStringList{QStringLiteral("Your things are here · Bring them in | The USB drive they were saved to is plugged in")});
-        d.welcoming = false;
+        d.welcome = Welcome::None;
         d.core->openWaiting();
         d.core->openWaiting();
         QCOMPARE(d.opened, bring);
@@ -1452,7 +1452,7 @@ private Q_SLOTS:
         // Plugged in over the welcome: said at once, and opened from there.
         d.opened.clear();
         d.ticker.clear();
-        d.welcoming = true;
+        d.welcome = Welcome::SettingUp;
         d.core->seeFilesystems({});
         d.core->seeFilesystems({saved});
         QCOMPARE(d.ticker.size(), 1);
@@ -1467,18 +1467,27 @@ private Q_SLOTS:
         QVERIFY(!d.core->openWaits());
         d.core->seeFilesystems({saved});
         d.savedThings = {};
-        d.welcoming = false;
+        d.welcome = Welcome::None;
         d.core->openWaiting();
         d.core->openWaiting();
         QVERIFY(d.opened.isEmpty() && !d.core->openWaits());
 
-        const auto run = [](const QString &line) { return isWelcome(line.split(QLatin1Char(' '))); };
-        QVERIFY(run(QStringLiteral("/usr/bin/shuffle-settings --first-run")));
-        QVERIFY(run(QStringLiteral("/usr/bin/shuffle-settings --welcome setup")));
-        QVERIFY(run(QStringLiteral("/bin/bash /usr/bin/shuffle-setup on")));
-        QVERIFY(!run(QStringLiteral("/usr/bin/shuffle-settings")));
-        QVERIFY(!run(QStringLiteral("/usr/bin/shuffle-settings --start")));
-        QVERIFY(!run(QString()));
+        // The start page may stay open for days: the ticker says it at once.
+        Desk later;
+        later.savedThings = {saved, false};
+        later.welcome = Welcome::StartPage;
+        later.core->seeFilesystems({saved});
+        QCOMPARE(later.ticker.size(), 1);
+        QVERIFY(later.opened.isEmpty());
+
+        const auto is = [](const QString &line, bool reached = false) { return welcomeOf(line.split(QLatin1Char(' ')), reached); };
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --first-run")), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --first-run"), true), Welcome::StartPage);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --start")), Welcome::StartPage);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --welcome setup"), true), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/bin/bash /usr/bin/shuffle-setup on"), true), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings")), Welcome::None);
+        QCOMPARE(is(QString()), Welcome::None);
     }
 
     void theInstallersNoteAndTheAnswerToItAreRead()

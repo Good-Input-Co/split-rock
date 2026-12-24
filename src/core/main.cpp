@@ -61,6 +61,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <algorithm>
 #include <chrono>
 
 #include <pwd.h>
@@ -153,19 +154,23 @@ QString splitRockProgram()
     return QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM);
 }
 
-// Whether a program of this person's is setting the desktop up or welcoming
-// them to it (isWelcome).
-bool welcoming()
+// What of this person's a card would open over (welcomeOf). Shuffle leaves an
+// empty file once its Set up has come to the start page.
+Welcome welcomeNow()
 {
+    const QString state = qEnvironmentVariable("XDG_STATE_HOME");
+    const bool reached = QFileInfo::exists((state.isEmpty() ? QDir::homePath() + QStringLiteral("/.local/state") : state)
+                                           + QStringLiteral("/shuffle/start-page-reached"));
+    Welcome found = Welcome::None;
     const uint me = getuid();
     for (const QString &pid : QDir(QStringLiteral("/proc")).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         if (!pid.at(0).isDigit() || QFileInfo(QStringLiteral("/proc/") + pid).ownerId() != me)
             continue;
         QFile file(QStringLiteral("/proc/%1/cmdline").arg(pid));
-        if (file.open(QIODevice::ReadOnly) && isWelcome(QString::fromLocal8Bit(file.readAll()).split(QChar::Null, Qt::SkipEmptyParts)))
-            return true;
+        if (file.open(QIODevice::ReadOnly))
+            found = std::max(found, welcomeOf(QString::fromLocal8Bit(file.readAll()).split(QChar::Null, Qt::SkipEmptyParts), reached));
     }
-    return false;
+    return found;
 }
 
 // Notifications Core sent, by id, so a tap on one opens its topic's card.
@@ -674,7 +679,7 @@ int main(int argc, char **argv)
                                    + QStringLiteral("/split-rock/bring/saved-things.json"),
                                me ? QString::fromLocal8Bit(me->pw_name) : QString());
     };
-    hooks.welcoming = [] { return welcoming(); };
+    hooks.welcome = [] { return welcomeNow(); };
     hooks.openUrl = [](const QString &url) { QProcess::startDetached(QStringLiteral("xdg-open"), {url}); };
     // Shuffle's bottom surface is the one part every Shuffle install has.
     hooks.shuffle = [] {

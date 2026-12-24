@@ -483,11 +483,11 @@ void Core::openWaiting()
         m_bringWaits = false;
         return;
     }
-    if (m_hooks.welcoming()) {
+    if (const Welcome welcome = m_hooks.welcome(); welcome != Welcome::None) {
         m_bringClear = 0;
-        // Someone who just plugged the drive in, or leaves the start page
-        // open, still hears of it.
-        if (!m_bringSaid && (!m_bringAtSignIn || m_bringSince.secsTo(m_hooks.now()) >= 600)) {
+        // Someone who just plugged the drive in, or has the start page or a
+        // long Set up before them, still hears of it.
+        if (!m_bringSaid && (!m_bringAtSignIn || welcome == Welcome::StartPage || m_bringSince.secsTo(m_hooks.now()) >= 600)) {
             m_bringSaid = true;
             write(QStringLiteral("Bring  The USB drive your things were saved to is here; said so, as the welcome is open."));
             if (m_hooks.notify)

@@ -36,14 +36,21 @@ SavedThings readSavedThings(const QString &note, const QString &answer, const QS
     return {drive, how == QLatin1String("later")};
 }
 
-bool isWelcome(const QStringList &commandLine)
+Welcome welcomeOf(const QStringList &commandLine, bool startPageReached)
 {
     const QString program = commandLine.value(0).section(QLatin1Char('/'), -1);
-    if (program == QLatin1String("shuffle-settings"))
-        return commandLine.contains(QStringLiteral("--first-run")) || commandLine.contains(QStringLiteral("--welcome"));
+    if (program == QLatin1String("shuffle-settings")) {
+        if (commandLine.contains(QStringLiteral("--start")))
+            return Welcome::StartPage;
+        if (commandLine.contains(QStringLiteral("--first-run")))
+            return startPageReached ? Welcome::StartPage : Welcome::SettingUp;
+        return commandLine.contains(QStringLiteral("--welcome")) ? Welcome::SettingUp : Welcome::None;
+    }
     // A script runs as its interpreter's first argument.
     return program == QLatin1String("plasma-welcome") || program == QLatin1String("shuffle-setup")
-        || commandLine.value(1).section(QLatin1Char('/'), -1) == QLatin1String("shuffle-setup");
+            || commandLine.value(1).section(QLatin1Char('/'), -1) == QLatin1String("shuffle-setup")
+        ? Welcome::SettingUp
+        : Welcome::None;
 }
 
 } // namespace splitrock::core

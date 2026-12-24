@@ -54,7 +54,7 @@ public:
         // Things an install saved to a USB drive, not brought over yet.
         std::function<SavedThings()> savedThings = [] { return SavedThings(); };
         // Whether the desktop is being set up, or welcoming the person.
-        std::function<bool()> welcoming = [] { return false; };
+        std::function<Welcome()> welcome = [] { return Welcome::None; };
         // Whether KDE's settings page by that name, such as kcm_bluetooth,
         // is installed, and opening it.
         std::function<bool(const QString &page)> hasSettings = [](const QString &) { return true; };

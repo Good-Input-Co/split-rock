@@ -27,9 +27,13 @@ struct SavedThings {
 // split-rock-bring keeps.
 SavedThings readSavedThings(const QString &note, const QString &answer, const QString &person);
 
-// Whether a program running for the person, by its command line, is setting
-// the desktop up or welcoming them to it: Shuffle's Set up and its first start
-// page, or Plasma's own welcome. A card doesn't open over those.
-bool isWelcome(const QStringList &commandLine);
+// What a card doesn't open over: the desktop being set up, or Shuffle's start
+// page, which may stay open for days.
+enum class Welcome { None, StartPage, SettingUp };
+
+// What a program running for the person is, by its command line: Shuffle's Set
+// up or start page, or Plasma's own welcome. Set up becomes the start page in
+// the same window; startPageReached says that it has.
+Welcome welcomeOf(const QStringList &commandLine, bool startPageReached);
 
 } // namespace splitrock::core

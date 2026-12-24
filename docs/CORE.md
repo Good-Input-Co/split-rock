@@ -273,8 +273,10 @@ sign-in, and whenever it is plugged in later, a few seconds after it goes in.
 - It never opens over a welcome. While Shuffle's Set up, the start page it
   leads to or Plasma's own welcome is open, Core waits, and opens the card about
   ten seconds after the last of them closes. Meanwhile the ticker says "Your
-  things are here · Bring them in": at once for a drive just plugged in, after
-  ten minutes for one that was there at sign-in.
+  things are here · Bring them in": at once for a drive just plugged in or with
+  the start page open, after ten minutes for one that was there at sign-in while
+  Set up runs. Set up becomes the start page in the same window, and leaves
+  `shuffle/start-page-reached` in the person's state folder when it does.
 - A desktop that restarts takes its windows with it. A card that ends that way
   opens again, twice at most. What was copied so far is kept, and starting
   again carries on.
