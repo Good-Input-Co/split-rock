@@ -221,8 +221,135 @@ private Q_SLOTS:
         update->close();
         QTRY_VERIFY(!full->isVisible());
     }
+    // The lists couldn't be fetched: the card says so and offers another
+    // try, with no word that anything is up to date.
+    void theUpdateCardSaysItCouldNotCheck()
+    {
+        QTemporaryDir store;
+        Helpers h(store.path());
+        SystemUpdate *update = h.systemUpdate();
+        update->setElevate({});
+        update->setLookScript(QStringLiteral("printf '@@ system\\n@@ unfetched\\n@@ community\\n@@ end\\n'"));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("update")));
+        window->show();
+        window->setGeometry(0, 0, 560, 800);
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QQuickWindow *full = window.get();
+        QTRY_COMPARE(update->stage(), QStringLiteral("unfetched"));
+        settle();
+        QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
+                 QStringLiteral("Couldn't check for updates"));
+        QVERIFY(!find(full, QStringLiteral("updateButton"))->isVisible());
+        QVERIFY(find(full, QStringLiteral("updateAgain"))->isVisible());
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23c-update-unfetched"));
+        update->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("updateAgain")), "clicked");
+        QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
+        update->close();
+    }
+
     // The card stopped waiting but the update goes on in the register: said
     // calmly, with no Try again.
+    // No restore point could be taken: nothing changed, and the card asks
+    // whether to repair them or go on without one.
+    void aCardAsksWhenNoRestorePointCanBeTaken()
+    {
+        QTemporaryDir store;
+        const QString fixed = store.filePath(QStringLiteral("fixed"));
+        const QString jobs = store.filePath(QStringLiteral("jobs"));
+        Helpers h(store.path());
+        SystemUpdate *update = h.systemUpdate();
+        update->setElevate({});
+        update->setTakesPoints(true);
+        update->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update->setAdmin(adminStandIn(QStringLiteral(
+            "echo \"$1 $3\" >> '%2'\n"
+            "[ \"$1\" = restore-repair ] && { sleep 0.6; touch '%1'; exit 0; }\n"
+            "[ \"$3\" = 0 ] || [ -e '%1' ] || { echo 'split-rock-admin: refused: no restore point (broken): IO Error'; exit 2; }\n"
+            "echo 'upgrading firefox...'").arg(fixed, jobs)));
+        update->setAppsScript(QStringLiteral("echo Updating apps"));
+        update->setAfterScript(QStringLiteral("printf '@@ end\\n'"));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("update")));
+        window->show();
+        window->setGeometry(0, 0, 560, 800);
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QQuickWindow *full = window.get();
+        const auto tap = [full](const char *name) {
+            QQuickItem *pill = find(full, QString::fromLatin1(name));
+            if (!pill || !pill->isVisible())
+                return false;
+            return QMetaObject::invokeMethod(pill, "clicked");
+        };
+        const auto shown = [full](const char *name) {
+            QQuickItem *item = find(full, QString::fromLatin1(name));
+            return item && item->isVisible();
+        };
+        const auto start = [&] {
+            update->check();
+            QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
+            update->start();
+            update->confirm();
+            QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("failed"), 10000);
+        };
+        start();
+        QCOMPARE(update->pointsState(), QStringLiteral("failed"));
+        QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
+                 QStringLiteral("No restore point could be taken"));
+        QVERIFY(!shown("updateAgain"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23c-update-no-restore-point"));
+
+        // Without one: that update alone, and the next asks again.
+        QVERIFY(tap("pointsWithout"));
+        QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("done"), 10000);
+        QCOMPARE(update->pointsState(), QString());
+        start();
+        QCOMPARE(update->pointsState(), QStringLiteral("failed"));
+
+        // Repaired, then the same update with one.
+        QVERIFY(tap("pointsRepair"));
+        QVERIFY(update->busy());
+        settle();
+        shoot(full, QStringLiteral("23d-update-repairing"));
+        QTRY_COMPARE_WITH_TIMEOUT(update->pointsState(), QStringLiteral("repaired"), 10000);
+        QVERIFY(!shown("pointsWithout") && !shown("pointsRepair"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23e-update-repaired"));
+        QVERIFY(tap("pointsAgain"));
+        QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("done"), 10000);
+        QFile log(jobs);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(log.readAll()), QStringLiteral("update 1\nupdate 0\nupdate 1\nrestore-repair \nupdate 1\n"));
+        update->close();
+
+        // Restore points' own card offers the repair, with nothing to go on
+        // with.
+        QFile::remove(fixed);
+        RestorePoints *restore = h.restorePoints();
+        restore->setElevate({});
+        restore->setAdmin(adminStandIn(QStringLiteral("exit 2")));
+        restore->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/chores/restore-look.txt'; printf '@@ stopped\\ngone\\n@@ end\\n'"));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+        QTRY_VERIFY(shown("restoreStopped"));
+        QVERIFY(!shown("pointsWithout"));
+        full->setGeometry(0, 0, 560, 1000);
+        settle();
+        shoot(full, QStringLiteral("23f-restore-stopped"));
+        QVERIFY(tap("pointsRepair"));
+        QTRY_COMPARE(restore->pointsState(), QStringLiteral("unrepaired"));
+        restore->close();
+    }
+
     void theUpdateCardSaysAChangeCarriesOn()
     {
         QTemporaryDir store;

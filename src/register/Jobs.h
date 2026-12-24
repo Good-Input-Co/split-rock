@@ -35,6 +35,7 @@ const Job *findJob(const QString &name);
 
 // The title for one run: "Install firefox", "Update", from the job's own
 // title and its checked arguments.
-QString titleFor(const Job &job, const QStringList &arguments);
+// A restore point is promised only where the computer takes them.
+QString titleFor(const Job &job, const QStringList &arguments, bool takesPoints = true);
 
 } // namespace splitrock::reg

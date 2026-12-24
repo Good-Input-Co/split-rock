@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "register/Register.h"
 
+#include "app/TakesPoints.h"
 #include "register/Jobs.h"
 #include "register/Protector.h"
 
@@ -361,7 +362,7 @@ QString Register::Start(const QString &name, const QStringList &arguments)
     run.uid = uid;
     run.job = job->name;
     run.arguments = arguments;
-    run.title = titleFor(*job, arguments);
+    run.title = titleFor(*job, arguments, computerTakesPoints());
     if (job->own && m_protector) {
         const QString named = m_protector->describe(job->name, arguments, uid, false);
         if (!named.isEmpty())

@@ -32,6 +32,8 @@
 #                                           the one the computer runs on or
 #                                           starts from
 #   restore-undo PRE POST                   put back what changed between two
+#   restore-repair                          make taking restore points work
+#                                           again, and check that it does
 #   start-service UNIT                      start a system service that stopped
 #                                           working, and only one that did
 #   flatpak-back APP COMMIT                 take a system Flathub app back to
@@ -49,7 +51,10 @@
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
 # SNAP is 1 to take a restore point before and after, 0 not to; where
-# pacman's snap-pac hook takes them itself, none is taken here.
+# pacman's snap-pac hook takes them itself, none is taken here. Where one is
+# asked for, on a computer that takes them, and can't be taken, the job stops
+# before it changes anything: only the person says to go on without one, and
+# 0 is how a card says they did.
 
 set -u
 export LANG=C LC_ALL=C
@@ -77,10 +82,24 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     units=/usr/lib/systemd/system
     pkgcache=/var/cache/pacman/pkg
     dblock=/var/lib/pacman/db.lck
+    points=/.snapshots
+    state=/var/lib/split-rock
+    run=/run/split-rock-points
+    loader=/usr/lib/ld-linux-x86-64.so.2
+    trace=LD_TRACE_LOADED_OBJECTS
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
     dblock=${SPLIT_ROCK_ADMIN_DBLOCK:-/var/lib/pacman/db.lck}
+    # Where restore points are kept, and what is remembered between jobs.
+    points=${SPLIT_ROCK_ADMIN_POINTS:-/.snapshots}
+    state=${SPLIT_ROCK_ADMIN_STATE:-/var/lib/split-rock}
+    # What the drive had no room for, or could not take, until a restart.
+    run=${SPLIT_ROCK_ADMIN_RUN:-/run/split-rock-points}
+    loader=${SPLIT_ROCK_ADMIN_LOADER:-/usr/lib/ld-linux-x86-64.so.2}
+    # What asks the loader to read a file and not run it; a stand-in for the
+    # loader would itself only be read, so a test names another.
+    trace=${SPLIT_ROCK_ADMIN_TRACE:-LD_TRACE_LOADED_OBJECTS}
     # Where the system's settings folders are, for Protector's switches.
     etc=${SPLIT_ROCK_ADMIN_ETC:-/etc}
     units=${SPLIT_ROCK_ADMIN_UNITS:-/usr/lib/systemd/system}
@@ -140,13 +159,79 @@ is_name() {
     return 1
 }
 
-# Whether Split Rock takes the restore points itself: asked to, on a computer
-# that takes them, and with no snap-pac hook, which takes a pair around every
-# pacman run by itself, so a second pair would only double the list.
-own_point() {
-    [ "${1-}" = 1 ] || return 1
-    command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] || return 1
-    ! ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac
+# Whether this computer takes restore points at all: snapper, set up for the
+# system, on a drive it can take them of. One that never did isn't asked
+# about them at every change.
+takes_points() {
+    command -v snapper >/dev/null 2>&1 && [ -f "$etc/snapper/configs/root" ] || return 1
+    [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ]
+}
+
+# pacman's snap-pac hook takes a pair around every pacman run by itself, so a
+# second pair would only double the list.
+snap_pac() {
+    ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac
+}
+
+# One restore point, its number in taken; what snapper said in said.
+take() {
+    said=$(snapper -c root create "$@" --cleanup-algorithm number --print-number 2>&1)
+    status=$?
+    taken=$(printf '%s\n' "$said" | grep -x '[0-9][0-9]*' | tail -n 1)
+    [ $status -eq 0 ] && [ -n "$taken" ]
+}
+
+# That one can be taken, by taking one and deleting it.
+try_point() {
+    take --type single --description "Split Rock: Check" || return 1
+    snapper -c root delete "$taken" >/dev/null 2>&1
+    return 0
+}
+
+# One could be taken, or is about to be tried again.
+point_taken() { rm -f -- "$state/no-restore-point" "$run/no-restore-point"; }
+
+# Remembered for Health check and Protector until one is taken again: when,
+# and why, as far as it can be told. Cleared before each try, so a restore point
+# never holds an old one.
+point_failed() {
+    why=broken
+    case $said in *"No space left"*|*"Disk quota"*) why=full ;; esac
+    free=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
+    is_number "$free" && [ "$free" -lt 102400 ] && why=full
+    # As when the computer was started from a restore point.
+    case ,$(findmnt -no OPTIONS / 2>/dev/null), in *,ro,*) why=readonly ;; esac
+    # A full drive may make the file with nothing in it, or not make it at
+    # all, and one that can only be read makes none: then it is remembered in
+    # memory, until a restart. Health check reads it as the person, so it is
+    # open to read, and not in the register's own folder, which is closed.
+    point_taken 2>/dev/null
+    (
+        umask 022
+        for kept in "$state" "$run"; do
+            mkdir -p "$kept" 2>/dev/null
+            { printf '%s\n' "$why" > "$kept/no-restore-point"; } 2>/dev/null
+            [ "$(cat "$kept/no-restore-point" 2>/dev/null)" = "$why" ] && break
+        done
+    )
+    said=$(printf '%s' "$said" | tr '\n' ' ')
+}
+
+# The restore point before a change, its number in pre, or empty where none
+# is wanted, the computer takes none, or snap-pac takes it. The job stops here
+# when it can't be taken.
+point_before() {
+    pre=
+    [ "$2" = 1 ] && takes_points || return 0
+    point_taken
+    if snap_pac; then
+        # Its hook goes on whether or not it took one, so it is tried first.
+        try_point && return 0
+    else
+        take --type pre --description "$1" && pre=$taken && return 0
+    fi
+    point_failed
+    refuse "no restore point ($why): $said"
 }
 
 # Old copies of packages, as paccache finds them keeping the newest of each
@@ -276,10 +361,7 @@ transaction() {
     desc=$1 snap=$2 log=$3
     shift 3
     trap '' HUP PIPE
-    pre=
-    if own_point "$snap"; then
-        pre=$(snapper -c root create --type pre --cleanup-algorithm number --print-number --description "$desc") || pre=
-    fi
+    point_before "$desc" "$snap"
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     : > "$log"
     command -v stdbuf >/dev/null 2>&1 && set -- stdbuf -oL "$@"
@@ -365,6 +447,109 @@ check_sources() {
     [ -z "$outside" ] || refuse "only inputOS's own shelf and Flathub install from here, and this needs ${outside% }"
 }
 
+# An app is built against the parts of the system its source has now. Where
+# the package lists are newer than the system, as after an update that failed
+# once they were fetched, or while something installed holds part of one back,
+# pacman installs the app without those parts and says it worked, and the app
+# may not open. pacman sees to a library whose name carries its version; it
+# says nothing of one such as Qt, whose apps need at least the 6.x they were
+# built with. So where anything the app needs waits for an update, the app is
+# fetched and unpacked to one side, and the system's own loader reads its
+# programs and says whether everything they use is here. Nothing of the app
+# runs. Only one that can't open is refused; most can, and install as always.
+check_opens() {
+    command -v pactree >/dev/null 2>&1 && [ -x "$loader" ] || return 0
+    behind=$(pacman -Qu 2>/dev/null | awk '$3 == "->" { print $1 }')
+    [ -n "$behind" ] || return 0
+    needs=$(for app in "$@"; do pactree -slu -- "$app" 2>/dev/null; done)
+    waiting=$(among "$behind" "$needs")
+    [ -n "$waiting" ] || return 0
+    targets=$(pacman -Sp --needed --noconfirm --print-format '%n' -- "$@" 2>/dev/null) || return 0
+    [ -n "$targets" ] || return 0
+
+    # One of the system's own parts would move alone, ahead of the rest.
+    why=
+    for t in $targets; do
+        printf '%s\n' "$behind" | grep -qxF -- "$t" && why="$t would be updated alone" && break
+    done
+    if [ -z "$why" ]; then
+        echo "Checking that it opens on this computer"
+        pacman -Sw --needed --noconfirm --noprogressbar --color never -- "$@" || exit 1
+        # Any left by a check that was cut off.
+        find /var/tmp -mindepth 1 -maxdepth 1 -type d -name 'split-rock-check-??????' -user "$(id -u)" -mmin +60 \
+            -exec rm -rf -- {} + 2>/dev/null
+        aside=$(mktemp -d /var/tmp/split-rock-check-XXXXXX) || refuse "no room to check $1"
+        trap 'rm -rf -- "$aside"' EXIT
+        trap 'exit 1' HUP INT TERM PIPE
+        # A package's file name has no spaces.
+        for f in $(pacman -Sp --needed --noconfirm --print-format '%l' -- "$@" 2>/dev/null | sed -n 's|^file://||p'); do
+            said=$(bsdtar -xf "$f" -C "$aside" --exclude '.*' usr 2>&1) && continue
+            rm -rf -- "$aside"
+            case $said in *"No space left"*|*"Disk quota"*) refuse "no room to check $1" ;; esac
+            refuse "couldn't check $1: $said"
+        done
+        why=$(cannot_open "$aside")
+        rm -rf -- "$aside"
+        trap - EXIT HUP INT TERM PIPE
+    fi
+    [ -n "$why" ] || return 0
+
+    # What to wait for: the update, unless what is missing is held back too,
+    # by a package that needs the one here. What is missing is the part whose
+    # library it is, or, where no library is named, any part that waits.
+    breaks=$(pacman -Sup --noconfirm --print-format '%n' 2>&1 \
+        | sed -n "s/.*installing \([^ ]*\) (.*) breaks dependency '.*' required by \([^ ]*\).*/\1 \2/p")
+    first=$(printf '%s\n' "$breaks" | sed -n 's/ .*//p')
+    holder=
+    if [ -n "$first" ]; then
+        library=$(printf '%s\n' "$why" | sed -n 's/^[^:]*: \(\/[^:]*\): version .*/\1/p')
+        [ -n "$library" ] && part=$(pacman -Qqo -- "$library" 2>/dev/null) || part=${why%% would be *}
+        case $part in *' '*) part=$waiting ;; esac
+        # Tied to it either way round: it uses the held one, or is used by it.
+        uses=$(for p in $part; do pactree -slu -- "$p" 2>/dev/null; done)
+        used=$(for p in $first; do pactree -slu -- "$p" 2>/dev/null; done)
+        [ -n "$(among "$first" "$uses")$(among "$part" "$used")" ] && holder=$(printf '%s\n' "$breaks" | sed -n '1s/.* //p')
+    fi
+    [ -z "$holder" ] || refuse "held back by $holder: $why"
+    refuse "update first: $why"
+}
+
+# The names in the first list that the second has too.
+among() {
+    printf '%s\n' "$1" | while IFS= read -r one; do
+        [ -n "$one" ] && printf '%s\n' "$2" | grep -qxF -- "$one" && echo "$one"
+    done
+}
+
+# The first program or library unpacked in $1 that asks for something the
+# system's own libraries don't have; nothing when all of them would start.
+# One that lacks a whole library is passed over: pacman sees to those an app
+# needs, and the rest are its optional extras. The path to the package's own
+# libraries is given to the file being read and to nothing else, so no tool
+# here ever loads one. Each file is read as it would run, then, if something is
+# missing, with every folder of the package that holds libraries, as a private
+# one is named by where it will be installed: it opens if either way finds all.
+cannot_open() {
+    libs=$(find "$1/usr/lib" -name '*.so*' -printf '%h\n' 2>/dev/null | sort -u | tr '\n' ':')
+    find "$1/usr/bin" "$1/usr/lib" -type f \( -perm -u+x -o -name '*.so*' \) 2>/dev/null | while IFS= read -r f; do
+        head -c 4 "$f" 2>/dev/null | grep -q ELF || continue
+        # 0 for a program, 2 for a library, else nothing this loader opens.
+        "$loader" --verify "$f" >/dev/null 2>&1
+        case $? in 0|2) ;; *) continue ;; esac
+        # A library's own missing symbols may be its program's to give.
+        case $f in "$1"/usr/bin/*) wrong="version .* not found|undefined symbol" ;; *) wrong="version .* not found" ;; esac
+        for path in "$1/usr/lib" "${libs%:}"; do
+            said=$(env "$trace=1" LD_WARN=yes LD_BIND_NOW=yes "$loader" --library-path "$path" "$f" 2>&1)
+            missing=$(printf '%s\n' "$said" | grep -E "$wrong" | head -n 1)
+            case $missing in *"undefined symbol"*) printf '%s\n' "$said" | grep -q '=> not found' && missing= ;; esac
+            [ -n "$missing" ] || break
+        done
+        [ -n "$missing" ] || continue
+        printf '%s\n' "$missing" | sed "s|$1||g; s/^[[:space:]]*//" | tr '\t' ' '
+        break
+    done
+}
+
 job=${1-}
 [ $# -gt 0 ] && shift
 
@@ -405,6 +590,7 @@ install|remove)
     [ $# -eq 3 ] && is_name "$1" && is_snap "$2" && is_package "$3" || refuse "$job takes a name, 0 or 1, and a package"
     if [ "$job" = install ]; then
         check_sources "$3"
+        check_opens "$3"
         transaction "$1: Install $3" "$2" "$logs/split-rock-install.log" pacman -S --needed --noconfirm --noprogressbar --color never -- "$3"
     else
         # The one package the person picked, and its settings files under
@@ -434,6 +620,14 @@ free-space)
     for package in "$@"; do
         is_package "$package" || refuse "free-space takes package names after --"
     done
+    # Whether the parts nothing uses can have their restore point is known
+    # before anything is cleared; it is taken just before they go, so it
+    # doesn't hold what was cleared. On a drive too full for one, the rest,
+    # which needs none, is cleared first and may make the room.
+    if [ $# -gt 0 ] && [ "$snap" = 1 ] && takes_points; then
+        point_taken
+        try_point || { point_failed; [ "$why" = full ] && [ -n "$jobs" ]; } || refuse "no restore point ($why): $said"
+    fi
     for one in $jobs; do
         case $one in
             pkgcache) echo "@@ step pkgcache"; clear_pkgcache ;;
@@ -459,8 +653,15 @@ free-space)
     done
     [ -n "$keep" ] || exit 0
     pre=
-    if own_point "$snap"; then
-        pre=$(snapper -c root create --type pre --cleanup-algorithm number --print-number --description "$name: Free up space") || pre=
+    if [ "$snap" = 1 ] && takes_points && snap_pac; then
+        try_point || { point_failed; echo "$said"; echo "split-rock-parts-left=$why"; exit 0; }
+        point_taken
+    elif [ "$snap" = 1 ] && takes_points; then
+        # What was cleared is given back only once the drive has settled.
+        sync -f / 2>/dev/null
+        take --type pre --description "$name: Free up space" && pre=$taken
+        [ -n "$pre" ] || { point_failed; echo "$said"; echo "split-rock-parts-left=$why"; exit 0; }
+        point_taken
     fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     # shellcheck disable=SC2086 # each name checked above, one word each
@@ -515,6 +716,57 @@ restore-undo)
     exec snapper -c root undochange "$1..$2"
     ;;
 
+restore-repair)
+    [ $# -eq 0 ] || refuse "restore-repair takes nothing"
+    takes_points || refuse "this computer doesn't take restore points"
+    # What stops snapper, each put right only where that adds what is missing
+    # and touches nothing that is there; then one is taken to be sure.
+    if ! try_point; then
+        # No repair makes room.
+        case $said in *"No space left"*|*"Disk quota"*) point_failed; refuse "restore points still can't be taken ($why): $said" ;; esac
+        # Its own list of what it looks after lost the system.
+        conf=$etc/conf.d/snapper
+        # However it is quoted, everything on the list stays on it.
+        listed=$(sed -n 's/^[[:space:]]*SNAPPER_CONFIGS=//p' "$conf" 2>/dev/null | tail -n 1 | tr -d "\"'")
+        case " $listed " in
+        *" root "*) ;;
+        *[!A-Za-z0-9\ ._-]*) echo "snapper's list couldn't be read, so it was left alone" ;;
+        *)
+            echo "Adding the system to what snapper looks after"
+            mkdir -p "${conf%/*}" && touch "$conf" && sed -i '/^[[:space:]]*SNAPPER_CONFIGS=/d' "$conf" \
+                && printf 'SNAPPER_CONFIGS="%s"\n' "root${listed:+ $listed}" >> "$conf"
+            ;;
+        esac
+        # The place they are kept: mounted where the system lists it, or made
+        # again where it is gone. An empty folder in its place is not one
+        # snapper can use; one that holds anything is left alone.
+        if [ -L "$points" ]; then
+            echo "$points is a link, so it was left alone"
+        elif btrfs subvolume show "$points" >/dev/null 2>&1; then
+            : # There, and as snapper needs it.
+        elif findmnt -n --tab-file "$etc/fstab" "$points" >/dev/null 2>&1; then
+            if ! mountpoint -q "$points"; then
+                echo "Bringing back the place restore points are kept"
+                mkdir -p "$points" && mount "$points"
+            fi
+        elif unit=$(systemd-escape -p --suffix=mount "$points" 2>/dev/null) && systemctl cat "$unit" >/dev/null 2>&1; then
+            echo "Bringing back the place restore points are kept"
+            systemctl start "$unit"
+        else
+            [ -d "$points" ] && rmdir -- "$points"
+            if [ ! -e "$points" ]; then
+                echo "Making the place restore points are kept again"
+                btrfs subvolume create "$points" && chmod 750 "$points"
+            fi
+        fi
+        # snapper reads its list only as it starts.
+        systemctl try-restart snapperd.service
+        try_point || { point_failed; refuse "restore points still can't be taken ($why): $said"; }
+    fi
+    point_taken
+    echo "split-rock-points=ok"
+    ;;
+
 start-service)
     [ $# -eq 1 ] && is_unit "$1" || refuse "start-service takes a unit"
     # Only a service that stopped working: one running, or stopped on
@@ -537,6 +789,7 @@ flatpak-back)
 appstore)
     [ $# -eq 2 ] && is_name "$1" && is_snap "$2" || refuse "appstore takes a name and 0 or 1"
     fetch_missing_lists
+    check_opens discover flatpak
     # Only what is missing, from the system's own shelf, then Flathub's apps
     # for everyone on the computer. Nothing here comes from the caller.
     transaction "$1: Add the app store" "$2" "$logs/split-rock-install.log" sh -c \

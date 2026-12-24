@@ -29,23 +29,32 @@ const QString LookScript = QStringLiteral(R"SH(echo "@@ system"
 export CHECKUPDATES_DB="${XDG_CACHE_HOME:-$HOME/.cache}/split-rock/checkup-db"
 updates=
 if command -v checkupdates >/dev/null 2>&1; then
+    # Core, this card and split-rock --look share these lists: wait for a look
+    # already fetching them rather than fail on its lock and read as nothing waiting.
+    # A lock older than ten minutes was left by a look that died: don't wait on it.
+    n=0; while [ -n "$(find "$CHECKUPDATES_DB/db.lck" -mmin -10 2>/dev/null)" ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done
+    # 0: updates listed; 2: none. Anything else, such as no network, means
+    # the lists weren't fetched, which is not the same as nothing waiting.
     updates=$(checkupdates 2>/dev/null)
+    case $? in 0|2) ;; *) echo "@@ unfetched" ;; esac
     [ -n "$updates" ] && printf '%s\n' "$updates"
     echo "@@ download"
-    refused=$(mktemp 2>/dev/null) || refused=/dev/null
-    [ -d "$CHECKUPDATES_DB/sync" ] && pacman -Sup --dbpath "$CHECKUPDATES_DB" --logfile /dev/null --noconfirm \
-        --print-format '%n %v %s' 2>"$refused"
+    # pacman prints why it refuses an update beside what it would install,
+    # not with its errors: both are read.
+    planned=
+    [ -d "$CHECKUPDATES_DB/sync" ] && planned=$(LC_ALL=C pacman -Sup --dbpath "$CHECKUPDATES_DB" --logfile /dev/null \
+        --noconfirm --print-format '%n %v %s' 2>&1)
+    [ -n "$planned" ] && printf '%s\n' "$planned"
     # pacman refused the update because something installed needs a package
     # at the version it has: what is installed, and what the update's
     # packages need and provide, so the card can tell what is tied to it.
     echo "@@ hold"
-    if grep -a 'breaks dependency' "$refused" 2>/dev/null; then
+    if printf '%s\n' "$planned" | grep -a 'breaks dependency'; then
         echo "@@ local"
         LC_ALL=C pacman -Qi 2>/dev/null | @GRAPH@
         echo "@@ sync"
         printf '%s\n' "$updates" | awk '{ print $1 }' | LC_ALL=C xargs -r pacman -Si --dbpath "$CHECKUPDATES_DB" 2>/dev/null | @GRAPH@
     fi
-    [ "$refused" = /dev/null ] || rm -f -- "$refused"
 else
     echo "@@ nochecker"
 fi
@@ -67,10 +76,12 @@ for d in /sys/class/power_supply/*; do
     esac
 done
 echo "@@ snapshots"
-command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
-ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac && echo snap-pac
+command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
 echo "@@ busy"
-[ -e /var/lib/pacman/db.lck ] && echo locked
+if [ -e /var/lib/pacman/db.lck ]; then
+    # A lock with no package manager running was left by one cut off.
+    if pgrep -x 'pacman|paru|yay|pamac|pamac-daemon|packagekitd' >/dev/null 2>&1; then echo locked; else echo stuck; fi
+fi
 echo "@@ shuffle"
 pacman -Q shuffle-plasma 2>/dev/null
 for d in "${XDG_DATA_HOME:-$HOME/.local/share}" /usr/share; do
@@ -125,6 +136,12 @@ QString quickLookOf(QString script)
     script.replace(QStringLiteral("command -v curl >/dev/null 2>&1 && curl -fsS --max-time 10 https://archlinux.org/feeds/news/ "
                                   "2>/dev/null\n"),
                    QString());
+    // The quick look only reads (pacman -Q takes no lock): it never waits for a fetch.
+    script.replace(QStringLiteral("    n=0; while [ -n \"$(find \"$CHECKUPDATES_DB/db.lck\" -mmin -10 2>/dev/null)\" ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done\n"),
+                   QString());
+    // pacman's own answer for nothing newer reads as a failure, and nothing
+    // is fetched here to fail.
+    script.replace(QStringLiteral("    case $? in 0|2) ;; *) echo \"@@ unfetched\" ;; esac\n"), QString());
     const qsizetype lists = script.indexOf(QStringLiteral("if command -v checkupdates"));
     script.insert(lists, QStringLiteral("[ -d \"$CHECKUPDATES_DB/sync\" ] || { echo \"@@ stale\"; exit 0; }\n"));
     return script;
@@ -257,19 +274,6 @@ QDateTime logTime(const QString &line)
     return QDateTime::fromString(m.captured(1) + m.captured(2) + QLatin1Char(':') + m.captured(3), Qt::ISODate);
 }
 
-// The suite's own parts, which wait for Shuffle's own build.
-bool suitePart(const QString &name)
-{
-    static const QRegularExpression suite(QStringLiteral("^(kadunce|tettegouche|temperance|gooseberry|shuffle([-.].*)?)$"));
-    return suite.match(name).hasMatch();
-}
-
-// What a hold waits for, in a person's words.
-QString heldForName(const QString &holder, bool shuffle)
-{
-    return shuffle && suitePart(holder) ? QStringLiteral("Shuffle") : holder;
-}
-
 // pacman's refusal of an update for a package something installed needs at
 // the version it has: the package, and what holds it.
 const QRegularExpression &holdLine()
@@ -368,7 +372,7 @@ QVariantMap heldMap(const SystemUpdate::Plan &plan)
                                          .arg(out, wordsText, many ? QStringLiteral("them") : QStringLiteral("it"), keeps);
         map[QStringLiteral("moreLabel")] = QStringLiteral("Parts that use %1").arg(wordsText);
         map[QStringLiteral("note")] = QStringLiteral("%1When %2's build is out%3, Update brings the waiting ones too.")
-                                          .arg(plan.snapshots || plan.snapPac ? QStringLiteral("A restore point is taken first. ")
+                                          .arg(plan.snapshots ? QStringLiteral("A restore point is taken first. ")
                                                                               : QString(),
                                                forWhom, soon);
     } else {
@@ -483,7 +487,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("highlights"), highlights},
             {QStringLiteral("packages"), packages.join(QLatin1Char('\n'))},
             {QStringLiteral("restartLikely"), restartLikely},
-            {QStringLiteral("snapshots"), snapshots || snapPac},
+            {QStringLiteral("snapshots"), snapshots},
             {QStringLiteral("news"), newsList(news)},
             {QStringLiteral("warnings"), warnings},
             {QStringLiteral("blockers"), blockers},
@@ -515,6 +519,11 @@ SystemUpdate::SystemUpdate(QObject *parent)
 {
 }
 
+QString SystemUpdate::fullLook()
+{
+    return lookScript();
+}
+
 QString SystemUpdate::quickLook()
 {
     return quickLookOf(lookScript());
@@ -522,7 +531,7 @@ QString SystemUpdate::quickLook()
 
 bool SystemUpdate::busy() const
 {
-    return stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
+    return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
         || stage() == QLatin1String("updating");
 }
 
@@ -580,6 +589,12 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     QList<std::pair<qsizetype, QString>> noticed;
     if (sections.contains(QStringLiteral("nochecker"))) {
         plan.system = -1;
+    } else if (sections.contains(QStringLiteral("unfetched"))
+               || (!sections.contains(QStringLiteral("community")) && !sections.contains(QStringLiteral("end")))) {
+        // The lists couldn't be fetched, or the look ran out of time before
+        // it got past them.
+        plan.system = -1;
+        plan.unfetched = true;
     } else {
         for (const QString &line : sections.value(QStringLiteral("system"))) {
             const QRegularExpressionMatch m = update.match(line);
@@ -675,8 +690,10 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     // Whether the update can start, and what to read first.
     const QStringList snapshots = sections.value(QStringLiteral("snapshots"));
     plan.snapshots = snapshots.contains(QStringLiteral("yes"));
-    plan.snapPac = snapshots.contains(QStringLiteral("snap-pac"));
-    if (!sections.value(QStringLiteral("busy")).isEmpty())
+    if (sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck")))
+        plan.blockers.append(QStringLiteral("An update or install was cut off, so nothing can install until it's put right. "
+                                            "Open Health check for what to do next."));
+    else if (!sections.value(QStringLiteral("busy")).isEmpty())
         plan.blockers.append(QStringLiteral("Something else is installing right now. Try again when it has finished."));
 
     bool ok = false;
@@ -711,7 +728,7 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
             plan.warnings.append(QStringLiteral("Plugging in is safer. The battery is at %1%.").arg(battery));
     }
 
-    if (!plan.snapshots && !plan.snapPac)
+    if (!plan.snapshots)
         plan.warnings.append(QStringLiteral("This computer doesn't take restore points, so this update can't be "
                                             "gone back from."));
 
@@ -901,6 +918,11 @@ QString SystemUpdate::whyFailed(const QString &output, int exitCode)
             return QStringLiteral("Some updates are waiting for %1's matching build, so nothing was changed. "
                                   "Open Update again to update the rest.")
                 .arg(heldForName(m.captured(3), true));
+        // Its lists are the newest there are, so a package missing from the
+        // server is one still being copied there.
+        if (output.contains(QLatin1String("failed to retrieve some files")) && output.contains(QLatin1String("returned error: 404")))
+            return QStringLiteral("Some updates haven't reached the download server yet, so nothing was changed. "
+                                  "Try again in a few hours.");
     }
     return Chore::whyFailed(output, exitCode, QStringLiteral("The update"));
 }
@@ -948,7 +970,7 @@ void SystemUpdate::check()
         }
         settle(quick, [this](Plan settled) {
             m_plan = settled;
-            setStage(m_plan.nothing() ? QStringLiteral("nothing") : QStringLiteral("ready"));
+            setStage(stageFor(m_plan));
             Q_EMIT changed();
             refresh();
         });
@@ -972,11 +994,21 @@ void SystemUpdate::refresh()
             return;
         if (stage() != QLatin1String("ready") && stage() != QLatin1String("nothing") && stage() != QLatin1String("confirming"))
             return;
+        // The list the last fetch left still stands when this one fails, and
+        // Update looks again before it installs. That nothing is waiting
+        // can't be said from an old list.
+        if (now.unfetched && stage() != QLatin1String("nothing"))
+            return;
         m_plan = now;
-        setStage(m_plan.nothing() ? QStringLiteral("nothing") : QStringLiteral("ready"));
+        setStage(stageFor(m_plan));
         setWaiting(m_plan);
         Q_EMIT changed();
     }); });
+}
+
+QString SystemUpdate::stageFor(const Plan &plan)
+{
+    return plan.unfetched ? QStringLiteral("unfetched") : plan.nothing() ? QStringLiteral("nothing") : QStringLiteral("ready");
 }
 
 void SystemUpdate::look()
@@ -984,12 +1016,20 @@ void SystemUpdate::look()
     // checkupdates fetches the lists, so it may take a while on a slow line.
     run(asPerson(m_lookScript), 90000, [this](int, const QString &output) { settle(readLook(output), [this](Plan plan) {
         m_plan = plan;
-        qInfo().noquote() << QStringLiteral("%1: %2 system updates, %3 apps, %4 community waiting")
-                                 .arg(productName()).arg(m_plan.system).arg(m_plan.apps).arg(m_plan.community);
-        setStage(m_plan.nothing() ? QStringLiteral("nothing") : QStringLiteral("ready"));
+        qInfo().noquote() << (m_plan.unfetched ? QStringLiteral("%1: the lists of updates couldn't be fetched").arg(productName())
+                                               : QStringLiteral("%1: %2 system updates, %3 apps, %4 community waiting")
+                                                     .arg(productName()).arg(m_plan.system).arg(m_plan.apps).arg(m_plan.community));
+        setStage(stageFor(m_plan));
         setWaiting(m_plan);
         Q_EMIT changed();
     }); });
+}
+
+void SystemUpdate::lookOnce(std::function<void(const Plan &)> done)
+{
+    run(asPerson(m_lookScript), 90000, [this, done](int, const QString &output) {
+        settle(readLook(output), [done](Plan plan) { done(plan); });
+    });
 }
 
 void SystemUpdate::settle(Plan plan, std::function<void(Plan)> then)
@@ -1037,6 +1077,9 @@ void SystemUpdate::peek()
 
 void SystemUpdate::setWaiting(const Plan &plan)
 {
+    // A look that fails leaves the last count standing.
+    if (plan.unfetched)
+        return;
     const int waiting = plan.system < 0 ? -1 : plan.system + plan.apps;
     if (waiting == m_waiting)
         return;
@@ -1079,6 +1122,14 @@ void SystemUpdate::confirm()
         recheck();
 }
 
+void SystemUpdate::again()
+{
+    // The same update, looked at once more first: something new can have
+    // arrived while the person decided.
+    if (stage() == QLatin1String("failed"))
+        recheck();
+}
+
 void SystemUpdate::recheck()
 {
     // The update installs what is newest when it runs, so the list the person
@@ -1096,16 +1147,16 @@ void SystemUpdate::recheck()
 
 void SystemUpdate::afterRecheck(const QStringList &read, Plan now)
 {
-    if (now.fingerprint() == read && now.blockers.isEmpty() && (m_mode != Mode::Rest || now.restOk)) {
+    if (!now.unfetched && now.fingerprint() == read && now.blockers.isEmpty() && (m_mode != Mode::Rest || now.restOk)) {
         m_plan = now;
         update();
         return;
     }
-    now.changed = now.fingerprint() != read;
+    now.changed = !now.unfetched && now.fingerprint() != read;
     qInfo().noquote() << QStringLiteral("%1: the update changed since it was read, %2 system updates now")
                              .arg(productName()).arg(now.system);
     m_plan = now;
-    setStage(m_plan.nothing() ? QStringLiteral("nothing") : QStringLiteral("ready"));
+    setStage(stageFor(m_plan));
     setWaiting(m_plan);
     Q_EMIT changed();
 }
@@ -1114,7 +1165,7 @@ void SystemUpdate::update()
 {
     // Written down, with how to go back, before anything changes.
     m_id = QStringLiteral("update-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
-    const bool restorePoints = m_plan.snapshots || m_plan.snapPac;
+    const bool restorePoints = m_plan.snapshots && snap() == QLatin1String("1");
     // What this update installs: everything, all but what is held, or only
     // the apps.
     const int system = m_mode == Mode::Apps ? 0 : m_mode == Mode::Rest ? int(m_plan.rest.size()) : m_plan.system;
@@ -1147,15 +1198,14 @@ void SystemUpdate::update()
         return;
     }
     setNow(QStringLiteral("Waiting for your password"));
-    const QString snap = m_snapshots && !m_plan.snapPac ? QStringLiteral("1") : QStringLiteral("0");
     QStringList program;
     if (m_mode == Mode::Rest) {
-        QStringList arguments{productName(), snap};
+        QStringList arguments{productName(), snap()};
         for (const Package &p : std::as_const(m_plan.held))
             arguments.append(p.name);
         program = asAdmin(QStringLiteral("update-rest"), arguments);
     } else {
-        program = asAdmin(QStringLiteral("update"), {productName(), snap});
+        program = asAdmin(QStringLiteral("update"), {productName(), snap()});
     }
     qInfo().noquote() << QStringLiteral("%1: updating the system").arg(productName());
     // Never stopped by a timer: an update cut off halfway can leave the

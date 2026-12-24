@@ -73,6 +73,8 @@ public:
 
     struct Look {
         bool configured = false;
+        // The last one couldn't be taken, or the next can't be.
+        bool stopped = false;
         bool denied = false;
         QList<Point> points;
         QString menu;

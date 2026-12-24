@@ -24,13 +24,15 @@ CardFrame {
     readonly property bool heldDone: card.stage === "done" && (card.result.heldBack || 0) > 0
     // The wait ended but the update goes on in the register: said calmly.
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
-    hue: card.carrying ? "blue" : card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
+    // Stopped before anything changed: no restore point could be taken.
+    readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
+    hue: card.carrying ? "blue" : card.pointless ? "amber" : card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
 
     // The heading: what the card is, and where it has got to.
     CardHead {
         headingObjectName: "updateHeading"
         tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "failed" && !card.carrying ? Icons.alert : Icons.refresh
+        icon: card.stage === "done" ? Icons.check : card.stage === "unfetched" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
         spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "updating"
         heading: {
             switch (card.stage) {
@@ -38,9 +40,10 @@ CardFrame {
             case "rechecking": return "Checking the list once more"
             case "confirming": return "Shuffle may need its own update first"
             case "nothing": return "Everything is up to date"
+            case "unfetched": return "Couldn't check for updates"
             case "updating": return "Updating this computer"
             case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
-            case "failed": return card.carrying ? "The update carries on by itself" : "The update didn't finish"
+            case "failed": return card.carrying ? "The update carries on by itself" : card.pointless ? pointsAsk.heading : "The update didn't finish"
             }
             if (card.holding)
                 return card.held.heading
@@ -56,6 +59,7 @@ CardFrame {
             case "looking": return "Checking what's new, the news from Arch, and that it's a good moment."
             case "rechecking": return "Making sure nothing new arrived since you read it."
             case "confirming": return "Read the note below. Updating anyway is your call."
+            case "unfetched": return "The list of what's new couldn't be fetched. Check that this computer is online, then try again."
             case "nothing": return card.plan.community > 0
                                    ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
                                    : "Nothing needs doing."
@@ -63,7 +67,7 @@ CardFrame {
             case "done": return card.result.installed === 1 ? "1 package was updated."
                                : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
             case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
-                                                : card.result.why
+                                                : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why
             }
             if (card.holding)
                 return card.held.sub
@@ -519,9 +523,16 @@ CardFrame {
         body: card.stage === "updating" || card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 
+    RestorePointChoice {
+        id: pointsAsk
+        job: card.job
+        tone: card.tone
+        visible: card.pointless
+    }
+
     CardButtons {
         frame: card
-        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating"
+        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating" && !card.pointless
         Pill {
             objectName: "updateButton"
             visible: card.stage === "ready" && !card.holding
@@ -591,7 +602,8 @@ CardFrame {
             onClicked: card.job.restart()
         }
         Pill {
-            visible: card.stage === "failed" && !card.carrying
+            objectName: "updateAgain"
+            visible: card.stage === "unfetched" || (card.stage === "failed" && !card.carrying && !card.pointless)
             implicitHeight: 44
             padding: 16
             fontSize: 15

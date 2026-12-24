@@ -3,7 +3,9 @@
 
 #include "app/Admin.h"
 #include "app/Product.h"
+#include "app/TakesPoints.h"
 
+#include <QDateTime>
 #include <QDebug>
 #include <QMap>
 #include <QProcess>
@@ -36,7 +38,7 @@ Chore::~Chore()
 
 bool Chore::busy() const
 {
-    return false;
+    return repairing();
 }
 
 void Chore::setStage(const QString &stage)
@@ -48,6 +50,16 @@ void Chore::setStage(const QString &stage)
     // ended; any other stage starts afresh.
     if (stage != QLatin1String("failed"))
         m_carryingOn = false;
+    // Going on without a restore point was said of one change: it holds
+    // while that change is made, and no further.
+    static const QStringList making{QStringLiteral("rechecking"), QStringLiteral("updating"), QStringLiteral("installing"),
+                                    QStringLiteral("removing"), QStringLiteral("adding"), QStringLiteral("clearing")};
+    if (!making.contains(stage))
+        m_without = false;
+    if (making.contains(stage) || stage.isEmpty()) {
+        m_points.clear();
+        m_pointsNote.clear();
+    }
     Q_EMIT changed();
 }
 
@@ -87,6 +99,69 @@ void Chore::close()
         return;
     stopRunning();
     setStage(QString());
+}
+
+bool Chore::takesPoints() const
+{
+    return m_takesPoints ? *m_takesPoints : computerTakesPoints();
+}
+
+void Chore::setPoints(const QString &points)
+{
+    m_points = points;
+    if (points.isEmpty() || points == QLatin1String("repairing"))
+        m_pointsNote.clear();
+    Q_EMIT changed();
+}
+
+void Chore::repairPoints()
+{
+    if (busy() || m_points.isEmpty())
+        return;
+    const QString id = QStringLiteral("points-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+    QString unrecorded;
+    if (!writeDown(id, QStringLiteral("Repaired restore points"), QString(), &unrecorded)) {
+        m_pointsNote = QStringLiteral("Nothing was changed: it couldn't be written in the notebook first. %1").arg(unrecorded);
+        setPoints(QStringLiteral("unrepaired"));
+        return;
+    }
+    setNow(QStringLiteral("Waiting for your password"));
+    setPoints(QStringLiteral("repairing"));
+    // Never stopped by a timer: the password prompt waits for the person.
+    run(asAdmin(QStringLiteral("restore-repair")), -1,
+        [this, id](int exitCode, const QString &output) {
+            setNow(QString());
+            m_pointsNote = exitCode == 0 ? QStringLiteral("Restore points work again.")
+                : exitCode == 126 || exitCode == 127
+                ? QStringLiteral("The password prompt was closed, so nothing was repaired.")
+                : output.contains(QLatin1String("still can't be taken (full)"))
+                ? QStringLiteral("The drive is too full for a restore point. Free up some space, then try again.")
+                : output.contains(QLatin1String("still can't be taken (readonly)"))
+                ? QStringLiteral("The computer was started from a restore point, which can't be changed. Restart it as usual, then try again.")
+                : QStringLiteral("They couldn't be repaired, and nothing else was changed.");
+            setPoints(exitCode == 0 ? QStringLiteral("repaired") : QStringLiteral("unrepaired"));
+            report(id, exitCode == 0,
+                   exitCode == 0 ? QStringLiteral("Repaired restore points") : QStringLiteral("Repairing restore points didn't finish"),
+                   QStringLiteral("%1 repaired restore points, as the person asked. %2\nThe end of the output:\n%3")
+                       .arg(productName(), m_pointsNote, output.right(2000)));
+        },
+        [this](const QString &line) { appendLog(line); });
+}
+
+void Chore::carryOnWithout()
+{
+    if (busy() || m_points.isEmpty())
+        return;
+    m_without = true;
+    again();
+}
+
+void Chore::tryAgain()
+{
+    if (busy() || m_points != QLatin1String("repaired"))
+        return;
+    m_without = false;
+    again();
 }
 
 void Chore::stopRunning()
@@ -188,6 +263,17 @@ Chore::Step Chore::pacmanStep(const QString &line, int done, int total)
     return step;
 }
 
+bool Chore::suitePart(const QString &name)
+{
+    static const QRegularExpression suite(QStringLiteral("^(kadunce|tettegouche|temperance|gooseberry|shuffle([-.].*)?)$"));
+    return suite.match(name).hasMatch();
+}
+
+QString Chore::heldForName(const QString &holder, bool shuffle)
+{
+    return shuffle && suitePart(holder) ? QStringLiteral("Shuffle") : holder;
+}
+
 QString Chore::whyFailed(const QString &output, int exitCode, const QString &what)
 {
     // pkexec's own: the prompt was dismissed, or not allowed.
@@ -207,11 +293,44 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
         return QStringLiteral("Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was "
                               "installed.")
             .arg(source.captured(1).trimmed().left(300));
+    // A restore point was asked for and couldn't be taken.
+    if (text.contains(QLatin1String("refused: no restore point (full)")))
+        return QStringLiteral("The drive is too full for a restore point, so nothing was changed. Free up some space, or carry on "
+                              "without one: then this can't be gone back from.");
+    if (text.contains(QLatin1String("refused: no restore point (readonly)")))
+        return QStringLiteral("The computer was started from a restore point, which can't be changed. Restart it as usual, then try again.");
+    if (text.contains(QLatin1String("refused: no restore point")))
+        return QStringLiteral("One is taken before each change, so it can be gone back from. This one couldn't be, so nothing "
+                              "was changed. Carry on without one and this change can't be gone back from.");
+    // The install job tried the app to one side and it couldn't open here.
+    if (text.contains(QLatin1String("refused: update first:")))
+        return QStringLiteral("It needs newer parts of the system than this computer has and wouldn't open, so it wasn't "
+                              "installed. Update this computer, then try again.");
+    if (text.contains(QLatin1String("refused: no room to check")))
+        return QStringLiteral("There wasn't enough free space to check that it opens here, so nothing was installed. "
+                              "Free up some space, then try again.");
+    if (text.contains(QLatin1String("refused: couldn't check ")))
+        return QStringLiteral("It couldn't be checked that it opens on this computer, so nothing was installed. Update this "
+                              "computer, then try again.");
+    static const QRegularExpression held(QStringLiteral("refused: held back by ([^\\s:]+):"));
+    if (const QRegularExpressionMatch m = held.match(output); m.hasMatch())
+        return QStringLiteral("It needs newer parts of the system than this computer has and wouldn't open, so it wasn't "
+                              "installed. Those parts are waiting for %1's matching build: it can install once Update "
+                              "brings them. If Flathub has it, that one can install now.")
+            .arg(heldForName(m.captured(1), true));
     if (text.contains(QLatin1String("another change is running")))
         return QStringLiteral("Another change is still running, so nothing was changed. Try again when it has finished; "
                               "What changed shows when it's done.");
     if (text.contains(QLatin1String("unable to lock database")))
         return QStringLiteral("Something else was installing, so nothing was changed. Try again when it has finished.");
+    // The download's own trouble, before a lost connection: both end with
+    // the same line.
+    if (text.contains(QLatin1String("failure writing output to destination"))
+        || (text.contains(QLatin1String("failed to retrieve some files")) && text.contains(QLatin1String("no space left on device"))))
+        return QStringLiteral("The disk filled up during the download, so nothing was changed. Free up some space and try again.");
+    if (text.contains(QLatin1String("failed to retrieve some files")) && text.contains(QLatin1String("returned error: 404")))
+        return QStringLiteral("This computer's list of apps is older than the one online, so nothing was changed. "
+                              "Update this computer, then try again.");
     if (text.contains(QLatin1String("could not resolve host")) || text.contains(QLatin1String("failed to retrieve some files"))
         || text.contains(QLatin1String("failed to synchronize")))
         return QStringLiteral("Nothing could be downloaded. Check the internet connection and try again; "
@@ -312,6 +431,10 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
         const int code = timedOut && viaRegister ? 124 : status == QProcess::NormalExit ? exitCode : -1;
         if (viaRegister)
             m_carryingOn = code == 124;
+        // Only a change's own card has its stage at "failed" afterwards.
+        if (code != 0 && output->contains(QLatin1String("refused: no restore point (")))
+            m_points = output->contains(QLatin1String("refused: no restore point (full)")) ? QStringLiteral("full")
+                                                                                       : QStringLiteral("failed");
         done(code, output->trimmed());
     });
     connect(process, &QProcess::errorOccurred, this, [this, process, done](QProcess::ProcessError error) {

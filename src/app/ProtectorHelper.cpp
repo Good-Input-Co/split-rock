@@ -147,6 +147,11 @@ void ProtectorHelper::fix(const QString &alert)
         const QVariantMap fix = open.value(QStringLiteral("fix")).toMap();
         const QStringList arguments = fix.value(QStringLiteral("arguments")).toStringList();
         // The register checks it again, and asks for the password first.
+        if (open.value(QStringLiteral("rule")).toString() == QLatin1String("upkeep")
+            && fix.value(QStringLiteral("job")).toString() == QLatin1String("restore-repair") && arguments.isEmpty()) {
+            job(QStringLiteral("Repairing restore points"), QStringLiteral("restore-repair"), {});
+            return;
+        }
         if (open.value(QStringLiteral("rule")).toString() != QLatin1String("upkeep")
             || fix.value(QStringLiteral("job")).toString() != QLatin1String("start-service") || arguments.size() != 1)
             return;

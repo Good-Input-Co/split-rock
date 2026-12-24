@@ -15,6 +15,7 @@ CardFrame {
     property bool all: false
     readonly property int kept: card.job.kept
     readonly property string keepName: card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
+    readonly property bool stopped: card.job.pointsState !== "" && (card.stage === "ready" || card.stage === "nothing" || card.stage === "denied")
     hue: "amber"
 
     function iconFor(kind) {
@@ -43,7 +44,7 @@ CardFrame {
         sub: {
             switch (card.stage) {
             case "looking": return "Each is how the system was just before a change."
-            case "nothing": return card.job.note !== "" ? card.job.note : card.job.configured ? "One is taken before each update and install."
+            case "nothing": return card.job.note !== "" ? card.job.note : card.stopped ? "One is taken before each update and install, when they work." : card.job.configured ? "One is taken before each update and install."
                                                        : "This computer isn't set up to take them."
             case "denied": return card.job.notShown !== "" ? card.job.notShown : "It only reads the list; nothing changes."
             case "chosen": return (card.job.note !== "" ? card.job.note + " " : "") + card.chosen.what + "."
@@ -150,10 +151,23 @@ CardFrame {
                                               : "Clearing needs your password. The newest " + card.kept + " always stay."
     }
 
+    // The last one couldn't be taken, or the next can't be.
+    CardNote {
+        objectName: "restoreStopped"
+        visible: card.stopped && card.job.pointsState === "failed"
+        text: "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."
+    }
+    RestorePointChoice {
+        job: card.job
+        tone: card.tone
+        waiting: false
+        visible: card.stopped
+    }
+
     Flow {
         width: card.innerWidth
         spacing: 10
-        visible: card.stage !== "looking" && card.stage !== "deleting"
+        visible: card.stage !== "looking" && card.stage !== "deleting" && card.job.pointsState !== "repairing"
         Pill {
             objectName: "restoreShow"
             visible: card.stage === "denied"

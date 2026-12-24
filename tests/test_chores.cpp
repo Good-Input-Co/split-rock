@@ -466,6 +466,246 @@ private Q_SLOTS:
                                   .arg(head + head.left(24))));
     }
 
+    // Lists newer than the system, as after an update that failed once they
+    // were fetched: an app is unpacked to one side first, and one that
+    // couldn't open is not installed; the rest install as always.
+    void anAppThatCouldNotOpenIsNotInstalled()
+    {
+        StandIns standIns;
+        const QString ran = standIns.path() + QStringLiteral("/ran");
+        const QString holding = standIns.path() + QStringLiteral("/holding");
+        QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral(
+            "eval last=\\${$#}\n"
+            "case $1 in\n"
+            "-Qu) echo 'qt6-base 6.11.2-3 -> 6.12.1-2'; echo 'nodejs 26.8.1-2 -> 26.15.1-1 [ignored]' ;;\n"
+            "-Sp) case $* in *%l*) echo \"file:///cache/$last\" ;; *) echo \"$last\"; [ \"$last\" != pulls-node ] || echo nodejs ;; esac ;;\n"
+            "-Sup) [ -e '%2' ] && echo \":: installing qt6-base (6.12.1-2) breaks dependency 'qt6-base=6.11.2' required by kadunce\" ;;\n"
+            "-Sw) ;;\n"
+            "-Qqo) echo qt6-base ;;\n"
+            "*) echo \"pacman $*\" >> '%1' ;;\n"
+            "esac\n").arg(ran, holding)));
+        QVERIFY(standIns.add(QStringLiteral("pactree"), QStringLiteral("eval last=\\${$#}\necho \"$last\"\n[ \"$last\" = tree ] || echo qt6-base\n")));
+        // Unpacks a program of the package's name.
+        QVERIFY(standIns.add(QStringLiteral("bsdtar"), QStringLiteral(
+            "case $2 in */huge) echo 'usr/bin/huge: Write failed: No space left on device' >&2; exit 1 ;; */torn) exit 1 ;; esac\n"
+            "mkdir -p \"$4/usr/bin\"; printf '\\177ELF' > \"$4/usr/bin/${2##*/}\"; chmod +x \"$4/usr/bin/${2##*/}\"\n")));
+        // The path to the package's libraries reaches the loader alone, as an
+        // argument: in the environment, every tool here would load them.
+        QVERIFY(standIns.add(QStringLiteral("loader"), QStringLiteral(
+            "[ -z \"${LD_LIBRARY_PATH-}\" ] || { echo \"$0: version leaked not found (required by leak)\"; exit; }\n"
+            "[ \"$1\" = --verify ] || [ \"$STAND_IN_TRACE\" = 1 ] || { echo \"version untraced not found\"; exit; }\n"
+            "[ \"$1\" = --verify ] && exit 0\n"
+            "case $3 in\n"
+            "*/kcalc) echo \"$3: /usr/lib/libQt6Core.so.6: version \\`Qt_6.12' not found (required by $3)\" ;;\n"
+            "*/extras) echo 'libgd.so.3 => not found'; echo \"undefined symbol: gdImageLine ($3)\" ;;\n"
+            "esac\n")));
+        for (const char *tool : {"snapper", "systemd-inhibit"})
+            QVERIFY(standIns.add(QString::fromLatin1(tool), QStringLiteral("exit 1\n")));
+        QTemporaryDir etc;
+        QTemporaryDir logs;
+        QString said;
+        const auto install = [&](const QString &package) {
+            QFile::remove(ran);
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), logs.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_ETC"), etc.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOADER"), standIns.path() + QStringLiteral("/loader"));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_TRACE"), QStringLiteral("STAND_IN_TRACE"));
+            p.setProcessEnvironment(env);
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(adminInSource().first(), {QStringLiteral("install"), QStringLiteral("Split Rock"), QStringLiteral("0"), package});
+            p.closeWriteChannel();
+            if (!p.waitForFinished(20000))
+                return -1;
+            said = QString::fromUtf8(p.readAll());
+            return p.exitCode();
+        };
+        // No room, or a package that won't unpack: said, never passed.
+        QCOMPARE(install(QStringLiteral("huge")), 2);
+        QVERIFY(!QFile::exists(ran));
+        QVERIFY2(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("enough free space to check")), qPrintable(said));
+        QCOMPARE(install(QStringLiteral("torn")), 2);
+        QVERIFY(!QFile::exists(ran));
+        QVERIFY2(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("couldn't be checked")), qPrintable(said));
+        const auto why = [&said] { return Chore::whyFailed(said, 2, QStringLiteral("Installing KCalc")); };
+        QCOMPARE(install(QStringLiteral("kcalc")), 2);
+        QVERIFY2(said.contains(QStringLiteral("refused: update first: /usr/bin/kcalc: ")), qPrintable(said));
+        QVERIFY(!QFile::exists(ran));
+        QVERIFY2(why().contains(QStringLiteral("Update this computer, then try again")), qPrintable(why()));
+        // It would bring one of the system's own parts forward alone.
+        QCOMPARE(install(QStringLiteral("pulls-node")), 2);
+        QVERIFY(!QFile::exists(ran));
+        // Needs nothing that waits; and one that opens, short of an extra.
+        for (const char *opens : {"tree", "clock", "extras"}) {
+            QCOMPARE(install(QString::fromLatin1(opens)), 0);
+            QVERIFY(QFile::exists(ran));
+        }
+        // Updating can't bring what Shuffle holds back: that is said, with
+        // what can be done now.
+        QVERIFY(write(holding, QString()));
+        QCOMPARE(install(QStringLiteral("kcalc")), 2);
+        QVERIFY2(said.contains(QStringLiteral("refused: held back by kadunce: ")), qPrintable(said));
+        QVERIFY2(why().contains(QStringLiteral("waiting for Shuffle's matching build")), qPrintable(why()));
+        QVERIFY(why().contains(QStringLiteral("Flathub")));
+        QVERIFY(!why().contains(QStringLiteral("then try again")));
+    }
+
+    // A change that should have a restore point stops before it changes
+    // anything when none can be taken; the person can say to go on without
+    // one, or repair them. A computer that never took them isn't stopped.
+    void aChangeStopsWhenNoRestorePointCanBeTaken()
+    {
+        StandIns standIns;
+        QTemporaryDir dir;
+        const QString ran = dir.filePath(QStringLiteral("ran"));
+        const QString broken = dir.filePath(QStringLiteral("broken"));
+        const QString drive = dir.filePath(QStringLiteral("drive"));
+        const QString failed = dir.filePath(QStringLiteral("state/no-restore-point"));
+        const QString kept = dir.filePath(QStringLiteral("points"));
+        const QString config = dir.filePath(QStringLiteral("etc/snapper/configs/root"));
+        QVERIFY(write(drive, QStringLiteral("btrfs\n")) && write(config, QStringLiteral("SUBVOLUME=\"/\"\n")));
+        QVERIFY(standIns.add(QStringLiteral("stat"), QStringLiteral("cat '%1'\n").arg(drive)));
+        QVERIFY(standIns.add(QStringLiteral("snapper"), QStringLiteral(
+            "[ -d '%1' ] || { echo 'IO Error (open failed path:/.snapshots errno:2 (No such file or directory)).' >&2; exit 1; }\n"
+            "[ ! -e '%2' ] || { echo 'IO Error (No space left on device).' >&2; exit 1; }\n"
+            "echo \"snapper $3 $5\" >> '%3'\n[ \"$3\" = create ] && echo 7\nexit 0\n").arg(kept, broken, ran)));
+        QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral(
+            "case $1 in -Qdtq) echo libfoo ;; -Rn|-Syu|-S) echo \"pacman $1\" >> '%1' ;; esac\n").arg(ran)));
+        QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'\n").arg(ran)));
+        QVERIFY(standIns.add(QStringLiteral("btrfs"), QStringLiteral("[ \"$2\" = create ] && mkdir \"$3\"\n")));
+        QVERIFY(standIns.add(QStringLiteral("systemctl"), QStringLiteral("[ \"$1\" != cat ]\n")));
+        QVERIFY(standIns.add(QStringLiteral("makepkg"), QStringLiteral("exit 0\n")));
+        // The system isn't on snapper's own list; what is there stays.
+        const QString list = dir.filePath(QStringLiteral("etc/conf.d/snapper"));
+        QVERIFY(write(list, QStringLiteral("# Kept\nSNAPPER_CONFIGS='home data'\n")));
+        QVERIFY(standIns.add(QStringLiteral("systemd-inhibit"), QStringLiteral("exit 1\n")));
+        QString said;
+        const auto job = [&](const QStringList &arguments) {
+            QFile::remove(ran);
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), dir.path());
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_ETC"), dir.filePath(QStringLiteral("etc")));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_STATE"), dir.filePath(QStringLiteral("state")));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_RUN"), dir.filePath(QStringLiteral("run")));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_POINTS"), kept);
+            p.setProcessEnvironment(env);
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(adminInSource().first(), arguments);
+            p.closeWriteChannel();
+            if (!p.waitForFinished(20000))
+                return -1;
+            said = QString::fromUtf8(p.readAll());
+            return p.exitCode();
+        };
+        const auto did = [&ran] {
+            QFile file(ran);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        const QString name = QStringLiteral("Split Rock");
+        const QStringList update{QStringLiteral("update"), name, QStringLiteral("1")};
+        const QStringList space{QStringLiteral("free-space"), name, QStringLiteral("1"), QStringLiteral("journal"),
+                                QStringLiteral("--"), QStringLiteral("libfoo")};
+
+        // The place they are kept is gone: nothing runs, and it's remembered.
+        for (const QStringList &change : {update, QStringList{QStringLiteral("remove"), name, QStringLiteral("1"), QStringLiteral("tree")},
+                                          QStringList{QStringLiteral("install"), name, QStringLiteral("1"), QStringLiteral("tree")}, space}) {
+            QCOMPARE(job(change), 2);
+            QVERIFY2(said.contains(QStringLiteral("refused: no restore point (broken): IO Error")), qPrintable(said));
+            QCOMPARE(did(), QString());
+            QVERIFY(QFile::exists(failed));
+        }
+        QVERIFY(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("so nothing was changed")));
+        // Clearing what no restore point would bring back needs none.
+        QCOMPARE(job(space.mid(0, 4)), 0);
+        QCOMPARE(did(), QStringLiteral("journal\n"));
+        // The person said to go on without one; that it failed stays known.
+        QCOMPARE(job({QStringLiteral("update"), name, QStringLiteral("0")}), 0);
+        QCOMPARE(did(), QStringLiteral("pacman -Syu\n"));
+        QVERIFY(QFile::exists(failed));
+
+        // Repaired: the place is made again, and one is taken to be sure.
+        QVERIFY2(job({QStringLiteral("restore-repair")}) == 0, qPrintable(said));
+        QVERIFY2(said.contains(QStringLiteral("split-rock-points=ok")), qPrintable(said));
+        QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \n"));
+        QVERIFY(!QFile::exists(failed));
+        QFile listed(list);
+        QVERIFY(listed.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(listed.readAll()), QStringLiteral("# Kept\nSNAPPER_CONFIGS=\"root home data\"\n"));
+        QCOMPARE(job(update), 0);
+        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu\nsnapper create post\n"));
+        // The parts' own is taken once the rest is cleared.
+        QCOMPARE(job(space), 0);
+        QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \njournal\nsnapper create pre\npacman -Rn\nsnapper create post\n"));
+
+        // No room: said as that, and no repair makes room.
+        QVERIFY(write(broken, QString()));
+        QCOMPARE(job(update), 2);
+        QVERIFY(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("too full for a restore point")));
+        QCOMPARE(job({QStringLiteral("restore-repair")}), 2);
+        QVERIFY2(said.contains(QStringLiteral("still can't be taken (full)")), qPrintable(said));
+        // Not even room to remember it: it is remembered in memory instead.
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("run"))));
+        QVERIFY(QDir(dir.filePath(QStringLiteral("state"))).removeRecursively() && write(dir.filePath(QStringLiteral("state")), QString()));
+        QCOMPARE(job(update), 2);
+        QFile inMemory(dir.filePath(QStringLiteral("run/no-restore-point")));
+        QVERIFY(inMemory.open(QIODevice::ReadOnly));
+        QCOMPARE(inMemory.readAll(), QByteArray("full\n"));
+        // Anyone may read it there: Health check runs as the person.
+        QVERIFY(inMemory.permissions().testFlag(QFileDevice::ReadOther));
+        const auto folder = QFileInfo(dir.filePath(QStringLiteral("run"))).permissions();
+        QVERIFY(folder.testFlag(QFileDevice::ReadOther) && folder.testFlag(QFileDevice::ExeOther));
+        QVERIFY(QFile::remove(dir.filePath(QStringLiteral("state"))));
+        // Free up space clears the rest first, which may make the room for
+        // the parts' own; still none, and the parts stay.
+        QCOMPARE(job(space), 0);
+        QCOMPARE(did(), QStringLiteral("journal\n"));
+        QVERIFY2(said.contains(QStringLiteral("split-rock-parts-left=full")), qPrintable(said));
+        QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'; rm -f '%2'\n").arg(ran, broken)));
+        QCOMPARE(job(space), 0);
+        QCOMPARE(did(), QStringLiteral("journal\nsnapper create pre\npacman -Rn\nsnapper create post\n"));
+        QVERIFY(!QFile::exists(failed) && !QFile::exists(inMemory.fileName()));
+        QVERIFY(write(broken, QString()));
+        QCOMPARE(job(space.mid(0, 3) + space.mid(4)), 2);
+        QCOMPARE(did(), QString());
+
+        // A drive that can't have them, or no snapper set up: never asked.
+        QVERIFY(QFile::remove(failed));
+        QVERIFY(write(drive, QStringLiteral("ext2/ext3\n")));
+        QCOMPARE(job(update), 0);
+        QCOMPARE(did(), QStringLiteral("pacman -Syu\n"));
+        QVERIFY(write(drive, QStringLiteral("btrfs\n")));
+        QVERIFY(QFile::remove(config));
+        QCOMPARE(job(update), 0);
+        QCOMPARE(did(), QStringLiteral("pacman -Syu\n"));
+        QVERIFY(!QFile::exists(failed));
+        QCOMPARE(job({QStringLiteral("restore-repair")}), 2);
+    }
+
+    // A test runs the administrator's job with places of its own, so a place
+    // named only for tests would stop the real one: both name the same.
+    void theAdministratorNamesEveryPlaceATestDoes()
+    {
+        QFile script(adminInSource().first());
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        const QStringList lines = QString::fromUtf8(script.readAll()).split(QLatin1Char('\n'));
+        const auto start = lines.indexOf(QStringLiteral("else"), lines.indexOf(QStringLiteral("    logs=/var/log")));
+        const auto namesFrom = [&lines](qsizetype from, const QString &until) {
+            QSet<QString> names;
+            const QRegularExpression name(QStringLiteral("^ {4}([a-z]+)="));
+            for (qsizetype i = from; i < lines.size() && lines.at(i) != until; ++i) {
+                const auto match = name.match(lines.at(i));
+                if (match.hasMatch())
+                    names.insert(match.captured(1));
+            }
+            return names;
+        };
+        const QSet<QString> real = namesFrom(lines.indexOf(QStringLiteral("    logs=/var/log")), QStringLiteral("else"));
+        QVERIFY(real.contains(QStringLiteral("state")));
+        QCOMPARE(real, namesFrom(start + 1, QStringLiteral("fi")));
+    }
+
     // The source rule: a Helper installs only from the sources the system
     // names, the package and everything it brings; elsewhere there is no rule.
     void anInstallComesOnlyFromTheSystemsOwnSources()
@@ -1454,6 +1694,16 @@ private Q_SLOTS:
         QCOMPARE(byId.value(QStringLiteral("space")).state, QStringLiteral("warn"));
         QCOMPARE(byId.value(QStringLiteral("space")).action, QStringLiteral("space"));
         QCOMPARE(byId.value(QStringLiteral("drive")).state, QStringLiteral("good"));
+        // A drive that never gave a report is not called healthy.
+        const auto drives = [](const QString &lines) {
+            QStringList ids;
+            for (const HealthCheck::Item &item : HealthCheck::readLook(QStringLiteral("@@ drive\n") + lines + QStringLiteral("@@ end\n")))
+                ids.append(item.id);
+            return ids.contains(QStringLiteral("drive"));
+        };
+        QVERIFY(!drives(QStringLiteral("    SmartFailing:  false\n    SmartUpdated:  0\n")));
+        QVERIFY(drives(QStringLiteral("    SmartFailing:  false\n    SmartUpdated:  1798126000\n")));
+        QVERIFY(drives(QStringLiteral("    SmartFailing:  true\n    SmartUpdated:  0\n")));
         QVERIFY(byId.value(QStringLiteral("battery")).detail.contains(QStringLiteral("86%")));
         QCOMPARE(byId.value(QStringLiteral("updates")).state, QStringLiteral("warn"));
         QCOMPARE(byId.value(QStringLiteral("updates")).action, QStringLiteral("update"));
@@ -1491,6 +1741,28 @@ private Q_SLOTS:
         QVERIFY(std::any_of(without.cbegin(), without.cend(), [](const auto &i) {
             return i.id == QLatin1String("restore") && i.state == QLatin1String("warn");
         }));
+
+        // The last one couldn't be taken, or the place they are kept is
+        // gone: never "taken before each change", with the repair at hand.
+        const auto restore = [](const QString &stopped) {
+            const QString look = fixture(QStringLiteral("health-look.txt"))
+                                     .replace(QStringLiteral("@@ snapper\nyes\n"), QStringLiteral("@@ snapper\nyes\n@@ stopped\n") + stopped);
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look, Now)) {
+                if (i.id == QLatin1String("restore"))
+                    return i;
+            }
+            return HealthCheck::Item();
+        };
+        const QString at = QString::number(Now.addDays(-2).toSecsSinceEpoch());
+        QCOMPARE(restore(at + QStringLiteral(" broken\n")).detail,
+                 QStringLiteral("The last one couldn't be taken (2 days ago). Updates and installs stop before changing anything until one can be."));
+        QVERIFY(restore(at + QStringLiteral(" full\n")).detail.contains(QStringLiteral("the drive was too full")));
+        // Too full to write why.
+        QVERIFY(restore(at + QStringLiteral(" \n")).detail.contains(QStringLiteral("the drive was too full")));
+        QVERIFY(restore(QStringLiteral("gone\n")).detail.startsWith(QStringLiteral("The place they are kept is gone")));
+        QCOMPARE(restore(QStringLiteral("gone\n")).state, QStringLiteral("warn"));
+        QCOMPARE(restore(QStringLiteral("gone\n")).action, QStringLiteral("restore"));
+        QCOMPARE(restore(QString()).state, QStringLiteral("good"));
     }
 
     // Raw unit and program names become the names a person knows.

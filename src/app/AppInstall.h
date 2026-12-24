@@ -181,6 +181,12 @@ public:
     void setStoreProbe(std::function<bool()> probe) { m_storeProbe = std::move(probe); }
 
 private:
+    // Each change itself, once the person said yes; again() makes the one
+    // that stopped once more.
+    void again() override;
+    void installPicked();
+    void removePicked();
+    void addMissingStore();
     // Waits for the yes to remove app, once the administrator's helper has
     // said, read only, that the system doesn't run on it.
     void askToRemove(const App &app);

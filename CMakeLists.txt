@@ -76,6 +76,7 @@ qt_add_resources(split-rock "sheet"
         qml/CardProgress.qml
         qml/CardLooking.qml
         qml/CardRow.qml
+        qml/RestorePointChoice.qml
         qml/SpaceCard.qml
         qml/TidyCard.qml
         qml/InstallCard.qml

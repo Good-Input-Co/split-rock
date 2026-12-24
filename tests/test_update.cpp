@@ -34,6 +34,13 @@ class TestUpdate : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void onlyTheFreshLookWaitsForAFetch()
+    {
+        // The quick look only reads, so a fetch under way never holds it up.
+        QVERIFY(!SystemUpdate::quickLook().contains(QStringLiteral("$CHECKUPDATES_DB/db.lck")));
+        QVERIFY(SystemUpdate::quickLook().contains(QStringLiteral("pacman -Qu")));
+    }
+
     void theLookReadsWhatIsWaiting()
     {
         const SystemUpdate::Plan plan = SystemUpdate::readLook(fixture(QStringLiteral("look.txt")), Now);
@@ -46,7 +53,6 @@ private Q_SLOTS:
                                                QStringLiteral("Graphics drivers"), QStringLiteral("Firefox 144")}));
         QVERIFY(plan.restartLikely);
         QVERIFY(plan.snapshots);
-        QVERIFY(!plan.snapPac);
         QVERIFY(plan.blockers.isEmpty());
         // Only the notice since the last update, on 1 October.
         QCOMPARE(plan.news.size(), 1);
@@ -135,6 +141,11 @@ private Q_SLOTS:
         QVERIFY(plan.blockers.join(QLatin1Char(' ')).contains(QStringLiteral("1.0 GB is free")));
         QVERIFY(plan.blockers.join(QLatin1Char(' ')).contains(QStringLiteral("installing right now")));
 
+        // A lock left by an update that was cut off never clears by waiting.
+        look = fixture(QStringLiteral("look.txt")).replace(QStringLiteral("@@ busy\n"), QStringLiteral("@@ busy\nstuck\n"));
+        QCOMPARE(SystemUpdate::readLook(look, Now).blockers.size(), 1);
+        QVERIFY(SystemUpdate::readLook(look, Now).blockers.first().contains(QStringLiteral("Open Health check")));
+
         // Plugged in, nothing about the battery.
         look = fixture(QStringLiteral("look.txt")).replace(QStringLiteral("ac 0"), QStringLiteral("ac 1"));
         QVERIFY(!SystemUpdate::readLook(look, Now).warnings.join(QLatin1Char(' ')).contains(QStringLiteral("battery")));
@@ -145,10 +156,7 @@ private Q_SLOTS:
         QString look = fixture(QStringLiteral("look.txt"));
         look.replace(QStringLiteral("@@ snapshots\nyes\n"), QStringLiteral("@@ snapshots\n"));
         QVERIFY(SystemUpdate::readLook(look, Now).warnings.join(QLatin1Char(' ')).contains(QStringLiteral("restore points")));
-        // snap-pac takes them itself.
-        look = fixture(QStringLiteral("look.txt")).replace(QStringLiteral("@@ snapshots\nyes\n"), QStringLiteral("@@ snapshots\nsnap-pac\n"));
-        const SystemUpdate::Plan plan = SystemUpdate::readLook(look, Now);
-        QVERIFY(plan.snapPac);
+        const SystemUpdate::Plan plan = SystemUpdate::readLook(fixture(QStringLiteral("look.txt")), Now);
         QVERIFY(!plan.warnings.join(QLatin1Char(' ')).contains(QStringLiteral("restore points")));
     }
 
@@ -197,6 +205,18 @@ private Q_SLOTS:
                     .contains(QStringLiteral("same file")));
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("error: failed to prepare transaction (could not satisfy dependencies)"), 1)
                     .contains(QStringLiteral("outside the official shelf")));
+        // pacman's own words for a full disk and for a package gone from the
+        // server, neither of which is the internet connection.
+        const QString full = QStringLiteral(
+            "error: failed retrieving file 'nodejs-26.15.1-1-x86_64.pkg.tar.zst' from example.org : Failure writing output to "
+            "destination, passed 8192 returned 0\nwarning: failed to retrieve some files\n"
+            "error: failed to commit transaction (download library error)\n");
+        QVERIFY(SystemUpdate::whyFailed(full, 1).contains(QStringLiteral("disk filled up")));
+        const QString gone = QStringLiteral(
+            "error: failed retrieving file 'nodejs-26.8.1-2-x86_64.pkg.tar.zst' from example.org : The requested URL returned "
+            "error: 404\nwarning: failed to retrieve some files\n");
+        QVERIFY(SystemUpdate::whyFailed(gone, 1).contains(QStringLiteral("haven't reached the download server")));
+        QVERIFY(Chore::whyFailed(gone, 1, QStringLiteral("Installing Node")).contains(QStringLiteral("Update this computer, then try again")));
         QVERIFY(!SystemUpdate::whyFailed(QStringLiteral("something new"), 1).isEmpty());
     }
 
@@ -297,6 +317,114 @@ private Q_SLOTS:
 
     // The card opens on the list the last fetch left, and the fresh look puts
     // it right in place; Update tapped meanwhile is answered by that look.
+    // checkupdates that couldn't fetch, as with no network, lists nothing
+    // either: that is never told as nothing waiting. Each case runs the
+    // card's own look with a stand-in checkupdates.
+    void aLookThatCouldNotFetchIsNotNothing()
+    {
+        QTemporaryDir home;
+        const QString checker = home.filePath(QStringLiteral("checkupdates"));
+        const auto answers = [&checker](const QByteArray &body) {
+            QFile file(checker);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("#!/bin/sh\n" + body + "\n");
+            file.close();
+            QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+        };
+        // Only what the look needs to count, so nothing here asks the
+        // network or this computer's own packages.
+        for (const QString &tool : {QStringLiteral("pacman"), QStringLiteral("curl"), QStringLiteral("flatpak"),
+                                    QStringLiteral("paru")}) {
+            QFile file(home.filePath(tool));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("#!/bin/sh\nexit 1\n");
+            file.close();
+            QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+        }
+        const QString setUp = QStringLiteral("PATH='%1':\"$PATH\"; XDG_CACHE_HOME='%1/cache'; export PATH XDG_CACHE_HOME\n").arg(home.path());
+        SystemUpdate update;
+        update.setElevate({});
+        update.setQuickLookScript(QString());
+        update.setLookScript(setUp + SystemUpdate::fullLook());
+
+        answers("echo '==> ERROR: Cannot fetch updates' >&2; exit 1");
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("unfetched"));
+        QCOMPARE(update.plan().system, -1);
+        QCOMPARE(update.waiting(), -1);
+
+        answers("echo 'firefox 143.0-1 -> 144.0-1'");
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        QCOMPARE(update.waiting(), 1);
+
+        // Lost between reading and updating: nothing installs, and the last
+        // count stands.
+        answers("exit 1");
+        update.start();
+        if (update.stage() == QLatin1String("confirming"))
+            update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("unfetched"));
+        QCOMPARE(update.waiting(), 1);
+
+        answers("exit 2");
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("nothing"));
+
+        // Stopped while it was still fetching.
+        QVERIFY(SystemUpdate::readLook(QStringLiteral("@@ system\n\nStopped: it was still running when its time was up."), Now).unfetched);
+        // A list from the last fetch stands; that nothing waits doesn't.
+        QVERIFY(!SystemUpdate::quickLook().contains(QStringLiteral("unfetched")));
+        update.setLookScript(QStringLiteral("sleep 0.3; echo '@@ system'; echo '@@ unfetched'"));
+        update.setQuickLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        QTest::qWait(700);
+        QCOMPARE(update.stage(), QStringLiteral("ready"));
+        QCOMPARE(update.plan().system, 6);
+        update.setQuickLookScript(QStringLiteral("printf '@@ system\\n@@ community\\n@@ apps\\n@@ end\\n'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("nothing"));
+        QTRY_COMPARE(update.stage(), QStringLiteral("unfetched"));
+    }
+
+    // pacman prints what holds an update back beside its list, not with its
+    // errors: the card's own look, run against a pacman that does the same.
+    void theLookFindsWhatHoldsAnUpdateBack()
+    {
+        QTemporaryDir home;
+        const auto standIn = [&home](const QString &name, const QByteArray &body) {
+            QFile file(home.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("#!/bin/sh\n" + body + "\n");
+            file.close();
+            QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+        };
+        standIn(QStringLiteral("checkupdates"), "echo 'qt6-base 6.11.2-3 -> 6.12.1-2'; echo 'htop 3.4.1-1 -> 3.4.2-1'");
+        standIn(QStringLiteral("pacman"),
+                "case $1 in\n"
+                "-Sup) echo \":: installing qt6-base (6.12.1-2) breaks dependency 'qt6-base=6.11.2' required by kadunce\"\n"
+                "  echo 'error: failed to prepare transaction (could not satisfy dependencies)' >&2; exit 1 ;;\n"
+                "-Q) echo 'shuffle-plasma 1.1-1' ;;\n"
+                "-Qi|-Si) printf 'Name : qt6-base\\nDepends On : None\\nProvides : None\\n\\nName : htop\\nDepends On : None\\nProvides : None\\n\\n' ;;\n"
+                "*) exit 1 ;;\n"
+                "esac");
+        for (const QString &tool : {QStringLiteral("curl"), QStringLiteral("flatpak"), QStringLiteral("paru")})
+            standIn(tool, "exit 1");
+        QVERIFY(QDir(home.path()).mkpath(QStringLiteral("cache/split-rock/checkup-db/sync")));
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("PATH='%1':\"$PATH\"; XDG_CACHE_HOME='%1/cache'; export PATH XDG_CACHE_HOME\n").arg(home.path())
+                             + SystemUpdate::fullLook());
+        update.setRestScript(QStringLiteral("echo 'htop 3.4.2-1 100'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        QCOMPARE(update.plan().heldFor, QStringLiteral("Shuffle"));
+        QCOMPARE(update.plan().held.size(), 1);
+        QCOMPARE(update.plan().rest.size(), 1);
+        QVERIFY(update.plan().restOk);
+    }
+
     void theListShowsAtOnceThenFreshens()
     {
         const QString quick = SystemUpdate::quickLook();

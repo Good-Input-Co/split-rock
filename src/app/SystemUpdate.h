@@ -79,6 +79,9 @@ public:
         // Updates waiting from the system's own packages; -1 when they can't
         // be listed ahead on this computer.
         int system = 0;
+        // The lists of what is new couldn't be fetched, such as with no
+        // network: nothing is known, which is not that nothing is waiting.
+        bool unfetched = false;
         // Community (AUR) packages with a newer recipe; never part of the
         // update, each is offered on its own.
         int community = 0;
@@ -103,9 +106,6 @@ public:
         bool changed = false;
         bool restartLikely = false;
         bool snapshots = false;
-        // The restore points come from pacman's own snap-pac hook, so Split
-        // Rock takes none of its own.
-        bool snapPac = false;
         QList<News> news;
         // Read before updating, but no reason to wait.
         QStringList warnings;
@@ -164,6 +164,9 @@ public:
 
     // Opens the card and looks at what is waiting.
     Q_INVOKABLE void check();
+    // The card's own fresh look and its settling, with nothing shown and
+    // nothing changed, for split-rock --look update.
+    void lookOnce(std::function<void(const Plan &)> done);
     // Looks at what is waiting without opening the card, for Core's tiles.
     // Only reads, as the card's own look does.
     void peek();
@@ -196,6 +199,8 @@ public:
     static QString whyFailed(const QString &output, int exitCode);
     // The quick look the card opens on, from the lists the last fetch left.
     static QString quickLook();
+    // The card's own fresh look.
+    static QString fullLook();
     // What the look after the update printed.
     static void readAfter(const QString &output, Result &result);
 
@@ -214,7 +219,6 @@ public:
     // pacman's look at the rest of a held update; given the held packages,
     // comma-separated, as its first argument.
     void setRestScript(const QString &script) { m_restScript = script; }
-    void setSnapshots(bool on) { m_snapshots = on; }
 
 Q_SIGNALS:
     // The update and everything after it finished, or failed.
@@ -227,10 +231,13 @@ private:
     // Asks pacman whether the rest of a held update can go ahead, then
     // hands the plan on.
     void settle(Plan plan, std::function<void(Plan)> then);
+    // The card's stage for what a look found.
+    static QString stageFor(const Plan &plan);
     void look();
     void refresh();
     void afterRecheck(const QStringList &read, Plan now);
     void recheck();
+    void again() override;
     void update();
     void afterSystem(int exitCode, const QString &output);
     void finish(const QString &output);
@@ -247,7 +254,6 @@ private:
     QString m_afterScript;
     QString m_restScript;
     Mode m_mode = Mode::Everything;
-    bool m_snapshots = true;
     int m_waiting = -1;
     bool m_peeking = false;
     // The fresh look after the quick one is under way; a recheck asked for
