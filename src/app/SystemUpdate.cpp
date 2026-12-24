@@ -74,14 +74,23 @@ done
 echo "@@ snapshots"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
 echo "@@ busy"
+working=
 if [ -e /var/lib/pacman/db.lck ]; then
     # A lock with no package manager running was left by one cut off. One older
     # than this start of the computer was too: a service that only waits, as
     # the app store's does, isn't what made it.
     managers='pacman|paru|yay|pamac'
     [ "$(stat -c %Y /var/lib/pacman/db.lck)" -lt "$(awk '/^btime/ {print $2}' /proc/stat)" ] || managers="$managers|pamac-daemon|packagekitd"
-    if pgrep -x "$managers" >/dev/null 2>&1; then echo locked; else echo stuck; fi
+    if pgrep -x "$managers" >/dev/null 2>&1; then echo locked; working=1; else echo stuck; fi
 fi
+echo "@@ halfway"
+# What an update was unpacking when it was cut off is left in pacman's list
+# with no description, and pacman refuses to touch it again. inputOS checks
+# the rest at start-up and says so in its own note.
+[ -n "$working" ] || {
+    for d in /var/lib/pacman/local/*/; do [ ! -d "$d" ] || [ -f "$d/desc" ] || basename "$d"; done
+    awk 'NR == 1 && $2 == "restore" { print "inputOS" }' /var/lib/inputos/cut-off-update 2>/dev/null
+}
 echo "@@ shuffle"
 pacman -Q shuffle-plasma 2>/dev/null
 for d in "${XDG_DATA_HOME:-$HOME/.local/share}" /usr/share; do
@@ -496,6 +505,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("warnings"), warnings},
             {QStringLiteral("blockers"), blockers},
             {QStringLiteral("cutOff"), cutOff},
+            {QStringLiteral("halfway"), halfway},
             {QStringLiteral("held"), heldMap(*this)},
             {QStringLiteral("nothing"), nothing()}};
 }
@@ -542,7 +552,7 @@ bool SystemUpdate::busy() const
 
 void SystemUpdate::clearCutOff()
 {
-    if (stage() != QLatin1String("cutoff"))
+    if (stage() != QLatin1String("cutoff") || (m_plan.halfway && m_plan.snapshots))
         return;
     m_cutOffNote.clear();
     const QString id = QStringLiteral("cutoff-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
@@ -733,7 +743,18 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     const QStringList snapshots = sections.value(QStringLiteral("snapshots"));
     plan.snapshots = snapshots.contains(QStringLiteral("yes"));
     plan.cutOff = sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck"));
-    if (plan.cutOff)
+    // Going back is the only way to finish one that left a package half
+    // changed; with no restore points, the rest can still update.
+    plan.halfway = !sections.value(QStringLiteral("halfway")).isEmpty();
+    if (plan.halfway && plan.snapshots)
+        plan.cutOff = true;
+    else if (plan.halfway)
+        plan.warnings.append(QStringLiteral("An earlier update was cut off and left part of the system half changed. "
+                                            "Health check says what to ask."));
+    if (plan.halfway && plan.snapshots)
+        plan.blockers.append(QStringLiteral("An update was cut off and left part of the system half changed. Go back to the "
+                                            "restore point from before that update, then update again."));
+    else if (plan.cutOff)
         plan.blockers.append(QStringLiteral("An update or install was cut off, so nothing can install until it's put right. "
                                             "Open Update to do that."));
     else if (!sections.value(QStringLiteral("busy")).isEmpty())

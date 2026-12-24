@@ -91,6 +91,13 @@ echo "@@ lock"
 managers='pacman|paru|yay|pamac'
 [ "$(stat -c %Y /var/lib/pacman/db.lck 2>/dev/null || echo 0)" -lt "$(awk '/^btime/ {print $2}' /proc/stat)" ] || managers="$managers|pamac-daemon|packagekitd"
 [ -e /var/lib/pacman/db.lck ] && ! pgrep -x "$managers" >/dev/null 2>&1 && echo stuck
+echo "@@ halfway"
+# What an update was unpacking when it was cut off, as Update looks for it.
+# With a lock there, one may still be at work.
+[ -e /var/lib/pacman/db.lck ] && pgrep -x "$managers" >/dev/null 2>&1 || {
+    for d in /var/lib/pacman/local/*/; do [ ! -d "$d" ] || [ -f "$d/desc" ] || basename "$d"; done
+    awk 'NR == 1 && $2 == "restore" { print "inputOS" }' /var/lib/inputos/cut-off-update 2>/dev/null
+}
 echo "@@ downloads"
 d=$(xdg-user-dir DOWNLOAD 2>/dev/null)
 { [ -z "$d" ] || [ "$d" = "$HOME" ]; } && d="$HOME/Downloads"
@@ -734,7 +741,12 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
     // The package manager's own list of what is installed.
     {
-        if (found.value(QStringLiteral("lock")).contains(QStringLiteral("stuck"))) {
+        if (!found.value(QStringLiteral("halfway")).isEmpty() && found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
+            items.append({QStringLiteral("packages"), QStringLiteral("Installing"), QStringLiteral("bad"),
+                          QStringLiteral("An update was cut off and left part of the system half changed. Your files are safe. Go back "
+                                         "to the restore point from before that update, then update again."),
+                          QStringLiteral("restore"), QStringLiteral("Restore points"), {}});
+        } else if (found.value(QStringLiteral("lock")).contains(QStringLiteral("stuck"))) {
             items.append({QStringLiteral("packages"), QStringLiteral("Installing"), QStringLiteral("bad"),
                           QStringLiteral("An update or install was cut off, so nothing else can install until it's put right."),
                           QStringLiteral("update"), QStringLiteral("Put it right"), {}});

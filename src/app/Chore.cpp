@@ -338,10 +338,22 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
                               "nothing was changed.");
     if (text.contains(QLatin1String("not enough free disk space")))
         return QStringLiteral("There wasn't enough free space, so nothing was changed.");
-    if (text.contains(QLatin1String("signature from")) || text.contains(QLatin1String("invalid or corrupted package"))
-        || text.contains(QLatin1String("unknown trust")))
+    // Before the check of signatures: pacman ends both with the same words.
+    if (text.contains(QLatin1String("could not fully load metadata")))
+        return QStringLiteral("An earlier update was cut off and left part of the system half changed, so nothing was changed "
+                              "now. Open Update for what to do.");
+    // Keys first: pacman calls a package corrupted for them too, and only an
+    // "is invalid" signature means the file isn't the one that was signed.
+    static const QRegularExpression keys(QStringLiteral(
+        "unknown trust|marginal trust|never be trusted|missing required signature|signature from .* is expired|key \".*\" (?:is (?:unknown|disabled)|could not be)"));
+    if (keys.match(text).hasMatch())
         return QStringLiteral("Some packages couldn't be checked as genuine, so nothing was installed. This is usually "
                               "the security keys being out of date.");
+    // A power cut leaves its downloads empty or short. pacman has just
+    // deleted each one it names, so the next try downloads it again.
+    if (text.contains(QLatin1String("invalid or corrupted package")) || text.contains(QLatin1String("signature from")))
+        return QStringLiteral("A download was cut short, so nothing was installed. The cut copy has been cleared away: try again "
+                              "to download it afresh.");
     if (text.contains(QLatin1String("conflicting files")))
         return QStringLiteral("Two packages wanted the same file, so nothing was installed.");
     if (text.contains(QLatin1String("breaks dependency")))

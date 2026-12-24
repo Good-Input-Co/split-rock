@@ -5,7 +5,10 @@
 // this computer.
 #include "app/SystemUpdate.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTemporaryDir>
@@ -190,6 +193,43 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(lock));
         QVERIFY(update.cutOffNote().isEmpty());
         QCOMPARE(written.size(), 2);
+
+        // A package left half changed: pacman won't touch it again, so the
+        // lock alone isn't offered as the way to finish.
+        const SystemUpdate::Plan half = SystemUpdate::readLook(
+            QStringLiteral("@@ system\n@@ snapshots\nyes\n@@ halfway\nkcalc-26.12.0-1\n@@ community\n@@ apps\n@@ news\n@@ end\n"), Now);
+        QVERIFY(half.cutOff && half.halfway);
+        QVERIFY(half.blockers.join(QLatin1Char(' ')).contains(QStringLiteral("restore point from before that update")));
+        // With no restore points it warns, and the rest can update.
+        const SystemUpdate::Plan none = SystemUpdate::readLook(
+            QStringLiteral("@@ system\n@@ snapshots\n@@ halfway\nkcalc-26.12.0-1\n@@ community\n@@ apps\n@@ news\n@@ end\n"), Now);
+        QVERIFY(!none.cutOff && none.blockers.isEmpty());
+        QVERIFY(none.warnings.join(QLatin1Char(' ')).contains(QStringLiteral("half changed")));
+
+        // The look's own lines, on a list as a cut-off update leaves it.
+        const auto file = [&dir](const QString &name, const QByteArray &text = {}) {
+            QFile f(dir.filePath(name));
+            return QDir().mkpath(QFileInfo(f).path()) && f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+        };
+        QVERIFY(file(QStringLiteral("local/kcalc-26.12.0-1/mtree")));
+        // Made by hand, with no list of files: whole all the same.
+        QVERIFY(file(QStringLiteral("local/gimp-3-1/desc")));
+        QVERIFY(file(QStringLiteral("local/vlc-3-1/desc")) && file(QStringLiteral("local/vlc-3-1/mtree")));
+        QString lines = SystemUpdate::fullLook().section(QStringLiteral("echo \"@@ halfway\""), 1).section(QStringLiteral("echo \"@@ shuffle\""), 0, 0);
+        lines.replace(QStringLiteral("/var/lib/pacman/local"), dir.filePath(QStringLiteral("local")));
+        lines.replace(QStringLiteral("/var/lib/inputos/cut-off-update"), dir.filePath(QStringLiteral("note")));
+        const auto halfway = [&lines] {
+            QProcess sh;
+            sh.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), lines});
+            sh.waitForFinished();
+            return QString::fromUtf8(sh.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        };
+        QCOMPARE(halfway(), QStringList{QStringLiteral("kcalc-26.12.0-1")});
+        // inputOS's own check of a cut-off update, by its last word.
+        QVERIFY(file(QStringLiteral("note"), "1798144241 whole\n"));
+        QCOMPARE(halfway().size(), 1);
+        QVERIFY(file(QStringLiteral("note"), "1798144241 restore\n"));
+        QCOMPARE(halfway().constLast(), QStringLiteral("inputOS"));
     }
 
     void withoutRestorePointsItSaysSo()
@@ -236,6 +276,17 @@ private Q_SLOTS:
         // A change the register runs carries on when the card stops waiting.
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Still running: it carries on by itself."), 124)
                     .contains(QStringLiteral("still running. It carries on by itself")));
+        QVERIFY(SystemUpdate::whyFailed(QStringLiteral("error: could not fully load metadata for package kcalc-26.12.0-1\n"
+                                                       "error: failed to prepare transaction (invalid or corrupted package)"), 1)
+                    .contains(QStringLiteral("cut off")));
+        // As pacman 7 prints them: a file a power cut left empty, then a key
+        // this computer doesn't have.
+        const QString corrupted = QStringLiteral(
+            "error: which: signature from \"A Packager <a@example.org>\" is %1\n"
+            ":: File /var/cache/pacman/pkg/which-2.26-1-x86_64.pkg.tar.zst is corrupted (invalid or corrupted package (PGP signature)).\n"
+            "Do you want to delete it? [Y/n] error: failed to commit transaction (invalid or corrupted package (PGP signature))");
+        QVERIFY(SystemUpdate::whyFailed(corrupted.arg(QStringLiteral("invalid")), 1).contains(QStringLiteral("cut short")));
+        QVERIFY(SystemUpdate::whyFailed(corrupted.arg(QStringLiteral("unknown trust")), 1).contains(QStringLiteral("security keys")));
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Another change is running: unable to lock database. Nothing was changed."), 1)
                     .contains(QStringLiteral("Another change is still running")));
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("error: failed to init transaction (unable to lock database)"), 1)
