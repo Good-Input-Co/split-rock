@@ -167,6 +167,9 @@ public:
 
     // Opens the card and looks at what is waiting.
     Q_INVOKABLE void check();
+    // The card's own fresh look and its settling, with nothing shown and
+    // nothing changed, for split-rock --look update.
+    void lookOnce(std::function<void(const Plan &)> done);
     // Looks at what is waiting without opening the card, for Core's tiles.
     // Only reads, as the card's own look does.
     void peek();

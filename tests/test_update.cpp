@@ -34,6 +34,13 @@ class TestUpdate : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void onlyTheFreshLookWaitsForAFetch()
+    {
+        // The quick look only reads, so a fetch under way never holds it up.
+        QVERIFY(!SystemUpdate::quickLook().contains(QStringLiteral("$CHECKUPDATES_DB/db.lck")));
+        QVERIFY(SystemUpdate::quickLook().contains(QStringLiteral("pacman -Qu")));
+    }
+
     void theLookReadsWhatIsWaiting()
     {
         const SystemUpdate::Plan plan = SystemUpdate::readLook(fixture(QStringLiteral("look.txt")), Now);
