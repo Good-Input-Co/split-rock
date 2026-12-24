@@ -33,18 +33,26 @@ case "$*" in
     "-g GENERAL.DEVICES connection show $h") [ -e "$ROOT/up" ] && echo wlan0 ;;
     "-g GENERAL.DEVICES connection show "*) ;;
     "-g IP4.ADDRESS device show wlan0") echo "192.168.1.23/24" ;;
+    "-g IP4.GATEWAY device show wlan0") [ -e "$ROOT/nogw" ] || echo "192.168.1.1" ;;
+    "-g IP6.GATEWAY device show wlan0") ;;
     "-g IP6.ADDRESS device show wlan0") echo 'fe80::1234/64 | 2a02:8070::5/64' ;;
 esac
 S
 # The script gets a clean environment (env -i), so it writes where it lives.
 cat > "$root/hook" <<S
 #!/usr/bin/env bash
-echo "\$1 \$2 uuid=\$CONNECTION_UUID 4=\${IP4_ADDRESS_0-} 6a=\${IP6_ADDRESS_0-} 6b=\${IP6_ADDRESS_1-} ROOT=\${ROOT-none}" >> "$root/calls"
+if [ "\$1" = --router ]; then
+    echo "router \$2 \$3" >> "$root/routers"
+    [ -e "$root/silent" ] && exit 1
+    echo aa:bb:cc:00:11:22
+    exit 0
+fi
+echo "\$1 \$2 uuid=\$CONNECTION_UUID gw=\${IP4_GATEWAY-} 4=\${IP4_ADDRESS_0-} 6a=\${IP6_ADDRESS_0-} 6b=\${IP6_ADDRESS_1-} ROOT=\${ROOT-none}" >> "$root/calls"
 S
 chmod +x "$root"/bin/* "$root/hook"
 
 fresh() {
-    rm -rf "$root/etc" "$root/calls" "$root/up"
+    rm -rf "$root/etc" "$root/calls" "$root/up" "$root/routers" "$root/silent" "$root/nogw"
     mkdir -p "$root/etc/inputos"
     printf '# list\n' > "$root/etc/inputos/home-networks"
 }
@@ -61,21 +69,34 @@ check() { # WHAT COMMAND...
 refused() { ! job "$@"; }
 
 fresh
+check "not connected to it: refused (its router can't be known)" refused on "$home" "$name"
+check "nothing listed" bash -c "! grep -q $home '$root/etc/inputos/home-networks'"
+
+fresh
+touch "$root/up" "$root/silent"
+check "its router not answering: refused" refused on "$home" "$name"
+check "nothing listed" bash -c "! grep -q $home '$root/etc/inputos/home-networks'"
+rm -f "$root/silent"; touch "$root/nogw"
+check "no router at all: refused" refused on "$home" "$name"
+rm -f "$root/nogw"
+
+fresh
+touch "$root/up"
 check "on adds a saved Wi-Fi network" job on "$home" "$name"
-check "it is listed once, with its network name" test "$(grep -cx "$home 486f6d653a203547" "$root/etc/inputos/home-networks")" = 1
+check "it is listed once, with its network name and its router" test "$(grep -cx "$home 486f6d653a203547 aa:bb:cc:00:11:22" "$root/etc/inputos/home-networks")" = 1
+check "the router was asked for on its interface and gateway" grep -qx "router wlan0 192.168.1.1" "$root/routers"
 check "on again lists it still once" job on "$home" "$name"
 check "still once" test "$(grep -c "^$home " "$root/etc/inputos/home-networks")" = 1
 check "the comment line stays" grep -qx '# list' "$root/etc/inputos/home-networks"
-check "not up: the script isn't run" test ! -e "$root/calls"
 
 fresh
 touch "$root/up"
 check "on while it is up" job on "$home" "$name"
 check "the script runs for its interface with its addresses, and nothing of the caller's" \
-    grep -qx "wlan0 up uuid=$home 4=192.168.1.23/24 6a=fe80::1234/64 6b=2a02:8070::5/64 ROOT=none" "$root/calls"
+    grep -qx "wlan0 up uuid=$home gw=192.168.1.1 4=192.168.1.23/24 6a=fe80::1234/64 6b=2a02:8070::5/64 ROOT=none" "$root/calls"
 check "off takes it off" job off "$home" "$name"
 check "not listed" bash -c "! grep -q $home '$root/etc/inputos/home-networks'"
-check "and the script runs again, to close" test "$(wc -l < "$root/calls")" = 2
+check "and the script runs again, to close" test "$(grep -c " up " "$root/calls")" = 2
 
 fresh
 check "a VPN is refused" refused on "$vpn" Work

@@ -704,7 +704,17 @@ home-network)
         [ "$ssid" = "$3" ] || refuse "that saved network has another network name"
         # As hex, the way the inputOS script compares it (nmcli's line, less its newline).
         ssid=$(printf '%s' "$ssid" | od -An -v -tx1 | tr -d ' \n')
-        awk -v u="$2" '$1 != u' "$list" > "$list.new" && printf '%s %s\n' "$2" "$ssid" >> "$list.new" \
+        # And the router it's marked behind: a café's network with the same
+        # name and a password typed there is the same saved network, but
+        # not the same router. So it's marked while connected to it.
+        dev=$(nm GENERAL.DEVICES "$2" | tr ',' '\n' | head -n 1)
+        case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) refuse "connect to it first, so its router can be known" ;; esac
+        gw=$(nmcli --escape no -g IP4.GATEWAY device show "$dev" 2>/dev/null)
+        [ -n "$gw" ] || gw=$(nmcli --escape no -g IP6.GATEWAY device show "$dev" 2>/dev/null)
+        case $gw in ''|*[!0-9a-fA-F.:%]*) refuse "this network has no router to mark it by" ;; esac
+        router=$(env -i PATH="$PATH" "$nmhook" --router "$dev" "$gw") || refuse "its router didn't answer; try again in a moment"
+        printf '%s' "$router" | grep -qxE '[0-9a-f]{2}(:[0-9a-f]{2}){5}' || refuse "its router didn't answer; try again in a moment"
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && printf '%s %s %s\n' "$2" "$ssid" "$router" >> "$list.new" \
             && cat -- "$list.new" > "$list" && rm -f -- "$list.new" || refuse "$list can't be written"
     else
         awk -v u="$2" '$1 != u' "$list" > "$list.new" && cat -- "$list.new" > "$list" && rm -f -- "$list.new" \
@@ -721,6 +731,11 @@ home-network)
                 case $a in *[!0-9a-fA-F.:/]*) continue ;; esac
                 vars="$vars IP${v}_ADDRESS_$n=$a"; n=$((n + 1))
             done
+        done
+        # Its router too, which the script checks against the mark.
+        for v in 4 6; do
+            g=$(nmcli --escape no -g "IP$v.GATEWAY" device show "$dev" 2>/dev/null)
+            case $g in ''|*[!0-9a-fA-F.:%]*) ;; *) vars="$vars IP${v}_GATEWAY=$g" ;; esac
         done
         # shellcheck disable=SC2086
         env -i PATH="$PATH" CONNECTION_UUID="$2" $vars "$nmhook" "$dev" up
