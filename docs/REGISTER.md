@@ -173,7 +173,7 @@ Protector warning for every account, so it waits for whoever signs in next.
 | The hourly copies of the homes, where the installer set them up: none newer than three hours once the register has run that long, or their service failed | "The hourly copies of your files stopped", the island | Start it again, when their service failed |
 | Read, write or corruption errors that btrfs counts on the system's drive, more than were already said | "The drive is reporting errors", the island | None: copy your files, then Health check |
 | pacman's lock left behind for ten minutes with no package manager running | "An update was cut off", the island | None: Health check says what to do next |
-| `no-restore-point` in `/var/lib/split-rock`, ten minutes old: a change stopped because no restore point could be taken, and none has been since | "Restore points have stopped", the island | Repair restore points (`restore-repair`, with the password prompt); none when the drive is full, which no repair mends |
+| `no-restore-point` in `/var/lib/split-rock`, or in `/run/split-rock-points` where the drive had no room for it, ten minutes old: a change stopped because no restore point could be taken, and none has been since | "Restore points have stopped", the island | Repair restore points (`restore-repair`, with the password prompt); none when the drive is full, which no repair mends |
 
 - **Do it** is a button on the warning in Protector. It runs only the one job
   the warning names, and the register checks that job again and asks for the

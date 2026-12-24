@@ -113,6 +113,8 @@ private:
     Look m_look;
     QString m_id;
     QString m_freed;
+    // The unused parts stayed, as no restore point could be taken.
+    bool m_partsLeft = false;
     QString m_heldBack;
     QString m_why;
     QStringList m_chosenTitles;

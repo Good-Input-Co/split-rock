@@ -84,6 +84,7 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     dblock=/var/lib/pacman/db.lck
     points=/.snapshots
     state=/var/lib/split-rock
+    run=/run/split-rock-points
     loader=/usr/lib/ld-linux-x86-64.so.2
     trace=LD_TRACE_LOADED_OBJECTS
 else
@@ -93,6 +94,8 @@ else
     # Where restore points are kept, and what is remembered between jobs.
     points=${SPLIT_ROCK_ADMIN_POINTS:-/.snapshots}
     state=${SPLIT_ROCK_ADMIN_STATE:-/var/lib/split-rock}
+    # What the drive had no room for, or could not take, until a restart.
+    run=${SPLIT_ROCK_ADMIN_RUN:-/run/split-rock-points}
     loader=${SPLIT_ROCK_ADMIN_LOADER:-/usr/lib/ld-linux-x86-64.so.2}
     # What asks the loader to read a file and not run it; a stand-in for the
     # loader would itself only be read, so a test names another.
@@ -185,15 +188,32 @@ try_point() {
     return 0
 }
 
+# One could be taken, or is about to be tried again.
+point_taken() { rm -f -- "$state/no-restore-point" "$run/no-restore-point"; }
+
 # Remembered for Health check and Protector until one is taken again: when,
-# and whether the drive is full. Cleared before each try, so a restore point
+# and why, as far as it can be told. Cleared before each try, so a restore point
 # never holds an old one.
 point_failed() {
     why=broken
     case $said in *"No space left"*|*"Disk quota"*) why=full ;; esac
     free=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
     is_number "$free" && [ "$free" -lt 102400 ] && why=full
-    mkdir -p "$state" 2>/dev/null && printf '%s\n' "$(date +%s) $why" > "$state/no-restore-point"
+    # As when the computer was started from a restore point.
+    case ,$(findmnt -no OPTIONS / 2>/dev/null), in *,ro,*) why=readonly ;; esac
+    # A full drive may make the file with nothing in it, or not make it at
+    # all, and one that can only be read makes none: then it is remembered in
+    # memory, until a restart. Health check reads it as the person, so it is
+    # open to read, and not in the register's own folder, which is closed.
+    point_taken 2>/dev/null
+    (
+        umask 022
+        for kept in "$state" "$run"; do
+            mkdir -p "$kept" 2>/dev/null
+            { printf '%s\n' "$why" > "$kept/no-restore-point"; } 2>/dev/null
+            [ "$(cat "$kept/no-restore-point" 2>/dev/null)" = "$why" ] && break
+        done
+    )
     said=$(printf '%s' "$said" | tr '\n' ' ')
 }
 
@@ -203,7 +223,7 @@ point_failed() {
 point_before() {
     pre=
     [ "$2" = 1 ] && takes_points || return 0
-    rm -f -- "$state/no-restore-point"
+    point_taken
     if snap_pac; then
         # Its hook goes on whether or not it took one, so it is tried first.
         try_point && return 0
@@ -602,10 +622,11 @@ free-space)
     done
     # Whether the parts nothing uses can have their restore point is known
     # before anything is cleared; it is taken just before they go, so it
-    # doesn't hold what was cleared.
+    # doesn't hold what was cleared. On a drive too full for one, the rest,
+    # which needs none, is cleared first and may make the room.
     if [ $# -gt 0 ] && [ "$snap" = 1 ] && takes_points; then
-        rm -f -- "$state/no-restore-point"
-        try_point || { point_failed; refuse "no restore point ($why): $said"; }
+        point_taken
+        try_point || { point_failed; [ "$why" = full ] && [ -n "$jobs" ]; } || refuse "no restore point ($why): $said"
     fi
     for one in $jobs; do
         case $one in
@@ -632,9 +653,15 @@ free-space)
     done
     [ -n "$keep" ] || exit 0
     pre=
-    if [ "$snap" = 1 ] && takes_points && ! snap_pac; then
+    if [ "$snap" = 1 ] && takes_points && snap_pac; then
+        try_point || { point_failed; echo "$said"; echo "split-rock-parts-left=$why"; exit 0; }
+        point_taken
+    elif [ "$snap" = 1 ] && takes_points; then
+        # What was cleared is given back only once the drive has settled.
+        sync -f / 2>/dev/null
         take --type pre --description "$name: Free up space" && pre=$taken
-        [ -n "$pre" ] || { point_failed; refuse "the unused parts stay, with no restore point ($why): $said"; }
+        [ -n "$pre" ] || { point_failed; echo "$said"; echo "split-rock-parts-left=$why"; exit 0; }
+        point_taken
     fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     # shellcheck disable=SC2086 # each name checked above, one word each
@@ -695,27 +722,37 @@ restore-repair)
     # What stops snapper, each put right only where that adds what is missing
     # and touches nothing that is there; then one is taken to be sure.
     if ! try_point; then
+        # No repair makes room.
+        case $said in *"No space left"*|*"Disk quota"*) point_failed; refuse "restore points still can't be taken ($why): $said" ;; esac
         # Its own list of what it looks after lost the system.
         conf=$etc/conf.d/snapper
-        if ! grep -qE '^SNAPPER_CONFIGS="([^"]* )?root( [^"]*)?"' "$conf" 2>/dev/null; then
+        # However it is quoted, everything on the list stays on it.
+        listed=$(sed -n 's/^[[:space:]]*SNAPPER_CONFIGS=//p' "$conf" 2>/dev/null | tail -n 1 | tr -d "\"'")
+        case " $listed " in
+        *" root "*) ;;
+        *[!A-Za-z0-9\ ._-]*) echo "snapper's list couldn't be read, so it was left alone" ;;
+        *)
             echo "Adding the system to what snapper looks after"
-            if grep -q '^SNAPPER_CONFIGS="' "$conf" 2>/dev/null; then
-                sed -i 's/^SNAPPER_CONFIGS="\([^"]*\)"/SNAPPER_CONFIGS="root \1"/; s/^SNAPPER_CONFIGS="root "/SNAPPER_CONFIGS="root"/' "$conf"
-            else
-                mkdir -p "${conf%/*}" && echo 'SNAPPER_CONFIGS="root"' >> "$conf"
-            fi
-        fi
+            mkdir -p "${conf%/*}" && touch "$conf" && sed -i '/^[[:space:]]*SNAPPER_CONFIGS=/d' "$conf" \
+                && printf 'SNAPPER_CONFIGS="%s"\n' "root${listed:+ $listed}" >> "$conf"
+            ;;
+        esac
         # The place they are kept: mounted where the system lists it, or made
         # again where it is gone. An empty folder in its place is not one
         # snapper can use; one that holds anything is left alone.
         if [ -L "$points" ]; then
             echo "$points is a link, so it was left alone"
-        elif awk -v at="$points" '$1 !~ /^#/ && $2 == at { found = 1 } END { exit !found }' "$etc/fstab" 2>/dev/null; then
+        elif btrfs subvolume show "$points" >/dev/null 2>&1; then
+            : # There, and as snapper needs it.
+        elif findmnt -n --tab-file "$etc/fstab" "$points" >/dev/null 2>&1; then
             if ! mountpoint -q "$points"; then
                 echo "Bringing back the place restore points are kept"
                 mkdir -p "$points" && mount "$points"
             fi
-        elif ! btrfs subvolume show "$points" >/dev/null 2>&1; then
+        elif unit=$(systemd-escape -p --suffix=mount "$points" 2>/dev/null) && systemctl cat "$unit" >/dev/null 2>&1; then
+            echo "Bringing back the place restore points are kept"
+            systemctl start "$unit"
+        else
             [ -d "$points" ] && rmdir -- "$points"
             if [ ! -e "$points" ]; then
                 echo "Making the place restore points are kept again"
@@ -726,7 +763,7 @@ restore-repair)
         systemctl try-restart snapperd.service
         try_point || { point_failed; refuse "restore points still can't be taken ($why): $said"; }
     fi
-    rm -f -- "$state/no-restore-point"
+    point_taken
     echo "split-rock-points=ok"
     ;;
 

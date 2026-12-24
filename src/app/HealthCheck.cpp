@@ -69,7 +69,9 @@ grep -a "starting full system upgrade" /var/log/pacman.log 2>/dev/null | tail -n
 echo "@@ snapper"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
 echo "@@ stopped"
-[ -f /var/lib/split-rock/no-restore-point ] && cat /var/lib/split-rock/no-restore-point
+for kept in /run/split-rock-points/no-restore-point /var/lib/split-rock/no-restore-point; do
+    [ -f $kept ] && echo "$(stat -c %Y $kept) $(cat $kept)" && break
+done
 [ -d /.snapshots ] || echo gone
 echo "@@ points"
 command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>/dev/null
@@ -615,7 +617,9 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
             // The last change that asked for one couldn't have it, or the
             // place they are kept is gone, so the next can't.
             const qint64 at = stopped.first().section(QLatin1Char(' '), 0, 0).toLongLong();
-            const bool full = stopped.first().endsWith(QLatin1String(" full"));
+            // With no reason beside it, the drive had no room to write one.
+            const QString reason = stopped.first().section(QLatin1Char(' '), 1).trimmed();
+            const bool full = at > 0 && (reason.isEmpty() || reason == QLatin1String("full"));
             items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
                           (at > 0 ? QStringLiteral("The last one couldn't be taken (%1)%2")
                                         .arg(days(QDateTime::fromSecsSinceEpoch(at).daysTo(now)),

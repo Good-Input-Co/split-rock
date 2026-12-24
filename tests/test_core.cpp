@@ -588,6 +588,10 @@ private Q_SLOTS:
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
         // Without an app store, Add the app store comes just before Install
         // an app.
+        // Update promises a restore point only where one is taken.
+        const auto updates = [](bool takes) { return Core::actions(false, true, takes).first().value(QStringLiteral("sub")).toString(); };
+        QCOMPARE(updates(true), QStringLiteral("Everything, with a restore point first"));
+        QCOMPARE(updates(false), QStringLiteral("The system and your apps"));
         const QList<QVariantMap> missing = Core::actions(true);
         QCOMPARE(missing.at(1).value(QStringLiteral("id")).toString(), QStringLiteral("appstore"));
         QCOMPARE(missing.at(2).value(QStringLiteral("id")).toString(), QStringLiteral("install"));

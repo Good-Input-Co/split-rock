@@ -32,6 +32,7 @@
 //
 // Core runs once: a second start ends at once.
 
+#include "app/TakesPoints.h"
 #include "core/AppStore.h"
 #include "core/Core.h"
 #include "core/ProtectorWatch.h"
@@ -588,6 +589,7 @@ int main(int argc, char **argv)
     hooks.openCard = openCard;
     hooks.appStoreMissing = [] { return AppStore::look().missing(); };
     // Shuffle installs the register but doesn't switch it on; inputOS does.
+    hooks.takesPoints = [] { return splitrock::computerTakesPoints(); };
     hooks.protectorHere = [] {
         for (const QString &wants : {QStringLiteral("/etc/systemd/system"), QStringLiteral("/usr/lib/systemd/system")}) {
             if (QFileInfo::exists(wants + QStringLiteral("/multi-user.target.wants/split-rock-register.service")))

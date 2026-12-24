@@ -135,14 +135,14 @@ QString listed(const QStringList &items, int most = 3)
     return QStringLiteral("%1 and %2 more").arg(items.mid(0, most).join(QStringLiteral(", "))).arg(items.size() - most);
 }
 
-QString withPoints(const QString &words, const QString &snap)
+QString withPoints(const QString &words, const QString &snap, bool takesPoints)
 {
-    return snap == QLatin1String("1") ? words + QStringLiteral(", with a restore point first") : words;
+    return takesPoints && snap == QLatin1String("1") ? words + QStringLiteral(", with a restore point first") : words;
 }
 
 } // namespace
 
-QString titleFor(const Job &job, const QStringList &arguments)
+QString titleFor(const Job &job, const QStringList &arguments, bool takesPoints)
 {
     // The words go in the password prompt, so each names what will change:
     // the package, the restore points, the service or the app, built only
@@ -158,14 +158,14 @@ QString titleFor(const Job &job, const QStringList &arguments)
     if (name == QLatin1String("update") || name == QLatin1String("appstore")) {
         if (n != 2 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)))
             return job.title;
-        return withPoints(job.title, arguments.at(1));
+        return withPoints(job.title, arguments.at(1), takesPoints);
     }
     if (name == QLatin1String("update-rest")) {
         const QStringList held = arguments.mid(2);
         if (n < 3 || !isName(arguments.at(0)) || !isSnap(arguments.at(1))
             || !std::all_of(held.cbegin(), held.cend(), isPackage))
             return job.title;
-        return withPoints(QStringLiteral("Update this computer, leaving %1 as %2").arg(listed(held), held.size() == 1 ? QStringLiteral("it is") : QStringLiteral("they are")), arguments.at(1));
+        return withPoints(QStringLiteral("Update this computer, leaving %1 as %2").arg(listed(held), held.size() == 1 ? QStringLiteral("it is") : QStringLiteral("they are")), arguments.at(1), takesPoints);
     }
     if (name == QLatin1String("free-space")) {
         if (n < 2 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)))

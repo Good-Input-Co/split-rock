@@ -1665,7 +1665,9 @@ one change. Nothing goes on without one unless they said so, so a change with
 nobody at its card stops too, and Protector says it ten minutes on. Health
 check says the last one couldn't be taken until one is. With pacman's snap-pac
 hook, which goes on whether or not it took one, one is taken and deleted first
-to see that it can.
+to see that it can. Free up space on a drive too full for one clears what
+needs none first, then tries again for the parts nothing uses, and leaves them
+if there is still no room.
 
 The repair adds only what is missing: snapper's own entry for the system, the
 mount the system lists for the restore points, or the place they are kept made
