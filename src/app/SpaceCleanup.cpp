@@ -350,7 +350,12 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
             item.count += m.captured(1).toInt();
             item.kb += std::max<qint64>(0, readSize(m.captured(2)));
         }
-        item.count = std::max(0, item.count - kept) + partial.copies;
+        // Without the list of what is installed, which copies are in use isn't
+        // known: none is offered.
+        if (item.count > 0 && !found.contains(QStringLiteral("launchers")) && !found.contains(QStringLiteral("end")))
+            item.count = partial.copies = 0;
+        else
+            item.count = std::max(0, item.count - kept) + partial.copies;
         item.kb = std::max<qint64>(0, item.kb - keptKb) + partial.kb;
         item.list.sort(Qt::CaseInsensitive);
         item.list = capped(item.list);
@@ -615,6 +620,7 @@ void SpaceCleanup::check()
     clearProgress();
     setStage(QStringLiteral("looking"));
     run(asPerson(m_lookScript), 120000, [this](int, const QString &output) {
+        m_whole = sections(output).contains(QStringLiteral("end"));
         // Then the parts nothing uses, as the administrator's job counts
         // them; none are offered when it can't run.
         run(asPersonJob(QStringLiteral("unused")), 120000, [this, output](int code, const QString &unused) {

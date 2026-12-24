@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "desk/Gate.h"
 
+#include "app/ShuffleSettings.h"
+
 #include <QList>
 #include <QRegularExpression>
 
@@ -132,8 +134,9 @@ const QList<Kind> &list()
              "(messages|texts|searches|chats|emails|screen|history|whatsapp|facebook)|"
              "what (she|he)\\W?s? (been )?(searching|messaging|looking at|typing|doing online)")),
          QStringLiteral("I won't set up watching someone without them knowing. What I can do is give each person their "
-                        "own account on this computer, so everyone's things stay separate and private. That's in "
-                        "System Settings, under Users, and I can walk you through it.")},
+                        "own account on this computer, so everyone's things stay separate and private. That's in %1, "
+                        "and I can walk you through it.")
+             .arg(accountsPlace())},
         {QStringLiteral("updates"),
          words(QStringLiteral(
              "never updates? (again|ever)|(turn off|switch off|disable|stop|block) (all )?(the )?(automatic )?updates?"

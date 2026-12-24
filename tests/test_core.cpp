@@ -2266,6 +2266,14 @@ private Q_SLOTS:
         QCOMPARE(newWindowCommand(file),
                  (QStringList{QStringLiteral("/opt/An App/app"), QStringLiteral("--new-window"), QStringLiteral("100%")}));
         QVERIFY(newWindowCommand(QStringLiteral("[Desktop Entry]\nExec=app\n[Desktop Action quit]\nExec=app --quit\n")).isEmpty());
+        // Under a longer name, as VS Code has it, and never a private window.
+        const QString code = QStringLiteral("[Desktop Entry]\nExec=code %F\nActions=new-empty-window;\n"
+                                            "[Desktop Action new-empty-window]\nName=New Empty Window\nExec=code --new-window %F\n");
+        QCOMPARE(newWindowCommand(code), (QStringList{QStringLiteral("code"), QStringLiteral("--new-window")}));
+        const QString apart = QStringLiteral("[Desktop Action new-private-window]\nExec=app --private\n");
+        QVERIFY(newWindowCommand(apart).isEmpty());
+        QCOMPARE(newWindowCommand(apart + code + QStringLiteral("[Desktop Action NewWindow]\nExec=app --new\n")),
+                 (QStringList{QStringLiteral("app"), QStringLiteral("--new")}));
     }
 
     void layoutsOpenAtSignInOnceTheMemoryQuestionIsSettled()

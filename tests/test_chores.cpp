@@ -571,7 +571,7 @@ private Q_SLOTS:
             "[ ! -e '%2' ] || { echo 'IO Error (No space left on device).' >&2; exit 1; }\n"
             "echo \"snapper $3 $5\" >> '%3'\n[ \"$3\" = create ] && echo 7\nexit 0\n").arg(kept, broken, ran)));
         QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral(
-            "case $1 in -Qdtq) echo libfoo ;; -Rn|-Syu|-S) echo \"pacman $1\" >> '%1' ;; esac\n").arg(ran)));
+            "case $1 in -Qdtq) echo libfoo ;; -Rn|-Syu|-S) echo \"pacman $1${SNAP_PAC_SKIP:+ alone}\" >> '%1' ;; esac\n").arg(ran)));
         QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'\n").arg(ran)));
         QVERIFY(standIns.add(QStringLiteral("btrfs"), QStringLiteral("[ \"$2\" = create ] && mkdir \"$3\"\n")));
         QVERIFY(standIns.add(QStringLiteral("systemctl"), QStringLiteral("[ \"$1\" != cat ]\n")));
@@ -634,10 +634,11 @@ private Q_SLOTS:
         QVERIFY(listed.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(listed.readAll()), QStringLiteral("# Kept\nSNAPPER_CONFIGS=\"root home data\"\n"));
         QCOMPARE(job(update), 0);
-        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu\nsnapper create post\n"));
+        // pacman's own hook is told that this one is taken.
+        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\n"));
         // The parts' own is taken once the rest is cleared.
         QCOMPARE(job(space), 0);
-        QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \njournal\nsnapper create pre\npacman -Rn\nsnapper create post\n"));
+        QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \njournal\nsnapper create pre\npacman -Rn alone\nsnapper create post\n"));
 
         // No room: said as that, and no repair makes room.
         QVERIFY(write(broken, QString()));
@@ -664,7 +665,7 @@ private Q_SLOTS:
         QVERIFY2(said.contains(QStringLiteral("split-rock-parts-left=full")), qPrintable(said));
         QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'; rm -f '%2'\n").arg(ran, broken)));
         QCOMPARE(job(space), 0);
-        QCOMPARE(did(), QStringLiteral("journal\nsnapper create pre\npacman -Rn\nsnapper create post\n"));
+        QCOMPARE(did(), QStringLiteral("journal\nsnapper create pre\npacman -Rn alone\nsnapper create post\n"));
         QVERIFY(!QFile::exists(failed) && !QFile::exists(inMemory.fileName()));
         QVERIFY(write(broken, QString()));
         QCOMPARE(job(space.mid(0, 3) + space.mid(4)), 2);
@@ -1312,6 +1313,10 @@ private Q_SLOTS:
         QVERIFY(look.configured);
         QCOMPARE(look.menu, QStringLiteral("limine"));
         QCOMPARE(look.keepTool, QStringLiteral("btrfs-assistant-launcher"));
+        // Limine's own tool, where it is there, puts the matching kernel back.
+        QString limine = fixture(QStringLiteral("restore-look.txt"));
+        limine.replace(QStringLiteral("@@ tools\n"), QStringLiteral("@@ tools\nlimine-snapper-restore\n"));
+        QCOMPARE(RestorePoints::readLook(limine).keepTool, QStringLiteral("limine-snapper-restore"));
         QCOMPARE(look.bootedFrom, -1);
         QVERIFY(look.homeSeparate);
         // Pairs are one point; the one after is left out, newest first.
@@ -1371,8 +1376,19 @@ private Q_SLOTS:
         const QStringList steps = restore.steps();
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("open Snapshots")));
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("number 311")));
+        QVERIFY(steps.last().contains(QStringLiteral("tap Keep this")));
         restore.back();
         QCOMPARE(restore.stage(), QStringLiteral("ready"));
+
+        // With no tool to keep one, there is no Keep this to tap.
+        const QString look = fixture(QStringLiteral("restore-look.txt"));
+        restore.setLookScript(QStringLiteral("cat <<'EOF'\n") + look.section(QStringLiteral("@@ tools"), 0, 0) + QStringLiteral("@@ end\nEOF"));
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("ready"));
+        restore.choose(311);
+        QVERIFY(restore.keepTool().isEmpty());
+        QVERIFY(!restore.steps().last().contains(QStringLiteral("Keep this")));
+        QVERIFY(restore.steps().last().contains(QStringLiteral("install Btrfs Assistant")));
     }
 
     void eachAdministratorJobHasAPromptOfItsOwn()
@@ -2063,8 +2079,77 @@ private Q_SLOTS:
             if (item.kind == QLatin1String("update"))
                 QCOMPARE(item.action, QStringLiteral("ask"));
         }
+        // An app that was updated is said by its name, and one changed twice in
+        // a day is counted once.
+        const QString day = QStringLiteral("@@ pacman\n[2026-10-09T08:00:00-0500] [ALPM] upgraded kcalc (26.11-1 -> 26.12-1)\n%1"
+                                           "@@ apps\nkcalc|org.kde.kcalc.desktop|KCalc\n@@ end\n");
+        QCOMPARE(RecentChanges::readLook(day.arg(QString()), {}, Now).items.value(0).title, QStringLiteral("Updated KCalc"));
+        const RecentChanges::Look mixed = RecentChanges::readLook(
+            day.arg(QStringLiteral("[2026-10-09T08:00:01-0500] [ALPM] upgraded libfoo (1-1 -> 2-1)\n"
+                                   "[2026-10-09T09:00:00-0500] [ALPM] removed nano (9-1)\n"
+                                   "[2026-10-09T10:00:00-0500] [ALPM] removed nano (9-1)\n")), {}, Now);
+        QMap<QString, RecentChanges::Item> twice;
+        for (const RecentChanges::Item &item : mixed.items)
+            twice.insert(item.kind, item);
+        QCOMPARE(twice.value(QStringLiteral("update")).title, QStringLiteral("2 parts of the system updated"));
+        QVERIFY(twice.value(QStringLiteral("update")).detail.startsWith(QStringLiteral("Including KCalc · ")));
+        // Each at its own time, the last of the day.
+        QVERIFY(twice.value(QStringLiteral("update")).when != twice.value(QStringLiteral("remove")).when);
+        QCOMPARE(twice.value(QStringLiteral("remove")).when.toUTC().time(), QTime(15, 0));
+        QCOMPARE(twice.value(QStringLiteral("remove")).title, QStringLiteral("1 part of the system removed"));
         // Nothing at all: nothing to show.
         QVERIFY(RecentChanges::readLook(QStringLiteral("@@ kernel\n6.1\npresent\n@@ end\n"), {}, Now).items.isEmpty());
+    }
+
+    // A look cut short on a busy computer says so, never that nothing
+    // changed or that there is no way back.
+    void aLookCutShortSaysSo()
+    {
+        RecentChanges recent;
+        recent.setLookScript(QStringLiteral("printf '@@ snapper\\nyes\\n@@ pacman\\n'"));
+        recent.setRegisterEntries([] { return QStringLiteral("[]"); });
+        recent.check();
+        QTRY_COMPARE(recent.stage(), QStringLiteral("nothing"));
+        QVERIFY(!recent.whole());
+        QVERIFY2(recent.notice().contains(QLatin1String("too busy to look at everything")), qPrintable(recent.notice()));
+        recent.setLookScript(QStringLiteral("printf '@@ snapper\\nyes\\n@@ pacman\\n@@ end\\n'"));
+        recent.check();
+        QTRY_VERIFY(!recent.busy() && recent.stage() == QLatin1String("nothing") && recent.whole());
+        QVERIFY(recent.notice().isEmpty());
+
+        // Nor that there are no restore points, nothing to clear or nothing to
+        // tidy up.
+        const QString cut = QStringLiteral("printf '@@ snapper\\nyes\\n@@ list\\n{\\n'");
+        RestorePoints restore;
+        restore.setLookScript(cut);
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("denied"));
+        QVERIFY(restore.notShown().contains(QLatin1String("too busy")));
+        SpaceCleanup space;
+        space.setLookScript(cut);
+        space.check();
+        QTRY_COMPARE(space.stage(), QStringLiteral("nothing"));
+        QVERIFY(!space.whole());
+        TidyUp tidy;
+        tidy.setLookScript(cut);
+        tidy.check();
+        QTRY_COMPARE(tidy.stage(), QStringLiteral("nothing"));
+        QVERIFY(!tidy.whole());
+
+        // Half a line is no line: "notes.txt" isn't "notes.txt.bak".
+        tidy.setLookScript(QStringLiteral("printf '@@ files\\n9\\t1\\t1\\t/h/old.txt\\n9\\t1\\t1\\t/h/notes.txt'; sleep 9"));
+        tidy.setLookLimit(1500);
+        tidy.check();
+        QTRY_COMPARE(tidy.stage(), QStringLiteral("ready"));
+        QCOMPARE(tidy.groups().size(), 1);
+        QCOMPARE(tidy.groups().first().files.size(), 1);
+        QCOMPARE(tidy.groups().first().files.first().name, QStringLiteral("old.txt"));
+
+        // The copy in use can't be told from the rest: none is offered.
+        const QString copies = QStringLiteral("@@ pkgcache\nfile 900000 foo-1-1-x86_64.pkg.tar.zst\n"
+                                              "==> finished dry run: 1 candidates (disk space saved: 1.2 GiB)\n");
+        QVERIFY(SpaceCleanup::readLook(copies).items.isEmpty());
+        QCOMPARE(SpaceCleanup::readLook(copies + QStringLiteral("@@ installed\nfoo 2-1\n@@ launchers\n")).items.size(), 1);
     }
 
     // What the register did that no other log shows comes from its record:

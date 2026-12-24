@@ -693,9 +693,9 @@ again first: the update installs what is newest when it runs, so a list that
 changed in between goes back to the person, said so, and nothing is installed.
 
 Update runs through the system's own password prompt with a snapper pair around
-it, unless pacman's own snap-pac hook takes one; the same holds for every
-Helper that changes packages, so a computer with snap-pac never lists two
-pairs for one change. It keeps the computer awake,
+it, and pacman's own snap-pac hook is told to skip that change; the same holds
+for every Helper that changes packages, so a computer with snap-pac never
+lists two pairs for one change. It keeps the computer awake,
 is never stopped by a timer, and writes to its own log, which Split Rock follows
 for the progress the card shows, so the update finishes even if Split Rock
 stops partway. Flatpak apps update after it, as the person. Community (AUR)
@@ -1664,12 +1664,13 @@ people can't act on.
 
 Where the computer takes restore points and one can't be taken, a Helper's
 change stops before it changes anything and its card says so. The person then
-picks: Repair restore points, or Carry on without one, which holds for that
-one change. Nothing goes on without one unless they said so, so a change with
-nobody at its card stops too, and Protector says it ten minutes on. Health
-check says the last one couldn't be taken until one is. With pacman's snap-pac
-hook, which goes on whether or not it took one, one is taken and deleted first
-to see that it can. Free up space on a drive too full for one clears what
+picks: Repair restore points, or Carry on without one, which holds for that one
+change. Nothing goes on without one unless they said so, so a change with nobody
+at its card stops too, and Protector says it ten minutes on. Health check says
+the last one couldn't be taken until one is. The snap-pac hook pacman runs is
+never counted on for it: its settings can leave the system out, and it goes on
+where it can't take one. Each change takes its own, named for the change, and
+tells the hook to skip. Free up space on a drive too full for one clears what
 needs none first, then tries again for the parts nothing uses, and leaves them
 if there is still no room.
 

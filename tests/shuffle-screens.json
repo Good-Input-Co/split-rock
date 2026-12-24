@@ -1,0 +1,22 @@
+{
+  "Shuffle Settings": {
+    "Appearance": ["Fonts", "Wallpaper"],
+    "Apps and files": ["Start at sign-in"],
+    "Devices": ["Add a printer", "Drives and memory cards"],
+    "People and accounts": ["Add a person", "Change password", "Change picture"],
+    "Power and battery": ["Power mode"],
+    "Screens": ["Night light", "Size of everything"],
+    "Search and Ask": ["Codex, for bigger fixes"],
+    "Sound": ["Output"]
+  },
+  "Shuffle words": {
+    "Appearance": ["Shuffle's looks", "Your picture"],
+    "Power and battery": ["Balanced", "Performance", "Quiet"]
+  },
+  "Control Center": ["Add new device", "Bluetooth", "Brightness", "Volume"],
+  "Keys": {
+    "Ctrl+Shift+Esc": "End a frozen app",
+    "Meta": "Search",
+    "Meta+I": "Settings"
+  }
+}
