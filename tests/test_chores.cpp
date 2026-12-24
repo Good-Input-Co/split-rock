@@ -574,8 +574,11 @@ private Q_SLOTS:
             "case $1 in -Qdtq) echo libfoo ;; -Rn|-Syu|-S) echo \"pacman $1\" >> '%1' ;; esac\n").arg(ran)));
         QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'\n").arg(ran)));
         QVERIFY(standIns.add(QStringLiteral("btrfs"), QStringLiteral("[ \"$2\" = create ] && mkdir \"$3\"\n")));
-        for (const char *tool : {"systemctl", "makepkg"})
-            QVERIFY(standIns.add(QString::fromLatin1(tool), QStringLiteral("exit 0\n")));
+        QVERIFY(standIns.add(QStringLiteral("systemctl"), QStringLiteral("[ \"$1\" != cat ]\n")));
+        QVERIFY(standIns.add(QStringLiteral("makepkg"), QStringLiteral("exit 0\n")));
+        // The system isn't on snapper's own list; what is there stays.
+        const QString list = dir.filePath(QStringLiteral("etc/conf.d/snapper"));
+        QVERIFY(write(list, QStringLiteral("# Kept\nSNAPPER_CONFIGS='home data'\n")));
         QVERIFY(standIns.add(QStringLiteral("systemd-inhibit"), QStringLiteral("exit 1\n")));
         QString said;
         const auto job = [&](const QStringList &arguments) {
@@ -585,6 +588,7 @@ private Q_SLOTS:
             env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), dir.path());
             env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_ETC"), dir.filePath(QStringLiteral("etc")));
             env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_STATE"), dir.filePath(QStringLiteral("state")));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_RUN"), dir.filePath(QStringLiteral("run")));
             env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_POINTS"), kept);
             p.setProcessEnvironment(env);
             p.setProcessChannelMode(QProcess::MergedChannels);
@@ -622,10 +626,13 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(failed));
 
         // Repaired: the place is made again, and one is taken to be sure.
-        QCOMPARE(job({QStringLiteral("restore-repair")}), 0);
+        QVERIFY2(job({QStringLiteral("restore-repair")}) == 0, qPrintable(said));
         QVERIFY2(said.contains(QStringLiteral("split-rock-points=ok")), qPrintable(said));
         QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \n"));
         QVERIFY(!QFile::exists(failed));
+        QFile listed(list);
+        QVERIFY(listed.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(listed.readAll()), QStringLiteral("# Kept\nSNAPPER_CONFIGS=\"root home data\"\n"));
         QCOMPARE(job(update), 0);
         QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu\nsnapper create post\n"));
         // The parts' own is taken once the rest is cleared.
@@ -638,6 +645,26 @@ private Q_SLOTS:
         QVERIFY(Chore::whyFailed(said, 2, QString()).contains(QStringLiteral("too full for a restore point")));
         QCOMPARE(job({QStringLiteral("restore-repair")}), 2);
         QVERIFY2(said.contains(QStringLiteral("still can't be taken (full)")), qPrintable(said));
+        // Not even room to remember it: it is remembered in memory instead.
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("run"))));
+        QVERIFY(QDir(dir.filePath(QStringLiteral("state"))).removeRecursively() && write(dir.filePath(QStringLiteral("state")), QString()));
+        QCOMPARE(job(update), 2);
+        QFile inMemory(dir.filePath(QStringLiteral("run/no-restore-point")));
+        QVERIFY(inMemory.open(QIODevice::ReadOnly));
+        QCOMPARE(inMemory.readAll(), QByteArray("full\n"));
+        QVERIFY(QFile::remove(dir.filePath(QStringLiteral("state"))));
+        // Free up space clears the rest first, which may make the room for
+        // the parts' own; still none, and the parts stay.
+        QCOMPARE(job(space), 0);
+        QCOMPARE(did(), QStringLiteral("journal\n"));
+        QVERIFY2(said.contains(QStringLiteral("split-rock-parts-left=full")), qPrintable(said));
+        QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'; rm -f '%2'\n").arg(ran, broken)));
+        QCOMPARE(job(space), 0);
+        QCOMPARE(did(), QStringLiteral("journal\nsnapper create pre\npacman -Rn\nsnapper create post\n"));
+        QVERIFY(!QFile::exists(failed) && !QFile::exists(inMemory.fileName()));
+        QVERIFY(write(broken, QString()));
+        QCOMPARE(job(space.mid(0, 3) + space.mid(4)), 2);
+        QCOMPARE(did(), QString());
 
         // A drive that can't have them, or no snapper set up: never asked.
         QVERIFY(QFile::remove(failed));
@@ -650,6 +677,29 @@ private Q_SLOTS:
         QCOMPARE(did(), QStringLiteral("pacman -Syu\n"));
         QVERIFY(!QFile::exists(failed));
         QCOMPARE(job({QStringLiteral("restore-repair")}), 2);
+    }
+
+    // A test runs the administrator's job with places of its own, so a place
+    // named only for tests would stop the real one: both name the same.
+    void theAdministratorNamesEveryPlaceATestDoes()
+    {
+        QFile script(adminInSource().first());
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        const QStringList lines = QString::fromUtf8(script.readAll()).split(QLatin1Char('\n'));
+        const auto start = lines.indexOf(QStringLiteral("else"), lines.indexOf(QStringLiteral("    logs=/var/log")));
+        const auto namesFrom = [&lines](qsizetype from, const QString &until) {
+            QSet<QString> names;
+            const QRegularExpression name(QStringLiteral("^ {4}([a-z]+)="));
+            for (qsizetype i = from; i < lines.size() && lines.at(i) != until; ++i) {
+                const auto match = name.match(lines.at(i));
+                if (match.hasMatch())
+                    names.insert(match.captured(1));
+            }
+            return names;
+        };
+        const QSet<QString> real = namesFrom(lines.indexOf(QStringLiteral("    logs=/var/log")), QStringLiteral("else"));
+        QVERIFY(real.contains(QStringLiteral("state")));
+        QCOMPARE(real, namesFrom(start + 1, QStringLiteral("fi")));
     }
 
     // The source rule: a Helper installs only from the sources the system
@@ -1703,6 +1753,8 @@ private Q_SLOTS:
         QCOMPARE(restore(at + QStringLiteral(" broken\n")).detail,
                  QStringLiteral("The last one couldn't be taken (2 days ago). Updates and installs stop before changing anything until one can be."));
         QVERIFY(restore(at + QStringLiteral(" full\n")).detail.contains(QStringLiteral("the drive was too full")));
+        // Too full to write why.
+        QVERIFY(restore(at + QStringLiteral(" \n")).detail.contains(QStringLiteral("the drive was too full")));
         QVERIFY(restore(QStringLiteral("gone\n")).detail.startsWith(QStringLiteral("The place they are kept is gone")));
         QCOMPARE(restore(QStringLiteral("gone\n")).state, QStringLiteral("warn"));
         QCOMPARE(restore(QStringLiteral("gone\n")).action, QStringLiteral("restore"));

@@ -713,10 +713,15 @@ void Protector::lookAtUpkeep()
     // A change stopped because no restore point could be taken, which
     // split-rock-admin remembers until one is: said ten minutes on, when
     // nobody at a card has put it right, or nobody was there.
-    const QFileInfo noPoint(m_options.systemRoot + QStringLiteral("/var/lib/split-rock/no-restore-point"));
+    // On a drive with no room for that, it is remembered in memory.
+    QFileInfo noPoint(m_options.systemRoot + QStringLiteral("/run/split-rock/no-restore-point"));
+    if (!noPoint.exists())
+        noPoint.setFile(m_options.systemRoot + QStringLiteral("/var/lib/split-rock/no-restore-point"));
     if (noPoint.exists() && noPoint.lastModified().secsTo(now) > 600) {
         QFile file(noPoint.filePath());
-        const bool full = file.open(QIODevice::ReadOnly) && file.read(200).trimmed().endsWith(" full");
+        const QByteArray reason = file.open(QIODevice::ReadOnly) ? file.read(200).trimmed() : QByteArray("broken");
+        // Empty: the drive had no room to write the reason.
+        const bool full = reason.isEmpty() || reason == "full";
         QJsonObject alert{{QStringLiteral("level"), QStringLiteral("island")},
                           {QStringLiteral("title"), QStringLiteral("Restore points have stopped")},
                           {QStringLiteral("body"),

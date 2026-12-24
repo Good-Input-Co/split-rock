@@ -3,15 +3,13 @@
 
 #include "app/Admin.h"
 #include "app/Product.h"
+#include "app/TakesPoints.h"
 
 #include <QDateTime>
 #include <QDebug>
-#include <QFile>
 #include <QMap>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QStandardPaths>
-#include <QStorageInfo>
 #include <QTimer>
 #include <QUrl>
 
@@ -105,10 +103,7 @@ void Chore::close()
 
 bool Chore::takesPoints() const
 {
-    // The same look split-rock-admin takes before a change.
-    return m_takesPoints.value_or(!QStandardPaths::findExecutable(QStringLiteral("snapper")).isEmpty()
-                                  && QFile::exists(QStringLiteral("/etc/snapper/configs/root"))
-                                  && QStorageInfo::root().fileSystemType() == "btrfs");
+    return m_takesPoints ? *m_takesPoints : computerTakesPoints();
 }
 
 void Chore::setPoints(const QString &points)
@@ -141,6 +136,8 @@ void Chore::repairPoints()
                 ? QStringLiteral("The password prompt was closed, so nothing was repaired.")
                 : output.contains(QLatin1String("still can't be taken (full)"))
                 ? QStringLiteral("The drive is too full for a restore point. Free up some space, then try again.")
+                : output.contains(QLatin1String("still can't be taken (readonly)"))
+                ? QStringLiteral("The computer was started from a restore point, which can't be changed. Restart it as usual, then try again.")
                 : QStringLiteral("They couldn't be repaired, and nothing else was changed.");
             setPoints(exitCode == 0 ? QStringLiteral("repaired") : QStringLiteral("unrepaired"));
             report(id, exitCode == 0,
@@ -297,11 +294,11 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
                               "installed.")
             .arg(source.captured(1).trimmed().left(300));
     // A restore point was asked for and couldn't be taken.
-    if (text.contains(QLatin1String("refused: the unused parts stay, with no restore point")))
-        return QStringLiteral("The rest was cleared, but no restore point could be taken, so the parts nothing uses were left.");
     if (text.contains(QLatin1String("refused: no restore point (full)")))
         return QStringLiteral("The drive is too full for a restore point, so nothing was changed. Free up some space, or carry on "
                               "without one: then this can't be gone back from.");
+    if (text.contains(QLatin1String("refused: no restore point (readonly)")))
+        return QStringLiteral("The computer was started from a restore point, which can't be changed. Restart it as usual, then try again.");
     if (text.contains(QLatin1String("refused: no restore point")))
         return QStringLiteral("One is taken before each change, so it can be gone back from. This one couldn't be, so nothing "
                               "was changed. Carry on without one and this change can't be gone back from.");

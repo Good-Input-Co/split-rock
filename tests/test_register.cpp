@@ -231,6 +231,7 @@ private Q_SLOTS:
         const QString sr = QStringLiteral("Split Rock");
         QCOMPARE(title("update", {sr, QStringLiteral("1")}), QStringLiteral("Update this computer, with a restore point first"));
         QCOMPARE(title("update", {sr, QStringLiteral("0")}), QStringLiteral("Update this computer"));
+        QCOMPARE(titleFor(*findJob(QStringLiteral("update")), {sr, QStringLiteral("1")}, false), QStringLiteral("Update this computer"));
         QCOMPARE(title("update-rest", {sr, QStringLiteral("0"), QStringLiteral("linux"), QStringLiteral("mesa")}),
                  QStringLiteral("Update this computer, leaving linux and mesa as they are"));
         QCOMPARE(title("update-rest", {sr, QStringLiteral("0"), QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"),
@@ -1395,23 +1396,27 @@ private Q_SLOTS:
 
         // A change stopped with no restore point: not while someone may be
         // at its card, then said, with the repair; down once one is taken.
-        const QString noPoint = dir.filePath(QStringLiteral("root/var/lib/split-rock/no-restore-point"));
-        write(noPoint, "1766000000 broken\n");
-        alerted.clear();
-        protector->lookAtUpkeep();
-        QCOMPARE(alerted.size(), 0);
-        QFile marker(noPoint);
-        QVERIFY(marker.open(QIODevice::ReadWrite));
-        QVERIFY(marker.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-900), QFileDevice::FileModificationTime));
-        marker.close();
-        protector->lookAtUpkeep();
-        QCOMPARE(alerted.size(), 1);
-        const QJsonObject stopped = alerted.first().first().toJsonObject();
-        QCOMPARE(stopped.value(QStringLiteral("title")).toString(), QStringLiteral("Restore points have stopped"));
-        QCOMPARE(stopped.value(QStringLiteral("fix")).toObject().value(QStringLiteral("job")).toString(), QStringLiteral("restore-repair"));
-        QVERIFY(QFile::remove(noPoint));
-        protector->lookAtUpkeep();
-        QCOMPARE(closed.size(), 1);
+        // A drive with no room to remember it has it in memory.
+        qsizetype taken = 0;
+        for (const QString &where : {QStringLiteral("root/var/lib"), QStringLiteral("root/run")}) {
+            const QString noPoint = dir.filePath(where + QStringLiteral("/split-rock/no-restore-point"));
+            write(noPoint, "broken\n");
+            alerted.clear();
+            protector->lookAtUpkeep();
+            QCOMPARE(alerted.size(), 0);
+            QFile marker(noPoint);
+            QVERIFY(marker.open(QIODevice::ReadWrite));
+            QVERIFY(marker.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-900), QFileDevice::FileModificationTime));
+            marker.close();
+            protector->lookAtUpkeep();
+            QCOMPARE(alerted.size(), 1);
+            const QJsonObject stopped = alerted.first().first().toJsonObject();
+            QCOMPARE(stopped.value(QStringLiteral("title")).toString(), QStringLiteral("Restore points have stopped"));
+            QCOMPARE(stopped.value(QStringLiteral("fix")).toObject().value(QStringLiteral("job")).toString(), QStringLiteral("restore-repair"));
+            QVERIFY(QFile::remove(noPoint));
+            protector->lookAtUpkeep();
+            QCOMPARE(closed.size(), ++taken);
+        }
 
         // Looking again says nothing new.
         alerted.clear();

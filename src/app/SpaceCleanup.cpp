@@ -711,6 +711,7 @@ void SpaceCleanup::clear()
     clearProgress();
     setProgress(0, adminJobs.size() + personJobs.size() + (orphans.isEmpty() ? 0 : 1));
     m_removed.clear();
+    m_partsLeft = false;
     m_pre = -1;
     setStage(QStringLiteral("clearing"));
 
@@ -734,7 +735,10 @@ void SpaceCleanup::clear()
     run(asAdmin(QStringLiteral("free-space"), arguments), -1,
         [this, person](int exitCode, const QString &output) {
             if (exitCode != 0) {
-                m_why = whyFailed(output, exitCode, QStringLiteral("Freeing up space"));
+                m_why = output.contains(QLatin1String("refused: no restore point (full)"))
+                    ? QStringLiteral("The drive is too full for a restore point, so nothing was changed. Clear something else "
+                                     "with the unused parts to make room, or carry on without one.")
+                    : whyFailed(output, exitCode, QStringLiteral("Freeing up space"));
                 finish(false, output);
                 return;
             }
@@ -755,6 +759,8 @@ void SpaceCleanup::eachLine(const QString &line)
         m_pre = m.captured(1).toInt();
     } else if (const QRegularExpressionMatch m = removed.match(line); m.hasMatch()) {
         m_removed = m.captured(1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    } else if (line.startsWith(QLatin1String("split-rock-parts-left="))) {
+        m_partsLeft = true;
     } else {
         Q_EMIT progressChanged();
     }
@@ -777,6 +783,9 @@ void SpaceCleanup::runPerson(const QString &output)
             ? QStringLiteral("Some of it is still held by restore points, which keep their own copy of what they saw. "
                              "It comes free as the computer clears old ones by itself.")
             : QString();
+        if (m_partsLeft)
+            m_heldBack = QStringLiteral("The parts nothing uses were left: no restore point could be taken before removing them.")
+                + (m_heldBack.isEmpty() ? QString() : QLatin1Char(' ') + m_heldBack);
         if (ok)
             m_look.freeKb = after;
         finish(true, output);
