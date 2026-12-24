@@ -83,6 +83,9 @@ if [ -e /var/lib/pacman/db.lck ]; then
     [ "$(stat -c %Y /var/lib/pacman/db.lck)" -lt "$(awk '/^btime/ {print $2}' /proc/stat)" ] || managers="$managers|pamac-daemon|packagekitd"
     if pgrep -x "$managers" >/dev/null 2>&1; then echo locked; working=1; else echo stuck; fi
 fi
+# inputOS looks over a cut-off update again at each start, for a few minutes.
+awk 'FILENAME == "/proc/uptime" { early = $1 < 1800; next }
+    FNR == 1 && early && $2 == "checking" { print "checking" }' /proc/uptime /var/lib/inputos/cut-off-update 2>/dev/null
 echo "@@ halfway"
 # What an update was unpacking when it was cut off is left in pacman's list
 # with no description, and pacman refuses to touch it again. inputOS checks
@@ -757,6 +760,9 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     else if (plan.cutOff)
         plan.blockers.append(QStringLiteral("An update or install was cut off, so nothing can install until it's put right. "
                                             "Open Update to do that."));
+    else if (sections.value(QStringLiteral("busy")).contains(QStringLiteral("checking")))
+        plan.blockers.append(QStringLiteral("inputOS is checking what the last update left when it was cut off. "
+                                            "Try again in a few minutes."));
     else if (!sections.value(QStringLiteral("busy")).isEmpty())
         plan.blockers.append(QStringLiteral("Something else is installing right now. Try again when it has finished."));
 

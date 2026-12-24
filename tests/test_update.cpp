@@ -206,6 +206,12 @@ private Q_SLOTS:
         QVERIFY(!none.cutOff && none.blockers.isEmpty());
         QVERIFY(none.warnings.join(QLatin1Char(' ')).contains(QStringLiteral("half changed")));
 
+        // inputOS still looking it over: wait for its answer.
+        const SystemUpdate::Plan checking = SystemUpdate::readLook(
+            QStringLiteral("@@ system\n@@ busy\nchecking\n@@ halfway\n@@ community\n@@ apps\n@@ news\n@@ end\n"), Now);
+        QVERIFY(!checking.cutOff);
+        QVERIFY(checking.blockers.join(QLatin1Char(' ')).contains(QStringLiteral("few minutes")));
+
         // The look's own lines, on a list as a cut-off update leaves it.
         const auto file = [&dir](const QString &name, const QByteArray &text = {}) {
             QFile f(dir.filePath(name));
