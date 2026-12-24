@@ -88,6 +88,7 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     pkgcache=/var/cache/pacman/pkg
     dblock=/var/lib/pacman/db.lck
     points=/.snapshots
+    cmdline=/proc/cmdline
     state=/var/lib/split-rock
     run=/run/split-rock-points
     loader=/usr/lib/ld-linux-x86-64.so.2
@@ -98,6 +99,7 @@ else
     dblock=${SPLIT_ROCK_ADMIN_DBLOCK:-/var/lib/pacman/db.lck}
     # Where restore points are kept, and what is remembered between jobs.
     points=${SPLIT_ROCK_ADMIN_POINTS:-/.snapshots}
+    cmdline=${SPLIT_ROCK_ADMIN_CMDLINE:-/proc/cmdline}
     state=${SPLIT_ROCK_ADMIN_STATE:-/var/lib/split-rock}
     # What the drive had no room for, or could not take, until a restart.
     run=${SPLIT_ROCK_ADMIN_RUN:-/run/split-rock-points}
@@ -263,10 +265,11 @@ points() {
 }
 
 # The ones that always stay: the system as it is now, the one the computer
-# runs on or starts from next, and the one it was started from.
+# runs on or starts from next, and the one it was started from, in whatever
+# folder the system keeps them: "/@/.snapshots/7/snapshot", "/@snapshots/7/snapshot".
 held_points() {
     printf '%s\n' "$1" | awk -F, 'NR > 1 && ($1 == 0 || $4 == "yes" || $5 == "yes") { print $1 }'
-    sed -n 's|.*\.snapshots/\([0-9][0-9]*\)/snapshot.*|\1|p' /proc/cmdline 2>/dev/null | head -n 1
+    sed -n 's|.*subvol=[^ ]*/\([0-9][0-9]*\)/snapshot.*|\1|p' "$cmdline" 2>/dev/null | head -n 1
 }
 
 # The older restore points, all but the newest 3, a pair counted once by
