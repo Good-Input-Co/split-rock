@@ -26,6 +26,20 @@ namespace splitrock::reg {
 
 namespace {
 
+// Whether what is dated DATE came with the restore point the computer was
+// started from, as the kernel's own line tells.
+bool cameWithRestorePoint(const QDateTime &date, const QString &proc)
+{
+    static const QRegularExpression point(QStringLiteral(R"(subvol=\S*/\d+/snapshot)"));
+    static const QRegularExpression started(QStringLiteral(R"((?:^|\n)btime (\d+))"));
+    QFile line(proc + QStringLiteral("/cmdline"));
+    if (!line.open(QIODevice::ReadOnly) || !point.match(QString::fromUtf8(line.readAll())).hasMatch())
+        return false;
+    QFile stat(proc + QStringLiteral("/stat"));
+    const QRegularExpressionMatch at = started.match(stat.open(QIODevice::ReadOnly) ? QString::fromLatin1(stat.readAll()) : QString());
+    return at.hasMatch() && date.toSecsSinceEpoch() < at.captured(1).toLongLong();
+}
+
 const QString SecretsKey = QStringLiteral("split-rock-secrets");
 
 QJsonObject readJson(const QString &path)
@@ -700,9 +714,11 @@ void Protector::lookAtUpkeep()
     }
 
     // An update cut off part way: pacman's lock left behind for ten minutes
-    // with no package manager running.
+    // with no package manager running. A restore point holds the lock of the
+    // change it was taken for: started from one, an older lock came with it.
     const QFileInfo lock(m_options.pacmanLock);
-    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !packageManagerRunning(m_options.proc, m_options.procOwner)) {
+    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !cameWithRestorePoint(lock.lastModified(), m_options.proc)
+        && !packageManagerRunning(m_options.proc, m_options.procOwner)) {
         wrong.insert(QStringLiteral("update-cut"),
                      QJsonObject{{QStringLiteral("level"), QStringLiteral("island")},
                                  {QStringLiteral("title"), QStringLiteral("An update was cut off")},

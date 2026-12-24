@@ -269,7 +269,25 @@ points() {
 # folder the system keeps them: "/@/.snapshots/7/snapshot", "/@snapshots/7/snapshot".
 held_points() {
     printf '%s\n' "$1" | awk -F, 'NR > 1 && ($1 == 0 || $4 == "yes" || $5 == "yes") { print $1 }'
+    started_from
+}
+
+# The restore point the computer was started from, by its number, or nothing.
+started_from() {
     sed -n 's|.*subvol=[^ ]*/\([0-9][0-9]*\)/snapshot.*|\1|p' "$cmdline" 2>/dev/null | head -n 1
+}
+
+# Whether the computer is looking around in a restore point: a change to its
+# packages would reach the real /boot while the rest is gone at the next
+# start, and pacman's lock there came with the restore point. One kept for good
+# that still starts by its number can be written to, and is as any other.
+inside() {
+    [ -n "$(started_from)" ] && [ "$(btrfs property get -ts / ro 2>/dev/null)" != ro=false ]
+}
+
+not_inside() {
+    inside || return 0
+    refuse "started from a restore point"
 }
 
 # The older restore points, all but the newest 3, a pair counted once by
@@ -359,6 +377,7 @@ unused() {
 transaction() {
     desc=$1 snap=$2 log=$3
     shift 3
+    not_inside
     trap '' HUP PIPE
     point_before "$desc" "$snap"
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
@@ -386,6 +405,7 @@ transaction() {
 # so nothing else is updated alongside; the person's whole-system update stays
 # theirs to choose.
 fetch_missing_lists() {
+    not_inside
     conf=/etc/pacman.conf
     [ -f "$conf" ] || return 0
     dbpath=$(pacman-conf DBPath 2>/dev/null) || dbpath=
@@ -587,6 +607,7 @@ update-rest)
 
 install|remove)
     [ $# -eq 3 ] && is_name "$1" && is_snap "$2" && is_package "$3" || refuse "$job takes a name, 0 or 1, and a package"
+    not_inside
     if [ "$job" = install ]; then
         check_sources "$3"
         check_opens "$3"
@@ -644,6 +665,7 @@ free-space)
     # Of the parts the person saw listed, only those still unused, and never
     # what building software needs, are removed: each by name, and nothing
     # with them, so no part the person didn't see goes.
+    inside && exit 0
     echo "@@ step orphans"
     still=$(unused)
     keep=
@@ -710,6 +732,7 @@ restore-delete)
 restore-undo)
     [ $# -eq 2 ] && is_number "$1" && is_number "$2" && [ "$1" -gt 0 ] && [ "$2" -gt "$1" ] \
         || refuse "restore-undo takes two restore point numbers, the earlier first"
+    not_inside
     exec snapper -c root undochange "$1..$2"
     ;;
 
@@ -777,6 +800,7 @@ start-service)
 
 clear-lock)
     [ $# -eq 0 ] || refuse "clear-lock takes nothing"
+    not_inside
     [ -e "$dblock" ] || exit 0
     [ -f "$dblock" ] && [ ! -L "$dblock" ] || refuse "the lock isn't a file"
     # pacman keeps its lock open for as long as it works; one that is open,

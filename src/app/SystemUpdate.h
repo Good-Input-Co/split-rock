@@ -90,6 +90,9 @@ public:
         // It left a package half changed: pacman refuses to update or
         // reinstall that one, so only a restore point puts it right.
         bool halfway = false;
+        // Started from a restore point to look around: an update would change
+        // the real /boot, and the rest would be gone at the next start.
+        bool inside = false;
         // Community (AUR) packages with a newer recipe; never part of the
         // update, each is offered on its own.
         int community = 0;

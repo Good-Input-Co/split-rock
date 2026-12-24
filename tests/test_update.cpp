@@ -238,6 +238,53 @@ private Q_SLOTS:
         QCOMPARE(halfway().constLast(), QStringLiteral("inputOS"));
     }
 
+    // Looking around in a restore point: the lock came with it, and an update
+    // from there waits, with nothing offered that clears it.
+    void insideARestorePointUpdatesWait()
+    {
+        const QString look = QStringLiteral("@@ system\nkcalc 1-1 -> 2-1\n@@ snapshots\n@@ inside\n7\n@@ busy\nstuck\n@@ halfway\n"
+                                            "kcalc-26.12.0-1\n@@ community\n@@ apps\n@@ news\n@@ end\n");
+        const SystemUpdate::Plan plan = SystemUpdate::readLook(look, Now);
+        QVERIFY(plan.inside && !plan.cutOff && !plan.halfway);
+        QVERIFY(plan.blockers.first().contains(QStringLiteral("started from a restore point")));
+
+        QTemporaryDir dir;
+        const QString asked = dir.filePath(QStringLiteral("asked"));
+        SystemUpdate update;
+        update.setElevate({});
+        update.setRegister({}, {});
+        update.setAdmin({QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("touch '%1'").arg(asked)});
+        update.setWriteDown([](const QString &, const QString &, const QString &, QString *) { return true; });
+        update.setLookScript(QStringLiteral("printf '%s' '%1'").arg(look));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("inside"));
+        update.clearCutOff();
+        update.start();
+        QCOMPARE(update.stage(), QStringLiteral("inside"));
+        QVERIFY(!QFile::exists(asked));
+
+        // The look's own lines: the number, from any folder, unless it can be
+        // written to, as one kept for good.
+        QString lines = SystemUpdate::fullLook().section(QStringLiteral("echo \"@@ inside\""), 1).section(QStringLiteral("echo \"@@ busy\""), 0, 0);
+        lines.replace(QStringLiteral("/proc/cmdline"), dir.filePath(QStringLiteral("cmdline")));
+        const auto inside = [&](const QByteArray &line, const QString &root) {
+            QFile file(dir.filePath(QStringLiteral("cmdline")));
+            if (!file.open(QIODevice::WriteOnly) || file.write(line) != line.size())
+                return QStringLiteral("couldn't write");
+            file.close();
+            QProcess sh;
+            sh.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("btrfs() { %1; }\n").arg(root) + lines});
+            sh.waitForFinished();
+            return QString::fromUtf8(sh.readAllStandardOutput()).trimmed();
+        };
+        const QByteArray numbered = "rw rootflags=noatime,subvol=/@snapshots/7/snapshot splash\n";
+        QCOMPARE(inside(numbered, QStringLiteral("echo ro=true")), QStringLiteral("7"));
+        QCOMPARE(inside(numbered, QStringLiteral("return 1")), QStringLiteral("7"));
+        QCOMPARE(inside(numbered, QStringLiteral("echo ro=false")), QString());
+        QCOMPARE(inside("rw rootflags=subvol=/@/.snapshots/12/snapshot\n", QStringLiteral("return 1")), QStringLiteral("12"));
+        QCOMPARE(inside("rw rootflags=subvol=/@\n", QStringLiteral("return 1")), QString());
+    }
+
     void withoutRestorePointsItSaysSo()
     {
         QString look = fixture(QStringLiteral("look.txt"));

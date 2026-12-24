@@ -293,6 +293,9 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
         return QStringLiteral("Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was "
                               "installed.")
             .arg(source.captured(1).trimmed().left(300));
+    if (text.contains(QLatin1String("refused: started from a restore point")))
+        return QStringLiteral("The computer was started from a restore point, so nothing was changed. Keep it from Restore points, "
+                              "or restart as usual, then try again.");
     // A restore point was asked for and couldn't be taken.
     if (text.contains(QLatin1String("refused: no restore point (full)")))
         return QStringLiteral("The drive is too full for a restore point, so nothing was changed. Free up some space, or carry on "

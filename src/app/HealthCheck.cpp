@@ -68,6 +68,11 @@ echo "@@ lastupdate"
 grep -a "starting full system upgrade" /var/log/pacman.log 2>/dev/null | tail -n 1
 echo "@@ snapper"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
+echo "@@ inside"
+# The restore point the computer is looking around in, by its number. One kept
+# for good that still starts by its number can be written to, and isn't it.
+[ "$(btrfs property get -ts / ro 2>/dev/null)" = ro=false ] \
+    || sed -n 's|.*subvol=[^ ]*/\([0-9][0-9]*\)/snapshot.*|\1|p' /proc/cmdline 2>/dev/null | head -n 1
 echo "@@ stopped"
 for kept in /run/split-rock-points/no-restore-point /var/lib/split-rock/no-restore-point; do
     [ -f $kept ] && echo "$(stat -c %Y $kept) $(cat $kept)" && break
@@ -496,6 +501,9 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
     const QMap<QString, QStringList> found = sections(output);
     const QList<Launcher> launchers = readLaunchers(found.value(QStringLiteral("launchers")));
     QList<Item> items;
+    // Looking around in a restore point: some of what is off here is only
+    // how it is laid over, and its lock came with it.
+    const QString inside = found.value(QStringLiteral("inside")).value(0);
 
     // Services, by the names a person knows them by; the question keeps
     // each unit's own name for whoever answers it.
@@ -505,7 +513,8 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         QStringList asked;
         for (const QString &line : found.value(QStringLiteral("failed"))) {
             const QString unit = line.section(QLatin1Char('|'), 0, 0).trimmed();
-            if (unit.isEmpty() || failed.contains(unit))
+            if (unit.isEmpty() || failed.contains(unit)
+                || (!inside.isEmpty() && unit == QLatin1String("systemd-remount-fs.service")))
                 continue;
             failed.append(unit);
             const QString name = serviceName(unit, line.section(QLatin1Char('|'), 1), launchers);
@@ -616,7 +625,12 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
     // Restore points.
     {
-        if (!found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
+        if (!inside.isEmpty()) {
+            items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
+                          QStringLiteral("You're running restore point %1. Changes to the system are gone after a restart unless "
+                                         "you keep it.").arg(inside),
+                          QStringLiteral("restore"), QStringLiteral("Restore points"), {}});
+        } else if (!found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
             items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
                           QStringLiteral("This computer doesn't take them, so a bad update can't be gone back from."),
                           QStringLiteral("ask"), QStringLiteral("Ask about it"),
@@ -741,12 +755,12 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
     // The package manager's own list of what is installed.
     {
-        if (!found.value(QStringLiteral("halfway")).isEmpty() && found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
+        if (inside.isEmpty() && !found.value(QStringLiteral("halfway")).isEmpty() && found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
             items.append({QStringLiteral("packages"), QStringLiteral("Installing"), QStringLiteral("bad"),
                           QStringLiteral("An update was cut off and left part of the system half changed. Your files are safe. Go back "
                                          "to the restore point from before that update, then update again."),
                           QStringLiteral("restore"), QStringLiteral("Restore points"), {}});
-        } else if (found.value(QStringLiteral("lock")).contains(QStringLiteral("stuck"))) {
+        } else if (inside.isEmpty() && found.value(QStringLiteral("lock")).contains(QStringLiteral("stuck"))) {
             items.append({QStringLiteral("packages"), QStringLiteral("Installing"), QStringLiteral("bad"),
                           QStringLiteral("An update or install was cut off, so nothing else can install until it's put right."),
                           QStringLiteral("update"), QStringLiteral("Put it right"), {}});

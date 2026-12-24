@@ -80,6 +80,8 @@ public:
         QString menu;
         QString keepTool;
         int bootedFrom = -1;
+        // Only looking around in it: a restart comes back to how it was.
+        bool inside = false;
         bool homeSeparate = false;
         // snapper's number cleanup: on, and how many it keeps.
         bool cleanup = false;

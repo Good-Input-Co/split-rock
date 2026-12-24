@@ -1373,6 +1373,25 @@ private Q_SLOTS:
             byKey.insert(alert.value(QStringLiteral("key")).toString(), alert);
         }
         QCOMPARE(byKey.keys().size(), 4);
+        // Started from a restore point, the lock that came with it is no
+        // update cut off; one made since is.
+        const auto saysCutOff = [&](const QByteArray &line, qint64 ago) {
+            write(options.proc + QStringLiteral("/cmdline"), line);
+            write(options.proc + QStringLiteral("/stat"),
+                  "cpu 1 2\nbtime " + QByteArray::number(QDateTime::currentSecsSinceEpoch() - ago) + "\nprocesses 9\n");
+            Protector::Options other = options;
+            other.folder = dir.filePath(QStringLiteral("protector-") + QString::number(ago) + QString::number(line.size()));
+            Protector inside(&record, other);
+            QSignalSpy said(&inside, &Protector::alerted);
+            inside.start();
+            inside.lookAtUpkeep();
+            return std::any_of(said.cbegin(), said.cend(), [](const auto &one) {
+                return one.first().toJsonObject().value(QStringLiteral("title")).toString() == QStringLiteral("An update was cut off");
+            });
+        };
+        QVERIFY(!saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 1800));
+        QVERIFY(saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 7200));
+        QVERIFY(saysCutOff("rw rootflags=subvol=/@\n", 1800));
         // A stopped service, with its Do it.
         const QJsonObject cups = byKey.value(QStringLiteral("service:cups.service"));
         QCOMPARE(cups.value(QStringLiteral("title")).toString(), QStringLiteral("“CUPS Scheduler” stopped working"));

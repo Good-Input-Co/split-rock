@@ -39,6 +39,11 @@ command -v limine-snapper-sync >/dev/null 2>&1 && echo limine
 echo "@@ root"
 findmnt -no OPTIONS / 2>/dev/null
 cat /proc/cmdline 2>/dev/null
+echo "@@ inside"
+# The restore point the computer is looking around in, by its number. One kept
+# for good that still starts by its number can be written to, and isn't it.
+[ "$(btrfs property get -ts / ro 2>/dev/null)" = ro=false ] \
+    || sed -n 's|.*subvol=[^ ]*/\([0-9][0-9]*\)/snapshot.*|\1|p' /proc/cmdline 2>/dev/null | head -n 1
 echo "@@ home"
 findmnt -no OPTIONS /home 2>/dev/null
 echo "@@ limits"
@@ -274,6 +279,7 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
     if (const QRegularExpressionMatch m = snapshot.match(found.value(QStringLiteral("root")).join(QLatin1Char(' ')));
         m.hasMatch())
         look.bootedFrom = m.captured(1).toInt();
+    look.inside = !found.value(QStringLiteral("inside")).isEmpty();
     return look;
 }
 
@@ -394,8 +400,8 @@ void RestorePoints::listAsAdmin()
 void RestorePoints::settle()
 {
     qInfo().noquote() << QStringLiteral("%1: %2 restore points").arg(productName()).arg(m_look.points.size());
-    setPoints(m_look.stopped && m_look.bootedFrom <= 0 ? QStringLiteral("failed") : QString());
-    if (m_look.bootedFrom > 0)
+    setPoints(m_look.stopped && !m_look.inside ? QStringLiteral("failed") : QString());
+    if (m_look.inside && m_look.bootedFrom > 0)
         setStage(QStringLiteral("booted"));
     else if (m_look.denied)
         setStage(QStringLiteral("denied"));

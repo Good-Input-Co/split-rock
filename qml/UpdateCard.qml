@@ -34,7 +34,7 @@ CardFrame {
     CardHead {
         headingObjectName: "updateHeading"
         tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "unfetched" || card.stage === "cutoff" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
+        icon: card.stage === "done" ? Icons.check : card.stage === "inside" ? Icons.history : card.stage === "unfetched" || card.stage === "cutoff" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
         spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "clearing" || card.stage === "updating"
         heading: {
             switch (card.stage) {
@@ -44,6 +44,7 @@ CardFrame {
             case "nothing": return "Everything is up to date"
             case "unfetched": return "Couldn't check for updates"
             case "cutoff": return "The last update was cut off"
+            case "inside": return "Updates wait in a restore point"
             case "clearing": return "Putting it right"
             case "updating": return "Updating this computer"
             case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
@@ -70,6 +71,7 @@ CardFrame {
             case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
                                   : card.job.cutOffNote !== "" ? card.job.cutOffNote
                                   : "It stopped before it finished, so nothing can install. Put it right, then update again."
+            case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
             case "clearing": return "Clearing what it left behind."
             case "updating": return "You can keep working. The computer stays awake until it's done."
             case "done": return card.result.installed === 1 ? "1 package was updated."
@@ -555,6 +557,19 @@ CardFrame {
             onClicked: card.goBack ? helpers.openChore("restore") : card.job.clearCutOff()
         }
         Pill {
+            objectName: "updateInside"
+            visible: card.stage === "inside"
+            implicitHeight: 44
+            padding: 30
+            fontSize: 16
+            filled: true
+            tone: card.tone
+            toneInk: theme.hueInk
+            iconPath: Icons.history
+            text: "Restore points"
+            onClicked: helpers.openChore("restore")
+        }
+        Pill {
             objectName: "updateButton"
             visible: card.stage === "ready" && !card.holding
             implicitHeight: 44
@@ -637,7 +652,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             text: card.holding && card.plan.apps <= 0 && card.held.restOk !== true ? "Close"
-                  : card.reading || card.stage === "cutoff" ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
+                  : card.reading || card.stage === "cutoff" || card.stage === "inside" ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
             onClicked: card.job.close()
         }
     }

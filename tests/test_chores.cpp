@@ -404,6 +404,42 @@ private Q_SLOTS:
         QCOMPARE(job(), 0);
         QVERIFY(!QFile::exists(lock));
 
+        // Looking around in a restore point, the lock came with it and stays,
+        // and nothing is installed; one kept for good can be written to.
+        qputenv("SPLIT_ROCK_ADMIN_CMDLINE", dir.filePath(QStringLiteral("cmdline")).toUtf8());
+        QVERIFY(write(dir.filePath(QStringLiteral("cmdline")), QStringLiteral("rw rootflags=subvol=/@snapshots/7/snapshot\n")));
+        QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral("echo ran >> '%1'\n").arg(dir.filePath(QStringLiteral("ran")))));
+        const auto change = [](const QStringList &arguments, QString *output) {
+            QProcess p;
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(adminInSource().first(), arguments);
+            p.closeWriteChannel();
+            const bool ended = p.waitForFinished(20000);
+            *output = QString::fromUtf8(p.readAll());
+            return ended ? p.exitCode() : -1;
+        };
+        for (const QString &root : {QStringLiteral("echo ro=true\n"), QStringLiteral("exit 1\n")}) {
+            QVERIFY(standIns.add(QStringLiteral("btrfs"), root));
+            QVERIFY(write(lock, QString()));
+            QCOMPARE(job(), 2);
+            QVERIFY(QFile::exists(lock));
+            const QString name = QStringLiteral("Split Rock");
+            for (const QStringList &asked : {QStringList{QStringLiteral("update"), name, QStringLiteral("0")},
+                                             QStringList{QStringLiteral("update-rest"), name, QStringLiteral("0"), QStringLiteral("qt6-base")},
+                                             QStringList{QStringLiteral("install"), name, QStringLiteral("0"), QStringLiteral("kcalc")},
+                                             QStringList{QStringLiteral("remove"), name, QStringLiteral("0"), QStringLiteral("kcalc")},
+                                             QStringList{QStringLiteral("appstore"), name, QStringLiteral("0")}}) {
+                QString output;
+                QCOMPARE(change(asked, &output), 2);
+                QVERIFY2(Chore::whyFailed(output, 2, QString()).contains(QStringLiteral("started from a restore point")), qPrintable(output));
+            }
+            QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("ran"))));
+        }
+        QVERIFY(standIns.add(QStringLiteral("btrfs"), QStringLiteral("echo ro=false\n")));
+        QCOMPARE(job(), 0);
+        QVERIFY(!QFile::exists(lock));
+        qunsetenv("SPLIT_ROCK_ADMIN_CMDLINE");
+
         // Older than this start of the computer: the app store's service,
         // which only waits, isn't asked about.
         QVERIFY(write(lock, QString()));
@@ -1408,7 +1444,7 @@ private Q_SLOTS:
         QFile look2(inside);
         QVERIFY(look2.open(QIODevice::WriteOnly));
         look2.write("@@ snapper\n@@ stopped\n@@ list\n@@ menu\nlimine\n@@ root\nrw,relatime,lowerdir=/sysroot,upperdir=/cowspace/upper\n"
-                    "quiet root=UUID=1 rw rootflags=noatime,subvol=/@snapshots/7/snapshot splash\n@@ home\nrw,subvol=/@home\n"
+                    "quiet root=UUID=1 rw rootflags=noatime,subvol=/@snapshots/7/snapshot splash\n@@ inside\n7\n@@ home\nrw,subvol=/@home\n"
                     "@@ limits\n@@ free\n@@ tools\nlimine-snapper-restore\n@@ end\n");
         look2.close();
         RestorePoints running;
@@ -1417,6 +1453,15 @@ private Q_SLOTS:
         QTRY_COMPARE(running.stage(), QStringLiteral("booted"));
         QCOMPARE(running.bootedFrom(), 7);
         QCOMPARE(running.keepTool(), QStringLiteral("limine-snapper-restore"));
+        // One kept for good that still starts by its number is the system now;
+        // only its own number stays guarded.
+        booted.replace(QStringLiteral("@@ home\n"), QStringLiteral("@@ inside\n@@ home\n"));
+        QFile kept(inside);
+        QVERIFY(kept.open(QIODevice::WriteOnly | QIODevice::Truncate) && kept.write(booted.toUtf8()) > 0);
+        kept.close();
+        running.check();
+        QTRY_COMPARE(running.stage(), QStringLiteral("ready"));
+        QCOMPARE(running.bootedFrom(), 313);
 
         // Listing needs the password where the person may not.
         QCOMPARE(RestorePoints::readLook(QStringLiteral("@@ snapper\nyes\n@@ list\nNo permissions.\n@@ end\n")).denied, true);
@@ -1764,6 +1809,17 @@ private Q_SLOTS:
 
     void theHealthCheckReadsEachPart()
     {
+        // Looking around in a restore point: what is only how it is laid over,
+        // and the lock that came with it, are no fault.
+        const QList<HealthCheck::Item> inside = HealthCheck::readLook(
+            QStringLiteral("@@ failed\nsystemd-remount-fs.service|Remount Root and Kernel File Systems\n@@ snapper\n@@ inside\n7\n"
+                           "@@ lock\nstuck\n@@ halfway\nkcalc-26.12.0-1\n@@ end\n"), Now);
+        for (const HealthCheck::Item &i : inside) {
+            QVERIFY2(i.state != QLatin1String("bad"), qPrintable(i.detail));
+            QVERIFY(i.id != QLatin1String("packages"));
+            if (i.id == QLatin1String("restore"))
+                QVERIFY(i.detail.contains(QStringLiteral("restore point 7")) && i.action == QLatin1String("restore"));
+        }
         const QList<HealthCheck::Item> items = HealthCheck::readLook(fixture(QStringLiteral("health-look.txt")), Now);
         QMap<QString, HealthCheck::Item> byId;
         for (const HealthCheck::Item &i : items)

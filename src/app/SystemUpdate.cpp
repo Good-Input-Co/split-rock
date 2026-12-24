@@ -73,6 +73,11 @@ for d in /sys/class/power_supply/*; do
 done
 echo "@@ snapshots"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
+echo "@@ inside"
+# The restore point the computer is looking around in, by its number. One kept
+# for good that still starts by its number can be written to, and isn't it.
+[ "$(btrfs property get -ts / ro 2>/dev/null)" = ro=false ] \
+    || sed -n 's|.*subvol=[^ ]*/\([0-9][0-9]*\)/snapshot.*|\1|p' /proc/cmdline 2>/dev/null | head -n 1
 echo "@@ busy"
 working=
 if [ -e /var/lib/pacman/db.lck ]; then
@@ -509,6 +514,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("blockers"), blockers},
             {QStringLiteral("cutOff"), cutOff},
             {QStringLiteral("halfway"), halfway},
+            {QStringLiteral("inside"), inside},
             {QStringLiteral("held"), heldMap(*this)},
             {QStringLiteral("nothing"), nothing()}};
 }
@@ -745,16 +751,22 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     // Whether the update can start, and what to read first.
     const QStringList snapshots = sections.value(QStringLiteral("snapshots"));
     plan.snapshots = snapshots.contains(QStringLiteral("yes"));
-    plan.cutOff = sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck"));
+    // Looking around in a restore point: its lock came with it, taken while
+    // pacman ran, and is no cut-off update.
+    plan.inside = !sections.value(QStringLiteral("inside")).isEmpty();
+    plan.cutOff = !plan.inside && sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck"));
     // Going back is the only way to finish one that left a package half
     // changed; with no restore points, the rest can still update.
-    plan.halfway = !sections.value(QStringLiteral("halfway")).isEmpty();
+    plan.halfway = !plan.inside && !sections.value(QStringLiteral("halfway")).isEmpty();
     if (plan.halfway && plan.snapshots)
         plan.cutOff = true;
     else if (plan.halfway)
         plan.warnings.append(QStringLiteral("An earlier update was cut off and left part of the system half changed. "
                                             "Health check says what to ask."));
-    if (plan.halfway && plan.snapshots)
+    if (plan.inside)
+        plan.blockers.append(QStringLiteral("This computer was started from a restore point, so updates wait. Keep it from Restore "
+                                            "points, or restart as usual, then update."));
+    else if (plan.halfway && plan.snapshots)
         plan.blockers.append(QStringLiteral("An update was cut off and left part of the system half changed. Go back to the "
                                             "restore point from before that update, then update again."));
     else if (plan.cutOff)
@@ -1044,7 +1056,7 @@ void SystemUpdate::check()
             setStage(stageFor(m_plan));
             Q_EMIT changed();
             // What was cut off comes first; the fresh look follows it.
-            if (!m_plan.cutOff)
+            if (!m_plan.cutOff && !m_plan.inside)
                 refresh();
         });
     });
@@ -1070,7 +1082,7 @@ void SystemUpdate::refresh()
         // The list the last fetch left still stands when this one fails, and
         // Update looks again before it installs. That nothing is waiting
         // can't be said from an old list.
-        if (now.unfetched && !now.cutOff && stage() != QLatin1String("nothing"))
+        if (now.unfetched && !now.cutOff && !now.inside && stage() != QLatin1String("nothing"))
             return;
         m_plan = now;
         setStage(stageFor(m_plan));
@@ -1081,6 +1093,8 @@ void SystemUpdate::refresh()
 
 QString SystemUpdate::stageFor(const Plan &plan)
 {
+    if (plan.inside)
+        return QStringLiteral("inside");
     // Nothing installs until it's put right, whatever is waiting.
     if (plan.cutOff)
         return QStringLiteral("cutoff");

@@ -676,7 +676,10 @@ notices, the notices Arch posted since the last update, the power, the free
 space, whether something else is installing, and whether restore points are
 taken. On battery under half, under 2 GB free, or while something else
 installs, Update is unavailable and the card says why. A lock left by an update
-that was cut off is told apart from one in use, and points to Health check. A
+that was cut off is told apart from one in use, and points to Health check. In a
+restore point started from the startup menu, updates and installs wait until it
+is kept: the lock there came with it, and a change would reach the real `/boot`
+while the rest is gone at the next start. A
 look that couldn't fetch the package lists says it couldn't check: nothing
 listed is told as up to date only when the lists arrived. Arch's notices, a Plasma
 release Shuffle may not have caught up with, and a computer without restore
