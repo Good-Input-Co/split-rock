@@ -48,6 +48,10 @@
 #                                           linked from /etc when on
 #   firewall on|off                         the firewall (ufw), as inputOS sets
 #                                           it: nothing in, everything out
+#   home-network on|off UUID NAME           mark a saved Wi-Fi network as home:
+#                                           on inputOS, phones (KDE Connect) can
+#                                           reach this computer on it, from its
+#                                           own addresses only
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
 # SNAP is 1 to take a restore point before and after, 0 not to; pacman's
@@ -90,6 +94,7 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     run=/run/split-rock-points
     loader=/usr/lib/ld-linux-x86-64.so.2
     trace=LD_TRACE_LOADED_OBJECTS
+    nmhook=/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
@@ -107,11 +112,29 @@ else
     # Where the system's settings folders are, for Protector's switches.
     etc=${SPLIT_ROCK_ADMIN_ETC:-/etc}
     units=${SPLIT_ROCK_ADMIN_UNITS:-/usr/lib/systemd/system}
+    nmhook=${SPLIT_ROCK_ADMIN_NMHOOK:-/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network}
 fi
 
 is_switch() {
     case ${1-} in on|off) return 0 ;; esac
     return 1
+}
+
+# A NetworkManager connection's UUID, as it writes them.
+is_uuid() {
+    case ${1-} in
+        [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) return 0 ;;
+    esac
+    return 1
+}
+
+# A network's name as the person sees it: 1 to 64 characters, no control
+# characters (so it shows as one plain line in the password prompt).
+is_label() {
+    case ${1-} in
+        ''|*[[:cntrl:]]*) return 1 ;;
+    esac
+    [ ${#1} -le 64 ]
 }
 
 is_snap() {
@@ -898,6 +921,78 @@ firewall)
     else
         ufw disable
     fi
+    ;;
+
+home-network)
+    # NAME is the Wi-Fi network name (SSID), which the prompt names.
+    [ $# -eq 3 ] && is_switch "$1" && is_uuid "$2" && is_label "$3" \
+        || refuse "home-network takes on or off, a network's UUID and its name"
+    list=$etc/inputos/home-networks
+    # inputOS's own: its NetworkManager script does the opening and closing.
+    [ -f "$list" ] && [ -x "$nmhook" ] || refuse "home networks are an inputOS setting"
+    command -v nmcli >/dev/null 2>&1 || refuse "NetworkManager isn't installed"
+    nm() { nmcli --escape no -g "$1" connection show "$2" 2>/dev/null; }
+    if [ "$1" = on ]; then
+        kind=$(nm connection.type "$2") || refuse "no saved network has that UUID"
+        # Wi-Fi only: a wired profile has the same UUID on any cable, so a
+        # mark would follow the computer to a hotel's socket.
+        [ "$kind" = 802-11-wireless ] || refuse "only a Wi-Fi network can be a home network"
+        # A network with no password can be copied by anyone who knows its name.
+        case $(nm 802-11-wireless-security.key-mgmt "$2") in
+            wpa-psk|sae|wpa-eap|wpa-eap-suite-b-192) ;;
+            *) refuse "a Wi-Fi network without a WPA password can't be a home network" ;;
+        esac
+        # Its network name is kept with it: renaming the saved network to
+        # another one's name later doesn't carry the mark across.
+        ssid=$(nm 802-11-wireless.ssid "$2") && [ -n "$ssid" ] || refuse "that saved network has no network name"
+        # NAME is the Wi-Fi network's own name (the one the air carries), which
+        # the prompt shows; the saved network's label could be changed by any
+        # program the person runs, so it isn't what the prompt names.
+        [ "$ssid" = "$3" ] || refuse "that saved network has another network name"
+        # As hex, the way the inputOS script compares it (nmcli's line, less its newline).
+        ssid=$(printf '%s' "$ssid" | od -An -v -tx1 | tr -d ' \n')
+        # And the router it's marked behind: a café's network with the same
+        # name and a password typed there is the same saved network, but
+        # not the same router. So it's marked while connected to it.
+        dev=$(nm GENERAL.DEVICES "$2" | tr ',' '\n' | head -n 1)
+        case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) refuse "connect to it first, so its router can be known" ;; esac
+        gw=$(nmcli --escape no -g IP4.GATEWAY device show "$dev" 2>/dev/null)
+        [ -n "$gw" ] || gw=$(nmcli --escape no -g IP6.GATEWAY device show "$dev" 2>/dev/null)
+        case $gw in ''|*[!0-9a-fA-F.:%]*) refuse "this network has no router to mark it by" ;; esac
+        router=$(env -i PATH="$PATH" "$nmhook" --router "$dev" "$gw") || refuse "its router didn't answer; try again in a moment"
+        printf '%s' "$router" | grep -qxE '[0-9a-f]{2}(:[0-9a-f]{2}){5}' || refuse "its router didn't answer; try again in a moment"
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && printf '%s %s %s\n' "$2" "$ssid" "$router" >> "$list.new" \
+            && cat -- "$list.new" > "$list" && rm -f -- "$list.new" || refuse "$list can't be written"
+    else
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && cat -- "$list.new" > "$list" && rm -f -- "$list.new" \
+            || refuse "$list can't be written"
+    fi
+    # Where that network is up now, the firewall follows at once: the same
+    # script NetworkManager runs, with what NetworkManager would tell it.
+    for dev in $(nm GENERAL.DEVICES "$2" | tr ',' ' '); do
+        case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) continue ;; esac
+        vars=
+        for v in 4 6; do
+            n=0
+            for a in $(nmcli --escape no -g "IP$v.ADDRESS" device show "$dev" 2>/dev/null | tr '|' ' '); do
+                case $a in *[!0-9a-fA-F.:/]*) continue ;; esac
+                vars="$vars IP${v}_ADDRESS_$n=$a"; n=$((n + 1))
+            done
+        done
+        # Its router too, which the script checks against the mark.
+        for v in 4 6; do
+            g=$(nmcli --escape no -g "IP$v.GATEWAY" device show "$dev" 2>/dev/null)
+            case $g in ''|*[!0-9a-fA-F.:%]*) ;; *) vars="$vars IP${v}_GATEWAY=$g" ;; esac
+        done
+        # shellcheck disable=SC2086
+        env -i PATH="$PATH" CONNECTION_UUID="$2" $vars "$nmhook" "$dev" up
+    done
+    if [ "$1" = on ]; then
+        echo "Phones can reach this computer on that network."
+    else
+        echo "That network isn't a home network any more."
+    fi
+    exit 0
     ;;
 
 *)

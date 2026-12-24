@@ -221,3 +221,6 @@ set_tests_properties(test_register PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONME
 # firewall.
 add_test(NAME test_remote_login COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_remote_login.sh)
 set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)
+# Marking a network as home (inputOS): the list and NetworkManager's script.
+add_test(NAME test_home_network COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_home_network.sh)
+set_tests_properties(test_home_network PROPERTIES TIMEOUT 60)
