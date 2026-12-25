@@ -12,12 +12,9 @@ What Split Rock does not do yet, and what it will not do.
   Genie's chat is gone).
 - The Helpers have been run in test sessions and on the maintainer's computer,
   not yet on a freshly installed one.
-- In German, French, Spanish and Brazilian Portuguese, the sentences about
-  losing data, keys and restore points, and the buttons they explain, are
-  English until a second reader has seen their translations. Their lines in
-  `qml/` say `// not translated: a second reader first`, and those in
-  `src/app/said.txt` start with `!`. No native speaker has read any of the
-  translations.
+- The German, French, Spanish and Brazilian Portuguese words are machine-made,
+  and no native speaker has read them. Those about losing data, keys and
+  restore points were read a second time against the English, by machine too.
 - Core's notifications, the system's password prompts, Ask's answers, what
   "Copy for help" copies and what a program printed are English in every
   language.

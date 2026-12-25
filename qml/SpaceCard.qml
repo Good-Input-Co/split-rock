@@ -41,9 +41,9 @@ CardFrame {
             case "failed": return card.carrying ? qsTr("Freeing up space carries on by itself") : card.pointless ? pointsAsk.heading : qsTr("Freeing up space didn't finish")
             }
             if (card.job.chosenKb > 0)
-                return (card.restoresChosen ? "Up to %1 can come free, and more from restore points"  // not translated: a second reader first
+                return (card.restoresChosen ? qsTr("Up to %1 can come free, and more from restore points")
                                             : qsTr("Up to %1 can come free")).arg(language.say(card.job.chosenSize))
-            return card.restoresChosen ? "Older restore points can be cleared" : qsTr("Pick what to clear")  // not translated: a second reader first
+            return card.restoresChosen ? qsTr("Older restore points can be cleared") : qsTr("Pick what to clear")
         }
         sub: {
             switch (card.stage) {

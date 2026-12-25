@@ -38,26 +38,26 @@ Space
 %1 free of %2.
 Free up space
 Drive
-! The drive reports a problem. Copy your files somewhere safe soon.
+The drive reports a problem. Copy your files somewhere safe soon.
 It reports %1% of its life used.
 It reports no problems.
 Updates
 Last updated %1.
 Check for updates
 Restore points
-! You're running restore point %1. Changes to the system are gone after a restart unless you keep it.
-! This computer doesn't take them, so a bad update can't be gone back from.
-! The last one couldn't be taken (%1). Updates and installs stop before changing anything until one can be. <- The last one couldn't be taken (%1)
-! The last one couldn't be taken (%1): the drive was too full. Updates and installs stop before changing anything until one can be. <- : the drive was too full
-! The place they are kept is gone, so none can be taken. Updates and installs stop before changing anything until one can be. <- The place they are kept is gone, so none can be taken
-! Repair them
+You're running restore point %1. Changes to the system are gone after a restart unless you keep it.
+This computer doesn't take them, so a bad update can't be gone back from.
+The last one couldn't be taken (%1). Updates and installs stop before changing anything until one can be. <- The last one couldn't be taken (%1)
+The last one couldn't be taken (%1): the drive was too full. Updates and installs stop before changing anything until one can be. <- : the drive was too full
+The place they are kept is gone, so none can be taken. Updates and installs stop before changing anything until one can be. <- The place they are kept is gone, so none can be taken
+Repair them
 %1 kept; the newest is from %2.
 See them
 Taken before each change.
 Settings files
-! An update brought a newer version of 1 system settings file.
-! Updates brought newer versions of %1 system settings files.
-! Yours stay in use, which is usual; it matters only if something stops working.
+An update brought a newer version of 1 system settings file.
+Updates brought newer versions of %1 system settings files.
+Yours stay in use, which is usual; it matters only if something stops working.
 Crashes
 Nothing crashed this week.
 1 this week: %1.
@@ -72,9 +72,9 @@ Copies of past updates take %1.
 Restart
 A restart finishes the last update. Until then, some devices and apps may not work.
 Installing
-! An update was cut off and left part of the system half changed. Your files are safe. Go back to the restore point from before that update, then update again.
-! An update or install was cut off, so nothing else can install until it's put right.
-! Put it right
+An update was cut off and left part of the system half changed. Your files are safe. Go back to the restore point from before that update, then update again.
+An update or install was cut off, so nothing else can install until it's put right.
+Put it right
 Installed apps
 The list of what's installed has a problem.
 The list of what's installed has %1 problems.
@@ -292,11 +292,11 @@ Default app for %1 changed
 ~ under 1 MB <- [src/app/AppInstall.cpp] Under 1 MB
 Nothing was changed: it couldn't be written in the notebook first. %1
 Waiting for your password
-! Restore points work again.
+Restore points work again.
 The password prompt was closed, so nothing was repaired.
-! The drive is too full for a restore point. Free up some space, then try again.
-! The computer was started from a restore point, which can't be changed. Restart it as usual, then try again.
-! They couldn't be repaired, and nothing else was changed.
+The drive is too full for a restore point. Free up some space, then try again.
+The computer was started from a restore point, which can't be changed. Restart it as usual, then try again.
+They couldn't be repaired, and nothing else was changed.
 Getting ready: %1 packages
 Getting ready
 Checking what's new
@@ -311,9 +311,9 @@ The password prompt was closed, so nothing was changed.
 %1 couldn't start: this computer has no password prompt for it.
 %1 is still running. It carries on by itself, and What changed shows when it's done.
 Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was installed.
-! The computer was started from a restore point, so nothing was changed. Keep it from Restore points, or restart as usual, then try again.
-! The drive is too full for a restore point, so nothing was changed. Free up some space, or carry on without one: then this can't be gone back from.
-! One is taken before each change, so it can be gone back from. This one couldn't be, so nothing was changed. Carry on without one and this change can't be gone back from.
+The computer was started from a restore point, so nothing was changed. Keep it from Restore points, or restart as usual, then try again.
+The drive is too full for a restore point, so nothing was changed. Free up some space, or carry on without one: then this can't be gone back from.
+One is taken before each change, so it can be gone back from. This one couldn't be, so nothing was changed. Carry on without one and this change can't be gone back from.
 It needs newer parts of the system than this computer has and wouldn't open, so it wasn't installed. Update this computer, then try again.
 There wasn't enough free space to check that it opens here, so nothing was installed. Free up some space, then try again.
 It couldn't be checked that it opens on this computer, so nothing was installed. Update this computer, then try again.
@@ -324,8 +324,8 @@ The disk filled up during the download, so nothing was changed. Free up some spa
 This computer's list of apps is older than the one online, so nothing was changed. Update this computer, then try again.
 Nothing could be downloaded. Check the internet connection and try again; nothing was changed.
 There wasn't enough free space, so nothing was changed.
-! An earlier update was cut off and left part of the system half changed, so nothing was changed now. Open Update for what to do.
-! Some packages couldn't be checked as genuine, so nothing was installed. This is usually the security keys being out of date.
+An earlier update was cut off and left part of the system half changed, so nothing was changed now. Open Update for what to do.
+Some packages couldn't be checked as genuine, so nothing was installed. This is usually the security keys being out of date.
 A download didn't match its maker's signature, so nothing was installed. Usually it was cut short. The bad copy has been cleared away: try again. If it happens again, try later: the server may be at fault.
 Two packages wanted the same file, so nothing was installed.
 Other apps on this computer need it, so nothing was removed.
@@ -356,25 +356,25 @@ Before installing a community app
 Before installing a downloaded package
 Before removing apps
 Restore point
-! The computer clears old ones by itself and keeps the newest %1. <- The computer clears old ones by itself and keeps %1.
-! The computer clears old ones by itself and keeps the newest %1, plus %2 marked important, such as those before a new kernel. <- the newest %1, plus %2 marked important, such as those before a new kernel
-! Pick the one from %1, number %2.
-! To keep it, restart normally and install Btrfs Assistant: it puts a restore point back.
-! If it's right, open %1 again and tap Keep this.
-! Restart the computer.
-! In the startup menu, open Snapshots.
-! Look around. Nothing is kept until you say so: restarting normally comes back to now.
-! In the startup menu, open the snapshots entry.
-! Then start the line below its date.
+The computer clears old ones by itself and keeps the newest %1. <- The computer clears old ones by itself and keeps %1.
+The computer clears old ones by itself and keeps the newest %1, plus %2 marked important, such as those before a new kernel. <- the newest %1, plus %2 marked important, such as those before a new kernel
+Pick the one from %1, number %2.
+To keep it, restart normally and install Btrfs Assistant: it puts a restore point back.
+If it's right, open %1 again and tap Keep this.
+Restart the computer.
+In the startup menu, open Snapshots.
+Look around. Nothing is kept until you say so: restarting normally comes back to now.
+In the startup menu, open the snapshots entry.
+Then start the line below its date.
 The computer was too busy to read the list. Nothing changed.
 The list wasn't shown, because the password box was closed. Nothing changed.
 The list couldn't be read just now. Nothing changed.
-! Nothing was deleted: it couldn't be written in the notebook first. %1
-! Nothing was deleted, because the password box was closed.
-! The restore points couldn't be deleted. Nothing more was changed.
+Nothing was deleted: it couldn't be written in the notebook first. %1
+Nothing was deleted, because the password box was closed.
+The restore points couldn't be deleted. Nothing more was changed.
 %1 came free.
-! Restore point %1 is deleted.
-! %1 older restore points are deleted.
+Restore point %1 is deleted.
+%1 older restore points are deleted.
 
 [src/app/PackageNames.cpp]
 ~ Manual pages
@@ -433,15 +433,15 @@ The rest of the system, like %1 <- , like
 Something is installing right now, so nothing was changed. Try again when it has finished.
 It couldn't be put right, and nothing was changed.
 An earlier update was cut off and left part of the system half changed. Health check says what to ask.
-! This computer was started from a restore point, so updates wait. Keep it from Restore points, or restart as usual, then update.
+This computer was started from a restore point, so updates wait. Keep it from Restore points, or restart as usual, then update.
 An update or install was cut off, so nothing can install until it's put right. Open Update to do that.
 inputOS is checking what the last update left when it was cut off. Try again in a few minutes.
 Something else is installing right now. Try again when it has finished.
 Only %1 is free, and an update needs room to unpack. Free up some space first. <- Only %1 GB is free, and an update needs room to unpack. Free up some space first.
 Space is getting low: %1 free. <- Space is getting low: %1 GB free.
-! Plug in first: the battery is at %1%, and an update that stops halfway can leave the computer unable to start.
+Plug in first: the battery is at %1%, and an update that stops halfway can leave the computer unable to start.
 Plugging in is safer. The battery is at %1%.
-! This computer doesn't take restore points, so this update can't be gone back from.
+This computer doesn't take restore points, so this update can't be gone back from.
 This brings KDE Plasma %1. Check Shuffle has its update for Plasma %1 first, or parts of Shuffle may not start after the restart.
 This brings KWin %1, which draws the windows. Check Shuffle has its update for it first, or Shuffle's Cards may not start after the restart.
 Arch posted a notice since your last update. Read it first: some updates need a step by hand.
@@ -477,9 +477,9 @@ Clearing crash reports
 Removing parts nothing uses
 Clearing old cache files
 Clearing community apps' build files
-! Emptying the trash
+Emptying the trash
 Removing app parts nothing uses
-! Clearing older restore points
+Clearing older restore points
 Old versions of installed apps
 Copies kept from earlier updates. The copy of each app you're using now always stays.
 no longer installed
@@ -507,16 +507,16 @@ Apps' spare copies, unused for a month. Apps make them again when needed.
 Community apps' build files
 Left from building community apps. Fetched again for the next update.
 Trash
-! 1 thing you deleted. Emptied for good.
-! %1 things you deleted. Emptied for good.
+1 thing you deleted. Emptied for good.
+%1 things you deleted. Emptied for good.
 App parts nothing uses
 Shared parts left by apps from Discover or Flathub that are gone.
-! %1 of %2. The newest %3 always stay, so you can still go back to before the last change. How much comes free shows once they're gone.
-! Older restore points
-! The drive is too full for a restore point, so nothing was changed. Clear something else with the unused parts to make room, or carry on without one.
+%1 of %2. The newest %3 always stay, so you can still go back to before the last change. How much comes free shows once they're gone.
+Older restore points
+The drive is too full for a restore point, so nothing was changed. Clear something else with the unused parts to make room, or carry on without one.
 Measuring what came free
-! Some of it is still held by restore points, which keep their own copy of what they saw. It comes free as the computer clears old ones by itself.
-! The parts nothing uses were left: no restore point could be taken before removing them.
+Some of it is still held by restore points, which keep their own copy of what they saw. It comes free as the computer clears old ones by itself.
+The parts nothing uses were left: no restore point could be taken before removing them.
 
 [src/app/TidyUp.cpp]
 %1 holds %2. <- holds
@@ -542,15 +542,15 @@ Folder <- Folder · changed %1
 Kept: apps you run from here
 "%1", the same as the one it copies
 %1 like "%2", the same as the one they copy
-! Look before you tick
+Look before you tick
 %1.
 %1 in %2 <- in %1
 %1 in %2 and in %3 <- in %1
 %1 on the Desktop <- on the Desktop
 %1 in %2 and on the Desktop <- on the Desktop
 ~ Downloads <- -
-! 1 folder, with all it holds. Look before you tick
-! %1 folders, each with all it holds. Look before you tick
+1 folder, with all it holds. Look before you tick
+%1 folders, each with all it holds. Look before you tick
 Nothing was moved: it couldn't be written in the notebook first. %1
 %1 couldn't be moved.
 Nothing could be moved to the Trash. The files may have moved, or the Trash may be on another drive.
@@ -559,7 +559,7 @@ Nothing could be moved to the Trash. The files may have moved, or the Trash may 
 ~ Marking it as seen
 ~ Keeping it
 ~ Stopping it
-!~ Repairing restore points
+~ Repairing restore points
 ~ Starting it again
 ~ Deleting it
 ~ Turning the firewall on
@@ -579,50 +579,50 @@ That didn't go through: %1.
 ~ Bringing it back
 
 [src/register/Protector.cpp]
-!~ your SSH or signing keys
-!~ the desktop's saved passwords
-!~ a browser's saved passwords and sign-ins
-! %1 read %2
+~ your SSH or signing keys
+~ the desktop's saved passwords
+~ a browser's saved passwords and sign-ins
+%1 read %2
 System tightening on, as inputOS starts <- [src/register/Protector.cpp] System tightening on, as inputOS starts
 Protector saw many more of these this hour
 More than %1 warnings of one kind came in an hour, so Protector stopped saying each one. Look in Protector.
-! Brought back %1 from an hourly copy
-! Deleted %1 for good
+Brought back %1 from an hourly copy
+Deleted %1 for good
 A background service was changed
 A new background service was added
-! “%1” now starts with the computer, for everyone on it. If you didn't add it, stop it; you can put it back from Protector.
+“%1” now starts with the computer, for everyone on it. If you didn't add it, stop it; you can put it back from Protector.
 %1 will start when you sign in
 An app you installed set itself to start each time you sign in.
 A program you may not know will start when you sign in
-! “%1” runs a program from outside the app store and the system: %2. If you didn't set this up, stop it; you can put it back from Protector.
-! Something is loading itself into every program
-! %1 is set to load into every program that starts. Hidden malware does this; ordinary apps don't. Get help before you sign in to anything.
-! A second administrator account appeared
-! A new account, %1, was added
-! “%1” has the administrator's full rights. If you didn't make it, get help before signing in again.
-! Someone can now sign in to this computer as %1. If you didn't add them, remove the account in %2. <- Someone can now sign in to this computer as %2. If you didn't add them, remove the account in %1.
+“%1” runs a program from outside the app store and the system: %2. If you didn't set this up, stop it; you can put it back from Protector.
+Something is loading itself into every program
+%1 is set to load into every program that starts. Hidden malware does this; ordinary apps don't. Get help before you sign in to anything.
+A second administrator account appeared
+A new account, %1, was added
+“%1” has the administrator's full rights. If you didn't make it, get help before signing in again.
+Someone can now sign in to this computer as %1. If you didn't add them, remove the account in %2. <- Someone can now sign in to this computer as %2. If you didn't add them, remove the account in %1.
 “%1” stopped working
 A part of the system that runs in the background (%1) stopped. Starting it again usually brings it back; if it stops again, Health check shows what it said last.
-! The hourly copies of your files stopped
-! The newest is from %1, so a file changed or deleted since then can't be brought back from Protector.
-! There are none yet, so a file changed or deleted can't be brought back from Protector.
-! The drive is reporting errors
-! The system's drive (%1) counted %2 read or write errors. Copy your files somewhere safe soon, then open Health check.
-! An update was cut off
-! An update stopped part way, so nothing can be installed or updated until it's put right. Open Update to do that.
-! Restore points have stopped
-! The drive is too full to take one, so a change stopped before it changed anything, and updates and installs will too. Free up some space.
-! One couldn't be taken, so a change stopped before it changed anything, and updates and installs will too until they're repaired.
-! Repair restore points
+The hourly copies of your files stopped
+The newest is from %1, so a file changed or deleted since then can't be brought back from Protector.
+There are none yet, so a file changed or deleted can't be brought back from Protector.
+The drive is reporting errors
+The system's drive (%1) counted %2 read or write errors. Copy your files somewhere safe soon, then open Health check.
+An update was cut off
+An update stopped part way, so nothing can be installed or updated until it's put right. Open Update to do that.
+Restore points have stopped
+The drive is too full to take one, so a change stopped before it changed anything, and updates and installs will too. Free up some space.
+One couldn't be taken, so a change stopped before it changed anything, and updates and installs will too until they're repaired.
+Repair restore points
 “%1” is an installer from the web
 Apps from Flathub and inputOS's own shelf are checked before they reach you; this one isn't. Protector found nothing known in it, but run it only if you trust where it came from. Most apps are in Install an app.
-! Protector set a harmful download aside
-! “%1” matches %2, a known harmful program, so it was moved where it can't run. Nothing else was touched. You can put it back from Protector.
-!~ a listed signature
-! A harmful download couldn't be set aside
-! “%1” matches %2, a known harmful program, but it couldn't be moved (%3). Don't open it; delete it from Downloads.
+Protector set a harmful download aside
+“%1” matches %2, a known harmful program, so it was moved where it can't run. Nothing else was touched. You can put it back from Protector.
+~ a listed signature
+A harmful download couldn't be set aside
+“%1” matches %2, a known harmful program, but it couldn't be moved (%3). Don't open it; delete it from Downloads.
 Needs the system's audit service, which isn't running.
-! %1 (%2) opened %3, which only the program they belong to should read. Programs that steal passwords do exactly this. If you don't know why it did, get help before signing in to anything.
+%1 (%2) opened %3, which only the program they belong to should read. Programs that steal passwords do exactly this. If you don't know why it did, get help before signing in to anything.
 ClamAV isn't installed.
 
 [src/register/Jobs.cpp]
@@ -633,8 +633,8 @@ System tightening on <- %1 %2
 System tightening off <- %1 %2
 Firewall on <- %1 %2
 Firewall off <- %1 %2
-! Put back a file Protector set aside
-! Delete a file Protector set aside
+Put back a file Protector set aside
+Delete a file Protector set aside
 Change Protector's settings
 Keep something Protector asked about
 Stop a program starting by itself
@@ -643,17 +643,17 @@ Protector: %1 off <- Protector: %1 %2
 ~ downloads <- -
 
 [src/register/HomeCopies.cpp]
-! That folder isn't in this copy.
-! That file isn't in this copy.
-! That copy is gone.
-! There wasn't room to bring it back.
+That folder isn't in this copy.
+That file isn't in this copy.
+That copy is gone.
+There wasn't room to bring it back.
 
 [src/app/ChangeRunner.cpp]
 Another change is still being made.
 That change is not in the record.
 That change can't be undone automatically.
 That change can't be undone here: %1.
-! Nothing was put back: %1 has changed since.
+Nothing was put back: %1 has changed since.
 
 [src/ask/LocalModel.cpp]
 ~ under 1 GB

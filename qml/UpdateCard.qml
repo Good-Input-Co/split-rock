@@ -44,7 +44,7 @@ CardFrame {
             case "nothing": return qsTr("Everything is up to date")
             case "unfetched": return qsTr("Couldn't check for updates")
             case "cutoff": return qsTr("The last update was cut off")
-            case "inside": return "Updates wait in a restore point"  // not translated: a second reader first
+            case "inside": return qsTr("Updates wait in a restore point")
             case "clearing": return qsTr("Putting it right")
             case "updating": return qsTr("Updating this computer")
             case "done": return card.heldDone ? qsTr("Updated, with some waiting for %1").arg(card.result.heldFor) : qsTr("This computer is up to date")
@@ -63,7 +63,7 @@ CardFrame {
             switch (card.stage) {
             case "looking": return qsTr("Checking what's new, the news from Arch, and that it's a good moment.")
             case "rechecking": return qsTr("Making sure nothing new arrived since you read it.")
-            case "confirming": return "Read the note below. Updating anyway is your call."  // not translated: a second reader first
+            case "confirming": return qsTr("Read the note below. Updating anyway is your call.")
             case "unfetched": return qsTr("The list of what's new couldn't be fetched. Check that this computer is online, then try again.")
             case "nothing": return card.plan.community > 0
                                    ? (card.plan.community === 1
@@ -71,10 +71,10 @@ CardFrame {
                                       : qsTr("Nothing else needs doing. %1 apps from the AUR have updates, which %2 leaves to you."))
                                          .arg(card.plan.community).arg(productName)
                                    : qsTr("Nothing needs doing.")
-            case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."  // not translated: a second reader first
+            case "cutoff": return card.goBack ? qsTr("It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again.")
                                   : card.job.cutOffNote !== "" ? language.say(card.job.cutOffNote)
-                                  : "It stopped before it finished, so nothing can install. Put it right, then update again."  // not translated: a second reader first
-            case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."  // not translated: a second reader first
+                                  : qsTr("It stopped before it finished, so nothing can install. Put it right, then update again.")
+            case "inside": return qsTr("This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update.")
             case "clearing": return qsTr("Clearing what it left behind.")
             case "updating": return qsTr("You can keep working. The computer stays awake until it's done.")
             case "done": return card.result.installed === 1 ? qsTr("1 package was updated.")
@@ -514,8 +514,8 @@ CardFrame {
             visible: card.stage === "done" && (card.result.settingsFiles || []).length > 0
             text: {
                 const n = (card.result.settingsFiles || []).length
-                return n === 1 ? "1 settings file has a new version beside yours. Yours was kept."  // not translated: a second reader first
-                               : "%1 settings files have a new version beside yours. Yours were kept.".arg(n)  // not translated: a second reader first
+                return n === 1 ? qsTr("1 settings file has a new version beside yours. Yours was kept.")
+                               : qsTr("%1 settings files have a new version beside yours. Yours were kept.").arg(n)
             }
         }
         CardNote {
@@ -526,7 +526,7 @@ CardFrame {
         CardNote {
             visible: card.result.restorePoint >= 0
             tone: theme.good
-            text: "Restore point " + card.result.restorePoint + " was taken just before, if anything seems wrong."  // not translated: a second reader first
+            text: qsTr("Restore point %1 was taken just before, if anything seems wrong.").arg(card.result.restorePoint)
         }
     }
 
@@ -556,7 +556,7 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             iconPath: card.goBack ? Icons.history : Icons.lock
-            text: card.goBack ? qsTr("Restore points") : "Put it right"  // not translated: a second reader first
+            text: card.goBack ? qsTr("Restore points") : qsTr("Put it right")
             onClicked: card.goBack ? helpers.openChore("restore") : card.job.clearCutOff()
         }
         Pill {
@@ -624,7 +624,7 @@ CardFrame {
             tone: theme.bad
             toneInk: theme.hueInk
             iconPath: Icons.refresh
-            text: "Update anyway"  // not translated: a second reader first
+            text: qsTr("Update anyway")
             onClicked: card.job.confirm()
         }
         Pill {

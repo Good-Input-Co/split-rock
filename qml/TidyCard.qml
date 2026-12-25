@@ -55,7 +55,7 @@ CardFrame {
             case "nothing": return !card.job.whole ? qsTr("The computer was too busy. Try again in a moment.") : qsTr("No copies, installers or old files are waiting in Downloads or on the Desktop.")
             case "moving": return ""
             case "failed": return language.say(card.job.why)
-            case "done": return language.say(card.job.movedSize) + ". Empty the Trash to free the space for good."  // not translated: a second reader first
+            case "done": return qsTr("%1. Empty the Trash to free the space for good.").arg(language.say(card.job.movedSize))
                                 + (card.job.missed !== "" ? " " + language.say(card.job.missed) : "")
             }
             return language.say(card.job.heldWords) + (card.stage === "ready" && !card.job.whole ? " " + qsTr("The computer was too busy to look at everything.") : "")
@@ -245,7 +245,7 @@ CardFrame {
     CardFact {
         visible: card.stage === "ready"
         icon: Icons.history
-        label: "Moved to the Trash, so anything can be taken back"  // not translated: a second reader first
+        label: qsTr("Moved to the Trash, so anything can be taken back")
     }
 
     CardProgress {
@@ -263,7 +263,7 @@ CardFrame {
         width: card.innerWidth
         icon: Icons.trash
         title: qsTr("Open the Trash")
-        detail: "Anything there can be put back where it was"  // not translated: a second reader first
+        detail: qsTr("Anything there can be put back where it was")
         opens: true
         onClicked: card.job.openTrash()
     }

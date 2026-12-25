@@ -1015,11 +1015,11 @@ private Q_SLOTS:
         QQuickItem *scale = find(full, QStringLiteral("change-setting-kwinoutputconfig.json-%1-eDP-1").arg(secs));
         QVERIFY(scale);
         QCOMPARE(scale->property("title").toString(), said("Built-in screen: scale 175% to 150%"));
-        QCOMPARE(scale->property("button").toString(), said("Put back"));
+        QCOMPARE(scale->property("button").toString(), wordsInUse()->say(QStringLiteral("Put back")));
         QQuickItem *keys = find(full, QStringLiteral("change-setting-kglobalshortcutsrc-%1").arg(secs));
         QVERIFY(keys);
         QCOMPARE(keys->property("title").toString(), said("Shortcut for Tile windows removed"));
-        QCOMPARE(keys->property("button").toString(), said("Put back"));
+        QCOMPARE(keys->property("button").toString(), wordsInUse()->say(QStringLiteral("Put back")));
         // Put back asks first, as a change from a card.
         QMetaObject::invokeMethod(scale, "clicked");
         QTRY_VERIFY(changes->property("asking").toBool());

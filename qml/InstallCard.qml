@@ -19,9 +19,9 @@ CardFrame {
     readonly property bool store: card.job.store
     // The wait ended but the change goes on in the register: said calmly.
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
-    readonly property string removeWords: (card.job.takesPoints ? "A restore point is taken first, and only this app is removed."  // not translated: a second reader first
-                                                                : "This computer doesn't take restore points. Only this app is removed.")  // not translated: a second reader first
-                                          + " If another app needs it, nothing is removed."  // not translated: a second reader first
+    readonly property string removeWords: (card.job.takesPoints ? qsTr("A restore point is taken first, and only this app is removed.")
+                                                                : qsTr("This computer doesn't take restore points. Only this app is removed."))
+                                          + " " + qsTr("If another app needs it, nothing is removed.")
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
     hue: card.pointless ? "amber" : card.stage === "failed" && !card.carrying ? "coral" : "violet"
@@ -83,10 +83,10 @@ CardFrame {
                                                  : qsTr("Apps from %1 come first: they update with the rest of the computer.").arg(language.say(card.job.shelf))
             case "confirm": return card.yours && card.picked.size !== "" ? qsTr("%1 comes free.").arg(language.say(card.picked.size)) : card.picked.source === "shelf"
                                    ? card.removeWords
-                                   : card.picked.source === "web" ? "It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay."  // not translated: a second reader first
-                                   : card.picked.source === "android" ? "Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running."  // not translated: a second reader first
-                                   : "It's removed from Flathub's apps on this computer. Its own settings stay."  // not translated: a second reader first
-            case "installing": return card.picked.source === "shelf" ? "From " + card.job.shelf + (card.job.takesPoints ? ", with a restore point first." : ". This computer doesn't take restore points.")  // not translated: a second reader first
+                                   : card.picked.source === "web" ? qsTr("It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay.")
+                                   : card.picked.source === "android" ? qsTr("Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running.")
+                                   : qsTr("It's removed from Flathub's apps on this computer. Its own settings stay.")
+            case "installing": return card.picked.source === "shelf" ? (card.job.takesPoints ? qsTr("From %1, with a restore point first.") : qsTr("From %1. This computer doesn't take restore points.")).arg(language.say(card.job.shelf))
                                                                     : qsTr("From Flathub.")
             case "removing": return qsTr("You can keep working.")
             case "done": return qsTr("It's in the app menu now.")
@@ -285,7 +285,7 @@ CardFrame {
     CardFact {
         visible: card.stage === "store" && card.job.storeMissing
         icon: Icons.lock
-        label: "A restore point is taken first. The system asks for your password once."  // not translated: a second reader first
+        label: qsTr("A restore point is taken first. The system asks for your password once.")
     }
 
     // Without the app store only the system's own shelf is searched: most
@@ -338,9 +338,9 @@ CardFrame {
         title: card.picked.name || ""
         detail: card.picked.source === "shelf"
                 ? card.removeWords
-                : card.picked.source === "web" ? "A web app. It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay."  // not translated: a second reader first
-                : card.picked.source === "android" ? "An Android app. Android removes it, with what it kept on this computer."  // not translated: a second reader first
-                : "From Flathub. Its own settings stay."  // not translated: a second reader first
+                : card.picked.source === "web" ? qsTr("A web app. It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay.")
+                : card.picked.source === "android" ? qsTr("An Android app. Android removes it, with what it kept on this computer.")
+                : qsTr("From Flathub. Its own settings stay.")
         trailing: language.say(card.picked.size || "")
     }
 

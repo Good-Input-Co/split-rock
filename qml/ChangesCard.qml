@@ -100,8 +100,8 @@ CardFrame {
            : card.stage === "looking" ? qsTr("The last two weeks. It only reads; nothing changes.")
            : card.stage === "working" ? qsTr("This takes a moment. What changed looks again when it's done.")
            : card.stage === "nothing" ? (card.job.whole ? qsTr("No updates, installs, settings or stopped services in the last two weeks.") : qsTr("Nothing was found in what was."))
-           : card.latest.title !== undefined ? "%1. Undo puts it back as it was; below is everything else from the last two weeks.".arg(language.say(card.latest.day))  // not translated: a second reader first
-           : "The last two weeks, newest first. Each has its way back."  // not translated: a second reader first
+           : card.latest.title !== undefined ? qsTr("%1. Undo puts it back as it was; below is everything else from the last two weeks.").arg(language.say(card.latest.day))
+           : qsTr("The last two weeks, newest first. Each has its way back.")
     }
 
     CardNote {
@@ -141,13 +141,13 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             enabled: !helpers.changing && !helpers.choreBusy
-            text: "Do it"  // not translated: a second reader first
+            text: qsTr("Do it")
             onClicked: card.doIt()
         }
         Pill {
             objectName: "changesShowMe"
             visible: card.asking && card.confirming.page !== ""
-            text: "Show me how instead"  // not translated: a second reader first
+            text: qsTr("Show me how instead")
             onClicked: {
                 card.job.openSettings(card.confirming.page)
                 card.confirming = null

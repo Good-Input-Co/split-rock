@@ -59,8 +59,8 @@ CardFrame {
         rows.push({ id: "secrets", title: qsTr("Passwords and keys"),
                     state: !k.available ? "warn" : k.on ? "good" : "bad",
                     detail: !k.available ? language.say(k.why)
-                          : k.on ? "A program reading saved browser passwords, SSH keys or the password keeper is noticed."  // not translated: a second reader first
-                          : "Off: a program could read saved passwords without a word.",  // not translated: a second reader first
+                          : k.on ? qsTr("A program reading saved browser passwords, SSH keys or the password keeper is noticed.")
+                          : qsTr("Off: a program could read saved passwords without a word."),
                     action: k.available ? (k.on ? qsTr("Turn off") : qsTr("Turn on")) : "", name: "secrets", on: !!k.on })
         const f = card.sense("firewall")
         if (f.available)
@@ -80,8 +80,8 @@ CardFrame {
         if (r.available)
             rows.push({ id: "remoteLogin", title: qsTr("Remote login"),
                         state: r.on ? "warn" : "good",
-                        detail: r.on ? "On, with keys only: someone holding your key can sign in from another computer."  // not translated: a second reader first
-                                     : "Off: no one can sign in from another computer.",  // not translated: a second reader first
+                        detail: r.on ? qsTr("On, with keys only: someone holding your key can sign in from another computer.")
+                                     : qsTr("Off: no one can sign in from another computer."),
                         action: r.on ? qsTr("Turn off") : qsTr("Turn on"), name: "remoteLogin", on: !!r.on })
         const w = card.p.weekly || ({})
         const warnings = (w.warnings || []).length
@@ -98,7 +98,7 @@ CardFrame {
         if (c.count > 0)
             rows.push({ id: "copies", title: qsTr("Hourly copies of your files"),
                         state: "good",
-                        detail: "The newest is from %1. Bring back a file as it was, beside the one you have now.".arg(card.clock(c.newest)),  // not translated: a second reader first
+                        detail: qsTr("The newest is from %1. Bring back a file as it was, beside the one you have now.").arg(card.clock(c.newest)),
                         action: qsTr("Bring a file back"), name: "copies", on: false })
         return rows
     }
@@ -134,9 +134,9 @@ CardFrame {
 
     function keepWords(alert) {
         switch (alert.rule) {
-        case "startup": return "Keep it"  // not translated: a second reader first
-        case "secrets": return "Allow it"  // not translated: a second reader first
-        default: return "Got it"  // not translated: a second reader first
+        case "startup": return qsTr("Keep it", "a program that starts by itself")
+        case "secrets": return qsTr("Allow it")
+        default: return qsTr("Got it")
         }
     }
 
@@ -154,7 +154,7 @@ CardFrame {
                : qsTr("Protected")
         sub: card.stage === "missing" ? qsTr("It runs underneath the desktop, as part of the system. Restarting the computer starts it again.")
            : card.working ? language.say(card.job.doing) + "…"
-           : card.files ? "From the hourly copies of your home. A file comes back beside the one you have now, never over it."  // not translated: a second reader first
+           : card.files ? qsTr("From the hourly copies of your home. A file comes back beside the one you have now, never over it.")
            : qsTr("Rules and known-malware lists, no AI. Nothing it sees leaves this computer.")
     }
 
@@ -286,7 +286,7 @@ CardFrame {
                             filled: true
                             tone: card.tone
                             toneInk: theme.hueInk
-                            text: "Stop it"  // not translated: a second reader first
+                            text: qsTr("Stop it")
                             onClicked: card.job.stop(modelData.id)
                         }
                         Pill {
@@ -324,7 +324,7 @@ CardFrame {
         width: card.innerWidth
         spacing: 8
         Text {
-            text: "Set aside"  // not translated: a second reader first
+            text: qsTr("Set aside")
             color: theme.quiet
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -387,7 +387,7 @@ CardFrame {
                             implicitHeight: 40
                             padding: 16
                             fontSize: 15
-                            text: "Put back"  // not translated: a second reader first
+                            text: qsTr("Put back")
                             onClicked: card.job.putBack(modelData.id)
                         }
                         Pill {
@@ -395,7 +395,7 @@ CardFrame {
                             implicitHeight: 40
                             padding: 16
                             fontSize: 15
-                            text: "Delete for good"  // not translated: a second reader first
+                            text: qsTr("Delete for good")
                             onClicked: card.job.remove(modelData.id)
                         }
                     }
@@ -454,9 +454,10 @@ CardFrame {
         CardNote {
             objectName: "protectorBrought"
             visible: card.job.brought !== ""
-            text: "Brought back as “" + card.shortName(card.job.brought) + "”"  // not translated: a second reader first
-                  + (card.job.folder ? " in " + card.shortName(card.job.folder) : " in your home folder")  // not translated: a second reader first
-                  + ". The file you have now wasn't touched."  // not translated: a second reader first
+            text: (card.job.folder ? qsTr("Brought back as “%1” in %2. The file you have now wasn't touched.")
+                                    .arg(card.shortName(card.job.brought)).arg(card.shortName(card.job.folder))
+                                  : qsTr("Brought back as “%1” in your home folder. The file you have now wasn't touched.")
+                                    .arg(card.shortName(card.job.brought)))
             tone: theme.good
         }
         Text {

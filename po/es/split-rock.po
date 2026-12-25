@@ -124,6 +124,16 @@ msgstr "Ninguna actualización, instalación, ajuste ni servicio detenido en las
 msgid "Nothing was found in what was."
 msgstr "No se encontró nada en lo que sí se miró."
 
+#: qml/ChangesCard.qml
+msgid ""
+"%1. Undo puts it back as it was; below is everything else from the last two "
+"weeks."
+msgstr "%1. «Deshacerlo» lo deja como estaba; debajo está todo lo demás de las últimas dos semanas."
+
+#: qml/ChangesCard.qml
+msgid "The last two weeks, newest first. Each has its way back."
+msgstr "Las últimas dos semanas, lo más reciente primero. Cada cambio tiene su vuelta atrás."
+
 #: qml/ChangesCard.qml qml/CodexWindow.qml qml/InstallCard.qml
 #: qml/SpaceCard.qml qml/TidyCard.qml qml/UpdateCard.qml
 msgid "Not now"
@@ -200,6 +210,10 @@ msgstr "No se pudo dejar como estaba"
 #: qml/CodexWindow.qml
 msgid "Do it"
 msgstr "Hacerlo"
+
+#: qml/ChangesCard.qml
+msgid "Show me how instead"
+msgstr "Mejor enséñame cómo"
 
 #: qml/CodexWindow.qml
 msgid "Undo"
@@ -318,6 +332,18 @@ msgstr "correctos"
 #: qml/HealthCard.qml
 msgid "Check again"
 msgstr "Volver a revisar"
+
+#: qml/InstallCard.qml
+msgid "A restore point is taken first, and only this app is removed."
+msgstr "Antes se crea un punto de restauración, y solo se elimina esta app."
+
+#: qml/InstallCard.qml
+msgid "This computer doesn't take restore points. Only this app is removed."
+msgstr "Este ordenador no crea puntos de restauración. Solo se elimina esta app."
+
+#: qml/InstallCard.qml
+msgid "If another app needs it, nothing is removed."
+msgstr "Si otra app la necesita, no se elimina nada."
 
 #: qml/InstallCard.qml
 msgid "Looking for %1"
@@ -462,6 +488,31 @@ msgid "%1 comes free."
 msgstr "Se liberan %1."
 
 #: qml/InstallCard.qml
+msgid ""
+"It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-"
+"in stay."
+msgstr "Se abre: toca ⋮ arriba a la derecha y luego «Desinstalar». El sitio web y tu sesión se quedan."
+
+#: qml/InstallCard.qml
+msgid ""
+"Android removes it, with what it kept on this computer. Android starts for a "
+"moment if it isn't running."
+msgstr "Android la elimina, junto con lo que guardaba en este ordenador. Android se inicia un momento si no está en marcha."
+
+#: qml/InstallCard.qml
+msgid ""
+"It's removed from Flathub's apps on this computer. Its own settings stay."
+msgstr "Se elimina de las apps de Flathub de este ordenador. Sus propios ajustes se quedan."
+
+#: qml/InstallCard.qml
+msgid "From %1, with a restore point first."
+msgstr "De %1, con un punto de restauración antes."
+
+#: qml/InstallCard.qml
+msgid "From %1. This computer doesn't take restore points."
+msgstr "De %1. Este ordenador no crea puntos de restauración."
+
+#: qml/InstallCard.qml
 msgid "From Flathub."
 msgstr "De Flathub."
 
@@ -582,9 +633,27 @@ msgid "Where most apps come from, kept apart from the system"
 msgstr "De donde vienen casi todas las apps, aparte del sistema"
 
 #: qml/InstallCard.qml
+msgid "A restore point is taken first. The system asks for your password once."
+msgstr "Antes se crea un punto de restauración. El sistema te pide la contraseña una vez."
+
+#: qml/InstallCard.qml
 msgid ""
 "Most apps come from the app store, and this computer doesn't have it yet."
 msgstr "Casi todas las apps vienen de la tienda de apps, y este ordenador aún no la tiene."
+
+#: qml/InstallCard.qml
+msgid ""
+"A web app. It opens: tap ⋮ at its top right, then Uninstall. The website and "
+"your sign-in stay."
+msgstr "Una app web. Se abre: toca ⋮ arriba a la derecha y luego «Desinstalar». El sitio web y tu sesión se quedan."
+
+#: qml/InstallCard.qml
+msgid "An Android app. Android removes it, with what it kept on this computer."
+msgstr "Una app de Android. Android la elimina, junto con lo que guardaba en este ordenador."
+
+#: qml/InstallCard.qml
+msgid "From Flathub. Its own settings stay."
+msgstr "De Flathub. Sus propios ajustes se quedan."
 
 #: qml/InstallCard.qml
 msgid "Apps from %1 need your password, once per app"
@@ -691,6 +760,16 @@ msgid "Passwords and keys"
 msgstr "Contraseñas y claves"
 
 #: qml/ProtectorCard.qml
+msgid ""
+"A program reading saved browser passwords, SSH keys or the password keeper "
+"is noticed."
+msgstr "Se detecta si un programa lee las contraseñas guardadas del navegador, las claves SSH o el almacén de contraseñas."
+
+#: qml/ProtectorCard.qml
+msgid "Off: a program could read saved passwords without a word."
+msgstr "Desactivado: un programa podría leer las contraseñas guardadas sin que nadie avise."
+
+#: qml/ProtectorCard.qml
 msgid "Firewall"
 msgstr "Cortafuegos"
 
@@ -717,6 +796,16 @@ msgstr "Desactivado: desde el próximo arranque valen los ajustes más laxos del
 #: qml/ProtectorCard.qml
 msgid "Remote login"
 msgstr "Inicio de sesión remoto"
+
+#: qml/ProtectorCard.qml
+msgid ""
+"On, with keys only: someone holding your key can sign in from another "
+"computer."
+msgstr "Activado, solo con clave: quien tenga tu clave puede iniciar sesión desde otro ordenador."
+
+#: qml/ProtectorCard.qml
+msgid "Off: no one can sign in from another computer."
+msgstr "Desactivado: nadie puede iniciar sesión desde otro ordenador."
 
 #: qml/ProtectorCard.qml
 msgid "Security check"
@@ -751,6 +840,12 @@ msgid "Hourly copies of your files"
 msgstr "Copias de tus archivos cada hora"
 
 #: qml/ProtectorCard.qml
+msgid ""
+"The newest is from %1. Bring back a file as it was, beside the one you have "
+"now."
+msgstr "La más reciente: %1. Recupera un archivo como estaba, junto al que tienes ahora."
+
+#: qml/ProtectorCard.qml
 msgid "Bring a file back"
 msgstr "Recuperar un archivo"
 
@@ -765,6 +860,19 @@ msgstr "ayer %1"
 #: qml/ProtectorCard.qml
 msgid "%1 bytes"
 msgstr "%1 bytes"
+
+#: qml/ProtectorCard.qml
+msgctxt "a program that starts by itself"
+msgid "Keep it"
+msgstr "Conservarlo"
+
+#: qml/ProtectorCard.qml
+msgid "Allow it"
+msgstr "Permitirlo"
+
+#: qml/ProtectorCard.qml
+msgid "Got it"
+msgstr "Entendido"
 
 #: qml/ProtectorCard.qml
 msgid "Looking at Protector"
@@ -798,6 +906,12 @@ msgstr "Funciona por debajo del escritorio, como parte del sistema. Reiniciar el
 
 #: qml/ProtectorCard.qml
 msgid ""
+"From the hourly copies of your home. A file comes back beside the one you "
+"have now, never over it."
+msgstr "De las copias de cada hora de tu carpeta personal. Un archivo vuelve junto al que tienes ahora, nunca en su lugar."
+
+#: qml/ProtectorCard.qml
+msgid ""
 "Rules and known-malware lists, no AI. Nothing it sees leaves this computer."
 msgstr "Reglas y listas de malware conocido, sin IA. Nada de lo que ve sale de este ordenador."
 
@@ -814,6 +928,14 @@ msgid "on guard"
 msgstr "en guardia"
 
 #: qml/ProtectorCard.qml
+msgid "Stop it"
+msgstr "Detenerlo"
+
+#: qml/ProtectorCard.qml
+msgid "Set aside"
+msgstr "Apartados"
+
+#: qml/ProtectorCard.qml
 msgid "Matched %1"
 msgstr "Reconocido como %1"
 
@@ -826,6 +948,14 @@ msgid "Stopped from starting by itself"
 msgstr "Se le impidió arrancar solo"
 
 #: qml/ProtectorCard.qml
+msgid "Put back"
+msgstr "Devolver a su sitio"
+
+#: qml/ProtectorCard.qml
+msgid "Delete for good"
+msgstr "Eliminar para siempre"
+
+#: qml/ProtectorCard.qml
 msgid "Watching"
 msgstr "Vigilando"
 
@@ -836,6 +966,16 @@ msgstr "Tus archivos, %1"
 #: qml/ProtectorCard.qml
 msgid "Pick a time to look back to"
 msgstr "Elige un momento al que volver la vista"
+
+#: qml/ProtectorCard.qml
+msgid "Brought back as “%1” in %2. The file you have now wasn't touched."
+msgstr "Recuperado como «%1» en «%2». El archivo que tienes ahora no se ha tocado."
+
+#: qml/ProtectorCard.qml
+msgid ""
+"Brought back as “%1” in your home folder. The file you have now wasn't "
+"touched."
+msgstr "Recuperado como «%1» en tu carpeta personal. El archivo que tienes ahora no se ha tocado."
 
 #: qml/ProtectorCard.qml
 msgid "No hourly copies yet. The first is made within the hour."
@@ -894,12 +1034,104 @@ msgid "Seeing them needs your password"
 msgstr "Verlos requiere tu contraseña"
 
 #: qml/RestoreCard.qml
+msgid "Going back to %1"
+msgstr "Volver al estado: %1"
+
+#: qml/RestoreCard.qml
+msgid "You're running restore point %1"
+msgstr "Estás en el punto de restauración %1"
+
+#: qml/RestoreCard.qml
+msgid "Clear %1 older restore points?"
+msgstr "¿Eliminar los %1 puntos de restauración más antiguos?"
+
+#: qml/RestoreCard.qml
+msgid "Delete this restore point?"
+msgstr "¿Eliminar este punto de restauración?"
+
+#: qml/RestoreCard.qml
+msgid "Deleting %1 restore points"
+msgstr "Eliminando %1 puntos de restauración"
+
+#: qml/RestoreCard.qml
+msgid "Deleting the restore point"
+msgstr "Eliminando el punto de restauración"
+
+#: qml/RestoreCard.qml
 msgid "%1 restore points"
 msgstr "%1 puntos de restauración"
 
 #: qml/RestoreCard.qml
 msgid "1 restore point"
 msgstr "1 punto de restauración"
+
+#: qml/RestoreCard.qml
+msgid "Each is how the system was just before a change."
+msgstr "Cada uno guarda el sistema como estaba justo antes de un cambio."
+
+#: qml/RestoreCard.qml
+msgid "One is taken before each update and install, when they work."
+msgstr "Se crea uno antes de cada actualización e instalación, cuando los puntos de restauración funcionan."
+
+#: qml/RestoreCard.qml
+msgid "One is taken before each update and install."
+msgstr "Se crea uno antes de cada actualización e instalación."
+
+#: qml/RestoreCard.qml
+msgid "This computer isn't set up to take them."
+msgstr "Este ordenador no está configurado para crearlos."
+
+#: qml/RestoreCard.qml
+msgid "It only reads the list; nothing changes."
+msgstr "Solo se lee la lista; no cambia nada."
+
+#: qml/RestoreCard.qml
+msgid "Your own files stay as they are now."
+msgstr "Tus propios archivos se quedan como están ahora."
+
+#: qml/RestoreCard.qml
+msgid "Nothing is kept yet. Restarting normally comes back to how it was."
+msgstr "Todavía no se conserva nada. Al reiniciar normalmente vuelves a como estaba."
+
+#: qml/RestoreCard.qml
+msgid "The newest %1 stay, so you can still go back to before the last change."
+msgstr "Los %1 más recientes se quedan, así que aún puedes volver a antes del último cambio."
+
+#: qml/RestoreCard.qml
+msgid "You can't go back to the cleared ones afterwards."
+msgstr "Después no podrás volver a los eliminados."
+
+#: qml/RestoreCard.qml
+msgid "You can't go back to it afterwards."
+msgstr "Después no podrás volver a él."
+
+#: qml/RestoreCard.qml
+msgid "The space comes back as it goes. You can keep working."
+msgstr "El espacio se va liberando poco a poco. Puedes seguir trabajando."
+
+#: qml/RestoreCard.qml
+msgid "%1 took each one before a change it made."
+msgstr "%1 creó cada uno antes de un cambio que hizo."
+
+#: qml/RestoreCard.qml
+msgid ""
+"The system takes one by itself before every install, removal and update."
+msgstr "El sistema crea uno por sí solo antes de cada instalación, eliminación y actualización."
+
+#: qml/RestoreCard.qml
+msgid ""
+"%1 took %2, before changes it made; the system takes the rest by itself "
+"before every install, removal and update."
+msgstr "%1 creó %2, antes de cambios que hizo; el resto los crea el sistema por sí solo antes de cada instalación, eliminación y actualización."
+
+#: qml/RestoreCard.qml
+msgid ""
+"Each is how the system was just before a change. Tap one to go back to it."
+msgstr "Cada uno guarda el sistema como estaba justo antes de un cambio. Toca uno para volver a él."
+
+#: qml/RestoreCard.qml
+msgid "To make room now, clear the older ones."
+msgstr "Para hacer sitio ahora, elimina los más antiguos."
 
 #: qml/RestoreCard.qml
 msgid "Automatic"
@@ -909,9 +1141,46 @@ msgstr "Automático"
 msgid "number %1"
 msgstr "número %1"
 
+#: qml/RestoreCard.qml
+msgid ""
+"This computer's startup menu doesn't list restore points, so there's no safe "
+"way back from here."
+msgstr "El menú de arranque de este ordenador no muestra los puntos de restauración, así que desde aquí no hay una forma segura de volver."
+
+#: qml/RestoreCard.qml
+msgid "%1 can put one back."
+msgstr "%1 puede recuperar uno."
+
+#: qml/RestoreCard.qml
+msgid ""
+"If everything is right, tap Keep this. A window opens and asks before it "
+"puts this one back, with the kernel that goes with it."
+msgstr "Si todo está bien, toca «Conservar este». Se abre una ventana que pregunta antes de recuperar este punto, con el kernel que le corresponde."
+
+#: qml/RestoreCard.qml
+msgid ""
+"If everything is right, keep it with %1, the computer's own tool for it."
+msgstr "Si todo está bien, consérvalo con %1, la herramienta del ordenador para eso."
+
+#: qml/RestoreCard.qml
+msgid ""
+"To keep it, restart normally, then put back number %1 with Btrfs Assistant. "
+"Install an app can add it."
+msgstr "Para conservarlo, reinicia normalmente y luego recupera el número %1 con Btrfs Assistant. «Instalar una app» puede añadirlo."
+
 #: qml/RestoreCard.qml qml/SpaceCard.qml qml/UpdateCard.qml
 msgid "Needs your password"
 msgstr "Pide tu contraseña"
+
+#: qml/RestoreCard.qml
+msgid "Clearing needs your password. The newest %1 always stay."
+msgstr "Eliminarlos necesita tu contraseña. Los %1 más recientes siempre se quedan."
+
+#: qml/RestoreCard.qml
+msgid ""
+"The last restore point couldn't be taken. Updates and installs stop before "
+"changing anything until they're repaired."
+msgstr "No se pudo crear el último punto de restauración. Hasta que se reparen los puntos de restauración, las actualizaciones e instalaciones se detienen antes de cambiar nada."
 
 #: qml/RestoreCard.qml
 msgid "Show them"
@@ -920,6 +1189,38 @@ msgstr "Mostrarlos"
 #: qml/RestoreCard.qml
 msgid "Cancel"
 msgstr "Cancelar"
+
+#: qml/RestorePointChoice.qml
+msgid "Repairing restore points"
+msgstr "Reparando los puntos de restauración"
+
+#: qml/RestorePointChoice.qml
+msgid "No restore point could be taken"
+msgstr "No se pudo crear ningún punto de restauración"
+
+#: qml/RestorePointChoice.qml
+msgid "Restore points work again"
+msgstr "Los puntos de restauración vuelven a funcionar"
+
+#: qml/RestorePointChoice.qml
+msgid "Nothing has changed yet. Go on, and one is taken first."
+msgstr "Todavía no ha cambiado nada. Si continúas, antes se crea uno."
+
+#: qml/RestorePointChoice.qml
+msgid "Repair restore points"
+msgstr "Reparar los puntos de restauración"
+
+#: qml/RestorePointChoice.qml
+msgid "Try the repair again"
+msgstr "Volver a intentar la reparación"
+
+#: qml/RestorePointChoice.qml
+msgid "Go on with it now"
+msgstr "Continuar ahora"
+
+#: qml/RestorePointChoice.qml
+msgid "Carry on without one"
+msgstr "Seguir sin punto de restauración"
 
 #: qml/SettingsWindow.qml
 msgid "Split Rock Settings"
@@ -1068,8 +1369,16 @@ msgid "Freeing up space didn't finish"
 msgstr "No se terminó de liberar espacio"
 
 #: qml/SpaceCard.qml
+msgid "Up to %1 can come free, and more from restore points"
+msgstr "Se pueden liberar hasta %1, y más con los puntos de restauración"
+
+#: qml/SpaceCard.qml
 msgid "Up to %1 can come free"
 msgstr "Se pueden liberar hasta %1"
+
+#: qml/SpaceCard.qml
+msgid "Older restore points can be cleared"
+msgstr "Se pueden eliminar puntos de restauración antiguos"
 
 #: qml/SpaceCard.qml
 msgid "Pick what to clear"
@@ -1175,8 +1484,20 @@ msgid ""
 msgstr "No hay copias, instaladores ni archivos antiguos en Descargas ni en el Escritorio."
 
 #: qml/TidyCard.qml
+msgid "%1. Empty the Trash to free the space for good."
+msgstr "%1. Vacía la papelera para liberar el espacio del todo."
+
+#: qml/TidyCard.qml
+msgid "Moved to the Trash, so anything can be taken back"
+msgstr "Se mueve a la papelera, así que todo se puede recuperar"
+
+#: qml/TidyCard.qml
 msgid "Open the Trash"
 msgstr "Abrir la papelera"
+
+#: qml/TidyCard.qml
+msgid "Anything there can be put back where it was"
+msgstr "Todo lo que hay ahí se puede devolver a su sitio"
 
 #: qml/TidyCard.qml
 msgid "Move %1 to the Trash"
@@ -1209,6 +1530,10 @@ msgstr "No se pudo buscar actualizaciones"
 #: qml/UpdateCard.qml
 msgid "The last update was cut off"
 msgstr "La última actualización se interrumpió"
+
+#: qml/UpdateCard.qml
+msgid "Updates wait in a restore point"
+msgstr "Las actualizaciones esperan mientras se usa un punto de restauración"
 
 #: qml/UpdateCard.qml
 msgid "Putting it right"
@@ -1263,6 +1588,10 @@ msgid "Making sure nothing new arrived since you read it."
 msgstr "Se comprueba que no haya llegado nada nuevo desde que lo leíste."
 
 #: qml/UpdateCard.qml
+msgid "Read the note below. Updating anyway is your call."
+msgstr "Lee la nota de abajo. Actualizar de todos modos es decisión tuya."
+
+#: qml/UpdateCard.qml
 msgid ""
 "The list of what's new couldn't be fetched. Check that this computer is "
 "online, then try again."
@@ -1283,6 +1612,24 @@ msgstr "No hay nada más que hacer. %1 apps del AUR tienen actualizaciones, que 
 #: qml/UpdateCard.qml
 msgid "Nothing needs doing."
 msgstr "No hay nada que hacer."
+
+#: qml/UpdateCard.qml
+msgid ""
+"It stopped while part of the system was half changed. Your files are safe. "
+"Go back to the restore point from before that update, then update again."
+msgstr "Se detuvo cuando parte del sistema estaba a medio cambiar. Tus archivos están a salvo. Vuelve al punto de restauración de antes de esa actualización y actualiza de nuevo."
+
+#: qml/UpdateCard.qml
+msgid ""
+"It stopped before it finished, so nothing can install. Put it right, then "
+"update again."
+msgstr "Se detuvo antes de terminar, así que no se puede instalar nada. Arréglalo y actualiza de nuevo."
+
+#: qml/UpdateCard.qml
+msgid ""
+"This computer was started from one, and changes made here are gone after a "
+"restart. Keep it, or restart as usual, then update."
+msgstr "Este ordenador se inició desde uno, y los cambios hechos aquí desaparecen al reiniciar. Consérvalo, o reinicia como siempre, y luego actualiza."
 
 #: qml/UpdateCard.qml
 msgid "Clearing what it left behind."
@@ -1402,8 +1749,24 @@ msgid "Nothing needs a restart: it's safe to carry on as you are."
 msgstr "No hace falta reiniciar: puedes seguir como estás."
 
 #: qml/UpdateCard.qml
+msgid "1 settings file has a new version beside yours. Yours was kept."
+msgstr "1 archivo de configuración tiene una versión nueva junto al tuyo. El tuyo se ha conservado."
+
+#: qml/UpdateCard.qml
+msgid "%1 settings files have a new version beside yours. Yours were kept."
+msgstr "%1 archivos de configuración tienen una versión nueva junto a los tuyos. Los tuyos se han conservado."
+
+#: qml/UpdateCard.qml
 msgid "Not running since: %1. Health check shows what stopped."
 msgstr "Parados desde entonces: %1. La revisión de salud muestra qué se detuvo."
+
+#: qml/UpdateCard.qml
+msgid "Restore point %1 was taken just before, if anything seems wrong."
+msgstr "Por si algo va mal: el punto de restauración %1 se creó justo antes."
+
+#: qml/UpdateCard.qml
+msgid "Put it right"
+msgstr "Arreglarlo"
 
 #: qml/UpdateCard.qml
 msgid "Update the rest"
@@ -1418,8 +1781,36 @@ msgid "Update apps only"
 msgstr "Actualizar solo las apps"
 
 #: qml/UpdateCard.qml
+msgid "Update anyway"
+msgstr "Actualizar de todos modos"
+
+#: qml/UpdateCard.qml
 msgid "Restart now"
 msgstr "Reiniciar ahora"
+
+#: qml/RestoreCard.qml
+msgid "Keep this"
+msgstr "Conservar este"
+
+#: qml/RestoreCard.qml
+msgid "Restart normally"
+msgstr "Reiniciar normalmente"
+
+#: qml/RestoreCard.qml
+msgid "Clear %1 older ones"
+msgstr "Eliminar los %1 más antiguos"
+
+#: qml/RestoreCard.qml
+msgid "Delete"
+msgstr "Eliminar"
+
+#: qml/RestoreCard.qml
+msgid "Clear them"
+msgstr "Eliminarlos"
+
+#: qml/RestoreCard.qml
+msgid "Delete it"
+msgstr "Eliminarlo"
 
 #: qml/UpdateCard.qml
 msgid "Later"
@@ -1560,6 +1951,11 @@ msgstr "Disco"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "The drive reports a problem. Copy your files somewhere safe soon."
+msgstr "El disco avisa de un problema. Copia pronto tus archivos a un lugar seguro."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "It reports %1% of its life used."
 msgstr "Indica que ha gastado el %1 % de su vida útil."
 
@@ -1590,6 +1986,36 @@ msgstr "Puntos de restauración"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "You're running restore point %1. Changes to the system are gone after a restart unless you keep it."
+msgstr "El ordenador funciona con el punto de restauración %1. Los cambios del sistema desaparecen al reiniciar, a menos que lo conserves."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer doesn't take them, so a bad update can't be gone back from."
+msgstr "Este ordenador no los crea, así que no se puede volver atrás tras una mala actualización."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The last one couldn't be taken (%1). Updates and installs stop before changing anything until one can be."
+msgstr "No se pudo crear el último (%1). Hasta que se pueda, las actualizaciones e instalaciones se detienen antes de cambiar nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The last one couldn't be taken (%1): the drive was too full. Updates and installs stop before changing anything until one can be."
+msgstr "No se pudo crear el último (%1): el disco estaba demasiado lleno. Hasta que se pueda, las actualizaciones e instalaciones se detienen antes de cambiar nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The place they are kept is gone, so none can be taken. Updates and installs stop before changing anything until one can be."
+msgstr "El lugar donde se guardan ha desaparecido, así que no se puede crear ninguno. Hasta que se pueda, las actualizaciones e instalaciones se detienen antes de cambiar nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Repair them"
+msgstr "Repararlos"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "%1 kept; the newest is from %2."
 msgstr "%1 guardados; el más reciente: %2."
 
@@ -1607,6 +2033,21 @@ msgstr "Se crean antes de cada cambio."
 msgctxt "said by a Helper"
 msgid "Settings files"
 msgstr "Archivos de configuración"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update brought a newer version of 1 system settings file."
+msgstr "Una actualización trajo una versión más nueva de 1 archivo de configuración del sistema."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Updates brought newer versions of %1 system settings files."
+msgstr "Las actualizaciones trajeron versiones más nuevas de %1 archivos de configuración del sistema."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Yours stay in use, which is usual; it matters only if something stops working."
+msgstr "Los tuyos siguen en uso, como es habitual; solo importa si algo deja de funcionar."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -1677,6 +2118,21 @@ msgstr "Un reinicio termina la última actualización. Hasta entonces, puede que
 msgctxt "said by a Helper"
 msgid "Installing"
 msgstr "Instalación"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update was cut off and left part of the system half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+msgstr "Una actualización se interrumpió y dejó parte del sistema a medio cambiar. Tus archivos están a salvo. Vuelve al punto de restauración de antes de esa actualización y actualiza de nuevo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update or install was cut off, so nothing else can install until it's put right."
+msgstr "Una actualización o instalación se interrumpió, así que no se puede instalar nada más hasta que se arregle."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put it right"
+msgstr "Arreglarlo"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -2735,8 +3191,28 @@ msgstr "Esperando tu contraseña"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Restore points work again."
+msgstr "Los puntos de restauración vuelven a funcionar."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "The password prompt was closed, so nothing was repaired."
 msgstr "Se cerró la petición de contraseña, así que no se reparó nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is too full for a restore point. Free up some space, then try again."
+msgstr "El disco está demasiado lleno para un punto de restauración. Libera espacio y vuelve a intentarlo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The computer was started from a restore point, which can't be changed. Restart it as usual, then try again."
+msgstr "El ordenador se inició desde un punto de restauración, que no se puede cambiar. Reinícialo como siempre y vuelve a intentarlo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "They couldn't be repaired, and nothing else was changed."
+msgstr "No se pudieron reparar, y no se cambió nada más."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -2810,6 +3286,21 @@ msgstr "Desde aquí solo instalan el catálogo de inputOS y Flathub, y esto nece
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "The computer was started from a restore point, so nothing was changed. Keep it from Restore points, or restart as usual, then try again."
+msgstr "El ordenador se inició desde un punto de restauración, así que no se cambió nada. Consérvalo desde «Puntos de restauración», o reinicia como siempre, y vuelve a intentarlo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is too full for a restore point, so nothing was changed. Free up some space, or carry on without one: then this can't be gone back from."
+msgstr "El disco está demasiado lleno para un punto de restauración, así que no se cambió nada. Libera espacio, o sigue sin él: entonces no podrás volver atrás."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "One is taken before each change, so it can be gone back from. This one couldn't be, so nothing was changed. Carry on without one and this change can't be gone back from."
+msgstr "Se crea uno antes de cada cambio, para poder volver atrás. Esta vez no se pudo, así que no se cambió nada. Si sigues sin él, no podrás volver atrás de este cambio."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "It needs newer parts of the system than this computer has and wouldn't open, so it wasn't installed. Update this computer, then try again."
 msgstr "Necesita partes del sistema más nuevas que las de este ordenador y no se abriría, así que no se instaló. Actualiza este ordenador y vuelve a intentarlo."
 
@@ -2857,6 +3348,16 @@ msgstr "No se pudo descargar nada. Comprueba la conexión a internet y vuelve a 
 msgctxt "said by a Helper"
 msgid "There wasn't enough free space, so nothing was changed."
 msgstr "No había espacio libre suficiente, así que no se cambió nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An earlier update was cut off and left part of the system half changed, so nothing was changed now. Open Update for what to do."
+msgstr "Una actualización anterior se interrumpió y dejó parte del sistema a medio cambiar, así que ahora no se cambió nada. Abre «Actualizar» para saber qué hacer."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Some packages couldn't be checked as genuine, so nothing was installed. This is usually the security keys being out of date."
+msgstr "No se pudo comprobar que algunos paquetes sean auténticos, así que no se instaló nada. Suele ser que las claves de seguridad no están al día."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -3000,6 +3501,56 @@ msgstr "Punto de restauración"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "The computer clears old ones by itself and keeps the newest %1."
+msgstr "El ordenador elimina solo los antiguos y conserva los %1 más recientes."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The computer clears old ones by itself and keeps the newest %1, plus %2 marked important, such as those before a new kernel."
+msgstr "El ordenador elimina solo los antiguos y conserva los %1 más recientes, más %2 marcados como importantes, como los de antes de un kernel nuevo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Pick the one from %1, number %2."
+msgstr "Elige este: %1, número %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "To keep it, restart normally and install Btrfs Assistant: it puts a restore point back."
+msgstr "Para conservarlo, reinicia normalmente e instala Btrfs Assistant: recupera un punto de restauración."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "If it's right, open %1 again and tap Keep this."
+msgstr "Si está bien, vuelve a abrir %1 y toca «Conservar este»."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restart the computer."
+msgstr "Reinicia el ordenador."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "In the startup menu, open Snapshots."
+msgstr "En el menú de arranque, abre «Snapshots»."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Look around. Nothing is kept until you say so: restarting normally comes back to now."
+msgstr "Echa un vistazo. No se conserva nada hasta que tú lo digas: al reiniciar normalmente vuelves a como está ahora."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "In the startup menu, open the snapshots entry."
+msgstr "En el menú de arranque, abre la entrada de snapshots."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Then start the line below its date."
+msgstr "Después inicia la línea que hay bajo su fecha."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "The computer was too busy to read the list. Nothing changed."
 msgstr "El ordenador estaba demasiado ocupado para leer la lista. No ha cambiado nada."
 
@@ -3015,8 +3566,33 @@ msgstr "Ahora mismo no se pudo leer la lista. No ha cambiado nada."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Nothing was deleted: it couldn't be written in the notebook first. %1"
+msgstr "No se eliminó nada: no se pudo anotar antes en el cuaderno. %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was deleted, because the password box was closed."
+msgstr "No se eliminó nada, porque se cerró la ventana de la contraseña."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The restore points couldn't be deleted. Nothing more was changed."
+msgstr "No se pudieron eliminar los puntos de restauración. No se cambió nada más."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "%1 came free."
 msgstr "Se liberaron %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restore point %1 is deleted."
+msgstr "El punto de restauración %1 está eliminado."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 older restore points are deleted."
+msgstr "Se eliminaron los %1 puntos de restauración más antiguos."
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
@@ -3290,6 +3866,11 @@ msgstr "Una actualización anterior se interrumpió y dejó parte del sistema a 
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "This computer was started from a restore point, so updates wait. Keep it from Restore points, or restart as usual, then update."
+msgstr "Este ordenador se inició desde un punto de restauración, así que las actualizaciones esperan. Consérvalo desde «Puntos de restauración», o reinicia como siempre, y después actualiza."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "An update or install was cut off, so nothing can install until it's put right. Open Update to do that."
 msgstr "Una actualización o instalación se interrumpió, así que no se puede instalar nada hasta que se arregle. Abre «Actualizar» para hacerlo."
 
@@ -3315,8 +3896,18 @@ msgstr "Queda poco espacio: %1 libres."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Plug in first: the battery is at %1%, and an update that stops halfway can leave the computer unable to start."
+msgstr "Enchúfalo primero: la batería está al %1 %, y una actualización que se detiene a medias puede dejar el ordenador sin poder arrancar."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Plugging in is safer. The battery is at %1%."
 msgstr "Es más seguro enchufarlo. La batería está al %1 %."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer doesn't take restore points, so this update can't be gone back from."
+msgstr "Este ordenador no crea puntos de restauración, así que no se puede volver atrás de esta actualización."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -3475,8 +4066,18 @@ msgstr "Quitando archivos de compilación de apps de la comunidad"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Emptying the trash"
+msgstr "Vaciando la papelera"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Removing app parts nothing uses"
 msgstr "Eliminando partes de apps que nada usa"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Clearing older restore points"
+msgstr "Eliminando puntos de restauración antiguos"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -3615,6 +4216,16 @@ msgstr "Papelera"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "1 thing you deleted. Emptied for good."
+msgstr "1 cosa que borraste. Al vaciarla, se pierde para siempre."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 things you deleted. Emptied for good."
+msgstr "%1 cosas que borraste. Al vaciarla, se pierden para siempre."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "App parts nothing uses"
 msgstr "Partes de apps que nada usa"
 
@@ -3625,8 +4236,33 @@ msgstr "Partes compartidas que dejaron apps de Discover o Flathub que ya no est�
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "%1 of %2. The newest %3 always stay, so you can still go back to before the last change. How much comes free shows once they're gone."
+msgstr "%1 de %2. Los %3 más recientes siempre se quedan, así que aún puedes volver a antes del último cambio. Cuánto se libera se ve cuando ya no están."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Older restore points"
+msgstr "Puntos de restauración antiguos"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is too full for a restore point, so nothing was changed. Clear something else with the unused parts to make room, or carry on without one."
+msgstr "El disco está demasiado lleno para un punto de restauración, así que no se cambió nada. Quita algo más junto con las partes sin usar para hacer sitio, o sigue sin él."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Measuring what came free"
 msgstr "Midiendo lo que se ha liberado"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Some of it is still held by restore points, which keep their own copy of what they saw. It comes free as the computer clears old ones by itself."
+msgstr "Una parte aún la retienen los puntos de restauración, que guardan su propia copia. Se libera cuando el ordenador elimina solo los antiguos."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The parts nothing uses were left: no restore point could be taken before removing them."
+msgstr "Las partes que nada usa se quedaron: no se pudo crear un punto de restauración antes de eliminarlas."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -3745,6 +4381,11 @@ msgstr "%1 como «%2», iguales que el original"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Look before you tick"
+msgstr "Mira antes de marcar"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "%1."
 msgstr "%1."
 
@@ -3775,6 +4416,16 @@ msgstr "Descargas"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "1 folder, with all it holds. Look before you tick"
+msgstr "1 carpeta, con todo lo que contiene. Mira antes de marcar"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 folders, each with all it holds. Look before you tick"
+msgstr "%1 carpetas, cada una con todo lo que contiene. Mira antes de marcar"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Nothing was moved: it couldn't be written in the notebook first. %1"
 msgstr "No se movió nada: no se pudo anotar antes en el cuaderno. %1"
 
@@ -3802,6 +4453,11 @@ msgstr "Conservar"
 msgctxt "a word in what a Helper says"
 msgid "Stopping it"
 msgstr "Detener"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Repairing restore points"
+msgstr "Reparar los puntos de restauración"
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
@@ -3889,6 +4545,26 @@ msgid "Bringing it back"
 msgstr "Recuperar"
 
 #: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "your SSH or signing keys"
+msgstr "tus claves SSH o de firma"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the desktop's saved passwords"
+msgstr "las contraseñas guardadas del escritorio"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "a browser's saved passwords and sign-ins"
+msgstr "las contraseñas y sesiones guardadas de un navegador"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 read %2"
+msgstr "%1 leyó %2"
+
+#: src/app/said.txt
 msgctxt "said by a Helper"
 msgid "System tightening on, as inputOS starts"
 msgstr "Sistema reforzado, como empieza inputOS"
@@ -3905,6 +4581,16 @@ msgstr "Llegaron más de %1 avisos del mismo tipo en una hora, así que Protecto
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Brought back %1 from an hourly copy"
+msgstr "%1 recuperado de una copia de cada hora"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Deleted %1 for good"
+msgstr "%1 eliminado para siempre"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "A background service was changed"
 msgstr "Se cambió un servicio en segundo plano"
 
@@ -3912,6 +4598,11 @@ msgstr "Se cambió un servicio en segundo plano"
 msgctxt "said by a Helper"
 msgid "A new background service was added"
 msgstr "Se añadió un servicio en segundo plano nuevo"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” now starts with the computer, for everyone on it. If you didn't add it, stop it; you can put it back from Protector."
+msgstr "«%1» arranca ahora con el ordenador, para todos los que lo usan. Si no lo añadiste tú, detenlo; puedes devolverlo a su sitio desde Protector."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -3930,6 +4621,41 @@ msgstr "Un programa que quizá no conozcas arrancará cuando inicies sesión"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "“%1” runs a program from outside the app store and the system: %2. If you didn't set this up, stop it; you can put it back from Protector."
+msgstr "«%1» ejecuta un programa de fuera de la tienda de apps y del sistema: %2. Si no lo preparaste tú, detenlo; puedes devolverlo a su sitio desde Protector."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Something is loading itself into every program"
+msgstr "Algo se está cargando en todos los programas"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is set to load into every program that starts. Hidden malware does this; ordinary apps don't. Get help before you sign in to anything."
+msgstr "%1 está puesto para cargarse en cada programa que arranca. Eso lo hace el malware oculto, no las apps normales. Pide ayuda antes de iniciar sesión en ningún sitio."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A second administrator account appeared"
+msgstr "Ha aparecido una segunda cuenta de administrador"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A new account, %1, was added"
+msgstr "Se añadió una cuenta nueva: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” has the administrator's full rights. If you didn't make it, get help before signing in again."
+msgstr "«%1» tiene todos los permisos de administrador. Si no la creaste tú, pide ayuda antes de volver a iniciar sesión."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Someone can now sign in to this computer as %1. If you didn't add them, remove the account in %2."
+msgstr "Alguien puede iniciar sesión ahora en este ordenador como %1. Si no añadiste tú la cuenta, elimínala en %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "“%1” stopped working"
 msgstr "«%1» dejó de funcionar"
 
@@ -3937,6 +4663,61 @@ msgstr "«%1» dejó de funcionar"
 msgctxt "said by a Helper"
 msgid "A part of the system that runs in the background (%1) stopped. Starting it again usually brings it back; if it stops again, Health check shows what it said last."
 msgstr "Se detuvo una parte del sistema que funciona en segundo plano (%1). Volver a iniciarla suele bastar; si se detiene otra vez, la revisión de salud muestra lo último que dijo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The hourly copies of your files stopped"
+msgstr "Las copias de cada hora de tus archivos se han detenido"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The newest is from %1, so a file changed or deleted since then can't be brought back from Protector."
+msgstr "La más reciente es de %1, así que un archivo cambiado o eliminado desde entonces no se puede recuperar desde Protector."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There are none yet, so a file changed or deleted can't be brought back from Protector."
+msgstr "Aún no hay ninguna, así que un archivo cambiado o eliminado no se puede recuperar desde Protector."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is reporting errors"
+msgstr "El disco avisa de errores"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The system's drive (%1) counted %2 read or write errors. Copy your files somewhere safe soon, then open Health check."
+msgstr "El disco del sistema (%1) ha contado %2 errores de lectura o escritura. Copia pronto tus archivos a un lugar seguro y luego abre la revisión de salud."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update was cut off"
+msgstr "Una actualización se interrumpió"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update stopped part way, so nothing can be installed or updated until it's put right. Open Update to do that."
+msgstr "Una actualización se detuvo a medias, así que no se puede instalar ni actualizar nada hasta que se arregle. Abre «Actualizar» para hacerlo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restore points have stopped"
+msgstr "Los puntos de restauración se han detenido"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is too full to take one, so a change stopped before it changed anything, and updates and installs will too. Free up some space."
+msgstr "El disco está demasiado lleno para crear uno, así que un cambio se detuvo antes de cambiar nada, y lo mismo harán las actualizaciones e instalaciones. Libera espacio."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "One couldn't be taken, so a change stopped before it changed anything, and updates and installs will too until they're repaired."
+msgstr "No se pudo crear uno, así que un cambio se detuvo antes de cambiar nada, y lo mismo harán las actualizaciones e instalaciones hasta que se reparen los puntos de restauración."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Repair restore points"
+msgstr "Reparar los puntos de restauración"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -3950,8 +4731,38 @@ msgstr "Las apps de Flathub y del catálogo de inputOS se revisan antes de llega
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Protector set a harmful download aside"
+msgstr "Protector ha apartado una descarga dañina"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” matches %2, a known harmful program, so it was moved where it can't run. Nothing else was touched. You can put it back from Protector."
+msgstr "«%1» coincide con %2, un programa dañino conocido, así que se movió a donde no puede ejecutarse. No se tocó nada más. Puedes devolverlo desde Protector."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "a listed signature"
+msgstr "una firma conocida"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A harmful download couldn't be set aside"
+msgstr "No se pudo apartar una descarga dañina"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” matches %2, a known harmful program, but it couldn't be moved (%3). Don't open it; delete it from Downloads."
+msgstr "«%1» coincide con %2, un programa dañino conocido, pero no se pudo mover (%3). No lo abras; elimínalo de Descargas."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Needs the system's audit service, which isn't running."
 msgstr "Necesita el servicio de auditoría del sistema, que no está en marcha."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 (%2) opened %3, which only the program they belong to should read. Programs that steal passwords do exactly this. If you don't know why it did, get help before signing in to anything."
+msgstr "%1 (%2) abrió %3, que solo debería leer el programa al que pertenece. Es justo lo que hacen los programas que roban contraseñas. Si no sabes por qué lo hizo, pide ayuda antes de iniciar sesión en ningún sitio."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -3995,6 +4806,16 @@ msgstr "Cortafuegos desactivado"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Put back a file Protector set aside"
+msgstr "Devolver a su sitio un archivo que Protector apartó"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Delete a file Protector set aside"
+msgstr "Eliminar un archivo que Protector apartó"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Change Protector's settings"
 msgstr "Cambiar los ajustes de Protector"
 
@@ -4025,6 +4846,26 @@ msgstr "descargas"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "That folder isn't in this copy."
+msgstr "Esa carpeta no está en esta copia."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That file isn't in this copy."
+msgstr "Ese archivo no está en esta copia."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That copy is gone."
+msgstr "Esa copia ya no existe."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There wasn't room to bring it back."
+msgstr "No había sitio para recuperarlo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Another change is still being made."
 msgstr "Aún se está haciendo otro cambio."
 
@@ -4042,6 +4883,11 @@ msgstr "Ese cambio no se puede deshacer automáticamente."
 msgctxt "said by a Helper"
 msgid "That change can't be undone here: %1."
 msgstr "Ese cambio no se puede deshacer aquí: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was put back: %1 has changed since."
+msgstr "No se restableció nada: %1 ha cambiado desde entonces."
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"

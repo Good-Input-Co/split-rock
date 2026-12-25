@@ -1144,8 +1144,9 @@ sentence that isn't known stays English as a whole.
 
 A sentence that says what would be lost stays in English until a second reader
 has seen its translation, and so does the button it explains: a wrong word
-there does more harm than an English one. The way out (Back, Cancel, Close) is
-always translated.
+there does more harm than an English one. Its line in `qml/` says
+`// not translated: a second reader first`, or starts with `!` in
+`src/app/said.txt`. The way out (Back, Cancel, Close) is always translated.
 
 Rejected: `tr()` where each sentence is made, which would put another language
 in the notebook, the model's reading and the comparisons between them; KDE's
