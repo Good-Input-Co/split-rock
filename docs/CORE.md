@@ -356,6 +356,12 @@ own, and Search shows what it says.
   `Opened`.
   Qt writes the group's space as `%20` on disk, as it does for
   `[Automation 1]`. The layout's id is its group's number.
+- KDE's tools, Settings among them, write the whole file again for one switch,
+  and hand a `"` inside a value back so that Qt reads on over the lines after
+  it. No value kept there holds one: `Groups` keeps a backslash for each, and
+  a name's straight quotes are curly. A line that has one, from an older
+  version or by hand, is mended before the file is read, and costs only
+  itself (`src/settings/SettingsFile.h`).
 - A group also keeps its place as Cards read it: its `display`, a pane's
   shape (`pane`, `x`, `y`, `width`, `height`) and the view it stands in
   (`run`), where it was drawn

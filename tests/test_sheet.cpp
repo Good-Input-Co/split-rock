@@ -107,6 +107,10 @@ class TestSheet : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
+        // Only ever the test's own home: a test here empties its Trash.
+        QVERIFY(!qEnvironmentVariable("SPLIT_ROCK_TEST_HOME").isEmpty());
+        QCOMPARE(QDir::homePath(), qEnvironmentVariable("SPLIT_ROCK_TEST_HOME"));
+        QVERIFY2(QTemporaryDir().isValid(), "No temporary folder could be made.");
         if (qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_THEME") == QLatin1String("dark")) {
             QPalette dark;
             dark.setColor(QPalette::Window, QColor(0x14, 0x14, 0x14));

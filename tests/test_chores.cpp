@@ -97,6 +97,9 @@ private Q_SLOTS:
         // Only ever the test's own home.
         QVERIFY(!qEnvironmentVariable("SPLIT_ROCK_TEST_HOME").isEmpty());
         QCOMPARE(QDir::homePath(), qEnvironmentVariable("SPLIT_ROCK_TEST_HOME"));
+        // With no temporary folder its paths are empty, which is the folder
+        // the test runs in, or a script's own default: the real computer's.
+        QVERIFY2(QTemporaryDir().isValid(), "No temporary folder could be made.");
     }
 
     void sizesAreReadAndSaid()
@@ -210,6 +213,123 @@ private Q_SLOTS:
         QCOMPARE(it->list.size(), 3);
         QVERIFY2(it->list.first().startsWith(QStringLiteral("Holiday photos · ")), qPrintable(it->list.join(QLatin1Char('|'))));
         QVERIFY(it->list.at(1).startsWith(QStringLiteral("notes.txt · ")));
+        QDir(trash).removeRecursively();
+    }
+
+    // Emptying the trash empties every drive's, so what a stick's holds is
+    // listed too, with the drive it is on.
+    void theTrashListsOtherDrivesToo()
+    {
+        const QString trash = QDir::homePath() + QStringLiteral("/.local/share/Trash");
+        QDir(trash).removeRecursively();
+        QVERIFY(write(trash + QStringLiteral("/files/notes.txt"), QStringLiteral("notes")));
+        QTemporaryDir drives;
+        QVERIFY(drives.isValid());
+        const QString stick = drives.filePath(QStringLiteral("Blue stick"));
+        QVERIFY(write(stick + QStringLiteral("/.Trash-%1/files/old film.mkv").arg(getuid()), QString(300000, QLatin1Char('x'))));
+        QVERIFY(write(stick + QStringLiteral("/.Trash-99999/files/someone else's.txt"), QStringLiteral("x")));
+        qputenv("SPLIT_ROCK_DRIVES", QFile::encodeName(stick));
+        SpaceCleanup space;
+        space.setElevate({});
+        space.setAdmin({QStringLiteral("false")});
+        space.setYoursScript(QStringLiteral("true"));
+        space.check();
+        QTRY_VERIFY_WITH_TIMEOUT(space.stage() == QLatin1String("ready") || space.stage() == QLatin1String("nothing"), 60000);
+        qunsetenv("SPLIT_ROCK_DRIVES");
+        QDir(trash).removeRecursively();
+        const QList<SpaceCleanup::Item> items = space.items();
+        const auto it = std::find_if(items.cbegin(), items.cend(), [](const auto &i) { return i.id == QLatin1String("trash"); });
+        QVERIFY(it != items.cend());
+        QCOMPARE(it->count, 2);
+        QCOMPARE(it->detail, QStringLiteral("2 things you deleted. Emptied for good, on every drive."));
+        QCOMPARE(it->list.size(), 2);
+        QVERIFY2(it->list.first().startsWith(QStringLiteral("old film.mkv on Blue stick · ")), qPrintable(it->list.join(QLatin1Char('|'))));
+        QVERIFY(it->list.at(1).startsWith(QStringLiteral("notes.txt · ")));
+    }
+
+    // Emptying takes whatever is there by then: something deleted, or a
+    // stick plugged in, after the list was shown stops it and is shown.
+    void theTrashIsEmptiedOnlyAsListed()
+    {
+        const QString trash = QDir::homePath() + QStringLiteral("/.local/share/Trash");
+        QDir(trash).removeRecursively();
+        QVERIFY(write(trash + QStringLiteral("/files/notes.txt"), QStringLiteral("notes")));
+        QTemporaryDir drives;
+        QVERIFY(drives.isValid());
+        const QString stick = drives.filePath(QStringLiteral("Blue stick"));
+        qputenv("SPLIT_ROCK_DRIVES", QFile::encodeName(stick));
+        const QString late = trash + QStringLiteral("/files/late.txt");
+        StandIns standIns;
+        const QString emptied = drives.filePath(QStringLiteral("emptied"));
+        QVERIFY(standIns.add(QStringLiteral("ktrash6"), QStringLiteral("echo \"$1\" >> '%1'\n").arg(emptied)));
+        SpaceCleanup space;
+        space.setElevate({});
+        space.setAdmin({QStringLiteral("false")});
+        space.setYoursScript(QStringLiteral("true"));
+        space.setFreeScript(QStringLiteral("echo 1"));
+        int written = 0;
+        space.setWriteDown([&written](const QString &, const QString &, const QString &, QString *) { return ++written > 0; });
+        const auto row = [&space] {
+            const QList<SpaceCleanup::Item> items = space.items();
+            const auto it = std::find_if(items.cbegin(), items.cend(), [](const auto &i) { return i.id == QLatin1String("trash"); });
+            return it == items.cend() ? SpaceCleanup::Item{} : *it;
+        };
+        const auto onlyTheTrash = [&space] {
+            for (const SpaceCleanup::Item &item : space.items())
+                space.choose(item.id, item.id == QLatin1String("trash"));
+        };
+        space.check();
+        QTRY_COMPARE_WITH_TIMEOUT(space.stage(), QStringLiteral("ready"), 60000);
+        QCOMPARE(row().count, 1);
+
+        // A stick plugged in since.
+        QVERIFY(write(stick + QStringLiteral("/.Trash-%1/files/old film.mkv").arg(getuid()), QStringLiteral("x")));
+        onlyTheTrash();
+        space.start();
+        QVERIFY(space.busy());
+        QTRY_COMPARE(space.stage(), QStringLiteral("ready"));
+        QVERIFY(space.listChanged().contains(QStringLiteral("nothing was cleared")));
+        QCOMPARE(row().count, 2);
+        QVERIFY(row().list.join(QLatin1Char('|')).contains(QStringLiteral("old film.mkv on Blue stick")));
+        QVERIFY(!row().chosen);
+        QVERIFY(!QFile::exists(emptied));
+        QCOMPARE(written, 0);
+
+        // A file deleted while the password was asked for: the rest is
+        // cleared and the trash is left.
+        space.setLookScript(QStringLiteral("printf '@@ crashes\\n5 1 core.app.1\\n@@ trashplaces\\n%s\\n@@ trash\\n4 1\\n@@ end\\n' '%1'")
+                                .arg(trash + QStringLiteral("/files/notes.txt")));
+        QVERIFY(QDir(stick).removeRecursively());
+        const QString admin = drives.filePath(QStringLiteral("admin"));
+        QVERIFY(write(admin, QStringLiteral("#!/bin/sh\n[ \"$1\" = free-space ] && echo x > '%1'\nexit 0\n").arg(late)));
+        QVERIFY(QFile(admin).setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        space.setAdmin({admin});
+        space.close();
+        space.check();
+        QTRY_COMPARE(space.stage(), QStringLiteral("ready"));
+        QVERIFY(space.listChanged().isEmpty());
+        space.choose(QStringLiteral("trash"), true);
+        space.choose(QStringLiteral("crashes"), true);
+        space.start();
+        QTRY_COMPARE(space.stage(), QStringLiteral("done"));
+        QVERIFY2(QFile::exists(late), "the admin stand-in ran");
+        QVERIFY2(space.heldBack().contains(QStringLiteral("The Trash was left")), qPrintable(space.heldBack()));
+        QVERIFY(!QFile::exists(emptied));
+
+        // As listed, less one put back meanwhile: emptied.
+        space.setAdmin({QStringLiteral("true")});
+        space.setLookScript(QStringLiteral("printf '@@ trashplaces\\n%s\\n%s\\n@@ trash\\n4 2\\n@@ end\\n' '%1' '%2'")
+                                .arg(trash + QStringLiteral("/files/notes.txt"), late));
+        QVERIFY(QFile::remove(late));
+        space.close();
+        space.check();
+        QTRY_COMPARE(space.stage(), QStringLiteral("ready"));
+        space.choose(QStringLiteral("trash"), true);
+        space.start();
+        QTRY_COMPARE(space.stage(), QStringLiteral("done"));
+        QVERIFY(QFile::exists(emptied));
+        QCOMPARE(written, 2);
+        qunsetenv("SPLIT_ROCK_DRIVES");
         QDir(trash).removeRecursively();
     }
 
@@ -430,7 +550,8 @@ private Q_SLOTS:
                                              QStringList{QStringLiteral("update-rest"), name, QStringLiteral("0"), QStringLiteral("qt6-base")},
                                              QStringList{QStringLiteral("install"), name, QStringLiteral("0"), QStringLiteral("kcalc")},
                                              QStringList{QStringLiteral("remove"), name, QStringLiteral("0"), QStringLiteral("kcalc")},
-                                             QStringList{QStringLiteral("appstore"), name, QStringLiteral("0")}}) {
+                                             QStringList{QStringLiteral("appstore"), name, QStringLiteral("0")},
+                                             QStringList{QStringLiteral("restore-repair")}}) {
                 QString output;
                 QCOMPARE(change(asked, &output), 2);
                 QVERIFY2(Chore::whyFailed(output, 2, QString()).contains(QStringLiteral("started from a restore point")), qPrintable(output));
@@ -1833,10 +1954,10 @@ private Q_SLOTS:
         // and the lock that came with it, are no fault.
         const QList<HealthCheck::Item> inside = HealthCheck::readLook(
             QStringLiteral("@@ failed\nsystemd-remount-fs.service|Remount Root and Kernel File Systems\n@@ snapper\n@@ inside\n7\n"
-                           "@@ lock\nstuck\n@@ halfway\nkcalc-26.12.0-1\n@@ end\n"), Now);
+                           "@@ lock\nstuck\n@@ halfway\nkcalc-26.12.0-1\n@@ disk\n1480000 1400000\n@@ end\n"), Now);
         for (const HealthCheck::Item &i : inside) {
             QVERIFY2(i.state != QLatin1String("bad"), qPrintable(i.detail));
-            QVERIFY(i.id != QLatin1String("packages"));
+            QVERIFY(i.id != QLatin1String("packages") && i.id != QLatin1String("space"));
             if (i.id == QLatin1String("restore"))
                 QVERIFY(i.detail.contains(QStringLiteral("restore point 7")) && i.action == QLatin1String("restore"));
         }
@@ -2470,6 +2591,23 @@ private Q_SLOTS:
         QCOMPARE(SettingRows::rows({out}, QStringLiteral("split-rock")).size(), 1);
 
         // The screen lock's 0 minutes is never.
+        // A wallpaper goes back by its file's own name, not by the address KDE
+        // keeps it as; one the tool can't show isn't offered.
+        const auto paper = [&at](const QString &image) {
+            return SettingsChange{at, QStringLiteral("plasma-org.kde.plasma.desktop-appletsrc"),
+                                  QStringLiteral("Containments][1][Wallpaper][org.kde.image][General"), QStringLiteral("Image"),
+                                  image, QStringLiteral("file:///p/new.png"), true, true};
+        };
+        QCOMPARE(SettingRows::command(paper(QStringLiteral("file:///p/a b, caf\u00e9.png")), true, QStringLiteral("split-rock")),
+                 QStringLiteral("plasma-apply-wallpaperimage '/p/a b, caf\u00e9.png'"));
+        QCOMPARE(SettingRows::command(paper(QStringLiteral("file:///p/a%20b.png")), true, QStringLiteral("split-rock")),
+                 QStringLiteral("plasma-apply-wallpaperimage '/p/a b.png'"));
+        QCOMPARE(SettingRows::command(paper(QStringLiteral("/usr/share/wallpapers/Next/")), true, QStringLiteral("split-rock")),
+                 QStringLiteral("plasma-apply-wallpaperimage '/usr/share/wallpapers/Next/'"));
+        for (const QString &image : {QStringLiteral("file:///p/beach %232.png"), QStringLiteral("file:///p/50%25.png"),
+                                     QStringLiteral("file:///p/mum's.png"), QStringLiteral("file:///usr/share/wallpapers/Next#dark")})
+            QVERIFY2(SettingRows::command(paper(image), true, QStringLiteral("split-rock")).isEmpty(), qPrintable(image));
+
         SettingsChange lock{at, QStringLiteral("kscreenlockerrc"), QStringLiteral("Daemon"), QStringLiteral("Timeout"),
                             QStringLiteral("0"), QStringLiteral("7"), true, true};
         QCOMPARE(SettingRows::words(lock).title, QStringLiteral("Screen locks after 7 minutes"));

@@ -780,7 +780,9 @@ page and in the notebook opens each.
   reports, the person's cache and leftover app builds, Flatpak runtimes nothing
   uses, the Trash and packages nothing needs, each with its size. Packages
   nothing needs and the Trash start unticked, and removing packages takes a
-  restore point first. Old copies of packages never include the copy of the
+  restore point first. The Trash is looked at again at the press, and once more
+  after a password: with anything in it the list didn't have, on any drive, it
+  is left and the new list shown. Old copies of packages never include the copy of the
   version installed now, which paccache alone would take where a newer one was
   fetched and not yet installed; Show which names them as people know them,
   by their launcher or a short list of well-known parts, and folds the rest

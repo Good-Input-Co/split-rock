@@ -50,6 +50,10 @@ CardFrame {
             case "nothing": return card.job.whole ? "There are no leftovers worth clearing." : "The computer was too busy. Try again in a moment."
             case "clearing": return "You can keep working."
             case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
+            case "ready":
+                if (card.job.listChanged !== "")
+                    return card.job.listChanged
+                break
             case "done":
                 if (card.job.heldBack !== "")
                     return card.job.heldBack
