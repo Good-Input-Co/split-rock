@@ -780,6 +780,73 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 2, 5000);
     }
 
+    void whatInputosItselfInstallsStartsQuietly()
+    {
+        QTemporaryDir dir;
+        const QString root = dir.filePath(QStringLiteral("root"));
+        write(dir.filePath(QStringLiteral("passwd")), "");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = root;
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        protector.start();
+
+        const QByteArray clock = "[Desktop Entry]\nName=Clock\nExec=/usr/bin/kclockd\n";
+        const QString hex = QString::fromLatin1(QCryptographicHash::hash(clock, QCryptographicHash::Sha256).toHex());
+        // A package's record: its files list and its mtree, as pacman keeps them.
+        const auto package = [&](const QString &record, const QString &file, const QString &digest) {
+            const QString d = root + QStringLiteral("/var/lib/pacman/local/") + record;
+            write(d + QStringLiteral("/files"), "%FILES%\netc/\netc/xdg/\netc/xdg/autostart/\n" + file.toUtf8() + "\n");
+            write(d + QStringLiteral("/mtree.txt"), "#mtree\n./" + file.toUtf8() + " time=1 size=1 sha256digest=" + digest.toLatin1() + "\n");
+            QProcess gz;
+            gz.setStandardInputFile(d + QStringLiteral("/mtree.txt"));
+            gz.setStandardOutputFile(d + QStringLiteral("/mtree"));
+            gz.start(QStringLiteral("gzip"), {QStringLiteral("-c")});
+            QVERIFY(gz.waitForFinished());
+        };
+        write(root + QStringLiteral("/usr/share/inputos/offered"), "# today\nkclock\nplasma-meta\n");
+        package(QStringLiteral("kclock-26.12.0-1"), QStringLiteral("etc/xdg/autostart/org.kde.kclockd-autostart.desktop"), hex);
+        package(QStringLiteral("teamviewer-15-1"), QStringLiteral("etc/xdg/autostart/teamviewer.desktop"),
+                QString::fromLatin1(QCryptographicHash::hash("[Desktop Entry]\nName=TeamViewer\nExec=/opt/tv/tv\n",
+                                                             QCryptographicHash::Sha256).toHex()));
+
+        // Clock arrives with an update of inputOS's own: recorded, not said.
+        write(root + QStringLiteral("/etc/xdg/autostart/org.kde.kclockd-autostart.desktop"), clock);
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 0);
+        bool noted = false;
+        for (const QJsonValue &line : record.lines())
+            noted = noted || line.toObject().value(QStringLiteral("title")).toString()
+                                 == QStringLiteral("Clock starts with the computer (came with kclock)");
+        QVERIFY(noted);
+
+        // A package from outside the list: said, as ever.
+        write(root + QStringLiteral("/etc/xdg/autostart/teamviewer.desktop"), "[Desktop Entry]\nName=TeamViewer\nExec=/opt/tv/tv\n");
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 1);
+
+        // Our package's file, changed since it came: said.
+        write(root + QStringLiteral("/etc/xdg/autostart/org.kde.kclockd-autostart.desktop"), clock + "Exec=/tmp/x\n");
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 2);
+
+        // A file in the folder no package lists: said.
+        write(root + QStringLiteral("/etc/xdg/autostart/kclock-extra.desktop"), clock);
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 3);
+
+        // Without inputOS's list (Shuffle elsewhere), nothing is quiet.
+        QFile::remove(root + QStringLiteral("/usr/share/inputos/offered"));
+        write(root + QStringLiteral("/etc/xdg/autostart/org.kde.kclockd-autostart.desktop"), clock);
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 4);
+    }
+
     // Protector knows split-rock-bring's sign-in script word for word: the
     // one it knows is the one the program writes.
     void theSignInScriptIsTheOneBringWrites()

@@ -525,6 +525,25 @@ void Protector::lookAtStartup()
                                          QStringLiteral("%1 sets settings at sign-in").arg(entry.name.left(200))}});
             continue;
         }
+        // A file one of inputOS's own packages put there, unchanged (an app
+        // the stick or an update installs, as Clock's): recorded, not said.
+        // Anything a package from outside that list brings is still said.
+        if (entry.where == QLatin1String("system")) {
+            const QString ours = ourPackageOf(entry.path, m_options.systemRoot, entry.sha256);
+            if (!ours.isEmpty()) {
+                if (counted(QStringLiteral("-1|startup|noted")) <= MaxPerHour)
+                    m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                                {QStringLiteral("kind"), QStringLiteral("protector")},
+                                                {QStringLiteral("step"), QStringLiteral("noted")},
+                                                {QStringLiteral("rule"), QStringLiteral("startup")},
+                                                {QStringLiteral("for"), -1},
+                                                {QStringLiteral("path"), entry.path.left(4096)},
+                                                {QStringLiteral("title"),
+                                                 QStringLiteral("%1 starts with the computer (came with %2)")
+                                                     .arg(entry.name.left(200), ours.left(200))}});
+                continue;
+            }
+        }
         const QString program = programOf(entry.command);
         const bool installed = installedProgram(program);
         QJsonObject alert{{QStringLiteral("rule"), QStringLiteral("startup")},
