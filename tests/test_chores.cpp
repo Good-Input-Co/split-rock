@@ -245,6 +245,92 @@ private Q_SLOTS:
         QVERIFY(it->list.at(1).startsWith(QStringLiteral("notes.txt · ")));
     }
 
+    // Emptying takes whatever is there by then: something deleted, or a
+    // stick plugged in, after the list was shown stops it and is shown.
+    void theTrashIsEmptiedOnlyAsListed()
+    {
+        const QString trash = QDir::homePath() + QStringLiteral("/.local/share/Trash");
+        QDir(trash).removeRecursively();
+        QVERIFY(write(trash + QStringLiteral("/files/notes.txt"), QStringLiteral("notes")));
+        QTemporaryDir drives;
+        QVERIFY(drives.isValid());
+        const QString stick = drives.filePath(QStringLiteral("Blue stick"));
+        qputenv("SPLIT_ROCK_DRIVES", QFile::encodeName(stick));
+        const QString late = trash + QStringLiteral("/files/late.txt");
+        StandIns standIns;
+        const QString emptied = drives.filePath(QStringLiteral("emptied"));
+        QVERIFY(standIns.add(QStringLiteral("ktrash6"), QStringLiteral("echo \"$1\" >> '%1'\n").arg(emptied)));
+        SpaceCleanup space;
+        space.setElevate({});
+        space.setAdmin({QStringLiteral("false")});
+        space.setYoursScript(QStringLiteral("true"));
+        space.setFreeScript(QStringLiteral("echo 1"));
+        int written = 0;
+        space.setWriteDown([&written](const QString &, const QString &, const QString &, QString *) { return ++written > 0; });
+        const auto row = [&space] {
+            const QList<SpaceCleanup::Item> items = space.items();
+            const auto it = std::find_if(items.cbegin(), items.cend(), [](const auto &i) { return i.id == QLatin1String("trash"); });
+            return it == items.cend() ? SpaceCleanup::Item{} : *it;
+        };
+        const auto onlyTheTrash = [&space] {
+            for (const SpaceCleanup::Item &item : space.items())
+                space.choose(item.id, item.id == QLatin1String("trash"));
+        };
+        space.check();
+        QTRY_COMPARE_WITH_TIMEOUT(space.stage(), QStringLiteral("ready"), 60000);
+        QCOMPARE(row().count, 1);
+
+        // A stick plugged in since.
+        QVERIFY(write(stick + QStringLiteral("/.Trash-%1/files/old film.mkv").arg(getuid()), QStringLiteral("x")));
+        onlyTheTrash();
+        space.start();
+        QVERIFY(space.busy());
+        QTRY_COMPARE(space.stage(), QStringLiteral("ready"));
+        QVERIFY(space.listChanged().contains(QStringLiteral("nothing was cleared")));
+        QCOMPARE(row().count, 2);
+        QVERIFY(row().list.join(QLatin1Char('|')).contains(QStringLiteral("old film.mkv on Blue stick")));
+        QVERIFY(!row().chosen);
+        QVERIFY(!QFile::exists(emptied));
+        QCOMPARE(written, 0);
+
+        // A file deleted while the password was asked for: the rest is
+        // cleared and the trash is left.
+        space.setLookScript(QStringLiteral("printf '@@ crashes\\n5 1 core.app.1\\n@@ trashplaces\\n%s\\n@@ trash\\n4 1\\n@@ end\\n' '%1'")
+                                .arg(trash + QStringLiteral("/files/notes.txt")));
+        QVERIFY(QDir(stick).removeRecursively());
+        const QString admin = drives.filePath(QStringLiteral("admin"));
+        QVERIFY(write(admin, QStringLiteral("#!/bin/sh\n[ \"$1\" = free-space ] && echo x > '%1'\nexit 0\n").arg(late)));
+        QVERIFY(QFile(admin).setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        space.setAdmin({admin});
+        space.close();
+        space.check();
+        QTRY_COMPARE(space.stage(), QStringLiteral("ready"));
+        QVERIFY(space.listChanged().isEmpty());
+        space.choose(QStringLiteral("trash"), true);
+        space.choose(QStringLiteral("crashes"), true);
+        space.start();
+        QTRY_COMPARE(space.stage(), QStringLiteral("done"));
+        QVERIFY2(QFile::exists(late), "the admin stand-in ran");
+        QVERIFY2(space.heldBack().contains(QStringLiteral("The Trash was left")), qPrintable(space.heldBack()));
+        QVERIFY(!QFile::exists(emptied));
+
+        // As listed, less one put back meanwhile: emptied.
+        space.setAdmin({QStringLiteral("true")});
+        space.setLookScript(QStringLiteral("printf '@@ trashplaces\\n%s\\n%s\\n@@ trash\\n4 2\\n@@ end\\n' '%1' '%2'")
+                                .arg(trash + QStringLiteral("/files/notes.txt"), late));
+        QVERIFY(QFile::remove(late));
+        space.close();
+        space.check();
+        QTRY_COMPARE(space.stage(), QStringLiteral("ready"));
+        space.choose(QStringLiteral("trash"), true);
+        space.start();
+        QTRY_COMPARE(space.stage(), QStringLiteral("done"));
+        QVERIFY(QFile::exists(emptied));
+        QCOMPARE(written, 2);
+        qunsetenv("SPLIT_ROCK_DRIVES");
+        QDir(trash).removeRecursively();
+    }
+
     void spaceCountsUnfinishedDownloads()
     {
         // Folders pacman left from downloads it never finished, which
