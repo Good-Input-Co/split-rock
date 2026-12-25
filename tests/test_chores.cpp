@@ -1529,7 +1529,7 @@ private Q_SLOTS:
         QFile protector(QStringLiteral(PROJECT_DIR "/data/io.github.carlsonjm.splitrock.protector.policy.in"));
         QVERIFY(protector.open(QIODevice::ReadOnly));
         const QString protectorActions = QString::fromUtf8(protector.readAll());
-        const QStringList protectorJobs{QStringLiteral("remote-login"), QStringLiteral("tightening"), QStringLiteral("firewall")};
+        const QStringList protectorJobs{QStringLiteral("remote-login"), QStringLiteral("tightening"), QStringLiteral("firewall"), QStringLiteral("home-network")};
         // The jobs that run as the person need no prompt.
         const QStringList asPerson{QStringLiteral("unused"), QStringLiteral("kept")};
         static const QRegularExpression job(QStringLiteral(R"(^([a-z|-]+)\)$)"), QRegularExpression::MultilineOption);
