@@ -1774,6 +1774,7 @@ restore point, and Health check said one is taken before each change.
 Rejected: always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
+
 ## What inputOS installs itself starts without a word
 
 A system autostart file that one of inputOS's own packages put there (a name
