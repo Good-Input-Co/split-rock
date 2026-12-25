@@ -95,6 +95,9 @@ private Q_SLOTS:
         // Only ever the test's own home.
         QVERIFY(!qEnvironmentVariable("SPLIT_ROCK_TEST_HOME").isEmpty());
         QCOMPARE(QDir::homePath(), qEnvironmentVariable("SPLIT_ROCK_TEST_HOME"));
+        // With no temporary folder its paths are empty, which is the folder
+        // the test runs in, or a script's own default: the real computer's.
+        QVERIFY2(QTemporaryDir().isValid(), "No temporary folder could be made.");
     }
 
     void sizesAreReadAndSaid()

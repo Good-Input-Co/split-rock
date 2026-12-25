@@ -6,7 +6,8 @@
 set -uo pipefail
 
 admin="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/src/admin/split-rock-admin"
-root=$(mktemp -d)
+# Without a folder of its own the paths below would be the computer's own /etc.
+root=$(mktemp -d) && [ -n "$root" ] || exit 1
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/bin" "$root/units"
 touch "$root/units/sshd.service"
@@ -44,7 +45,7 @@ printf '#!/bin/sh\nexit 0\n' > "$root/bin/ssh-keygen"
 chmod +x "$root"/bin/*
 
 fresh() {
-    rm -rf "$root/etc" "$root/running" "$root/wont-start"
+    rm -rf "${root:?}/etc" "$root/running" "$root/wont-start"
     mkdir -p "$root/etc/ssh/sshd_config.d"
     : > "$root/etc/ssh/sshd_config"
     : > "$root/rules"
