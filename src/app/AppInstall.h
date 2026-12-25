@@ -143,6 +143,10 @@ public:
     // offered for removal; the administrator's helper also keeps Plasma's
     // own groups and whatever another package needs (split-rock-admin kept).
     static bool keptBySystem(const QString &package);
+    // The package an app menu entry stands for: its owner, unless the system
+    // brings the entry for an app of another package, as inputOS does for
+    // Ghostty.
+    static QString entryPackage(const QString &file, const QString &owner);
     // Android's own apps inside Waydroid, such as its Settings, which
     // Android itself won't remove.
     static bool keptByAndroid(const QString &package);

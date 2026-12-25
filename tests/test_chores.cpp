@@ -1114,6 +1114,24 @@ private Q_SLOTS:
         QVERIFY(AppInstall::keptBySystem(QStringLiteral("linux-cachyos")));
         QVERIFY(AppInstall::keptBySystem(QStringLiteral("plasma-workspace")));
         QVERIFY(!AppInstall::keptBySystem(QStringLiteral("main-keyboard-git")));
+        // inputOS's own parts, such as its starting settings, stay.
+        QVERIFY(AppInstall::keptBySystem(QStringLiteral("inputos-defaults")));
+        // Its Ghostty entry, which inputos-defaults brings, stands for Ghostty.
+        QCOMPARE(AppInstall::entryPackage(QStringLiteral("co.goodinput.inputos.terminal.desktop"),
+                                          QStringLiteral("inputos-defaults")),
+                 QStringLiteral("ghostty"));
+        QCOMPARE(AppInstall::entryPackage(QStringLiteral("org.kde.okular.desktop"), QStringLiteral("okular")),
+                 QStringLiteral("okular"));
+        {
+            const QList<AppInstall::App> yours = AppInstall::readYours(QStringLiteral(
+                "@@ explicit\nghostty\ninputos-defaults\n"
+                "@@ menu\nco.goodinput.inputos.terminal.desktop\tGhostty\tcom.mitchellh.ghostty\n"
+                "@@ owners\n/usr/share/applications/co.goodinput.inputos.terminal.desktop is owned by inputos-defaults 0.1-1\n"
+                "@@ sizes\nName            : ghostty\nInstalled Size  : 40.00 MiB\n"));
+            QCOMPARE(yours.size(), 1);
+            QCOMPARE(yours.first().package, QStringLiteral("ghostty"));
+            QCOMPARE(yours.first().key, QStringLiteral("shelf:ghostty"));
+        }
 
         // An app from outside the shelf is found by its own name.
         const QList<AppInstall::App> found = AppInstall::readSearch(fixture(QStringLiteral("remove-search.txt")),
