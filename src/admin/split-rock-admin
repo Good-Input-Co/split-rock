@@ -930,9 +930,9 @@ remote-login)
         ssh-keygen -A >/dev/null 2>&1
         effective=$(sshd -T 2>/dev/null)
         if ! sshd -t >/dev/null 2>&1 \
-            || ! printf '%s\n' "$effective" | grep -qx 'passwordauthentication no' \
-            || ! printf '%s\n' "$effective" | grep -qx 'kbdinteractiveauthentication no' \
-            || ! printf '%s\n' "$effective" | grep -qx 'permitrootlogin no'; then
+            || ! printf '%s\n' "$effective" | grep -qix 'passwordauthentication no' \
+            || ! printf '%s\n' "$effective" | grep -qix 'kbdinteractiveauthentication no' \
+            || ! printf '%s\n' "$effective" | grep -qix 'permitrootlogin no'; then
             put_back "$conf" "$before"
             refuse "the SSH server's own settings would still allow passwords or the administrator's account, $stays"
         fi

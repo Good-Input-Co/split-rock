@@ -754,6 +754,38 @@ private Q_SLOTS:
     // A change that should have a restore point stops before it changes
     // anything when none can be taken; the person can say to go on without
     // one, or repair them. A computer that never took them isn't stopped.
+    // OpenSSH 10.6 prints sshd -T's names in mixed case (0.2.test2, R6).
+    void remoteLoginReadsTheServersAnswerInAnyCase()
+    {
+        StandIns standIns;
+        QTemporaryDir dir;
+        const QString ran = dir.filePath(QStringLiteral("ran"));
+        QVERIFY(write(dir.filePath(QStringLiteral("units/sshd.service")), QStringLiteral("[Unit]\n")));
+        QVERIFY(write(dir.filePath(QStringLiteral("etc/ssh/sshd_config")), QStringLiteral("Include /etc/ssh/sshd_config.d/*.conf\n")));
+        // What the file says is what the server does.
+        QVERIFY(standIns.add(QStringLiteral("sshd"), QStringLiteral(
+            "[ \"$1\" = -T ] || exit 0\nf='%1'\n"
+            "grep -q '^PasswordAuthentication no' \"$f\" 2>/dev/null && echo 'PasswordAuthentication no' || echo 'PasswordAuthentication yes'\n"
+            "grep -q '^PermitRootLogin no' \"$f\" 2>/dev/null && echo 'PermitRootLogin no' || echo 'PermitRootLogin prohibit-password'\n"
+            "echo 'KbdInteractiveAuthentication no'\n").arg(dir.filePath(QStringLiteral("etc/ssh/sshd_config.d/00-split-rock.conf")))));
+        QVERIFY(standIns.add(QStringLiteral("ssh-keygen"), QStringLiteral("exit 0\n")));
+        QVERIFY(standIns.add(QStringLiteral("ufw"), QStringLiteral("exit 1\n")));
+        QVERIFY(standIns.add(QStringLiteral("systemctl"), QStringLiteral("echo \"systemctl $*\" >> '%1'\n").arg(ran)));
+        QProcess p;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_ETC"), dir.filePath(QStringLiteral("etc")));
+        env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_UNITS"), dir.filePath(QStringLiteral("units")));
+        p.setProcessEnvironment(env);
+        p.setProcessChannelMode(QProcess::MergedChannels);
+        p.start(adminInSource().first(), {QStringLiteral("remote-login"), QStringLiteral("on")});
+        QVERIFY(p.waitForFinished(20000));
+        const QString said = QString::fromUtf8(p.readAll());
+        QVERIFY2(p.exitCode() == 0 && said.contains(QStringLiteral("Remote login is on, with keys only.")), qPrintable(said));
+        QFile log(ran);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(log.readAll()).contains(QStringLiteral("enable --now sshd.service")));
+    }
+
     void aChangeStopsWhenNoRestorePointCanBeTaken()
     {
         StandIns standIns;
