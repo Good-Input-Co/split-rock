@@ -98,6 +98,7 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     loader=/usr/lib/ld-linux-x86-64.so.2
     trace=LD_TRACE_LOADED_OBJECTS
     nmhook=/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network
+    guard=/usr/lib/inputos/update-guard
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
@@ -116,6 +117,8 @@ else
     etc=${SPLIT_ROCK_ADMIN_ETC:-/etc}
     units=${SPLIT_ROCK_ADMIN_UNITS:-/usr/lib/systemd/system}
     nmhook=${SPLIT_ROCK_ADMIN_NMHOOK:-/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network}
+    # inputOS's keeper of a cut-off update (update-guard).
+    guard=${SPLIT_ROCK_ADMIN_GUARD:-/usr/lib/inputos/update-guard}
 fi
 
 is_switch() {
@@ -403,6 +406,18 @@ transaction() {
     not_inside
     trap '' HUP PIPE
     point_before "$desc" "$snap"
+    # On inputOS, a power cut from here until pacman's work is on the drive
+    # starts this restore point by itself: the start-up menu is asked to, and
+    # the request is taken away only after (inputOS update-guard). Where it
+    # can't be asked, nothing is changed.
+    guarded=
+    if [ -n "$pre" ] && [ -x "$guard" ]; then
+        said=$("$guard" open "$pre" 2>&1) || {
+            snapper -c root delete "$pre" >/dev/null 2>&1
+            refuse "the start-up menu can't be made to start the restore point if the power goes: $(printf '%s' "$said" | tr '\n' ' ')"
+        }
+        guarded=yes
+    fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     : > "$log"
     command -v stdbuf >/dev/null 2>&1 && set -- stdbuf -oL "$@"
@@ -415,6 +430,7 @@ transaction() {
     tail -n +1 --pid="$pid" -f "$log" 2>/dev/null
     wait "$pid"
     status=$?
+    [ -n "$guarded" ] && "$guard" close >&2
     if [ -n "$pre" ]; then
         post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$desc") \
             && point_pair_kept "$pre" "$post" && echo "split-rock-post=$post"

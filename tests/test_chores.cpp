@@ -848,6 +848,24 @@ private Q_SLOTS:
         QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\nsnapper status \nsnapper delete 7\n"));
         QVERIFY2(!said.contains(QStringLiteral("split-rock-post=")), qPrintable(said));
         QFile::remove(nothing);
+        // On inputOS the start-up menu is asked to start the point should the
+        // power go, and let go only once pacman has ended; where it can't be
+        // asked, nothing is changed and the point goes.
+        const QString guard = dir.filePath(QStringLiteral("update-guard"));
+        const QString menuFull = dir.filePath(QStringLiteral("menu-full"));
+        QVERIFY(write(guard, QStringLiteral("#!/bin/sh\necho \"guard $*\" >> '%1'\n"
+                                            "[ \"$1\" != open ] || [ ! -e '%2' ] || { echo 'no entry for restore point 7'; exit 1; }\n")
+                                 .arg(ran, menuFull)));
+        QVERIFY(QFile::setPermissions(guard, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        qputenv("SPLIT_ROCK_ADMIN_GUARD", guard.toUtf8());
+        QCOMPARE(job(update), 0);
+        QCOMPARE(did(), QStringLiteral("snapper create pre\nguard open 7\npacman -Syu alone\nguard close\nsnapper create post\nsnapper status \n"));
+        QVERIFY(write(menuFull, QString()));
+        QCOMPARE(job(update), 2);
+        QCOMPARE(did(), QStringLiteral("snapper create pre\nguard open 7\nsnapper delete \n"));
+        QVERIFY2(said.contains(QStringLiteral("start-up menu can't be made to start the restore point")), qPrintable(said));
+        QFile::remove(menuFull);
+        qunsetenv("SPLIT_ROCK_ADMIN_GUARD");
         // The parts' own is taken once the rest is cleared.
         QCOMPARE(job(space), 0);
         QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \njournal\nsnapper create pre\npacman -Rn alone\nsnapper create post\n"));
