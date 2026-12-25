@@ -761,6 +761,7 @@ restore-undo)
 
 restore-repair)
     [ $# -eq 0 ] || refuse "restore-repair takes nothing"
+    not_inside
     takes_points || refuse "this computer doesn't take restore points"
     # What stops snapper, each put right only where that adds what is missing
     # and touches nothing that is there; then one is taken to be sure.

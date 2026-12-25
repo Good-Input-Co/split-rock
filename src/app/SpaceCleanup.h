@@ -39,6 +39,9 @@ class SpaceCleanup : public Chore
     // Why less came free than was counted, when it did; empty otherwise.
     Q_PROPERTY(QString heldBack READ heldBack NOTIFY changed)
     Q_PROPERTY(QString why READ why NOTIFY changed)
+    // Why the button cleared nothing and the list is back: the trash held
+    // more than the list did. Empty otherwise.
+    Q_PROPERTY(QString listChanged READ listChanged NOTIFY changed)
     // The look got to its end, so nothing is missing from it.
     Q_PROPERTY(bool whole READ whole NOTIFY changed)
     // How much room the apps the person added take, for the Your apps row
@@ -66,6 +69,8 @@ public:
         QList<Item> items;
         qint64 diskKb = 0;
         qint64 freeKb = -1;
+        // Where each thing in the trash is, on every drive.
+        QStringList trash;
     };
 
     explicit SpaceCleanup(QObject *parent = nullptr);
@@ -82,6 +87,7 @@ public:
     QString freed() const { return m_freed; }
     QString heldBack() const { return m_heldBack; }
     QString why() const { return m_why; }
+    QString listChanged() const { return m_changed; }
     qint64 yoursKb() const { return m_yoursKb; }
     QString yoursSize() const { return size(m_yoursKb); }
 
@@ -101,6 +107,7 @@ public:
     static qint64 readSize(const QString &text);
 
     void setLookScript(const QString &script) { m_lookScript = script; }
+    void setTrashScript(const QString &script) { m_trashScript = script; }
     void setPersonScript(const QString &script) { m_personScript = script; }
     void setFreeScript(const QString &script) { m_freeScript = script; }
     void setYoursScript(const QString &script) { m_yoursScript = script; }
@@ -111,6 +118,9 @@ private:
     void finish(bool ok, const QString &output);
     void again() override;
     void clear();
+    void clearChosen();
+    Item *chosenTrash();
+    void lookAtTrash(std::function<void(bool asListed)> done);
     void eachLine(const QString &line);
 
     Look m_look;
@@ -119,7 +129,10 @@ private:
     QString m_freed;
     // The unused parts stayed, as no restore point could be taken.
     bool m_partsLeft = false;
+    // The trash stayed, as more was put in it meanwhile.
+    bool m_trashLeft = false;
     QString m_heldBack;
+    QString m_changed;
     QString m_why;
     QStringList m_chosenTitles;
     QStringList m_removed;
@@ -127,6 +140,7 @@ private:
     qint64 m_yoursKb = 0;
 
     QString m_lookScript;
+    QString m_trashScript;
     QString m_personScript;
     QString m_freeScript;
     QString m_yoursScript;

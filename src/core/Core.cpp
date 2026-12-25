@@ -3,6 +3,7 @@
 
 #include "core/Windows.h"
 #include "core/Notice.h"
+#include "settings/SettingsFile.h"
 
 #include <QDir>
 #include <QLocale>
@@ -72,7 +73,7 @@ Core::Core(const QString &folder, const QString &settings, Hooks hooks, QObject 
 
 bool Core::enabled(const QString &topic) const
 {
-    QSettings settings(m_settings, QSettings::IniFormat);
+    QSettings settings(soundSettings(m_settings), QSettings::IniFormat);
     // A topic's own switch, under the switch for all of Core. Workspace
     // Memory's group says its whole name.
     const QString group = topic == Memory ? QStringLiteral("WorkspaceMemory") : topic.left(1).toUpper() + topic.mid(1);

@@ -15,6 +15,7 @@
 #include "core/Updates.h"
 #include "core/Windows.h"
 #include "core/WorkspaceMemory.h"
+#include "settings/SettingsFile.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -2221,6 +2222,64 @@ private Q_SLOTS:
         QCOMPARE(groups.last().value(QStringLiteral("names")).toStringList(), QStringList{QStringLiteral("Firefox")});
     }
 
+    // Settings writes the file through KDE, which hands a quote inside a value
+    // back so Qt reads on over the lines after it: none is kept there, one from
+    // before is mended, and a line past mending costs only itself.
+    void aQuoteInTheSettingsFileCostsNothingAfterIt()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("split-rock-corerc"));
+        const auto read = [&path] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+        };
+        const QDateTime added = QDateTime::currentDateTime();
+        const QList<LayoutGroup> groups{{{QStringLiteral("firefox"), QStringLiteral("org.kde.dolphin")}, true}};
+        saveLayout(path, QStringLiteral("27\" desk"), groups, false, added);
+        saveLayout(path, QStringLiteral("Tom's \"big\" one, at home"), groups, false, added);
+        addAutomation(path, {QStringLiteral("a"), QStringLiteral("b")}, {QStringLiteral("Calc \"pro\""), QStringLiteral("Mail, too")}, added);
+        QVERIFY2(!read().contains("\\\""), read().constData());
+        QList<Layout> kept = readLayouts(path);
+        QCOMPARE(kept.size(), 2);
+        QCOMPARE(kept.first().name, QStringLiteral("27\u201D desk"));
+        QCOMPARE(kept.last().name, QStringLiteral("Tom's \u201Cbig\u201D one, at home"));
+        QCOMPARE(kept.first().groups, groups);
+        QCOMPARE(readAutomations(path).first().names, (QStringList{QStringLiteral("Calc \u201Cpro\u201D"), QStringLiteral("Mail, too")}));
+        // The same name, typed as before, still replaces that layout.
+        QCOMPARE(saveLayout(path, QStringLiteral("27\" DESK"), groups, false, added).id, kept.first().id);
+
+        // As it was written before, and then as KDE leaves that.
+        const QByteArray before =
+            "[Layout%201]\nGroups=\"[{\\\"apps\\\":[\\\"firefox\\\",\\\"org.kde.dolphin\\\"],\\\"stack\\\":true}]\"\nName=27\\\" desk\n\n"
+            "[Layout%202]\nGroups=\"[{\\\"apps\\\":[\\\"firefox\\\",\\\"org.kde.dolphin\\\"],\\\"stack\\\":true}]\"\n"
+            "Name=\"Tom's \\\"big\\\" one, at home\"\n\n[WorkspaceMemory]\nAlways=true\n";
+        for (const QByteArray &text : {before, QByteArray(before).replace("\\\"", "\\\\\"")}) {
+            QVERIFY(write(text));
+            QCOMPARE(readLayouts(path).size(), 2);
+            QCOMPARE(readLayouts(path).first().groups, groups);
+            QCOMPARE(readLayouts(path).first().name, QStringLiteral("27\u201D desk"));
+            QCOMPARE(readLayouts(path).last().name, QStringLiteral("Tom's \u201Cbig\u201D one, at home"));
+            QVERIFY(QSettings(path, QSettings::IniFormat).value(QStringLiteral("WorkspaceMemory/Always")).toBool());
+            QVERIFY(!read().contains("\\\""));
+        }
+
+        // By hand: a quote with no partner, a line that says nothing, and one
+        // that ends in a backslash.
+        QVERIFY(write("[Layout%201]\nName=\"Desk\nnonsense\nGroups=\"[{\\\\apps\\\\:[\\\\vlc\\\\],\\\\stack\\\\:false}]\"\nAdded=x\\\n"
+                      "AtSignIn=true\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+        QCOMPARE(readLayouts(path).first().name, QStringLiteral("Desk"));
+        QVERIFY(readLayouts(path).first().atSignIn);
+
+        // What needs nothing is left byte for byte.
+        for (const QByteArray &whole : {QByteArray("A=\"a, b\\\\\"\nB=c:\\\\d\\\\e\n; \"it's\nC=\"x,\\\\\", y\n"), QByteArray(), QByteArray("[A]\nx=1")})
+            QCOMPARE(splitrock::mendedSettings(whole), whole);
+    }
+
     void aLayoutKeepsWhereEachGroupStood()
     {
         // Only a place's own keys are kept, each as its type.
@@ -2277,7 +2336,7 @@ private Q_SLOTS:
                      .groups,
                  (QList<LayoutGroup>{{{QStringLiteral("mail")}, false}}));
 
-        // An early Split Rock wrote each quote as a backslash; read as meant.
+        // Each quote kept as a backslash; read as meant.
         QCOMPARE(groupsFromJson(QStringLiteral("[{\\apps\\:[\\zen\\],\\stack\\:false},"
                                                "{\\apps\\:[\\mail\\,\\ghostty\\],\\stack\\:true}]")),
                  (QList<LayoutGroup>{{{QStringLiteral("zen")}, false}, {{QStringLiteral("mail"), QStringLiteral("ghostty")}, true}}));

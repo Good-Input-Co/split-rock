@@ -1525,12 +1525,17 @@ private Q_SLOTS:
         QCOMPARE(byKey.keys().size(), 4);
         // Started from a restore point, the lock that came with it is no
         // update cut off; one made since is.
-        const auto saysCutOff = [&](const QByteArray &line, qint64 ago) {
+        const auto saysCutOff = [&](const QByteArray &line, qint64 ago, const QString &root = QString()) {
             write(options.proc + QStringLiteral("/cmdline"), line);
             write(options.proc + QStringLiteral("/stat"),
                   "cpu 1 2\nbtime " + QByteArray::number(QDateTime::currentSecsSinceEpoch() - ago) + "\nprocesses 9\n");
             Protector::Options other = options;
-            other.folder = dir.filePath(QStringLiteral("protector-") + QString::number(ago) + QString::number(line.size()));
+            other.folder = dir.filePath(QStringLiteral("protector-") + QString::number(ago) + QString::number(line.size()) + root);
+            other.quick = [&root](const QStringList &command, QString *output) {
+                if (command.mid(0, 2) == QStringList{QStringLiteral("btrfs"), QStringLiteral("property")} && output)
+                    *output = root;
+                return root.isEmpty() ? 1 : 0;
+            };
             Protector inside(&record, other);
             QSignalSpy said(&inside, &Protector::alerted);
             inside.start();
@@ -1540,6 +1545,9 @@ private Q_SLOTS:
             });
         };
         QVERIFY(!saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 1800));
+        QVERIFY(!saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 1800, QStringLiteral("ro=true\n")));
+        // One kept for good can be written to, and its lock is said.
+        QVERIFY(saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 1800, QStringLiteral("ro=false\n")));
         QVERIFY(saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 7200));
         QVERIFY(saysCutOff("rw rootflags=subvol=/@\n", 1800));
         // A stopped service, with its Do it.
