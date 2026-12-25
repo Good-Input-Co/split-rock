@@ -763,13 +763,18 @@ private Q_SLOTS:
         const QString drive = dir.filePath(QStringLiteral("drive"));
         const QString failed = dir.filePath(QStringLiteral("state/no-restore-point"));
         const QString kept = dir.filePath(QStringLiteral("points"));
+        const QString nothing = dir.filePath(QStringLiteral("nothing-changed"));
         const QString config = dir.filePath(QStringLiteral("etc/snapper/configs/root"));
         QVERIFY(write(drive, QStringLiteral("btrfs\n")) && write(config, QStringLiteral("SUBVOLUME=\"/\"\n")));
         QVERIFY(standIns.add(QStringLiteral("stat"), QStringLiteral("cat '%1'\n").arg(drive)));
         QVERIFY(standIns.add(QStringLiteral("snapper"), QStringLiteral(
             "[ -d '%1' ] || { echo 'IO Error (open failed path:/.snapshots errno:2 (No such file or directory)).' >&2; exit 1; }\n"
             "[ ! -e '%2' ] || { echo 'IO Error (No space left on device).' >&2; exit 1; }\n"
-            "echo \"snapper $3 $5\" >> '%3'\n[ \"$3\" = create ] && echo 7\nexit 0\n").arg(kept, broken, ran)));
+            "echo \"snapper $3 $5\" >> '%3'\n[ \"$3\" = create ] && echo 7\n"
+            // An update changes files; one that changed nothing leaves only
+            // pacman's fetched lists.
+            "[ \"$3\" = status ] && { echo 'c..... /var/lib/pacman/sync/core.db'; [ -e '%4' ] || echo '+..... /usr/lib/thing'; }\n"
+            "exit 0\n").arg(kept, broken, ran, nothing)));
         QVERIFY(standIns.add(QStringLiteral("pacman"), QStringLiteral(
             "case $1 in -Qdtq) echo libfoo ;; -Rn|-Syu|-S) echo \"pacman $1${SNAP_PAC_SKIP:+ alone}\" >> '%1' ;; esac\n").arg(ran)));
         QVERIFY(standIns.add(QStringLiteral("journalctl"), QStringLiteral("echo journal >> '%1'\n").arg(ran)));
@@ -835,10 +840,19 @@ private Q_SLOTS:
         QCOMPARE(QString::fromUtf8(listed.readAll()), QStringLiteral("# Kept\nSNAPPER_CONFIGS=\"root home data\"\n"));
         QCOMPARE(job(update), 0);
         // pacman's own hook is told that this one is taken.
-        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\n"));
+        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\nsnapper status \n"));
+        QVERIFY2(said.contains(QStringLiteral("split-rock-post=7")), qPrintable(said));
+        // One that changed nothing offers nothing to put back: its pair goes.
+        QVERIFY(write(nothing, QString()));
+        QCOMPARE(job(update), 0);
+        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\nsnapper status \nsnapper delete 7\n"));
+        QVERIFY2(!said.contains(QStringLiteral("split-rock-post=")), qPrintable(said));
+        QFile::remove(nothing);
         // The parts' own is taken once the rest is cleared.
         QCOMPARE(job(space), 0);
         QCOMPARE(did(), QStringLiteral("snapper create single\nsnapper delete \njournal\nsnapper create pre\npacman -Rn alone\nsnapper create post\n"));
+        // And its number after is said, so What changed can put it back.
+        QVERIFY2(said.contains(QStringLiteral("split-rock-post=7")), qPrintable(said));
 
         // No room: said as that, and no repair makes room.
         QVERIFY(write(broken, QString()));

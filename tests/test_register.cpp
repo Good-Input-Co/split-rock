@@ -167,6 +167,8 @@ private Q_SLOTS:
         environment.insert(QStringLiteral("SPLIT_ROCK_AUDIT_RULES"), QString());
         environment.insert(QStringLiteral("SPLIT_ROCK_JOBS"), m_dir.filePath(QStringLiteral("jobs")));
         environment.insert(QStringLiteral("SPLIT_ROCK_JOB_LAUNCH"), QStringLiteral("direct"));
+        write(m_dir.filePath(QStringLiteral("cmdline")), "root=UUID=0 rw\n");
+        environment.insert(QStringLiteral("SPLIT_ROCK_CMDLINE"), m_dir.filePath(QStringLiteral("cmdline")));
         m_service.setProcessEnvironment(environment);
         m_service.setProcessChannelMode(QProcess::ForwardedChannels);
         m_service.start(registerProgram(), {QStringLiteral("serve")});
@@ -395,6 +397,25 @@ private Q_SLOTS:
         QCOMPARE(entry.value(QStringLiteral("step")).toString(), QStringLiteral("failed"));
         QCOMPARE(entry.value(QStringLiteral("title")).toString(), QStringLiteral("Remove nothing"));
         QVERIFY(entry.value(QStringLiteral("output")).toString().contains(QStringLiteral("target not found")));
+    }
+
+    void insideARestorePointTheUsualWordsCome()
+    {
+        // The record can't be written (a folder stands where its file goes,
+        // which stops root too) on a computer started from a restore point.
+        const QString file = m_state + QStringLiteral("/record/record.jsonl");
+        const QString aside = file + QStringLiteral(".aside");
+        QVERIFY(!QFileInfo::exists(file) || QFile::rename(file, aside));
+        QVERIFY(QDir().mkpath(file));
+        write(m_dir.filePath(QStringLiteral("cmdline")), "root=UUID=0 rootflags=subvol=@/.snapshots/7/snapshot ro\n");
+        QString output;
+        const int code = call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output);
+        write(m_dir.filePath(QStringLiteral("cmdline")), "root=UUID=0 rw\n");
+        QDir(file).removeRecursively();
+        QVERIFY(!QFileInfo::exists(aside) || QFile::rename(aside, file));
+        QCOMPARE(code, 1);
+        QVERIFY2(output.contains(QStringLiteral("refused: started from a restore point")), qPrintable(output));
+        QVERIFY(!output.contains(QStringLiteral("upgrading")));
     }
 
     void oneChangeRunsAtATime()

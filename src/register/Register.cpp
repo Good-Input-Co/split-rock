@@ -80,6 +80,13 @@ QByteArray readAll(const QString &path, qint64 most = 64 * 1024)
     return file.open(QIODevice::ReadOnly) ? file.read(most) : QByteArray();
 }
 
+// Started from a restore point, as split-rock-admin's started_from reads it.
+bool startedFromRestorePoint(const QString &cmdline)
+{
+    static const QRegularExpression point(QStringLiteral(R"(subvol=\S*/\d+/snapshot)"));
+    return point.match(QString::fromUtf8(readAll(cmdline, 8192))).hasMatch();
+}
+
 } // namespace
 
 void Register::resume(const QJsonObject &entry)
@@ -465,7 +472,12 @@ void Register::begin(Run run, const Job &job)
                                                        {QStringLiteral("uid"), int(run.uid)},
                                                        {QStringLiteral("for"), run.owner}});
         if (!asked || !m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket}, {QStringLiteral("step"), QStringLiteral("started")}})) {
-            run.output = QStringLiteral("The record couldn't be written, so nothing was changed.");
+            // Started from a restore point where the record shares the
+            // system's drive, the record can't be written either: the words
+            // split-rock-admin gives there, which the Helpers know.
+            run.output = startedFromRestorePoint(m_options.cmdline)
+                ? QStringLiteral("split-rock-admin: refused: started from a restore point")
+                : QStringLiteral("The record couldn't be written, so nothing was changed.");
             send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});
             send(run.caller, QStringLiteral("Finished"), {run.ticket, 1});
             return;

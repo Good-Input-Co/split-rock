@@ -64,6 +64,9 @@ public:
         QStringList launch;
         // What holds off shutdown and sleep while a change runs; none when empty.
         QStringList inhibit;
+        // The kernel's command line, which says whether the computer was
+        // started from a restore point.
+        QString cmdline = QStringLiteral("/proc/cmdline");
     };
 
     Register(Record *record, Authority *authority, Options options, QObject *parent = nullptr);

@@ -417,9 +417,27 @@ transaction() {
     status=$?
     if [ -n "$pre" ]; then
         post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$desc") \
-            && echo "split-rock-post=$post"
+            && point_pair_kept "$pre" "$post" && echo "split-rock-post=$post"
     fi
     return $status
+}
+
+# Whether a pair of restore points holds a change worth putting back. A change
+# that failed before touching anything, or found nothing to do, leaves only
+# pacman's fetched package lists, its log and its download cache changed: the
+# pair is deleted, and nothing offers to put back what didn't change. A pair
+# whose differences can't be read is kept.
+point_pair_kept() {
+    changed=$(snapper -c root status "$1..$2" 2>/dev/null) || return 0
+    printf '%s\n' "$changed" | awk '
+        { path = $0; sub(/^[^ ]+ +/, "", path) }
+        path == "" { next }
+        path ~ "^/var/lib/pacman/sync(/|$)" || path ~ "^/var/log(/|$)" || path ~ "^/var/cache/pacman(/|$)" { next }
+        path == "/var/lib/pacman/db.lck" { next }
+        { found = 1; exit }
+        END { exit !found }' && return 0
+    snapper -c root delete --sync "$1" "$2" >/dev/null 2>&1
+    return 1
 }
 
 # A package source the system lists whose package list was never fetched:
@@ -709,7 +727,12 @@ free-space)
     # shellcheck disable=SC2086 # each name checked above, one word each
     pacman -Rn --noconfirm --noprogressbar --color never -- $keep
     status=$?
-    [ -n "$pre" ] && snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --description "$name: Free up space"
+    # The number after, as the other changes print it, so What changed can
+    # put this one back.
+    if [ -n "$pre" ]; then
+        post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$name: Free up space") \
+            && echo "split-rock-post=$post"
+    fi
     echo "split-rock-removed=$keep"
     exit $status
     ;;
@@ -852,8 +875,11 @@ appstore)
     check_opens discover flatpak
     # Only what is missing, from the system's own shelf, then Flathub's apps
     # for everyone on the computer. Nothing here comes from the caller.
+    # flatpak fetches Flathub's file before it sees Flathub is already there,
+    # so with no network an app store already set up would read as a failure:
+    # one already listed is left as it is.
     transaction "$1: Add the app store" "$2" "$logs/split-rock-install.log" sh -c \
-        'pacman -S --needed --noconfirm --noprogressbar --color never -- discover flatpak && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo'
+        'pacman -S --needed --noconfirm --noprogressbar --color never -- discover flatpak && { flatpak remotes --system --columns=name | grep -qx flathub || flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; }'
     ;;
 
 remote-login)
