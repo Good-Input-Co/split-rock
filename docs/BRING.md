@@ -182,16 +182,17 @@ things to, `/etc/split-rock/saved-things.json`, for the new system's own copy:
      "saved": 1798139984, "person": "pat"}
 
 `uuid` is the file system's own number as `lsblk` says it, `folder` and `saved`
-are as `saves` gives them, and `person` is the account they are for. Where the
-install saved more than one person's things, `others` lists the rest, each a
-`folder` and `saved`; every other account is then offered the card too, until
-something came over there. Core opens
-the card when that drive is there at sign-in or goes in later (`CORE.md`
+are as `saves` gives them, and `person` is the account the install made. Where
+it saved more than one person's things, `others` lists the rest, each a
+`folder` and `saved`. The order says nothing of whose is whose: the first may be
+Ann's though the account is Pat's. So the card asks, and every account is
+offered it until any of them came over there. Core opens the card when that drive is there at sign-in or goes in later (`CORE.md`
 § Saved things). `drives` marks such a drive `awaited`. `later` is the card's
 Not now; a `copy` that finished says they came, and names under `waiting` whose
 things on the same drive haven't come over in this account. The card says it
 once done, and to ask them first: another account's answers can't be seen. Undo
-takes the answer back, so whoever picked the wrong person is asked again. Both answers are kept in
+takes the answer back, so whoever picked the wrong person is asked again.
+Both answers are kept in
 `~/.local/share/split-rock/bring/saved-things.json`.
 
 ## The desktop's setup

@@ -1510,14 +1510,20 @@ private Q_SLOTS:
         QVERIFY(!readSavedThings(note, answer, pat).drive.isEmpty() && !readSavedThings(note, answer, pat).later);
         put(answer, R"({"came": [{"folder": "Pat", "saved": 9}]})");
         QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
-        // Two people's: each account is asked until theirs came over there.
+        // Two people's: each account is asked until something came over there.
         put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat", "others": [{"folder": "Ann", "saved": 10}]})");
         const QString ann = QStringLiteral("ann");
         QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
         QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), ann).drive.isEmpty());
         put(answer, R"({"came": [{"folder": "Ann", "saved": 10}]})");
         QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
-        QVERIFY(!readSavedThings(note, answer, pat).drive.isEmpty());
+        // Ann's was saved first, though the new account is Pat's.
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Ann", "saved": 9, "person": "pat", "others": [{"folder": "Pat", "saved": 10}]})");
+        QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), pat).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 10}], "later": null})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Ann", "saved": 9}], "later": null})");
+        QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
         put(note, "not json");
         QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
     }

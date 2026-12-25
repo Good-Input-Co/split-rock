@@ -32,21 +32,19 @@ SavedThings readSavedThings(const QString &note, const QString &answer, const QS
                            {QStringLiteral("saved"), words.value(QStringLiteral("saved"))}};
     };
     const QJsonObject first = save(noted);
-    QList<QJsonObject> mine{first};
-    // Another account is asked only where someone else's things were saved
-    // too, and until any of them came over there: the installer can't know
-    // which account will be whose.
+    // The installer can't know which account will be whose, and lists the
+    // saves in no order that says so: any of them that came over in this
+    // account ends the asking here, the first account's own included.
+    QList<QJsonObject> listed{first};
+    for (const QJsonValue &other : noted.value(QStringLiteral("others")).toArray())
+        listed.append(save(other));
+    // Another account is asked only where someone else's things were saved too.
     const QString whose = noted.value(QStringLiteral("person")).toString();
-    if (!whose.isEmpty() && whose != person) {
-        const QJsonArray others = noted.value(QStringLiteral("others")).toArray();
-        if (others.isEmpty())
-            return {};
-        for (const QJsonValue &other : others)
-            mine.append(save(other));
-    }
+    if (!whose.isEmpty() && whose != person && listed.size() == 1)
+        return {};
     const QJsonObject answered = read(answer);
     for (const QJsonValue &came : answered.value(QStringLiteral("came")).toArray()) {
-        if (mine.contains(save(came)))
+        if (listed.contains(save(came)))
             return {};
     }
     return {drive, save(answered.value(QStringLiteral("later"))) == first};
