@@ -36,14 +36,7 @@ CardFrame {
            : card.stage === "sending" ? "Talking to Good Input."
            : card.stage === "sent" ? "Your report helps the next person with the same\u00a0PC."
            : !card.looked ? ""
-           : card.job.computer + (card.job.shared ? ". You've sent a report from this PC." : ". Nothing has left this PC.")
-    }
-
-    CardNote {
-        objectName: "pcProblem"
-        visible: card.job.problem !== ""
-        text: card.job.problem
-        tone: theme.bad
+           : card.job.computer + (card.job.shared ? ". You've sent a report from this PC." : (card.job.tried ? ". Good Input has no report from this\u00a0PC." : ". Nothing has left this\u00a0PC."))
     }
 
     CardLooking {
@@ -64,6 +57,7 @@ CardFrame {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: card.question.title || ""
+                textFormat: Text.PlainText
                 color: theme.text
                 font.pixelSize: 20
                 font.weight: Font.DemiBold
@@ -72,6 +66,7 @@ CardFrame {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: card.question.detail || ""
+                textFormat: Text.PlainText
                 color: theme.quiet
                 font.pixelSize: 15
                 lineHeight: 1.35
@@ -137,6 +132,7 @@ CardFrame {
                     }
                     Text {
                         text: modelData.n + " " + modelData.words
+                        textFormat: Text.PlainText
                         color: theme.quiet
                         font.pixelSize: 13
                         font.weight: Font.Medium
@@ -196,12 +192,29 @@ CardFrame {
                         width: parent.width - 20
                         elide: Text.ElideRight
                         text: modelData.title + (modelData.state === "skipped" ? ", not checked" : "")
+                        textFormat: Text.PlainText
                         color: modelData.state === "skipped" ? theme.quiet : theme.text
                         font.pixelSize: 15
                     }
                 }
             }
         }
+    }
+
+    // Where it goes comes before what goes, so it is seen however long the
+    // list below runs.
+    Text {
+        textFormat: Text.PlainText
+        objectName: "pcGoes"
+        visible: card.stage === "sent" || (card.stage === "preview" && card.job.product !== "")
+        width: card.innerWidth
+        wrapMode: Text.WordWrap
+        text: card.stage === "sent"
+            ? "It counts toward this model's label on the public list. A model that's new to the list shows up once we've read its name. After a big update, check and send again: the new report takes the old one's\u00a0place."
+            : "It goes to goodinput.co and counts toward this model's label on the public list. Good Input sees your internet address as it arrives, and never puts it with the\u00a0report."
+        color: theme.quiet
+        font.pixelSize: 13
+        lineHeight: 1.35
     }
 
     // Exactly what goes, before it goes.
@@ -228,6 +241,7 @@ CardFrame {
                         Text {
                             width: parent.width
                             text: modelData.title
+                            textFormat: Text.PlainText
                             color: theme.text
                             font.pixelSize: 15
                             font.weight: Font.Medium
@@ -236,6 +250,7 @@ CardFrame {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             text: modelData.detail
+                            textFormat: Text.PlainText
                             color: theme.quiet
                             font.pixelSize: 13
                             lineHeight: 1.3
@@ -253,22 +268,16 @@ CardFrame {
         }
     }
 
-    Text {
-        visible: card.stage === "sent" || (card.stage === "preview" && card.job.product !== "")
-        width: card.innerWidth
-        wrapMode: Text.WordWrap
-        text: card.stage === "sent"
-            ? "It counts toward this model's label on the public list. A model that's new to the list shows up once we've read its name. After a big update, check and send again: the new report takes the old one's\u00a0place."
-            : "It goes to goodinput.co and counts toward this model's label on the public list. Good Input sees your internet address as it arrives, and never puts it with the\u00a0report."
-        color: theme.quiet
-        font.pixelSize: 13
-        lineHeight: 1.35
-    }
-
-    Flow {
-        width: card.innerWidth
-        spacing: 8
+    CardButtons {
+        frame: card
         visible: card.stage !== "looking" && card.stage !== "sending"
+        // Beside the buttons, where the person just tapped.
+        CardNote {
+            objectName: "pcProblem"
+            visible: card.job.problem !== ""
+            text: card.job.problem
+            tone: theme.bad
+        }
         Pill {
             objectName: "pcSend"
             visible: (card.stage === "done" && card.looked && card.job.product !== "") || card.stage === "preview"

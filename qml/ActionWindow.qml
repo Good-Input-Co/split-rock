@@ -142,7 +142,7 @@ Window {
     Component { id: restoreCard; RestoreCard {} }
     Component { id: healthCard; HealthCard {} }
     Component { id: protectorCard; ProtectorCard {} }
-    Component { id: pcCard; PcCheckCard {} }
+    Component { id: pcCard; PcCheckCard { viewBottom: scroller.contentY + scroller.height - body.y } }
     Component { id: changesCard; ChangesCard {} }
     Component { id: tidyCard; TidyCard {} }
     Component { id: bringCard; BringCard {} }

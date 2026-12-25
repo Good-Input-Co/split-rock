@@ -240,11 +240,11 @@ Ask words(const QString &id, const PcCheck::Look &look)
         return {QStringLiteral("Does the screen get brighter and dimmer?"),
                 QStringLiteral("Use the brightness keys, or the slider in the desktop's quick settings."), {}};
     if (id == QLatin1String("touch"))
-        return {QStringLiteral("Does the screen follow your finger?"),
-                QStringLiteral("Drag this card up and down, then tap your answer with a finger."), {}};
+        return {QStringLiteral("Does the screen answer your finger?"),
+                QStringLiteral("Tap Yes with a finger. If nothing happens, choose No with the mouse."), {}};
     if (id == QLatin1String("pen"))
         return {QStringLiteral("Does the pen work?"),
-                QStringLiteral("Move the pen just above the screen, then tap your answer with it."), {}};
+                QStringLiteral("Tap Yes with the pen. If nothing happens, choose No another way."), {}};
     if (id == QLatin1String("keylight"))
         return {QStringLiteral("Does the keyboard light up?"),
                 QStringLiteral("Use the keyboard light keys. It may need a dark room to show."), {}};
@@ -532,6 +532,7 @@ void PcCheck::check()
     m_questions.clear();
     m_asked = 0;
     m_problem.clear();
+    m_tried = false;
     m_shared = QSettings(Organization, Settings).value(QStringLiteral("shared")).toBool();
     setStage(QStringLiteral("looking"));
     run(asPerson(m_lookScript), 60000, [this](int, const QString &output) {
@@ -619,12 +620,15 @@ void PcCheck::send()
         return;
     m_problem.clear();
     const QJsonObject body = report(m_look, token(true));
+    m_tried = true;
     setStage(QStringLiteral("sending"));
     request("POST", body, [this](bool ok, int status) {
         if (!ok) {
             m_problem = status == 429 ? QStringLiteral("Too many reports came from this connection today. Try again tomorrow.")
+                      // The site is there, but not this part of it.
+                      : status == 404 ? QStringLiteral("Good Input isn't taking reports yet, so yours wasn't kept. Try again another day.")
                       : status == 0   ? QStringLiteral("Good Input didn't answer. Check the internet connection and try again.")
-                                      : QStringLiteral("Good Input couldn't take the report just now. Try again later.");
+                                      : QStringLiteral("Good Input couldn't take the report just now, so it wasn't kept. Try again later.");
             setStage(QStringLiteral("preview"));
             return;
         }

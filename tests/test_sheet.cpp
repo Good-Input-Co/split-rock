@@ -21,6 +21,8 @@
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 
 #include "AdminStandIn.h"
@@ -188,6 +190,29 @@ private Q_SLOTS:
         settle();
         QVERIFY(overflowing(full).isEmpty());
         shoot(full, QStringLiteral("53-pc-preview"));
+        // Send, and where the report goes, show before any scroll however
+        // short the window; Send stays in reach after one to the end.
+        QQuickItem *send = find(full, QStringLiteral("pcSend"));
+        QQuickItem *scroller = send;
+        while (scroller && !scroller->inherits("QQuickFlickable"))
+            scroller = scroller->parentItem();
+        QVERIFY(scroller);
+        const auto inside = [full](const QQuickItem *item) {
+            return QRectF(0, 0, full->width(), full->height()).contains(item->mapRectToScene(QRectF(0, 0, item->width(), item->height())));
+        };
+        for (const QSize size : {QSize(560, 680), QSize(420, 500), QSize(560, 1200), QSize(360, 360)}) {
+            window->setGeometry(0, 0, size.width(), size.height());
+            settle();
+            scroller->setProperty("contentY", 0);
+            QVERIFY(inside(send));
+            QVERIFY(inside(find(full, QStringLiteral("pcGoes"))));
+            scroller->setProperty("contentY", std::max(0.0, scroller->property("contentHeight").toReal() - size.height()));
+            QVERIFY(inside(send));
+            shoot(full, QStringLiteral("53b-pc-preview-%1x%2-end").arg(size.width()).arg(size.height()));
+        }
+        window->setGeometry(0, 0, 560, 680);
+        settle();
+        scroller->setProperty("contentY", std::max(0.0, scroller->property("contentHeight").toReal() - 680));
         QMetaObject::invokeMethod(find(full, QStringLiteral("pcSend")), "clicked");
         if (!service.isEmpty()) {
             QTRY_COMPARE(check->stage(), QStringLiteral("sent"));
@@ -198,6 +223,8 @@ private Q_SLOTS:
         QTRY_VERIFY(find(full, QStringLiteral("pcProblem"))->isVisible());
         QCOMPARE(check->stage(), QStringLiteral("preview"));
         settle();
+        QVERIFY(inside(find(full, QStringLiteral("pcProblem"))));
+        QVERIFY(inside(send));
         shoot(full, QStringLiteral("54-pc-not-sent"));
         // On a card as narrow as a window gets, nothing runs past its side.
         window->setWidth(360);
@@ -207,6 +234,70 @@ private Q_SLOTS:
         QVERIFY(overflowing(full).isEmpty());
         shoot(full, QStringLiteral("55-pc-narrow"));
         window->setWidth(560);
+        check->close();
+        QTRY_VERIFY(!full->isVisible());
+    }
+
+    // What a first look can meet instead: a site that isn't taking reports, a
+    // computer with nothing to send, and a look that stopped.
+    void checkThisPcSaysWhyItGoesNoFurther()
+    {
+        QTemporaryDir store;
+        Helpers h(store.path());
+        PcCheck *check = h.pcCheck();
+        check->setAttempt([](const QString &) {});
+        check->setNote([](const QString &) { QFAIL("Nothing was taken, so nothing is noted"); });
+        QTcpServer site;
+        QVERIFY(site.listen(QHostAddress::LocalHost));
+        connect(&site, &QTcpServer::newConnection, this, [&site] {
+            QTcpSocket *socket = site.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                socket->readAll();
+                socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                socket->disconnectFromHost();
+            });
+        });
+        check->setService(QUrl(QStringLiteral("http://127.0.0.1:%1/").arg(site.serverPort())));
+        const auto answerAll = [check] {
+            QTRY_COMPARE(check->stage(), QStringLiteral("asking"));
+            while (check->stage() == QLatin1String("asking"))
+                check->answer(QStringLiteral("works"));
+        };
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        const QString look = QStringLiteral("cat '" FIXTURES_DIR "/chores/pc-look.txt'");
+        check->setLookScript(look);
+        QVERIFY(h.openChore(QStringLiteral("pc")));
+        window->show();
+        window->setGeometry(0, 0, 560, 680);
+        QQuickWindow *full = window.get();
+        QVERIFY(QTest::qWaitForWindowExposed(full));
+        answerAll();
+        check->preview();
+        check->send();
+        QTRY_VERIFY(check->problem().contains(QStringLiteral("isn't taking reports yet")));
+        settle();
+        QVERIFY(find(full, QStringLiteral("pcProblem"))->isVisible());
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("57-pc-not-yet"));
+
+        check->setLookScript(look + QStringLiteral(" | sed 's/^id=.*/id=arch/; s/^shuffle=.*/shuffle=/'"));
+        check->back();
+        check->check();
+        answerAll();
+        settle();
+        QVERIFY(!find(full, QStringLiteral("pcSend"))->isVisible());
+        QVERIFY(find(full, QStringLiteral("pcClose"))->isVisible());
+        shoot(full, QStringLiteral("58-pc-nothing-to-send"));
+
+        check->setLookScript(QStringLiteral("echo '@@ dmi'"));
+        check->check();
+        QTRY_COMPARE(check->stage(), QStringLiteral("done"));
+        settle();
+        QVERIFY(find(full, QStringLiteral("pcProblem"))->isVisible());
+        QVERIFY(find(full, QStringLiteral("pcAgain"))->isVisible());
+        shoot(full, QStringLiteral("59-pc-stopped"));
         check->close();
         QTRY_VERIFY(!full->isVisible());
     }

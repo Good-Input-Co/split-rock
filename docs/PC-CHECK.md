@@ -42,6 +42,11 @@ report with the same number. Take my report back sends `DELETE` with the
 number and forgets it. A computer with neither inputOS nor Shuffle, or with no
 make or model, has nothing to send.
 
+A report that isn't taken is not kept to send later: the card says why beside
+its buttons, and stays on what would be sent. Until the site has the service,
+it says that Good Input isn't taking reports yet. The card never asks the site
+first, since nothing goes before Send.
+
 Where the register runs, as on inputOS, each report sent or taken back gets a
 line in its record, which What changed shows (`REGISTER.md`). Elsewhere the
 Helper alone remembers that a report was sent.

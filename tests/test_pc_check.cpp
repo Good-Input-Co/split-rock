@@ -237,6 +237,14 @@ private Q_SLOTS:
         QTRY_COMPARE(check.stage(), QStringLiteral("preview"));
         QVERIFY(!check.problem().isEmpty());
         QVERIFY(!check.shared());
+        QVERIFY(check.tried());
+        // Before the site takes reports, it says that and not to look at
+        // the connection.
+        service.status = 404;
+        check.send();
+        QTRY_VERIFY(check.problem().contains(QStringLiteral("isn't taking reports yet")));
+        QCOMPARE(check.stage(), QStringLiteral("preview"));
+        QVERIFY(!check.shared());
         service.close();
         check.send();
         QTRY_COMPARE(check.stage(), QStringLiteral("preview"));
