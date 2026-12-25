@@ -6,6 +6,7 @@
 #include "app/Product.h"
 #include "app/RestorePoints.h"
 #include "core/Notice.h"
+#include "settings/SettingsFile.h"
 
 #include <QDebug>
 #include <cmath>
@@ -903,7 +904,7 @@ QString HealthCheck::lastChecked() const
 
 bool HealthCheck::watched() const
 {
-    QSettings core(m_coreSettings, QSettings::IniFormat);
+    QSettings core(soundSettings(m_coreSettings), QSettings::IniFormat);
     return core.value(QStringLiteral("Enabled"), true).toBool()
         && core.value(QStringLiteral("Health/Enabled"), true).toBool();
 }

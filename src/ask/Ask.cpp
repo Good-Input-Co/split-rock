@@ -6,6 +6,7 @@
 #include "ask/LocalModel.h"
 #include "desk/Gate.h"
 #include "desk/Model.h"
+#include "settings/SettingsFile.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -256,22 +257,22 @@ Ask::~Ask() = default;
 
 bool Ask::enabled() const
 {
-    return QSettings(m_setup.settings, QSettings::IniFormat).value(QStringLiteral("Ask/Enabled"), true).toBool();
+    return QSettings(soundSettings(m_setup.settings), QSettings::IniFormat).value(QStringLiteral("Ask/Enabled"), true).toBool();
 }
 
 bool Ask::handsToCodex() const
 {
-    return QSettings(m_setup.settings, QSettings::IniFormat).value(QStringLiteral("Ask/HandToCodex"), false).toBool();
+    return QSettings(soundSettings(m_setup.settings), QSettings::IniFormat).value(QStringLiteral("Ask/HandToCodex"), false).toBool();
 }
 
 bool Ask::codexOnly() const
 {
-    return QSettings(m_setup.settings, QSettings::IniFormat).value(QStringLiteral("Ask/CodexOnly"), false).toBool();
+    return QSettings(soundSettings(m_setup.settings), QSettings::IniFormat).value(QStringLiteral("Ask/CodexOnly"), false).toBool();
 }
 
 void Ask::setCodexOnly(bool only)
 {
-    QSettings settings(m_setup.settings, QSettings::IniFormat);
+    QSettings settings(soundSettings(m_setup.settings), QSettings::IniFormat);
     settings.setValue(QStringLiteral("Ask/CodexOnly"), only);
     settings.sync();
 }

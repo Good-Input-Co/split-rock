@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "core/Layouts.h"
+#include "settings/SettingsFile.h"
 
 #include <QDBusArgument>
 #include <QDBusMessage>
@@ -161,8 +162,7 @@ QList<LayoutGroup> tidyGroups(const QList<LayoutGroup> &groups)
 QList<LayoutGroup> groupsFromJson(const QString &json)
 {
     QJsonDocument document = QJsonDocument::fromJson(json.toUtf8());
-    // An early Split Rock wrote each quote as a backslash. No app id holds
-    // either, so such a list reads back as it was meant.
+    // As it is kept, with a backslash for each quote (keptGroups).
     if (!document.isArray() && !json.contains(QLatin1Char('"')) && json.contains(QLatin1Char('\\')))
         document = QJsonDocument::fromJson(QString(json).replace(QLatin1Char('\\'), QLatin1Char('"')).toUtf8());
     QList<LayoutGroup> groups;
@@ -190,6 +190,15 @@ QString groupsToJson(const QList<LayoutGroup> &groups)
     return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
 }
 
+// The groups as the settings file keeps them. A quote in there wouldn't come
+// through KDE's tools (settings/SettingsFile.h), so each is a backslash. No app
+// id holds either; a list where one does stays as it is.
+static QString keptGroups(const QList<LayoutGroup> &groups)
+{
+    const QString json = groupsToJson(groups);
+    return json.contains(QLatin1Char('\\')) ? json : QString(json).replace(QLatin1Char('"'), QLatin1Char('\\'));
+}
+
 QList<LayoutGroup> groupsFrom(const QVariantList &answer)
 {
     QList<LayoutGroup> groups;
@@ -214,7 +223,7 @@ QList<QVariantMap> groupsToBus(const QList<LayoutGroup> &groups)
 
 QList<Layout> readLayouts(const QString &settingsFile)
 {
-    QSettings settings(settingsFile, QSettings::IniFormat);
+    QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     QList<std::pair<int, Layout>> found;
     for (const QString &group : settings.childGroups()) {
         const int n = layoutNumber(group);
@@ -224,7 +233,7 @@ QList<Layout> readLayouts(const QString &settingsFile)
         Layout layout;
         layout.id = QString::number(n);
         layout.name = settings.value(QStringLiteral("Name")).toString().trimmed();
-        layout.groups = groupsFromJson(settings.value(QStringLiteral("Groups")).toString());
+        layout.groups = groupsFromJson(settings.value(QStringLiteral("Groups")).toStringList().join(QLatin1Char(',')));
         layout.atSignIn = settings.value(QStringLiteral("AtSignIn"), false).toBool();
         layout.added = QDateTime::fromString(settings.value(QStringLiteral("Added")).toString(), Qt::ISODate);
         layout.opened = QDateTime::fromString(settings.value(QStringLiteral("Opened")).toString(), Qt::ISODate);
@@ -242,10 +251,10 @@ QList<Layout> readLayouts(const QString &settingsFile)
 Layout saveLayout(const QString &settingsFile, const QString &name, const QList<LayoutGroup> &groups, bool atSignIn,
                   const QDateTime &added)
 {
-    Layout layout{QString(), name.trimmed(), tidyGroups(groups), atSignIn, added, {}};
+    Layout layout{QString(), keptWords(name.trimmed()), tidyGroups(groups), atSignIn, added, {}};
     if (layout.name.isEmpty() || layout.groups.isEmpty())
         return {};
-    QSettings settings(settingsFile, QSettings::IniFormat);
+    QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     int next = 1;
     for (const QString &group : settings.childGroups()) {
         const int n = layoutNumber(group);
@@ -266,7 +275,7 @@ Layout saveLayout(const QString &settingsFile, const QString &name, const QList<
     settings.remove(group);
     settings.beginGroup(group);
     settings.setValue(QStringLiteral("Name"), layout.name);
-    settings.setValue(QStringLiteral("Groups"), groupsToJson(layout.groups));
+    settings.setValue(QStringLiteral("Groups"), keptGroups(layout.groups));
     settings.setValue(QStringLiteral("AtSignIn"), layout.atSignIn);
     settings.setValue(QStringLiteral("Added"), added.toUTC().toString(Qt::ISODate));
     if (!opened.isEmpty())
@@ -279,7 +288,7 @@ Layout saveLayout(const QString &settingsFile, const QString &name, const QList<
 bool removeLayout(const QString &settingsFile, const QString &id)
 {
     const QString group = groupOf(id);
-    QSettings settings(settingsFile, QSettings::IniFormat);
+    QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     if (group.isEmpty() || !settings.childGroups().contains(group))
         return false;
     settings.remove(group);
@@ -290,7 +299,7 @@ bool removeLayout(const QString &settingsFile, const QString &id)
 bool setLayoutAtSignIn(const QString &settingsFile, const QString &id, bool on)
 {
     const QString group = groupOf(id);
-    QSettings settings(settingsFile, QSettings::IniFormat);
+    QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     if (group.isEmpty() || !settings.childGroups().contains(group))
         return false;
     settings.setValue(group + QStringLiteral("/AtSignIn"), on);
@@ -301,7 +310,7 @@ bool setLayoutAtSignIn(const QString &settingsFile, const QString &id, bool on)
 bool setLayoutOpened(const QString &settingsFile, const QString &id, const QDateTime &when)
 {
     const QString group = groupOf(id);
-    QSettings settings(settingsFile, QSettings::IniFormat);
+    QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     if (group.isEmpty() || !settings.childGroups().contains(group))
         return false;
     settings.setValue(group + QStringLiteral("/Opened"), when.toUTC().toString(Qt::ISODate));
