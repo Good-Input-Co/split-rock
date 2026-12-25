@@ -16,24 +16,24 @@ Window {
     title: fact === "" ? helperName : helperName + " · " + fact
     readonly property string helperName: {
         switch (helpers.chore) {
-        case "update": return "Update"
-        case "space": return "Free up space"
-        case "install": return helpers.install.store ? "Add the app store" : helpers.install.yours ? "Your apps"
-                             : helpers.install.removing ? "Remove an app" : "Install a new app"
-        case "restore": return "Restore points"
-        case "health": return "Health check"
-        case "protector": return "Protector"
-        case "changes": return "What changed"
-        case "tidy": return "Tidy up Downloads"
+        case "update": return qsTr("Update")
+        case "space": return qsTr("Free up space")
+        case "install": return helpers.install.store ? qsTr("Add the app store") : helpers.install.yours ? qsTr("Your apps")
+                             : helpers.install.removing ? qsTr("Remove an app") : qsTr("Install a new app")
+        case "restore": return qsTr("Restore points")
+        case "health": return qsTr("Health check")
+        case "protector": return qsTr("Protector")
+        case "changes": return qsTr("What changed")
+        case "tidy": return qsTr("Tidy up Downloads")
         }
         return productTitle
     }
     readonly property string fact: {
         switch (helpers.chore) {
-        case "update": return helpers.update.waiting > 0 ? helpers.update.waiting + " waiting" : ""
-        case "space": return helpers.space.diskKb > 0 ? size(helpers.space.freeKb) + " free" : ""
-        case "health": return helpers.health.attention > 0 ? helpers.health.attention + " to look at" : ""
-        case "protector": return helpers.protector.alerts.length > 0 ? helpers.protector.alerts.length + " to decide" : ""
+        case "update": return helpers.update.waiting > 0 ? qsTr("%1 waiting").arg(helpers.update.waiting) : ""
+        case "space": return helpers.space.diskKb > 0 ? qsTr("%1 free").arg(size(helpers.space.freeKb)) : ""
+        case "health": return helpers.health.attention > 0 ? qsTr("%1 to look at").arg(helpers.health.attention) : ""
+        case "protector": return helpers.protector.alerts.length > 0 ? qsTr("%1 to decide").arg(helpers.protector.alerts.length) : ""
         }
         return ""
     }

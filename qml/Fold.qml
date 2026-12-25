@@ -5,7 +5,7 @@ import QtQuick
 // the person never needs to read.
 Column {
     id: fold
-    property string title: "Show details"
+    property string title: qsTr("Show details")
     property string body
     property bool open: false
     // The tallest the opened box grows before it scrolls.
@@ -141,7 +141,7 @@ Column {
                                 id: partsToggle
                                 anchors.verticalCenter: parent.verticalCenter
                                 textFormat: Text.PlainText
-                                text: (entry.partsOpen ? "▾ " : "▸ ") + "Show what's included"
+                                text: (entry.partsOpen ? "▾ " : "▸ ") + qsTr("Show what's included")
                                 color: theme.quiet
                                 font.pixelSize: 13
                                 font.weight: Font.Medium
@@ -188,11 +188,11 @@ Column {
         width: hideText.implicitWidth + 24
         height: 32
         Accessible.role: Accessible.Button
-        Accessible.name: "Hide"
+        Accessible.name: qsTr("Hide")
         Text {
             id: hideText
             anchors.verticalCenter: parent.verticalCenter
-            text: "▴ Hide"
+            text: qsTr("▴ Hide")
             color: theme.quiet
             font.pixelSize: 13
             font.weight: Font.Medium

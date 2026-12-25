@@ -91,17 +91,17 @@ CardFrame {
         icon: card.asking ? card.iconFor(card.confirming.kind) : Icons.undo
         spinning: card.stage === "looking" || card.stage === "working"
         heading: card.asking ? card.confirming.confirmTitle
-               : card.stage === "looking" ? "Looking at what changed"
+               : card.stage === "looking" ? qsTr("Looking at what changed")
                : card.stage === "working" ? card.job.now
-               : card.stage === "nothing" ? (card.job.whole ? "Nothing changed lately" : "Not everything was looked at")
-               : card.latest.title !== undefined ? "Your last change: " + card.latest.title
-               : "What changed lately"
+               : card.stage === "nothing" ? (card.job.whole ? qsTr("Nothing changed lately") : qsTr("Not everything was looked at"))
+               : card.latest.title !== undefined ? qsTr("Your last change: %1").arg(card.latest.title)
+               : qsTr("What changed lately")
         sub: card.asking ? card.confirming.confirmSub
-           : card.stage === "looking" ? "The last two weeks. It only reads; nothing changes."
-           : card.stage === "working" ? "This takes a moment. What changed looks again when it's done."
-           : card.stage === "nothing" ? (card.job.whole ? "No updates, installs, settings or stopped services in the last two weeks." : "Nothing was found in what was.")
-           : card.latest.title !== undefined ? card.latest.day + ". Undo puts it back as it was; below is everything else from the last two weeks."
-           : "The last two weeks, newest first. Each has its way back."
+           : card.stage === "looking" ? qsTr("The last two weeks. It only reads; nothing changes.")
+           : card.stage === "working" ? qsTr("This takes a moment. What changed looks again when it's done.")
+           : card.stage === "nothing" ? (card.job.whole ? qsTr("No updates, installs, settings or stopped services in the last two weeks.") : qsTr("Nothing was found in what was."))
+           : card.latest.title !== undefined ? "%1. Undo puts it back as it was; below is everything else from the last two weeks.".arg(card.latest.day)  // not translated: a second reader first
+           : "The last two weeks, newest first. Each has its way back."  // not translated: a second reader first
     }
 
     CardNote {
@@ -141,13 +141,13 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             enabled: !helpers.changing && !helpers.choreBusy
-            text: "Do it"
+            text: "Do it"  // not translated: a second reader first
             onClicked: card.doIt()
         }
         Pill {
             objectName: "changesShowMe"
             visible: card.asking && card.confirming.page !== ""
-            text: "Show me how instead"
+            text: "Show me how instead"  // not translated: a second reader first
             onClicked: {
                 card.job.openSettings(card.confirming.page)
                 card.confirming = null
@@ -155,7 +155,7 @@ CardFrame {
         }
         Pill {
             objectName: "changesNotNow"
-            text: "Not now"
+            text: qsTr("Not now")
             onClicked: card.confirming = null
         }
     }
@@ -179,7 +179,7 @@ CardFrame {
         toneInk: theme.hueInk
         iconPath: Icons.undo
         enabled: !helpers.changing
-        text: "Undo it"
+        text: qsTr("Undo it")
         onClicked: helpers.undoChange(card.latest.change)
     }
 
@@ -235,7 +235,7 @@ CardFrame {
                     detail: modelData.detail
                     trailing: opensOther && canAct ? modelData.actionLabel : ""
                     opens: opensOther && canAct
-                    button: asks ? (card.copied === modelData.id ? "Copied" : "Copy for help")
+                    button: asks ? (card.copied === modelData.id ? qsTr("Copied") : qsTr("Copy for help"))
                           : canAct && !opensOther ? modelData.actionLabel : ""
                     buttonQuiet: asks
                     onClicked: card.act(modelData)
@@ -245,7 +245,7 @@ CardFrame {
         Pill {
             visible: !card.all && card.items.length > 8
             implicitHeight: 40
-            text: "Show " + (card.items.length - 8) + " more"
+            text: qsTr("Show %1 more").arg(card.items.length - 8)
             onClicked: card.all = true
         }
     }
@@ -259,7 +259,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             iconPath: Icons.refresh
-            text: "Look again"
+            text: qsTr("Look again")
             onClicked: card.job.check()
         }
         Pill {
@@ -267,7 +267,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Close"
+            text: qsTr("Close")
             onClicked: card.job.close()
         }
     }

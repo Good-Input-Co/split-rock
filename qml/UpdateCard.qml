@@ -38,58 +38,61 @@ CardFrame {
         spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "clearing" || card.stage === "updating"
         heading: {
             switch (card.stage) {
-            case "looking": return "Looking for updates"
-            case "rechecking": return "Checking the list once more"
-            case "confirming": return "Shuffle may need its own update first"
-            case "nothing": return "Everything is up to date"
-            case "unfetched": return "Couldn't check for updates"
-            case "cutoff": return "The last update was cut off"
-            case "inside": return "Updates wait in a restore point"
-            case "clearing": return "Putting it right"
-            case "updating": return "Updating this computer"
-            case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
-            case "failed": return card.carrying ? "The update carries on by itself" : card.pointless ? pointsAsk.heading : "The update didn't finish"
+            case "looking": return qsTr("Looking for updates")
+            case "rechecking": return qsTr("Checking the list once more")
+            case "confirming": return qsTr("Shuffle may need its own update first")
+            case "nothing": return qsTr("Everything is up to date")
+            case "unfetched": return qsTr("Couldn't check for updates")
+            case "cutoff": return qsTr("The last update was cut off")
+            case "inside": return "Updates wait in a restore point"  // not translated: a second reader first
+            case "clearing": return qsTr("Putting it right")
+            case "updating": return qsTr("Updating this computer")
+            case "done": return card.heldDone ? qsTr("Updated, with some waiting for %1").arg(card.result.heldFor) : qsTr("This computer is up to date")
+            case "failed": return card.carrying ? qsTr("The update carries on by itself") : card.pointless ? pointsAsk.heading : qsTr("The update didn't finish")
             }
             if (card.holding)
                 return card.held.heading
             if (card.plan.system < 0)
-                return "Update this computer"
+                return qsTr("Update this computer")
             if (card.onlyParts)
-                return card.plan.system === 1 ? "1 system update is waiting" : card.plan.system + " system updates are waiting"
+                return card.plan.system === 1 ? qsTr("1 system update is waiting") : qsTr("%1 system updates are waiting").arg(card.plan.system)
             const count = card.plan.system + card.plan.apps
-            return count === 1 ? "1 update is waiting" : count + " updates are waiting"
+            return count === 1 ? qsTr("1 update is waiting") : qsTr("%1 updates are waiting").arg(count)
         }
         sub: {
             switch (card.stage) {
-            case "looking": return "Checking what's new, the news from Arch, and that it's a good moment."
-            case "rechecking": return "Making sure nothing new arrived since you read it."
-            case "confirming": return "Read the note below. Updating anyway is your call."
-            case "unfetched": return "The list of what's new couldn't be fetched. Check that this computer is online, then try again."
+            case "looking": return qsTr("Checking what's new, the news from Arch, and that it's a good moment.")
+            case "rechecking": return qsTr("Making sure nothing new arrived since you read it.")
+            case "confirming": return "Read the note below. Updating anyway is your call."  // not translated: a second reader first
+            case "unfetched": return qsTr("The list of what's new couldn't be fetched. Check that this computer is online, then try again.")
             case "nothing": return card.plan.community > 0
-                                   ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
-                                   : "Nothing needs doing."
-            case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+                                   ? (card.plan.community === 1
+                                      ? qsTr("Nothing else needs doing. %1 app from the AUR has an update, which %2 leaves to you.")
+                                      : qsTr("Nothing else needs doing. %1 apps from the AUR have updates, which %2 leaves to you."))
+                                         .arg(card.plan.community).arg(productName)
+                                   : qsTr("Nothing needs doing.")
+            case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."  // not translated: a second reader first
                                   : card.job.cutOffNote !== "" ? card.job.cutOffNote
-                                  : "It stopped before it finished, so nothing can install. Put it right, then update again."
-            case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
-            case "clearing": return "Clearing what it left behind."
-            case "updating": return "You can keep working. The computer stays awake until it's done."
-            case "done": return card.result.installed === 1 ? "1 package was updated."
-                               : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
-            case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
+                                  : "It stopped before it finished, so nothing can install. Put it right, then update again."  // not translated: a second reader first
+            case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."  // not translated: a second reader first
+            case "clearing": return qsTr("Clearing what it left behind.")
+            case "updating": return qsTr("You can keep working. The computer stays awake until it's done.")
+            case "done": return card.result.installed === 1 ? qsTr("1 package was updated.")
+                               : card.result.installed > 0 ? qsTr("%1 packages were updated.").arg(card.result.installed) : ""
+            case "failed": return card.carrying ? qsTr("It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished.")
                                                 : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why
             }
             if (card.holding)
                 return card.held.sub
             if (card.onlyParts)
-                return (card.plan.download ? card.plan.download + " to download. " : "") + "No app you use changes."
+                return (card.plan.download ? qsTr("%1 to download.").arg(card.plan.download) + " " : "") + qsTr("No app you use changes.")
             const parts = []
             if (card.plan.system > 0)
-                parts.push(card.plan.system + " for the system")
+                parts.push(qsTr("%1 for the system").arg(card.plan.system))
             if (card.plan.apps > 0)
-                parts.push(card.plan.apps + (card.plan.apps === 1 ? " app" : " apps"))
-            const sub = parts.join(" and ")
-            return card.plan.download ? sub + " · " + card.plan.download + " to download" : sub
+                parts.push(card.plan.apps === 1 ? qsTr("1 app") : qsTr("%1 apps").arg(card.plan.apps))
+            const sub = parts.join(" " + qsTr("and", "between two amounts") + " ")
+            return card.plan.download ? sub + " · " + qsTr("%1 to download").arg(card.plan.download) : sub
         }
     }
 
@@ -107,7 +110,7 @@ CardFrame {
         visible: card.reading && card.plan.changed === true
         width: card.innerWidth
         tone: theme.warn
-        text: "The list changed since you looked. Read it again before updating."
+        text: qsTr("The list changed since you looked. Read it again before updating.")
     }
 
     Column {
@@ -116,7 +119,7 @@ CardFrame {
         width: card.innerWidth
         spacing: 6
         Text {
-            text: "Big pieces in this update"
+            text: qsTr("Big pieces in this update")
             color: theme.quiet
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -182,8 +185,8 @@ CardFrame {
     // packages.
     Repeater {
         model: card.holding ? [
-            { title: "Waiting for " + card.held["for"] + "'s build", waiting: true },
-            { title: "Ready now", waiting: false }
+            { title: qsTr("Waiting for %1's build").arg(card.held["for"]), waiting: true },
+            { title: qsTr("Ready now"), waiting: false }
         ].filter(g => g.waiting || card.plan.apps > 0 || card.held.restOk) : []
         Column {
             id: heldGroup
@@ -248,7 +251,7 @@ CardFrame {
                     id: groupToggle
                     anchors.verticalCenter: parent.verticalCenter
                     textFormat: Text.PlainText
-                    text: (heldGroup.open ? "▾ " : "▸ ") + (heldGroup.waiting ? "Show what's waiting" : "Show what's included")
+                    text: (heldGroup.open ? "▾ " : "▸ ") + (heldGroup.waiting ? qsTr("Show what's waiting") : qsTr("Show what's included"))
                     color: theme.quiet
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -284,7 +287,7 @@ CardFrame {
                         anchors.verticalCenter: parent.verticalCenter
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
-                        text: (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
+                        text: (modelData.from ? modelData.from + " → " : qsTr("new") + " · ") + modelData.to
                         color: theme.quiet
                         font.family: theme.mono
                         font.pixelSize: 13
@@ -308,7 +311,7 @@ CardFrame {
         width: card.innerWidth
         spacing: 6
         Text {
-            text: "Everything this installs"
+            text: qsTr("Everything this installs")
             color: theme.quiet
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -377,9 +380,9 @@ CardFrame {
                             anchors.verticalCenter: parent.verticalCenter
                             textFormat: Text.StyledText
                             text: ((card.plan.parts || 0) > 0
-                                   ? "System parts<font color=\"" + theme.quiet + "\"> · " + card.plan.parts
-                                     + (card.plan.parts === 1 ? " item" : " items") + "</font>"
-                                   : "Versions")
+                                   ? qsTr("System parts") + "<font color=\"" + theme.quiet + "\"> · "
+                                     + (card.plan.parts === 1 ? qsTr("1 item") : qsTr("%1 items").arg(card.plan.parts)) + "</font>"
+                                   : qsTr("Versions"))
                             color: theme.text
                             font.pixelSize: 14
                         }
@@ -397,7 +400,7 @@ CardFrame {
                             id: partsToggle
                             anchors.verticalCenter: parent.verticalCenter
                             textFormat: Text.PlainText
-                            text: (listColumn.partsOpen ? "▾ " : "▸ ") + "Show what's included"
+                            text: (listColumn.partsOpen ? "▾ " : "▸ ") + qsTr("Show what's included")
                             color: theme.quiet
                             font.pixelSize: 13
                             font.weight: Font.Medium
@@ -432,7 +435,7 @@ CardFrame {
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
                                 textFormat: Text.PlainText
-                                text: modelData.app ? "app" : (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
+                                text: modelData.app ? "app" : (modelData.from ? modelData.from + " → " : qsTr("new") + " · ") + modelData.to
                                 color: modelData.step ? theme.warn : theme.quiet
                                 font.family: theme.mono
                                 font.pixelSize: 13
@@ -459,18 +462,18 @@ CardFrame {
         spacing: 18
         CardFact {
             icon: Icons.shield
-            label: card.plan.snapshots ? "Restore point first" : "No restore point"
+            label: card.plan.snapshots ? qsTr("Restore point first") : qsTr("No restore point")
             tone: card.plan.snapshots ? theme.good : theme.warn
         }
         CardFact {
             visible: card.plan.system !== 0
             icon: Icons.lock
-            label: "Needs your password"
+            label: qsTr("Needs your password")
         }
         CardFact {
             visible: card.plan.restartLikely
             icon: Icons.power
-            label: "Restart after"
+            label: qsTr("Restart after")
         }
     }
 
@@ -493,43 +496,43 @@ CardFrame {
             objectName: "updateStillWaiting"
             visible: card.heldDone
             tone: theme.warn
-            text: (card.result.heldBack === 1 ? "1 update is" : card.result.heldBack + " updates are")
-                  + " still waiting for " + card.result.heldFor + "'s build. Open Update again once it's out."
+            text: card.result.heldBack === 1 ? qsTr("1 update is still waiting for %1's build. Open Update again once it's out.").arg(card.result.heldFor)
+                  : qsTr("%1 updates are still waiting for %2's build. Open Update again once it's out.").arg(card.result.heldBack).arg(card.result.heldFor)
         }
         CardNote {
             visible: card.stage === "done" && card.result.restart
             tone: theme.accent
-            text: "Restart to finish: the new parts start with the computer."
+            text: qsTr("Restart to finish: the new parts start with the computer.")
         }
         CardNote {
             objectName: "updateCarryOn"
             visible: card.stage === "done" && !card.result.restart
             tone: theme.good
-            text: "Nothing needs a restart: it's safe to carry on as you are."
+            text: qsTr("Nothing needs a restart: it's safe to carry on as you are.")
         }
         CardNote {
             visible: card.stage === "done" && (card.result.settingsFiles || []).length > 0
             text: {
                 const n = (card.result.settingsFiles || []).length
-                return (n === 1 ? "1 settings file has" : n + " settings files have")
-                    + " a new version beside yours. Yours were kept."
+                return n === 1 ? "1 settings file has a new version beside yours. Yours was kept."  // not translated: a second reader first
+                               : "%1 settings files have a new version beside yours. Yours were kept.".arg(n)  // not translated: a second reader first
             }
         }
         CardNote {
             visible: card.stage === "done" && (card.result.failedServices || []).length > 0
             tone: theme.bad
-            text: "Not running since: " + (card.result.failedServices || []).join(", ") + ". Health check shows what stopped."
+            text: qsTr("Not running since: %1. Health check shows what stopped.").arg((card.result.failedServices || []).join(", "))
         }
         CardNote {
             visible: card.result.restorePoint >= 0
             tone: theme.good
-            text: "Restore point " + card.result.restorePoint + " was taken just before, if anything seems wrong."
+            text: "Restore point " + card.result.restorePoint + " was taken just before, if anything seems wrong."  // not translated: a second reader first
         }
     }
 
     Fold {
         width: card.innerWidth
-        title: "Show what it did"
+        title: qsTr("Show what it did")
         body: card.stage === "updating" || card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 
@@ -553,7 +556,7 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             iconPath: card.goBack ? Icons.history : Icons.lock
-            text: card.goBack ? "Restore points" : "Put it right"
+            text: card.goBack ? qsTr("Restore points") : "Put it right"  // not translated: a second reader first
             onClicked: card.goBack ? helpers.openChore("restore") : card.job.clearCutOff()
         }
         Pill {
@@ -566,7 +569,7 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             iconPath: Icons.history
-            text: "Restore points"
+            text: qsTr("Restore points")
             onClicked: helpers.openChore("restore")
         }
         Pill {
@@ -580,7 +583,7 @@ CardFrame {
             toneInk: theme.hueInk
             enabled: !card.blocked
             iconPath: Icons.refresh
-            text: "Update"
+            text: qsTr("Update")
             onClicked: card.job.start()
         }
         Pill {
@@ -594,7 +597,7 @@ CardFrame {
             toneInk: theme.hueInk
             enabled: !card.blocked
             iconPath: Icons.refresh
-            text: "Update the rest"
+            text: qsTr("Update the rest")
             onClicked: card.job.startRest()
         }
         Pill {
@@ -608,7 +611,7 @@ CardFrame {
             toneInk: theme.hueInk
             enabled: !card.blocked
             iconPath: card.held.restOk === true ? "" : Icons.refresh
-            text: card.held.restOk === true ? "Update apps only" : "Update apps"
+            text: card.held.restOk === true ? qsTr("Update apps only") : qsTr("Update apps")
             onClicked: card.job.startApps()
         }
         Pill {
@@ -621,7 +624,7 @@ CardFrame {
             tone: theme.bad
             toneInk: theme.hueInk
             iconPath: Icons.refresh
-            text: "Update anyway"
+            text: "Update anyway"  // not translated: a second reader first
             onClicked: card.job.confirm()
         }
         Pill {
@@ -634,7 +637,7 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             iconPath: Icons.power
-            text: "Restart now"
+            text: qsTr("Restart now")
             onClicked: card.job.restart()
         }
         Pill {
@@ -643,7 +646,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Try again"
+            text: qsTr("Try again")
             onClicked: card.job.check()
         }
         Pill {
@@ -651,8 +654,8 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: card.holding && card.plan.apps <= 0 && card.held.restOk !== true ? "Close"
-                  : card.reading || card.stage === "cutoff" || card.stage === "inside" ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
+            text: card.holding && card.plan.apps <= 0 && card.held.restOk !== true ? qsTr("Close")
+                  : card.reading || card.stage === "cutoff" || card.stage === "inside" ? qsTr("Not now") : card.stage === "done" && card.result.restart ? qsTr("Later") : qsTr("Close")
             onClicked: card.job.close()
         }
     }

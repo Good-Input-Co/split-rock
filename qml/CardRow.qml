@@ -34,7 +34,7 @@ Rectangle {
     property string list
     // The list by the names people know, where it has them (Fold.entries).
     property var entries: []
-    property string listTitle: "Show which"
+    property string listTitle: qsTr("Show which")
     // Room kept at its end for controls of the card's own, such as Do it.
     property real reserve: 0
     signal clicked()

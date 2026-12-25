@@ -1,0 +1,1426 @@
+# Brazilian Portuguese translation of split-rock.
+# Machine-made first translation; corrections from native speakers are welcome.
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: split-rock\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/split-rock/issues\n"
+"POT-Creation-Date: 2026-10-30 14:21+0000\n"
+"PO-Revision-Date: 2026-10-30 00:00+0000\n"
+"Last-Translator: Claude\n"
+"Language-Team: Brazilian Portuguese\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: qml/ActionWindow.qml qml/UpdateCard.qml
+msgid "Update"
+msgstr "Atualizar"
+
+#: qml/ActionWindow.qml qml/SpaceCard.qml
+msgid "Free up space"
+msgstr "Liberar espaço"
+
+#: qml/ActionWindow.qml qml/InstallCard.qml
+msgid "Add the app store"
+msgstr "Adicionar a loja de apps"
+
+#: qml/ActionWindow.qml qml/InstallCard.qml qml/SpaceCard.qml
+msgid "Your apps"
+msgstr "Seus apps"
+
+#: qml/ActionWindow.qml
+msgid "Install a new app"
+msgstr "Instalar um app novo"
+
+#: qml/ActionWindow.qml qml/InstallCard.qml
+msgid "Remove an app"
+msgstr "Remover um app"
+
+#: qml/ActionWindow.qml qml/UpdateCard.qml
+msgid "Restore points"
+msgstr "Pontos de restauração"
+
+#: qml/ActionWindow.qml
+msgid "Health check"
+msgstr "Verificação de saúde"
+
+#: qml/ActionWindow.qml
+msgid "Protector"
+msgstr "Protector"
+
+#: qml/ActionWindow.qml
+msgid "What changed"
+msgstr "O que mudou"
+
+#: qml/ActionWindow.qml qml/SpaceCard.qml
+msgid "Tidy up Downloads"
+msgstr "Arrumar Downloads"
+
+#: qml/ActionWindow.qml
+msgid "%1 waiting"
+msgstr "%1 em espera"
+
+#: qml/ActionWindow.qml
+msgid "%1 free"
+msgstr "%1 livres"
+
+#: qml/ActionWindow.qml
+msgid "%1 to look at"
+msgstr "%1 para olhar"
+
+#: qml/ActionWindow.qml
+msgid "%1 to decide"
+msgstr "%1 para decidir"
+
+#: qml/CardNote.qml
+msgid "Read it"
+msgstr "Ler"
+
+#: qml/CardProgress.qml
+msgid "%1 of %2"
+msgstr "%1 de %2"
+
+#: qml/CardRow.qml qml/SpaceCard.qml
+msgid "Show which"
+msgstr "Ver quais"
+
+#: qml/ChangesCard.qml
+msgid "Looking at what changed"
+msgstr "Vendo o que mudou"
+
+#: qml/ChangesCard.qml qml/SpaceCard.qml qml/TidyCard.qml
+msgid "Not everything was looked at"
+msgstr "Nem tudo foi verificado"
+
+#: qml/ChangesCard.qml
+msgid "Nothing changed lately"
+msgstr "Nada mudou ultimamente"
+
+#: qml/ChangesCard.qml
+msgid "Your last change: %1"
+msgstr "Sua última mudança: %1"
+
+#: qml/ChangesCard.qml
+msgid "What changed lately"
+msgstr "O que mudou ultimamente"
+
+#: qml/ChangesCard.qml
+msgid "The last two weeks. It only reads; nothing changes."
+msgstr "As duas últimas semanas. Só lê; nada muda."
+
+#: qml/ChangesCard.qml
+msgid "This takes a moment. What changed looks again when it's done."
+msgstr "Leva um momento. Ao terminar, a lista é lida de novo."
+
+#: qml/ChangesCard.qml
+msgid ""
+"No updates, installs, settings or stopped services in the last two weeks."
+msgstr "Nenhuma atualização, instalação, configuração ou serviço parado nas duas últimas semanas."
+
+#: qml/ChangesCard.qml
+msgid "Nothing was found in what was."
+msgstr "Nada foi encontrado no que foi verificado."
+
+#: qml/ChangesCard.qml qml/CodexWindow.qml qml/InstallCard.qml
+#: qml/SpaceCard.qml qml/TidyCard.qml qml/UpdateCard.qml
+msgid "Not now"
+msgstr "Agora não"
+
+#: qml/ChangesCard.qml
+msgid "Undo it"
+msgstr "Desfazer"
+
+#: qml/ChangesCard.qml qml/HealthCard.qml
+msgid "Copied"
+msgstr "Copiado"
+
+#: qml/ChangesCard.qml qml/HealthCard.qml
+msgid "Copy for help"
+msgstr "Copiar para pedir ajuda"
+
+#: qml/ChangesCard.qml qml/RestoreCard.qml
+msgid "Show %1 more"
+msgstr "Mostrar mais %1"
+
+#: qml/ChangesCard.qml qml/ProtectorCard.qml
+msgid "Look again"
+msgstr "Olhar de novo"
+
+#: qml/ChangesCard.qml qml/CodexWindow.qml qml/HealthCard.qml
+#: qml/InstallCard.qml qml/ProtectorCard.qml qml/RestoreCard.qml
+#: qml/RestorePointChoice.qml qml/SpaceCard.qml qml/TidyCard.qml
+#: qml/UpdateCard.qml qml/WindowBar.qml
+msgid "Close"
+msgstr "Fechar"
+
+#: qml/CodexWindow.qml
+msgid "Ask Codex"
+msgstr "Perguntar ao Codex"
+
+#: qml/CodexWindow.qml
+msgid "With your ChatGPT plan · closes when you're done"
+msgstr "Com seu plano do ChatGPT · fecha quando você terminar"
+
+#: qml/CodexWindow.qml
+msgid "Codex is thinking…"
+msgstr "O Codex está pensando…"
+
+#: qml/CodexWindow.qml
+msgid "Codex read: %1"
+msgstr "O Codex leu: %1"
+
+#: qml/CodexWindow.qml
+msgid "Making the change…"
+msgstr "Fazendo a mudança…"
+
+#: qml/CodexWindow.qml qml/InstallCard.qml qml/ProtectorCard.qml
+#: qml/TidyCard.qml
+msgid "Done"
+msgstr "Concluído"
+
+#: qml/CodexWindow.qml
+msgid "That didn't work. Nothing else was changed."
+msgstr "Não funcionou. Nada mais foi alterado."
+
+#: qml/CodexWindow.qml
+msgid "Putting it back…"
+msgstr "Voltando a como era…"
+
+#: qml/CodexWindow.qml
+msgid "Put back as it was"
+msgstr "Voltou a ser como era"
+
+#: qml/CodexWindow.qml
+msgid "Putting it back didn't work"
+msgstr "Não foi possível voltar a como era"
+
+#: qml/CodexWindow.qml
+msgid "Do it"
+msgstr "Fazer"
+
+#: qml/CodexWindow.qml
+msgid "Undo"
+msgstr "Desfazer"
+
+#: qml/CodexWindow.qml
+msgid "Starting Codex…"
+msgstr "Iniciando o Codex…"
+
+#: qml/CodexWindow.qml
+msgid "Sign in to Codex with ChatGPT"
+msgstr "Entre no Codex com o ChatGPT"
+
+#: qml/CodexWindow.qml
+msgid "Finish signing in to ChatGPT in your browser."
+msgstr "Termine de entrar no ChatGPT no seu navegador."
+
+#: qml/CodexWindow.qml
+msgid "Signed in. Codex is ready for your bigger questions."
+msgstr "Conectado. O Codex está pronto para suas perguntas maiores."
+
+#: qml/CodexWindow.qml
+msgid ""
+"Codex signs you in through its own page, and your ChatGPT plan pays for what "
+"it does. %1 never sees your password, your account or your bill."
+msgstr "O Codex faz sua entrada na página dele, e seu plano do ChatGPT paga o que ele faz. %1 nunca vê sua senha, sua conta nem sua fatura."
+
+#: qml/CodexWindow.qml qml/SettingsWindow.qml
+msgid "Sign in"
+msgstr "Entrar"
+
+#: qml/CodexWindow.qml
+msgid "Open the sign-in page again"
+msgstr "Abrir a página de login de novo"
+
+#: qml/CodexWindow.qml
+msgid "Ask Codex something else"
+msgstr "Perguntar outra coisa ao Codex"
+
+#: qml/CodexWindow.qml
+msgid "Keep as a note"
+msgstr "Guardar como nota"
+
+#: qml/CodexWindow.qml
+msgid "Kept as a note"
+msgstr "Guardado como nota"
+
+#: qml/CodexWindow.qml
+msgid "Open the note"
+msgstr "Abrir a nota"
+
+#: qml/CodexWindow.qml qml/SettingsWindow.qml
+msgid "Stop"
+msgstr "Parar"
+
+#: qml/Fold.qml
+msgid "Show details"
+msgstr "Mostrar detalhes"
+
+#: qml/Fold.qml qml/UpdateCard.qml
+msgid "Show what's included"
+msgstr "Ver o que está incluído"
+
+#: qml/Fold.qml
+msgid "Hide"
+msgstr "Ocultar"
+
+#: qml/Fold.qml
+msgid "▴ Hide"
+msgstr "▴ Ocultar"
+
+#: qml/HealthCard.qml
+msgid "Checking this computer"
+msgstr "Verificando este computador"
+
+#: qml/HealthCard.qml
+msgid "All good"
+msgstr "Tudo certo"
+
+#: qml/HealthCard.qml
+msgid "%1 things to look at"
+msgstr "%1 coisas para olhar"
+
+#: qml/HealthCard.qml
+msgid "1 thing to look at"
+msgstr "1 coisa para olhar"
+
+#: qml/HealthCard.qml
+msgid "It only reads; nothing changes."
+msgstr "Só lê; nada muda."
+
+#: qml/HealthCard.qml
+msgid "Checked %1."
+msgstr "Verificado: %1."
+
+#: qml/HealthCard.qml
+msgid "It runs by itself once a week."
+msgstr "Ela roda sozinha uma vez por semana."
+
+#: qml/HealthCard.qml
+msgid "to look at"
+msgstr "para olhar"
+
+#: qml/HealthCard.qml
+msgid "Check again"
+msgstr "Verificar de novo"
+
+#: qml/InstallCard.qml
+msgid "Looking for %1"
+msgstr "Procurando %1"
+
+#: qml/InstallCard.qml
+msgid "No apps you added"
+msgstr "Nenhum app adicionado por você"
+
+#: qml/InstallCard.qml
+msgid "Nothing installed fits “%1”"
+msgstr "Nada instalado corresponde a “%1”"
+
+#: qml/InstallCard.qml
+msgid "Remove which app?"
+msgstr "Remover qual app?"
+
+#: qml/InstallCard.qml
+msgid "Nothing found for “%1”"
+msgstr "Nada encontrado para “%1”"
+
+#: qml/InstallCard.qml
+msgid "Apps for “%1”"
+msgstr "Apps para “%1”"
+
+#: qml/InstallCard.qml
+msgid "Remove %1?"
+msgstr "Remover %1?"
+
+#: qml/InstallCard.qml
+msgid "Installing %1"
+msgstr "Instalando %1"
+
+#: qml/InstallCard.qml
+msgid "Removing %1"
+msgstr "Removendo %1"
+
+#: qml/InstallCard.qml
+msgid "%1 is installed"
+msgstr "%1 está instalado"
+
+#: qml/InstallCard.qml
+msgid "%1 is removed"
+msgstr "%1 foi removido"
+
+#: qml/InstallCard.qml
+msgid "This computer has no app store yet"
+msgstr "Este computador ainda não tem loja de apps"
+
+#: qml/InstallCard.qml
+msgid "This computer has the app store"
+msgstr "Este computador tem a loja de apps"
+
+#: qml/InstallCard.qml
+msgid "Adding the app store"
+msgstr "Adicionando a loja de apps"
+
+#: qml/InstallCard.qml
+msgid "The app store is added"
+msgstr "A loja de apps foi adicionada"
+
+#: qml/InstallCard.qml
+msgid "Adding the app store carries on by itself"
+msgstr "A loja de apps continua sendo adicionada sozinha"
+
+#: qml/InstallCard.qml
+msgid "Removing %1 carries on by itself"
+msgstr "A remoção de %1 continua sozinha"
+
+#: qml/InstallCard.qml
+msgid "Installing %1 carries on by itself"
+msgstr "A instalação de %1 continua sozinha"
+
+#: qml/InstallCard.qml
+msgid "Adding the app store didn't finish"
+msgstr "A loja de apps não terminou de ser adicionada"
+
+#: qml/InstallCard.qml
+msgid "Installing didn't finish"
+msgstr "A instalação não terminou"
+
+#: qml/InstallCard.qml
+msgid "Removing didn't finish"
+msgstr "A remoção não terminou"
+
+#: qml/InstallCard.qml
+msgid "Install an app"
+msgstr "Instalar um app"
+
+#: qml/InstallCard.qml
+msgid "Say which app, and %1 finds it on this computer."
+msgstr "Diga qual app, e %1 o encontra neste computador."
+
+#: qml/InstallCard.qml
+msgid "Say what you need, and %1 finds the apps for it."
+msgstr "Diga o que você precisa, e %1 encontra os apps para isso."
+
+#: qml/InstallCard.qml
+msgid "Among the apps installed on this computer."
+msgstr "Entre os apps instalados neste computador."
+
+#: qml/InstallCard.qml
+msgid "Looking at the apps you added."
+msgstr "Vendo os apps que você adicionou."
+
+#: qml/InstallCard.qml
+msgid "From %1 and Flathub."
+msgstr "De %1 e do Flathub."
+
+#: qml/InstallCard.qml
+msgid ""
+"Apps you install from %1 or Flathub, web apps and Android apps show here."
+msgstr "Os apps que você instala de %1 ou do Flathub, os apps da web e os do Android aparecem aqui."
+
+#: qml/InstallCard.qml
+msgid "1 app you added takes %1. Biggest first."
+msgstr "1 app que você adicionou ocupa %1. O maior primeiro."
+
+#: qml/InstallCard.qml
+msgid "%1 apps you added take %2. Biggest first."
+msgstr "%1 apps que você adicionou ocupam %2. O maior primeiro."
+
+#: qml/InstallCard.qml
+msgid ""
+"Try its name as the app menu shows it. Parts the system needs aren't listed."
+msgstr "Tente o nome como o menu de apps mostra. As partes de que o sistema precisa não aparecem."
+
+#: qml/InstallCard.qml
+msgid "Tap the one to remove. Nothing is removed until you say yes."
+msgstr "Toque no app a remover. Nada é removido até você confirmar."
+
+#: qml/InstallCard.qml
+msgid "Try other words, such as what you want to do with it."
+msgstr "Tente outras palavras, como o que você quer fazer com ele."
+
+#: qml/InstallCard.qml
+msgid "Apps from %1 come first: they update with the rest of the computer."
+msgstr "Os apps de %1 vêm primeiro: eles são atualizados com o resto do computador."
+
+#: qml/InstallCard.qml
+msgid "%1 comes free."
+msgstr "%1 ficam livres."
+
+#: qml/InstallCard.qml
+msgid "From Flathub."
+msgstr "Do Flathub."
+
+#: qml/InstallCard.qml qml/SpaceCard.qml
+msgid "You can keep working."
+msgstr "Você pode continuar trabalhando."
+
+#: qml/InstallCard.qml
+msgid "It's in the app menu now."
+msgstr "Já está no menu de apps."
+
+#: qml/InstallCard.qml
+msgid "To have it back, install it again from Install an app."
+msgstr "Para tê-lo de volta, instale-o de novo em “Instalar um app”."
+
+#: qml/InstallCard.qml
+msgid "To have it back, install it again from this card."
+msgstr "Para tê-lo de volta, instale-o de novo por este cartão."
+
+#: qml/InstallCard.qml
+msgid ""
+"Adding it lets you get apps like Spotify, Zoom and Steam with one tap, here "
+"or in Discover."
+msgstr "Com ela você instala apps como Spotify, Zoom e Steam com um toque, aqui ou no Discover."
+
+#: qml/InstallCard.qml
+msgid "Discover is in your apps, with Flathub's apps in it."
+msgstr "O Discover está entre seus apps, com os apps do Flathub nele."
+
+#: qml/InstallCard.qml
+msgid "This takes a minute or two on a good connection. You can keep working."
+msgstr "Leva um ou dois minutos com uma boa conexão. Você pode continuar trabalhando."
+
+#: qml/InstallCard.qml
+msgid ""
+"Discover is in your apps, and Install an app now finds Flathub's apps too."
+msgstr "O Discover está entre seus apps, e “Instalar um app” agora encontra também os do Flathub."
+
+#: qml/InstallCard.qml qml/SpaceCard.qml
+msgid ""
+"It keeps going with this card closed. What changed shows when it's done."
+msgstr "Continua mesmo com este cartão fechado. “O que mudou” mostra quando terminar."
+
+#: qml/InstallCard.qml
+msgid "What do you need?"
+msgstr "Do que você precisa?"
+
+#: qml/InstallCard.qml
+msgid "What do you need? A PDF editor, a photo app…"
+msgstr "Do que você precisa? De preferência em inglês: PDF editor…"
+
+#: qml/InstallCard.qml
+msgid "Which app? Its name, as the app menu shows it"
+msgstr "Qual app? O nome, como o menu de apps mostra"
+
+#: qml/InstallCard.qml
+msgid "PDF editor"
+msgstr "Editor de PDF"
+
+#: qml/InstallCard.qml
+msgid "Photo editor"
+msgstr "Editor de fotos"
+
+#: qml/InstallCard.qml
+msgid "Video player"
+msgstr "Player de vídeo"
+
+#: qml/InstallCard.qml
+msgid "Office suite"
+msgstr "Pacote de escritório"
+
+#: qml/InstallCard.qml
+msgid "Password manager"
+msgstr "Gerenciador de senhas"
+
+#: qml/InstallCard.qml
+msgid "Still looking at the apps on this computer…"
+msgstr "Ainda vendo os apps deste computador…"
+
+#: qml/InstallCard.qml
+msgid "Still looking in %1 and Flathub…"
+msgstr "Ainda procurando em %1 e no Flathub…"
+
+#: qml/InstallCard.qml
+msgid "also on Flathub"
+msgstr "também no Flathub"
+
+#: qml/InstallCard.qml
+msgid "Install"
+msgstr "Instalar"
+
+#: qml/InstallCard.qml qml/ProtectorCard.qml
+msgid "Open"
+msgstr "Abrir"
+
+#: qml/InstallCard.qml qml/SettingsWindow.qml
+msgid "Remove"
+msgstr "Remover"
+
+#: qml/InstallCard.qml
+msgid "Install %1"
+msgstr "Instalar %1"
+
+#: qml/InstallCard.qml qml/RestoreCard.qml
+msgid "Open %1"
+msgstr "Abrir %1"
+
+#: qml/InstallCard.qml
+msgid "Remove %1"
+msgstr "Remover %1"
+
+#: qml/InstallCard.qml
+msgid "The app store window, in your apps"
+msgstr "A janela da loja de apps, entre seus apps"
+
+#: qml/InstallCard.qml
+msgid "Where most apps come from, kept apart from the system"
+msgstr "De onde vem a maioria dos apps, separada do sistema"
+
+#: qml/InstallCard.qml
+msgid ""
+"Most apps come from the app store, and this computer doesn't have it yet."
+msgstr "A maioria dos apps vem da loja de apps, e este computador ainda não a tem."
+
+#: qml/InstallCard.qml
+msgid "Apps from %1 need your password, once per app"
+msgstr "Os apps de %1 pedem sua senha, uma vez por app"
+
+#: qml/InstallCard.qml
+msgid "Apps from %1 need your password"
+msgstr "Os apps de %1 pedem sua senha"
+
+#: qml/InstallCard.qml qml/SpaceCard.qml qml/TidyCard.qml qml/UpdateCard.qml
+msgid "Show what it did"
+msgstr "Ver o que foi feito"
+
+#: qml/InstallCard.qml
+msgid "Open Discover"
+msgstr "Abrir o Discover"
+
+#: qml/InstallCard.qml
+msgid "Find apps"
+msgstr "Procurar apps"
+
+#: qml/InstallCard.qml
+msgid "Find it"
+msgstr "Procurar"
+
+#: qml/InstallCard.qml qml/RestoreCard.qml
+msgid "Back"
+msgstr "Voltar"
+
+#: qml/InstallCard.qml
+msgid "Keep it"
+msgstr "Manter"
+
+#: qml/InstallCard.qml
+msgid "Find another"
+msgstr "Procurar outro"
+
+#: qml/InstallCard.qml
+msgid "Back to your apps"
+msgstr "Voltar aos seus apps"
+
+#: qml/InstallCard.qml
+msgid "Remove an app instead"
+msgstr "Remover um app em vez disso"
+
+#: qml/InstallCard.qml
+msgid "Stop waiting"
+msgstr "Parar de esperar"
+
+#: qml/ProtectorCard.qml
+msgid "today"
+msgstr "hoje"
+
+#: qml/ProtectorCard.qml
+msgid "yesterday"
+msgstr "ontem"
+
+#: qml/ProtectorCard.qml
+msgid "%1 days ago"
+msgstr "há %1 dias"
+
+#: qml/ProtectorCard.qml
+msgid "Downloads"
+msgstr "Downloads"
+
+#: qml/ProtectorCard.qml
+msgid "Downloads aren't checked."
+msgstr "Os downloads não são verificados."
+
+#: qml/ProtectorCard.qml
+msgid "Checked for known malware as they arrive; %1 today."
+msgstr "Verificados ao chegar contra malware conhecido; %1 hoje."
+
+#: qml/ProtectorCard.qml
+msgid "Checked for known malware as they arrive."
+msgstr "Verificados ao chegar contra malware conhecido."
+
+#: qml/ProtectorCard.qml
+msgid "Off: downloads aren't checked."
+msgstr "Desativado: os downloads não são verificados."
+
+#: qml/ProtectorCard.qml
+msgid "Turn off"
+msgstr "Desativar"
+
+#: qml/ProtectorCard.qml
+msgid "Turn on"
+msgstr "Ativar"
+
+#: qml/ProtectorCard.qml
+msgid "Starting by itself"
+msgstr "Início por conta própria"
+
+#: qml/ProtectorCard.qml
+msgid "Anything new set to start is shown here first."
+msgstr "Tudo de novo que vá iniciar sozinho aparece primeiro aqui."
+
+#: qml/ProtectorCard.qml
+msgid "Off: a program could set itself to start without a word."
+msgstr "Desativado: um programa poderia se colocar para iniciar sem avisar."
+
+#: qml/ProtectorCard.qml
+msgid "Passwords and keys"
+msgstr "Senhas e chaves"
+
+#: qml/ProtectorCard.qml
+msgid "Firewall"
+msgstr "Firewall"
+
+#: qml/ProtectorCard.qml
+msgid "Nothing on the network can connect in. Apps connect out as usual."
+msgstr "Nada na rede pode se conectar aqui. Os apps se conectam para fora como sempre."
+
+#: qml/ProtectorCard.qml
+msgid "Off: anything on the network can try to connect in."
+msgstr "Desativado: qualquer coisa na rede pode tentar se conectar aqui."
+
+#: qml/ProtectorCard.qml
+msgid "System tightening"
+msgstr "Reforço do sistema"
+
+#: qml/ProtectorCard.qml
+msgid "Kernel settings and parts a desktop never needs are locked down."
+msgstr "As configurações do kernel e as partes de que um desktop nunca precisa ficam fechadas."
+
+#: qml/ProtectorCard.qml
+msgid "Off: the system's looser settings apply from the next start."
+msgstr "Desativado: as configurações mais frouxas do sistema valem a partir do próximo início."
+
+#: qml/ProtectorCard.qml
+msgid "Remote login"
+msgstr "Login remoto"
+
+#: qml/ProtectorCard.qml
+msgid "Security check"
+msgstr "Verificação de segurança"
+
+#: qml/ProtectorCard.qml
+msgid "Checking now; it takes a minute or two."
+msgstr "Verificando agora; leva um ou dois minutos."
+
+#: qml/ProtectorCard.qml
+msgid "Not run yet. It runs by itself once a week."
+msgstr "Ainda não rodou. Ela roda sozinha uma vez por semana."
+
+#: qml/ProtectorCard.qml
+msgid "Checked %1: nothing to fix."
+msgstr "Verificado %1: nada a corrigir."
+
+#: qml/ProtectorCard.qml
+msgid "Checked %1: 1 thing worth a look. Health check copies it for help."
+msgstr "Verificado %1: 1 coisa merece uma olhada. A verificação de saúde a copia para pedir ajuda."
+
+#: qml/ProtectorCard.qml
+msgid "Checked %1: %2 things worth a look. Health check copies them for help."
+msgstr "Verificado %1: %2 coisas merecem uma olhada. A verificação de saúde as copia para pedir ajuda."
+
+#: qml/ProtectorCard.qml
+msgid "Check now"
+msgstr "Verificar agora"
+
+#: qml/ProtectorCard.qml
+msgid "Hourly copies of your files"
+msgstr "Cópias dos seus arquivos a cada hora"
+
+#: qml/ProtectorCard.qml
+msgid "Bring a file back"
+msgstr "Trazer um arquivo de volta"
+
+#: qml/ProtectorCard.qml
+msgid "%1 today"
+msgstr "hoje %1"
+
+#: qml/ProtectorCard.qml
+msgid "yesterday %1"
+msgstr "ontem %1"
+
+#: qml/ProtectorCard.qml
+msgid "Looking at Protector"
+msgstr "Vendo o Protector"
+
+#: qml/ProtectorCard.qml
+msgid "Protector isn't running"
+msgstr "O Protector não está rodando"
+
+#: qml/ProtectorCard.qml
+msgid "1 thing to decide"
+msgstr "1 coisa para decidir"
+
+#: qml/ProtectorCard.qml
+msgid "%1 things to decide"
+msgstr "%1 coisas para decidir"
+
+#: qml/ProtectorCard.qml
+msgid "Protection is partly off"
+msgstr "A proteção está em parte desativada"
+
+#: qml/ProtectorCard.qml
+msgid "Protected"
+msgstr "Protegido"
+
+#: qml/ProtectorCard.qml
+msgid ""
+"It runs underneath the desktop, as part of the system. Restarting the "
+"computer starts it again."
+msgstr "Ele roda por baixo da área de trabalho, como parte do sistema. Reiniciar o computador o inicia de novo."
+
+#: qml/ProtectorCard.qml
+msgid ""
+"Rules and known-malware lists, no AI. Nothing it sees leaves this computer."
+msgstr "Regras e listas de malware conhecido, sem IA. Nada do que ele vê sai deste computador."
+
+#: qml/ProtectorCard.qml
+msgid "to decide"
+msgstr "para decidir"
+
+#: qml/ProtectorCard.qml
+msgid "set aside"
+msgstr "separado"
+
+#: qml/ProtectorCard.qml
+msgid "on guard"
+msgstr "de guarda"
+
+#: qml/ProtectorCard.qml
+msgid "Matched %1"
+msgstr "Reconhecido como %1"
+
+#: qml/ProtectorCard.qml
+msgid "a known harmful program"
+msgstr "um programa nocivo conhecido"
+
+#: qml/ProtectorCard.qml
+msgid "Stopped from starting by itself"
+msgstr "Impedido de iniciar sozinho"
+
+#: qml/ProtectorCard.qml
+msgid "Watching"
+msgstr "Vigiando"
+
+#: qml/ProtectorCard.qml
+msgid "Your files at %1"
+msgstr "Seus arquivos, %1"
+
+#: qml/ProtectorCard.qml
+msgid "Pick a time to look back to"
+msgstr "Escolha um momento para rever"
+
+#: qml/ProtectorCard.qml
+msgid "No hourly copies yet. The first is made within the hour."
+msgstr "Ainda não há cópias. A primeira é feita em até uma hora."
+
+#: qml/ProtectorCard.qml
+msgid "The newest copy"
+msgstr "A cópia mais recente"
+
+#: qml/ProtectorCard.qml
+msgid "Look"
+msgstr "Ver"
+
+#: qml/ProtectorCard.qml
+msgid "Nothing of yours in this folder at that time."
+msgstr "Não havia nada seu nesta pasta naquele momento."
+
+#: qml/ProtectorCard.qml
+msgid "%1 · changed %2"
+msgstr "%1 · alterado %2"
+
+#: qml/ProtectorCard.qml
+msgid "Folder"
+msgstr "Pasta"
+
+#: qml/ProtectorCard.qml
+msgid "Bring back"
+msgstr "Trazer de volta"
+
+#: qml/ProtectorCard.qml
+msgid "Other times"
+msgstr "Outros momentos"
+
+#: qml/ProtectorCard.qml
+msgid "Up a folder"
+msgstr "Subir uma pasta"
+
+#: qml/RestoreCard.qml
+msgid "Limine's restore tool"
+msgstr "A ferramenta de restauração do Limine"
+
+#: qml/RestoreCard.qml
+msgid "Looking at restore points"
+msgstr "Vendo os pontos de restauração"
+
+#: qml/RestoreCard.qml
+msgid "No restore points yet"
+msgstr "Ainda não há pontos de restauração"
+
+#: qml/RestoreCard.qml
+msgid "This computer doesn't take restore points"
+msgstr "Este computador não cria pontos de restauração"
+
+#: qml/RestoreCard.qml
+msgid "Seeing them needs your password"
+msgstr "Para vê-los é preciso sua senha"
+
+#: qml/RestoreCard.qml
+msgid "%1 restore points"
+msgstr "%1 pontos de restauração"
+
+#: qml/RestoreCard.qml
+msgid "1 restore point"
+msgstr "1 ponto de restauração"
+
+#: qml/RestoreCard.qml
+msgid "Automatic"
+msgstr "Automático"
+
+#: qml/RestoreCard.qml
+msgid "number %1"
+msgstr "número %1"
+
+#: qml/RestoreCard.qml qml/SpaceCard.qml qml/UpdateCard.qml
+msgid "Needs your password"
+msgstr "Pede sua senha"
+
+#: qml/RestoreCard.qml
+msgid "Show them"
+msgstr "Mostrar"
+
+#: qml/RestoreCard.qml
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: qml/SettingsWindow.qml
+msgid "Split Rock Settings"
+msgstr "Configurações do Split Rock"
+
+#: qml/SettingsWindow.qml
+msgid "The model"
+msgstr "O modelo"
+
+#: qml/SettingsWindow.qml
+msgid "Ask"
+msgstr "Perguntar"
+
+#: qml/SettingsWindow.qml
+msgid "Answers questions about this computer, in Search's Ask tab."
+msgstr "Responde perguntas sobre este computador, na aba Perguntar da Pesquisa."
+
+#: qml/SettingsWindow.qml
+msgid ""
+"Ask isn't on this computer. It answers here once Split Rock's Ask is "
+"installed."
+msgstr "O Perguntar não está neste computador. Ele responde aqui quando o Perguntar do Split Rock for instalado."
+
+#: qml/SettingsWindow.qml
+msgid "Ask in Search"
+msgstr "Perguntar na Pesquisa"
+
+#: qml/SettingsWindow.qml
+msgid "Answers questions in Search's Ask tab."
+msgstr "Responde perguntas na aba Perguntar da Pesquisa."
+
+#: qml/SettingsWindow.qml
+msgid "Off. Search shows the Helpers alone."
+msgstr "Desativado. A Pesquisa mostra só os Ajudantes."
+
+#: qml/SettingsWindow.qml
+msgid "Who answers"
+msgstr "Quem responde"
+
+#: qml/SettingsWindow.qml
+msgid "%1, with Codex for bigger fixes"
+msgstr "%1, com o Codex para correções maiores"
+
+#: qml/SettingsWindow.qml
+msgid ""
+"The default. %1 answers here, private and offline once it's downloaded. A "
+"bigger fix goes to Codex only when you tap Ask Codex."
+msgstr "O padrão. %1 responde aqui, com privacidade e sem internet depois de baixado. Uma correção maior só vai para o Codex quando você toca em “Perguntar ao Codex”."
+
+#: qml/SettingsWindow.qml
+msgid "Codex only"
+msgstr "Só o Codex"
+
+#: qml/SettingsWindow.qml
+msgid ""
+"No download. Questions go to Codex online when you tap, on your ChatGPT "
+"plan. Warnings about scams and passwords still come from this computer."
+msgstr "Nada a baixar. As perguntas vão para o Codex online quando você toca, no seu plano do ChatGPT. Os avisos sobre golpes e senhas continuam vindo deste computador."
+
+#: qml/SettingsWindow.qml
+msgid "Needs Codex, which isn't installed on this computer."
+msgstr "Precisa do Codex, que não está instalado neste computador."
+
+#: qml/SettingsWindow.qml
+msgid "The model on this computer"
+msgstr "O modelo neste computador"
+
+#: qml/SettingsWindow.qml
+msgid "llama.cpp, which runs it, isn't installed. Install it first."
+msgstr "O llama.cpp, que o executa, não está instalado. Instale-o primeiro."
+
+#: qml/SettingsWindow.qml
+msgid "%1 · downloaded"
+msgstr "%1 · baixado"
+
+#: qml/SettingsWindow.qml
+msgid "%1% of %2"
+msgstr "%1% de %2"
+
+#: qml/SettingsWindow.qml
+msgid "%1 · not downloaded"
+msgstr "%1 · não baixado"
+
+#: qml/SettingsWindow.qml
+msgid "Not downloaded"
+msgstr "Não baixado"
+
+#: qml/SettingsWindow.qml
+msgid "Download"
+msgstr "Baixar"
+
+#: qml/SettingsWindow.qml
+msgid "Codex isn't installed"
+msgstr "O Codex não está instalado"
+
+#: qml/SettingsWindow.qml
+msgid "Sign in with ChatGPT"
+msgstr "Entrar com o ChatGPT"
+
+#: qml/SettingsWindow.qml
+msgid "Signed in with ChatGPT"
+msgstr "Conectado com o ChatGPT"
+
+#: qml/SettingsWindow.qml
+msgid "Codex isn't installed on this computer."
+msgstr "O Codex não está instalado neste computador."
+
+#: qml/SettingsWindow.qml
+msgid ""
+"Your plan pays for what Codex does. Split Rock never sees your account or "
+"bill."
+msgstr "Seu plano paga o que o Codex faz. O Split Rock nunca vê sua conta nem sua fatura."
+
+#: qml/SettingsWindow.qml
+msgid ""
+"Codex signs you in through its own page, and your ChatGPT plan pays for what "
+"it does. Split Rock never sees your password, your account or your bill."
+msgstr "O Codex faz sua entrada na página dele, e seu plano do ChatGPT paga o que ele faz. O Split Rock nunca vê sua senha, sua conta nem sua fatura."
+
+#: qml/SettingsWindow.qml
+msgid "Sign out"
+msgstr "Sair"
+
+#: qml/SpaceCard.qml
+msgid "Looking for space to free up"
+msgstr "Procurando espaço para liberar"
+
+#: qml/SpaceCard.qml
+msgid "Nothing needs clearing"
+msgstr "Nada para limpar"
+
+#: qml/SpaceCard.qml
+msgid "Freeing up space"
+msgstr "Liberando espaço"
+
+#: qml/SpaceCard.qml
+msgid "Freed up %1"
+msgstr "%1 liberados"
+
+#: qml/SpaceCard.qml
+msgid "Freeing up space carries on by itself"
+msgstr "A liberação de espaço continua sozinha"
+
+#: qml/SpaceCard.qml
+msgid "Freeing up space didn't finish"
+msgstr "A liberação de espaço não terminou"
+
+#: qml/SpaceCard.qml
+msgid "Up to %1 can come free"
+msgstr "Até %1 podem ser liberados"
+
+#: qml/SpaceCard.qml
+msgid "Pick what to clear"
+msgstr "Escolha o que limpar"
+
+#: qml/SpaceCard.qml
+msgid ""
+"Old copies, logs, crash reports and leftovers. Nothing changes until you say."
+msgstr "Cópias antigas, registros, relatórios de falhas e sobras. Nada muda até você mandar."
+
+#: qml/SpaceCard.qml qml/TidyCard.qml
+msgid "The computer was too busy. Try again in a moment."
+msgstr "O computador estava ocupado demais. Tente de novo daqui a pouco."
+
+#: qml/SpaceCard.qml
+msgid "There are no leftovers worth clearing."
+msgstr "Não há sobras que valha a pena limpar."
+
+#: qml/SpaceCard.qml
+msgid "%1 free of %2."
+msgstr "%1 livres de %2."
+
+#: qml/SpaceCard.qml qml/TidyCard.qml
+msgid "The computer was too busy to look at everything."
+msgstr "O computador estava ocupado demais para verificar tudo."
+
+#: qml/SpaceCard.qml
+msgid "Apps you added take %1. See which, biggest first."
+msgstr "Os apps que você adicionou ocupam %1. Veja quais, o maior primeiro."
+
+#: qml/SpaceCard.qml
+msgid "Old downloads and copies, to the Trash"
+msgstr "Downloads e cópias antigos, para a lixeira"
+
+#: qml/SpaceCard.qml
+msgid "These %1 packages will be removed"
+msgstr "Estes %1 pacotes serão removidos"
+
+#: qml/SpaceCard.qml
+msgid "This package will be removed"
+msgstr "Este pacote será removido"
+
+#: qml/SpaceCard.qml qml/UpdateCard.qml
+msgid "No restore point"
+msgstr "Sem ponto de restauração"
+
+#: qml/SpaceCard.qml qml/UpdateCard.qml
+msgid "Restore point first"
+msgstr "Antes, um ponto de restauração"
+
+#: qml/SpaceCard.qml
+msgid "%1 is free now."
+msgstr "Agora há %1 livres."
+
+#: qml/SpaceCard.qml
+msgid "Free up %1"
+msgstr "Liberar %1"
+
+#: qml/SpaceCard.qml qml/TidyCard.qml qml/UpdateCard.qml
+msgid "Try again"
+msgstr "Tentar de novo"
+
+#: qml/TidyCard.qml
+msgid "Looking through Downloads"
+msgstr "Vendo os Downloads"
+
+#: qml/TidyCard.qml
+msgid "Nothing to tidy up"
+msgstr "Nada para arrumar"
+
+#: qml/TidyCard.qml
+msgid "Moving to the Trash"
+msgstr "Movendo para a lixeira"
+
+#: qml/TidyCard.qml
+msgid "%1 files are in the Trash"
+msgstr "%1 arquivos estão na lixeira"
+
+#: qml/TidyCard.qml
+msgid "1 file is in the Trash"
+msgstr "1 arquivo está na lixeira"
+
+#: qml/TidyCard.qml
+msgid "Tidying up didn't finish"
+msgstr "A arrumação não terminou"
+
+#: qml/TidyCard.qml
+msgid "%1 can go to the Trash"
+msgstr "%1 podem ir para a lixeira"
+
+#: qml/TidyCard.qml
+msgid "Pick what to move"
+msgstr "Escolha o que mover"
+
+#: qml/TidyCard.qml
+msgid "Downloads and the Desktop only. Nothing moves until you say."
+msgstr "Só Downloads e a Área de trabalho. Nada é movido até você mandar."
+
+#: qml/TidyCard.qml
+msgid ""
+"No copies, installers or old files are waiting in Downloads or on the "
+"Desktop."
+msgstr "Não há cópias, instaladores nem arquivos antigos em Downloads ou na Área de trabalho."
+
+#: qml/TidyCard.qml
+msgid "Open the Trash"
+msgstr "Abrir a lixeira"
+
+#: qml/TidyCard.qml
+msgid "Move %1 to the Trash"
+msgstr "Mover %1 para a lixeira"
+
+#: qml/TidyCard.qml
+msgid "Move to the Trash"
+msgstr "Mover para a lixeira"
+
+#: qml/UpdateCard.qml
+msgid "Looking for updates"
+msgstr "Procurando atualizações"
+
+#: qml/UpdateCard.qml
+msgid "Checking the list once more"
+msgstr "Conferindo a lista mais uma vez"
+
+#: qml/UpdateCard.qml
+msgid "Shuffle may need its own update first"
+msgstr "O Shuffle talvez precise da própria atualização antes"
+
+#: qml/UpdateCard.qml
+msgid "Everything is up to date"
+msgstr "Tudo está atualizado"
+
+#: qml/UpdateCard.qml
+msgid "Couldn't check for updates"
+msgstr "Não foi possível procurar atualizações"
+
+#: qml/UpdateCard.qml
+msgid "The last update was cut off"
+msgstr "A última atualização foi interrompida"
+
+#: qml/UpdateCard.qml
+msgid "Putting it right"
+msgstr "Consertando"
+
+#: qml/UpdateCard.qml
+msgid "Updating this computer"
+msgstr "Atualizando este computador"
+
+#: qml/UpdateCard.qml
+msgid "This computer is up to date"
+msgstr "Este computador está atualizado"
+
+#: qml/UpdateCard.qml
+msgid "Updated, with some waiting for %1"
+msgstr "Atualizado, com algo esperando %1"
+
+#: qml/UpdateCard.qml
+msgid "The update carries on by itself"
+msgstr "A atualização continua sozinha"
+
+#: qml/UpdateCard.qml
+msgid "The update didn't finish"
+msgstr "A atualização não terminou"
+
+#: qml/UpdateCard.qml
+msgid "Update this computer"
+msgstr "Atualizar este computador"
+
+#: qml/UpdateCard.qml
+msgid "%1 system updates are waiting"
+msgstr "%1 atualizações do sistema em espera"
+
+#: qml/UpdateCard.qml
+msgid "1 system update is waiting"
+msgstr "1 atualização do sistema em espera"
+
+#: qml/UpdateCard.qml
+msgid "%1 updates are waiting"
+msgstr "%1 atualizações em espera"
+
+#: qml/UpdateCard.qml
+msgid "1 update is waiting"
+msgstr "1 atualização em espera"
+
+#: qml/UpdateCard.qml
+msgid "Checking what's new, the news from Arch, and that it's a good moment."
+msgstr "Conferindo o que há de novo, as notícias do Arch e se é uma boa hora."
+
+#: qml/UpdateCard.qml
+msgid "Making sure nothing new arrived since you read it."
+msgstr "Conferindo se nada novo chegou desde que você leu."
+
+#: qml/UpdateCard.qml
+msgid ""
+"The list of what's new couldn't be fetched. Check that this computer is "
+"online, then try again."
+msgstr "Não foi possível obter a lista de novidades. Confira se este computador está online e tente de novo."
+
+#: qml/UpdateCard.qml
+msgid ""
+"Nothing else needs doing. %1 app from the AUR has an update, which %2 leaves "
+"to you."
+msgstr "Nada mais a fazer. %1 app do AUR tem uma atualização, que %2 deixa com você."
+
+#: qml/UpdateCard.qml
+msgid ""
+"Nothing else needs doing. %1 apps from the AUR have updates, which %2 leaves "
+"to you."
+msgstr "Nada mais a fazer. %1 apps do AUR têm atualizações, que %2 deixa com você."
+
+#: qml/UpdateCard.qml
+msgid "Nothing needs doing."
+msgstr "Nada a fazer."
+
+#: qml/UpdateCard.qml
+msgid "Clearing what it left behind."
+msgstr "Limpando o que ela deixou."
+
+#: qml/UpdateCard.qml
+msgid "You can keep working. The computer stays awake until it's done."
+msgstr "Você pode continuar trabalhando. O computador não suspende até terminar."
+
+#: qml/UpdateCard.qml
+msgid "1 package was updated."
+msgstr "1 pacote foi atualizado."
+
+#: qml/UpdateCard.qml
+msgid "%1 packages were updated."
+msgstr "%1 pacotes foram atualizados."
+
+#: qml/UpdateCard.qml
+msgid ""
+"It keeps going with this card closed, and the computer stays awake until "
+"it's done. What changed shows when it's finished."
+msgstr "Continua mesmo com este cartão fechado, e o computador não suspende até terminar. “O que mudou” mostra quando terminar."
+
+#: qml/UpdateCard.qml
+msgid "%1 to download."
+msgstr "%1 para baixar."
+
+#: qml/UpdateCard.qml
+msgid "No app you use changes."
+msgstr "Nenhum app que você usa muda."
+
+#: qml/UpdateCard.qml
+msgid "%1 for the system"
+msgstr "%1 para o sistema"
+
+#: qml/UpdateCard.qml
+msgid "%1 apps"
+msgstr "%1 apps"
+
+#: qml/UpdateCard.qml
+msgid "1 app"
+msgstr "1 app"
+
+#: qml/UpdateCard.qml
+msgctxt "between two amounts"
+msgid "and"
+msgstr "e"
+
+#: qml/UpdateCard.qml
+msgid "%1 to download"
+msgstr "%1 para baixar"
+
+#: qml/UpdateCard.qml
+msgid "The list changed since you looked. Read it again before updating."
+msgstr "A lista mudou desde que você olhou. Leia de novo antes de atualizar."
+
+#: qml/UpdateCard.qml
+msgid "Big pieces in this update"
+msgstr "Partes grandes desta atualização"
+
+#: qml/UpdateCard.qml
+msgid "Waiting for %1's build"
+msgstr "Esperando a versão de %1"
+
+#: qml/UpdateCard.qml
+msgid "Ready now"
+msgstr "Pronto agora"
+
+#: qml/UpdateCard.qml
+msgid "Show what's waiting"
+msgstr "Ver o que está esperando"
+
+#: qml/UpdateCard.qml
+msgid "new"
+msgstr "novo"
+
+#: qml/UpdateCard.qml
+msgid "Everything this installs"
+msgstr "Tudo o que é instalado"
+
+#: qml/UpdateCard.qml
+msgid "System parts"
+msgstr "Partes do sistema"
+
+#: qml/UpdateCard.qml
+msgid "%1 items"
+msgstr "%1 itens"
+
+#: qml/UpdateCard.qml
+msgid "1 item"
+msgstr "1 item"
+
+#: qml/UpdateCard.qml
+msgid "Versions"
+msgstr "Versões"
+
+#: qml/UpdateCard.qml
+msgid "Restart after"
+msgstr "Reiniciar depois"
+
+#: qml/UpdateCard.qml
+msgid ""
+"1 update is still waiting for %1's build. Open Update again once it's out."
+msgstr "1 atualização ainda espera a versão de %1. Abra “Atualizar” de novo quando ela sair."
+
+#: qml/UpdateCard.qml
+msgid ""
+"%1 updates are still waiting for %2's build. Open Update again once it's out."
+msgstr "%1 atualizações ainda esperam a versão de %2. Abra “Atualizar” de novo quando ela sair."
+
+#: qml/UpdateCard.qml
+msgid "Restart to finish: the new parts start with the computer."
+msgstr "Reinicie para concluir: as partes novas iniciam com o computador."
+
+#: qml/UpdateCard.qml
+msgid "Nothing needs a restart: it's safe to carry on as you are."
+msgstr "Não é preciso reiniciar: pode continuar como está."
+
+#: qml/UpdateCard.qml
+msgid "Not running since: %1. Health check shows what stopped."
+msgstr "Parados desde então: %1. A verificação de saúde mostra o que parou."
+
+#: qml/UpdateCard.qml
+msgid "Update the rest"
+msgstr "Atualizar o resto"
+
+#: qml/UpdateCard.qml
+msgid "Update apps"
+msgstr "Atualizar os apps"
+
+#: qml/UpdateCard.qml
+msgid "Update apps only"
+msgstr "Atualizar só os apps"
+
+#: qml/UpdateCard.qml
+msgid "Restart now"
+msgstr "Reiniciar agora"
+
+#: qml/UpdateCard.qml
+msgid "Later"
+msgstr "Mais tarde"
+
+#: qml/WindowBar.qml
+msgid "%1, window menu"
+msgstr "%1, menu da janela"
+
+#: qml/WindowBar.qml
+msgid "Minimize"
+msgstr "Minimizar"
+
+#: qml/WindowBar.qml
+msgid "Maximize"
+msgstr "Maximizar"
+
+#: qml/WindowBar.qml
+msgid "Restore size"
+msgstr "Restaurar tamanho"

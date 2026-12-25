@@ -29,12 +29,12 @@ CardFrame {
         const then = new Date(iso)
         const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(then).setHours(0, 0, 0, 0)) / 86400000)
         if (days <= 0)
-            return "today"
+            return qsTr("today")
         if (days === 1)
-            return "yesterday"
+            return qsTr("yesterday")
         if (days < 7)
-            return days + " days ago"
-        return then.toLocaleDateString(Qt.locale(), "d MMM")
+            return qsTr("%1 days ago").arg(days)
+        return then.toLocaleDateString(Qt.locale(), "d MMM")  // not translated: a date pattern
     }
 
     // What Protector watches, each as good, worth a look or a problem, with
@@ -42,66 +42,64 @@ CardFrame {
     function watchRows() {
         const rows = []
         const d = card.sense("downloads")
-        rows.push({ id: "downloads", title: "Downloads",
+        rows.push({ id: "downloads", title: qsTr("Downloads"),
                     state: !d.available ? "warn" : d.on ? "good" : "bad",
-                    detail: !d.available ? d.why + " Downloads aren't checked."
-                          : d.on ? "Checked for known malware as they arrive"
-                                   + (card.p.checkedToday > 0 ? "; " + card.p.checkedToday + "\u00a0today." : ".")
-                          : "Off: downloads aren't checked.",
-                    action: d.available ? (d.on ? "Turn off" : "Turn on") : "", name: "downloads", on: !!d.on })
+                    detail: !d.available ? d.why + " " + qsTr("Downloads aren't checked.")
+                          : d.on ? card.p.checkedToday > 0 ? qsTr("Checked for known malware as they arrive; %1 today.").arg(card.p.checkedToday)
+                                                          : qsTr("Checked for known malware as they arrive.")
+                          : qsTr("Off: downloads aren't checked."),
+                    action: d.available ? (d.on ? qsTr("Turn off") : qsTr("Turn on")) : "", name: "downloads", on: !!d.on })
         const s = card.sense("startup")
-        rows.push({ id: "startup", title: "Starting by itself",
+        rows.push({ id: "startup", title: qsTr("Starting by itself"),
                     state: s.on ? "good" : "bad",
-                    detail: s.on ? "Anything new set to start is shown here first."
-                                 : "Off: a program could set itself to start without a word.",
-                    action: s.on ? "Turn off" : "Turn on", name: "startup", on: !!s.on })
+                    detail: s.on ? qsTr("Anything new set to start is shown here first.")
+                                 : qsTr("Off: a program could set itself to start without a word."),
+                    action: s.on ? qsTr("Turn off") : qsTr("Turn on"), name: "startup", on: !!s.on })
         const k = card.sense("secrets")
-        rows.push({ id: "secrets", title: "Passwords and keys",
+        rows.push({ id: "secrets", title: qsTr("Passwords and keys"),
                     state: !k.available ? "warn" : k.on ? "good" : "bad",
                     detail: !k.available ? k.why
-                          : k.on ? "A program reading saved browser passwords, SSH keys or the password keeper is noticed."
-                          : "Off: a program could read saved passwords without a word.",
-                    action: k.available ? (k.on ? "Turn off" : "Turn on") : "", name: "secrets", on: !!k.on })
+                          : k.on ? "A program reading saved browser passwords, SSH keys or the password keeper is noticed."  // not translated: a second reader first
+                          : "Off: a program could read saved passwords without a word.",  // not translated: a second reader first
+                    action: k.available ? (k.on ? qsTr("Turn off") : qsTr("Turn on")) : "", name: "secrets", on: !!k.on })
         const f = card.sense("firewall")
         if (f.available)
-            rows.push({ id: "firewall", title: "Firewall",
+            rows.push({ id: "firewall", title: qsTr("Firewall"),
                         state: f.on ? "good" : "bad",
-                        detail: f.on ? "Nothing on the network can connect in. Apps connect out as usual."
-                                     : "Off: anything on the network can try to connect in.",
-                        action: f.on ? "Turn off" : "Turn on", name: "firewall", on: !!f.on })
+                        detail: f.on ? qsTr("Nothing on the network can connect in. Apps connect out as usual.")
+                                     : qsTr("Off: anything on the network can try to connect in."),
+                        action: f.on ? qsTr("Turn off") : qsTr("Turn on"), name: "firewall", on: !!f.on })
         const t = card.sense("tightening")
         if (t.available)
-            rows.push({ id: "tightening", title: "System tightening",
+            rows.push({ id: "tightening", title: qsTr("System tightening"),
                         state: t.on ? "good" : "warn",
-                        detail: t.on ? "Kernel settings and parts a desktop never needs are locked down."
-                                     : "Off: the system's looser settings apply from the next start.",
-                        action: t.on ? "Turn off" : "Turn on", name: "tightening", on: !!t.on })
+                        detail: t.on ? qsTr("Kernel settings and parts a desktop never needs are locked down.")
+                                     : qsTr("Off: the system's looser settings apply from the next start."),
+                        action: t.on ? qsTr("Turn off") : qsTr("Turn on"), name: "tightening", on: !!t.on })
         const r = card.sense("remoteLogin")
         if (r.available)
-            rows.push({ id: "remoteLogin", title: "Remote login",
+            rows.push({ id: "remoteLogin", title: qsTr("Remote login"),
                         state: r.on ? "warn" : "good",
-                        detail: r.on ? "On, with keys only: someone holding your key can sign in from another computer."
-                                     : "Off: no one can sign in from another computer.",
-                        action: r.on ? "Turn off" : "Turn on", name: "remoteLogin", on: !!r.on })
+                        detail: r.on ? "On, with keys only: someone holding your key can sign in from another computer."  // not translated: a second reader first
+                                     : "Off: no one can sign in from another computer.",  // not translated: a second reader first
+                        action: r.on ? qsTr("Turn off") : qsTr("Turn on"), name: "remoteLogin", on: !!r.on })
         const w = card.p.weekly || ({})
         const warnings = (w.warnings || []).length
-        rows.push({ id: "weekly", title: "Security check",
+        rows.push({ id: "weekly", title: qsTr("Security check"),
                     state: !w.time ? "warn" : warnings > 0 ? "warn" : "good",
-                    detail: card.p.checking ? "Checking now; it takes a minute or two."
-                          : !w.time ? "Not run yet. It runs by itself once a week."
-                          : "Checked " + card.when(w.time) + ": "
-                            + (warnings === 0 ? "nothing to fix."
-                               : (warnings === 1 ? "1 thing" : warnings + " things")
-                                 + " worth a look. Health check copies them for help."),
-                    action: card.p.checking ? "" : "Check now", name: "weekly", on: false })
+                    detail: card.p.checking ? qsTr("Checking now; it takes a minute or two.")
+                          : !w.time ? qsTr("Not run yet. It runs by itself once a week.")
+                          : warnings === 0 ? qsTr("Checked %1: nothing to fix.").arg(card.when(w.time))
+                          : warnings === 1 ? qsTr("Checked %1: 1 thing worth a look. Health check copies it for help.").arg(card.when(w.time))
+                          : qsTr("Checked %1: %2 things worth a look. Health check copies them for help.").arg(card.when(w.time)).arg(warnings),
+                    action: card.p.checking ? "" : qsTr("Check now"), name: "weekly", on: false })
         // The hourly copies of the person's own files, where inputOS keeps them.
         const c = card.p.copies || ({})
         if (c.count > 0)
-            rows.push({ id: "copies", title: "Hourly copies of your files",
+            rows.push({ id: "copies", title: qsTr("Hourly copies of your files"),
                         state: "good",
-                        detail: "The newest is from " + card.clock(c.newest)
-                                + ". Bring back a file as it was, beside the one you have now.",
-                        action: "Bring a file back", name: "copies", on: false })
+                        detail: "The newest is from %1. Bring back a file as it was, beside the one you have now.".arg(card.clock(c.newest)),  // not translated: a second reader first
+                        action: qsTr("Bring a file back"), name: "copies", on: false })
         return rows
     }
 
@@ -115,8 +113,8 @@ CardFrame {
         const then = new Date(iso)
         const time = then.toLocaleTimeString(Qt.locale(), "HH:mm")
         const day = card.when(iso)
-        return day === "today" ? time + " today" : day === "yesterday" ? "yesterday " + time
-             : then.toLocaleDateString(Qt.locale(), "d MMM") + " " + time
+        return day === qsTr("today") ? qsTr("%1 today").arg(time) : day === qsTr("yesterday") ? qsTr("yesterday %1").arg(time)
+             : then.toLocaleDateString(Qt.locale(), "d MMM") + " " + time  // not translated: a date pattern
     }
 
     function bytes(n) {
@@ -136,9 +134,9 @@ CardFrame {
 
     function keepWords(alert) {
         switch (alert.rule) {
-        case "startup": return "Keep it"
-        case "secrets": return "Allow it"
-        default: return "Got it"
+        case "startup": return "Keep it"  // not translated: a second reader first
+        case "secrets": return "Allow it"  // not translated: a second reader first
+        default: return "Got it"  // not translated: a second reader first
         }
     }
 
@@ -147,17 +145,17 @@ CardFrame {
         tone: card.tone
         icon: Icons.shield
         spinning: card.working
-        heading: card.files && card.stage === "done" ? "Bring a file back"
-               : card.stage === "looking" ? "Looking at Protector"
-               : card.stage === "missing" ? "Protector isn't running"
-               : card.alerts.length === 1 ? "1 thing to decide"
-               : card.alerts.length > 1 ? card.alerts.length + " things to decide"
-               : card.bad > 0 ? "Protection is partly off"
-               : "Protected"
-        sub: card.stage === "missing" ? "It runs underneath the desktop, as part of the system. Restarting the computer starts it again."
+        heading: card.files && card.stage === "done" ? qsTr("Bring a file back")
+               : card.stage === "looking" ? qsTr("Looking at Protector")
+               : card.stage === "missing" ? qsTr("Protector isn't running")
+               : card.alerts.length === 1 ? qsTr("1 thing to decide")
+               : card.alerts.length > 1 ? qsTr("%1 things to decide").arg(card.alerts.length)
+               : card.bad > 0 ? qsTr("Protection is partly off")
+               : qsTr("Protected")
+        sub: card.stage === "missing" ? qsTr("It runs underneath the desktop, as part of the system. Restarting the computer starts it again.")
            : card.working ? card.job.doing + "…"
-           : card.files ? "From the hourly copies of your home. A file comes back beside the one you have now, never over it."
-           : "Rules and known-malware lists, no AI. Nothing it sees leaves this computer."
+           : card.files ? "From the hourly copies of your home. A file comes back beside the one you have now, never over it."  // not translated: a second reader first
+           : qsTr("Rules and known-malware lists, no AI. Nothing it sees leaves this computer.")
     }
 
     CardNote {
@@ -172,10 +170,10 @@ CardFrame {
         width: card.innerWidth
         spacing: 16
         Repeater {
-            model: [{ n: card.alerts.length, words: "to decide",
+            model: [{ n: card.alerts.length, words: qsTr("to decide"),
                       color: card.alerts.some(a => a.level === "island") ? theme.bad : theme.warn },
-                    { n: card.aside.length, words: "set aside", color: theme.bad },
-                    { n: card.rows.filter(r => r.state === "good").length, words: "on guard", color: theme.good }].filter(c => c.n > 0)
+                    { n: card.aside.length, words: qsTr("set aside"), color: theme.bad },
+                    { n: card.rows.filter(r => r.state === "good").length, words: qsTr("on guard"), color: theme.good }].filter(c => c.n > 0)
             Item {
                 height: 20
                 width: tally.implicitWidth
@@ -288,7 +286,7 @@ CardFrame {
                             filled: true
                             tone: card.tone
                             toneInk: theme.hueInk
-                            text: "Stop it"
+                            text: "Stop it"  // not translated: a second reader first
                             onClicked: card.job.stop(modelData.id)
                         }
                         Pill {
@@ -326,7 +324,7 @@ CardFrame {
         width: card.innerWidth
         spacing: 8
         Text {
-            text: "Set aside"
+            text: "Set aside"  // not translated: a second reader first
             color: theme.quiet
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -371,8 +369,8 @@ CardFrame {
                                 width: parent.width
                                 textFormat: Text.PlainText
                                 text: (modelData.kind === "download"
-                                       ? "Matched " + (modelData.signature || "a known harmful program")
-                                       : "Stopped from starting by itself")
+                                       ? qsTr("Matched %1").arg(modelData.signature || qsTr("a known harmful program"))
+                                       : qsTr("Stopped from starting by itself"))
                                       + " · " + card.when(modelData.when)
                                 color: theme.quiet
                                 font.pixelSize: 14
@@ -389,7 +387,7 @@ CardFrame {
                             implicitHeight: 40
                             padding: 16
                             fontSize: 15
-                            text: "Put back"
+                            text: "Put back"  // not translated: a second reader first
                             onClicked: card.job.putBack(modelData.id)
                         }
                         Pill {
@@ -397,7 +395,7 @@ CardFrame {
                             implicitHeight: 40
                             padding: 16
                             fontSize: 15
-                            text: "Delete for good"
+                            text: "Delete for good"  // not translated: a second reader first
                             onClicked: card.job.remove(modelData.id)
                         }
                     }
@@ -414,7 +412,7 @@ CardFrame {
         spacing: 8
         Text {
             visible: card.alerts.length > 0 || card.aside.length > 0
-            text: "Watching"
+            text: qsTr("Watching")
             color: theme.quiet
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -445,8 +443,8 @@ CardFrame {
         Text {
             width: parent.width
             text: card.job.copy > 0
-                  ? "Your files at " + card.clock(card.job.copyTime) + (card.job.folder ? "  ·  " + card.job.folder.split("/").join(" › ") : "")
-                  : "Pick a time to look back to"
+                  ? qsTr("Your files at %1").arg(card.clock(card.job.copyTime)) + (card.job.folder ? "  ·  " + card.job.folder.split("/").join(" › ") : "")
+                  : qsTr("Pick a time to look back to")
             textFormat: Text.PlainText
             color: theme.quiet
             font.pixelSize: 13
@@ -456,15 +454,15 @@ CardFrame {
         CardNote {
             objectName: "protectorBrought"
             visible: card.job.brought !== ""
-            text: "Brought back as “" + card.shortName(card.job.brought) + "”"
-                  + (card.job.folder ? " in " + card.shortName(card.job.folder) : " in your home folder")
-                  + ". The file you have now wasn't touched."
+            text: "Brought back as “" + card.shortName(card.job.brought) + "”"  // not translated: a second reader first
+                  + (card.job.folder ? " in " + card.shortName(card.job.folder) : " in your home folder")  // not translated: a second reader first
+                  + ". The file you have now wasn't touched."  // not translated: a second reader first
             tone: theme.good
         }
         Text {
             visible: card.job.copy === 0 && card.job.copies.length === 0 && !card.working
             width: parent.width
-            text: "No hourly copies yet. The first is made within the hour."
+            text: qsTr("No hourly copies yet. The first is made within the hour.")
             color: theme.quiet
             font.pixelSize: 14
             wrapMode: Text.WordWrap
@@ -474,8 +472,8 @@ CardFrame {
             CardRow {
                 objectName: "copy-" + modelData.number
                 title: card.clock(modelData.time)
-                detail: index === 0 ? "The newest copy" : ""
-                trailing: "Look"
+                detail: index === 0 ? qsTr("The newest copy") : ""
+                trailing: qsTr("Look")
                 acts: !card.working
                 onClicked: card.job.lookIn(modelData.number, "")
             }
@@ -483,7 +481,7 @@ CardFrame {
         Text {
             visible: card.job.copy > 0 && card.job.entries.length === 0 && !card.working
             width: parent.width
-            text: "Nothing of yours in this folder at that time."
+            text: qsTr("Nothing of yours in this folder at that time.")
             color: theme.quiet
             font.pixelSize: 14
             wrapMode: Text.WordWrap
@@ -493,8 +491,8 @@ CardFrame {
             CardRow {
                 objectName: "entry-" + modelData.name
                 title: modelData.name
-                detail: modelData.folder ? "Folder" : card.bytes(modelData.size) + " · changed " + card.clock(modelData.time)
-                trailing: card.working ? "" : modelData.folder ? "Open" : "Bring back"
+                detail: modelData.folder ? qsTr("Folder") : qsTr("%1 · changed %2").arg(card.bytes(modelData.size)).arg(card.clock(modelData.time))
+                trailing: card.working ? "" : modelData.folder ? qsTr("Open") : qsTr("Bring back")
                 acts: !card.working
                 onClicked: modelData.folder
                            ? card.job.lookIn(card.job.copy, card.job.folder ? card.job.folder + "/" + modelData.name : modelData.name)
@@ -514,7 +512,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: card.job.folder ? "Up a folder" : "Other times"
+            text: card.job.folder ? qsTr("Up a folder") : qsTr("Other times")
             onClicked: card.job.up()
         }
         Pill {
@@ -523,7 +521,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Done"
+            text: qsTr("Done")
             onClicked: card.job.closeFiles()
         }
     }
@@ -539,7 +537,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             iconPath: Icons.refresh
-            text: "Look again"
+            text: qsTr("Look again")
             onClicked: card.job.check()
         }
         Pill {
@@ -548,7 +546,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Close"
+            text: qsTr("Close")
             onClicked: card.job.close()
         }
     }

@@ -5,6 +5,7 @@
 #include "app/ChangeRunner.h"
 #include "app/Helpers.h"
 #include "app/QmlContext.h"
+#include "app/Words.h"
 #include "desktop/AppIcons.h"
 #include "settings/SettingsHistory.h"
 
@@ -50,6 +51,9 @@ class TestSheet : public QObject
     {
         return find(window->contentItem(), name);
     }
+
+    // What a window says for this phrase, in the language the test runs in.
+    static QString said(const char *english) { return QCoreApplication::translate("", english); }
 
     // With SPLIT_ROCK_SCREENSHOTS set to a folder, each screen is saved there,
     // for comparing against the mock-up by eye.
@@ -105,6 +109,14 @@ class TestSheet : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
+        // With SPLIT_ROCK_TEST_LANGUAGE set to a catalog's name, every screen
+        // is shown, and measured, in that language.
+        const QString language = qEnvironmentVariable("SPLIT_ROCK_TEST_LANGUAGE");
+        if (!language.isEmpty()) {
+            QFile catalog(QStringLiteral(WORDS_DIR "/%1.mo").arg(language));
+            QVERIFY(catalog.open(QIODevice::ReadOnly) && m_words.read(catalog.readAll()));
+            QVERIFY(QCoreApplication::installTranslator(&m_words));
+        }
         if (qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_THEME") == QLatin1String("dark")) {
             QPalette dark;
             dark.setColor(QPalette::Window, QColor(0x14, 0x14, 0x14));
@@ -241,7 +253,7 @@ private Q_SLOTS:
         QTRY_COMPARE(update->stage(), QStringLiteral("unfetched"));
         settle();
         QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
-                 QStringLiteral("Couldn't check for updates"));
+                 said("Couldn't check for updates"));
         QVERIFY(!find(full, QStringLiteral("updateButton"))->isVisible());
         QVERIFY(find(full, QStringLiteral("updateAgain"))->isVisible());
         QVERIFY(overflowing(full).isEmpty());
@@ -301,7 +313,7 @@ private Q_SLOTS:
         start();
         QCOMPARE(update->pointsState(), QStringLiteral("failed"));
         QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
-                 QStringLiteral("No restore point could be taken"));
+                 said("No restore point could be taken"));
         QVERIFY(!shown("updateAgain"));
         settle();
         QVERIFY(overflowing(full).isEmpty());
@@ -383,7 +395,7 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("failed"), 10000);
         QVERIFY2(update->carryingOn(), qPrintable(update->log()));
         QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
-                 QStringLiteral("The update carries on by itself"));
+                 said("The update carries on by itself"));
         settle();
         QVERIFY(overflowing(full).isEmpty());
         shoot(full, QStringLiteral("23b-update-carries-on"));
@@ -457,12 +469,12 @@ private Q_SLOTS:
         QVERIFY(c.openChore(QStringLiteral("space")));
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        QCOMPARE(window->title(), QStringLiteral("Free up space"));
+        QCOMPARE(window->title(), said("Free up space"));
         QTRY_COMPARE(space->stage(), QStringLiteral("ready"));
         QTRY_VERIFY(find(window.get(), QStringLiteral("spaceCard")) && find(window.get(), QStringLiteral("spaceCard"))->isVisible());
         // Once it has looked, the window's name carries the card's one fact,
         // which Shuffle's Context Bar shows beside the name.
-        QCOMPARE(window->title(), QStringLiteral("Free up space · 46 GB free"));
+        QCOMPARE(window->title(), said("Free up space") + QStringLiteral(" · ") + said("%1 free").arg(QStringLiteral("46 GB")));
         settle();
         QVERIFY(overflowing(window.get()).isEmpty());
         shoot(window.get(), QStringLiteral("60-space-on-its-own"));
@@ -496,11 +508,11 @@ private Q_SLOTS:
             const QString name = QString::fromLatin1(card.name);
             QVERIFY2(c.openChore(name, QString::fromLatin1(card.query)), card.name);
             window->show();
-            QVERIFY2(window->title().startsWith(QString::fromLatin1(card.title)), qPrintable(window->title()));
+            QVERIFY2(window->title().startsWith(said(card.title)), qPrintable(window->title()));
             QTRY_VERIFY2(find(window.get(), QString::fromLatin1(card.card)) && find(window.get(), QString::fromLatin1(card.card))->isVisible(), card.name);
             QObject *job = c.property(card.name).value<QObject *>();
             QTRY_COMPARE(job->property("stage").toString(), QString::fromLatin1(card.stage));
-            QVERIFY2(window->title().startsWith(QString::fromLatin1(card.title)), card.name);
+            QVERIFY2(window->title().startsWith(said(card.title)), card.name);
             settle();
             QVERIFY2(overflowing(window.get()).isEmpty(), card.name);
             shoot(window.get(), QStringLiteral("61-") + name + QStringLiteral("-on-its-own"));
@@ -517,7 +529,7 @@ private Q_SLOTS:
         QTRY_COMPARE(space->stage(), QStringLiteral("ready"));
         settle();
         QVERIFY(window->isVisible());
-        QCOMPARE(window->title(), QStringLiteral("Free up space · 46 GB free"));
+        QCOMPARE(window->title(), said("Free up space") + QStringLiteral(" · ") + said("%1 free").arg(QStringLiteral("46 GB")));
         QVERIFY(find(window.get(), QStringLiteral("spaceCard")) && find(window.get(), QStringLiteral("spaceCard"))->isVisible());
         QMetaObject::invokeMethod(space, "close");
         QTRY_VERIFY(!window->isVisible());
@@ -528,14 +540,14 @@ private Q_SLOTS:
         window->show();
         QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
         QVERIFY(update->waiting() > 0);
-        QTRY_COMPARE(window->title(), QStringLiteral("Update · %1 waiting").arg(update->waiting()));
+        QTRY_COMPARE(window->title(), said("Update") + QStringLiteral(" · ") + said("%1 waiting").arg(update->waiting()));
         QMetaObject::invokeMethod(update, "close");
         QTRY_VERIFY(!window->isVisible());
         QVERIFY(c.openChore(QStringLiteral("health")));
         window->show();
         QTRY_COMPARE(c.healthCheck()->property("stage").toString(), QStringLiteral("done"));
         const int attention = c.healthCheck()->attention();
-        QTRY_COMPARE(window->title(), attention > 0 ? QStringLiteral("Health check · %1 to look at").arg(attention) : QStringLiteral("Health check"));
+        QTRY_COMPARE(window->title(), said("Health check") + (attention > 0 ? QStringLiteral(" · ") + said("%1 to look at").arg(attention) : QString()));
     }
 
     void theHelpersShowEachStep()
@@ -666,7 +678,7 @@ private Q_SLOTS:
         QTRY_COMPARE(install->stage(), QStringLiteral("results"));
         QVERIFY(install->yours());
         QCOMPARE(c.chore(), QStringLiteral("install"));
-        QCOMPARE(full->title(), QStringLiteral("Your apps"));
+        QCOMPARE(full->title(), said("Your apps"));
         shows(QStringLiteral("installCard"), QStringLiteral("50-your-apps"));
         install->remove(QStringLiteral("flathub:com.valvesoftware.Steam"));
         QTRY_COMPARE(install->stage(), QStringLiteral("confirm"));
@@ -711,7 +723,7 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(find(full, QStringLiteral("spaceTidy")), "clicked");
         QTRY_COMPARE(tidy->stage(), QStringLiteral("ready"));
         QCOMPARE(c.chore(), QStringLiteral("tidy"));
-        QCOMPARE(full->title(), QStringLiteral("Tidy up Downloads"));
+        QCOMPARE(full->title(), said("Tidy up Downloads"));
         shows(QStringLiteral("tidyCard"), QStringLiteral("52-tidy-ready"));
         QQuickItem *installers = find(full, QStringLiteral("tidy-installers"));
         QVERIFY(installers);
@@ -773,9 +785,9 @@ private Q_SLOTS:
         // A problem no card fixes is copied, to ask someone about.
         QQuickItem *services = find(full, QStringLiteral("health-services"));
         QVERIFY(services);
-        QCOMPARE(services->property("trailing").toString(), QStringLiteral("Copy for help"));
+        QCOMPARE(services->property("trailing").toString(), said("Copy for help"));
         QMetaObject::invokeMethod(services, "clicked");
-        QTRY_COMPARE(services->property("trailing").toString(), QStringLiteral("Copied"));
+        QTRY_COMPARE(services->property("trailing").toString(), said("Copied"));
         QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("bluetooth-autoconnect.service")));
         QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("About my computer:")));
         shows(QStringLiteral("healthCard"), QStringLiteral("37b-health-copied"));
@@ -795,8 +807,8 @@ private Q_SLOTS:
             protector->setReader([&state, &alerts](const QString &method) { return method == QLatin1String("State") ? state : alerts; });
             QVERIFY(opens(QStringLiteral("protector")));
             QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
-            QCOMPARE(full->title(), QStringLiteral("Protector"));
-            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Protected"));
+            QCOMPARE(full->title(), said("Protector"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), said("Protected"));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38-protector-protected"));
 
             // Something to decide, and a download set aside.
@@ -808,8 +820,8 @@ private Q_SLOTS:
                           QStringLiteral(R"("setAside":[{"id":"i1","kind":"download","name":"free-vpn-setup.exe","signature":"Win.Trojan.Agent-1234","when":"%1"}])").arg(now));
             protector->check();
             QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
-            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("2 things to decide"));
-            QCOMPARE(full->title(), QStringLiteral("Protector · 2 to decide"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), said("%1 things to decide").arg(2));
+            QCOMPARE(full->title(), QStringLiteral("Protector · ") + said("%1 to decide").arg(2));
             QVERIFY(find(full, QStringLiteral("alert-startup")));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38a-protector-decide"));
 
@@ -833,8 +845,8 @@ private Q_SLOTS:
                                    R"("weekly":{"time":"%1","index":58,"warnings":["No password set for the boot menu","Old kernel modules left behind"]},"setAside":[]}})").arg(weekAgo);
             protector->check();
             QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
-            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Protection is partly off"));
-            QCOMPARE(find(full, QStringLiteral("protector-firewall"))->property("trailing").toString(), QStringLiteral("Turn on"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), said("Protection is partly off"));
+            QCOMPARE(find(full, QStringLiteral("protector-firewall"))->property("trailing").toString(), said("Turn on"));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38c-protector-partly-off"));
 
             // The hourly copies of the person's files, and one brought back.
@@ -847,7 +859,7 @@ private Q_SLOTS:
                         .arg(weekAgo, at(0));
             protector->check();
             QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
-            QCOMPARE(find(full, QStringLiteral("protector-copies"))->property("trailing").toString(), QStringLiteral("Bring a file back"));
+            QCOMPARE(find(full, QStringLiteral("protector-copies"))->property("trailing").toString(), said("Bring a file back"));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38e-protector-copies"));
             const QString script = QStringLiteral(
                 "case $2 in\n"
@@ -861,7 +873,7 @@ private Q_SLOTS:
             QMetaObject::invokeMethod(find(full, QStringLiteral("protector-copies")), "clicked");
             QTRY_COMPARE(protector->copies().size(), 4);
             QTRY_VERIFY(!protector->busy());
-            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Bring a file back"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), said("Bring a file back"));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38f-protector-pick-a-time"));
             QMetaObject::invokeMethod(find(full, QStringLiteral("copy-30")), "clicked");
             QTRY_COMPARE(protector->copy(), 30);
@@ -888,7 +900,7 @@ private Q_SLOTS:
                                     R"("fix":{"job":"start-service","arguments":["cups.service"],"text":"Start it again"}}])");
             protector->check();
             QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
-            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("2 things to decide"));
+            QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), said("%1 things to decide").arg(2));
             QVERIFY(find(full, QStringLiteral("alertFix"))->isVisible());
             shows(QStringLiteral("protectorCard"), QStringLiteral("38i-protector-upkeep"));
             protector->setClient({QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("echo \"$@\" > '%1/protector-fix'").arg(jobs.path()),
@@ -997,18 +1009,18 @@ private Q_SLOTS:
         const QString secs = QString::number(changedAt.toSecsSinceEpoch());
         QQuickItem *scale = find(full, QStringLiteral("change-setting-kwinoutputconfig.json-%1-eDP-1").arg(secs));
         QVERIFY(scale);
-        QCOMPARE(scale->property("title").toString(), QStringLiteral("Built-in screen: scale 175% to 150%"));
-        QCOMPARE(scale->property("button").toString(), QStringLiteral("Put back"));
+        QCOMPARE(scale->property("title").toString(), said("Built-in screen: scale 175% to 150%"));
+        QCOMPARE(scale->property("button").toString(), said("Put back"));
         QQuickItem *keys = find(full, QStringLiteral("change-setting-kglobalshortcutsrc-%1").arg(secs));
         QVERIFY(keys);
-        QCOMPARE(keys->property("title").toString(), QStringLiteral("Shortcut for Tile windows removed"));
-        QCOMPARE(keys->property("button").toString(), QStringLiteral("Put back"));
+        QCOMPARE(keys->property("title").toString(), said("Shortcut for Tile windows removed"));
+        QCOMPARE(keys->property("button").toString(), said("Put back"));
         // Put back asks first, as a change from a card.
         QMetaObject::invokeMethod(scale, "clicked");
         QTRY_VERIFY(changes->property("asking").toBool());
         QQuickItem *heading = find(full, QStringLiteral("changesHeading"));
         QVERIFY(heading);
-        QCOMPARE(heading->property("text").toString(), QStringLiteral("Put it back as it was?"));
+        QCOMPARE(heading->property("text").toString(), said("Put it back as it was?"));
         QVERIFY(find(full, QStringLiteral("changesShowMe"))->isVisible());
         shows(QStringLiteral("changesCard"), QStringLiteral("42a-changes-put-back"));
         QMetaObject::invokeMethod(find(full, QStringLiteral("changesNotNow")), "clicked");
@@ -1017,11 +1029,11 @@ private Q_SLOTS:
         // A service that stopped working starts again, with what it said.
         QQuickItem *stopped = find(full, QStringLiteral("change-service-bluetooth.service"));
         QVERIFY(stopped);
-        QCOMPARE(stopped->property("button").toString(), QStringLiteral("Start it again"));
+        QCOMPARE(stopped->property("button").toString(), said("Start it again"));
         QVERIFY(stopped->property("detail").toString().startsWith(QStringLiteral("Said \"Failed to set mode")));
         QMetaObject::invokeMethod(stopped, "clicked");
         QTRY_VERIFY(changes->property("asking").toBool());
-        QCOMPARE(heading->property("text").toString(), QStringLiteral("Start Bluetooth service again?"));
+        QCOMPARE(heading->property("text").toString(), said("Start Bluetooth service again?"));
         shows(QStringLiteral("changesCard"), QStringLiteral("42b-changes-start-again"));
         QMetaObject::invokeMethod(find(full, QStringLiteral("changesNotNow")), "clicked");
         QTRY_VERIFY(!changes->property("asking").toBool());
@@ -1029,10 +1041,10 @@ private Q_SLOTS:
         // A widget has no safe way back yet: copied for help, exactly.
         QQuickItem *widget = find(full, QStringLiteral("change-setting-%1-%2").arg(applets, secs));
         QVERIFY(widget);
-        QCOMPARE(widget->property("title").toString(), QStringLiteral("Added the Digital clock widget"));
-        QCOMPARE(widget->property("button").toString(), QStringLiteral("Copy for help"));
+        QCOMPARE(widget->property("title").toString(), said("Added the Digital clock widget"));
+        QCOMPARE(widget->property("button").toString(), said("Copy for help"));
         QMetaObject::invokeMethod(widget, "clicked");
-        QTRY_COMPARE(widget->property("button").toString(), QStringLiteral("Copied"));
+        QTRY_COMPARE(widget->property("button").toString(), said("Copied"));
         const QString copied = QGuiApplication::clipboard()->text();
         QVERIFY2(copied.contains(QStringLiteral("Exactly, in ~/.config:")), qPrintable(copied));
         QVERIFY(copied.contains(QStringLiteral("plugin: not set to org.kde.plasma.digitalclock")));
@@ -1061,6 +1073,9 @@ private Q_SLOTS:
         space->close();
         QTRY_VERIFY(!full->isVisible());
     }
+
+private:
+    Words m_words;
 };
 
 QTEST_MAIN(TestSheet)

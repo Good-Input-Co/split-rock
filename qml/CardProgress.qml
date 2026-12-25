@@ -53,7 +53,7 @@ Column {
             id: countText
             visible: progress.total > 0 && progress.showCount
             textFormat: Text.PlainText
-            text: progress.done + " of " + progress.total
+            text: qsTr("%1 of %2").arg(progress.done).arg(progress.total)
             color: theme.quiet
             font.pixelSize: 14
         }

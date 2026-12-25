@@ -41,24 +41,24 @@ CardFrame {
         spinning: card.stage === "looking"
         heading: {
             switch (card.stage) {
-            case "looking": return "Looking through Downloads"
-            case "nothing": return card.job.whole ? "Nothing to tidy up" : "Not everything was looked at"
-            case "moving": return "Moving to the Trash"
-            case "done": return card.job.moved === 1 ? "1 file is in the Trash" : card.job.moved + " files are in the Trash"
-            case "failed": return "Tidying up didn't finish"
+            case "looking": return qsTr("Looking through Downloads")
+            case "nothing": return card.job.whole ? qsTr("Nothing to tidy up") : qsTr("Not everything was looked at")
+            case "moving": return qsTr("Moving to the Trash")
+            case "done": return card.job.moved === 1 ? qsTr("1 file is in the Trash") : qsTr("%1 files are in the Trash").arg(card.job.moved)
+            case "failed": return qsTr("Tidying up didn't finish")
             }
-            return card.job.chosenKb > 0 ? card.job.chosenSize + " can go to the Trash" : "Pick what to move"
+            return card.job.chosenKb > 0 ? qsTr("%1 can go to the Trash").arg(card.job.chosenSize) : qsTr("Pick what to move")
         }
         sub: {
             switch (card.stage) {
-            case "looking": return "Downloads and the Desktop only. Nothing moves until you say."
-            case "nothing": return !card.job.whole ? "The computer was too busy. Try again in a moment." : "No copies, installers or old files are waiting in Downloads or on the Desktop."
+            case "looking": return qsTr("Downloads and the Desktop only. Nothing moves until you say.")
+            case "nothing": return !card.job.whole ? qsTr("The computer was too busy. Try again in a moment.") : qsTr("No copies, installers or old files are waiting in Downloads or on the Desktop.")
             case "moving": return ""
             case "failed": return card.job.why
-            case "done": return card.job.movedSize + ". Empty the Trash to free the space for good."
+            case "done": return card.job.movedSize + ". Empty the Trash to free the space for good."  // not translated: a second reader first
                                 + (card.job.missed !== "" ? " " + card.job.missed : "")
             }
-            return card.job.heldWords + (card.stage === "ready" && !card.job.whole ? " The computer was too busy to look at everything." : "")
+            return card.job.heldWords + (card.stage === "ready" && !card.job.whole ? " " + qsTr("The computer was too busy to look at everything.") : "")
         }
     }
 
@@ -245,7 +245,7 @@ CardFrame {
     CardFact {
         visible: card.stage === "ready"
         icon: Icons.history
-        label: "Moved to the Trash, so anything can be taken back"
+        label: "Moved to the Trash, so anything can be taken back"  // not translated: a second reader first
     }
 
     CardProgress {
@@ -262,15 +262,15 @@ CardFrame {
         visible: card.stage === "done"
         width: card.innerWidth
         icon: Icons.trash
-        title: "Open the Trash"
-        detail: "Anything there can be put back where it was"
+        title: qsTr("Open the Trash")
+        detail: "Anything there can be put back where it was"  // not translated: a second reader first
         opens: true
         onClicked: card.job.openTrash()
     }
 
     Fold {
         width: card.innerWidth
-        title: "Show what it did"
+        title: qsTr("Show what it did")
         body: card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 
@@ -289,7 +289,7 @@ CardFrame {
             toneInk: theme.hueInk
             enabled: card.job.chosenCount > 0
             iconPath: Icons.trash
-            text: card.job.chosenKb > 0 ? "Move " + card.job.chosenSize + " to the Trash" : "Move to the Trash"
+            text: card.job.chosenKb > 0 ? qsTr("Move %1 to the Trash").arg(card.job.chosenSize) : qsTr("Move to the Trash")
             onClicked: card.job.start()
         }
         Pill {
@@ -297,7 +297,7 @@ CardFrame {
             implicitHeight: 40
             padding: 16
             fontSize: 14
-            text: "Try again"
+            text: qsTr("Try again")
             onClicked: card.job.check()
         }
         Pill {
@@ -305,7 +305,7 @@ CardFrame {
             implicitHeight: 40
             padding: 16
             fontSize: 14
-            text: card.stage === "ready" ? "Not now" : card.stage === "done" ? "Done" : "Close"
+            text: card.stage === "ready" ? qsTr("Not now") : card.stage === "done" ? qsTr("Done") : qsTr("Close")
             onClicked: card.job.close()
         }
     }

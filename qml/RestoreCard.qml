@@ -15,7 +15,7 @@ CardFrame {
     property bool all: false
     readonly property int kept: card.job.kept
     readonly property bool limineKeeps: card.job.keepTool === "limine-snapper-restore"
-    readonly property string keepName: card.limineKeeps ? "Limine's restore tool" : card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
+    readonly property string keepName: card.limineKeeps ? qsTr("Limine's restore tool") : card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
     readonly property bool stopped: card.job.pointsState !== "" && (card.stage === "ready" || card.stage === "nothing" || card.stage === "denied")
     hue: "amber"
 
@@ -31,41 +31,41 @@ CardFrame {
         spinning: card.stage === "looking" || card.stage === "deleting"
         heading: {
             switch (card.stage) {
-            case "looking": return "Looking at restore points"
-            case "nothing": return card.job.configured ? "No restore points yet" : "This computer doesn't take restore points"
-            case "denied": return "Seeing them needs your password"
-            case "chosen": return "Going back to " + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
-            case "booted": return "You're running restore point " + card.job.bootedFrom
-            case "confirmClear": return "Clear " + card.job.deletingCount + " older restore points?"
-            case "confirmDelete": return "Delete this restore point?"
-            case "deleting": return card.job.deletingCount === 1 ? "Deleting the restore point" : "Deleting " + card.job.deletingCount + " restore points"
+            case "looking": return qsTr("Looking at restore points")
+            case "nothing": return card.job.configured ? qsTr("No restore points yet") : qsTr("This computer doesn't take restore points")
+            case "denied": return qsTr("Seeing them needs your password")
+            case "chosen": return "Going back to " + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())  // not translated: a second reader first
+            case "booted": return "You're running restore point " + card.job.bootedFrom  // not translated: a second reader first
+            case "confirmClear": return "Clear " + card.job.deletingCount + " older restore points?"  // not translated: a second reader first
+            case "confirmDelete": return "Delete this restore point?"  // not translated: a second reader first
+            case "deleting": return card.job.deletingCount === 1 ? "Deleting the restore point" : "Deleting " + card.job.deletingCount + " restore points"  // not translated: a second reader first
             }
-            return card.points.length === 1 ? "1 restore point" : card.points.length + " restore points"
+            return card.points.length === 1 ? qsTr("1 restore point") : qsTr("%1 restore points").arg(card.points.length)
         }
         sub: {
             switch (card.stage) {
-            case "looking": return "Each is how the system was just before a change."
-            case "nothing": return card.job.note !== "" ? card.job.note : card.stopped ? "One is taken before each update and install, when they work." : card.job.configured ? "One is taken before each update and install."
-                                                       : "This computer isn't set up to take them."
-            case "denied": return card.job.notShown !== "" ? card.job.notShown : "It only reads the list; nothing changes."
+            case "looking": return "Each is how the system was just before a change."  // not translated: a second reader first
+            case "nothing": return card.job.note !== "" ? card.job.note : card.stopped ? "One is taken before each update and install, when they work." : card.job.configured ? "One is taken before each update and install."  // not translated: a second reader first
+                                                       : "This computer isn't set up to take them."  // not translated: a second reader first
+            case "denied": return card.job.notShown !== "" ? card.job.notShown : "It only reads the list; nothing changes."  // not translated: a second reader first
             case "chosen": return (card.job.note !== "" ? card.job.note + " " : "") + card.chosen.what + "."
-                                  + (card.job.homeSeparate ? " Your own files stay as they are now." : "")
-            case "booted": return "Nothing is kept yet. Restarting normally comes back to how it was."
-            case "confirmClear": return "The newest " + card.kept + " stay, so you can still go back to before the last change. "
-                                        + "You can't go back to the cleared ones afterwards."
+                                  + (card.job.homeSeparate ? " Your own files stay as they are now." : "")  // not translated: a second reader first
+            case "booted": return "Nothing is kept yet. Restarting normally comes back to how it was."  // not translated: a second reader first
+            case "confirmClear": return "The newest " + card.kept + " stay, so you can still go back to before the last change. "  // not translated: a second reader first
+                                        + "You can't go back to the cleared ones afterwards."  // not translated: a second reader first
             case "confirmDelete": return card.chosen.what + ", " + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
-                                         + ". You can't go back to it afterwards."
-            case "deleting": return "The space comes back as it goes. You can keep working."
+                                         + ". You can't go back to it afterwards."  // not translated: a second reader first
+            case "deleting": return "The space comes back as it goes. You can keep working."  // not translated: a second reader first
             }
             // Whose they are, and that nobody needs to tidy them away.
             const own = card.job.ownCount
-            const whose = own === card.points.length ? productName + " took each one before a change it made."
-                        : own === 0 ? "The system takes one by itself before every install, removal and update."
-                        : productName + " took " + own + ", before changes it made; the system takes the rest by itself before every install, removal and update."
+            const whose = own === card.points.length ? productName + " took each one before a change it made."  // not translated: a second reader first
+                        : own === 0 ? "The system takes one by itself before every install, removal and update."  // not translated: a second reader first
+                        : productName + " took " + own + ", before changes it made; the system takes the rest by itself before every install, removal and update."  // not translated: a second reader first
             return (card.job.note !== "" ? card.job.note + " " : "")
-                   + "Each is how the system was just before a change. Tap one to go back to it. " + whose
+                   + "Each is how the system was just before a change. Tap one to go back to it. " + whose  // not translated: a second reader first
                    + (card.job.keeping !== "" ? " " + card.job.keeping : "")
-                   + (card.job.olderCount > 0 ? " To make room now, clear the older ones." : "")
+                   + (card.job.olderCount > 0 ? " To make room now, clear the older ones." : "")  // not translated: a second reader first
         }
     }
 
@@ -81,7 +81,7 @@ CardFrame {
                 tone: card.tone
                 icon: card.iconFor(modelData.kind)
                 title: modelData.what
-                detail: modelData.when + " · " + (modelData.own ? productName : "Automatic") + " · number " + modelData.number
+                detail: modelData.when + " · " + (modelData.own ? productName : qsTr("Automatic")) + " · " + qsTr("number %1").arg(modelData.number)
                 opens: true
                 onClicked: card.job.choose(modelData.number)
             }
@@ -89,7 +89,7 @@ CardFrame {
         Pill {
             visible: !card.all && card.points.length > 6
             implicitHeight: 40
-            text: "Show " + (card.points.length - 6) + " more"
+            text: qsTr("Show %1 more").arg(card.points.length - 6)
             onClicked: card.all = true
         }
     }
@@ -133,31 +133,31 @@ CardFrame {
     CardNote {
         visible: card.stage === "chosen" && card.job.steps.length === 0
         tone: theme.warn
-        text: "This computer's startup menu doesn't list restore points, so there's no safe way back from here."
-              + (card.job.keepTool !== "" ? " " + card.keepName + " can put one back." : "")
+        text: "This computer's startup menu doesn't list restore points, so there's no safe way back from here."  // not translated: a second reader first
+              + (card.job.keepTool !== "" ? " " + card.keepName + " can put one back." : "")  // not translated: a second reader first
     }
 
     CardNote {
         visible: card.stage === "booted"
         tone: card.tone
-        text: card.limineKeeps ? "If everything is right, tap Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it."
-            : card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
-                                       : "To keep it, restart normally, then put back number " + card.job.bootedFrom + " with Btrfs Assistant. Install an app can add it."
+        text: card.limineKeeps ? "If everything is right, tap Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it."  // not translated: a second reader first
+            : card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."  // not translated: a second reader first
+                                       : "To keep it, restart normally, then put back number " + card.job.bootedFrom + " with Btrfs Assistant. Install an app can add it."  // not translated: a second reader first
     }
 
     CardFact {
         visible: (card.stage === "ready" && card.job.olderCount > 0) || card.stage === "confirmClear"
                  || card.stage === "confirmDelete"
         icon: Icons.lock
-        label: card.stage === "confirmDelete" ? "Needs your password"
-                                              : "Clearing needs your password. The newest " + card.kept + " always stay."
+        label: card.stage === "confirmDelete" ? qsTr("Needs your password")
+                                              : "Clearing needs your password. The newest " + card.kept + " always stay."  // not translated: a second reader first
     }
 
     // The last one couldn't be taken, or the next can't be.
     CardNote {
         objectName: "restoreStopped"
         visible: card.stopped && card.job.pointsState === "failed"
-        text: "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."
+        text: "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."  // not translated: a second reader first
     }
     RestorePointChoice {
         job: card.job
@@ -180,7 +180,7 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             iconPath: Icons.lock
-            text: "Show them"
+            text: qsTr("Show them")
             onClicked: card.job.checkAsAdmin()
         }
         Pill {
@@ -193,7 +193,7 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             iconPath: Icons.power
-            text: "Restart now"
+            text: "Restart now"  // not translated: a second reader first
             onClicked: card.job.restart()
         }
         Pill {
@@ -205,7 +205,7 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             iconPath: Icons.external
-            text: card.stage === "booted" ? "Keep this" : "Open " + card.keepName
+            text: card.stage === "booted" ? "Keep this" : qsTr("Open %1").arg(card.keepName)  // not translated: a second reader first
             onClicked: card.job.openKeepTool()
         }
         Pill {
@@ -214,7 +214,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             iconPath: Icons.power
-            text: "Restart normally"
+            text: "Restart normally"  // not translated: a second reader first
             onClicked: card.job.restart()
         }
         Pill {
@@ -223,7 +223,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             iconPath: Icons.back
-            text: "Back"
+            text: qsTr("Back")
             onClicked: card.job.back()
         }
         Pill {
@@ -233,7 +233,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             iconPath: Icons.trash
-            text: "Clear " + card.job.olderCount + " older ones"
+            text: "Clear " + card.job.olderCount + " older ones"  // not translated: a second reader first
             onClicked: card.job.askClearOlder()
         }
         Pill {
@@ -243,7 +243,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             iconPath: Icons.trash
-            text: "Delete"
+            text: "Delete"  // not translated: a second reader first
             onClicked: card.job.askDelete()
         }
         Pill {
@@ -256,7 +256,7 @@ CardFrame {
             tone: card.tone
             toneInk: theme.hueInk
             iconPath: Icons.trash
-            text: card.stage === "confirmClear" ? "Clear them" : "Delete it"
+            text: card.stage === "confirmClear" ? "Clear them" : "Delete it"  // not translated: a second reader first
             onClicked: card.job.confirmDelete()
         }
         Pill {
@@ -265,7 +265,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Cancel"
+            text: qsTr("Cancel")
             onClicked: card.job.cancelDelete()
         }
         Pill {
@@ -274,7 +274,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Close"
+            text: qsTr("Close")
             onClicked: card.job.close()
         }
     }

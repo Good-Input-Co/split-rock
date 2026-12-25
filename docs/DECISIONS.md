@@ -1125,6 +1125,23 @@ Rejected: keeping each Helper's own hue and larger corners, which made the
 Helpers the one place in Shuffle that did not match; and redrawing only the
 Helpers new work touched, which would have left two looks side by side.
 
+## Translations are built into the program
+
+The words in a window ask for a translation with Qt's `qsTr()`. The catalogs
+are gettext's, like the suite's other parts (`po/<language>/split-rock.po`),
+and are built into the program, which reads them itself (`src/app/Words.h`).
+A phrase without a translation is shown in English. `tools/messages.py` finds
+words that don't ask, and `tests/verify.sh` runs it.
+
+A sentence that says what would be lost stays in English until a second reader
+has seen its translation, and so does the button it explains: a wrong word
+there does more harm than an English one. The way out (Back, Cancel, Close) is
+always translated.
+
+Rejected: KDE's `ki18n`, which would be the only thing here that needs more
+than Qt; and Qt's own `.ts` catalogs, which are a second format for whoever
+translates the suite.
+
 ## Your apps lists only what the person added, and removes one at a time
 
 Your apps lists the apps the person installed on purpose, from the system's

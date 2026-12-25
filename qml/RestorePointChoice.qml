@@ -14,9 +14,9 @@ Column {
     property bool waiting: true
     readonly property string points: choice.job ? choice.job.pointsState : ""
     // The card's heading while it asks, and what it says once repaired.
-    readonly property string heading: choice.points === "repairing" ? "Repairing restore points"
-                                    : choice.points === "repaired" ? "Restore points work again" : "No restore point could be taken"
-    readonly property string sub: "Nothing has changed yet. Go on, and one is taken first."
+    readonly property string heading: choice.points === "repairing" ? "Repairing restore points"  // not translated: a second reader first
+                                    : choice.points === "repaired" ? "Restore points work again" : "No restore point could be taken"  // not translated: a second reader first
+    readonly property string sub: "Nothing has changed yet. Go on, and one is taken first."  // not translated: a second reader first
     visible: choice.points !== ""
     width: parent ? parent.width : 0
     spacing: 14
@@ -25,7 +25,7 @@ Column {
         visible: choice.points === "repairing"
         tone: choice.tone
         total: 0
-        now: choice.points !== "repairing" ? "" : choice.job.now !== "" ? choice.job.now : "Repairing restore points"
+        now: choice.points !== "repairing" ? "" : choice.job.now !== "" ? choice.job.now : "Repairing restore points"  // not translated: a second reader first
     }
 
     CardNote {
@@ -49,7 +49,7 @@ Column {
             tone: filled ? choice.tone : theme.accent
             toneInk: theme.hueInk
             iconPath: Icons.history
-            text: choice.points === "failed" ? "Repair restore points" : "Try the repair again"
+            text: choice.points === "failed" ? "Repair restore points" : "Try the repair again"  // not translated: a second reader first
             onClicked: choice.job.repairPoints()
         }
         Pill {
@@ -61,7 +61,7 @@ Column {
             filled: true
             tone: choice.tone
             toneInk: theme.hueInk
-            text: "Go on with it now"
+            text: "Go on with it now"  // not translated: a second reader first
             onClicked: choice.job.tryAgain()
         }
         Pill {
@@ -70,7 +70,7 @@ Column {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Carry on without one"
+            text: "Carry on without one"  // not translated: a second reader first
             onClicked: choice.job.carryOnWithout()
         }
         Pill {
@@ -79,7 +79,7 @@ Column {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Close"
+            text: qsTr("Close")
             onClicked: choice.job.close()
         }
     }

@@ -34,29 +34,30 @@ CardFrame {
         spinning: card.stage === "looking"
         heading: {
             switch (card.stage) {
-            case "looking": return "Looking for space to free up"
-            case "nothing": return card.job.whole ? "Nothing needs clearing" : "Not everything was looked at"
-            case "clearing": return "Freeing up space"
-            case "done": return "Freed up " + card.job.freed
-            case "failed": return card.carrying ? "Freeing up space carries on by itself" : card.pointless ? pointsAsk.heading : "Freeing up space didn't finish"
+            case "looking": return qsTr("Looking for space to free up")
+            case "nothing": return card.job.whole ? qsTr("Nothing needs clearing") : qsTr("Not everything was looked at")
+            case "clearing": return qsTr("Freeing up space")
+            case "done": return qsTr("Freed up %1").arg(card.job.freed)
+            case "failed": return card.carrying ? qsTr("Freeing up space carries on by itself") : card.pointless ? pointsAsk.heading : qsTr("Freeing up space didn't finish")
             }
             if (card.job.chosenKb > 0)
-                return "Up to " + card.job.chosenSize + " can come free" + (card.restoresChosen ? ", and more from restore points" : "")
-            return card.restoresChosen ? "Older restore points can be cleared" : "Pick what to clear"
+                return (card.restoresChosen ? "Up to %1 can come free, and more from restore points"  // not translated: a second reader first
+                                            : qsTr("Up to %1 can come free")).arg(card.job.chosenSize)
+            return card.restoresChosen ? "Older restore points can be cleared" : qsTr("Pick what to clear")  // not translated: a second reader first
         }
         sub: {
             switch (card.stage) {
-            case "looking": return "Old copies, logs, crash reports and leftovers. Nothing changes until you say."
-            case "nothing": return card.job.whole ? "There are no leftovers worth clearing." : "The computer was too busy. Try again in a moment."
-            case "clearing": return "You can keep working."
-            case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
+            case "looking": return qsTr("Old copies, logs, crash reports and leftovers. Nothing changes until you say.")
+            case "nothing": return card.job.whole ? qsTr("There are no leftovers worth clearing.") : qsTr("The computer was too busy. Try again in a moment.")
+            case "clearing": return qsTr("You can keep working.")
+            case "failed": return card.carrying ? qsTr("It keeps going with this card closed. What changed shows when it's done.") : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
             case "done":
                 if (card.job.heldBack !== "")
                     return card.job.heldBack
                 break
             }
-            return (card.job.diskKb > 0 ? card.size(card.job.freeKb) + " free of " + card.size(card.job.diskKb) + "." : "")
-                + (card.stage === "ready" && !card.job.whole ? " The computer was too busy to look at everything." : "")
+            return (card.job.diskKb > 0 ? qsTr("%1 free of %2.").arg(card.size(card.job.freeKb)).arg(card.size(card.job.diskKb)) : "")
+                + (card.stage === "ready" && !card.job.whole ? " " + qsTr("The computer was too busy to look at everything.") : "")
         }
     }
 
@@ -123,7 +124,7 @@ CardFrame {
                 trailing: modelData.size
                 list: modelData.list
                 entries: modelData.entries || []
-                listTitle: "Show which"
+                listTitle: qsTr("Show which")
                 onClicked: card.job.choose(modelData.id, !modelData.chosen)
             }
         }
@@ -136,8 +137,8 @@ CardFrame {
         visible: (card.stage === "ready" || card.stage === "nothing") && card.job.yoursKb > 0
         width: card.innerWidth
         icon: Icons.apps
-        title: "Your apps"
-        detail: "Apps you added take " + card.job.yoursSize + ". See which, biggest first."
+        title: qsTr("Your apps")
+        detail: qsTr("Apps you added take %1. See which, biggest first.").arg(card.job.yoursSize)
         trailing: card.job.yoursSize
         opens: true
         onClicked: helpers.openChore("apps")
@@ -150,8 +151,8 @@ CardFrame {
         visible: card.stage === "ready" || card.stage === "nothing"
         width: card.innerWidth
         icon: Icons.tidy
-        title: "Tidy up Downloads"
-        detail: "Old downloads and copies, to the Trash"
+        title: qsTr("Tidy up Downloads")
+        detail: qsTr("Old downloads and copies, to the Trash")
         opens: true
         onClicked: helpers.openChore("tidy")
     }
@@ -167,7 +168,7 @@ CardFrame {
         spacing: 6
         Text {
             textFormat: Text.PlainText
-            text: removal.names.length === 1 ? "This package will be removed" : "These " + removal.names.length + " packages will be removed"
+            text: removal.names.length === 1 ? qsTr("This package will be removed") : qsTr("These %1 packages will be removed").arg(removal.names.length)
             color: theme.quiet
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -220,12 +221,12 @@ CardFrame {
         CardFact {
             visible: card.job.needsPassword
             icon: Icons.lock
-            label: "Needs your password"
+            label: qsTr("Needs your password")
         }
         CardFact {
             visible: card.items.some(i => i.id === "orphans" && i.chosen)
             icon: Icons.shield
-            label: card.job.takesPoints ? "Restore point first" : "No restore point"
+            label: card.job.takesPoints ? qsTr("Restore point first") : qsTr("No restore point")
             tone: card.job.takesPoints ? theme.good : theme.warn
         }
     }
@@ -242,12 +243,12 @@ CardFrame {
     CardNote {
         visible: card.stage === "done"
         tone: theme.good
-        text: card.size(card.job.freeKb) + " is free now."
+        text: qsTr("%1 is free now.").arg(card.size(card.job.freeKb))
     }
 
     Fold {
         width: card.innerWidth
-        title: "Show what it did"
+        title: qsTr("Show what it did")
         body: card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 
@@ -273,7 +274,7 @@ CardFrame {
             toneInk: theme.hueInk
             enabled: card.anyChosen
             iconPath: Icons.drive
-            text: card.job.chosenKb > 0 && !card.restoresChosen ? "Free up " + card.job.chosenSize : "Free up space"
+            text: card.job.chosenKb > 0 && !card.restoresChosen ? qsTr("Free up %1").arg(card.job.chosenSize) : qsTr("Free up space")
             onClicked: card.job.start()
         }
         Pill {
@@ -281,7 +282,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Try again"
+            text: qsTr("Try again")
             onClicked: card.job.check()
         }
         Pill {
@@ -289,7 +290,7 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: card.stage === "ready" ? "Not now" : "Close"
+            text: card.stage === "ready" ? qsTr("Not now") : qsTr("Close")
             onClicked: card.job.close()
         }
     }

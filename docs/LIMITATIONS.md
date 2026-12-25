@@ -12,7 +12,14 @@ What Split Rock does not do yet, and what it will not do.
   Genie's chat is gone).
 - The Helpers have been run in test sessions and on the maintainer's computer,
   not yet on a freshly installed one.
-- English only.
+- German, French, Spanish and Brazilian Portuguese reach only part of each
+  window: its headings, buttons and short explanations. What the Helpers write
+  themselves (`src/`: the rows of Health check and What changed, the kinds of
+  leftovers, progress lines, notices) and Ask's answers are English. So are
+  the sentences about losing data, keys and restore points, and the buttons
+  they explain, until a second reader has seen them; their lines in `qml/` say
+  `// not translated: a second reader first`. No native speaker has read any
+  of the translations.
 - Core's Devices topic has been run against stand-ins for UDisks2, BlueZ and
   systemd, not yet with a real printer. Game controllers and second screens
   have been run against a stand-in of the kernel's folders, not yet with a

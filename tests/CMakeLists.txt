@@ -34,6 +34,9 @@ split_rock_test(test_update)
 split_rock_test(test_chores)
 split_rock_test(test_notebook)
 split_rock_test(test_guide)
+split_rock_test(test_words)
+target_compile_definitions(test_words PRIVATE WORDS_DIR="${PROJECT_BINARY_DIR}/words")
+add_dependencies(test_words split-rock-words)
 
 # Ask on this computer: the front desk, the model's download and the skills,
 # against a pretend model server.
@@ -121,6 +124,15 @@ split_rock_test(test_sheet)
 target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
 splitrock_topbar(test_sheet)
+target_compile_definitions(test_sheet PRIVATE WORDS_DIR="${PROJECT_BINARY_DIR}/words")
+add_dependencies(test_sheet split-rock-words)
+# Once more in each language, so that no word runs out of the window.
+foreach(catalog IN LISTS splitrock_words)
+    get_filename_component(language ${catalog} NAME_WE)
+    add_test(NAME test_sheet_${language} COMMAND test_sheet)
+    set_tests_properties(test_sheet_${language} PROPERTIES
+        ENVIRONMENT "${TEST_ENVIRONMENT};SPLIT_ROCK_TEST_LANGUAGE=${language}" TIMEOUT 120)
+endforeach()
 qt_add_resources(test_sheet "sheet_for_test"
     PREFIX "/"
     BASE "${PROJECT_SOURCE_DIR}"
