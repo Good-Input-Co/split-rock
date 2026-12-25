@@ -2451,6 +2451,23 @@ private Q_SLOTS:
         QCOMPARE(SettingRows::rows({out}, QStringLiteral("split-rock")).size(), 1);
 
         // The screen lock's 0 minutes is never.
+        // A wallpaper goes back by its file's own name, not by the address KDE
+        // keeps it as; one the tool can't show isn't offered.
+        const auto paper = [&at](const QString &image) {
+            return SettingsChange{at, QStringLiteral("plasma-org.kde.plasma.desktop-appletsrc"),
+                                  QStringLiteral("Containments][1][Wallpaper][org.kde.image][General"), QStringLiteral("Image"),
+                                  image, QStringLiteral("file:///p/new.png"), true, true};
+        };
+        QCOMPARE(SettingRows::command(paper(QStringLiteral("file:///p/a b, caf\u00e9.png")), true, QStringLiteral("split-rock")),
+                 QStringLiteral("plasma-apply-wallpaperimage '/p/a b, caf\u00e9.png'"));
+        QCOMPARE(SettingRows::command(paper(QStringLiteral("file:///p/a%20b.png")), true, QStringLiteral("split-rock")),
+                 QStringLiteral("plasma-apply-wallpaperimage '/p/a b.png'"));
+        QCOMPARE(SettingRows::command(paper(QStringLiteral("/usr/share/wallpapers/Next/")), true, QStringLiteral("split-rock")),
+                 QStringLiteral("plasma-apply-wallpaperimage '/usr/share/wallpapers/Next/'"));
+        for (const QString &image : {QStringLiteral("file:///p/beach %232.png"), QStringLiteral("file:///p/50%25.png"),
+                                     QStringLiteral("file:///p/mum's.png"), QStringLiteral("file:///usr/share/wallpapers/Next#dark")})
+            QVERIFY2(SettingRows::command(paper(image), true, QStringLiteral("split-rock")).isEmpty(), qPrintable(image));
+
         SettingsChange lock{at, QStringLiteral("kscreenlockerrc"), QStringLiteral("Daemon"), QStringLiteral("Timeout"),
                             QStringLiteral("0"), QStringLiteral("7"), true, true};
         QCOMPARE(SettingRows::words(lock).title, QStringLiteral("Screen locks after 7 minutes"));
