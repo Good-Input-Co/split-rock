@@ -799,6 +799,9 @@ private Q_SLOTS:
         QVERIFY(opens(QStringLiteral("bring")));
         QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
         shows(QStringLiteral("bringCard"), QStringLiteral("68-bring-usb"));
+        // The buttons stand whole inside the window, below its own bar.
+        QQuickItem *bringThem = find(full, QStringLiteral("bringSaved"));
+        QVERIFY(bringThem->mapToScene(QPointF(0, bringThem->height())).y() <= full->height());
         QMetaObject::invokeMethod(find(full, QStringLiteral("bringSaved")), "clicked");
         QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
         shows(QStringLiteral("bringCard"), QStringLiteral("69-bring-usb-files"));
@@ -815,6 +818,15 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(find(full, QStringLiteral("bringStart")), "clicked");
         QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
         shows(QStringLiteral("bringCard"), QStringLiteral("73-bring-usb-done"));
+        bring->close();
+        // The same drive, still open in someone else's account.
+        bring->setProgram({QStringLiteral("/bin/sh"), QStringLiteral("-c"),
+                           QStringLiteral("echo '{\"brought\": [], \"drives\": [{\"device\": \"/dev/s1\", \"label\": \"KINGSTON\", "
+                                          "\"filesystem\": \"exfat\", \"awaited\": true, \"elsewhere\": true}]}'")});
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        QVERIFY(!find(full, QStringLiteral("bringSaved"))->isVisible());
+        shows(QStringLiteral("bringCard"), QStringLiteral("74-bring-elsewhere"));
         bring->close();
         full->setGeometry(0, 0, 560, 800);
 

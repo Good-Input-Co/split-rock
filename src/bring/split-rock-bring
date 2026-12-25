@@ -146,7 +146,7 @@ def block_devices():
     # Only with NAME among them does lsblk put what a drive holds inside it.
     # Without, a locked drive and what it opens as are two strangers.
     code, out, err = run("lsblk", "--json", "-b", "-o",
-                         "NAME,PATH,TYPE,FSTYPE,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,HOTPLUG,RM,TRAN,MODEL")
+                         "NAME,PATH,TYPE,FSTYPE,UUID,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,HOTPLUG,RM,TRAN,MODEL")
     if code:
         raise Refused("This computer's drives couldn't be read.")
     return json.loads(out).get("blockdevices", [])
@@ -183,12 +183,18 @@ def candidates(devices, model="", outside=False):
                 found.append({
                     "device": device["path"], "size": int(device.get("size") or 0),
                     "label": device.get("label") or device.get("partlabel") or "",
-                    "filesystem": kind, "locked": kind in LOCKED and opened is None,
+                    "uuid": device.get("uuid") or "", "filesystem": kind, "locked": kind in LOCKED and opened is None,
                     "lock": LOCKED.get(kind, ""), "usb": usb, "model": (device.get("model") or model or "").strip(),
                     "mounted": (mounts(opened or device) or [""])[0]})
         else:
             found += candidates(children, device.get("model") or model, usb)
     return found
+
+
+def shut_to_me(folder):
+    """Opened in another person's account: UDisks lets only them in, and a
+    drive can stay open after they signed out."""
+    return not os.access(folder, os.R_OK | os.X_OK)
 
 
 def saved_on(drive):
@@ -209,11 +215,18 @@ def saved_on(drive):
 
 
 def drives():
+    # Signing out in the middle still closes what was being looked at.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     found = []
     for drive in candidates(block_devices()):
         # No system lives on FAT32 or exFAT, nor on a small drive: such a one
         # is offered only for what an install saved there.
         if drive["usb"] and drive["filesystem"] in SAVES_ON:
+            if drive["mounted"] and shut_to_me(drive["mounted"]):
+                # Known by its number alone, it is named with what to do.
+                if drive["uuid"] and drive["uuid"] == noted_drive():
+                    found.append(dict(drive, awaited=True, elsewhere=True))
+                continue
             drive["saves"] = saved_on(drive)
         if not drive.get("saves") and (drive["filesystem"] in ("vfat", "exfat") or drive["size"] < SMALL):
             continue
@@ -233,6 +246,13 @@ def noted():
     except (ValueError, KeyError, TypeError):
         pass
     return []
+
+
+def noted_drive():
+    try:
+        return json.loads(read_text(NOTE) or "{}").get("uuid")
+    except (ValueError, AttributeError):
+        return None
 
 
 def answers():
@@ -352,6 +372,8 @@ def open_drive(path):
             raise Refused("The drive opened, but there's no system on it this can read.")
         device = inner
     already = mounts(device)
+    if already and shut_to_me(already[0]):
+        raise Refused("Someone else opened this drive in their account. Restart the computer, then it opens here.")
     if already and device.get("fstype") != "btrfs":
         write_text(ours_file(), json.dumps(ours))
         say(folder=already[0])

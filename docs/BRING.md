@@ -187,7 +187,9 @@ it saved more than one person's things, `others` lists the rest, each a
 `folder` and `saved`. The order says nothing of whose is whose: the first may be
 Ann's though the account is Pat's. So the card asks, and every account is
 offered it until any of them came over there. Core opens the card when that drive is there at sign-in or goes in later (`CORE.md`
-§ Saved things). `drives` marks such a drive `awaited`. `later` is the card's
+§ Saved things). `drives` marks such a drive `awaited`. One still open in another account can't
+be read, and stays so after they sign out: it is marked `elsewhere` too, by its
+`uuid`, and the card says to restart. `later` is the card's
 Not now; a `copy` that finished says they came, and names under `waiting` whose
 things on the same drive haven't come over in this account. The card says it
 once done, and to ask them first: another account's answers can't be seen. Undo

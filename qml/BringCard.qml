@@ -18,9 +18,11 @@ Item {
                                       || (card.job.drives.length === 1 && card.job.drives[0].usb === true ? card.job.drives[0] : null)
     readonly property bool saved: savedDrive !== null
     readonly property real innerWidth: body.width
-    // The buttons stand at the foot of the window, or after a longer card.
+    // The buttons stand at the foot of the window, or after a longer card. The
+    // window's own bar is above the card.
     readonly property real gap: 20
-    readonly property real spare: Math.max(gap, (card.Window.height || 0) - 32 - body.implicitHeight - buttons.implicitHeight)
+    readonly property real above: card.parent ? card.parent.y : 0
+    readonly property real spare: Math.max(gap, (card.Window.height || 0) - card.above - 32 - body.implicitHeight - buttons.implicitHeight)
     implicitHeight: 32 + body.implicitHeight + spare + buttons.implicitHeight
 
     // The rows of the files step: those of plain files, or those that come
@@ -93,6 +95,8 @@ Item {
                 switch (card.stage) {
                 case "looking": return "On this computer, and on any drive plugged in."
                 case "drives": return card.job.drives.length === 0 ? "Plug in the old computer's drive, or the USB drive your things were saved to, then look again."
+                                    : card.saved && card.savedDrive.elsewhere === true
+                                        ? "Someone else opened the USB drive in their account. Restart the computer, then it opens here."
                                     : card.saved ? "They were saved from " + card.savedDrive.from + " before it was replaced. Nothing on the USB drive changes."
                                     : "Pick the one to bring your things from. Nothing on it changes."
                 case "unlock": return card.job.recoveryKey
@@ -156,7 +160,7 @@ Item {
         }
         Text {
             objectName: "bringAwaited"
-            visible: card.stage === "drives" && card.saved && card.savedDrive.awaited === true
+            visible: card.stage === "drives" && card.saved && card.savedDrive.awaited === true && card.savedDrive.elsewhere !== true
             width: card.innerWidth
             text: "Not now? Take the USB drive out. Plug it in and this card opens by itself, any day."
             textFormat: Text.PlainText
@@ -551,7 +555,7 @@ Item {
         }
         Key {
             objectName: "bringSaved"
-            visible: card.stage === "drives" && card.saved
+            visible: card.stage === "drives" && card.saved && card.savedDrive.elsewhere !== true
             filled: true
             padding: 26
             text: "Bring them in"

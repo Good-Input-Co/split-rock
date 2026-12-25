@@ -122,7 +122,8 @@ void BringOver::close()
 void BringOver::notNow()
 {
     for (const QVariant &drive : std::as_const(m_drives)) {
-        if (drive.toMap().value(QStringLiteral("awaited")).toBool()) {
+        // Told to restart first, they are asked again after it.
+        if (drive.toMap().value(QStringLiteral("awaited")).toBool() && !drive.toMap().value(QStringLiteral("elsewhere")).toBool()) {
             QProcess later;
             later.setProgram(m_program.first());
             later.setArguments(m_program.mid(1) << QStringLiteral("later"));
@@ -247,6 +248,17 @@ void BringOver::find()
                 const QJsonObject drive = each.toObject();
                 const QString kind = drive.value(QStringLiteral("filesystem")).toString();
                 const QString label = drive.value(QStringLiteral("label")).toString();
+                if (drive.value(QStringLiteral("elsewhere")).toBool()) {
+                    m_drives.append(QVariantMap{
+                        {QStringLiteral("device"), drive.value(QStringLiteral("device")).toString()},
+                        {QStringLiteral("usb"), true},
+                        {QStringLiteral("awaited"), true},
+                        {QStringLiteral("elsewhere"), true},
+                        {QStringLiteral("title"), label.isEmpty() ? QStringLiteral("USB drive") : label},
+                        {QStringLiteral("detail"), QStringLiteral("Open in someone else's account")},
+                        {QStringLiteral("locked"), false}});
+                    continue;
+                }
                 if (const QJsonArray saves = drive.value(QStringLiteral("saves")).toArray(); !saves.isEmpty()) {
                     const QString model = drive.value(QStringLiteral("model")).toString();
                     qint64 kb = 0;

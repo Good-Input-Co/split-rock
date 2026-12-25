@@ -1286,10 +1286,10 @@ esac""".format(self.base))
     def test_a_sleeping_system_is_not_opened(self):
         self.disks["blockdevices"][0]["children"].append({"path": "/dev/n9", "fstype": "swsuspend", "size": GB})
         self.disks["blockdevices"].append({"path": "/dev/m", "type": "disk", "children": [
-            {"path": "/dev/m1", "fstype": "ntfs", "size": 300 * GB, "mountpoints": ["/run/media/m"]}]})
+            {"path": "/dev/m1", "fstype": "ntfs", "size": 300 * GB, "mountpoints": [str(self.base)]}]})
         self.write()
         self.assertIn("asleep", self.bring("open", "/dev/n3")["refused"])
-        self.assertEqual(self.bring("open", "/dev/m1"), {"folder": "/run/media/m"})
+        self.assertEqual(self.bring("open", "/dev/m1"), {"folder": str(self.base)})
 
     def test_a_usb_drive_is_offered_and_the_install_stick_is_not(self):
         self.disks = {"blockdevices": [{"path": "/dev/s", "type": "disk", "model": "SanDisk Ultra ", "hotplug": True, "children": [
@@ -1311,6 +1311,17 @@ esac""".format(self.base))
         self.assertEqual((drive["device"], drive["usb"], drive["model"]), ("/dev/s1", True, "SanDisk Ultra"))
         self.assertEqual(drive["saves"][0]["system"], "Windows")
         self.assertIn("mount -b /dev/s1 -o ro --no-user-interaction\nunmount -b /dev/s1\n", (self.base / "asked").read_text())
+
+    def test_a_drive_open_in_another_account_is_named(self):
+        self.disks = {"blockdevices": [{"path": "/dev/s", "type": "disk", "tran": "usb", "children": [
+            {"path": "/dev/s1", "fstype": "exfat", "uuid": "2222-BBBB", "size": 60 * GB, "label": "KINGSTON",
+             "mountpoints": [str(self.base / "run/media/pat/KINGSTON")]}]}]}
+        self.write()
+        self.assertEqual(self.bring("drives")["drives"], [])
+        (self.base / "note").write_text(json.dumps({"version": 1, "uuid": "2222-BBBB", "folder": "Ann's things", "saved": 9}))
+        drive, = self.bring("drives")["drives"]
+        self.assertEqual((drive["label"], drive["elsewhere"], drive["awaited"]), ("KINGSTON", True, True))
+        self.assertIn("Restart the computer", self.bring("open", "/dev/s1")["refused"])
 
     def test_whatever_the_installer_saved_to_is_found(self):
         # As lsblk shows real sticks: the signs are on the drive, not its
