@@ -44,7 +44,9 @@ make or model, has nothing to send.
 
 A report that isn't taken is not kept to send later: the card says why beside
 its buttons, and stays on what would be sent. Until the site has the service,
-it says that Good Input isn't taking reports yet. The card never asks the site
+it says that Good Input isn't taking reports yet. Where a report went and no
+answer came back, it may have arrived, so the card says that and still offers
+to take it back. The card never asks the site
 first, since nothing goes before Send.
 
 Where the register runs, as on inputOS, each report sent or taken back gets a

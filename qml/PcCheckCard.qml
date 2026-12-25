@@ -36,7 +36,10 @@ CardFrame {
            : card.stage === "sending" ? "Talking to Good Input."
            : card.stage === "sent" ? "Your report helps the next person with the same\u00a0PC."
            : !card.looked ? ""
-           : card.job.computer + (card.job.shared ? ". You've sent a report from this PC." : (card.job.tried ? ". Good Input has no report from this\u00a0PC." : ". Nothing has left this\u00a0PC."))
+           : card.job.computer + (card.job.shared ? ". You've sent a report from this\u00a0PC."
+                                : card.job.unsure ? ". Good Input may have a report from this\u00a0PC."
+                                : card.job.tried ? ". Good Input has no report from this\u00a0PC."
+                                : ". Nothing has left this\u00a0PC.")
     }
 
     CardLooking {
@@ -294,7 +297,7 @@ CardFrame {
         }
         Pill {
             objectName: "pcTakeBack"
-            visible: card.job.shared && (card.stage === "sent" || card.stage === "done")
+            visible: (card.job.shared || card.job.unsure) && (card.stage === "sent" || card.stage === "done")
             text: "Take my report back"
             onClicked: card.job.takeBack()
         }

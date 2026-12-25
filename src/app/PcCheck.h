@@ -47,6 +47,8 @@ class PcCheck : public Chore
     Q_PROPERTY(bool shared READ shared NOTIFY changed)
     // Send was tapped since the look, whether or not the report was taken.
     Q_PROPERTY(bool tried READ tried NOTIFY changed)
+    // A report went and no answer came back, so Good Input may have it.
+    Q_PROPERTY(bool unsure READ unsure NOTIFY changed)
 
 public:
     // A part of the computer, and how it stands.
@@ -89,6 +91,7 @@ public:
     QString problem() const { return m_problem; }
     bool shared() const { return m_shared; }
     bool tried() const { return m_tried; }
+    bool unsure() const { return m_unsure; }
 
     // Opens the card and looks.
     Q_INVOKABLE void check();
@@ -134,6 +137,7 @@ private:
     QString m_problem;
     bool m_shared = false;
     bool m_tried = false;
+    bool m_unsure = false;
     QString m_lookScript;
     QUrl m_service;
     std::function<void(const QString &id)> m_attempt;

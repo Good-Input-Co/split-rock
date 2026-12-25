@@ -67,6 +67,11 @@ public:
                 heads.append(head);
                 bodies.append(m_read.mid(end + 4, length));
                 m_read.clear();
+                // The report came, and the answer is lost on the way back.
+                if (status == 0) {
+                    socket->abort();
+                    return;
+                }
                 socket->write("HTTP/1.1 " + QByteArray::number(status)
                               + " Said\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
                 socket->disconnectFromHost();
@@ -248,7 +253,50 @@ private Q_SLOTS:
         service.close();
         check.send();
         QTRY_COMPARE(check.stage(), QStringLiteral("preview"));
-        QVERIFY(check.problem().contains(QStringLiteral("didn't answer")));
+        QVERIFY(check.problem().contains(QStringLiteral("Check the internet connection")));
+        // It was never reached, so there is nothing to take back.
+        QVERIFY(!check.unsure());
+    }
+
+    // The report may have arrived though no answer came, so it can be taken
+    // back, by a card opened later too.
+    void aReportWithNoAnswerCanStillBeTakenBack()
+    {
+        StandInService service;
+        service.status = 0;
+        QStringList notes;
+        const auto looked = [&service, &notes](PcCheck &check) {
+            check.setNote([&notes](const QString &what) { notes.append(what); });
+            check.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/chores/pc-look.txt'"));
+            check.setService(service.url());
+            check.check();
+            QTRY_COMPARE(check.stage(), QStringLiteral("asking"));
+            answerAll(check);
+        };
+        {
+            PcCheck check;
+            looked(check);
+            QVERIFY(!check.unsure());
+            check.preview();
+            check.send();
+            QTRY_COMPARE(check.stage(), QStringLiteral("preview"));
+            QVERIFY(check.problem().contains(QStringLiteral("may or may not have arrived")));
+            QVERIFY(check.unsure());
+            QVERIFY(!check.shared());
+        }
+        const QString token = QJsonDocument::fromJson(service.bodies.first()).object().value(QStringLiteral("token")).toString();
+        PcCheck later;
+        looked(later);
+        QVERIFY(later.unsure());
+        service.status = 200;
+        later.takeBack();
+        QTRY_VERIFY(!later.unsure());
+        QCOMPARE(later.stage(), QStringLiteral("done"));
+        QVERIFY(service.heads.last().startsWith("DELETE "));
+        QVERIFY(service.bodies.last().contains(token.toUtf8()));
+        QVERIFY(notes.isEmpty());
+        later.preview();
+        QVERIFY(!later.exactText().contains(token));
     }
 
     void aComputerWithNeitherHasNothingToSend()

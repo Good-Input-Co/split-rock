@@ -80,6 +80,9 @@ echo "@@ end"
 const QString Settings = QStringLiteral("pc-check");
 const QString Organization = QStringLiteral("split-rock");
 
+// In place of a status, where the site was never reached.
+constexpr int Unreached = -1;
+
 QMap<QString, QString> pairs(const QStringList &lines)
 {
     QMap<QString, QString> found;
@@ -534,6 +537,7 @@ void PcCheck::check()
     m_problem.clear();
     m_tried = false;
     m_shared = QSettings(Organization, Settings).value(QStringLiteral("shared")).toBool();
+    m_unsure = QSettings(Organization, Settings).value(QStringLiteral("unsure")).toBool();
     setStage(QStringLiteral("looking"));
     run(asPerson(m_lookScript), 60000, [this](int, const QString &output) {
         if (!lookFinished(output)) {
@@ -610,7 +614,11 @@ void PcCheck::request(const QByteArray &verb, const QJsonObject &body, std::func
     connect(reply, &QNetworkReply::finished, this, [reply, done] {
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        done(status == 200, status);
+        // No status is no answer: either the site was never reached, or what
+        // went may have arrived all the same.
+        const bool unreached = reply->error() == QNetworkReply::HostNotFoundError
+            || reply->error() == QNetworkReply::ConnectionRefusedError;
+        done(status == 200, status == 0 && unreached ? Unreached : status);
     });
 }
 
@@ -627,13 +635,21 @@ void PcCheck::send()
             m_problem = status == 429 ? QStringLiteral("Too many reports came from this connection today. Try again tomorrow.")
                       // The site is there, but not this part of it.
                       : status == 404 ? QStringLiteral("Good Input isn't taking reports yet, so yours wasn't kept. Try again another day.")
-                      : status == 0   ? QStringLiteral("Good Input didn't answer. Check the internet connection and try again.")
+                      : status == Unreached ? QStringLiteral("Good Input didn't answer. Check the internet connection and try again.")
+                      : status == 0   ? QStringLiteral("Good Input didn't answer, so your report may or may not have arrived. You can send it again.")
                                       : QStringLiteral("Good Input couldn't take the report just now, so it wasn't kept. Try again later.");
+            if (status == 0 && !m_shared) {
+                m_unsure = true;
+                QSettings(Organization, Settings).setValue(QStringLiteral("unsure"), true);
+            }
             setStage(QStringLiteral("preview"));
             return;
         }
         m_shared = true;
-        QSettings(Organization, Settings).setValue(QStringLiteral("shared"), true);
+        m_unsure = false;
+        QSettings settings(Organization, Settings);
+        settings.setValue(QStringLiteral("shared"), true);
+        settings.remove(QStringLiteral("unsure"));
         m_note(QStringLiteral("sent"));
         setStage(QStringLiteral("sent"));
     });
@@ -642,7 +658,7 @@ void PcCheck::send()
 void PcCheck::takeBack()
 {
     const QString mine = token(false);
-    if (busy() || !m_shared || mine.isEmpty())
+    if (busy() || !(m_shared || m_unsure) || mine.isEmpty())
         return;
     m_problem.clear();
     const QString before = stage();
@@ -651,12 +667,15 @@ void PcCheck::takeBack()
         if (ok) {
             // A report sent later starts afresh, with nothing tying the two.
             QSettings(Organization, Settings).clear();
+            // The record says it only of a report it says was sent.
+            if (m_shared)
+                m_note(QStringLiteral("taken-back"));
             m_shared = false;
-            m_note(QStringLiteral("taken-back"));
+            m_unsure = false;
             setStage(QStringLiteral("done"));
             return;
         }
-        m_problem = QStringLiteral("That didn't go through, so your report is still there. Try again later.");
+        m_problem = QStringLiteral("That didn't go through, so your report may still be there. Try again later.");
         setStage(before);
     });
 }
