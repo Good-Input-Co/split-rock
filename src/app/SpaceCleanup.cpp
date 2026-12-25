@@ -64,14 +64,34 @@ echo "@@ builds"
 for d in "$HOME/.cache/paru/clone" "$HOME/.cache/yay" "$HOME/.cache/split-rock/aur"; do
     [ -d "$d" ] && printf '%s %s\n' "$(du -sk "$d" 2>/dev/null | cut -f1)" "${d#"$HOME"/}"
 done
+# Emptying the trash empties every drive's, as the desktop shows them in one
+# list, so each drive's own is counted with the one at home and its things
+# named with the drive they are on. A drive that doesn't answer is passed over.
+uid=$(id -u)
+trashes() {
+    [ -d "$HOME/.local/share/Trash/files" ] && echo "$HOME/.local/share/Trash"
+    { if [ -n "$SPLIT_ROCK_DRIVES" ]; then echo "$SPLIT_ROCK_DRIVES"; else findmnt -nlo TARGET 2>/dev/null; fi; } \
+        | sort -u | while IFS= read -r drive; do
+        for t in "${drive%/}/.Trash-$uid" "${drive%/}/.Trash/$uid"; do
+            timeout -k 1 3 test -d "$t/files" && printf '%s\n' "$t"
+        done
+    done
+}
+found=$(trashes)
 echo "@@ trash"
-[ -d "$HOME/.local/share/Trash/files" ] && du -sk "$HOME/.local/share/Trash" 2>/dev/null | cut -f1 \
-    && ls -A "$HOME/.local/share/Trash/files" | wc -l
+printf '%s\n' "$found" | while IFS= read -r t; do
+    [ -n "$t" ] && printf '%s %s\n' "$(du -sk -- "$t" 2>/dev/null | cut -f1)" "$(ls -A -- "$t/files" | wc -l)"
+done
 echo "@@ trashfiles"
-for f in "$HOME/.local/share/Trash/files"/* "$HOME/.local/share/Trash/files"/.[!.]* \
-    "$HOME/.local/share/Trash/files"/..?*; do
-    [ -e "$f" ] || [ -L "$f" ] || continue
-    printf '%s\t%s\n' "$(du -sk -- "$f" 2>/dev/null | cut -f1)" "${f##*/}"
+printf '%s\n' "$found" | while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    drive=
+    case $t in "$HOME"/*) ;; *) drive=${t%/.Trash*}; drive=" on ${drive##*/}" ;; esac
+    [ "$drive" = " on " ] && drive=" on the system drive"
+    for f in "$t/files"/* "$t/files"/.[!.]* "$t/files"/..?*; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        printf '%s\t%s\n' "$(du -sk -- "$f" 2>/dev/null | cut -f1)" "${f##*/}$drive"
+    done
 done
 echo "@@ apps"
 command -v flatpak >/dev/null 2>&1 && printf 'n\n' | flatpak uninstall --unused 2>/dev/null
@@ -502,9 +522,19 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
     }
 
     {
-        const QStringList trash = found.value(QStringLiteral("trash"));
-        const qint64 kb = trash.value(0).toLongLong();
-        const int count = trash.value(1).toInt();
+        // "KB COUNT" for each drive's trash.
+        qint64 kb = 0;
+        int count = 0;
+        int drives = 0;
+        for (const QString &text : found.value(QStringLiteral("trash"))) {
+            const QString one = text.simplified();
+            const int things = one.section(QLatin1Char(' '), 1, 1).toInt();
+            if (things == 0)
+                continue;
+            kb += one.section(QLatin1Char(' '), 0, 0).toLongLong();
+            count += things;
+            ++drives;
+        }
         // "KB<tab>name", the size empty when it couldn't be read.
         QList<std::pair<QString, qint64>> things;
         for (const QString &text : found.value(QStringLiteral("trashfiles"))) {
@@ -522,8 +552,9 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
             list.append(line(name, thingKb));
         if (count > 0)
             look.items.append({QStringLiteral("trash"), QStringLiteral("Trash"),
-                               count == 1 ? QStringLiteral("1 thing you deleted. Emptied for good.")
-                                          : QStringLiteral("%1 things you deleted. Emptied for good.").arg(count),
+                               (count == 1 ? QStringLiteral("1 thing you deleted. Emptied for good")
+                                           : QStringLiteral("%1 things you deleted. Emptied for good").arg(count))
+                                   + (drives > 1 ? QStringLiteral(", on every drive.") : QStringLiteral(".")),
                                kb, count, false, false, capped(list), QStringLiteral("pink")});
     }
 

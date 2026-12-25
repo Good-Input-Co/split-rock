@@ -214,6 +214,37 @@ private Q_SLOTS:
         QDir(trash).removeRecursively();
     }
 
+    // Emptying the trash empties every drive's, so what a stick's holds is
+    // listed too, with the drive it is on.
+    void theTrashListsOtherDrivesToo()
+    {
+        const QString trash = QDir::homePath() + QStringLiteral("/.local/share/Trash");
+        QDir(trash).removeRecursively();
+        QVERIFY(write(trash + QStringLiteral("/files/notes.txt"), QStringLiteral("notes")));
+        QTemporaryDir drives;
+        QVERIFY(drives.isValid());
+        const QString stick = drives.filePath(QStringLiteral("Blue stick"));
+        QVERIFY(write(stick + QStringLiteral("/.Trash-%1/files/old film.mkv").arg(getuid()), QString(300000, QLatin1Char('x'))));
+        QVERIFY(write(stick + QStringLiteral("/.Trash-99999/files/someone else's.txt"), QStringLiteral("x")));
+        qputenv("SPLIT_ROCK_DRIVES", QFile::encodeName(stick));
+        SpaceCleanup space;
+        space.setElevate({});
+        space.setAdmin({QStringLiteral("false")});
+        space.setYoursScript(QStringLiteral("true"));
+        space.check();
+        QTRY_VERIFY_WITH_TIMEOUT(space.stage() == QLatin1String("ready") || space.stage() == QLatin1String("nothing"), 60000);
+        qunsetenv("SPLIT_ROCK_DRIVES");
+        QDir(trash).removeRecursively();
+        const QList<SpaceCleanup::Item> items = space.items();
+        const auto it = std::find_if(items.cbegin(), items.cend(), [](const auto &i) { return i.id == QLatin1String("trash"); });
+        QVERIFY(it != items.cend());
+        QCOMPARE(it->count, 2);
+        QCOMPARE(it->detail, QStringLiteral("2 things you deleted. Emptied for good, on every drive."));
+        QCOMPARE(it->list.size(), 2);
+        QVERIFY2(it->list.first().startsWith(QStringLiteral("old film.mkv on Blue stick · ")), qPrintable(it->list.join(QLatin1Char('|'))));
+        QVERIFY(it->list.at(1).startsWith(QStringLiteral("notes.txt · ")));
+    }
+
     void spaceCountsUnfinishedDownloads()
     {
         // Folders pacman left from downloads it never finished, which
