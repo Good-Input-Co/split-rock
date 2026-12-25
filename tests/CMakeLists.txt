@@ -61,6 +61,7 @@ foreach(name test_protocol test_codex)
 endforeach()
 split_rock_test(test_codex_window PretendFixture.h)
 target_link_libraries(test_codex_window PRIVATE splitrock_codex Qt6::Gui Qt6::Quick)
+splitrock_topbar(test_codex_window)
 target_compile_definitions(test_codex_window PRIVATE
     PRETEND_PROGRAM="$<TARGET_FILE:split-rock-pretend-assistant>"
     SCRIPTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/pretend-scripts")
@@ -75,10 +76,12 @@ qt_add_resources(test_codex_window "codex_window_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
+        ${PROJECT_SOURCE_DIR}/qml/CardButtons.qml
         ${PROJECT_SOURCE_DIR}/qml/CardFrame.qml
         ${PROJECT_SOURCE_DIR}/qml/CardHead.qml
         ${PROJECT_SOURCE_DIR}/qml/CardRow.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
 )
 
 # Core, the front desk: its judgement, when it speaks, its files and its bus
@@ -93,6 +96,13 @@ add_test(NAME test_core COMMAND ${DBUS_RUN_SESSION}
 set(TEST_CORE_ENVIRONMENT ${TEST_ENVIRONMENT})
 list(FILTER TEST_CORE_ENVIRONMENT EXCLUDE REGEX "^DBUS_SESSION_BUS_ADDRESS=")
 set_tests_properties(test_core PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 60)
+# A second start handing over to the one running, or to one that is ending.
+add_executable(test_entry test_entry.cpp ${PROJECT_SOURCE_DIR}/src/desktop/Entry.h)
+target_include_directories(test_entry PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(test_entry PRIVATE Qt6::DBus Qt6::Test)
+add_test(NAME test_entry COMMAND ${DBUS_RUN_SESSION}
+    --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_entry>)
+set_tests_properties(test_entry PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 60)
 add_executable(test_ask test_ask.cpp PretendModel.h NotesStandIn.h)
 target_link_libraries(test_ask PRIVATE splitrock_ask splitrock_broker Qt6::Test)
 target_compile_definitions(test_ask PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}")
@@ -111,6 +121,7 @@ set_tests_properties(test_battery PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMEN
 split_rock_test(test_sheet)
 target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
+splitrock_topbar(test_sheet)
 qt_add_resources(test_sheet "sheet_for_test"
     PREFIX "/"
     BASE "${PROJECT_SOURCE_DIR}"
@@ -123,6 +134,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
         ${PROJECT_SOURCE_DIR}/qml/UpdateCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/CardButtons.qml
         ${PROJECT_SOURCE_DIR}/qml/CardFrame.qml
         ${PROJECT_SOURCE_DIR}/qml/CardHead.qml
         ${PROJECT_SOURCE_DIR}/qml/CardNote.qml
@@ -130,8 +142,10 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/CardProgress.qml
         ${PROJECT_SOURCE_DIR}/qml/CardLooking.qml
         ${PROJECT_SOURCE_DIR}/qml/CardRow.qml
+        ${PROJECT_SOURCE_DIR}/qml/RestorePointChoice.qml
         ${PROJECT_SOURCE_DIR}/qml/SpaceCard.qml
         ${PROJECT_SOURCE_DIR}/qml/TidyCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/BringCard.qml
         ${PROJECT_SOURCE_DIR}/qml/InstallCard.qml
         ${PROJECT_SOURCE_DIR}/qml/RestoreCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthCard.qml
@@ -139,6 +153,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/PcCheckCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ChangesCard.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
 )
 
 # What changed's ways back on the real desktop: it changes the person's own
@@ -175,6 +190,7 @@ set_tests_properties(test_tools PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}
 # Split Rock Settings, against Ask on a bus of the test's own.
 add_executable(test_settings_window test_settings_window.cpp)
 target_link_libraries(test_settings_window PRIVATE splitrock_ask splitrock_settings Qt6::Gui Qt6::Quick Qt6::Test)
+splitrock_topbar(test_settings_window)
 qt_add_resources(test_settings_window "settings_window_for_test"
     PREFIX "/"
     BASE "${PROJECT_SOURCE_DIR}"
@@ -185,6 +201,7 @@ qt_add_resources(test_settings_window "settings_window_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
 )
 add_test(NAME test_settings_window COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_settings_window>)
@@ -201,3 +218,11 @@ add_dependencies(test_register split-rock-register)
 add_test(NAME test_register COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_register>)
 set_tests_properties(test_register PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 120)
+
+# Remote login's switch in split-rock-admin, against a stand-in SSH server and
+# firewall.
+add_test(NAME test_remote_login COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_remote_login.sh)
+set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)
+# Marking a network as home (inputOS): the list and NetworkManager's script.
+add_test(NAME test_home_network COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_home_network.sh)
+set_tests_properties(test_home_network PROPERTIES TIMEOUT 60)

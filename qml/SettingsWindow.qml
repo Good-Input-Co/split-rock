@@ -17,6 +17,7 @@ Window {
     minimumWidth: 360
     minimumHeight: 420
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     Theme { id: theme }
 
@@ -47,6 +48,7 @@ Window {
             spacing: 2
             Text {
                 width: parent.width
+                textFormat: Text.PlainText
                 text: row.title
                 color: theme.text
                 font.pixelSize: 15
@@ -55,6 +57,7 @@ Window {
             Text {
                 width: parent.width
                 visible: text.length > 0
+                textFormat: Text.PlainText
                 text: row.detail
                 color: theme.quiet
                 font.pixelSize: 13
@@ -78,6 +81,7 @@ Window {
 
     // A group's name, above its rows.
     component Group: Text {
+        textFormat: Text.PlainText
         color: theme.quiet
         font.pixelSize: 13
         font.weight: Font.DemiBold
@@ -92,17 +96,23 @@ Window {
         border.color: chosen ? theme.accent : theme.edge
     }
 
+    WindowBar {
+        id: bar
+        window: settingsWindow
+        page: scroller
+    }
+
     Flickable {
         id: scroller
         anchors.fill: parent
-        contentHeight: page.implicitHeight + 48
+        contentHeight: page.y + page.implicitHeight + 24
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         WheelScroll { flickable: scroller }
 
         Column {
             id: page
-            x: 24; y: 24
+            x: 24; y: bar.tall + 8
             width: scroller.width - 48
             spacing: 20
 
@@ -117,6 +127,7 @@ Window {
                 }
                 Text {
                     width: parent.width
+                    textFormat: Text.PlainText
                     text: askSettings.installed ? "Answers questions about this computer, in Search's Ask tab."
                         : "Ask isn't on this computer. It answers here once Split Rock's Ask is installed."
                     color: theme.quiet
@@ -224,6 +235,7 @@ Window {
                     leftPadding: 16
                     rightPadding: 16
                     visible: askSettings.credit.length > 0
+                    textFormat: Text.PlainText
                     text: askSettings.credit
                     color: theme.quiet
                     font.pixelSize: 13

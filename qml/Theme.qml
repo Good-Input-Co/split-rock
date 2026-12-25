@@ -24,6 +24,17 @@ QtObject {
     // A step up from the sheet, for what floats on it: the composer, cards.
     readonly property color raised: dark ? tint(0.07) : Qt.tint(palette.window, Qt.rgba(1, 1, 1, 0.75))
     readonly property color hairline: tint(dark ? 0.11 : 0.09)
+    // Itasca 2.0 depth on a pill itself: a raised key is lit along its top
+    // edge and darker along its bottom; the main button keeps the bottom
+    // line only.
+    // A key's face stands a step apart from the card it sits on, which is
+    // already raised: lighter in dark, a quiet grey on light's white card.
+    readonly property color key: dark ? tint(0.13) : tint(0.06)
+    readonly property color keyHover: dark ? tint(0.18) : tint(0.10)
+    readonly property color keyPressed: dark ? tint(0.24) : tint(0.14)
+    readonly property color keyTop: dark ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+    readonly property color keyBottom: dark ? Qt.rgba(0, 0, 0, 0.35) : Qt.rgba(0, 0, 0, 0.14)
+    readonly property color mainBottom: Qt.rgba(0, 0, 0, 0.16)
     // The sheet's subtle fill, inside a card, for its rows.
     readonly property color inset: dark ? tint(0.075) : Qt.tint(palette.window, Qt.rgba(1, 1, 1, 0.45))
     // The Visual sheet's accent is the text colour itself: suite chrome stays
@@ -49,5 +60,5 @@ QtObject {
     readonly property string mono: "monospace"
     // Corners: the Visual sheet's paper tier, for the card and everything laid
     // in it.
-    readonly property int cardRadius: 10
+    readonly property int cardRadius: 8
 }

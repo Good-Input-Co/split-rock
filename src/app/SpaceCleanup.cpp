@@ -56,6 +56,10 @@ find /var/lib/systemd/coredump -type f -printf '%s %T@ %f\n' 2>/dev/null
 echo "@@ cache"
 find "$HOME/.cache" -type f -atime +30 ! -path "$HOME/.cache/split-rock/*" ! -path "$HOME/.cache/paru/*" \
     ! -path "$HOME/.cache/yay/*" -printf '%s %P\n' 2>/dev/null
+echo "@@ cacheuse"
+# A drive mounted noatime, as some systems set theirs, never records that a
+# file was opened, so the list above is by age there and not by use.
+findmnt -no OPTIONS -T "$HOME/.cache" 2>/dev/null
 echo "@@ builds"
 for d in "$HOME/.cache/paru/clone" "$HOME/.cache/yay" "$HOME/.cache/split-rock/aur"; do
     [ -d "$d" ] && printf '%s %s\n' "$(du -sk "$d" 2>/dev/null | cut -f1)" "${d#"$HOME"/}"
@@ -71,8 +75,6 @@ for f in "$HOME/.local/share/Trash/files"/* "$HOME/.local/share/Trash/files"/.[!
 done
 echo "@@ apps"
 command -v flatpak >/dev/null 2>&1 && printf 'n\n' | flatpak uninstall --unused 2>/dev/null
-echo "@@ snapshots"
-ls /usr/share/libalpm/hooks 2>/dev/null | grep -q snap-pac && echo snap-pac
 echo "@@ restorefree"
 # Whether the restore points can be counted without a password, as Restore
 # points reads them; pkcheck asks without showing a prompt.
@@ -242,7 +244,7 @@ SpaceCleanup::SpaceCleanup(QObject *parent)
 
 bool SpaceCleanup::busy() const
 {
-    return stage() == QLatin1String("looking") || stage() == QLatin1String("clearing");
+    return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("clearing");
 }
 
 qint64 SpaceCleanup::readSize(const QString &text)
@@ -277,7 +279,6 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
         look.diskKb = disk.at(0).toLongLong();
         look.freeKb = disk.at(1).toLongLong();
     }
-    look.snapPac = found.value(QStringLiteral("snapshots")).contains(QStringLiteral("snap-pac"));
 
     // paccache's dry runs: "==> finished dry run: 23 candidates (disk space saved: 1.2 GiB)".
     {
@@ -349,7 +350,12 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
             item.count += m.captured(1).toInt();
             item.kb += std::max<qint64>(0, readSize(m.captured(2)));
         }
-        item.count = std::max(0, item.count - kept) + partial.copies;
+        // Without the list of what is installed, which copies are in use isn't
+        // known: none is offered.
+        if (item.count > 0 && !found.contains(QStringLiteral("launchers")) && !found.contains(QStringLiteral("end")))
+            item.count = partial.copies = 0;
+        else
+            item.count = std::max(0, item.count - kept) + partial.copies;
         item.kb = std::max<qint64>(0, item.kb - keptKb) + partial.kb;
         item.list.sort(Qt::CaseInsensitive);
         item.list = capped(item.list);
@@ -468,10 +474,15 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
         QStringList list;
         for (const auto &[folder, b] : sorted)
             list.append(line(folder, b / 1024));
+        // Where opening a file isn't recorded, one a month old may be in use
+        // every day, such as a model an app downloaded: said so, and only
+        // cleared when picked.
+        const bool byAge = found.value(QStringLiteral("cacheuse")).join(QLatin1Char(',')).split(QLatin1Char(',')).contains(QStringLiteral("noatime"));
         if (bytes > 10 * 1024 * 1024)
             look.items.append({QStringLiteral("cache"), QStringLiteral("Old cache files"),
-                               QStringLiteral("Apps' spare copies, unused for a month. Apps make them again when needed."),
-                               bytes / 1024, count, false, true, capped(list), QStringLiteral("blue")});
+                               byAge ? QStringLiteral("Apps' spare copies, over a month old. Some may still be in use; apps make or download those again.")
+                                     : QStringLiteral("Apps' spare copies, unused for a month. Apps make them again when needed."),
+                               bytes / 1024, count, false, !byAge, capped(list), QStringLiteral("blue")});
     }
 
     {
@@ -609,6 +620,7 @@ void SpaceCleanup::check()
     clearProgress();
     setStage(QStringLiteral("looking"));
     run(asPerson(m_lookScript), 120000, [this](int, const QString &output) {
+        m_whole = sections(output).contains(QStringLiteral("end"));
         // Then the parts nothing uses, as the administrator's job counts
         // them; none are offered when it can't run.
         run(asPersonJob(QStringLiteral("unused")), 120000, [this, output](int code, const QString &unused) {
@@ -656,10 +668,20 @@ void SpaceCleanup::choose(const QString &id, bool chosen)
     Q_EMIT changed();
 }
 
+void SpaceCleanup::again()
+{
+    if (stage() == QLatin1String("failed"))
+        clear();
+}
+
 void SpaceCleanup::start()
 {
-    if (stage() != QLatin1String("ready"))
-        return;
+    if (stage() == QLatin1String("ready"))
+        clear();
+}
+
+void SpaceCleanup::clear()
+{
     QStringList adminJobs;
     QStringList personJobs;
     QStringList orphans;
@@ -682,7 +704,8 @@ void SpaceCleanup::start()
     QString unrecorded;
     const QString undo = orphans.isEmpty()
         ? QString()
-        : QStringLiteral("Install again what was removed (%1), or go back to the restore point taken just before")
+        : (pointed() ? QStringLiteral("Install again what was removed (%1), or go back to the restore point taken just before")
+                     : QStringLiteral("Install again what was removed (%1)"))
               .arg(orphans.join(QStringLiteral(", ")));
     if (!writeDown(m_id, QStringLiteral("Freed up space: %1").arg(m_chosenTitles.join(QStringLiteral(", "))), undo,
                    &unrecorded)) {
@@ -694,6 +717,7 @@ void SpaceCleanup::start()
     clearProgress();
     setProgress(0, adminJobs.size() + personJobs.size() + (orphans.isEmpty() ? 0 : 1));
     m_removed.clear();
+    m_partsLeft = false;
     m_pre = -1;
     setStage(QStringLiteral("clearing"));
 
@@ -711,13 +735,16 @@ void SpaceCleanup::start()
         return;
     }
     setNow(QStringLiteral("Waiting for your password"));
-    QStringList arguments{productName(), m_look.snapPac ? QStringLiteral("0") : QStringLiteral("1")};
+    QStringList arguments{productName(), snap()};
     arguments << adminJobs << QStringLiteral("--") << orphans;
     // Never stopped by a timer: it may be removing packages.
     run(asAdmin(QStringLiteral("free-space"), arguments), -1,
         [this, person](int exitCode, const QString &output) {
             if (exitCode != 0) {
-                m_why = whyFailed(output, exitCode, QStringLiteral("Freeing up space"));
+                m_why = output.contains(QLatin1String("refused: no restore point (full)"))
+                    ? QStringLiteral("The drive is too full for a restore point, so nothing was changed. Clear something else "
+                                     "with the unused parts to make room, or carry on without one.")
+                    : whyFailed(output, exitCode, QStringLiteral("Freeing up space"));
                 finish(false, output);
                 return;
             }
@@ -738,6 +765,8 @@ void SpaceCleanup::eachLine(const QString &line)
         m_pre = m.captured(1).toInt();
     } else if (const QRegularExpressionMatch m = removed.match(line); m.hasMatch()) {
         m_removed = m.captured(1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    } else if (line.startsWith(QLatin1String("split-rock-parts-left="))) {
+        m_partsLeft = true;
     } else {
         Q_EMIT progressChanged();
     }
@@ -760,6 +789,9 @@ void SpaceCleanup::runPerson(const QString &output)
             ? QStringLiteral("Some of it is still held by restore points, which keep their own copy of what they saw. "
                              "It comes free as the computer clears old ones by itself.")
             : QString();
+        if (m_partsLeft)
+            m_heldBack = QStringLiteral("The parts nothing uses were left: no restore point could be taken before removing them.")
+                + (m_heldBack.isEmpty() ? QString() : QLatin1Char(' ') + m_heldBack);
         if (ok)
             m_look.freeKb = after;
         finish(true, output);

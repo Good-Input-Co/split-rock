@@ -327,6 +327,10 @@ Kadunce shows the full window as the selected card, then fades. The full view
 of `mockup/Workspace.dc.html` lives in that window, under the desktop's own
 title bar.
 
+Since 2026-12-24 that title bar is the window's own (`qml/WindowBar.qml`,
+`topbar/README.md`), the same in every Good Input app: the card's colour runs to
+the top, and what scrolls under the bar is shaded a little at its edge.
+
 It follows that signing in happens in the full window. The card sits above
 every window, so a browser an assistant opens for its sign-in could not come in
 front of it; a way to sign in chosen in the card opens the full window first,
@@ -361,7 +365,7 @@ dock pearls are, on the tile every Shuffle app icon shares. The lighthouse
 stays the mark inside Split Rock.
 
 Since 2026-10-16 a Helper's window inside Shuffle is titled by the Helper
-alone ("Free up space"), centred in its title bar, and Split Rock's own window
+alone ("Free up space"), and Split Rock's own window
 says Shuffle: Genie's chat is retired, and these windows are Shuffle's Helpers.
 The rest of Genie's name goes with the chat.
 
@@ -657,13 +661,27 @@ never the Do it card. A proposal whose command updates the whole system
 the package lists without updating (`pacman -Sy`), opens the Update card
 instead of a Do it card, and the assistant is told so. The Update tile on the
 upkeep shelf opens it too. Installing or removing one package is still a change like
-any other.
+any other, with one check of its own. Where the package lists are newer than the
+system, as after an update that failed once they were fetched, or while
+something holds part of one back, pacman installs an app the system can't open
+and says it worked. So there the app is unpacked to one side first and its
+programs are checked against the system's libraries: one that couldn't open is
+not installed, and the card says whether to update first or, where Shuffle or
+another package holds what it needs, what it waits for. The rest install as
+always. Rejected: refusing every app that needs a part still waiting, which
+turns away apps that would open.
 
 The card looks first, as the person: what is waiting and what of it a person
 notices, the notices Arch posted since the last update, the power, the free
 space, whether something else is installing, and whether restore points are
 taken. On battery under half, under 2 GB free, or while something else
-installs, Update is unavailable and the card says why. Arch's notices, a Plasma
+installs, Update is unavailable and the card says why. A lock left by an update
+that was cut off is told apart from one in use, and points to Health check. In a
+restore point started from the startup menu, updates and installs wait until it
+is kept: the lock there came with it, and a change would reach the real `/boot`
+while the rest is gone at the next start. A
+look that couldn't fetch the package lists says it couldn't check: nothing
+listed is told as up to date only when the lists arrived. Arch's notices, a Plasma
 release Shuffle may not have caught up with, and a computer without restore
 points are said before Update, not after.
 
@@ -678,9 +696,9 @@ again first: the update installs what is newest when it runs, so a list that
 changed in between goes back to the person, said so, and nothing is installed.
 
 Update runs through the system's own password prompt with a snapper pair around
-it, unless pacman's own snap-pac hook takes one; the same holds for every
-Helper that changes packages, so a computer with snap-pac never lists two
-pairs for one change. It keeps the computer awake,
+it, and pacman's own snap-pac hook is told to skip that change; the same holds
+for every Helper that changes packages, so a computer with snap-pac never
+lists two pairs for one change. It keeps the computer awake,
 is never stopped by a timer, and writes to its own log, which Split Rock follows
 for the progress the card shows, so the update finishes even if Split Rock
 stops partway. Flatpak apps update after it, as the person. Community (AUR)
@@ -1092,7 +1110,7 @@ would leave the changes already made from cards without their way back.
 A later ruling than the conversation's colours (The conversation reads as a
 page, with one colour), which went with the chat. Every Helper draws to the
 suite's Visual sheet: the window is the card, with nothing boxed inside it but
-its rows, on the 10 px paper corner; the card is inset 16 px, its rows stand
+its rows, on the paper corner (8 px since Itasca 2.0); the card is inset 16 px, its rows stand
 8 px apart and its groups 20; the heading is 16 px demi-bold over a 13 px line
 in the secondary colour; buttons are 40 to 44 px pills; and its chrome is the
 text colour. Colour is kept for state: amber for worth a look, warm red for a
@@ -1644,6 +1662,135 @@ and to an SSH server that is there but off.
 
 Rejected: a row per Lynis warning, which fills Health check with words most
 people can't act on.
+
+## Bring your things asks for a drive's own password
+
+The card has a field for the password of the old system's locked drive, or
+Windows' recovery key. What is typed goes straight to the program that opens
+the drive, read-only, and is cleared from the field at once. The person's own
+password here, and the administrator's, stay with the system's prompt: this is
+the one password Split Rock asks for itself.
+
+Why: the system's prompt has no way to ask for it. It asks who the person is,
+not what opens a drive, and the product owner approved the card with the field
+in it. The recovery key is 48 digits read off a phone, so the card says where
+to find it beside the field.
+
+Rejected: sending the person to Files to open the drive first, which opens it
+for writing, and leaves it open afterwards; and keeping the password, so a
+second try needn't type it again.
+
+## A browser's whole profile comes only when ticked
+
+Every folder of the person's own starts ticked. A browser's or mail program's
+profile starts unticked, as do keys and Flathub apps' settings. The browser
+they used is the first of these. Where that program was already used here, the
+old profile comes beside the one here, and opens.
+
+Why: it holds saved passwords and sign-ins, so bringing it is a choice of its
+own; and two profiles can't be mixed. Someone who tried the browser here for a
+minute before bringing their things would otherwise never get them.
+
+## What stays behind is said before copying
+
+The files step names what won't come, only where the old drive has it, with
+what to do about it there.
+
+Why: said afterwards, it is found out a week later, when the old system may be
+gone. A list of everything that could ever be missing would teach people to
+pass over it.
+
+## Things saved to a USB drive aren't locked
+
+Before an install that erases the old system, a person's things can be saved
+to a USB drive: plain files in a folder with their name on it, read back one
+by one before the save counts.
+
+Why: Windows and any other computer can open the drive, so the person can
+check it themselves before anything is erased, and nothing depends on this
+program to get them back.
+
+Rejected: a locked container, which only inputOS could open and one forgotten
+password would lose; and trusting the copy without reading it back, since the
+originals are erased next.
+
+## Protector knows one sign-in script word for word
+
+Protector warns about any sign-in script it can't show to be harmless. The
+one Bring your things leaves, once, to put a desktop setup in place is only
+recorded, when it is that script to the letter. It runs only the installed
+program, and that step can't start another, nor write any file but the
+settings files a setup is made of.
+
+Why: the warning came at the first sign-in after bringing a setup over, about
+Split Rock itself. Its Stop, pressed before signing out, would have kept the
+setup from arriving, and a false warning teaches people to pass over a real
+one.
+
+Rejected: going by the script's name or folder, which any program can take;
+and letting any script that runs installed programs pass, since a shell or an
+interpreter is one.
+
+## An old drive isn't written to, even to finish what a crash left
+
+Bring your things opens an old Btrfs, XFS or F2FS drive with its unfinished
+log left alone. UDisks doesn't allow the words for that, so a rule adds them,
+each only as it is used, to what UDisks allows for such drives.
+
+Why: the card says that nothing on the old drive changes, and it is often the
+only copy of a person's things. Opened only for reading, Linux still wrote to
+one that had crashed, and couldn't open a locked one at all. A system that
+sleeps into a swap file can't be told from one that was shut down, and a write
+under it could harm it.
+
+Rejected: a file in `/etc/udisks2`, which belongs to the person; and refusing
+every drive that wasn't shut down cleanly, since the old system may no longer
+start. A file saved in the last half minute before a crash may not show.
+
+## A change stops when its restore point can't be taken
+
+Where the computer takes restore points and one can't be taken, a Helper's
+change stops before it changes anything and its card says so. The person then
+picks: Repair restore points, or Carry on without one, which holds for that one
+change. Nothing goes on without one unless they said so, so a change with nobody
+at its card stops too, and Protector says it ten minutes on. Health check says
+the last one couldn't be taken until one is. The snap-pac hook pacman runs is
+never counted on for it: its settings can leave the system out, and it goes on
+where it can't take one. Each change takes its own, named for the change, and
+tells the hook to skip. Free up space on a drive too full for one clears what
+needs none first, then tries again for the parts nothing uses, and leaves them
+if there is still no room.
+
+The repair adds only what is missing: snapper's own entry for the system, the
+mount the system lists for the restore points, or the place they are kept made
+again. It takes one to be sure, and leaves alone a folder that holds anything.
+
+A computer that never took them, with no snapper set up or a drive other than
+btrfs, isn't asked at every change: its cards say it takes none.
+
+Why: before, the change went on without a word, the card had promised a
+restore point, and Health check said one is taken before each change.
+
+Rejected: always stopping, which leaves a person with no updates over
+something they may not be able to mend; and going on with only a note
+afterwards, when the way back is already gone.
+
+## What inputOS installs itself starts without a word
+
+A system autostart file that one of inputOS's own packages put there (a name
+in the stick's list, `/usr/share/inputos/offered`) and that still holds
+exactly what that package's record says is written in the record, not said.
+Anything else in that folder is said as before: a package from outside the
+list, our package's file once changed, a file no package lists, and every
+file on a system without the list.
+
+Why: catch-up brings inputOS's own apps to PCs from older sticks, and Clock's
+background part then reached the person as "A new background service was
+added", a warning about our own update that an ordinary owner can't judge.
+
+Rejected: quieting any package's file, since anything from the AUR or a
+downloaded package is a package too; and quieting by name, which any file
+can take.
 
 ## Check this PC sends only what was read first
 

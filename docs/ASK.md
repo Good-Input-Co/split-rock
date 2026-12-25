@@ -193,7 +193,7 @@ name. Four things, each a row: Ask in Search, on or off (`[Ask] Enabled`); who
 answers, the model with Codex for bigger fixes, the default, or Codex only
 (`SetCodexOnly`); the model, with Download, Stop or Remove; and Codex's
 sign-in, through Codex's own window. Opening it changes nothing. Shuffle's own
-Settings has the same choices on its Ask Your Computer page.
+Settings has the same choices on its Search and Ask page.
 
 ## On the bus
 

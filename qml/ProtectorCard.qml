@@ -94,7 +94,44 @@ CardFrame {
                                : (warnings === 1 ? "1 thing" : warnings + " things")
                                  + " worth a look. Health check copies them for help."),
                     action: card.p.checking ? "" : "Check now", name: "weekly", on: false })
+        // The hourly copies of the person's own files, where inputOS keeps them.
+        const c = card.p.copies || ({})
+        if (c.count > 0)
+            rows.push({ id: "copies", title: "Hourly copies of your files",
+                        state: "good",
+                        detail: "The newest is from " + card.clock(c.newest)
+                                + ". Bring back a file as it was, beside the one you have now.",
+                        action: "Bring a file back", name: "copies", on: false })
         return rows
+    }
+
+    readonly property bool files: card.job.filesOpen
+
+    // A copy's time, as a person says it: "10:00 today", "yesterday 16:00",
+    // "18 Dec 09:00".
+    function clock(iso) {
+        if (!iso)
+            return ""
+        const then = new Date(iso)
+        const time = then.toLocaleTimeString(Qt.locale(), "HH:mm")
+        const day = card.when(iso)
+        return day === "today" ? time + " today" : day === "yesterday" ? "yesterday " + time
+             : then.toLocaleDateString(Qt.locale(), "d MMM") + " " + time
+    }
+
+    function bytes(n) {
+        if (n >= 1073741824)
+            return (n / 1073741824).toFixed(1) + "\u00a0GB"
+        if (n >= 1048576)
+            return Math.round(n / 1048576) + "\u00a0MB"
+        if (n >= 1024)
+            return Math.round(n / 1024) + "\u00a0KB"
+        return n + "\u00a0bytes"
+    }
+
+    function shortName(path) {
+        const parts = path.split("/")
+        return parts[parts.length - 1]
     }
 
     function keepWords(alert) {
@@ -110,7 +147,8 @@ CardFrame {
         tone: card.tone
         icon: Icons.shield
         spinning: card.working
-        heading: card.stage === "looking" ? "Looking at Protector"
+        heading: card.files && card.stage === "done" ? "Bring a file back"
+               : card.stage === "looking" ? "Looking at Protector"
                : card.stage === "missing" ? "Protector isn't running"
                : card.alerts.length === 1 ? "1 thing to decide"
                : card.alerts.length > 1 ? card.alerts.length + " things to decide"
@@ -118,6 +156,7 @@ CardFrame {
                : "Protected"
         sub: card.stage === "missing" ? "It runs underneath the desktop, as part of the system. Restarting the computer starts it again."
            : card.working ? card.job.doing + "…"
+           : card.files ? "From the hourly copies of your home. A file comes back beside the one you have now, never over it."
            : "Rules and known-malware lists, no AI. Nothing it sees leaves this computer."
     }
 
@@ -129,7 +168,7 @@ CardFrame {
 
     // How it stands, in colour, as Health check says it.
     Flow {
-        visible: card.stage === "done"
+        visible: card.stage === "done" && !card.files
         width: card.innerWidth
         spacing: 16
         Repeater {
@@ -150,6 +189,7 @@ CardFrame {
                         color: modelData.color
                     }
                     Text {
+                        textFormat: Text.PlainText
                         text: modelData.n + " " + modelData.words
                         color: theme.quiet
                         font.pixelSize: 13
@@ -182,7 +222,7 @@ CardFrame {
     // To decide: each alert in Protector's own words, with its choices.
     Column {
         objectName: "protectorAlerts"
-        visible: card.stage === "done" && card.alerts.length > 0
+        visible: card.stage === "done" && !card.files && card.alerts.length > 0
         width: card.innerWidth
         spacing: 8
         Repeater {
@@ -252,6 +292,19 @@ CardFrame {
                             onClicked: card.job.stop(modelData.id)
                         }
                         Pill {
+                            objectName: "alertFix"
+                            visible: !!modelData.fix && !!modelData.fix.text
+                            enabled: !card.working
+                            implicitHeight: 40
+                            padding: 16
+                            fontSize: 15
+                            filled: true
+                            tone: card.tone
+                            toneInk: theme.hueInk
+                            text: modelData.fix ? modelData.fix.text : ""
+                            onClicked: card.job.fix(modelData.id)
+                        }
+                        Pill {
                             objectName: "alertKeep"
                             enabled: !card.working
                             implicitHeight: 40
@@ -269,7 +322,7 @@ CardFrame {
     // What it set aside, each with the way back.
     Column {
         objectName: "protectorAside"
-        visible: card.stage === "done" && card.aside.length > 0
+        visible: card.stage === "done" && !card.files && card.aside.length > 0
         width: card.innerWidth
         spacing: 8
         Text {
@@ -356,7 +409,7 @@ CardFrame {
     // What it watches.
     Column {
         objectName: "protectorWatching"
-        visible: card.stage === "done"
+        visible: card.stage === "done" && !card.files
         width: card.innerWidth
         spacing: 8
         Text {
@@ -376,7 +429,76 @@ CardFrame {
                 detail: modelData.detail
                 trailing: card.working ? "" : modelData.action
                 acts: !card.working && modelData.action !== ""
-                onClicked: modelData.id === "weekly" ? card.job.runCheck() : card.job.setSwitch(modelData.name, !modelData.on)
+                onClicked: modelData.id === "weekly" ? card.job.runCheck()
+                         : modelData.id === "copies" ? card.job.openFiles()
+                         : card.job.setSwitch(modelData.name, !modelData.on)
+            }
+        }
+    }
+
+    // Bringing a file back: first the time, then the folders of that copy.
+    Column {
+        objectName: "protectorFiles"
+        visible: card.stage === "done" && card.files
+        width: card.innerWidth
+        spacing: 8
+        Text {
+            width: parent.width
+            text: card.job.copy > 0
+                  ? "Your files at " + card.clock(card.job.copyTime) + (card.job.folder ? "  ·  " + card.job.folder.split("/").join(" › ") : "")
+                  : "Pick a time to look back to"
+            textFormat: Text.PlainText
+            color: theme.quiet
+            font.pixelSize: 13
+            font.weight: Font.Medium
+            elide: Text.ElideMiddle
+        }
+        CardNote {
+            objectName: "protectorBrought"
+            visible: card.job.brought !== ""
+            text: "Brought back as “" + card.shortName(card.job.brought) + "”"
+                  + (card.job.folder ? " in " + card.shortName(card.job.folder) : " in your home folder")
+                  + ". The file you have now wasn't touched."
+            tone: theme.good
+        }
+        Text {
+            visible: card.job.copy === 0 && card.job.copies.length === 0 && !card.working
+            width: parent.width
+            text: "No hourly copies yet. The first is made within the hour."
+            color: theme.quiet
+            font.pixelSize: 14
+            wrapMode: Text.WordWrap
+        }
+        Repeater {
+            model: card.job.copy === 0 ? card.job.copies : []
+            CardRow {
+                objectName: "copy-" + modelData.number
+                title: card.clock(modelData.time)
+                detail: index === 0 ? "The newest copy" : ""
+                trailing: "Look"
+                acts: !card.working
+                onClicked: card.job.lookIn(modelData.number, "")
+            }
+        }
+        Text {
+            visible: card.job.copy > 0 && card.job.entries.length === 0 && !card.working
+            width: parent.width
+            text: "Nothing of yours in this folder at that time."
+            color: theme.quiet
+            font.pixelSize: 14
+            wrapMode: Text.WordWrap
+        }
+        Repeater {
+            model: card.job.copy > 0 ? card.job.entries : []
+            CardRow {
+                objectName: "entry-" + modelData.name
+                title: modelData.name
+                detail: modelData.folder ? "Folder" : card.bytes(modelData.size) + " · changed " + card.clock(modelData.time)
+                trailing: card.working ? "" : modelData.folder ? "Open" : "Bring back"
+                acts: !card.working
+                onClicked: modelData.folder
+                           ? card.job.lookIn(card.job.copy, card.job.folder ? card.job.folder + "/" + modelData.name : modelData.name)
+                           : card.job.bringBack(modelData.name)
             }
         }
     }
@@ -384,7 +506,32 @@ CardFrame {
     Flow {
         width: card.innerWidth
         spacing: 10
-        visible: card.stage === "done" || card.stage === "missing"
+        visible: card.stage === "done" && card.files
+        Pill {
+            objectName: "filesUp"
+            visible: card.job.copy > 0
+            enabled: !card.working
+            implicitHeight: 44
+            padding: 16
+            fontSize: 15
+            text: card.job.folder ? "Up a folder" : "Other times"
+            onClicked: card.job.up()
+        }
+        Pill {
+            objectName: "filesDone"
+            enabled: !card.working
+            implicitHeight: 44
+            padding: 16
+            fontSize: 15
+            text: "Done"
+            onClicked: card.job.closeFiles()
+        }
+    }
+
+    Flow {
+        width: card.innerWidth
+        spacing: 10
+        visible: (card.stage === "done" && !card.files) || card.stage === "missing"
         Pill {
             visible: card.stage === "done"
             enabled: !card.working

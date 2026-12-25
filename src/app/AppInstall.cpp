@@ -210,6 +210,25 @@ where=
 if flatpak remotes --user --columns=name 2>/dev/null | grep -qxF -- "$1"; then where=--user
 elif flatpak remotes --system --columns=name 2>/dev/null | grep -qxF -- "$1"; then where=--system
 fi
+# The source rule (docs/REGISTER.md § Where apps come from): the Flatpak
+# sources register.conf's [Sources] Flatpak= names, or on inputOS Flathub.
+conf=${SPLIT_ROCK_SETTINGS:-/etc/split-rock/register.conf}
+set=
+[ -f "$conf" ] && set=$(awk -F= '/^[ \t]*\[/ { h = $0; gsub(/[ \t]/, "", h); on = (h == "[Sources]"); next }
+    on && $1 ~ /^[ \t]*Flatpak[ \t]*$/ { sub(/^[^=]*=/, ""); print "set " $0; exit }' "$conf")
+allowed=
+if [ -n "$set" ]; then
+    allowed=$(printf '%s\n' "${set#set }" | tr ',' ' ')
+elif grep -qE '^ID="?inputos"?$' "${SPLIT_ROCK_OS_RELEASE:-/etc/os-release}" 2>/dev/null; then
+    allowed=https://dl.flathub.org/repo/
+fi
+if [ -n "$allowed" ]; then
+    url=$(flatpak remotes $where --columns=name,url 2>/dev/null | awk -v n="$1" '$1 == n { print $2; exit }')
+    case " $allowed " in
+    *" $url "*) ;;
+    *) echo "only inputOS's own shelf and Flathub install from here, and this needs $2 (from $1)"; exit 2 ;;
+    esac
+fi
 flatpak install $where -y --noninteractive "$1" "$2" 2>&1
 )SH");
 
@@ -248,6 +267,11 @@ for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/sh
         ;;
     esac
     package=$(pacman -Qqo "$(readlink -f "$file")" 2>/dev/null | head -n 1)
+    # An entry inputOS brings for an app of another package stands for that
+    # app (AppInstall::entryPackage).
+    case $1 in
+    co.goodinput.inputos.terminal.desktop) pacman -Qq ghostty >/dev/null 2>&1 && package=ghostty ;;
+    esac
     if [ -n "$package" ]; then
         printf 'shelf	%s	%s
 ' "$package" "$name"
@@ -355,11 +379,14 @@ QHash<QString, Launcher> launchersByPackage(const QStringList &menu, const QStri
     QHash<QString, Launcher> byPackage;
     for (const QString &line : owners) {
         const QRegularExpressionMatch m = owner.match(line);
-        if (!m.hasMatch() || byPackage.contains(m.captured(2)))
+        if (!m.hasMatch())
+            continue;
+        const QString package = AppInstall::entryPackage(m.captured(1), m.captured(2));
+        if (byPackage.contains(package))
             continue;
         const Launcher launcher = byFile.value(m.captured(1));
         if (!launcher.name.isEmpty())
-            byPackage.insert(m.captured(2), launcher);
+            byPackage.insert(package, launcher);
     }
     return byPackage;
 }
@@ -439,9 +466,14 @@ AppInstall::AppInstall(QObject *parent)
 {
 }
 
+QString AppInstall::flathubInstallScript()
+{
+    return FlathubScript;
+}
+
 bool AppInstall::busy() const
 {
-    return stage() == QLatin1String("searching") || stage() == QLatin1String("installing")
+    return repairing() || stage() == QLatin1String("searching") || stage() == QLatin1String("installing")
         || stage() == QLatin1String("removing") || stage() == QLatin1String("adding");
 }
 
@@ -706,7 +738,7 @@ QList<AppInstall::App> AppInstall::readYours(const QString &output)
             continue;
         const QString file = m.captured(1);
         App app;
-        app.package = m.captured(2);
+        app.package = entryPackage(file, m.captured(2));
         app.name = menuNames.value(file);
         // An entry the menu hides, or a package that came with another
         // rather than on purpose, isn't one the person added.
@@ -816,6 +848,15 @@ QString AppInstall::withoutInstallWords(const QString &words)
     return left.simplified();
 }
 
+QString AppInstall::entryPackage(const QString &file, const QString &owner)
+{
+    // inputOS's own entry for Ghostty, in inputos-defaults, which holds the
+    // computer's starting settings: the app is Ghostty's package.
+    if (file == QLatin1String("co.goodinput.inputos.terminal.desktop"))
+        return QStringLiteral("ghostty");
+    return owner;
+}
+
 bool AppInstall::keptBySystem(const QString &package)
 {
     static const QSet<QString> kept{
@@ -831,7 +872,7 @@ bool AppInstall::keptBySystem(const QString &package)
     static const QRegularExpression family(QStringLiteral(
         "^(linux|linux-.*|systemd.*|limine.*|cachyos-.*|split-rock.*|shuffle.*|pipewire-.*|xorg-server.*|"
         "xdg-desktop-portal.*|qt6-.*|kf6.*|nvidia.*|.*-firmware|base-.*|plasma.*|kwin.*|breeze.*|kde-.*|kscreen.*|"
-        "libplasma.*|polkit-.*|sddm-.*)$"));
+        "libplasma.*|polkit-.*|sddm-.*|inputos.*)$"));
     return kept.contains(package) || family.match(package).hasMatch();
 }
 
@@ -1087,6 +1128,11 @@ void AppInstall::search(const QString &query)
     });
 }
 
+QString AppInstall::flathubScript()
+{
+    return FlathubScript;
+}
+
 void AppInstall::install(const QString &key)
 {
     if (stage() != QLatin1String("results"))
@@ -1095,6 +1141,23 @@ void AppInstall::install(const QString &key)
     if (found == m_results.cend() || found->installed)
         return;
     m_picked = *found;
+    installPicked();
+}
+
+void AppInstall::again()
+{
+    if (stage() != QLatin1String("failed"))
+        return;
+    if (m_store)
+        addMissingStore();
+    else if (m_removing)
+        removePicked();
+    else
+        installPicked();
+}
+
+void AppInstall::installPicked()
+{
     const bool shelf = m_picked.source == QLatin1String("shelf");
     m_id = QStringLiteral("install-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     QString unrecorded;
@@ -1127,7 +1190,7 @@ void AppInstall::install(const QString &key)
         finish(exitCode == 0, output);
     };
     if (shelf) {
-        run(asAdmin(QStringLiteral("install"), {productName(), QStringLiteral("1"), m_picked.package}), -1, finished,
+        run(asAdmin(QStringLiteral("install"), {productName(), snap(), m_picked.package}), -1, finished,
             eachLine);
     } else {
         run(asPerson(m_flathubScript, {m_picked.remote, m_picked.package}), 60 * 60000, finished, eachLine);
@@ -1179,8 +1242,12 @@ void AppInstall::back()
 
 void AppInstall::confirmRemove()
 {
-    if (stage() != QLatin1String("confirm"))
-        return;
+    if (stage() == QLatin1String("confirm"))
+        removePicked();
+}
+
+void AppInstall::removePicked()
+{
     const bool shelf = m_picked.source == QLatin1String("shelf");
     const bool web = m_picked.source == QLatin1String("web");
     const bool android = m_picked.source == QLatin1String("android");
@@ -1214,7 +1281,8 @@ void AppInstall::confirmRemove()
     }
     m_id = QStringLiteral("remove-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     QString unrecorded;
-    const QString undo = shelf     ? QStringLiteral("Install %1 again, or go back to the restore point taken before").arg(m_picked.package)
+    const QString undo = shelf     ? (pointed() ? QStringLiteral("Install %1 again, or go back to the restore point taken before")
+                                                 : QStringLiteral("Install %1 again")).arg(m_picked.package)
                          : web     ? QStringLiteral("Install %1 again from its website, in the browser's menu").arg(m_picked.name)
                          : android ? QStringLiteral("Install %1 again from Android's app store").arg(m_picked.name)
                                    : QStringLiteral("Install %1 again from Flathub").arg(m_picked.name);
@@ -1248,7 +1316,7 @@ void AppInstall::confirmRemove()
         // Only the app and its settings files under /etc; what came with it
         // stays, for Free up space to list. Anything another app needs stops
         // it, and nothing is removed.
-        run(asAdmin(QStringLiteral("remove"), {productName(), QStringLiteral("1"), m_picked.package}), -1, finished,
+        run(asAdmin(QStringLiteral("remove"), {productName(), snap(), m_picked.package}), -1, finished,
             eachLine);
     } else if (web) {
         run(asPerson(m_webRemoveScript, QStringList{m_picked.package} + uninstall), 5 * 60000, finished, eachLine);
@@ -1329,12 +1397,17 @@ void AppInstall::askStore()
 
 void AppInstall::addStore()
 {
-    if (!m_store || stage() != QLatin1String("store") || !m_storeMissing)
-        return;
+    if (m_store && stage() == QLatin1String("store") && m_storeMissing)
+        addMissingStore();
+}
+
+void AppInstall::addMissingStore()
+{
     m_id = QStringLiteral("appstore-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     QString unrecorded;
     if (!writeDown(m_id, QStringLiteral("Added the app store"),
-                   QStringLiteral("Remove Discover with Remove an app, or go back to the restore point taken before"),
+                   pointed() ? QStringLiteral("Remove Discover with Remove an app, or go back to the restore point taken before")
+                             : QStringLiteral("Remove Discover with Remove an app"),
                    &unrecorded)) {
         m_why = QStringLiteral("Nothing was changed: it couldn't be written in the notebook first. %1").arg(unrecorded);
         m_id.clear();
@@ -1357,7 +1430,7 @@ void AppInstall::addStore()
         else if (line.contains(QLatin1String("flathub")))
             setNow(QStringLiteral("Adding Flathub's apps"));
     };
-    run(asAdmin(QStringLiteral("appstore"), {productName(), QStringLiteral("1")}), -1,
+    run(asAdmin(QStringLiteral("appstore"), {productName(), snap()}), -1,
         [this](int exitCode, const QString &output) {
             if (exitCode != 0)
                 m_why = whyFailed(output, exitCode, QStringLiteral("Adding the app store"));

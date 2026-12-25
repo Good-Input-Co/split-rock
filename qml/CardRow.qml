@@ -130,6 +130,7 @@ Rectangle {
         Text {
             width: parent.width
             wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
             text: row.title
             color: theme.text
             font.pixelSize: 15
@@ -140,6 +141,7 @@ Rectangle {
             visible: text !== ""
             width: parent.width
             wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
             text: row.detail
             color: theme.quiet
             font.pixelSize: 13
@@ -164,6 +166,7 @@ Rectangle {
         Text {
             id: trailingText
             visible: text !== ""
+            textFormat: Text.PlainText
             text: row.trailing
             color: (row.checkable && !row.checked) || row.button !== "" ? theme.quiet : row.tone
             font.pixelSize: 13
@@ -171,6 +174,7 @@ Rectangle {
         }
         Text {
             visible: text !== ""
+            textFormat: Text.PlainText
             text: row.action
             color: theme.quiet
             font.pixelSize: 13
@@ -180,6 +184,7 @@ Rectangle {
     // The button, 32 tall, at the end: the whole row is its tap.
     Rectangle {
         id: rowButton
+        objectName: "rowButton"
         visible: row.button !== ""
         anchors.right: parent.right
         anchors.rightMargin: 12
@@ -187,12 +192,15 @@ Rectangle {
         width: buttonText.implicitWidth + 28
         height: 32
         radius: height / 2
-        color: row.buttonQuiet ? "transparent" : area.pressed ? theme.edge : theme.tint(0.16)
+        // A step above the row's own wash, which rises under the pointer.
+        color: row.buttonQuiet ? "transparent" : theme.tint(area.pressed ? 0.38 : !area.containsMouse ? 0.16 : theme.dark ? 0.26 : 0.32)
+        Behavior on color { ColorAnimation { duration: 120 } }
         border.width: row.buttonQuiet ? 1 : 0
         border.color: theme.tint(0.35)
         Text {
             id: buttonText
             anchors.centerIn: parent
+            textFormat: Text.PlainText
             text: row.button
             color: theme.text
             font.pixelSize: 13

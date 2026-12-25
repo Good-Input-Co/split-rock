@@ -13,11 +13,12 @@ Core speaks in two ways:
   reads Core's facts over the session bus. It is for what should not wait.
   Without that launcher, only the ticker is seen.
 
-Core has ten topics, each switched on and off on its own: Storage, Updates,
+Core has eleven topics, each switched on and off on its own: Storage, Updates,
 Health, Windows programs (an installer arriving in Downloads), Tidy up
 Downloads (how much has piled up there), Devices, Focus (what came in during
 Do Not Disturb), Workspace Memory (bringing back the apps from the last
-sign-in), Automations (opening the apps the person always starts with) and,
+sign-in), Automations (opening the apps the person always starts with), Saved
+things (what an install saved to a USB drive) and,
 on inputOS, Shuffle trial (the days left of Shuffle's trial). Each section below gives what Core watches, the
 Helper it can open and the words it uses. Beside the topics, Core keeps the
 person's saved layouts and opens them (Layouts, below).
@@ -144,7 +145,7 @@ reads the ones still open. Each warning is said once, by its id.
 | Level | When | Where it shows |
 | --- | --- | --- |
 | Noted | A file it couldn't check, the weekly check run | Only the record, in What changed |
-| Ticker | Something new from an installed app will start by itself; a new person's account | A notification, "Protector · …". Tapping it opens Protector |
+| Ticker | Something new from an installed app will start by itself; a new person's account | A notification under Protector's own name. Tapping it opens Protector |
 | Island | A harmful download set aside; something unknown set to start; a program reading saved passwords or keys; a new administrator; preloading | A notification and Search's island, unless Do Not Disturb is on. Tapping it opens Protector |
 
 Every warning but Noted is a notification of the system's own, so it reaches a
@@ -262,6 +263,32 @@ a word.
 Where a kind's settings page isn't installed, as on a desktop without Plasma's
 printer settings, the logbook alone records the new device.
 
+## Saved things
+
+When an install saved someone's things to a USB drive before it erased the old
+system, it notes which drive (`BRING.md` § Kept on a USB drive). Core opens
+Bring your things by itself when that drive is there half a minute after
+sign-in, and whenever it is plugged in later, a few seconds after it goes in.
+
+- It never opens over a welcome. While Shuffle's Set up, the start page it
+  leads to or Plasma's own welcome is open, Core waits, and opens the card about
+  ten seconds after the last of them closes. Meanwhile the ticker says "Your
+  things are here · Bring them in": at once for a drive just plugged in or with
+  the start page open, after ten minutes for one that was there at sign-in while
+  Set up runs. Set up becomes the start page in the same window, and leaves
+  `shuffle/start-page-reached` in the person's state folder when it does.
+- A desktop that restarts takes its windows with it. A card that ends that way
+  opens again, twice at most. What was copied so far is kept, and starting
+  again carries on.
+- Once a person's things have come over from it, even in part, Core never opens
+  the card for it again in their account. Where it holds someone else's too,
+  their own account is asked at its own sign-in.
+- Not now quiets the sign-ins while the drive stays in. Plugging it in again
+  opens the card again. Closing the window is no answer.
+- Core knows the drive by its file system's number, which UDisks2 gives on the
+  bus. It opens no drive for this, and no other drive counts.
+- `[Bring] Enabled=false` switches it off. The card always opens from Search.
+
 ## Focus
 
 When Do Not Disturb ends, Core says once on Search's island what came in
@@ -330,19 +357,23 @@ own, and Search shows what it says.
   Qt writes the group's space as `%20` on disk, as it does for
   `[Automation 1]`. The layout's id is its group's number.
 - A group also keeps its place as Cards read it: its `display`, a pane's
-  shape (`pane`, `x`, `y`, `width`, `height`), where it was drawn
+  shape (`pane`, `x`, `y`, `width`, `height`) and the view it stands in
+  (`run`), where it was drawn
   (`pictureX` and on), whether it was the one seen there (`shown`) and its display's position and size (`displayX` and
   on). Core hands the place back to Cards when the layout opens, and never
   reads it itself. A save that names apps alone takes the places of the desk
   last read through `CurrentLayout`; a layout kept without places opens on
   the display in use.
 - Saving under a name already used, whatever its case, replaces that layout
-  and keeps its id. An id ending `.desktop` loses it, an app appears once, in
-  its first group, and a group of one app is no Stack.
+  and keeps its id. An id ending `.desktop` loses it, an app is named once
+  for each of its windows, and a group of one app is no Stack.
 - Opening one asks Cards to arrange it (`arrangeLayout`, on Kadunce's layout
   calls, version 1, at the same endpoint as Workspace Memory), then launches
-  each app Cards names as the app menu would. Cards brings what is already
-  open to the current workspace and forms the Stacks. Nothing is ever closed.
+  each app Cards names as the app menu would. An app open only on another
+  workspace is named too, under `newWindow` where its desktop file offers New
+  window, and Core opens another window of it with that action. Cards brings
+  the open window over when no other comes, and forms the Stacks. Nothing is
+  ever closed.
   When Cards says the run is over, Core tells Search which apps didn't come,
   by name; it stops waiting 90 seconds after Cards last said an app arrived.
 - One layout opens at a time, and none while Workspace Memory is bringing

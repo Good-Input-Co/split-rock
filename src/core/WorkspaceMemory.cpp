@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QLocale>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimeZone>
 #include <QUuid>
@@ -314,6 +315,61 @@ bool launchApp(const QString &desktopId)
         return QProcess::startDetached(kstart, {QStringLiteral("--application"), desktopId});
     const QString gtk = QStandardPaths::findExecutable(QStringLiteral("gtk-launch"));
     return !gtk.isEmpty() && QProcess::startDetached(gtk, {desktopId});
+}
+
+QStringList newWindowCommand(const QString &desktopFile)
+{
+    // As the dock reads them: New window by that name, or else the first
+    // action that is one under a longer name, as VS Code's new-empty-window,
+    // and never a private one.
+    static const QRegularExpression section(QStringLiteral("^\\[Desktop Action (.+)\\]$"));
+    static const QRegularExpression named(QStringLiteral("^new[-_]?window$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression longer(QStringLiteral("^(windownew|new.*window)$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression apart(QStringLiteral("private|incognito"), QRegularExpression::CaseInsensitiveOption);
+    QString exec, other, action;
+    const QStringList lines = desktopFile.split(QLatin1Char('\n'));
+    for (const QString &each : lines) {
+        const QString line = each.trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            action = section.match(line).captured(1);
+            continue;
+        }
+        if (action.isEmpty() || line.section(QLatin1Char('='), 0, 0).trimmed() != QLatin1String("Exec"))
+            continue;
+        const QString command = line.section(QLatin1Char('='), 1).trimmed();
+        if (exec.isEmpty() && named.match(action).hasMatch())
+            exec = command;
+        else if (other.isEmpty() && longer.match(action).hasMatch() && !apart.match(action).hasMatch())
+            other = command;
+    }
+    QStringList command;
+    const QStringList parts = QProcess::splitCommand(exec.isEmpty() ? other : exec);
+    for (QString part : parts) {
+        // A field code stands for a file or an icon, and none is given.
+        static const QRegularExpression code(QStringLiteral("^%[a-zA-Z]$"));
+        if (code.match(part).hasMatch())
+            continue;
+        command.append(part.replace(QLatin1String("%%"), QLatin1String("%")));
+    }
+    return command;
+}
+
+bool launchNewWindow(const QString &desktopId)
+{
+    if (desktopId.isEmpty() || desktopId.contains(QLatin1Char('/')))
+        return false;
+    QFile file(QStandardPaths::locate(QStandardPaths::ApplicationsLocation, desktopId + QStringLiteral(".desktop")));
+    QStringList command;
+    if (!file.fileName().isEmpty() && file.open(QIODevice::ReadOnly | QIODevice::Text))
+        command = newWindowCommand(QString::fromUtf8(file.readAll()));
+    if (command.isEmpty())
+        return launchApp(desktopId);
+    // In a scope of its own, as launchApp() starts one.
+    const QString kstart = QStandardPaths::findExecutable(QStringLiteral("kstart"));
+    if (!kstart.isEmpty())
+        return QProcess::startDetached(kstart, QStringList{QStringLiteral("--")} + command);
+    const QString program = command.takeFirst();
+    return QProcess::startDetached(program, command);
 }
 
 } // namespace splitrock::core

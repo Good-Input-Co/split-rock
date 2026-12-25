@@ -63,11 +63,21 @@ echo "@@ disk"
 df -Pk / 2>/dev/null | awk 'NR==2 {print $2, $4}'
 echo "@@ drive"
 command -v udisksctl >/dev/null 2>&1 && udisksctl dump 2>/dev/null \
-    | grep -E '^[[:space:]]*(SmartFailing|SmartCriticalWarning|SmartPercentUsed):'
+    | grep -E '^[[:space:]]*(SmartFailing|SmartCriticalWarning|SmartPercentUsed|SmartUpdated):'
 echo "@@ lastupdate"
 grep -a "starting full system upgrade" /var/log/pacman.log 2>/dev/null | tail -n 1
 echo "@@ snapper"
-command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
+command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && [ "$(stat -f -c %T / 2>/dev/null)" = btrfs ] && echo yes
+echo "@@ inside"
+# The restore point the computer is looking around in, by its number. One kept
+# for good that still starts by its number can be written to, and isn't it.
+[ "$(btrfs property get -ts / ro 2>/dev/null)" = ro=false ] \
+    || sed -n 's|.*subvol=[^ ]*/\([0-9][0-9]*\)/snapshot.*|\1|p' /proc/cmdline 2>/dev/null | head -n 1
+echo "@@ stopped"
+for kept in /run/split-rock-points/no-restore-point /var/lib/split-rock/no-restore-point; do
+    [ -f $kept ] && echo "$(stat -c %Y $kept) $(cat $kept)" && break
+done
+[ -d /.snapshots ] || echo gone
 echo "@@ points"
 command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>/dev/null
 echo "@@ pacnew"
@@ -83,7 +93,16 @@ if [ -d "/usr/lib/modules/$(uname -r)" ] || [ -z "$(ls -A /usr/lib/modules 2>/de
 echo "@@ packages"
 command -v pacman >/dev/null 2>&1 && pacman -Dk 2>&1 | grep '^error' | head -n 20
 echo "@@ lock"
-[ -e /var/lib/pacman/db.lck ] && ! pgrep -x 'pacman|paru|yay|pamac|pamac-daemon|packagekitd' >/dev/null 2>&1 && echo stuck
+managers='pacman|paru|yay|pamac'
+[ "$(stat -c %Y /var/lib/pacman/db.lck 2>/dev/null || echo 0)" -lt "$(awk '/^btime/ {print $2}' /proc/stat)" ] || managers="$managers|pamac-daemon|packagekitd"
+[ -e /var/lib/pacman/db.lck ] && ! pgrep -x "$managers" >/dev/null 2>&1 && echo stuck
+echo "@@ halfway"
+# What an update was unpacking when it was cut off, as Update looks for it.
+# With a lock there, one may still be at work.
+[ -e /var/lib/pacman/db.lck ] && pgrep -x "$managers" >/dev/null 2>&1 || {
+    for d in /var/lib/pacman/local/*/; do [ ! -d "$d" ] || [ -f "$d/desc" ] || basename "$d"; done
+    awk 'NR == 1 && $2 == "restore" { print "inputOS" }' /var/lib/inputos/cut-off-update 2>/dev/null
+}
 echo "@@ downloads"
 d=$(xdg-user-dir DOWNLOAD 2>/dev/null)
 { [ -z "$d" ] || [ "$d" = "$HOME" ]; } && d="$HOME/Downloads"
@@ -387,6 +406,7 @@ QString HealthCheck::tile(const Item &item)
         return detail;
     if (item.id == QLatin1String("restore"))
         return item.action == QLatin1String("ask") ? QStringLiteral("No restore points are being taken")
+            : item.actionLabel == QLatin1String("Repair them") ? QStringLiteral("Restore points have stopped")
                                                    : QStringLiteral("The newest restore point is old");
     if (item.id == QLatin1String("settings"))
         return QStringLiteral("New settings files wait beside yours");
@@ -481,6 +501,9 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
     const QMap<QString, QStringList> found = sections(output);
     const QList<Launcher> launchers = readLaunchers(found.value(QStringLiteral("launchers")));
     QList<Item> items;
+    // Looking around in a restore point: some of what is off here is only
+    // how it is laid over, and its lock came with it.
+    const QString inside = found.value(QStringLiteral("inside")).value(0);
 
     // Services, by the names a person knows them by; the question keeps
     // each unit's own name for whoever answers it.
@@ -490,7 +513,8 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         QStringList asked;
         for (const QString &line : found.value(QStringLiteral("failed"))) {
             const QString unit = line.section(QLatin1Char('|'), 0, 0).trimmed();
-            if (unit.isEmpty() || failed.contains(unit))
+            if (unit.isEmpty() || failed.contains(unit)
+                || (!inside.isEmpty() && unit == QLatin1String("systemd-remount-fs.service")))
                 continue;
             failed.append(unit);
             const QString name = serviceName(unit, line.section(QLatin1Char('|'), 1), launchers);
@@ -537,6 +561,11 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         bool failing = false;
         bool warning = false;
         int worn = -1;
+        // A drive that has never given its report, as many outside ones and
+        // every virtual one, says 0 for when it last did: no word from it is
+        // not a clean report.
+        bool reports = false;
+        bool dated = false;
         for (const QString &line : found.value(QStringLiteral("drive"))) {
             const QString value = line.section(QLatin1Char(':'), 1).trimmed();
             if (line.startsWith(QLatin1String("SmartFailing")))
@@ -545,6 +574,10 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                 warning = warning || (!value.isEmpty() && value != QLatin1String("[]") && value != QLatin1String("0"));
             else if (line.startsWith(QLatin1String("SmartPercentUsed")))
                 worn = std::max(worn, value.toInt());
+            else if (line.startsWith(QLatin1String("SmartUpdated"))) {
+                dated = true;
+                reports = reports || value.toLongLong() > 0;
+            }
         }
         if (failing || warning) {
             items.append({QStringLiteral("drive"), QStringLiteral("Drive"), QStringLiteral("bad"),
@@ -552,7 +585,7 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                           QStringLiteral("ask"), QStringLiteral("Ask about it"),
                           QStringLiteral("My computer's drive reports a health problem. How do I back up my files, and "
                                          "what should I do next?")});
-        } else if (!found.value(QStringLiteral("drive")).isEmpty()) {
+        } else if (reports || (!dated && !found.value(QStringLiteral("drive")).isEmpty())) {
             items.append({QStringLiteral("drive"), QStringLiteral("Drive"),
                           worn >= 90 ? QStringLiteral("warn") : QStringLiteral("good"),
                           worn >= 90 ? QStringLiteral("It reports %1% of its life used.").arg(worn)
@@ -592,12 +625,31 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
     // Restore points.
     {
-        if (!found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
+        if (!inside.isEmpty()) {
+            items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
+                          QStringLiteral("You're running restore point %1. Changes to the system are gone after a restart unless "
+                                         "you keep it.").arg(inside),
+                          QStringLiteral("restore"), QStringLiteral("Restore points"), {}});
+        } else if (!found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
             items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
                           QStringLiteral("This computer doesn't take them, so a bad update can't be gone back from."),
                           QStringLiteral("ask"), QStringLiteral("Ask about it"),
                           QStringLiteral("My computer doesn't take restore points (snapshots). Should it, and how do I "
                                          "set them up safely?")});
+        } else if (const QStringList stopped = found.value(QStringLiteral("stopped")); !stopped.isEmpty()) {
+            // The last change that asked for one couldn't have it, or the
+            // place they are kept is gone, so the next can't.
+            const qint64 at = stopped.first().section(QLatin1Char(' '), 0, 0).toLongLong();
+            // With no reason beside it, the drive had no room to write one.
+            const QString reason = stopped.first().section(QLatin1Char(' '), 1).trimmed();
+            const bool full = at > 0 && (reason.isEmpty() || reason == QLatin1String("full"));
+            items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
+                          (at > 0 ? QStringLiteral("The last one couldn't be taken (%1)%2")
+                                        .arg(days(QDateTime::fromSecsSinceEpoch(at).daysTo(now)),
+                                             full ? QStringLiteral(": the drive was too full") : QString())
+                                  : QStringLiteral("The place they are kept is gone, so none can be taken"))
+                              + QStringLiteral(". Updates and installs stop before changing anything until one can be."),
+                          QStringLiteral("restore"), QStringLiteral("Repair them"), {}});
         } else {
             const QList<RestorePoints::Point> points
                 = RestorePoints::readList(found.value(QStringLiteral("points")).join(QLatin1Char('\n')));
@@ -703,13 +755,15 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
     // The package manager's own list of what is installed.
     {
-        if (found.value(QStringLiteral("lock")).contains(QStringLiteral("stuck"))) {
+        if (inside.isEmpty() && !found.value(QStringLiteral("halfway")).isEmpty() && found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
+            items.append({QStringLiteral("packages"), QStringLiteral("Installing"), QStringLiteral("bad"),
+                          QStringLiteral("An update was cut off and left part of the system half changed. Your files are safe. Go back "
+                                         "to the restore point from before that update, then update again."),
+                          QStringLiteral("restore"), QStringLiteral("Restore points"), {}});
+        } else if (inside.isEmpty() && found.value(QStringLiteral("lock")).contains(QStringLiteral("stuck"))) {
             items.append({QStringLiteral("packages"), QStringLiteral("Installing"), QStringLiteral("bad"),
                           QStringLiteral("An update or install was cut off, so nothing else can install until it's put right."),
-                          QStringLiteral("ask"), QStringLiteral("Ask about it"),
-                          QStringLiteral("The package manager on my computer is locked (/var/lib/pacman/db.lck is there) "
-                                         "but nothing is installing. Was an update cut off, and how do I put it right "
-                                         "safely?")});
+                          QStringLiteral("update"), QStringLiteral("Put it right"), {}});
         } else if (const QStringList errors = found.value(QStringLiteral("packages")); !errors.isEmpty()) {
             items.append({QStringLiteral("packages"), QStringLiteral("Installed apps"), QStringLiteral("bad"),
                           errors.size() == 1 ? QStringLiteral("The list of what's installed has a problem.")

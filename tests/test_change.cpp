@@ -266,6 +266,24 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(file));
     }
 
+    // Nor is one whose files couldn't be copied aside: it would have no way
+    // back, and the card says it does.
+    void aChangeWithNoCopyIsNotMade()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString file = dir.filePath(QStringLiteral("touched"));
+        ChangeRunner runner(dir.filePath(QStringLiteral("changes")));
+        ChangeProposal change;
+        change.title = QStringLiteral("Touch a file");
+        change.command = QStringLiteral("touch '%1'").arg(file);
+        // A file that is there and fails when it is read.
+        change.files = {QStringLiteral("/proc/self/mem")};
+        QVERIFY(runner.make(change).isEmpty());
+        QTest::qWait(300);
+        QVERIFY(!QFile::exists(file));
+    }
+
     // No files named: Undo runs the way back the assistant gave.
     void anUndoCommandIsTheWayBack()
     {
@@ -550,6 +568,16 @@ private Q_SLOTS:
         QTRY_COMPARE(undone.size(), 1);
         const auto record = undone.first().first().value<ChangeRunner::Record>();
         QVERIFY2(record.output.endsWith(QStringLiteral("\nrestore-undo 7 8")), qPrintable(record.output));
+
+        // Where the register carries the job, the snapshots are put back
+        // through it instead.
+        runner.setRegister({QStringLiteral("echo"), QStringLiteral("register")}, {QStringLiteral("restore-undo")});
+        keep(QStringLiteral("e"), 7, 8, true, {});
+        QVERIFY(runner.undo(QStringLiteral("e")));
+        QTRY_COMPARE(undone.size(), 2);
+        const auto viaRegister = undone.at(1).first().value<ChangeRunner::Record>();
+        QVERIFY2(viaRegister.output.endsWith(QStringLiteral("\nregister call restore-undo 7 8")), qPrintable(viaRegister.output));
+        runner.setRegister({}, {});
 
         // Handed to the system's prompt, the job's program has to be one only
         // the administrator can change.

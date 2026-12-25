@@ -7,6 +7,7 @@
 //   split-rock --settings
 //   split-rock --health-report
 //   split-rock --health-facts
+//   split-rock --look update|space
 //   split-rock --set-shortcut COMPONENT ACTION KEYS NAME
 //
 // --card opens one Helper, such as space, in an ordinary window: Core and
@@ -30,6 +31,13 @@
 // Core, one line per item: its state (good, look or problem), id, title and
 // detail, separated by tabs.
 //
+// --look update and --look space look the computer over as the Update and
+// Free up space cards do, with the cards' own code, and print what they found
+// as one JSON object, for a script such as inputOS's terminal screens. No
+// window and no password, and nothing changes: what clearing or updating needs
+// is the card's (split-rock --card update|space). It ends with 1 when the look
+// couldn't finish or fetch the lists of updates, 2 for anything but update or space.
+//
 // --set-shortcut sets one of the desktop's keyboard shortcuts, as What changed
 // puts one back: COMPONENT and ACTION as the shortcuts file names them, KEYS
 // as it writes them, several apart by tabs, or empty for none. The running
@@ -38,6 +46,8 @@
 
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
+#include "app/SpaceCleanup.h"
+#include "app/SystemUpdate.h"
 #include "app/Helpers.h"
 #include "app/Notebook.h"
 #include "app/QmlContext.h"
@@ -58,6 +68,8 @@
 #include <QKeySequence>
 #include <QDBusReply>
 #include <QDesktopServices>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -81,8 +93,8 @@ const QCommandLineOption queryOption(QStringLiteral("query"),
                                      QStringLiteral("With --card install: what to look for, or to remove."),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
-                                    QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, pc, "
-                                                   "changes, restore or tidy."),
+                                    QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
+                                                   "changes, restore, tidy, bring or pc."),
                                     QStringLiteral("name"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));
@@ -136,6 +148,58 @@ int healthReport(int argc, char **argv, bool facts)
     const QString printed = facts ? splitrock::HealthCheck::facts(items) : splitrock::HealthCheck::report(items);
     std::fputs(printed.toUtf8().constData(), stdout);
     return 0;
+}
+
+// The Update or Free up space card's look, as JSON on one line, with a
+// version so a script can tell if the shape changes.
+int lookReport(int argc, char **argv, const char *which)
+{
+    QCoreApplication app(argc, argv);
+    const QString kind = QString::fromLatin1(which);
+    QJsonObject printed{{QStringLiteral("look"), kind}, {QStringLiteral("version"), 1}};
+    int code = 1;
+    const auto finish = [&](const QVariantMap &found) {
+        if (code == 0)
+            return; // the card says it's ready more than once
+        printed.insert(QStringLiteral("found"), QJsonObject::fromVariantMap(found));
+        std::fputs(QJsonDocument(printed).toJson(QJsonDocument::Compact).constData(), stdout);
+        std::fputs("\n", stdout);
+        code = 0;
+        app.quit();
+    };
+    splitrock::SystemUpdate update;
+    splitrock::SpaceCleanup space;
+    if (kind == QLatin1String("update")) {
+        update.lookOnce([&](const splitrock::SystemUpdate::Plan &plan) {
+            if (!plan.unfetched)
+                return finish(plan.toMap());
+            std::fputs("Split Rock: the lists of updates couldn't be fetched.\n", stderr);
+            app.quit();
+        });
+    } else if (kind == QLatin1String("space")) {
+        QObject::connect(&space, &splitrock::Chore::changed, &app, [&] {
+            if (space.stage() != QLatin1String("ready") && space.stage() != QLatin1String("nothing"))
+                return;
+            finish({{QStringLiteral("stage"), space.stage()},
+                    {QStringLiteral("items"), space.itemList()},
+                    {QStringLiteral("chosenKb"), space.chosenKb()},
+                    {QStringLiteral("diskKb"), space.diskKb()},
+                    {QStringLiteral("freeKb"), space.freeKb()},
+                    {QStringLiteral("yoursKb"), space.yoursKb()},
+                    {QStringLiteral("needsPassword"), space.needsPassword()}});
+        });
+        space.check();
+    } else {
+        std::fputs("split-rock --look update|space\n", stderr);
+        return 2;
+    }
+    // The cards' own limits are longer; past these the look has stalled.
+    QTimer::singleShot(kind == QLatin1String("update") ? 150000 : 300000, &app, [&] {
+        std::fprintf(stderr, "Split Rock: the %s look didn't finish.\n", which);
+        app.quit();
+    });
+    app.exec();
+    return code;
 }
 
 // One shortcut's keys as KDE's shortcuts service takes them on the bus: up
@@ -312,6 +376,8 @@ int main(int argc, char **argv)
             return healthReport(argc, argv, std::strcmp(argv[i], "--health-facts") == 0);
         if (std::strcmp(argv[i], "--set-shortcut") == 0)
             return setShortcut(argc, argv);
+        if (std::strcmp(argv[i], "--look") == 0)
+            return lookReport(argc, argv, i + 1 < argc ? argv[i + 1] : "");
     }
 
     QGuiApplication app(argc, argv);
@@ -338,16 +404,12 @@ int main(int argc, char **argv)
 
     // The one running Split Rock answers instead.
     QDBusConnection bus = QDBusConnection::sessionBus();
-    const QString serviceName = QLatin1String(splitrock::Entry::Service);
-    const auto forward = [&bus, &serviceName, &app] {
-        QDBusMessage request = QDBusMessage::createMethodCall(serviceName, QLatin1String(splitrock::Entry::Path),
-                                                              QLatin1String(splitrock::Entry::Interface),
-                                                              QStringLiteral("CommandLine"));
-        request.setArguments({app.arguments()});
-        return bus.call(request, QDBus::Block, 5000).type() == QDBusMessage::ReplyMessage ? 0 : 1;
-    };
-    if (bus.isConnected() && bus.interface()->isServiceRegistered(serviceName))
-        return forward();
+    using splitrock::Entry;
+    switch (Entry::handOver(bus, app.arguments())) {
+    case Entry::Handed::Taken: return 0;
+    case Entry::Handed::Silent: return 1;
+    case Entry::Handed::NoOne: break;
+    }
 
     // The notebook: made, with what Split Rock writes at setup, where missing.
     // Each Helper writes what it changes there first.
@@ -421,11 +483,21 @@ int main(int argc, char **argv)
     // Split Rock ends once its windows have closed, after a moment's grace:
     // one Helper handing over to another closes the window and opens it
     // again. The session bus's next start brings it back.
+    const auto done = [&] {
+        return !window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
+            && !(helpers.changeRunner() && helpers.changeRunner()->busy());
+    };
     const auto quitWhenDone = [&] {
         QTimer::singleShot(std::chrono::seconds(2), &app, [&] {
-            if (!window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
-                && !(helpers.changeRunner() && helpers.changeRunner()->busy()))
+            if (!done())
+                return;
+            // Another Helper may be asked for at this very moment. Ending takes
+            // a while, and a start handed to a program that is ending is lost.
+            Entry::letGo(bus);
+            if (done())
                 QCoreApplication::quit();
+            else
+                Entry::claim(bus);
         });
     };
     for (QQuickWindow *each : {window, codexWindow, settingsWindow}) {
@@ -448,17 +520,24 @@ int main(int argc, char **argv)
             showWindow(settingsWindow);
             return;
         }
-        if (!request.isSet(cardOption) || !helpers.openChore(request.value(cardOption), request.value(queryOption)))
+        if (!request.isSet(cardOption))
+            return;
+        // A Helper that can't open now (another is busy) still brings the
+        // window forward if it is open, so a tap on a notice or the island
+        // is never lost.
+        if (!helpers.openChore(request.value(cardOption), request.value(queryOption)) && !window->isVisible())
             return;
         showWindow(window);
     };
 
-    splitrock::Entry entry(handle);
-    if (bus.isConnected() && bus.registerObject(QLatin1String(splitrock::Entry::Path), &entry, QDBusConnection::ExportScriptableSlots)) {
-        const auto claimed = bus.interface()->registerService(serviceName, QDBusConnectionInterface::DontQueueService,
-                                                              QDBusConnectionInterface::DontAllowReplacement);
-        if (claimed.isValid() && claimed.value() == QDBusConnectionInterface::ServiceNotRegistered)
-            return forward(); // Another started at the same moment.
+    Entry entry(handle);
+    if (bus.isConnected() && bus.registerObject(QLatin1String(Entry::Path), &entry, QDBusConnection::ExportScriptableSlots)) {
+        // Another may have started at the same moment, or be ending.
+        while (!Entry::claim(bus)) {
+            const auto handed = Entry::handOver(bus, app.arguments());
+            if (handed != Entry::Handed::NoOne)
+                return handed == Entry::Handed::Taken ? 0 : 1;
+        }
     }
     app.setQuitOnLastWindowClosed(false);
     quitOnSignals(app);

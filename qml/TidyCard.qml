@@ -42,7 +42,7 @@ CardFrame {
         heading: {
             switch (card.stage) {
             case "looking": return "Looking through Downloads"
-            case "nothing": return "Nothing to tidy up"
+            case "nothing": return card.job.whole ? "Nothing to tidy up" : "Not everything was looked at"
             case "moving": return "Moving to the Trash"
             case "done": return card.job.moved === 1 ? "1 file is in the Trash" : card.job.moved + " files are in the Trash"
             case "failed": return "Tidying up didn't finish"
@@ -52,13 +52,13 @@ CardFrame {
         sub: {
             switch (card.stage) {
             case "looking": return "Downloads and the Desktop only. Nothing moves until you say."
-            case "nothing": return "No copies, installers or old files are waiting in Downloads or on the Desktop."
+            case "nothing": return !card.job.whole ? "The computer was too busy. Try again in a moment." : "No copies, installers or old files are waiting in Downloads or on the Desktop."
             case "moving": return ""
             case "failed": return card.job.why
             case "done": return card.job.movedSize + ". Empty the Trash to free the space for good."
                                 + (card.job.missed !== "" ? " " + card.job.missed : "")
             }
-            return card.job.heldWords
+            return card.job.heldWords + (card.stage === "ready" && !card.job.whole ? " The computer was too busy to look at everything." : "")
         }
     }
 
@@ -135,6 +135,7 @@ CardFrame {
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
                             text: group.modelData.title
                             color: theme.text
                             font.pixelSize: 15
@@ -143,6 +144,7 @@ CardFrame {
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
                             text: group.modelData.detail
                             color: theme.quiet
                             font.pixelSize: 13
@@ -156,6 +158,7 @@ CardFrame {
                         spacing: 12
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
+                            textFormat: Text.PlainText
                             text: group.modelData.size
                             color: group.modelData.chosen ? theme.text : theme.quiet
                             font.pixelSize: 13
@@ -215,6 +218,7 @@ CardFrame {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - x - 12 - fileEnd.width - 12
                                 elide: Text.ElideMiddle
+                                textFormat: Text.PlainText
                                 text: fileRow.modelData.name
                                 color: theme.text
                                 font.pixelSize: 14
@@ -226,6 +230,7 @@ CardFrame {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, parent.width * 0.55)
                                 elide: Text.ElideLeft
+                                textFormat: Text.PlainText
                                 text: fileRow.modelData.detail + " · " + fileRow.modelData.size
                                 color: theme.quiet
                                 font.pixelSize: 13

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "desk/FrontDesk.h"
 
+#include "app/ShuffleSettings.h"
 #include "desk/Gate.h"
 #include "desk/Model.h"
 
@@ -1399,8 +1400,8 @@ void FrontDesk::handOff(const QString &why)
     Q_EMIT routed(QStringLiteral("handoff: ") + why);
     if (m_context.handOffTo.isEmpty()) {
         say(QStringLiteral("That's a bigger change than I can make on this computer by myself. With a ChatGPT "
-                           "account, Codex can make changes like this one; you can sign in to it in Settings, "
-                           "under Ask Your Computer."));
+                           "account, Codex can make changes like this one; you can sign in to it in %1.")
+                .arg(codexSignIn()));
         finish(false);
         return;
     }

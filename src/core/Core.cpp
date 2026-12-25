@@ -26,6 +26,7 @@ const QString Health = QStringLiteral("health");
 const QString Windows = QStringLiteral("windows");
 const QString Tidy = QStringLiteral("tidy");
 const QString Devices = QStringLiteral("devices");
+const QString Bring = QStringLiteral("bring");
 const QString Focus = QStringLiteral("focus");
 const QString Memory = QStringLiteral("memory");
 const QString Automations = QStringLiteral("automations");
@@ -305,6 +306,19 @@ void Core::seeInstaller(const QString &fileName)
 
 void Core::seeProtector(const QVariantMap &alert)
 {
+    // Closed in Protector (kept, seen, or its file put back or deleted):
+    // its island comes down, since its words no longer hold.
+    if (alert.contains(QStringLiteral("closed"))) {
+        const QString closed = alert.value(QStringLiteral("closed")).toString();
+        if (closed.isEmpty() || m_protectorAlert.value(QStringLiteral("id")).toString() != closed)
+            return;
+        m_protectorAlert.clear();
+        m_protectorAttention.islandOpen = false;
+        write(QStringLiteral("Protector  It was dealt with in Protector; the island is down."));
+        saveAttention(Protector);
+        Q_EMIT factChanged(protectorFact());
+        return;
+    }
     const QString id = alert.value(QStringLiteral("id")).toString();
     if (id.isEmpty() || m_protectorSeen.contains(id))
         return;
@@ -324,7 +338,7 @@ void Core::seeProtector(const QVariantMap &alert)
     if (m_hooks.notify)
         // Notifications read their body as markup: Protector's words are
         // text, whatever a file's name holds.
-        m_hooks.notify(Protector, QStringLiteral("Protector · ") + title, body.toHtmlEscaped());
+        m_hooks.notify(Protector, title, body.toHtmlEscaped());
     // A serious one also takes the island, whatever the day's allowance:
     // each alert is news once. Do Not Disturb leaves it on the ticker.
     const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
@@ -354,7 +368,9 @@ QVariantMap Core::protectorFact() const
         {QStringLiteral("rule"), rule},
         {QStringLiteral("level"), levelName(Level::Island)},
         {QStringLiteral("attention"), m_protectorAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
-        {QStringLiteral("icon"), rule == QLatin1String("malware") ? QStringLiteral("security-medium") : QStringLiteral("security-low")},
+        {QStringLiteral("icon"), rule == QLatin1String("malware") ? QStringLiteral("security-medium")
+                                 : rule == QLatin1String("upkeep")  ? QStringLiteral("dialog-warning")
+                                                                    : QStringLiteral("security-low")},
         {QStringLiteral("actionText"), QStringLiteral("Open Protector")},
         {QStringLiteral("keywords"), QStringList{QStringLiteral("protector"), QStringLiteral("security"),
                                                  QStringLiteral("virus"), QStringLiteral("defender")}},
@@ -423,6 +439,79 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
         known.resize(DevicesKept);
     if (changed)
         saveAttention(Devices);
+}
+
+bool Core::awaitsSavedThings() const
+{
+    return enabled(Bring) && !m_hooks.savedThings().drive.isEmpty();
+}
+
+void Core::seeFilesystems(const QStringList &present)
+{
+    const bool atSignIn = !m_filesystemsSeen;
+    const bool before = m_savedHere;
+    const SavedThings saved = m_hooks.savedThings();
+    m_filesystemsSeen = true;
+    m_savedHere = saved.amongst(present);
+    if (!m_savedHere)
+        m_bringWaits = false;
+    if (!enabled(Bring) || !m_savedHere || before)
+        return;
+    // Not now is for a drive left in: plugging it in again asks again.
+    if (atSignIn && saved.later)
+        return;
+    m_bringFell = 0;
+    waitToBring(atSignIn);
+}
+
+void Core::waitToBring(bool atSignIn)
+{
+    m_bringWaits = true;
+    m_bringAtSignIn = atSignIn;
+    m_bringSaid = false;
+    m_bringClear = 0;
+    m_bringSince = m_hooks.now();
+    openWaiting();
+}
+
+void Core::openWaiting()
+{
+    if (!m_bringWaits)
+        return;
+    // Answered meanwhile, on a card the person opened, or switched off.
+    if (!awaitsSavedThings()) {
+        m_bringWaits = false;
+        return;
+    }
+    if (const Welcome welcome = m_hooks.welcome(); welcome != Welcome::None) {
+        m_bringClear = 0;
+        // Someone who just plugged the drive in, or has the start page or a
+        // long Set up before them, still hears of it.
+        if (!m_bringSaid && (!m_bringAtSignIn || welcome == Welcome::StartPage || m_bringSince.secsTo(m_hooks.now()) >= 600)) {
+            m_bringSaid = true;
+            write(QStringLiteral("Bring  The USB drive your things were saved to is here; said so, as the welcome is open."));
+            if (m_hooks.notify)
+                m_hooks.notify(Bring, QStringLiteral("Your things are here · Bring them in"),
+                               QStringLiteral("The USB drive they were saved to is plugged in"));
+        }
+        return;
+    }
+    // Set up may hand over from one of its programs to the next.
+    if (++m_bringClear < 2)
+        return;
+    m_bringWaits = false;
+    write(QStringLiteral("Bring  The USB drive your things were saved to is here; opened Bring your things."));
+    if (m_hooks.openCard)
+        m_hooks.openCard(Bring, QString());
+}
+
+void Core::savedCardFell()
+{
+    if (!m_savedHere || !awaitsSavedThings() || m_hooks.savedThings().later || m_bringFell >= 2)
+        return;
+    ++m_bringFell;
+    write(QStringLiteral("Bring  Bring your things ended by itself; it opens again."));
+    waitToBring(true);
 }
 
 QVariantMap Core::windowsFact() const
@@ -712,6 +801,15 @@ bool Core::actOn(const QString &topic, const QString &action)
             Q_EMIT factChanged(healthFact());
         return true;
     }
+    if (topic == Bring) {
+        if (!enabled(Bring) || action != QLatin1String("open"))
+            return false;
+        m_bringWaits = false;
+        write(QStringLiteral("Bring  You opened Bring your things."));
+        if (m_hooks.openCard)
+            m_hooks.openCard(Bring, QString());
+        return true;
+    }
     if (topic == Devices) {
         if (!watchesDevices() || m_deviceSpoken.isEmpty() || action != QLatin1String("open"))
             return false;
@@ -872,7 +970,7 @@ bool Core::actOn(const QString &topic, const QString &action)
     return true;
 }
 
-QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
+QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints)
 {
     const auto action = [](const char *id, const char *title, const char *sub, const char *icon, bool more,
                            std::initializer_list<const char *> words) {
@@ -894,7 +992,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
     // A computer without an app store is offered one just before Install an
     // app.
     QList<QVariantMap> listed{
-        action("update", "Check for updates", "Everything, with a restore point first", "system-software-update", false,
+        action("update", "Check for updates", takesPoints ? "Everything, with a restore point first" : "The system and your apps", "system-software-update", false,
                {"update", "updates", "upgrade", "check for updates", "windows update"}),
     };
     if (storeMissing)
@@ -926,6 +1024,9 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
                {"restore", "restore point", "restore points", "snapshot", "go back", "system restore"}),
+        action("bring", "Bring your things", "Files and setup from another system", "folder-download", false,
+               {"bring your things", "bring", "move files", "import", "migrate", "migration", "transfer", "old computer",
+                "from windows", "copy from windows", "from cachyos", "move from another system", "old files"}),
         action("pc", "Check this PC", "See what works, and share it if you like", "computer-laptop", false,
                {"check this pc", "compatible", "compatibility", "is my pc supported", "hardware", "test my hardware",
                 "test speakers", "test camera", "certified", "device manager", "pc health check"}),
@@ -935,7 +1036,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
 
 QList<QVariantMap> Core::offeredActions() const
 {
-    return actions(m_storeMissing, m_protectorHere);
+    return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints());
 }
 
 void Core::lookAtProtector()

@@ -39,6 +39,16 @@
       <allow_active>auth_admin</allow_active>
     </defaults>
   </action>
+  <action id="io.github.carlsonjm.splitrock.protector.home-network">
+    <description>Mark a network as home, where phones can reach this computer</description>
+    <message>Your password is needed to let phones reach this computer on a network</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
   <action id="io.github.carlsonjm.splitrock.protector.weekly-check">
     <description>Run the security check</description>
     <message>Your password is needed to run the security check</message>
@@ -77,6 +87,46 @@
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.protector-seen">
+    <description>Mark a Protector warning as seen</description>
+    <message>Protector needs to know who saw this warning</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.home-copies">
+    <description>See the hourly copies of your files</description>
+    <message>Protector needs to know whose files to show</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.home-look">
+    <description>Look in an hourly copy of your files</description>
+    <message>Protector needs to know whose files to show</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.protector.home-bring">
+    <description>Bring back a file from an hourly copy</description>
+    <message>Protector needs to know whose file to bring back</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
     </defaults>
   </action>
   <action id="io.github.carlsonjm.splitrock.protector.protector-keep">

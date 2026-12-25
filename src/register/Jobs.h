@@ -26,6 +26,10 @@ struct Job {
     // Changes nothing: only its line in the record, which the person's own
     // Helper asks for once the thing is done.
     bool note = false;
+    // A change to the person's own files only: recorded, but it neither
+    // waits for nor holds the system's one change at a time, so nothing
+    // the person runs can hold an update up through it.
+    bool apart = false;
 };
 
 const QList<Job> &jobs();
@@ -37,6 +41,7 @@ bool noteTakes(const Job &job, const QStringList &arguments);
 
 // The title for one run: "Install firefox", "Update", from the job's own
 // title and its checked arguments.
-QString titleFor(const Job &job, const QStringList &arguments);
+// A restore point is promised only where the computer takes them.
+QString titleFor(const Job &job, const QStringList &arguments, bool takesPoints = true);
 
 } // namespace splitrock::reg

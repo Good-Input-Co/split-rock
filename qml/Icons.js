@@ -56,7 +56,12 @@ var back = "M15 18l-6-6 6-6"
 var tidy = "M12 3v12 M7 10l5 5 5-5 M5 21h14"
 var folder = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
 
+// Bring your things: a locked drive, and one it opened.
+var lock = "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z M7 11V7a5 5 0 0 1 10 0v4"
+var bring = "M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5 M12 3v12 M7.500 10.500L12 15l4.500-4.500"
+var person = "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8"
+
 // Each upkeep card's icon.
 function forChore(name) {
-    return ({ update: refresh, space: drive, install: download, restore: history, health: pulse, protector: shield, pc: laptop, changes: undo, tidy: tidy })[name] || refresh
+    return ({ update: refresh, space: drive, install: download, restore: history, health: pulse, protector: shield, changes: undo, tidy: tidy, bring: bring, pc: laptop })[name] || refresh
 }

@@ -26,6 +26,7 @@ Window {
         case "pc": return "Check this PC"
         case "changes": return "What changed"
         case "tidy": return "Tidy up Downloads"
+        case "bring": return "Bring your things"
         }
         return productTitle
     }
@@ -52,6 +53,7 @@ Window {
     minimumWidth: 360
     minimumHeight: 360
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     Theme { id: theme }
 
@@ -66,6 +68,7 @@ Window {
         case "pc": return helpers.pc
         case "changes": return helpers.recent
         case "tidy": return helpers.tidy
+        case "bring": return helpers.bring
         }
         return null
     }
@@ -96,10 +99,16 @@ Window {
             actionWindow.job.close()
     }
 
+    WindowBar {
+        id: bar
+        window: actionWindow
+        page: scroller
+    }
+
     Flickable {
         id: scroller
         anchors.fill: parent
-        contentHeight: body.height
+        contentHeight: body.y + body.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
@@ -107,6 +116,7 @@ Window {
 
         Loader {
             id: body
+            y: bar.tall - 8
             width: scroller.width
             sourceComponent: {
                 switch (helpers.chore) {
@@ -119,13 +129,14 @@ Window {
                 case "pc": return pcCard
                 case "changes": return changesCard
                 case "tidy": return tidyCard
+                case "bring": return bringCard
                 }
                 return null
             }
         }
     }
 
-    Component { id: updateCard; UpdateCard {} }
+    Component { id: updateCard; UpdateCard { viewBottom: scroller.contentY + scroller.height - body.y } }
     Component { id: spaceCard; SpaceCard {} }
     Component { id: installCard; InstallCard {} }
     Component { id: restoreCard; RestoreCard {} }
@@ -134,4 +145,5 @@ Window {
     Component { id: pcCard; PcCheckCard {} }
     Component { id: changesCard; ChangesCard {} }
     Component { id: tidyCard; TidyCard {} }
+    Component { id: bringCard; BringCard {} }
 }

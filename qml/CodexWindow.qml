@@ -17,6 +17,7 @@ Window {
     minimumWidth: 360
     minimumHeight: 420
     visible: false
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     Theme { id: theme }
 
@@ -25,13 +26,19 @@ Window {
 
     onClosing: chat.end()
 
+    WindowBar {
+        id: bar
+        window: codexWindow
+        page: scroller
+    }
+
     Flickable {
         id: scroller
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: foot.top
-        contentHeight: frame.implicitHeight
+        contentHeight: frame.y + frame.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // The newest words stay in sight as they come.
@@ -41,6 +48,7 @@ Window {
 
         CardFrame {
             id: frame
+            y: bar.tall - 8
             width: scroller.width
 
             CardHead {
@@ -104,6 +112,7 @@ Window {
                 visible: chat.read.length > 0
                 width: frame.innerWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: "Codex read: " + chat.read.join("; ")
                 color: theme.quiet
                 font.pixelSize: 13
@@ -172,6 +181,7 @@ Window {
                 Text {
                     width: parent.width
                     wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
                     text: {
                         switch (codexWindow.phase) {
                         case "starting": return "Starting Codex…"
@@ -219,6 +229,7 @@ Window {
                 visible: text !== ""
                 width: frame.innerWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: chat.notice
                 color: theme.quiet
                 font.pixelSize: 13

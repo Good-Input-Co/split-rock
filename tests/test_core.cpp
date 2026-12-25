@@ -65,6 +65,7 @@ struct Desk {
     int bringBacks = 0;
     int dismissed = 0;
     QList<QStringList> appsOpened;
+    QList<QStringList> newWindows;
     QString signIn = QStringLiteral("1");
     QStringList settingsInstalled{QStringLiteral("kcm_printer_manager"), QStringLiteral("kcm_device_automounter"),
                                   QStringLiteral("kcm_bluetooth")};
@@ -88,6 +89,8 @@ struct Desk {
     // Shuffle's trial as inputOS keeps it, and pages opened in the browser.
     TrialLook trial;
     QStringList urlsOpened;
+    SavedThings savedThings;
+    Welcome welcome = Welcome::None;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -114,6 +117,7 @@ struct Desk {
         hooks.bringBack = [this] { ++bringBacks; };
         hooks.dismissSavedSession = [this] { ++dismissed; };
         hooks.openApps = [this](const QStringList &ids) { appsOpened.append(ids); };
+        hooks.openNewWindows = [this](const QStringList &ids) { newWindows.append(ids); };
         hooks.signIn = [this] { return signIn; };
         hooks.restartNeeded = [this] { return kernelGone; };
         hooks.protectorHere = [this] { return protectorHere; };
@@ -123,6 +127,8 @@ struct Desk {
         hooks.shuffle = [this] { return shuffle; };
         hooks.trial = [this](const QDate &) { return trial; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
+        hooks.savedThings = [this] { return savedThings; };
+        hooks.welcome = [this] { return welcome; };
         hooks.appName = [](const QString &id) {
             return id == QLatin1String("org.mozilla.firefox") ? QStringLiteral("Firefox") : appName(id);
         };
@@ -341,6 +347,37 @@ class TestCore : public QObject
 private Q_SLOTS:
     // Core's look and the Check for updates Helper fetch the package lists
     // into one folder, which outlives a restart.
+    // A Protector alert is a notification under Protector's own name and the
+    // island; once it is dealt with in Protector, the island comes down.
+    void aProtectorAlertIsToldAndTakenDownWhenDealtWith()
+    {
+        Desk d;
+        d.core->seeProtector({{QStringLiteral("id"), QStringLiteral("a1")}, {QStringLiteral("rule"), QStringLiteral("malware")},
+                              {QStringLiteral("level"), QStringLiteral("island")},
+                              {QStringLiteral("title"), QStringLiteral("Protector set a harmful download aside")},
+                              {QStringLiteral("body"), QStringLiteral("eicar.com")}});
+        QCOMPARE(d.topics.last(), QStringLiteral("protector"));
+        QCOMPARE(d.ticker.last(), QStringLiteral("Protector set a harmful download aside | eicar.com"));
+        const auto shown = [&d] {
+            for (const QVariantMap &fact : d.core->facts()) {
+                if (fact.value(QStringLiteral("topic")).toString() == QLatin1String("protector"))
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(shown());
+        // Another alert's closing changes nothing.
+        d.core->seeProtector({{QStringLiteral("closed"), QStringLiteral("other")}});
+        QVERIFY(shown());
+        d.core->seeProtector({{QStringLiteral("closed"), QStringLiteral("a1")}});
+        QVERIFY(!shown());
+        // Tapping the island opens Protector.
+        d.core->seeProtector({{QStringLiteral("id"), QStringLiteral("a2")}, {QStringLiteral("rule"), QStringLiteral("malware")},
+                              {QStringLiteral("level"), QStringLiteral("island")}, {QStringLiteral("title"), QStringLiteral("Again")}});
+        QVERIFY(d.core->act(QStringLiteral("protector"), QStringLiteral("open")));
+        QCOMPARE(d.opened.last(), QStringLiteral("protector"));
+    }
+
     void updatesShareOneListsFolder()
     {
         QCOMPARE(updatesListsFolder(),
@@ -551,11 +588,15 @@ private Q_SLOTS:
         QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("install"), QStringLiteral("apps"),
                                    QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("health"),
                                    QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore"),
-                                   QStringLiteral("pc")}));
+                                   QStringLiteral("bring"), QStringLiteral("pc")}));
         for (const QVariantMap &action : Core::actions())
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
         // Without an app store, Add the app store comes just before Install
         // an app.
+        // Update promises a restore point only where one is taken.
+        const auto updates = [](bool takes) { return Core::actions(false, true, takes).first().value(QStringLiteral("sub")).toString(); };
+        QCOMPARE(updates(true), QStringLiteral("Everything, with a restore point first"));
+        QCOMPARE(updates(false), QStringLiteral("The system and your apps"));
         const QList<QVariantMap> missing = Core::actions(true);
         QCOMPARE(missing.at(1).value(QStringLiteral("id")).toString(), QStringLiteral("appstore"));
         QCOMPARE(missing.at(2).value(QStringLiteral("id")).toString(), QStringLiteral("install"));
@@ -1326,6 +1367,173 @@ private Q_SLOTS:
         QCOMPARE(deviceSettingsPage(DeviceKind::Bluetooth), QStringLiteral("kcm_bluetooth"));
     }
 
+    void theDriveWithSavedThingsOpensTheirCard()
+    {
+        const QString own = QStringLiteral("1111-AAAA");
+        const QString saved = QStringLiteral("2222-BBBB");
+        const QStringList bring{QStringLiteral("bring")};
+        {
+            // In at the first sign-in; said once while it stays in.
+            Desk d;
+            d.savedThings = {saved, false};
+            QVERIFY(d.core->awaitsSavedThings());
+            d.core->seeFilesystems({own, saved.toLower()});
+            d.core->openWaiting();
+            QCOMPARE(d.opened, bring);
+            d.core->seeFilesystems({own, saved, QStringLiteral("3333-CCCC")});
+            d.core->openWaiting();
+            QCOMPARE(d.opened, bring);
+        }
+        Desk d;
+        d.savedThings = {saved, false};
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Plugged in later, and again after Not now.
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring);
+        d.savedThings.later = true;
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring + bring);
+        // Left in after Not now, the next sign-in says nothing.
+        d.opened.clear();
+        d.make();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Brought over, or nothing saved: nothing waits.
+        d.savedThings = {};
+        QVERIFY(!d.core->awaitsSavedThings());
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved, QString()});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Switched off.
+        d.savedThings = {saved, false};
+        QSettings(d.dir.filePath(QStringLiteral("corerc")), QSettings::IniFormat).setValue(QStringLiteral("Bring/Enabled"), false);
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && !d.core->awaitsSavedThings());
+    }
+
+    void theCardOfSavedThingsWaitsForTheWelcome()
+    {
+        const QString saved = QStringLiteral("2222-BBBB");
+        const QStringList bring{QStringLiteral("bring")};
+        Desk d;
+        d.savedThings = {saved, false};
+        d.welcome = Welcome::SettingUp;
+        d.core->seeFilesystems({saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && d.ticker.isEmpty() && d.core->openWaits());
+        // A moment between Set up's programs is not its end.
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.welcome = Welcome::SettingUp;
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Left open for long, the ticker says it, once.
+        d.now = d.now.addSecs(700);
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Your things are here · Bring them in | The USB drive they were saved to is plugged in")});
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring);
+        QVERIFY(!d.core->openWaits());
+        // The desktop restarted under the card: again, but not without end.
+        for (int fell = 0; fell < 4; ++fell) {
+            d.core->savedCardFell();
+            d.core->openWaiting();
+        }
+        QCOMPARE(d.opened, bring + bring + bring);
+        // Plugged in over the welcome: said at once, and opened from there.
+        d.opened.clear();
+        d.ticker.clear();
+        d.welcome = Welcome::SettingUp;
+        d.core->seeFilesystems({});
+        d.core->seeFilesystems({saved});
+        QCOMPARE(d.ticker.size(), 1);
+        QVERIFY(d.core->act(QStringLiteral("bring"), QStringLiteral("open")));
+        QCOMPARE(d.opened, bring);
+        // Taken out, or answered, while it waited.
+        d.opened.clear();
+        d.core->seeFilesystems({});
+        d.core->seeFilesystems({saved});
+        QVERIFY(d.core->openWaits());
+        d.core->seeFilesystems({});
+        QVERIFY(!d.core->openWaits());
+        d.core->seeFilesystems({saved});
+        d.savedThings = {};
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && !d.core->openWaits());
+
+        // The start page may stay open for days: the ticker says it at once.
+        Desk later;
+        later.savedThings = {saved, false};
+        later.welcome = Welcome::StartPage;
+        later.core->seeFilesystems({saved});
+        QCOMPARE(later.ticker.size(), 1);
+        QVERIFY(later.opened.isEmpty());
+
+        const auto is = [](const QString &line, bool reached = false) { return welcomeOf(line.split(QLatin1Char(' ')), reached); };
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --first-run")), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --first-run"), true), Welcome::StartPage);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --start")), Welcome::StartPage);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --welcome setup"), true), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/bin/bash /usr/bin/shuffle-setup on"), true), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings")), Welcome::None);
+        QCOMPARE(is(QString()), Welcome::None);
+    }
+
+    void theInstallersNoteAndTheAnswerToItAreRead()
+    {
+        QTemporaryDir dir;
+        const QString note = dir.filePath(QStringLiteral("note"));
+        const QString answer = dir.filePath(QStringLiteral("answer"));
+        const auto put = [](const QString &path, const QByteArray &words) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(words) == words.size());
+        };
+        const QString pat = QStringLiteral("pat");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat"})");
+        QCOMPARE(readSavedThings(note, answer, pat).drive, QStringLiteral("2222-BBBB"));
+        QVERIFY(readSavedThings(note, answer, QStringLiteral("ann")).drive.isEmpty());
+        put(answer, R"({"came": [], "later": {"folder": "Pat", "saved": 9}})");
+        QVERIFY(readSavedThings(note, answer, pat).later);
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 8}], "later": {"folder": "Pat", "saved": 8}})");
+        QVERIFY(!readSavedThings(note, answer, pat).drive.isEmpty() && !readSavedThings(note, answer, pat).later);
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 9}]})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        // Two people's: each account is asked until something came over there.
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat", "others": [{"folder": "Ann", "saved": 10}]})");
+        const QString ann = QStringLiteral("ann");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), ann).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Ann", "saved": 10}]})");
+        QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
+        // Ann's was saved first, though the new account is Pat's.
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Ann", "saved": 9, "person": "pat", "others": [{"folder": "Pat", "saved": 10}]})");
+        QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), pat).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 10}], "later": null})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Ann", "saved": 9}], "later": null})");
+        QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
+        put(note, "not json");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+    }
+
     void aNewDeviceSpeaksOnceAtTheTickerAndOpensItsSettings()
     {
         Desk d;
@@ -1934,12 +2142,12 @@ private Q_SLOTS:
         QCOMPARE(d.core->saveLayout(QStringLiteral("Coding"), QStringLiteral("not json"), false), QString());
         QCOMPARE(changed.size(), 0);
 
-        // An id with .desktop loses it, an app is kept once, in its first
-        // group, and a group of one is no Stack.
+        // An id with .desktop loses it, an app is kept once for each
+        // of its windows, and a group of one is no Stack.
         const QString coding = d.core->saveLayout(
             QStringLiteral("Coding"),
             QStringLiteral(R"([{"apps":["com.mitchellh.ghostty.desktop","com.anthropic.claude"],"stack":true,"names":["x"]},)"
-                           R"({"apps":["org.mozilla.firefox","com.anthropic.claude"],"stack":true},{"apps":[],"stack":false}])"),
+                           R"({"apps":["org.mozilla.firefox"],"stack":true},{"apps":[],"stack":false}])"),
             false);
         QCOMPARE(coding, QStringLiteral("1"));
         QCOMPARE(changed.size(), 1);
@@ -2018,12 +2226,14 @@ private Q_SLOTS:
         // Only a place's own keys are kept, each as its type.
         const QVariantMap place = placeOf({{QStringLiteral("display"), QStringLiteral(" DP-1 ")},
                                            {QStringLiteral("pane"), true},
+                                           {QStringLiteral("run"), 2},
                                            {QStringLiteral("x"), 0.5},
                                            {QStringLiteral("width"), QStringLiteral("wide")},
                                            {QStringLiteral("pictureWidth"), 0.25},
                                            {QStringLiteral("title"), QStringLiteral("Notes")}});
         QCOMPARE(place, (QVariantMap{{QStringLiteral("display"), QStringLiteral("DP-1")},
                                      {QStringLiteral("pane"), true},
+                                     {QStringLiteral("run"), 2.0},
                                      {QStringLiteral("x"), 0.5},
                                      {QStringLiteral("pictureWidth"), 0.25}}));
         QVERIFY(placeOf({{QStringLiteral("apps"), QStringList{QStringLiteral("mail")}}, {QStringLiteral("pane"), false}}).isEmpty());
@@ -2162,6 +2372,80 @@ private Q_SLOTS:
         run.finished = true;
         d.core->broughtBack(run);
         QVERIFY(d.core->openLayout(id));
+    }
+
+    void aSecondWindowOfAnAppIsSavedAndOpened()
+    {
+        Desk d;
+        const QString id = d.core->saveLayout(
+            QStringLiteral("Two"),
+            QStringLiteral(R"([{"apps":["ghostty"]},{"apps":["kcalc"]},{"apps":["ghostty"]}])"), false);
+        QCOMPARE(d.core->layouts().first().groups.size(), 3);
+        QCOMPARE(d.core->layouts().first().groups.at(2).apps, QStringList{QStringLiteral("ghostty")});
+
+        // Each takes the place one of them stood in.
+        const LayoutGroup one{{QStringLiteral("ghostty")}, false, {{QStringLiteral("x"), 0.0}}};
+        const LayoutGroup other{{QStringLiteral("ghostty")}, false, {{QStringLiteral("x"), 0.5}}};
+        const LayoutGroup bare{{QStringLiteral("ghostty")}, false, {}};
+        const QList<LayoutGroup> stood = placedAs({bare, bare}, {one, other});
+        QCOMPARE(stood.at(0).place, one.place);
+        QCOMPARE(stood.at(1).place, other.place);
+
+        // None is running: one is launched and then opens another window.
+        d.plan = layoutPlanFrom(
+            {{QStringLiteral("accepted"), true},
+             {QStringLiteral("launch"), QStringList{QStringLiteral("ghostty"), QStringLiteral("kcalc"), QStringLiteral("ghostty")}},
+             {QStringLiteral("newWindow"), QStringList{QStringLiteral("ghostty")}}});
+        QVERIFY(d.core->openLayout(id));
+        QCOMPARE(d.appsOpened, (QList<QStringList>{{QStringLiteral("kcalc"), QStringLiteral("ghostty")}}));
+        QCOMPARE(d.newWindows, (QList<QStringList>{{QStringLiteral("ghostty")}}));
+    }
+
+    void anAppOpenOnAnotherWorkspaceOpensAnotherWindow()
+    {
+        const LayoutPlan plan = layoutPlanFrom(
+            {{QStringLiteral("accepted"), true},
+             {QStringLiteral("launch"), QStringList{QStringLiteral("claude"), QStringLiteral("mail"), QStringLiteral("spotify")}},
+             {QStringLiteral("newWindow"), QStringList{QStringLiteral("claude"), QStringLiteral("claude"), QStringLiteral("other")}}});
+        QCOMPARE(plan.newWindow, QStringList{QStringLiteral("claude")});
+
+        // However many are asked for, no more start than a layout holds.
+        const LayoutPlan many = layoutPlanFrom(
+            {{QStringLiteral("accepted"), true},
+             {QStringLiteral("launch"), QStringList(500, QStringLiteral("claude"))},
+             {QStringLiteral("newWindow"), QStringList(499, QStringLiteral("claude"))}});
+        QCOMPARE(many.launch.size(), 64);
+        QCOMPARE(many.newWindow.size(), 64);
+
+        // An automation opened Claude this sign-in: it stands somewhere, and
+        // still opens another window for the layout.
+        Desk d;
+        addAutomation(d.dir.filePath(QStringLiteral("corerc")), {QStringLiteral("claude")}, {}, d.now);
+        QVERIFY(d.core->runAutomations());
+        d.appsOpened.clear();
+        const QString id = d.core->saveLayout(
+            QStringLiteral("Work"),
+            QStringLiteral(R"([{"apps":["claude"]},{"apps":["mail"]},{"apps":["spotify"]}])"), false);
+        d.plan = plan;
+        QVERIFY(d.core->openLayout(id));
+        QCOMPARE(d.newWindows, (QList<QStringList>{{QStringLiteral("claude")}}));
+        QCOMPARE(d.appsOpened, (QList<QStringList>{{QStringLiteral("mail"), QStringLiteral("spotify")}}));
+
+        // What New window runs, as the desktop file has it.
+        const QString file = QStringLiteral("[Desktop Entry]\nExec=app %U\nActions=quit;new-window;\n"
+                                            "[Desktop Action quit]\nExec=app --quit\n"
+                                            "[Desktop Action new-window]\nName=New Window\nExec=\"/opt/An App/app\" --new-window %U 100%%\n");
+        QCOMPARE(newWindowCommand(file),
+                 (QStringList{QStringLiteral("/opt/An App/app"), QStringLiteral("--new-window"), QStringLiteral("100%")}));
+        QVERIFY(newWindowCommand(QStringLiteral("[Desktop Entry]\nExec=app\n[Desktop Action quit]\nExec=app --quit\n")).isEmpty());
+        // Under a longer name, as VS Code has it, and never a private window.
+        const QString code = QStringLiteral("[Desktop Entry]\nExec=code %F\nActions=new-empty-window;\n"
+                                            "[Desktop Action new-empty-window]\nName=New Empty Window\nExec=code --new-window %F\n");
+        QCOMPARE(newWindowCommand(code), (QStringList{QStringLiteral("code"), QStringLiteral("--new-window")}));
+        const QString apart = QStringLiteral("[Desktop Action new-private-window]\nExec=app --private\n");
+        QVERIFY(newWindowCommand(apart).isEmpty());
+        QCOMPARE(newWindowCommand(apart + code + QStringLiteral("[Desktop Action NewWindow]\nExec=app --new\n")),
+                 (QStringList{QStringLiteral("app"), QStringLiteral("--new")}));
     }
 
     void layoutsOpenAtSignInOnceTheMemoryQuestionIsSettled()
@@ -2582,7 +2866,7 @@ private Q_SLOTS:
             = bus.call(QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                       QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("Actions")));
         QVERIFY2(actions.isValid(), qPrintable(actions.error().message()));
-        QCOMPARE(actions.value().size(), 10);
+        QCOMPARE(actions.value().size(), 11);
         // Do Not Disturb ended, as the notifications tell it.
         QDBusMessage ended = QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                             QStringLiteral("io.github.carlsonjm.SplitRock.Core"),

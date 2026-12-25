@@ -21,24 +21,34 @@ CardFrame {
     // what can go ahead now.
     readonly property var held: card.plan.held || ({})
     readonly property bool holding: card.reading && !!card.held.heading
+    // Cut off with a package half changed: only a restore point finishes it.
+    readonly property bool goBack: card.stage === "cutoff" && card.plan.halfway === true && card.plan.snapshots === true
     readonly property bool heldDone: card.stage === "done" && (card.result.heldBack || 0) > 0
-    hue: card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
+    // The wait ended but the update goes on in the register: said calmly.
+    readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
+    // Stopped before anything changed: no restore point could be taken.
+    readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
+    hue: card.carrying ? "blue" : card.pointless ? "amber" : card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
 
     // The heading: what the card is, and where it has got to.
     CardHead {
         headingObjectName: "updateHeading"
         tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "failed" ? Icons.alert : Icons.refresh
-        spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "updating"
+        icon: card.stage === "done" ? Icons.check : card.stage === "inside" ? Icons.history : card.stage === "unfetched" || card.stage === "cutoff" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
+        spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "clearing" || card.stage === "updating"
         heading: {
             switch (card.stage) {
             case "looking": return "Looking for updates"
             case "rechecking": return "Checking the list once more"
             case "confirming": return "Shuffle may need its own update first"
             case "nothing": return "Everything is up to date"
+            case "unfetched": return "Couldn't check for updates"
+            case "cutoff": return "The last update was cut off"
+            case "inside": return "Updates wait in a restore point"
+            case "clearing": return "Putting it right"
             case "updating": return "Updating this computer"
             case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
-            case "failed": return "The update didn't finish"
+            case "failed": return card.carrying ? "The update carries on by itself" : card.pointless ? pointsAsk.heading : "The update didn't finish"
             }
             if (card.holding)
                 return card.held.heading
@@ -54,13 +64,20 @@ CardFrame {
             case "looking": return "Checking what's new, the news from Arch, and that it's a good moment."
             case "rechecking": return "Making sure nothing new arrived since you read it."
             case "confirming": return "Read the note below. Updating anyway is your call."
+            case "unfetched": return "The list of what's new couldn't be fetched. Check that this computer is online, then try again."
             case "nothing": return card.plan.community > 0
                                    ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
                                    : "Nothing needs doing."
+            case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+                                  : card.job.cutOffNote !== "" ? card.job.cutOffNote
+                                  : "It stopped before it finished, so nothing can install. Put it right, then update again."
+            case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
+            case "clearing": return "Clearing what it left behind."
             case "updating": return "You can keep working. The computer stays awake until it's done."
             case "done": return card.result.installed === 1 ? "1 package was updated."
                                : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
-            case "failed": return card.result.why
+            case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
+                                                : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why
             }
             if (card.holding)
                 return card.held.sub
@@ -116,6 +133,7 @@ CardFrame {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - pieceVersion.implicitWidth - 28
                     elide: Text.ElideRight
+                    textFormat: Text.PlainText
                     text: modelData.piece
                     color: theme.text
                     font.pixelSize: 15
@@ -126,6 +144,7 @@ CardFrame {
                     anchors.right: parent.right
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
                     text: modelData.version
                     color: modelData.step ? theme.warn : theme.quiet
                     font.pixelSize: 14
@@ -180,6 +199,7 @@ CardFrame {
             width: card.innerWidth
             spacing: 6
             Text {
+                textFormat: Text.PlainText
                 text: modelData.title
                 color: theme.quiet
                 font.pixelSize: 13
@@ -197,6 +217,7 @@ CardFrame {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - x - rowValue.implicitWidth - 28
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: modelData.name
                         color: theme.text
                         font.pixelSize: 15
@@ -207,6 +228,7 @@ CardFrame {
                         anchors.right: parent.right
                         anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.PlainText
                         text: modelData.value
                         color: theme.quiet
                         font.pixelSize: 14
@@ -225,6 +247,7 @@ CardFrame {
                 Text {
                     id: groupToggle
                     anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
                     text: (heldGroup.open ? "▾ " : "▸ ") + (heldGroup.waiting ? "Show what's waiting" : "Show what's included")
                     color: theme.quiet
                     font.pixelSize: 13
@@ -247,6 +270,7 @@ CardFrame {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, parent.width * 0.5)
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: modelData.name
                         color: theme.text
                         font.family: theme.mono
@@ -259,6 +283,7 @@ CardFrame {
                         anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
                         color: theme.quiet
                         font.family: theme.mono
@@ -324,6 +349,7 @@ CardFrame {
                                 anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
+                                textFormat: Text.PlainText
                                 text: modelData.name
                                 color: theme.text
                                 font.pixelSize: 14
@@ -332,6 +358,7 @@ CardFrame {
                                 id: namedSize
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
+                                textFormat: Text.PlainText
                                 text: modelData.size || ""
                                 color: theme.quiet
                                 font.pixelSize: 13
@@ -369,6 +396,7 @@ CardFrame {
                         Text {
                             id: partsToggle
                             anchors.verticalCenter: parent.verticalCenter
+                            textFormat: Text.PlainText
                             text: (listColumn.partsOpen ? "▾ " : "▸ ") + "Show what's included"
                             color: theme.quiet
                             font.pixelSize: 13
@@ -390,6 +418,7 @@ CardFrame {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, parent.width * 0.5)
                                 elide: Text.ElideRight
+                                textFormat: Text.PlainText
                                 text: modelData.name
                                 color: theme.text
                                 font.family: theme.mono
@@ -402,6 +431,7 @@ CardFrame {
                                 anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
+                                textFormat: Text.PlainText
                                 text: modelData.app ? "app" : (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
                                 color: modelData.step ? theme.warn : theme.quiet
                                 font.family: theme.mono
@@ -411,6 +441,7 @@ CardFrame {
                                 id: packageSize
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
+                                textFormat: Text.PlainText
                                 text: modelData.size || ""
                                 color: theme.quiet
                                 font.pixelSize: 13
@@ -502,10 +533,42 @@ CardFrame {
         body: card.stage === "updating" || card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 
-    Flow {
-        width: card.innerWidth
-        spacing: 10
-        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "updating"
+    RestorePointChoice {
+        id: pointsAsk
+        job: card.job
+        tone: card.tone
+        visible: card.pointless
+    }
+
+    CardButtons {
+        frame: card
+        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "clearing" && card.stage !== "updating" && !card.pointless
+        Pill {
+            objectName: "updateCutOff"
+            visible: card.stage === "cutoff"
+            implicitHeight: 44
+            padding: 30
+            fontSize: 16
+            filled: true
+            tone: card.tone
+            toneInk: theme.hueInk
+            iconPath: card.goBack ? Icons.history : Icons.lock
+            text: card.goBack ? "Restore points" : "Put it right"
+            onClicked: card.goBack ? helpers.openChore("restore") : card.job.clearCutOff()
+        }
+        Pill {
+            objectName: "updateInside"
+            visible: card.stage === "inside"
+            implicitHeight: 44
+            padding: 30
+            fontSize: 16
+            filled: true
+            tone: card.tone
+            toneInk: theme.hueInk
+            iconPath: Icons.history
+            text: "Restore points"
+            onClicked: helpers.openChore("restore")
+        }
         Pill {
             objectName: "updateButton"
             visible: card.stage === "ready" && !card.holding
@@ -575,7 +638,8 @@ CardFrame {
             onClicked: card.job.restart()
         }
         Pill {
-            visible: card.stage === "failed"
+            objectName: "updateAgain"
+            visible: card.stage === "unfetched" || (card.stage === "failed" && !card.carrying && !card.pointless)
             implicitHeight: 44
             padding: 16
             fontSize: 15
@@ -588,7 +652,7 @@ CardFrame {
             padding: 16
             fontSize: 15
             text: card.holding && card.plan.apps <= 0 && card.held.restOk !== true ? "Close"
-                  : card.reading ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
+                  : card.reading || card.stage === "cutoff" || card.stage === "inside" ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
             onClicked: card.job.close()
         }
     }

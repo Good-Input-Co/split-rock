@@ -5,6 +5,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <optional>
 
 class QProcess;
 
@@ -32,6 +33,19 @@ class Chore : public QObject
     Q_PROPERTY(int total READ total NOTIFY progressChanged)
     Q_PROPERTY(QString now READ now NOTIFY progressChanged)
     Q_PROPERTY(QString log READ log NOTIFY progressChanged)
+    // The last change ended its wait but carries on by itself in the
+    // register: its card says so calmly, not as a failure.
+    Q_PROPERTY(bool carryingOn READ carryingOn NOTIFY changed)
+    // Whether this computer takes restore points at all, so a card promises
+    // one only where there is one.
+    Q_PROPERTY(bool takesPoints READ takesPoints NOTIFY changed)
+    // Where the last change stopped because no restore point could be taken:
+    // "failed" (or "full", the drive has no room for one), then "repairing",
+    // "repaired" or "unrepaired" once the person asks for the repair. Empty
+    // otherwise.
+    Q_PROPERTY(QString pointsState READ pointsState NOTIFY changed)
+    // What the repair came to, in words.
+    Q_PROPERTY(QString pointsNote READ pointsNote NOTIFY changed)
 
 public:
     // Called just before the job changes anything, with its title and how to
@@ -49,6 +63,10 @@ public:
     int total() const { return m_total; }
     QString now() const { return m_now; }
     QString log() const { return m_log; }
+    bool carryingOn() const { return m_carryingOn; }
+    bool takesPoints() const;
+    QString pointsState() const { return m_points; }
+    QString pointsNote() const { return m_pointsNote; }
     // Looking, or making a change: the card can't be closed, and no other
     // change starts.
     virtual bool busy() const;
@@ -58,6 +76,11 @@ public:
     // Asks the desktop's own restart prompt.
     Q_INVOKABLE void restart();
     Q_INVOKABLE void openLink(const QString &link);
+    // The person's answers when no restore point could be taken: repair them,
+    // make the same change without one, or, repaired, make it again.
+    Q_INVOKABLE void repairPoints();
+    Q_INVOKABLE void carryOnWithout();
+    Q_INVOKABLE void tryAgain();
 
     void setWriteDown(WriteDown writeDown) { m_writeDown = std::move(writeDown); }
     void setReport(Report report) { m_report = std::move(report); }
@@ -67,6 +90,9 @@ public:
     // The program that holds the administrator's jobs; tests give the one in
     // the source, or a stand-in.
     void setAdmin(const QStringList &program) { m_admin = program; }
+    // Whether the computer takes restore points; tests say, otherwise the
+    // computer is looked at.
+    void setTakesPoints(bool takes) { m_takesPoints = takes; }
     // Where the administrator's jobs write their logs, without the password
     // prompt; /var/log otherwise.
     void setLogFolder(const QString &folder) { m_logs = folder; }
@@ -91,6 +117,12 @@ public:
     // Why a job that needed the administrator failed, in plain words, from
     // its output and exit code. what names the job, as "The update".
     static QString whyFailed(const QString &output, int exitCode, const QString &what);
+    // The suite's own parts, which wait for Shuffle's own build.
+    static bool suitePart(const QString &name);
+    // What a hold waits for, in a person's words.
+    static QString heldForName(const QString &holder, bool shuffle);
+    // The administrator's jobs that only look, which change nothing.
+    static bool readOnlyJob(const QString &job);
     // "1.2 GB", "340 MB", from a size in kilobytes.
     static QString size(qint64 kb);
     // An output read as "@@ name" sections, each the lines under it with the
@@ -126,6 +158,16 @@ protected:
     bool writeDown(const QString &id, const QString &title, const QString &undo, QString *error);
     void report(const QString &id, bool ok, const QString &shown, const QString &report);
     void stopRunning();
+    // Makes the change that stopped again, from the start.
+    virtual void again() {}
+    // 1 to take a restore point first, 0 when the person said to go on
+    // without one: that holds for the one change they said it about.
+    QString snap() const { return m_without ? QStringLiteral("0") : QStringLiteral("1"); }
+    // Whether the change being made has a restore point to go back to.
+    bool pointed() const { return takesPoints() && !m_without; }
+    void setPoints(const QString &points);
+    // Restore points are being repaired: busy, whatever the card's stage.
+    bool repairing() const { return m_points == QLatin1String("repairing"); }
 
     QStringList m_elevate{QStringLiteral("pkexec")};
     QStringList m_admin;
@@ -143,6 +185,11 @@ private:
     QProcess *m_process = nullptr;
     WriteDown m_writeDown;
     Report m_report;
+    bool m_carryingOn = false;
+    std::optional<bool> m_takesPoints;
+    QString m_points;
+    QString m_pointsNote;
+    bool m_without = false;
 };
 
 } // namespace splitrock
