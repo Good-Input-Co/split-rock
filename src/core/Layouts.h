@@ -5,7 +5,6 @@
 #include <QDateTime>
 #include <QList>
 #include <QObject>
-#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -39,7 +38,7 @@ struct LayoutGroup {
     }
 };
 // The place among a group's keys: display (a name), pane and shown (true), and the
-// numbers x, y, width, height, pictureX, pictureY, pictureWidth,
+// numbers run (which run of places it stands in), x, y, width, height, pictureX, pictureY, pictureWidth,
 // pictureHeight, displayX, displayY, displayWidth and displayHeight. Any
 // other key, and a key of another type, is left out.
 QVariantMap placeOf(const QVariantMap &group);
@@ -61,7 +60,7 @@ struct Layout {
 };
 
 // Groups made tidy: an id with ".desktop" loses it, an id that could name a
-// path is dropped, an app appears once, in its first group, a group left
+// path is dropped, an app is named once for each of its windows, a group left
 // empty goes, and a group of one app is no Stack.
 QList<LayoutGroup> tidyGroups(const QList<LayoutGroup> &groups);
 // The JSON array of {apps, stack} with each group's place, read and written;
@@ -98,6 +97,9 @@ struct LayoutPlan {
     QStringList alreadyOpen;
     // "busy" or "empty" when not accepted.
     QString reason;
+    // Those of `launch` that are open on another workspace and offer New
+    // window: each opens another window rather than calling that one here.
+    QStringList newWindow = {};
 };
 LayoutPlan layoutPlanFrom(const QVariantMap &answer);
 
@@ -153,7 +155,7 @@ private:
     int m_version = 0;
     QString m_token;
     LayoutRun m_run;
-    QSet<QString> m_placed;
+    QStringList m_placed;
     std::function<void(const LayoutRun &)> m_done;
     QTimer m_limit;
 };

@@ -327,6 +327,10 @@ Kadunce shows the full window as the selected card, then fades. The full view
 of `mockup/Workspace.dc.html` lives in that window, under the desktop's own
 title bar.
 
+Since 2026-12-24 that title bar is the window's own (`qml/WindowBar.qml`,
+`topbar/README.md`), the same in every Good Input app: the card's colour runs to
+the top, and what scrolls under the bar is shaded a little at its edge.
+
 It follows that signing in happens in the full window. The card sits above
 every window, so a browser an assistant opens for its sign-in could not come in
 front of it; a way to sign in chosen in the card opens the full window first,
@@ -361,7 +365,7 @@ dock pearls are, on the tile every Shuffle app icon shares. The lighthouse
 stays the mark inside Split Rock.
 
 Since 2026-10-16 a Helper's window inside Shuffle is titled by the Helper
-alone ("Free up space"), centred in its title bar, and Split Rock's own window
+alone ("Free up space"), and Split Rock's own window
 says Shuffle: Genie's chat is retired, and these windows are Shuffle's Helpers.
 The rest of Genie's name goes with the chat.
 
@@ -657,13 +661,27 @@ never the Do it card. A proposal whose command updates the whole system
 the package lists without updating (`pacman -Sy`), opens the Update card
 instead of a Do it card, and the assistant is told so. The Update tile on the
 upkeep shelf opens it too. Installing or removing one package is still a change like
-any other.
+any other, with one check of its own. Where the package lists are newer than the
+system, as after an update that failed once they were fetched, or while
+something holds part of one back, pacman installs an app the system can't open
+and says it worked. So there the app is unpacked to one side first and its
+programs are checked against the system's libraries: one that couldn't open is
+not installed, and the card says whether to update first or, where Shuffle or
+another package holds what it needs, what it waits for. The rest install as
+always. Rejected: refusing every app that needs a part still waiting, which
+turns away apps that would open.
 
 The card looks first, as the person: what is waiting and what of it a person
 notices, the notices Arch posted since the last update, the power, the free
 space, whether something else is installing, and whether restore points are
 taken. On battery under half, under 2 GB free, or while something else
-installs, Update is unavailable and the card says why. Arch's notices, a Plasma
+installs, Update is unavailable and the card says why. A lock left by an update
+that was cut off is told apart from one in use, and points to Health check. In a
+restore point started from the startup menu, updates and installs wait until it
+is kept: the lock there came with it, and a change would reach the real `/boot`
+while the rest is gone at the next start. A
+look that couldn't fetch the package lists says it couldn't check: nothing
+listed is told as up to date only when the lists arrived. Arch's notices, a Plasma
 release Shuffle may not have caught up with, and a computer without restore
 points are said before Update, not after.
 
@@ -678,9 +696,9 @@ again first: the update installs what is newest when it runs, so a list that
 changed in between goes back to the person, said so, and nothing is installed.
 
 Update runs through the system's own password prompt with a snapper pair around
-it, unless pacman's own snap-pac hook takes one; the same holds for every
-Helper that changes packages, so a computer with snap-pac never lists two
-pairs for one change. It keeps the computer awake,
+it, and pacman's own snap-pac hook is told to skip that change; the same holds
+for every Helper that changes packages, so a computer with snap-pac never
+lists two pairs for one change. It keeps the computer awake,
 is never stopped by a timer, and writes to its own log, which Split Rock follows
 for the progress the card shows, so the update finishes even if Split Rock
 stops partway. Flatpak apps update after it, as the person. Community (AUR)
@@ -1728,3 +1746,31 @@ under it could harm it.
 Rejected: a file in `/etc/udisks2`, which belongs to the person; and refusing
 every drive that wasn't shut down cleanly, since the old system may no longer
 start. A file saved in the last half minute before a crash may not show.
+
+## A change stops when its restore point can't be taken
+
+Where the computer takes restore points and one can't be taken, a Helper's
+change stops before it changes anything and its card says so. The person then
+picks: Repair restore points, or Carry on without one, which holds for that one
+change. Nothing goes on without one unless they said so, so a change with nobody
+at its card stops too, and Protector says it ten minutes on. Health check says
+the last one couldn't be taken until one is. The snap-pac hook pacman runs is
+never counted on for it: its settings can leave the system out, and it goes on
+where it can't take one. Each change takes its own, named for the change, and
+tells the hook to skip. Free up space on a drive too full for one clears what
+needs none first, then tries again for the parts nothing uses, and leaves them
+if there is still no room.
+
+The repair adds only what is missing: snapper's own entry for the system, the
+mount the system lists for the restore points, or the place they are kept made
+again. It takes one to be sure, and leaves alone a folder that holds anything.
+
+A computer that never took them, with no snapper set up or a drive other than
+btrfs, isn't asked at every change: its cards say it takes none.
+
+Why: before, the change went on without a word, the card had promised a
+restore point, and Health check said one is taken before each change.
+
+Rejected: always stopping, which leaves a person with no updates over
+something they may not be able to mend; and going on with only a note
+afterwards, when the way back is already gone.

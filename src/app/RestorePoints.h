@@ -73,11 +73,15 @@ public:
 
     struct Look {
         bool configured = false;
+        // The last one couldn't be taken, or the next can't be.
+        bool stopped = false;
         bool denied = false;
         QList<Point> points;
         QString menu;
         QString keepTool;
         int bootedFrom = -1;
+        // Only looking around in it: a restart comes back to how it was.
+        bool inside = false;
         bool homeSeparate = false;
         // snapper's number cleanup: on, and how many it keeps.
         bool cleanup = false;

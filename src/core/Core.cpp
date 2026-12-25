@@ -970,7 +970,7 @@ bool Core::actOn(const QString &topic, const QString &action)
     return true;
 }
 
-QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
+QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints)
 {
     const auto action = [](const char *id, const char *title, const char *sub, const char *icon, bool more,
                            std::initializer_list<const char *> words) {
@@ -991,7 +991,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
     // A computer without an app store is offered one just before Install an
     // app.
     QList<QVariantMap> listed{
-        action("update", "Check for updates", "Everything, with a restore point first", "system-software-update", false,
+        action("update", "Check for updates", takesPoints ? "Everything, with a restore point first" : "The system and your apps", "system-software-update", false,
                {"update", "updates", "upgrade", "check for updates", "windows update"}),
     };
     if (storeMissing)
@@ -1032,7 +1032,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere)
 
 QList<QVariantMap> Core::offeredActions() const
 {
-    return actions(m_storeMissing, m_protectorHere);
+    return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints());
 }
 
 void Core::lookAtProtector()

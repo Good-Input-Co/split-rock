@@ -42,7 +42,7 @@ CardFrame {
         heading: {
             switch (card.stage) {
             case "looking": return "Looking through Downloads"
-            case "nothing": return "Nothing to tidy up"
+            case "nothing": return card.job.whole ? "Nothing to tidy up" : "Not everything was looked at"
             case "moving": return "Moving to the Trash"
             case "done": return card.job.moved === 1 ? "1 file is in the Trash" : card.job.moved + " files are in the Trash"
             case "failed": return "Tidying up didn't finish"
@@ -52,13 +52,13 @@ CardFrame {
         sub: {
             switch (card.stage) {
             case "looking": return "Downloads and the Desktop only. Nothing moves until you say."
-            case "nothing": return "No copies, installers or old files are waiting in Downloads or on the Desktop."
+            case "nothing": return !card.job.whole ? "The computer was too busy. Try again in a moment." : "No copies, installers or old files are waiting in Downloads or on the Desktop."
             case "moving": return ""
             case "failed": return card.job.why
             case "done": return card.job.movedSize + ". Empty the Trash to free the space for good."
                                 + (card.job.missed !== "" ? " " + card.job.missed : "")
             }
-            return card.job.heldWords
+            return card.job.heldWords + (card.stage === "ready" && !card.job.whole ? " The computer was too busy to look at everything." : "")
         }
     }
 

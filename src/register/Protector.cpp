@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "register/Protector.h"
 
+#include "app/ShuffleSettings.h"
 #include "register/HomeCopies.h"
 #include "register/Upkeep.h"
 
@@ -24,6 +25,20 @@
 namespace splitrock::reg {
 
 namespace {
+
+// Whether what is dated DATE came with the restore point the computer was
+// started from, as the kernel's own line tells.
+bool cameWithRestorePoint(const QDateTime &date, const QString &proc)
+{
+    static const QRegularExpression point(QStringLiteral(R"(subvol=\S*/\d+/snapshot)"));
+    static const QRegularExpression started(QStringLiteral(R"((?:^|\n)btime (\d+))"));
+    QFile line(proc + QStringLiteral("/cmdline"));
+    if (!line.open(QIODevice::ReadOnly) || !point.match(QString::fromUtf8(line.readAll())).hasMatch())
+        return false;
+    QFile stat(proc + QStringLiteral("/stat"));
+    const QRegularExpressionMatch at = started.match(stat.open(QIODevice::ReadOnly) ? QString::fromLatin1(stat.readAll()) : QString());
+    return at.hasMatch() && date.toSecsSinceEpoch() < at.captured(1).toLongLong();
+}
 
 const QString SecretsKey = QStringLiteral("split-rock-secrets");
 
@@ -604,9 +619,9 @@ void Protector::lookAtAccounts()
                  admin ? QStringLiteral("“%1” has the administrator's full rights. If you didn't make it, get help before "
                                         "signing in again.")
                              .arg(it.key())
-                       : QStringLiteral("Someone can now sign in to this computer as %1. If you didn't add them, remove "
-                                        "the account in System Settings, Users.")
-                             .arg(it.key())},
+                       : QStringLiteral("Someone can now sign in to this computer as %2. If you didn't add them, remove "
+                                        "the account in %1.")
+                             .arg(accountsPlace(), it.key())},
                 {QStringLiteral("actions"), actions({"keep"})}});
             // Past the hour's allowance: said on a later look.
             if (said.isEmpty())
@@ -699,15 +714,43 @@ void Protector::lookAtUpkeep()
     }
 
     // An update cut off part way: pacman's lock left behind for ten minutes
-    // with no package manager running.
+    // with no package manager running. A restore point holds the lock of the
+    // change it was taken for: started from one, an older lock came with it.
     const QFileInfo lock(m_options.pacmanLock);
-    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !packageManagerRunning(m_options.proc, m_options.procOwner)) {
+    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !cameWithRestorePoint(lock.lastModified(), m_options.proc)
+        && !packageManagerRunning(m_options.proc, m_options.procOwner)) {
         wrong.insert(QStringLiteral("update-cut"),
                      QJsonObject{{QStringLiteral("level"), QStringLiteral("island")},
                                  {QStringLiteral("title"), QStringLiteral("An update was cut off")},
                                  {QStringLiteral("body"),
                                   QStringLiteral("An update stopped part way, so nothing can be installed or updated until "
-                                                 "it is finished. Open Health check for what to do next.")}});
+                                                 "it's put right. Open Update to do that.")}});
+    }
+
+    // A change stopped because no restore point could be taken, which
+    // split-rock-admin remembers until one is: said ten minutes on, when
+    // nobody at a card has put it right, or nobody was there.
+    // On a drive with no room for that, it is remembered in memory.
+    QFileInfo noPoint(m_options.systemRoot + QStringLiteral("/run/split-rock-points/no-restore-point"));
+    if (!noPoint.exists())
+        noPoint.setFile(m_options.systemRoot + QStringLiteral("/var/lib/split-rock/no-restore-point"));
+    if (noPoint.exists() && noPoint.lastModified().secsTo(now) > 600) {
+        QFile file(noPoint.filePath());
+        const QByteArray reason = file.open(QIODevice::ReadOnly) ? file.read(200).trimmed() : QByteArray("broken");
+        // Empty: the drive had no room to write the reason.
+        const bool full = reason.isEmpty() || reason == "full";
+        QJsonObject alert{{QStringLiteral("level"), QStringLiteral("island")},
+                          {QStringLiteral("title"), QStringLiteral("Restore points have stopped")},
+                          {QStringLiteral("body"),
+                           full ? QStringLiteral("The drive is too full to take one, so a change stopped before it changed "
+                                                 "anything, and updates and installs will too. Free up some space.")
+                                : QStringLiteral("One couldn't be taken, so a change stopped before it changed anything, and "
+                                                 "updates and installs will too until they're repaired.")}};
+        if (!full)
+            alert.insert(QStringLiteral("fix"), QJsonObject{{QStringLiteral("job"), QStringLiteral("restore-repair")},
+                                                            {QStringLiteral("arguments"), QJsonArray()},
+                                                            {QStringLiteral("text"), QStringLiteral("Repair restore points")}});
+        wrong.insert(QStringLiteral("no-restore-point"), alert);
     }
 
     // What cleared is closed, and may be said again; what is new is said.
@@ -744,7 +787,7 @@ void Protector::lookAtUpkeep()
 void Protector::afterChange(const QString &job)
 {
     // A service started again shows within seconds whether it stayed up.
-    if (job == QLatin1String("start-service"))
+    if (job == QLatin1String("start-service") || job == QLatin1String("restore-repair"))
         QTimer::singleShot(5000, this, &Protector::lookAtUpkeep);
 }
 

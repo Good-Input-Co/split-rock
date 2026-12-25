@@ -70,6 +70,8 @@ public:
         // Launches apps by their desktop file ids, as an automation the
         // person accepted does at sign-in.
         std::function<void(const QStringList &desktopIds)> openApps;
+        // Opens another window of each, as New window in its menu does.
+        std::function<void(const QStringList &desktopIds)> openNewWindows;
         // This sign-in, so an automation runs once in it however often Core
         // starts.
         std::function<QString()> signIn = [] { return qEnvironmentVariable("XDG_SESSION_ID"); };
@@ -87,6 +89,8 @@ public:
         // switched on to start with the system, or is running now. The
         // Helpers row lists Protector only then (docs/REGISTER.md).
         std::function<bool()> protectorHere = [] { return true; };
+        // Whether this computer takes restore points.
+        std::function<bool()> takesPoints = [] { return true; };
         // The running kernel, when an update removed its modules so new
         // devices such as USB drives can't start until a restart; empty
         // otherwise. And Plasma's own question about restarting.
@@ -267,7 +271,7 @@ public:
     // in the order the row shows them. They act only after the person's
     // yes, on the card. Add the app store leads them where the computer
     // has no app store. Protector is left out where it isn't set up.
-    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true);
+    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true, bool takesPoints = true);
     // The cards as this computer has them now.
     QList<QVariantMap> offeredActions() const;
     // Looks again whether the computer has an app store, and says so when

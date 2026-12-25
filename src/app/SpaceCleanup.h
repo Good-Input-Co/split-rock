@@ -39,6 +39,8 @@ class SpaceCleanup : public Chore
     // Why less came free than was counted, when it did; empty otherwise.
     Q_PROPERTY(QString heldBack READ heldBack NOTIFY changed)
     Q_PROPERTY(QString why READ why NOTIFY changed)
+    // The look got to its end, so nothing is missing from it.
+    Q_PROPERTY(bool whole READ whole NOTIFY changed)
     // How much room the apps the person added take, for the Your apps row
     // at the end; never cleared from here. 0 when none are known.
     Q_PROPERTY(qint64 yoursKb READ yoursKb NOTIFY changed)
@@ -64,7 +66,6 @@ public:
         QList<Item> items;
         qint64 diskKb = 0;
         qint64 freeKb = -1;
-        bool snapPac = false;
     };
 
     explicit SpaceCleanup(QObject *parent = nullptr);
@@ -73,6 +74,7 @@ public:
     QList<Item> items() const { return m_look.items; }
     QVariantList itemList() const;
     qint64 chosenKb() const;
+    bool whole() const { return m_whole; }
     QString chosenSize() const { return size(chosenKb()); }
     qint64 diskKb() const { return m_look.diskKb; }
     qint64 freeKb() const { return m_look.freeKb; }
@@ -107,11 +109,16 @@ private:
     void looked(const QString &output, const QString &restoreList);
     void runPerson(const QString &adminOutput);
     void finish(bool ok, const QString &output);
+    void again() override;
+    void clear();
     void eachLine(const QString &line);
 
     Look m_look;
+    bool m_whole = true;
     QString m_id;
     QString m_freed;
+    // The unused parts stayed, as no restore point could be taken.
+    bool m_partsLeft = false;
     QString m_heldBack;
     QString m_why;
     QStringList m_chosenTitles;

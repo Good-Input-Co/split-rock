@@ -128,4 +128,11 @@ private:
 // False when neither is there.
 bool launchApp(const QString &desktopId);
 
+// The command of the New window action in a desktop file's text, its field
+// codes left out; empty where it offers none.
+QStringList newWindowCommand(const QString &desktopFile);
+// Opens another window of an app through that action, and launches the app
+// plainly where it has none.
+bool launchNewWindow(const QString &desktopId);
+
 } // namespace splitrock::core

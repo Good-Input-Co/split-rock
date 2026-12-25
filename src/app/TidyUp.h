@@ -42,6 +42,8 @@ class TidyUp : public Chore
     // Files that couldn't be moved, when some couldn't; empty otherwise.
     Q_PROPERTY(QString missed READ missed NOTIFY changed)
     Q_PROPERTY(QString why READ why NOTIFY changed)
+    // The look got to its end, so nothing is missing from it.
+    Q_PROPERTY(bool whole READ whole NOTIFY changed)
 
 public:
     struct File {
@@ -72,6 +74,7 @@ public:
     QList<Group> groups() const { return m_look.groups; }
     QVariantList groupList() const;
     qint64 chosenKb() const;
+    bool whole() const { return m_whole; }
     QString chosenSize() const { return size(chosenKb()); }
     int chosenCount() const;
     QString heldSize() const { return size(m_look.heldKb); }
@@ -99,6 +102,7 @@ public:
     // The folders to look in; Downloads and the Desktop otherwise.
     void setFolders(const QStringList &folders) { m_folders = folders; }
     void setLookScript(const QString &script) { m_lookScript = script; }
+    void setLookLimit(int msecs) { m_lookLimit = msecs; }
     // What opens the Trash: the desktop's file manager, asked on the bus
     // (Files, where Shuffle installed it), or xdg-open where none is there.
     static QStringList trashOpener();
@@ -108,6 +112,8 @@ private:
     void looked(const QString &output);
 
     Look m_look;
+    bool m_whole = true;
+    int m_lookLimit = 5 * 60000;
     int m_moved = 0;
     qint64 m_movedKb = 0;
     QString m_missed;

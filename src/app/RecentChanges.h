@@ -56,6 +56,8 @@ class RecentChanges : public Chore
     Q_PROPERTY(QString question READ question NOTIFY changed)
     // What the last job on the card came to, in a line, or empty.
     Q_PROPERTY(QString notice READ notice NOTIFY changed)
+    // The look got to its end.
+    Q_PROPERTY(bool whole READ whole NOTIFY changed)
 
 public:
     static constexpr int Days = 14;
@@ -95,6 +97,8 @@ public:
         QList<Item> items;
         // The computer takes restore points.
         bool restorePoints = false;
+        // The look got to its end, so nothing is missing from it.
+        bool whole = false;
     };
 
     explicit RecentChanges(QObject *parent = nullptr);
@@ -105,6 +109,7 @@ public:
     QVariantMap latestMap() const;
     QString question() const;
     QString notice() const { return m_notice; }
+    bool whole() const { return m_look.whole; }
 
     Q_INVOKABLE void check();
     // The change that puts a setting's row back, for the Changes list to

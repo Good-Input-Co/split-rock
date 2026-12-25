@@ -19,7 +19,12 @@ CardFrame {
     readonly property bool store: card.job.store
     // The wait ended but the change goes on in the register: said calmly.
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
-    hue: card.stage === "failed" && !card.carrying ? "coral" : "violet"
+    readonly property string removeWords: (card.job.takesPoints ? "A restore point is taken first, and only this app is removed."
+                                                                : "This computer doesn't take restore points. Only this app is removed.")
+                                          + " If another app needs it, nothing is removed."
+    // Stopped before anything changed: no restore point could be taken.
+    readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
+    hue: card.pointless ? "amber" : card.stage === "failed" && !card.carrying ? "coral" : "violet"
 
     function search(text) {
         if (text.trim() !== "")
@@ -53,6 +58,7 @@ CardFrame {
             case "added": return "The app store is added"
             case "failed": return card.carrying ? (card.store ? "Adding the app store" : card.removing ? "Removing " + card.picked.name
                                                    : "Installing " + card.picked.name) + " carries on by itself"
+                                : card.pointless ? pointsAsk.heading
                                 : card.store ? "Adding the app store didn't finish"
                                 : card.removing ? "Removing didn't finish" : "Installing didn't finish"
             }
@@ -75,11 +81,11 @@ CardFrame {
                 return card.results.length === 0 ? "Try other words, such as what you want to do with it."
                                                  : "Apps from " + card.job.shelf + " come first: they update with the rest of the computer."
             case "confirm": return card.yours && card.picked.size !== "" ? card.picked.size + " comes free." : card.picked.source === "shelf"
-                                   ? "A restore point is taken first, and only this app is removed. If another app needs it, nothing is removed."
+                                   ? card.removeWords
                                    : card.picked.source === "web" ? "It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay."
                                    : card.picked.source === "android" ? "Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running."
                                    : "It's removed from Flathub's apps on this computer. Its own settings stay."
-            case "installing": return card.picked.source === "shelf" ? "From " + card.job.shelf + ", with a restore point first."
+            case "installing": return card.picked.source === "shelf" ? "From " + card.job.shelf + (card.job.takesPoints ? ", with a restore point first." : ". This computer doesn't take restore points.")
                                                                     : "From Flathub."
             case "removing": return "You can keep working."
             case "done": return "It's in the app menu now."
@@ -90,7 +96,7 @@ CardFrame {
                                  : "Discover is in your apps, with Flathub's apps in it."
             case "adding": return "This takes a minute or two on a good connection. You can keep working."
             case "added": return "Discover is in your apps, and Install an app now finds Flathub's apps too."
-            case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.why
+            case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
             }
             return ""
         }
@@ -98,7 +104,7 @@ CardFrame {
 
     // What the person needs, in their words.
     Rectangle {
-        visible: !card.yours && !card.store && (card.stage === "asking" || card.stage === "results" || card.stage === "failed")
+        visible: !card.yours && !card.store && (card.stage === "asking" || card.stage === "results" || (card.stage === "failed" && !card.pointless))
         width: card.innerWidth
         height: 44
         radius: 22
@@ -327,7 +333,7 @@ CardFrame {
         appIcon: card.picked.icon || ""
         title: card.picked.name || ""
         detail: card.picked.source === "shelf"
-                ? "A restore point is taken first, and only this app is removed. If another app needs it, nothing is removed."
+                ? card.removeWords
                 : card.picked.source === "web" ? "A web app. It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay."
                 : card.picked.source === "android" ? "An Android app. Android removes it, with what it kept on this computer."
                 : "From Flathub. Its own settings stay."
@@ -356,10 +362,17 @@ CardFrame {
         body: card.stage === "done" || card.stage === "removed" || card.stage === "added" || card.stage === "failed" ? card.job.log : ""
     }
 
+    RestorePointChoice {
+        id: pointsAsk
+        job: card.job
+        tone: card.tone
+        visible: card.pointless
+    }
+
     Flow {
         width: card.innerWidth
         spacing: 10
-        visible: !card.job.busy
+        visible: !card.job.busy && !card.pointless
         Pill {
             objectName: "openApp"
             visible: card.stage === "done"
