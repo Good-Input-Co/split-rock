@@ -895,7 +895,11 @@ private Q_SLOTS:
         QVERIFY(write(menuFull, QString()));
         QCOMPARE(job(update), 2);
         QCOMPARE(did(), QStringLiteral("snapper create pre\nguard open 7\nsnapper delete \n"));
-        QVERIFY2(said.contains(QStringLiteral("start-up menu can't be made to start the restore point")), qPrintable(said));
+        QVERIFY2(said.contains(QStringLiteral("refused: no restore point (broken): the start-up menu can't start it")), qPrintable(said));
+        // Like any restore point that can't be taken: the person may go on without.
+        QVERIFY(QFile::exists(failed));
+        QCOMPARE(job({QStringLiteral("update"), name, QStringLiteral("0")}), 0);
+        QCOMPARE(did(), QStringLiteral("pacman -Syu\n"));
         QFile::remove(menuFull);
         qunsetenv("SPLIT_ROCK_ADMIN_GUARD");
         // The parts' own is taken once the rest is cleared.

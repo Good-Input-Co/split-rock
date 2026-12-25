@@ -409,13 +409,15 @@ transaction() {
     # On inputOS, a power cut from here until pacman's work is on the drive
     # starts this restore point by itself: the start-up menu is asked to, and
     # the request is taken away only after (inputOS update-guard). Where it
-    # can't be asked, nothing is changed.
+    # can't be asked, the point is no use after a cut: this is the stop for
+    # a restore point that can't be taken, which the person may pass.
     guarded=
     if [ -n "$pre" ] && [ -x "$guard" ]; then
-        said=$("$guard" open "$pre" 2>&1) || {
+        if ! said=$("$guard" open "$pre" 2>&1); then
             snapper -c root delete "$pre" >/dev/null 2>&1
-            refuse "the start-up menu can't be made to start the restore point if the power goes: $(printf '%s' "$said" | tr '\n' ' ')"
-        }
+            point_failed
+            refuse "no restore point ($why): the start-up menu can't start it if the power goes: $said"
+        fi
         guarded=yes
     fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
