@@ -47,18 +47,18 @@ CardFrame {
             case "done": return card.job.moved === 1 ? qsTr("1 file is in the Trash") : qsTr("%1 files are in the Trash").arg(card.job.moved)
             case "failed": return qsTr("Tidying up didn't finish")
             }
-            return card.job.chosenKb > 0 ? qsTr("%1 can go to the Trash").arg(card.job.chosenSize) : qsTr("Pick what to move")
+            return card.job.chosenKb > 0 ? qsTr("%1 can go to the Trash").arg(language.say(card.job.chosenSize)) : qsTr("Pick what to move")
         }
         sub: {
             switch (card.stage) {
             case "looking": return qsTr("Downloads and the Desktop only. Nothing moves until you say.")
             case "nothing": return !card.job.whole ? qsTr("The computer was too busy. Try again in a moment.") : qsTr("No copies, installers or old files are waiting in Downloads or on the Desktop.")
             case "moving": return ""
-            case "failed": return card.job.why
-            case "done": return card.job.movedSize + ". Empty the Trash to free the space for good."  // not translated: a second reader first
-                                + (card.job.missed !== "" ? " " + card.job.missed : "")
+            case "failed": return language.say(card.job.why)
+            case "done": return language.say(card.job.movedSize) + ". Empty the Trash to free the space for good."  // not translated: a second reader first
+                                + (card.job.missed !== "" ? " " + language.say(card.job.missed) : "")
             }
-            return card.job.heldWords + (card.stage === "ready" && !card.job.whole ? " " + qsTr("The computer was too busy to look at everything.") : "")
+            return language.say(card.job.heldWords) + (card.stage === "ready" && !card.job.whole ? " " + qsTr("The computer was too busy to look at everything.") : "")
         }
     }
 
@@ -100,7 +100,7 @@ CardFrame {
                     color: openArea.pressed ? theme.line : openArea.containsMouse ? theme.chip : theme.inset
                     Behavior on color { ColorAnimation { duration: 120 } }
                     Accessible.role: Accessible.Button
-                    Accessible.name: group.modelData.title
+                    Accessible.name: language.say(group.modelData.title)
                     Accessible.onPressAction: group.toggle()
                     Accessible.onToggleAction: card.job.choose(group.modelData.id, !group.modelData.chosen)
 
@@ -136,7 +136,7 @@ CardFrame {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             textFormat: Text.PlainText
-                            text: group.modelData.title
+                            text: language.say(group.modelData.title)
                             color: theme.text
                             font.pixelSize: 15
                             font.weight: Font.Medium
@@ -145,7 +145,7 @@ CardFrame {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             textFormat: Text.PlainText
-                            text: group.modelData.detail
+                            text: language.say(group.modelData.detail)
                             color: theme.quiet
                             font.pixelSize: 13
                         }
@@ -159,7 +159,7 @@ CardFrame {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             textFormat: Text.PlainText
-                            text: group.modelData.size
+                            text: language.say(group.modelData.size)
                             color: group.modelData.chosen ? theme.text : theme.quiet
                             font.pixelSize: 13
                             font.weight: Font.DemiBold
@@ -231,7 +231,7 @@ CardFrame {
                                 width: Math.min(implicitWidth, parent.width * 0.55)
                                 elide: Text.ElideLeft
                                 textFormat: Text.PlainText
-                                text: fileRow.modelData.detail + " · " + fileRow.modelData.size
+                                text: language.say(fileRow.modelData.detail + " · " + fileRow.modelData.size)
                                 color: theme.quiet
                                 font.pixelSize: 13
                             }
@@ -289,7 +289,7 @@ CardFrame {
             toneInk: theme.hueInk
             enabled: card.job.chosenCount > 0
             iconPath: Icons.trash
-            text: card.job.chosenKb > 0 ? qsTr("Move %1 to the Trash").arg(card.job.chosenSize) : qsTr("Move to the Trash")
+            text: card.job.chosenKb > 0 ? qsTr("Move %1 to the Trash").arg(language.say(card.job.chosenSize)) : qsTr("Move to the Trash")
             onClicked: card.job.start()
         }
         Pill {

@@ -44,7 +44,7 @@ CardFrame {
         const d = card.sense("downloads")
         rows.push({ id: "downloads", title: qsTr("Downloads"),
                     state: !d.available ? "warn" : d.on ? "good" : "bad",
-                    detail: !d.available ? d.why + " " + qsTr("Downloads aren't checked.")
+                    detail: !d.available ? language.say(d.why) + " " + qsTr("Downloads aren't checked.")
                           : d.on ? card.p.checkedToday > 0 ? qsTr("Checked for known malware as they arrive; %1 today.").arg(card.p.checkedToday)
                                                           : qsTr("Checked for known malware as they arrive.")
                           : qsTr("Off: downloads aren't checked."),
@@ -58,7 +58,7 @@ CardFrame {
         const k = card.sense("secrets")
         rows.push({ id: "secrets", title: qsTr("Passwords and keys"),
                     state: !k.available ? "warn" : k.on ? "good" : "bad",
-                    detail: !k.available ? k.why
+                    detail: !k.available ? language.say(k.why)
                           : k.on ? "A program reading saved browser passwords, SSH keys or the password keeper is noticed."  // not translated: a second reader first
                           : "Off: a program could read saved passwords without a word.",  // not translated: a second reader first
                     action: k.available ? (k.on ? qsTr("Turn off") : qsTr("Turn on")) : "", name: "secrets", on: !!k.on })
@@ -119,12 +119,12 @@ CardFrame {
 
     function bytes(n) {
         if (n >= 1073741824)
-            return (n / 1073741824).toFixed(1) + "\u00a0GB"
+            return language.say((n / 1073741824).toFixed(1) + "\u00a0GB")
         if (n >= 1048576)
-            return Math.round(n / 1048576) + "\u00a0MB"
+            return language.say(Math.round(n / 1048576) + "\u00a0MB")
         if (n >= 1024)
-            return Math.round(n / 1024) + "\u00a0KB"
-        return n + "\u00a0bytes"
+            return language.say(Math.round(n / 1024) + "\u00a0KB")
+        return qsTr("%1\u00a0bytes").arg(n)
     }
 
     function shortName(path) {
@@ -153,14 +153,14 @@ CardFrame {
                : card.bad > 0 ? qsTr("Protection is partly off")
                : qsTr("Protected")
         sub: card.stage === "missing" ? qsTr("It runs underneath the desktop, as part of the system. Restarting the computer starts it again.")
-           : card.working ? card.job.doing + "…"
+           : card.working ? language.say(card.job.doing) + "…"
            : card.files ? "From the hourly copies of your home. A file comes back beside the one you have now, never over it."  // not translated: a second reader first
            : qsTr("Rules and known-malware lists, no AI. Nothing it sees leaves this computer.")
     }
 
     CardNote {
         visible: card.job.problem !== ""
-        text: card.job.problem
+        text: language.say(card.job.problem)
         tone: theme.bad
     }
 
@@ -254,7 +254,7 @@ CardFrame {
                             spacing: 4
                             Text {
                                 width: parent.width
-                                text: modelData.title
+                                text: language.say(modelData.title)
                                 textFormat: Text.PlainText
                                 color: theme.text
                                 font.pixelSize: 16
@@ -263,7 +263,7 @@ CardFrame {
                             }
                             Text {
                                 width: parent.width
-                                text: modelData.body
+                                text: language.say(modelData.body)
                                 textFormat: Text.PlainText
                                 color: theme.quiet
                                 font.pixelSize: 14
@@ -299,7 +299,7 @@ CardFrame {
                             filled: true
                             tone: card.tone
                             toneInk: theme.hueInk
-                            text: modelData.fix ? modelData.fix.text : ""
+                            text: modelData.fix ? language.say(modelData.fix.text) : ""
                             onClicked: card.job.fix(modelData.id)
                         }
                         Pill {

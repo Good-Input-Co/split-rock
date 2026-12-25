@@ -25,14 +25,14 @@ Column {
         visible: choice.points === "repairing"
         tone: choice.tone
         total: 0
-        now: choice.points !== "repairing" ? "" : choice.job.now !== "" ? choice.job.now : "Repairing restore points"  // not translated: a second reader first
+        now: choice.points !== "repairing" ? "" : choice.job.now !== "" ? language.say(choice.job.now) : "Repairing restore points"  // not translated: a second reader first
     }
 
     CardNote {
         objectName: "pointsNote"
         visible: text !== "" && !(choice.waiting && choice.points === "repaired")
         tone: choice.points === "repaired" ? theme.good : theme.warn
-        text: choice.job ? choice.job.pointsNote : ""
+        text: choice.job ? language.say(choice.job.pointsNote) : ""
     }
 
     Flow {

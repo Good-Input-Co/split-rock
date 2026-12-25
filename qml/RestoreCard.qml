@@ -45,9 +45,9 @@ CardFrame {
         sub: {
             switch (card.stage) {
             case "looking": return "Each is how the system was just before a change."  // not translated: a second reader first
-            case "nothing": return card.job.note !== "" ? card.job.note : card.stopped ? "One is taken before each update and install, when they work." : card.job.configured ? "One is taken before each update and install."  // not translated: a second reader first
+            case "nothing": return card.job.note !== "" ? language.say(card.job.note) : card.stopped ? "One is taken before each update and install, when they work." : card.job.configured ? "One is taken before each update and install."  // not translated: a second reader first
                                                        : "This computer isn't set up to take them."  // not translated: a second reader first
-            case "denied": return card.job.notShown !== "" ? card.job.notShown : "It only reads the list; nothing changes."  // not translated: a second reader first
+            case "denied": return card.job.notShown !== "" ? language.say(card.job.notShown) : "It only reads the list; nothing changes."  // not translated: a second reader first
             case "chosen": return (card.job.note !== "" ? card.job.note + " " : "") + card.chosen.what + "."
                                   + (card.job.homeSeparate ? " Your own files stay as they are now." : "")  // not translated: a second reader first
             case "booted": return "Nothing is kept yet. Restarting normally comes back to how it was."  // not translated: a second reader first
@@ -80,8 +80,8 @@ CardFrame {
                 objectName: "restore-" + modelData.number
                 tone: card.tone
                 icon: card.iconFor(modelData.kind)
-                title: modelData.what
-                detail: modelData.when + " · " + (modelData.own ? productName : qsTr("Automatic")) + " · " + qsTr("number %1").arg(modelData.number)
+                title: language.say(modelData.what)
+                detail: language.say(modelData.when) + " · " + (modelData.own ? productName : qsTr("Automatic")) + " · " + qsTr("number %1").arg(modelData.number)
                 opens: true
                 onClicked: card.job.choose(modelData.number)
             }
@@ -121,7 +121,7 @@ CardFrame {
                     width: parent.width - 38
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
-                    text: modelData
+                    text: language.say(modelData)
                     color: theme.text
                     font.pixelSize: 16
                     lineHeight: 1.4

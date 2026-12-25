@@ -70,18 +70,18 @@ CardFrame {
             case "asking": return card.removing ? qsTr("Say which app, and %1 finds it on this computer.").arg(productName)
                                                 : qsTr("Say what you need, and %1 finds the apps for it.").arg(productName)
             case "searching": return card.yours ? qsTr("Looking at the apps you added.") : card.removing ? qsTr("Among the apps installed on this computer.")
-                                                   : qsTr("From %1 and Flathub.").arg(card.job.shelf)
+                                                   : qsTr("From %1 and Flathub.").arg(language.say(card.job.shelf))
             case "results":
                 if (card.yours)
-                    return card.results.length === 0 ? qsTr("Apps you install from %1 or Flathub, web apps and Android apps show here.").arg(card.job.shelf)
-                         : card.results.length === 1 ? qsTr("1 app you added takes %1. Biggest first.").arg(card.job.yoursSize)
-                         : qsTr("%1 apps you added take %2. Biggest first.").arg(card.results.length).arg(card.job.yoursSize)
+                    return card.results.length === 0 ? qsTr("Apps you install from %1 or Flathub, web apps and Android apps show here.").arg(language.say(card.job.shelf))
+                         : card.results.length === 1 ? qsTr("1 app you added takes %1. Biggest first.").arg(language.say(card.job.yoursSize))
+                         : qsTr("%1 apps you added take %2. Biggest first.").arg(card.results.length).arg(language.say(card.job.yoursSize))
                 if (card.removing)
                     return card.results.length === 0 ? qsTr("Try its name as the app menu shows it. Parts the system needs aren't listed.")
                                                      : qsTr("Tap the one to remove. Nothing is removed until you say yes.")
                 return card.results.length === 0 ? qsTr("Try other words, such as what you want to do with it.")
-                                                 : qsTr("Apps from %1 come first: they update with the rest of the computer.").arg(card.job.shelf)
-            case "confirm": return card.yours && card.picked.size !== "" ? qsTr("%1 comes free.").arg(card.picked.size) : card.picked.source === "shelf"
+                                                 : qsTr("Apps from %1 come first: they update with the rest of the computer.").arg(language.say(card.job.shelf))
+            case "confirm": return card.yours && card.picked.size !== "" ? qsTr("%1 comes free.").arg(language.say(card.picked.size)) : card.picked.source === "shelf"
                                    ? card.removeWords
                                    : card.picked.source === "web" ? "It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay."  // not translated: a second reader first
                                    : card.picked.source === "android" ? "Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running."  // not translated: a second reader first
@@ -97,7 +97,7 @@ CardFrame {
                                  : qsTr("Discover is in your apps, with Flathub's apps in it.")
             case "adding": return qsTr("This takes a minute or two on a good connection. You can keep working.")
             case "added": return qsTr("Discover is in your apps, and Install an app now finds Flathub's apps too.")
-            case "failed": return card.carrying ? qsTr("It keeps going with this card closed. What changed shows when it's done.") : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
+            case "failed": return card.carrying ? qsTr("It keeps going with this card closed. What changed shows when it's done.") : card.job.pointsState === "repaired" ? pointsAsk.sub : language.say(card.job.why)
             }
             return ""
         }
@@ -220,7 +220,7 @@ CardFrame {
         wrapMode: Text.WordWrap
         textFormat: Text.PlainText
         text: card.yours || card.removing ? qsTr("Still looking at the apps on this computer…")
-                                          : qsTr("Still looking in %1 and Flathub…").arg(card.job.shelf)
+                                          : qsTr("Still looking in %1 and Flathub…").arg(language.say(card.job.shelf))
         color: theme.quiet
         font.pixelSize: 13
         Timer {
@@ -248,12 +248,12 @@ CardFrame {
                 title: modelData.name
                 // Where each came from, only when they don't all come from
                 // the same place.
-                detail: card.yours ? (card.results.some(r => r.source !== card.results[0].source) ? modelData.sourceName : "")
-                      : modelData.summary + (modelData.summary !== "" ? "\n" : "") + modelData.sourceName
+                detail: card.yours ? (card.results.some(r => r.source !== card.results[0].source) ? language.say(modelData.sourceName) : "")
+                      : language.say(modelData.summary) + (modelData.summary !== "" ? "\n" : "") + language.say(modelData.sourceName)
                         + (modelData.alsoFlathub ? " · " + qsTr("also on Flathub") : "")
                 // What a tap does, as a button; Your apps' size in quiet
                 // words before it. The whole row is the button's tap.
-                trailing: card.yours ? modelData.size : ""
+                trailing: card.yours ? language.say(modelData.size) : ""
                 button: card.removing ? qsTr("Remove") : modelData.installed ? qsTr("Open") : qsTr("Install")
                 Accessible.name: (card.removing ? qsTr("Remove %1") : modelData.installed ? qsTr("Open %1") : qsTr("Install %1")).arg(modelData.name)
                 onClicked: card.removing ? card.job.remove(modelData.key)
@@ -341,14 +341,14 @@ CardFrame {
                 : card.picked.source === "web" ? "A web app. It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay."  // not translated: a second reader first
                 : card.picked.source === "android" ? "An Android app. Android removes it, with what it kept on this computer."  // not translated: a second reader first
                 : "From Flathub. Its own settings stay."  // not translated: a second reader first
-        trailing: card.picked.size || ""
+        trailing: language.say(card.picked.size || "")
     }
 
     CardFact {
         visible: card.stage === "results" && card.results.some(r => r.source === "shelf" && (card.removing || !r.installed))
         icon: Icons.lock
-        label: card.yours ? qsTr("Apps from %1 need your password, once per app").arg(card.job.shelf)
-                          : qsTr("Apps from %1 need your password").arg(card.job.shelf)
+        label: card.yours ? qsTr("Apps from %1 need your password, once per app").arg(language.say(card.job.shelf))
+                          : qsTr("Apps from %1 need your password").arg(language.say(card.job.shelf))
     }
 
     CardProgress {
@@ -357,7 +357,7 @@ CardFrame {
         tone: card.tone
         done: card.job.done
         total: card.job.total
-        now: card.job.now
+        now: language.say(card.job.now)
     }
 
     Fold {

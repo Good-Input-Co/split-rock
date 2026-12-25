@@ -53,7 +53,12 @@ class TestSheet : public QObject
     }
 
     // What a window says for this phrase, in the language the test runs in.
-    static QString said(const char *english) { return QCoreApplication::translate("", english); }
+    // Its own words first, then a Helper's.
+    static QString said(const char *english)
+    {
+        const QString own = QCoreApplication::translate("", english);
+        return own == QString::fromUtf8(english) ? wordsInUse()->say(own) : own;
+    }
 
     // With SPLIT_ROCK_SCREENSHOTS set to a folder, each screen is saved there,
     // for comparing against the mock-up by eye.
@@ -114,8 +119,8 @@ private Q_SLOTS:
         const QString language = qEnvironmentVariable("SPLIT_ROCK_TEST_LANGUAGE");
         if (!language.isEmpty()) {
             QFile catalog(QStringLiteral(WORDS_DIR "/%1.mo").arg(language));
-            QVERIFY(catalog.open(QIODevice::ReadOnly) && m_words.read(catalog.readAll()));
-            QVERIFY(QCoreApplication::installTranslator(&m_words));
+            QVERIFY(catalog.open(QIODevice::ReadOnly) && m_words.read(catalog.readAll(), language));
+            useWords(&m_words);
         }
         if (qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_THEME") == QLatin1String("dark")) {
             QPalette dark;
@@ -474,7 +479,7 @@ private Q_SLOTS:
         QTRY_VERIFY(find(window.get(), QStringLiteral("spaceCard")) && find(window.get(), QStringLiteral("spaceCard"))->isVisible());
         // Once it has looked, the window's name carries the card's one fact,
         // which Shuffle's Context Bar shows beside the name.
-        QCOMPARE(window->title(), said("Free up space") + QStringLiteral(" · ") + said("%1 free").arg(QStringLiteral("46 GB")));
+        QCOMPARE(window->title(), said("Free up space") + QStringLiteral(" · ") + said("%1 free").arg(said("46 GB")));
         settle();
         QVERIFY(overflowing(window.get()).isEmpty());
         shoot(window.get(), QStringLiteral("60-space-on-its-own"));
@@ -529,7 +534,7 @@ private Q_SLOTS:
         QTRY_COMPARE(space->stage(), QStringLiteral("ready"));
         settle();
         QVERIFY(window->isVisible());
-        QCOMPARE(window->title(), said("Free up space") + QStringLiteral(" · ") + said("%1 free").arg(QStringLiteral("46 GB")));
+        QCOMPARE(window->title(), said("Free up space") + QStringLiteral(" · ") + said("%1 free").arg(said("46 GB")));
         QVERIFY(find(window.get(), QStringLiteral("spaceCard")) && find(window.get(), QStringLiteral("spaceCard"))->isVisible());
         QMetaObject::invokeMethod(space, "close");
         QTRY_VERIFY(!window->isVisible());
@@ -1030,7 +1035,7 @@ private Q_SLOTS:
         QQuickItem *stopped = find(full, QStringLiteral("change-service-bluetooth.service"));
         QVERIFY(stopped);
         QCOMPARE(stopped->property("button").toString(), said("Start it again"));
-        QVERIFY(stopped->property("detail").toString().startsWith(QStringLiteral("Said \"Failed to set mode")));
+        QVERIFY(stopped->property("detail").toString().contains(QStringLiteral("Failed to set mode")));
         QMetaObject::invokeMethod(stopped, "clicked");
         QTRY_VERIFY(changes->property("asking").toBool());
         QCOMPARE(heading->property("text").toString(), said("Start Bluetooth service again?"));

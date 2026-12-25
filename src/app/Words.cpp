@@ -5,13 +5,23 @@
 #include <QDir>
 #include <QFile>
 #include <QLocale>
+#include <QPointer>
 #include <QtEndian>
 
 namespace splitrock {
 
-bool Words::read(const QByteArray &catalog)
+namespace {
+QPointer<Words> &inUse()
+{
+    static QPointer<Words> words;
+    return words;
+}
+} // namespace
+
+bool Words::read(const QByteArray &catalog, const QString &language)
 {
     m_words.clear();
+    m_said.clear();
     const auto number = [&catalog](qsizetype at) {
         return at + 4 <= catalog.size() ? qFromLittleEndian<quint32>(catalog.constData() + at) : 0;
     };
@@ -33,9 +43,14 @@ bool Words::read(const QByteArray &catalog)
     for (quint32 i = 0; i < count; ++i) {
         const QByteArray english = text(number(12), i);
         const QByteArray translated = text(number(16), i);
-        if (!english.isEmpty() && !translated.isEmpty())
-            m_words.insert(english, QString::fromUtf8(translated));
+        if (english.isEmpty() || translated.isEmpty())
+            continue;
+        const QString words = QString::fromUtf8(translated);
+        m_words.insert(english, words);
+        if (const qsizetype note = english.indexOf('\4'); note > 0)
+            m_said.add(english.left(note), QString::fromUtf8(english.mid(note + 1)), words);
     }
+    m_said.ready(QLocale(language));
     return !m_words.isEmpty();
 }
 
@@ -74,8 +89,20 @@ void installWords(QCoreApplication *app)
         return;
     QFile file(folder.filePath(language + QStringLiteral(".mo")));
     auto *words = new Words(app);
-    if (file.open(QIODevice::ReadOnly) && words->read(file.readAll()))
-        QCoreApplication::installTranslator(words);
+    if (file.open(QIODevice::ReadOnly) && words->read(file.readAll(), language))
+        useWords(words);
+}
+
+void useWords(Words *words)
+{
+    QCoreApplication::installTranslator(words);
+    inUse() = words;
+}
+
+Words *wordsInUse()
+{
+    static Words none;
+    return inUse() ? inUse().data() : &none;
 }
 
 } // namespace splitrock

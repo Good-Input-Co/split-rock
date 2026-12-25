@@ -35,7 +35,8 @@ split_rock_test(test_chores)
 split_rock_test(test_notebook)
 split_rock_test(test_guide)
 split_rock_test(test_words)
-target_compile_definitions(test_words PRIVATE WORDS_DIR="${PROJECT_BINARY_DIR}/words")
+target_compile_definitions(test_words PRIVATE WORDS_DIR="${PROJECT_BINARY_DIR}/words"
+    SAID_FILE="${PROJECT_SOURCE_DIR}/src/app/said.txt")
 add_dependencies(test_words split-rock-words)
 
 # Ask on this computer: the front desk, the model's download and the skills,

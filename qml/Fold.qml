@@ -19,6 +19,10 @@ Column {
     property var entries: []
     readonly property bool named: !fold.fromEnd && fold.entries.length > 0
     spacing: 8
+    // Text that a styled line shows as written.
+    function plain(text) {
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    }
     visible: body !== "" || fold.entries.length > 0
 
     Item {
@@ -115,8 +119,8 @@ Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 wrapMode: Text.WordWrap
                                 textFormat: Text.StyledText
-                                text: modelData.name.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-                                      + (modelData.note ? "<font color=\"" + theme.quiet + "\"> · " + modelData.note + "</font>" : "")
+                                text: fold.plain(language.say(modelData.name))
+                                      + (modelData.note ? "<font color=\"" + theme.quiet + "\"> · " + fold.plain(language.say(modelData.note)) + "</font>" : "")
                                 color: theme.text
                                 font.pixelSize: 13
                             }
@@ -125,7 +129,7 @@ Column {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 textFormat: Text.PlainText
-                                text: modelData.size || ""
+                                text: language.say(modelData.size || "")
                                 color: theme.quiet
                                 font.pixelSize: 13
                             }

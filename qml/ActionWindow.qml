@@ -41,8 +41,8 @@ Window {
     // "1.2 GB", "340 MB", as the Free up space card writes them.
     function size(kb) {
         if (kb >= 1024 * 1024)
-            return (kb / 1024 / 1024).toFixed(kb >= 10 * 1024 * 1024 ? 0 : 1) + " GB"
-        return Math.round(kb / 1024) + " MB"
+            return language.say((kb / 1024 / 1024).toFixed(kb >= 10 * 1024 * 1024 ? 0 : 1) + " GB")
+        return language.say(Math.round(kb / 1024) + " MB")
     }
     color: theme.sheet
     width: 560

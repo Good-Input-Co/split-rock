@@ -51,7 +51,7 @@ CardFrame {
             case "failed": return card.carrying ? qsTr("The update carries on by itself") : card.pointless ? pointsAsk.heading : qsTr("The update didn't finish")
             }
             if (card.holding)
-                return card.held.heading
+                return language.say(card.held.heading)
             if (card.plan.system < 0)
                 return qsTr("Update this computer")
             if (card.onlyParts)
@@ -72,7 +72,7 @@ CardFrame {
                                          .arg(card.plan.community).arg(productName)
                                    : qsTr("Nothing needs doing.")
             case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."  // not translated: a second reader first
-                                  : card.job.cutOffNote !== "" ? card.job.cutOffNote
+                                  : card.job.cutOffNote !== "" ? language.say(card.job.cutOffNote)
                                   : "It stopped before it finished, so nothing can install. Put it right, then update again."  // not translated: a second reader first
             case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."  // not translated: a second reader first
             case "clearing": return qsTr("Clearing what it left behind.")
@@ -80,19 +80,19 @@ CardFrame {
             case "done": return card.result.installed === 1 ? qsTr("1 package was updated.")
                                : card.result.installed > 0 ? qsTr("%1 packages were updated.").arg(card.result.installed) : ""
             case "failed": return card.carrying ? qsTr("It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished.")
-                                                : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why
+                                                : card.job.pointsState === "repaired" ? pointsAsk.sub : language.say(card.result.why || "")
             }
             if (card.holding)
-                return card.held.sub
+                return language.say(card.held.sub)
             if (card.onlyParts)
-                return (card.plan.download ? qsTr("%1 to download.").arg(card.plan.download) + " " : "") + qsTr("No app you use changes.")
+                return (card.plan.download ? qsTr("%1 to download.").arg(language.say(card.plan.download)) + " " : "") + qsTr("No app you use changes.")
             const parts = []
             if (card.plan.system > 0)
                 parts.push(qsTr("%1 for the system").arg(card.plan.system))
             if (card.plan.apps > 0)
                 parts.push(card.plan.apps === 1 ? qsTr("1 app") : qsTr("%1 apps").arg(card.plan.apps))
             const sub = parts.join(" " + qsTr("and", "between two amounts") + " ")
-            return card.plan.download ? sub + " · " + qsTr("%1 to download").arg(card.plan.download) : sub
+            return card.plan.download ? sub + " · " + qsTr("%1 to download").arg(language.say(card.plan.download)) : sub
         }
     }
 
@@ -137,7 +137,7 @@ CardFrame {
                     width: parent.width - x - pieceVersion.implicitWidth - 28
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
-                    text: modelData.piece
+                    text: language.say(modelData.piece)
                     color: theme.text
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
@@ -148,7 +148,7 @@ CardFrame {
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
                     textFormat: Text.PlainText
-                    text: modelData.version
+                    text: language.say(modelData.version)
                     color: modelData.step ? theme.warn : theme.quiet
                     font.pixelSize: 14
                     font.weight: modelData.step ? Font.Bold : Font.Normal
@@ -164,16 +164,16 @@ CardFrame {
         spacing: 10
         Repeater {
             model: card.reading ? card.plan.blockers : []
-            CardNote { text: modelData; tone: theme.bad }
+            CardNote { text: language.say(modelData); tone: theme.bad }
         }
         Repeater {
             model: card.reading ? card.plan.warnings : []
-            CardNote { text: modelData; tone: card.stage === "confirming" ? theme.bad : theme.warn }
+            CardNote { text: language.say(modelData); tone: card.stage === "confirming" ? theme.bad : theme.warn }
         }
         Repeater {
             model: card.reading ? card.plan.news : []
             CardNote {
-                text: modelData.date + ": " + modelData.title
+                text: language.say(modelData.date) + ": " + modelData.title
                 tone: theme.accent
                 link: modelData.link
                 onLinkOpened: url => card.job.openLink(url)
@@ -194,10 +194,10 @@ CardFrame {
             property bool open: false
             readonly property bool waiting: modelData.waiting
             readonly property var rows: modelData.waiting
-                ? (card.held.first || []).map(r => ({ name: r.name, value: (r.from ? r.from + " → " : "") + r.to }))
-                  .concat(card.held.more > 0 ? [{ name: card.held.moreLabel, value: card.held.moreCount }] : [])
-                : (card.plan.apps > 0 ? [{ name: card.held.apps, value: card.held.appsCount }] : [])
-                  .concat(card.held.restOk ? [{ name: card.held.rest, value: card.held.restCount }] : [])
+                ? (card.held.first || []).map(r => ({ name: language.say(r.name), value: (r.from ? r.from + " → " : "") + r.to }))
+                  .concat(card.held.more > 0 ? [{ name: language.say(card.held.moreLabel), value: card.held.moreCount }] : [])
+                : (card.plan.apps > 0 ? [{ name: language.say(card.held.apps), value: card.held.appsCount }] : [])
+                  .concat(card.held.restOk ? [{ name: language.say(card.held.rest), value: card.held.restCount }] : [])
             readonly property var packages: modelData.waiting ? card.held.list || [] : card.held.restList || []
             width: card.innerWidth
             spacing: 6
@@ -232,7 +232,7 @@ CardFrame {
                         anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
                         textFormat: Text.PlainText
-                        text: modelData.value
+                        text: language.say(modelData.value)
                         color: theme.quiet
                         font.pixelSize: 14
                     }
@@ -301,7 +301,7 @@ CardFrame {
         objectName: "updateHeldNote"
         visible: card.holding
         width: card.innerWidth
-        text: card.held.note || ""
+        text: language.say(card.held.note || "")
     }
 
     // Everything the update installs, in a box of its own so a long list
@@ -362,7 +362,7 @@ CardFrame {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 textFormat: Text.PlainText
-                                text: modelData.size || ""
+                                text: language.say(modelData.size || "")
                                 color: theme.quiet
                                 font.pixelSize: 13
                             }
@@ -435,7 +435,7 @@ CardFrame {
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
                                 textFormat: Text.PlainText
-                                text: modelData.app ? "app" : (modelData.from ? modelData.from + " → " : qsTr("new") + " · ") + modelData.to
+                                text: modelData.app ? language.say("app") : (modelData.from ? modelData.from + " → " : qsTr("new") + " · ") + modelData.to
                                 color: modelData.step ? theme.warn : theme.quiet
                                 font.family: theme.mono
                                 font.pixelSize: 13
@@ -445,7 +445,7 @@ CardFrame {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 textFormat: Text.PlainText
-                                text: modelData.size || ""
+                                text: language.say(modelData.size || "")
                                 color: theme.quiet
                                 font.pixelSize: 13
                             }
@@ -484,7 +484,7 @@ CardFrame {
         tone: card.tone
         done: card.job.done
         total: card.job.total
-        now: card.job.now
+        now: language.say(card.job.now)
     }
 
     // Done: what needs the person now.

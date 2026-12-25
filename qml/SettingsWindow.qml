@@ -204,10 +204,10 @@ Window {
                     rowName: "settings-model"
                     title: settingsWindow.modelName
                     detail: !askSettings.engine ? qsTr("llama.cpp, which runs it, isn't installed. Install it first.")
-                        : settingsWindow.ready ? qsTr("%1 · downloaded").arg(askSettings.size)
-                        : settingsWindow.downloading ? qsTr("%1% of %2").arg(Math.round(100 * askSettings.progress)).arg(askSettings.size)
-                        : askSettings.state === "failed" && askSettings.problem.length > 0 ? askSettings.problem
-                        : askSettings.size.length > 0 ? qsTr("%1 · not downloaded").arg(askSettings.size) : qsTr("Not downloaded")
+                        : settingsWindow.ready ? qsTr("%1 · downloaded").arg(language.say(askSettings.size))
+                        : settingsWindow.downloading ? qsTr("%1% of %2").arg(Math.round(100 * askSettings.progress)).arg(language.say(askSettings.size))
+                        : askSettings.state === "failed" && askSettings.problem.length > 0 ? language.say(askSettings.problem)
+                        : askSettings.size.length > 0 ? qsTr("%1 · not downloaded").arg(language.say(askSettings.size)) : qsTr("Not downloaded")
                     Pill {
                         objectName: "settings-model-action"
                         visible: askSettings.engine || settingsWindow.ready
@@ -236,7 +236,7 @@ Window {
                     rightPadding: 16
                     visible: askSettings.credit.length > 0
                     textFormat: Text.PlainText
-                    text: askSettings.credit
+                    text: language.say(askSettings.credit)
                     color: theme.quiet
                     font.pixelSize: 13
                     wrapMode: Text.Wrap
@@ -253,7 +253,7 @@ Window {
                     title: !askSettings.codexInstalled ? qsTr("Codex isn't installed")
                         : askSettings.codexSignedIn ? qsTr("Signed in with ChatGPT") : qsTr("Sign in with ChatGPT")
                     detail: !askSettings.codexInstalled
-                        ? (askSettings.codexProblem.length > 0 ? askSettings.codexProblem : qsTr("Codex isn't installed on this computer."))
+                        ? (askSettings.codexProblem.length > 0 ? language.say(askSettings.codexProblem) : qsTr("Codex isn't installed on this computer."))
                         : askSettings.codexSignedIn ? qsTr("Your plan pays for what Codex does. Split Rock never sees your account or bill.")
                         : qsTr("Codex signs you in through its own page, and your ChatGPT plan pays for what it does. Split Rock never sees your password, your account or your bill.")
                     Pill {

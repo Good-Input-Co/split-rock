@@ -90,17 +90,17 @@ CardFrame {
         tone: card.tone
         icon: card.asking ? card.iconFor(card.confirming.kind) : Icons.undo
         spinning: card.stage === "looking" || card.stage === "working"
-        heading: card.asking ? card.confirming.confirmTitle
+        heading: card.asking ? language.say(card.confirming.confirmTitle)
                : card.stage === "looking" ? qsTr("Looking at what changed")
-               : card.stage === "working" ? card.job.now
+               : card.stage === "working" ? language.say(card.job.now)
                : card.stage === "nothing" ? (card.job.whole ? qsTr("Nothing changed lately") : qsTr("Not everything was looked at"))
-               : card.latest.title !== undefined ? qsTr("Your last change: %1").arg(card.latest.title)
+               : card.latest.title !== undefined ? qsTr("Your last change: %1").arg(language.say(card.latest.title))
                : qsTr("What changed lately")
-        sub: card.asking ? card.confirming.confirmSub
+        sub: card.asking ? language.say(card.confirming.confirmSub)
            : card.stage === "looking" ? qsTr("The last two weeks. It only reads; nothing changes.")
            : card.stage === "working" ? qsTr("This takes a moment. What changed looks again when it's done.")
            : card.stage === "nothing" ? (card.job.whole ? qsTr("No updates, installs, settings or stopped services in the last two weeks.") : qsTr("Nothing was found in what was."))
-           : card.latest.title !== undefined ? "%1. Undo puts it back as it was; below is everything else from the last two weeks.".arg(card.latest.day)  // not translated: a second reader first
+           : card.latest.title !== undefined ? "%1. Undo puts it back as it was; below is everything else from the last two weeks.".arg(language.say(card.latest.day))  // not translated: a second reader first
            : "The last two weeks, newest first. Each has its way back."  // not translated: a second reader first
     }
 
@@ -108,7 +108,7 @@ CardFrame {
         objectName: "changesNotice"
         visible: card.job.notice !== "" && !card.asking && card.stage !== "looking" && card.stage !== "working"
         tone: card.tone
-        text: card.job.notice
+        text: language.say(card.job.notice)
     }
 
     // Before a way back is taken: what it does, exactly, and the choice.
@@ -122,8 +122,8 @@ CardFrame {
             // "What\nwhat it means", as a row's title and its line under it.
             CardRow {
                 width: card.innerWidth
-                title: modelData.split("\n")[0]
-                detail: modelData.split("\n").slice(1).join(" ")
+                title: language.say(modelData.split("\n")[0])
+                detail: language.say(modelData.split("\n").slice(1).join(" "))
             }
         }
         Fold {
@@ -165,7 +165,7 @@ CardFrame {
         barObjectName: "changesProgress"
         tone: card.tone
         total: 0
-        now: card.job.now
+        now: language.say(card.job.now)
     }
 
     Pill {
@@ -217,7 +217,7 @@ CardFrame {
                     visible: index === 0 || card.shown[index - 1].day !== modelData.day
                     topPadding: index === 0 ? 0 : 8
                     textFormat: Text.PlainText
-                    text: modelData.day
+                    text: language.say(modelData.day)
                     color: theme.quiet
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -231,12 +231,12 @@ CardFrame {
                                                     && (modelData.action !== "undo" || !helpers.changing)
                     tone: modelData.kind === "service" || modelData.kind === "restart" ? theme.warn : card.tone
                     icon: card.iconFor(modelData.kind)
-                    title: modelData.title
-                    detail: modelData.detail
-                    trailing: opensOther && canAct ? modelData.actionLabel : ""
+                    title: language.say(modelData.title)
+                    detail: language.say(modelData.detail)
+                    trailing: opensOther && canAct ? language.say(modelData.actionLabel) : ""
                     opens: opensOther && canAct
                     button: asks ? (card.copied === modelData.id ? qsTr("Copied") : qsTr("Copy for help"))
-                          : canAct && !opensOther ? modelData.actionLabel : ""
+                          : canAct && !opensOther ? language.say(modelData.actionLabel) : ""
                     buttonQuiet: asks
                     onClicked: card.act(modelData)
                 }

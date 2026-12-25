@@ -133,7 +133,7 @@ Window {
                     if (state === "undoing") return qsTr("Putting it back…")
                     if (state === "undone") return qsTr("Put back as it was")
                     if (state === "undoFailed") return qsTr("Putting it back didn't work")
-                    return (chat.proposal.what ? chat.proposal.what + " · " : "") + (chat.proposal.undoWay || "")
+                    return (chat.proposal.what ? language.say(chat.proposal.what) + " · " : "") + language.say(chat.proposal.undoWay || "")
                 }
                 Row {
                     id: proposalPills
@@ -189,7 +189,7 @@ Window {
                         case "signingIn": return qsTr("Finish signing in to ChatGPT in your browser.")
                         case "signedIn": return qsTr("Signed in. Codex is ready for your bigger questions.")
                         }
-                        return chat.problem
+                        return language.say(chat.problem)
                     }
                     color: theme.text
                     font.pixelSize: 15
@@ -230,7 +230,7 @@ Window {
                 width: frame.innerWidth
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                text: chat.notice
+                text: language.say(chat.notice)
                 color: theme.quiet
                 font.pixelSize: 13
             }

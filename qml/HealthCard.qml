@@ -44,7 +44,7 @@ CardFrame {
                : card.job.attention === 0 ? qsTr("All good")
                : card.job.attention === 1 ? qsTr("1 thing to look at") : qsTr("%1 things to look at").arg(card.job.attention)
         sub: card.stage === "looking" ? qsTr("It only reads; nothing changes.")
-           : qsTr("Checked %1.").arg(card.job.lastChecked.toLowerCase()) + (card.job.watched ? " " + qsTr("It runs by itself once a week.") : "")
+           : qsTr("Checked %1.").arg(language.say(card.job.lastChecked.toLowerCase())) + (card.job.watched ? " " + qsTr("It runs by itself once a week.") : "")
     }
 
     // The clipboard, through an edit nobody sees.
@@ -65,9 +65,9 @@ CardFrame {
         width: card.innerWidth
         spacing: 16
         Repeater {
-            model: [{ n: card.bad, words: card.bad === 1 ? "problem" : "problems", color: theme.bad },
+            model: [{ n: card.bad, words: card.bad === 1 ? qsTr("problem") : qsTr("problems"), color: theme.bad },
                     { n: card.warn, words: qsTr("to look at"), color: theme.warn },
-                    { n: card.good, words: "good", color: theme.good }].filter(c => c.n > 0)
+                    { n: card.good, words: qsTr("good"), color: theme.good }].filter(c => c.n > 0)
             Item {
                 height: 20
                 width: tally.implicitWidth
@@ -125,9 +125,9 @@ CardFrame {
                 readonly property bool canAct: modelData.action !== "" && modelData.action !== "ask"
                 standing: modelData.state
                 tone: modelData.state === "bad" ? theme.bad : modelData.state === "warn" ? theme.warn : theme.good
-                title: modelData.title
-                detail: modelData.detail
-                trailing: asks ? (card.copied === modelData.id ? qsTr("Copied") : qsTr("Copy for help")) : canAct ? modelData.actionLabel : ""
+                title: language.say(modelData.title)
+                detail: language.say(modelData.detail)
+                trailing: asks ? (card.copied === modelData.id ? qsTr("Copied") : qsTr("Copy for help")) : canAct ? language.say(modelData.actionLabel) : ""
                 opens: canAct
                 acts: asks
                 onClicked: card.act(modelData)

@@ -23,8 +23,8 @@ CardFrame {
     // "1.2 GB", "340 MB".
     function size(kb) {
         if (kb >= 1024 * 1024)
-            return (kb / 1024 / 1024).toFixed(kb >= 10 * 1024 * 1024 ? 0 : 1) + " GB"
-        return Math.round(kb / 1024) + " MB"
+            return language.say((kb / 1024 / 1024).toFixed(kb >= 10 * 1024 * 1024 ? 0 : 1) + " GB")
+        return language.say(Math.round(kb / 1024) + " MB")
     }
 
     CardHead {
@@ -37,12 +37,12 @@ CardFrame {
             case "looking": return qsTr("Looking for space to free up")
             case "nothing": return card.job.whole ? qsTr("Nothing needs clearing") : qsTr("Not everything was looked at")
             case "clearing": return qsTr("Freeing up space")
-            case "done": return qsTr("Freed up %1").arg(card.job.freed)
+            case "done": return qsTr("Freed up %1").arg(language.say(card.job.freed))
             case "failed": return card.carrying ? qsTr("Freeing up space carries on by itself") : card.pointless ? pointsAsk.heading : qsTr("Freeing up space didn't finish")
             }
             if (card.job.chosenKb > 0)
                 return (card.restoresChosen ? "Up to %1 can come free, and more from restore points"  // not translated: a second reader first
-                                            : qsTr("Up to %1 can come free")).arg(card.job.chosenSize)
+                                            : qsTr("Up to %1 can come free")).arg(language.say(card.job.chosenSize))
             return card.restoresChosen ? "Older restore points can be cleared" : qsTr("Pick what to clear")  // not translated: a second reader first
         }
         sub: {
@@ -50,10 +50,10 @@ CardFrame {
             case "looking": return qsTr("Old copies, logs, crash reports and leftovers. Nothing changes until you say.")
             case "nothing": return card.job.whole ? qsTr("There are no leftovers worth clearing.") : qsTr("The computer was too busy. Try again in a moment.")
             case "clearing": return qsTr("You can keep working.")
-            case "failed": return card.carrying ? qsTr("It keeps going with this card closed. What changed shows when it's done.") : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
+            case "failed": return card.carrying ? qsTr("It keeps going with this card closed. What changed shows when it's done.") : card.job.pointsState === "repaired" ? pointsAsk.sub : language.say(card.job.why)
             case "done":
                 if (card.job.heldBack !== "")
-                    return card.job.heldBack
+                    return language.say(card.job.heldBack)
                 break
             }
             return (card.job.diskKb > 0 ? qsTr("%1 free of %2.").arg(card.size(card.job.freeKb)).arg(card.size(card.job.diskKb)) : "")
@@ -119,10 +119,10 @@ CardFrame {
                 checkable: true
                 checked: modelData.chosen
                 tone: theme.hue(modelData.tone)
-                title: modelData.title
-                detail: modelData.detail
-                trailing: modelData.size
-                list: modelData.list
+                title: language.say(modelData.title)
+                detail: language.say(modelData.detail)
+                trailing: language.say(modelData.size)
+                list: language.say(modelData.list)
                 entries: modelData.entries || []
                 listTitle: qsTr("Show which")
                 onClicked: card.job.choose(modelData.id, !modelData.chosen)
@@ -138,8 +138,8 @@ CardFrame {
         width: card.innerWidth
         icon: Icons.apps
         title: qsTr("Your apps")
-        detail: qsTr("Apps you added take %1. See which, biggest first.").arg(card.job.yoursSize)
-        trailing: card.job.yoursSize
+        detail: qsTr("Apps you added take %1. See which, biggest first.").arg(language.say(card.job.yoursSize))
+        trailing: language.say(card.job.yoursSize)
         opens: true
         onClicked: helpers.openChore("apps")
     }
@@ -237,7 +237,7 @@ CardFrame {
         tone: card.tone
         done: card.job.done
         total: card.job.total
-        now: card.job.now
+        now: language.say(card.job.now)
     }
 
     CardNote {
@@ -274,7 +274,7 @@ CardFrame {
             toneInk: theme.hueInk
             enabled: card.anyChosen
             iconPath: Icons.drive
-            text: card.job.chosenKb > 0 && !card.restoresChosen ? qsTr("Free up %1").arg(card.job.chosenSize) : qsTr("Free up space")
+            text: card.job.chosenKb > 0 && !card.restoresChosen ? qsTr("Free up %1").arg(language.say(card.job.chosenSize)) : qsTr("Free up space")
             onClicked: card.job.start()
         }
         Pill {
