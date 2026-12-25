@@ -29,7 +29,7 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | Input | What happens |
 | --- | --- |
 | Drag the Helper with a finger or on a touchpad | It moves with the finger and carries on as usual. |
-| Turn the mouse wheel | Each notch moves it a steady 80 pixels, eased, at Plasma's usual three lines a notch, however the mouse reports a notch. |
+| Turn the mouse wheel | Each notch moves it a steady 80 pixels, eased, at Plasma's usual three lines a notch, however the mouse reports a notch. A list inside a card has the wheel first; one that shows everything leaves it to the card. |
 
 ## Close
 
