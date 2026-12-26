@@ -75,8 +75,18 @@ What Split Rock does not do yet, and what it will not do.
   set before Protector turned it on.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- Off-computer backups (restic) and putting a file back from the hourly
-  snapshots of home folders are not built.
+- Backups on another drive (`BACKUP.md`) have no card yet, and none runs by
+  itself. They have been tested on made-up homes, on ext4, btrfs and NTFS drive
+  images, not on a real USB drive, nor on FAT or exFAT.
+- A file an app is writing while it is backed up, such as a mail program's
+  database, goes in as it was read and may be half changed.
+- On a drive that keeps Linux's owners (ext4, btrfs), a backup opens only for
+  an account with the same number as the one that made it. The first account
+  on every computer has the same number, so this is for a second one.
+- A forgotten backup password can be changed only from a computer that already
+  uses the backup. Without one, nothing opens it.
+- Whoever holds the backup drive can delete the backup, though not read it.
+- Putting a file back from the hourly snapshots of home folders is not built.
 - Search's Helpers row places its own Layouts after Health check; with
   Protector there, Search decides whether Layouts comes before or after it.
 

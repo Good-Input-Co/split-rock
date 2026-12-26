@@ -1690,3 +1690,50 @@ restore point, and Health check said one is taken before each change.
 Rejected: always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
+
+## Backups are restic's, on a drive that is never erased
+
+`split-rock-backup` (`docs/BACKUP.md`) hands the copying, the locking and the
+reading back to restic, which is free to ship (BSD 2-Clause) and in Arch's own
+packages. A backup is a folder on the drive beside whatever else is there, and
+it works on any kind of drive a computer comes with. The drive is never
+formatted, and nothing outside that folder is written or removed.
+
+Why: a drive a person has at home already holds things and is often formatted
+for Windows. A backup has to outlive this program, and restic opens one on any
+computer without it.
+
+Rejected: sending btrfs snapshots, which needs the drive erased first; Borg,
+which needs links and file locks FAT and exFAT drives don't have; a plain
+folder of copies, which anyone who finds the drive can read and which keeps no
+older dates; and a format of Split Rock's own.
+
+## A backup is locked with the person's password, which is never kept
+
+A person picks a password when the backup is made, and it opens the backup on
+any computer. Split Rock hands it to restic through a pipe and forgets it. This
+computer has a key of its own, in a file only the person's account can read, so
+backups run without asking, and a forgotten password can be changed from here.
+This is an exception to never asking for a password.
+
+Why: the drive leaves the house in a pocket, with everything the person has on
+it.
+
+Rejected: no lock, for that reason; keeping the password in the wallet, when a
+separate key does the job; and a code Split Rock makes up, which has to be
+written down before the first backup and is lost by the day it is needed.
+
+## Files that come back never replace what is there
+
+A file from a backup goes where it was only if nothing is there. The same file
+is left alone, and one that differs goes beside it with the backup's date in
+its name. Apps' settings come back only when asked for by name, and into a
+folder of their own where the app has some already. Everything is copied to this
+computer and checked before the first file takes its place, and Undo moves what
+came to the Trash.
+
+Why: people get files back in a hurry, and often to a computer they have
+carried on using.
+
+Rejected: replacing older files with newer ones, since the date doesn't say
+which one the person wants; and asking file by file.

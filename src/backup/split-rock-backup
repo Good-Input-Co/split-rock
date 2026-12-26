@@ -1,0 +1,1283 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Backs a person's files up to another drive, and gets them back.
+
+Runs as the person, never as the administrator. restic does the copying,
+locking and reading back (docs/BACKUP.md); this decides what goes in, where it
+goes, and that nothing here is ever replaced when it comes back.
+
+  split-rock-backup drives                the drives a backup could go on
+  split-rock-backup open DEVICE           opens one
+  split-rock-backup close DEVICE          lets go of it, so it can be unplugged
+  split-rock-backup size                  how much there is to back up
+  split-rock-backup start FOLDER          makes a backup on the drive open at
+                                          FOLDER, locked with the password read
+                                          from the input
+  split-rock-backup use BACKUP            carries on with one already there,
+                                          with its password from the input
+  split-rock-backup run                   backs up now
+  split-rock-backup status                this person's backup, and how it is
+  split-rock-backup password              a new password, from the input, set
+                                          with this computer's own key
+  split-rock-backup check [all]           reads the backup through for damage;
+                                          all reads every byte
+  split-rock-backup remove DATE...        takes old dates out, to make room
+  split-rock-backup stop                  forgets the backup here; what is on
+                                          the drive stays
+  split-rock-backup find FOLDER           the backups on the drive open there
+  split-rock-backup dates BACKUP          when it was made
+  split-rock-backup look BACKUP DATE [FOLDER]
+                                          what is in one folder of one date
+  split-rock-backup restore BACKUP DATE [PATH...]
+                                          brings files back, beside what is here
+  split-rock-backup undo ID               takes what one restore brought back out
+
+dates, look and restore read a password from the input when this computer has
+no key of its own to that backup.
+DATE is an id from dates, or latest. Every answer is one line of JSON; run and
+restore also print a line as they go.
+"""
+import contextlib
+import datetime
+import errno
+import fcntl
+import filecmp
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import threading
+import time
+import unicodedata
+import urllib.parse
+
+HOME = os.path.realpath(os.environ.get("HOME") or os.path.expanduser("~"))
+DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
+CACHE = os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
+KEPT = os.path.join(DATA, "split-rock", "backup")
+NOTE = os.path.join(KEPT, "backup.json")
+STAGE = os.path.join(KEPT, "coming-back")
+RESTIC = os.environ.get("SPLIT_ROCK_RESTIC", "restic")
+UDISKS = "udisksctl"
+# Tests back up to folders of their own, on no real drive.
+MADE_UP = os.environ.get("SPLIT_ROCK_BACKUP_MADE_UP") == "1"
+TAG = "split-rock"
+# Room always left free on the drive: with none at all, not even an old date
+# could be taken out again.
+FLOOR = 256 * 1024 ** 2
+# Room always left free here when files come back.
+MARGIN = 2 * 1024 ** 3
+if MADE_UP:
+    FLOOR = int(os.environ.get("SPLIT_ROCK_BACKUP_FLOOR", 8 * 1024 ** 2))
+    MARGIN = 0
+SHORTEST = 8
+HOLDS = {"ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "vfat", "exfat", "ntfs", "ntfs3"}
+# What never goes in, from the home folder down: what is made again by itself,
+# or downloaded again. A * stands for one name.
+LEFT_OUT = [
+    ".cache", ".thumbnails", ".local/share/Trash", ".local/share/baloo", ".local/share/flatpak",
+    ".local/share/containers", ".local/share/split-rock/backup", ".local/share/split-rock/models",
+    ".xsession-errors", ".xsession-errors.old", ".var/app/*/cache",
+] + [steam + "/steamapps/" + part
+     for steam in (".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+                   ".var/app/com.valvesoftware.Steam/data/Steam")
+     for part in ("common", "shadercache", "downloading", "temp")]
+
+# Why a job ended early, in plain words. The card shows them as they are.
+WORDS = {
+    "unplugged": "The drive was unplugged, or stopped answering.",
+    "full": "The drive is full.",
+    "read-only": "The drive can only be read, not written to.",
+    "password": "That password doesn't open this backup.",
+    "damaged": "Part of the backup is damaged.",
+    "busy": "Another backup or restore is still running.",
+    "stopped": "Stopped before it finished.",
+    "no-room-here": "There isn't enough room on this computer.",
+    "no-restic": "The part that makes backups, restic, isn't installed.",
+    "away": "The backup drive isn't plugged in.",
+    "none": "No backup has been set up here yet.",
+    "failed": "The backup stopped for a reason it didn't give.",
+}
+
+
+class Refused(Exception):
+    """Something the person should read, in plain words, and its short name."""
+
+    def __init__(self, why, words="", **more):
+        super().__init__(words or WORDS[why])
+        self.why, self.more = why, more
+
+
+def say(**answer):
+    print(json.dumps(answer, ensure_ascii=False), flush=True)
+
+
+def write_private(path, text):
+    """Whole or not at all, for the person alone to read."""
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    part = path + ".part"
+    with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(part, path)
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            found = json.loads(file.read(1024 * 1024))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remembered():
+    return read_json(NOTE)
+
+
+def remember(note, **changes):
+    note.update(changes)
+    write_private(NOTE, json.dumps(note, ensure_ascii=False, indent=1))
+
+
+def asked_password():
+    # restic itself drops spaces at either end of a password it reads. The same
+    # letter can be written two ways, so both are made one.
+    secret = unicodedata.normalize("NFC", sys.stdin.readline()).strip()
+    if not secret:
+        raise Refused("password", "This backup needs its password.")
+    return secret
+
+
+def new_password():
+    secret = unicodedata.normalize("NFC", sys.stdin.readline()).strip()
+    if len(secret) < SHORTEST:
+        raise Refused("short", "Use at least {} characters.".format(SHORTEST))
+    return secret
+
+
+# ------------------------------------------------------------------ drives
+
+def block_devices():
+    done = subprocess.run(["lsblk", "--json", "--bytes", "--output",
+                           "PATH,TYPE,FSTYPE,UUID,LABEL,SIZE,MOUNTPOINTS,RM,HOTPLUG,TRAN,RO,MODEL,PARTTYPE"],
+                          capture_output=True, text=True)
+    try:
+        return json.loads(done.stdout).get("blockdevices", [])
+    except ValueError:
+        return []
+
+
+def inside_of(device):
+    yield device
+    for child in device.get("children") or []:
+        yield from inside_of(child)
+
+
+def mounts(device):
+    return [m for m in device.get("mountpoints") or [] if m]
+
+
+def mount_of(path):
+    """The mount a path is on: its folder and what is mounted there."""
+    path, best = os.path.realpath(path), ("", "")
+    for where, source in mounted():
+        if (path == where or path.startswith(where.rstrip("/") + "/")) and len(where) >= len(best[0]):
+            best = (where, source)
+    return best
+
+
+def mounted():
+    """Every mount now: (folder, what is mounted there)."""
+    with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as file:
+        for line in file:
+            before, _, after = line.partition(" - ")
+            where = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), before.split(" ")[4])
+            yield where, after.split(" ")[1]
+
+
+def own_disks(disks):
+    """The disks this computer runs from. A backup beside the files it guards
+    is lost with them, so none of them is offered."""
+    ours = {mount_of(path)[0] for path in ("/", "/usr", "/boot", HOME, DATA)} | {"[SWAP]"}
+    return [d for d in disks if any(ours & set(mounts(part)) for part in inside_of(d))]
+
+
+def drives():
+    disks = block_devices()
+    ours, found = own_disks(disks), []
+    for disk in disks:
+        if disk in ours or disk.get("type") != "disk":
+            continue
+        for part in inside_of(disk):
+            kind = part.get("fstype")
+            locked = kind in ("crypto_LUKS", "BitLocker") and not part.get("children")
+            # The small start-up part of a drive isn't a place for files.
+            if (kind not in HOLDS and not locked) \
+                    or (part.get("parttype") or "").lower() == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b":
+                continue
+            where = (mounts(part) or [""])[0]
+            row = {"device": part["path"], "label": part.get("label") or "", "model": (disk.get("model") or "").strip(),
+                   "size": part.get("size") or 0, "outside": disk.get("tran") == "usb" or bool(disk.get("hotplug")),
+                   "locked": locked, "folder": where, "readOnly": bool(part.get("ro"))}
+            if where:
+                row.update(free=shutil.disk_usage(where).free, writable=os.access(where, os.W_OK),
+                           backups=[b["name"] for b in backups_on(where)])
+            found.append(row)
+    say(drives=found)
+
+
+def listed(path):
+    disks = block_devices()
+    for disk in disks:
+        if disk not in own_disks(disks):
+            for part in inside_of(disk):
+                if part.get("path") == path:
+                    return part
+    raise Refused("away", "That drive isn't here any more.")
+
+
+def open_drive(path):
+    part = listed(path)
+    if not mounts(part):
+        done = subprocess.run([UDISKS, "mount", "-b", path], capture_output=True, text=True)
+        if done.returncode:
+            raise Refused("closed", "The drive couldn't be opened. Open it in Files, then try again.")
+        part = listed(path)
+    if not mounts(part):
+        raise Refused("closed", "The drive couldn't be opened. Open it in Files, then try again.")
+    say(folder=mounts(part)[0])
+
+
+def close_drive(path):
+    part = listed(path)
+    if mounts(part):
+        done = subprocess.run([UDISKS, "unmount", "-b", path], capture_output=True, text=True)
+        if done.returncode:
+            raise Refused("in-use", "Something is still using the drive. Close what is open from it, then try again.")
+    say(closed=True)
+
+
+def drive_id(folder):
+    """What stays the same about a drive wherever it is opened."""
+    where, _ = mount_of(folder)
+    for disk in block_devices():
+        for part in inside_of(disk):
+            if where in mounts(part):
+                return part.get("uuid") or "", part.get("label") or (disk.get("model") or "").strip()
+    return "", os.path.basename(where)
+
+
+def refuse_own_drive(folder):
+    if MADE_UP:
+        return
+    where, _ = mount_of(folder)
+    disks = block_devices()
+    held = [d for d in disks if any(where in mounts(part) for part in inside_of(d))]
+    if not held:
+        raise Refused("not-a-drive", "That isn't a drive plugged into this computer.")
+    if any(d in own_disks(disks) for d in held):
+        raise Refused("same-drive", "That is the drive this computer runs from. A backup has to be on another one.")
+
+
+# ------------------------------------------------------- backups on a drive
+#
+# DRIVE/Backups/NAME/  about.json, how to read it without this program, and
+#                      files/, which is restic's.
+
+def about(backup):
+    found = read_json(os.path.join(backup, "about.json"))
+    keep = {key: found.get(key) for key in ("id", "person", "computer", "made", "last")}
+    ok = isinstance(keep["id"], str) and re.fullmatch(r"[0-9a-f]{64}", keep["id"]) \
+        and os.path.isdir(os.path.join(backup, "files"))
+    return keep if ok else {}
+
+
+def refuse_shut(backup):
+    """On a drive that keeps Linux's owners, what another account number wrote
+    is closed to this one, whatever the password."""
+    if not os.access(os.path.join(backup, "files", "config"), os.R_OK):
+        raise Refused("shut", "This backup was made by another account, and its drive keeps it closed to yours.")
+
+
+def backups_on(folder):
+    found, base = [], os.path.join(folder, "Backups")
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return []
+    for name in names:
+        known = about(os.path.join(base, name))
+        if known:
+            found.append(dict(known, name=name, backup=os.path.join(base, name)))
+    return found
+
+
+def key_path(which):
+    return os.path.join(KEPT, which + ".key")
+
+
+def own_key(which):
+    try:
+        with open(key_path(which), encoding="ascii") as file:
+            return file.read().strip()
+    except OSError:
+        return ""
+
+
+def here(note):
+    """Where the remembered backup is now, or "" while its drive is away."""
+    if not note:
+        raise Refused("none")
+    places = [note["backup"]]
+    if note.get("drive"):
+        places = [os.path.join(where, note["folder"]) for disk in block_devices() for part in inside_of(disk)
+                  if part.get("uuid") == note["drive"] for where in mounts(part)]
+    return next((p for p in places if about(p).get("id") == note["id"]), "")
+
+
+GUIDE = """These are {person}'s files from {computer}, kept by Split Rock.
+
+They are locked with the password chosen when the backup was made. Without it
+nobody can read them, and nobody can replace it, so keep it somewhere safe.
+
+To get files back: plug this drive into a computer with inputOS or Shuffle,
+open Search, and type "Backup".
+
+On any other computer, Windows and Mac included, the free program restic opens
+them (restic.net). In the folder this note is in:
+
+    restic -r files snapshots
+    restic -r files restore latest --target FOLDER
+
+Nothing in this folder should be renamed, moved or deleted by hand.
+"""
+
+
+# ------------------------------------------------------------------ restic
+
+class Stop:
+    """Whether the person, or the system shutting down, asked to stop."""
+    asked = False
+
+
+def on_signal(*_):
+    Stop.asked = True
+
+
+def gone(backup, was):
+    """Whether the drive a backup is on went away since the job began."""
+    try:
+        if os.stat(os.path.join(backup, "files")).st_dev != was:
+            return True
+    except OSError:
+        return True
+    source = mount_of(backup)[1]
+    return source.startswith("/dev/") and not os.path.exists(source)
+
+
+class Restic:
+    """One backup, and the key or password that opens it."""
+
+    def __init__(self, backup, secret):
+        self.backup, self.secret = backup, secret
+        self.files = os.path.join(backup, "files")
+
+    def run(self, *arguments, each=None, whole=None, new_secret=None, watch_room=False):
+        """Runs restic to its end. Its lines go to each as they come, or
+        into whole as they are. Returns its exit code and what went wrong:
+        [(item, words)]."""
+        if not shutil.which(RESTIC):
+            raise Refused("no-restic")
+        try:
+            was = os.stat(self.backup).st_dev
+        except OSError:
+            raise Refused("away")
+        # Passwords go through pipes: on no command line, in no file and in no
+        # variable another program could read.
+        ends = []
+
+        def handed(secret):
+            out, into = os.pipe()
+            os.write(into, secret.encode() + b"\n")
+            os.close(into)
+            ends.append(out)
+            return "/dev/fd/{}".format(out)
+
+        command = [RESTIC, "--json", "--repo", self.files, "--cache-dir", os.path.join(CACHE, "split-rock", "backup"),
+                   "--password-file", handed(self.secret), *arguments]
+        if new_secret is not None:
+            command += ["--new-password-file", handed(new_secret)]
+        environment = {k: v for k, v in os.environ.items() if not k.startswith(("RESTIC_", "AWS_"))}
+        environment.update(RESTIC_PROGRESS_FPS="2", LC_ALL="C.UTF-8")
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   pass_fds=ends, env=environment, start_new_session=True,
+                                   preexec_fn=lambda: os.nice(10))
+        for end in ends:
+            os.close(end)
+        wrong, why, refusal, over = [], [""], [""], threading.Event()
+
+        def listen():
+            for line in process.stderr:
+                text = line.decode("utf-8", "replace").strip()
+                try:
+                    found = json.loads(text)
+                    error = found.get("error")
+                    words = error.get("message", "") if isinstance(error, dict) else found.get("message", "")
+                    wrong.append((found.get("item", ""), str(words or text)))
+                except (ValueError, AttributeError):
+                    if text:
+                        wrong.append(("", text))
+                        # restic would try again for a quarter of an hour.
+                        if "Save(" in text:
+                            refusal[0] = refusal[0] or reason(text)
+                del wrong[20000:]
+
+        def watch():
+            asked = 0
+            while not over.wait(0.25):
+                if not why[0]:
+                    if Stop.asked:
+                        why[0] = "stopped"
+                    elif gone(self.backup, was):
+                        why[0] = "unplugged"
+                    elif watch_room and room_on(self.backup) < FLOOR:
+                        why[0] = "full"
+                    elif refusal[0]:
+                        why[0] = refusal[0]
+                    if why[0] == "unplugged":
+                        # At once: given time, restic makes its folders again
+                        # where the drive was.
+                        process.kill()
+                    elif why[0]:
+                        process.send_signal(signal.SIGINT)
+                        asked = time.monotonic()
+                elif time.monotonic() - asked > 60:
+                    process.kill()
+
+        helpers = [threading.Thread(target=work, daemon=True) for work in (listen, watch)]
+        for helper in helpers:
+            helper.start()
+        for line in process.stdout:
+            if whole is not None:
+                whole.append(line)
+            elif each:
+                try:
+                    each(json.loads(line))
+                except ValueError:
+                    pass
+        code = process.wait()
+        over.set()
+        for helper in helpers:
+            helper.join(5)
+        # It may have ended for the same reason before the watch looked.
+        if not why[0] and code:
+            why[0] = "unplugged" if gone(self.backup, was) else {12: "password", 11: "busy"}.get(code, "") \
+                or reason("\n".join(words for item, words in wrong if not item))
+        if why[0]:
+            raise Refused(why[0])
+        return code, wrong
+
+    def lines(self, *arguments):
+        """What a command that only reads answers, or the reason it can't."""
+        found = []
+        code, wrong = self.run(*arguments, each=found.append)
+        if code:
+            raise Refused("damaged", log=[w for _, w in wrong[-5:]])
+        return found
+
+    def answer(self, *arguments):
+        """The one answer of a command that only reads."""
+        whole = []
+        code, wrong = self.run(*arguments, whole=whole)
+        try:
+            if code == 0:
+                return json.loads(b"".join(whole))
+        except ValueError:
+            pass
+        raise Refused("damaged", log=[w for _, w in wrong[-5:]])
+
+    def dates(self):
+        rows = self.answer("snapshots", "--no-lock") or []
+        return sorted(rows, key=lambda s: when(s["time"]))
+
+    def tidy_locks(self):
+        """A job cut short leaves its mark behind; only marks whose program
+        is gone are taken away."""
+        self.run("unlock")
+
+    def sound(self, *how):
+        code, _ = self.run("check", *how)
+        return code == 0
+
+
+def reason(text):
+    """What a drive that stopped taking files says, as this program's word."""
+    text = text.lower()
+    return next((why for why, says in (("full", ("no space left", "disk quota")), ("read-only", ("read-only file system",)),
+                                       ("unplugged", ("input/output error", "transport endpoint", "no such device")))
+                 if any(one in text for one in says)), "")
+
+
+def refuse_unwritable(backup):
+    """Known before anything is copied, not after a quarter of an hour."""
+    path = os.path.join(backup, ".trying-" + secrets.token_hex(4))
+    try:
+        with open(path, "wb") as file:
+            file.write(b"0" * 4096)
+            file.flush()
+            os.fsync(file.fileno())
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def when(text):
+    """restic's time, whose fractions run finer than Python reads."""
+    text = re.sub(r"\.(\d+)", lambda m: "." + m[1][:6].ljust(6, "0"), text.replace("Z", "+00:00"))
+    return datetime.datetime.fromisoformat(text)
+
+
+def room_on(folder):
+    try:
+        return shutil.disk_usage(folder).free
+    except OSError:
+        return FLOOR
+
+
+class one_at_a_time:
+    """Two jobs never touch the backup, or bring files back, together."""
+
+    def __enter__(self):
+        os.makedirs(KEPT, mode=0o700, exist_ok=True)
+        self.file = open(os.path.join(KEPT, "running"), "w")
+        try:
+            fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Refused("busy")
+
+    def __exit__(self, *_):
+        self.file.close()
+
+
+def mine():
+    """The remembered backup, opened with this computer's own key."""
+    note = remembered()
+    backup = here(note)
+    if not backup:
+        raise Refused("away", drive=note.get("label", ""))
+    key = own_key(note["id"])
+    if not key:
+        raise Refused("password", "This computer's own key to the backup is gone. Carry on with its password.")
+    refuse_unwritable(backup)
+    return note, Restic(backup, key)
+
+
+def opened(backup):
+    """Any backup, opened with this computer's key or else the password."""
+    backup = os.path.realpath(backup)
+    known = about(backup)
+    if not known:
+        raise Refused("no-backup", "There's no backup there.")
+    refuse_shut(backup)
+    return known, Restic(backup, own_key(known["id"]) or asked_password())
+
+
+# -------------------------------------------------------------- setting up
+
+def fits_anywhere(name):
+    """A folder's name that any drive takes, a Windows one too."""
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "-", name).strip(" .")[:80] or "Files"
+
+
+def start(folder):
+    if remembered():
+        raise Refused("already", "This computer already has a backup.")
+    folder = os.path.realpath(folder)
+    if not os.path.isdir(folder):
+        raise Refused("away")
+    refuse_own_drive(folder)
+    if not os.access(folder, os.W_OK):
+        raise Refused("read-only", "Files can't be written to this drive from your account.")
+    if not shutil.which(RESTIC):
+        raise Refused("no-restic")
+    secret = new_password()
+    person, computer = os.path.basename(HOME), socket.gethostname()
+    base = os.path.join(folder, "Backups")
+    name = plain = fits_anywhere("{} on {}".format(person, computer))
+    number = 1
+    while os.path.lexists(os.path.join(base, name)):
+        number += 1
+        name = "{} {}".format(plain, number)
+    backup = os.path.join(base, name)
+    fresh = not os.path.isdir(base)
+    try:
+        os.makedirs(backup)
+        # This computer's own key makes it, so backing up never needs the
+        # person's password again. Theirs opens it anywhere else.
+        key = secrets.token_urlsafe(32)
+        maker = Restic(backup, key)
+        code, wrong = maker.run("init")
+        if code:
+            raise Refused("failed", log=[w for _, w in wrong[-5:]])
+        which = maker.answer("cat", "config")["id"]
+        code, _ = maker.run("key", "add", "--user", "password", "--host", "any", new_secret=secret)
+        if code:
+            raise Refused("failed")
+        # Nothing is put in until the password has been seen to open it.
+        Restic(backup, secret).answer("cat", "config")
+        # Which backups are on a drive can be seen before a password is asked.
+        for path, mode in ((base, 0o755), (backup, 0o755)):
+            try:
+                os.chmod(path, mode)
+            except OSError:
+                pass
+        drive, label = drive_id(folder)
+        write_private(key_path(which), key)
+        made = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        write_about(backup, {"format": 1, "id": which, "person": person, "computer": computer, "made": made})
+        with open(os.path.join(backup, "How to get these files back.txt"), "w", encoding="utf-8", newline="\r\n") as file:
+            file.write(GUIDE.format(person=person, computer=computer))
+        remember({}, id=which, backup=backup, drive=drive, label=label, made=made,
+                 folder=os.path.relpath(backup, mount_of(folder)[0]))
+    except BaseException:
+        # Only what was made a moment ago, and nothing is in it yet.
+        shutil.rmtree(backup, ignore_errors=True)
+        if fresh:
+            try:
+                os.rmdir(base)
+            except OSError:
+                pass
+        raise
+    say(started=True, backup=backup)
+
+
+def write_about(backup, known):
+    path = os.path.join(backup, "about.json")
+    with open(path + ".part", "w", encoding="utf-8") as file:
+        file.write(json.dumps(known, ensure_ascii=False, indent=1))
+        file.flush()
+        os.fsync(file.fileno())
+    try:
+        os.chmod(path + ".part", 0o644)
+    except OSError:
+        pass
+    os.replace(path + ".part", path)
+
+
+def carry_on(backup):
+    """A backup made before, on this computer or another, goes on here."""
+    if remembered():
+        raise Refused("already", "This computer already has a backup.")
+    backup = os.path.realpath(backup)
+    known = about(backup)
+    if not known:
+        raise Refused("no-backup", "There's no backup there.")
+    refuse_own_drive(backup)
+    refuse_shut(backup)
+    theirs = Restic(backup, asked_password())
+    theirs.answer("cat", "config", "--no-lock")
+    theirs.tidy_locks()
+    key = secrets.token_urlsafe(32)
+    code, _ = theirs.run("key", "add", "--user", "computer", "--host", socket.gethostname(), new_secret=key)
+    if code:
+        raise Refused("failed")
+    write_private(key_path(known["id"]), key)
+    drive, label = drive_id(backup)
+    remember({}, id=known["id"], backup=backup, drive=drive, label=label, made=known["made"],
+             folder=os.path.relpath(backup, mount_of(backup)[0]), unclean=True)
+    say(started=True, backup=backup)
+
+
+def set_password():
+    secret = new_password()
+    with one_at_a_time():
+        note, ours = mine()
+        ours.tidy_locks()
+        before = {k["id"] for k in ours.answer("key", "list") if k["userName"] == "password"}
+        code, _ = ours.run("key", "add", "--user", "password", "--host", "any", new_secret=secret)
+        if code:
+            raise Refused("failed")
+        # The old one goes only once the new one has been seen to open it.
+        Restic(ours.backup, secret).answer("cat", "config")
+        for old in before:
+            ours.run("key", "remove", old)
+    say(changed=True)
+
+
+def stop():
+    with one_at_a_time():
+        note = remembered()
+        if note:
+            for path in (key_path(note["id"]), NOTE):
+                if os.path.exists(path):
+                    os.unlink(path)
+    say(stopped=True)
+
+
+# -------------------------------------------------------------- backing up
+
+def kept_out():
+    """What never goes in, as folders below the home, and whatever else is
+    mounted there: another drive, or an online folder."""
+    apart = [os.path.relpath(where, HOME) for where, _ in mounted() if where.startswith(HOME.rstrip("/") + "/")]
+    return list(LEFT_OUT), apart
+
+
+def pattern(path):
+    """A path as one of restic's patterns, matching nothing but itself."""
+    return re.sub(r"([\\*?\[])", r"\\\1", path)
+
+
+def measure():
+    """How much there is to back up: files and bytes. A big home takes a few
+    seconds, since only the names and sizes are read."""
+    usual, apart = kept_out()
+    skip = re.compile("|".join(["(?:{})".format("[^/]+".join(re.escape(p) for p in one.split("*"))) for one in usual]
+                               + [re.escape(one) for one in apart]))
+    files = size = 0
+    todo, seen = [""], set()
+    while todo and not Stop.asked:
+        below = todo.pop()
+        try:
+            entries = list(os.scandir(os.path.join(HOME, below)))
+        except OSError:
+            continue
+        for entry in entries:
+            path = os.path.join(below, entry.name)
+            if skip.fullmatch(path):
+                continue
+            try:
+                info = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                todo.append(path)
+            elif stat.S_ISREG(info.st_mode):
+                files += 1
+                if info.st_nlink > 1:
+                    if (info.st_dev, info.st_ino) in seen:
+                        continue
+                    seen.add((info.st_dev, info.st_ino))
+                size += min(info.st_size, info.st_blocks * 512) if info.st_blocks else info.st_size
+    return files, size
+
+
+def run_backup():
+    with one_at_a_time():
+        note, ours = mine()
+        if not note.get("last"):
+            files, size = measure()
+            free = room_on(ours.backup)
+            if size > free - FLOOR:
+                raise Refused("full", "Your files need more room than the drive has free.", needed=size, free=free)
+        # Written before anything else, so a power cut counts as cut short.
+        unclean = note.get("unclean")
+        remember(note, unclean=True, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
+        try:
+            answer = back_up(note, ours, unclean)
+        except Refused as refused:
+            remember(note, failed=refused.why)
+            if refused.why == "full":
+                give_room_back(ours)
+            raise
+    say(**answer)
+
+
+def back_up(note, ours, unclean):
+    ours.tidy_locks()
+    if unclean:
+        # The last one was cut short. What it left half written is put in
+        # order first; the dates before it are whole either way.
+        say(step="mend")
+        if not ours.sound():
+            ours.run("repair", "index")
+    usual, apart = kept_out()
+    found = {}
+    left_out = [x for one in usual for x in ("--exclude", HOME + "/" + one)] \
+        + [x for one in apart for x in ("--exclude", pattern(HOME + "/" + one))]
+
+    def each(line):
+        kind = line.get("message_type")
+        if kind == "status":
+            say(step="copy", done=line.get("bytes_done", 0), total=line.get("total_bytes", 0),
+                files=line.get("files_done", 0), now=below_home((line.get("current_files") or [""])[0]))
+        elif kind == "summary":
+            found.update(line)
+
+    code, wrong = ours.run("backup", "--exclude-caches", *left_out, "--tag", TAG,
+                           "--host", socket.gethostname(), "--", HOME, each=each, watch_room=True)
+    if not found.get("snapshot_id"):
+        raise Refused("failed", log=[w for _, w in wrong[-5:]])
+    # Some files couldn't be read: the rest is backed up, and they are named.
+    missed = sorted({below_home(item) for item, _ in wrong if item}) if code == 3 else []
+    if unclean and not ours.sound():
+        raise Refused("damaged", "Part of this backup is damaged. What you have now is safe in it, but some older "
+                                 "dates may not come back whole.")
+    now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    last = {"time": now, "date": found["snapshot_id"], "files": found.get("total_files_processed", 0),
+            "size": found.get("total_bytes_processed", 0), "added": found.get("data_added_packed", 0),
+            "missed": len(missed)}
+    # From here the date is safe; thinning out old ones can be cut short.
+    remember(note, unclean=False, failed="", last=last, missed=missed[:1000])
+    try:
+        write_about(ours.backup, dict(read_json(os.path.join(ours.backup, "about.json")), last=now))
+        thin_out(note, ours)
+    except (OSError, Refused):
+        # The new date is whole; the next backup looks the drive over first.
+        remember(note, unclean=True)
+    return dict(done=True, missed=missed[:1000], free=room_on(ours.backup),
+                **{k: last[k] for k in ("date", "time", "files", "size", "added")})
+
+
+def below_home(path):
+    return path[len(HOME) + 1:] if path.startswith(HOME + "/") else path
+
+
+def thin_out(note, ours):
+    """Keeps every day for a month, every week for three and every month for
+    two years; the room the others took is given back once a week."""
+    ours.run("forget", "--tag", TAG, "--keep-last", "3", "--keep-daily", "30", "--keep-weekly", "13",
+             "--keep-monthly", "24")
+    if time.time() - note.get("thinned", 0) > 7 * 86400:
+        code, _ = ours.run("prune", "--max-unused", "10%")
+        if code == 0:
+            remember(note, thinned=int(time.time()))
+
+
+def give_room_back(ours):
+    """Takes away what a backup that ran out of room had copied so far, so the
+    drive isn't left full by it. Every finished date stays."""
+    try:
+        ours.tidy_locks()
+        ours.run("prune", "--max-unused", "unlimited")
+    except Refused:
+        pass
+
+
+def remove(dates):
+    with one_at_a_time():
+        note, ours = mine()
+        ours.tidy_locks()
+        rows = ours.dates()
+        chosen = {one_date(rows, date)["id"] for date in dates}
+        if rows and rows[-1]["id"] in chosen:
+            raise Refused("newest", "The newest backup always stays.")
+        free = room_on(ours.backup)
+        code, _ = ours.run("forget", *sorted(chosen))
+        if code == 0:
+            code, _ = ours.run("prune", "--max-unused", "0")
+        if code:
+            raise Refused("failed")
+    say(removed=len(chosen), freed=max(0, room_on(ours.backup) - free))
+
+
+def check(everything):
+    with one_at_a_time():
+        note, ours = mine()
+        ours.tidy_locks()
+        good = ours.sound(*(["--read-data"] if everything else []))
+        remember(note, checked=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), sound=good)
+    if not good:
+        raise Refused("damaged")
+    say(sound=True)
+
+
+def status():
+    note = remembered()
+    if not note:
+        say(backup=None)
+        return
+    backup = here(note)
+    answer = {key: note.get(key) for key in ("label", "made", "last", "tried", "failed", "missed", "checked", "sound")}
+    if backup:
+        use = shutil.disk_usage(backup)
+        answer.update(free=use.free, size=use.total)
+    say(backup=backup or note["backup"], here=bool(backup), **answer)
+
+
+# ------------------------------------------------------------ getting back
+
+def one_date(rows, date):
+    if date == "latest" and rows:
+        return rows[-1]
+    found = [row for row in rows if re.fullmatch(r"[0-9a-f]{8,64}", date) and row["id"].startswith(date)]
+    if len(found) != 1:
+        raise Refused("no-date", "That backup isn't there any more.")
+    return found[0]
+
+
+def dates(backup):
+    known, theirs = opened(backup)
+    rows = theirs.dates()
+    say(person=known["person"], computer=known["computer"], dates=[
+        {"date": row["id"], "time": row["time"], "computer": row.get("hostname", ""),
+         "files": (row.get("summary") or {}).get("total_files_processed", 0),
+         "size": (row.get("summary") or {}).get("total_bytes_processed", 0)} for row in reversed(rows)])
+
+
+def home_in(row):
+    home = (row.get("paths") or [""])[0]
+    if not home.startswith("/"):
+        raise Refused("no-date", "That backup wasn't made here.")
+    return home.rstrip("/")
+
+
+def clean(path):
+    """A path below the home, as the person named it."""
+    parts = path.split("/")
+    if not path or any(part in ("", ".", "..") for part in parts):
+        raise Refused("no-file", "That isn't in the backup.")
+    return path
+
+
+def look(backup, date, folder):
+    _, theirs = opened(backup)
+    row = one_date(theirs.dates(), date)
+    home = home_in(row)
+    where = home + ("/" + clean(folder) if folder else "")
+    rows = [n for n in theirs.lines("ls", "--no-lock", row["id"], where)
+            if n.get("message_type") == "node" and os.path.dirname(n["path"]) == where]
+    say(folder=folder, items=[{"name": n["name"], "kind": n["type"], "size": n.get("size", 0), "changed": n.get("mtime")}
+                              for n in rows])
+
+
+def restore(backup, date, paths):
+    known, theirs = opened(backup)
+    with one_at_a_time():
+        row = one_date(theirs.dates(), date)
+        home = home_in(row)
+        asked, there, coming = {clean(path) for path in paths}, set(), {}
+
+        def each(node):
+            if node.get("message_type") == "node" and node["path"].startswith(home + "/"):
+                path = node["path"][len(home) + 1:]
+                if "/" not in path or path in asked:
+                    there.add(path)
+                if node["type"] != "dir":
+                    coming[path] = node.get("size", 0)
+
+        code, wrong = theirs.run("ls", "--no-lock", row["id"], each=each)
+        if code and not there:
+            raise Refused("damaged", log=[w for _, w in wrong[-5:]])
+        if asked - there:
+            raise Refused("no-file", "That isn't in the backup.")
+        # The person's folders and files; the apps' own settings, which start
+        # with a dot, only when they are asked for by name.
+        chosen = asked or {p for p in there if "/" not in p and not p.startswith(".")}
+        # One inside another that is chosen comes with it.
+        chosen = {p for p in chosen if not any(p.startswith(q + "/") for q in chosen)}
+        heads = tuple(p + "/" for p in chosen)
+        coming = {p: size for p, size in coming.items() if p in chosen or p.startswith(heads)}
+        if not chosen:
+            say(done=True, id="", brought=0, same=0, beside=[], aside="", missing=[])
+            return
+        stage = stage_for([known["id"], row["id"], *sorted(chosen)], sum(coming.values()))
+        bad = bring(theirs, row, home, stage, chosen)
+        answer = Placing(stage, when(row["time"]).astimezone(), chosen, bad).all()
+        # A name that isn't proper text is shown changed, so it can't be told
+        # by its name whether it came.
+        missing = sorted(p for p in coming if p not in answer["came"] and "\ufffd" not in p)
+        del answer["came"]
+        shutil.rmtree(STAGE, ignore_errors=True)
+    say(done=True, missing=missing, **answer)
+
+
+def stage_for(what, needed):
+    """Where files wait on their way back. One cut short carries on in the
+    same place; what any other left there goes."""
+    stage = os.path.join(STAGE, hashlib.sha256("\n".join(what).encode()).hexdigest()[:16])
+    for other in os.listdir(STAGE) if os.path.isdir(STAGE) else ():
+        if os.path.join(STAGE, other) != stage:
+            shutil.rmtree(os.path.join(STAGE, other), ignore_errors=True)
+    held = sum(os.lstat(os.path.join(at, name)).st_blocks * 512 for at, _, names in os.walk(stage) for name in names)
+    free = room_on(HOME)
+    if needed - held + MARGIN > free:
+        raise Refused("no-room-here", needed=needed, free=free)
+    os.makedirs(stage, mode=0o700, exist_ok=True)
+    return stage
+
+
+def bring(theirs, row, home, stage, chosen):
+    """What is chosen, out of the backup and into a folder of its own on this
+    computer; nothing the person has is touched yet. Returns the paths that
+    didn't come whole."""
+    def each(line):
+        if line.get("message_type") == "status":
+            say(step="bring", done=line.get("bytes_restored", 0), total=line.get("total_bytes", 0),
+                files=line.get("files_restored", 0))
+
+    code, wrong = theirs.run("restore", "--no-lock", "{}:{}".format(row["id"], home), "--target", stage, "--verify",
+                             *(x for p in sorted(chosen) for x in ("--include", pattern("/" + p))), each=each)
+    bad = {path for path, _ in wrong if path}
+    if code and not bad:
+        raise Refused("damaged", log=[w for _, w in wrong[-5:]])
+    return {re.sub("^(" + re.escape(stage) + "|" + re.escape(home) + ")?/", "", path) for path in bad}
+
+
+class Placing:
+    """Puts what came back in its place in the home, never over anything. The
+    same file already here is left as it is; one that differs goes beside it.
+    An app's settings go in only where that app has none yet, else to a folder
+    of their own, so two sets are never mixed."""
+
+    def __init__(self, stage, made, chosen, bad):
+        self.stage, self.chosen, self.bad = stage, chosen, bad
+        self.date = "{} {}".format(made.day, made.strftime("%b %Y"))
+        self.aside = os.path.join(HOME, "Settings from backup " + self.date)
+        self.id = time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
+        self.brought = self.same = 0
+        self.beside, self.came = [], set()
+
+    def all(self):
+        folder = os.path.join(KEPT, "brought")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        # Paths are kept byte for byte, whatever they are written in.
+        with open(os.path.join(folder, self.id + ".jsonl"), "w", encoding="ascii") as self.log:
+            self.inside("", HOME)
+        return {"id": self.id, "brought": self.brought, "same": self.same, "beside": self.beside, "came": self.came,
+                "aside": os.path.basename(self.aside) if os.path.isdir(self.aside) else ""}
+
+    def write(self, **line):
+        # Before the thing itself, so a power cut can't leave one unlisted.
+        self.log.write(json.dumps(line) + "\n")
+        self.log.flush()
+
+    def inside(self, below, target):
+        for name in sorted(os.listdir(os.path.join(self.stage, below))):
+            if Stop.asked:
+                raise Refused("stopped")
+            self.place(os.path.join(below, name), os.path.join(target, name))
+
+    def place(self, below, target):
+        source = os.path.join(self.stage, below)
+        folder = stat.S_ISDIR(os.lstat(source).st_mode)
+        if below in self.bad and not folder:
+            return
+        if below.startswith(".") and below in self.chosen and os.path.lexists(target) \
+                and (folder or not alike(source, target)):
+            target = os.path.join(self.aside, below)
+            self.folders(os.path.dirname(target))
+        if not folder:
+            self.file(source, target)
+            self.came.add(below)
+            return
+        if os.path.isdir(target):
+            self.inside(below, target)
+            return
+        # A file of the same name is in the way.
+        target = self.free_name(target)
+        if os.path.isdir(target):
+            self.inside(below, target)
+            return
+        self.write(folder=target)
+        os.mkdir(target, 0o700)
+        self.inside(below, target)
+        shutil.copystat(source, target)
+
+    def folders(self, path):
+        if not os.path.isdir(path):
+            self.folders(os.path.dirname(path))
+            self.write(folder=path)
+            os.mkdir(path, 0o700)
+
+    def free_name(self, target):
+        number, wanted = 0, target
+        while os.path.lexists(wanted) and not os.path.isdir(wanted):
+            number += 1
+            wanted = beside(target, self.date, number)
+        if number and not os.path.isdir(wanted):
+            self.beside.append(os.path.relpath(wanted, HOME))
+        return wanted
+
+    def file(self, source, target):
+        info = os.lstat(source)
+        number, wanted = 0, target
+        while True:
+            if os.path.lexists(wanted):
+                if alike(source, wanted):
+                    self.same += 1
+                    return
+            else:
+                self.write(file=wanted, size=info.st_size, changed=info.st_mtime_ns)
+                try:
+                    take(source, wanted)
+                    break
+                except FileExistsError:
+                    pass
+            number += 1
+            wanted = beside(target, self.date, number)
+        self.brought += 1
+        if number:
+            self.beside.append(os.path.relpath(wanted, HOME))
+
+
+def beside(path, date, number):
+    folder, name = os.path.split(path)
+    stem, dot, end = name.rpartition(".")
+    if not stem or len(end) > 10:
+        stem, dot, end = name, "", ""
+    words = " (from backup {}{})".format(date, "" if number == 1 else ", " + str(number))
+    # A name has 255 bytes at most.
+    while len(os.fsencode(stem + words + dot + end)) > 255:
+        stem = stem[:-1]
+    return os.path.join(folder, stem + words + dot + end)
+
+
+def alike(one, other):
+    """The same file or link, by what is in it."""
+    a, b = os.lstat(one), os.lstat(other)
+    if stat.S_IFMT(a.st_mode) != stat.S_IFMT(b.st_mode):
+        return False
+    if stat.S_ISLNK(a.st_mode):
+        return os.readlink(one) == os.readlink(other)
+    if not stat.S_ISREG(a.st_mode):
+        return True
+    try:
+        return a.st_size == b.st_size and filecmp.cmp(one, other, shallow=False)
+    except OSError:
+        return False
+
+
+def take(source, target):
+    """Gives a file its place, only if nothing has that name at that moment."""
+    try:
+        os.link(source, target, follow_symlinks=False)
+        return
+    except FileExistsError:
+        raise
+    except OSError as error:
+        if error.errno not in (errno.EXDEV, errno.EPERM, errno.EOPNOTSUPP, errno.EMLINK):
+            raise
+    # The folder is on another drive: copied there whole first.
+    part = os.path.join(os.path.dirname(target), ".split-rock-part-" + secrets.token_hex(4))
+    try:
+        shutil.copy2(source, part, follow_symlinks=False)
+        try:
+            os.link(part, target, follow_symlinks=False)
+        except FileExistsError:
+            raise
+        except OSError:
+            if os.path.lexists(target):
+                raise FileExistsError(errno.EEXIST, "taken", target)
+            os.rename(part, target)
+    finally:
+        if os.path.lexists(part):
+            os.unlink(part)
+
+
+def undo(which):
+    """What one restore brought goes to the Trash as one folder. A file changed
+    since stays."""
+    if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{4}", which):
+        raise Refused("no-date", "That isn't there any more.")
+    path = os.path.join(KEPT, "brought", which + ".jsonl")
+    with one_at_a_time():
+        try:
+            with open(path, encoding="ascii") as file:
+                lines = [json.loads(line) for line in file if line.endswith("\n")]
+        except (OSError, ValueError):
+            raise Refused("no-date", "That isn't there any more.")
+        trash = os.path.join(DATA, "Trash")
+        name = "Files from backup " + which
+        for part in ("files", "info"):
+            os.makedirs(os.path.join(trash, part), mode=0o700, exist_ok=True)
+        with open(os.path.join(trash, "info", name + ".trashinfo"), "w", encoding="ascii") as file:
+            file.write("[Trash Info]\nPath={}\nDeletionDate={}\n".format(
+                urllib.parse.quote(os.path.join(HOME, name)), time.strftime("%Y-%m-%dT%H:%M:%S")))
+        moved, kept = 0, []
+        for line in lines:
+            file = line.get("file")
+            if not file:
+                continue
+            try:
+                info = os.lstat(file)
+            except OSError:
+                continue
+            if (info.st_size, info.st_mtime_ns) != (line["size"], line["changed"]):
+                kept.append(os.path.relpath(file, HOME))
+                continue
+            goes = os.path.join(trash, "files", name, os.path.relpath(file, HOME))
+            os.makedirs(os.path.dirname(goes), mode=0o700, exist_ok=True)
+            shutil.move(file, goes)
+            moved += 1
+        for line in reversed(lines):
+            if line.get("folder"):
+                try:
+                    os.rmdir(line["folder"])
+                except OSError:
+                    pass
+        if not moved:
+            os.unlink(os.path.join(trash, "info", name + ".trashinfo"))
+        os.unlink(path)
+    say(undone=moved, kept=kept)
+
+
+# -------------------------------------------------------------------- main
+
+def size():
+    files, total = measure()
+    say(files=files, size=total)
+
+
+JOBS = {"drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1), "size": (size, 0, 0),
+        "start": (start, 1, 1), "use": (carry_on, 1, 1), "run": (run_backup, 0, 0), "status": (status, 0, 0),
+        "password": (set_password, 0, 0), "stop": (stop, 0, 0), "dates": (dates, 1, 1), "undo": (undo, 1, 1),
+        "check": (lambda how="": check(how == "all"), 0, 1), "remove": (lambda *d: remove(d), 1, 999),
+        "find": (lambda folder: say(backups=backups_on(folder)), 1, 1),
+        "look": (lambda backup, date, folder="": look(backup, date, folder), 2, 3),
+        "restore": (lambda backup, date, *paths: restore(backup, date, paths), 2, 9999)}
+AWAKE = {"run", "restore", "remove", "check"}
+
+
+@contextlib.contextmanager
+def awake(wanted):
+    """The computer doesn't put itself to sleep halfway through. Closing the
+    lid still does, and the job goes on after. It lets go when this ends,
+    however it ends."""
+    held = None
+    if wanted and not MADE_UP and shutil.which("systemd-inhibit"):
+        held = subprocess.Popen(["systemd-inhibit", "--what=sleep", "--mode=block", "--who=Split Rock",
+                                 "--why=Files are being copied", "cat"], stdin=subprocess.PIPE,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        yield
+    finally:
+        if held:
+            held.stdin.close()
+            held.wait()
+
+
+def main():
+    job, rest = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    if job not in JOBS or not JOBS[job][1] <= len(rest) <= JOBS[job][2]:
+        sys.exit(__doc__)
+    if os.geteuid() == 0 and not MADE_UP:
+        sys.exit("This runs as the person whose files they are, never as the administrator.")
+    os.umask(0o077)
+    for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(one, on_signal)
+    try:
+        with awake(job in AWAKE):
+            JOBS[job][0](*rest)
+    except Refused as refused:
+        say(error=refused.why, words=str(refused), **refused.more)
+        sys.exit(1)
+    except OSError as error:
+        why = {errno.ENOSPC: "full", errno.EIO: "unplugged", errno.EROFS: "read-only"}.get(error.errno, "failed")
+        say(error=why, words=WORDS[why], log=[str(error)])
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,68 @@
+# Backups on another drive
+
+`split-rock-backup` backs a person's files up to another drive and gets them
+back, on this computer or a new, empty one. It is a program with no window, run
+as the person and never as the administrator. It answers in JSON, one line at a
+time, and lists its commands when run with none. No card shows it yet.
+
+restic does the copying, the locking and the reading back. The rulings are in
+`docs/DECISIONS.md`, and what it does not do is in `docs/LIMITATIONS.md`.
+
+## What is on the drive
+
+`Backups/NAME on COMPUTER/` holds everything, and nothing outside it is
+touched. The drive keeps what it had and is never formatted.
+
+| In it | What it is for |
+| --- | --- |
+| `files/` | restic's own store, locked |
+| `about.json` | Whose backup it is and when it last ran, readable before a password is asked |
+| `How to get these files back.txt` | The way back on any computer, without this program |
+
+Two keys open it: the password the person picked, on any computer, and this
+computer's own, in `~/.local/share/split-rock/backup/`, for its account alone to
+read. Passwords go to restic through pipes, never on a command line, in a file
+or in a variable.
+
+## What goes in
+
+The whole home folder, with apps' settings. Left out are caches, the Trash,
+Flathub's apps themselves (their settings go in), Steam's downloaded games,
+Ask's models, and anything else mounted inside the home, such as another drive.
+A file that can't be read is named in the answer, and the rest goes in.
+
+Every date is whole by itself, though only what changed is copied. Every day is
+kept for a month, every week for three months and every month for two years.
+The newest three always stay.
+
+## What holds
+
+- **A backup cut short costs nothing that was finished.** Pulling the drive,
+  losing power, a full drive or stopping by hand leaves every finished date
+  whole. The next backup looks the drive over, mends the index and carries on.
+- **The drive is never filled.** 256 MB stay free, since a full drive can't
+  even take an old date out. A first backup that can't fit is refused before
+  anything is copied, and one that runs out of room later takes its unfinished
+  part away again.
+- **Nothing that is here is replaced.** Files come back into a folder of their
+  own and are checked against the backup, then each takes its place only where
+  nothing is. The same file is left alone. One that differs goes beside it, as
+  `letter (from backup 26 Dec 2026).odt`. An app's settings come back only when
+  asked for by name, and go to `Settings from backup 26 Dec 2026/` where the app
+  has some already.
+- **A restore cut short changes nothing**, and starting it again carries on.
+- **A restore can be undone.** What it brought goes to the Trash as one folder.
+  A file changed since stays.
+- **Damage is said.** `check` reads the store's structure and `check all` every
+  byte. A restore names each file that didn't come whole and brings the rest.
+
+When something stops a job, the answer has `error`, a short name for the
+program to act on, and `words` for the person to read.
+
+## Checking it
+
+`tests/test_backup.py` runs the real restic on made-up homes and drives: pulled
+out during a backup and during a restore, power lost, full, read-only, damaged,
+wrong and forgotten passwords, and a restore onto another computer.
+`tests/real-backup.sh` pulls a drive out halfway on ext4, btrfs and NTFS disk
+images. It runs by hand, as root.

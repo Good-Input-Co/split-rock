@@ -23,13 +23,15 @@ Paths are from the repository root.
 | `tools/capability-trial/` | The capability trial: notes and mail against the real model, before the capability layer is built |
 | `skills/plasma/` | The settings skills Ask's front desk opens, each with its read-only look-around |
 | `tools/desk-trial/` | The trial: the front desk's 144 questions against the real model, on a computer that has it |
+| `docs/BACKUP.md` | Backups on another drive: what goes in, what is on the drive, how files come back, and what holds |
 | `docs/DESKTOP.md` | The desktop file, the command line, and how a Helper opens in a window of its own |
 | `data/` | The desktop file, Core's, Ask's and the broker's bus services, Core's systemd unit and autostart entry, filled in at build time; the model list and its licence |
-| `src/` | The Helpers, the change record and the notebook (`app/`); the guide reader (`guide/`); how a second start hands over (`desktop/`); `split-rock-admin`, the administrator's jobs (`admin/`); Core, the front desk (`core/`); Ask, its model and fence (`ask/`), and the front desk in front of the model (`desk/`); the broker (`broker/`); the register and Protector (`register/`); Codex's protocol client (`acp/`) and its window's conversation (`codex/`); the pretend assistant the tests use (`pretend/`) |
+| `src/` | The Helpers, the change record and the notebook (`app/`); the guide reader (`guide/`); how a second start hands over (`desktop/`); `split-rock-admin`, the administrator's jobs (`admin/`); `split-rock-backup`, which backs up to another drive (`backup/`); Core, the front desk (`core/`); Ask, its model and fence (`ask/`), and the front desk in front of the model (`desk/`); the broker (`broker/`); the register and Protector (`register/`); Codex's protocol client (`acp/`) and its window's conversation (`codex/`); the pretend assistant the tests use (`pretend/`) |
 | `qml/` | The Helpers' window and each Helper's card |
 | `tests/` | The tests, each run in its own home folder; `tests/bus/` holds the private bus Core's test runs on |
 | `guide/plasma/` | The troubleshooting guide's general Plasma entries, one known problem each; installed, though no Helper shows it now |
 | `tour/plasma/` | The tour's general Plasma steps; installed, though no Helper shows it now |
+| `tests/test_backup.py`, `tests/real-backup.sh` | Backups and restores with the real restic on made-up homes; the second, run by hand as root, on real file systems |
 | `tests/verify-guide.py` | Checks that the guide and the tour use the format Split Rock reads and show no terminal commands; a desktop runs the same script on its own entries |
 | `tests/verify-public.py` | Checks that public text is fit to publish; the other components run the same script |
 | `tools/run.sh` | Builds Split Rock and opens one Helper from the checkout |
