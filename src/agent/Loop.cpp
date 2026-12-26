@@ -159,6 +159,17 @@ QString misfit(const QString &ask, const Step &step)
         return QStringLiteral("The person's words name %1. They don't name %2. If they asked for the first only, call files_move for just those, by name.")
             .arg(named.mid(0, 10).join(QStringLiteral(", ")), rest.mid(0, 10).join(QStringLiteral(", ")));
     }
+    if (step.tool == QLatin1String("helper_open")) {
+        // The two windows a small model reaches for when it is stuck.
+        static const QHash<QString, QSet<QString>> about{
+            {QStringLiteral("restore"), wordsOf(QStringLiteral("restore point snapshot roll rollback whole system back earlier before yesterday week"))},
+            {QStringLiteral("health"), wordsOf(QStringLiteral("health healthy check checkup crash problem trouble slow wrong error warning broken issue"))}};
+        const auto window = about.constFind(step.args.value(QStringLiteral("helper")).toString());
+        if (window == about.cend() || !(window.value() & asked).isEmpty())
+            return {};
+        return QStringLiteral("The person didn't ask for that window. To undo one change, call history_put_back with its id from core_history. "
+                              "If nothing here can do what they asked, finish and say so.");
+    }
     const QString value = step.args.value(QStringLiteral("value")).toString();
     const QVariantMap choices = step.hold.value(QStringLiteral("choices")).toMap();
     const qsizetype chosen = fits(value + QLatin1Char(' ') + choices.value(value).toString());
@@ -260,6 +271,7 @@ void Loop::start(const QString &ask)
     m_leftOut.clear();
     m_seen.clear();
     m_doubts.clear();
+    m_failed.clear();
     m_calls = {};
     m_call = m_turns = m_faults = 0;
     m_faultWords.clear();
@@ -520,10 +532,17 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
             return;
         }
         const QString key = keyOf(tool, args);
+        // Trying a third time is only more waiting.
+        if (m_failed.value(key) >= 2) {
+            result(tool, refused(QStringLiteral("This was tried twice just now and failed both times. Don't try it again: finish, and say it wasn't done.")));
+            return;
+        }
         // Said once for each: the same call again is meant.
         if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, would.step); !doubt.isEmpty()) {
             m_doubts.insert(key, would.step);
-            m_leftOut.append({key, Undone{inWords(would.step), QStringLiteral("It didn't fit what you asked, so it was left out.")}});
+            // A window nobody asked for isn't missed.
+            if (tool != QLatin1String("helper_open"))
+                m_leftOut.append({key, Undone{inWords(would.step), QStringLiteral("It didn't fit what you asked, so it was left out.")}});
             result(tool, QJsonObject{{QStringLiteral("not added yet"), doubt + QStringLiteral(" If this is right as it is, call it again just the same.")}});
             return;
         }
@@ -551,7 +570,8 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
                                  {QStringLiteral("it would"), inWords(step)},
                                  {QStringLiteral("check"), tool == QLatin1String("files_move")
                                       ? QStringLiteral("Only files the person asked for? If not, call files_move again for just those, by name if need be: it takes this one's place.")
-                                      : QStringLiteral("If that isn't what the person asked for, call it again: the new one takes its place.")}});
+                                      : tool == QLatin1String("settings_change")
+                                      ? QStringLiteral("If that isn't what the person asked for, call it again: the new one takes its place.") : QStringLiteral("Only what the person asked for.")}});
     });
 }
 
@@ -580,6 +600,8 @@ void Loop::answer(bool yes, const QList<Made> &made)
             const Step &step = m_shown.at(i);
             const Made went = i < made.size() ? made.at(i) : Made{QStringLiteral("skipped"), QStringLiteral("It wasn't reached."), {}};
             const QString key = keyOf(step.tool, step.args);
+            if (went.went == QLatin1String("failed"))
+                ++m_failed[key];
             const auto before = std::find_if(m_made.begin(), m_made.end(), [&key](const auto &m) { return keyOf(m.first.tool, m.first.args) == key; });
             if (before == m_made.end())
                 m_made.append({step, went});

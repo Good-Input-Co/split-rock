@@ -148,6 +148,8 @@ private:
     // Changes sent back once because the person's words fit something else
     // better, by the call that made them.
     QHash<QString, Step> m_doubts;
+    // How often each has failed.
+    QHash<QString, int> m_failed;
     bool m_warned = false;
     bool m_doubted = false;
     bool m_sentBack = false;

@@ -734,6 +734,36 @@ private Q_SLOTS:
         }
     }
 
+    // Nor does it wander into a window nobody asked for, or try for ever.
+    void doesNotWander()
+    {
+        const Call restore{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("restore")}}};
+        Table stray({called({restore}), called({move("*.pdf")}), showPlan(), finish("done", QString())});
+        stray.job.start(1, QStringLiteral("tapping the touchpad used to click"));
+        QTRY_COMPARE(stray.plans, 1);
+        QCOMPARE(stray.steps().size(), 1);
+        QVERIFY(!stray.steps().first().contains(QStringLiteral("restore")));
+        QVERIFY(stray.job.yes(1, stray.token()));
+        QVERIFY(stray.ended());
+        QCOMPARE(stray.outcome(), QStringLiteral("done"));
+        QVERIFY(!stray.text().contains(QStringLiteral("left out")));
+        Table asked({called({restore}), showPlan()});
+        asked.job.start(1, QStringLiteral("take the computer back to a restore point"));
+        QTRY_COMPARE(asked.plans, 1);
+
+        Table stuck({called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), finish("cannot", QString())});
+        stuck.computer.fails = {QStringLiteral("*.pdf")};
+        stuck.job.start(1, QStringLiteral("move my papers"));
+        for (int i = 1; i <= 2; ++i) {
+            QTRY_COMPARE(stuck.plans, i);
+            QVERIFY(stuck.job.yes(1, stuck.token()));
+        }
+        QVERIFY(stuck.ended());
+        QCOMPARE(stuck.plans, 2);
+        QCOMPARE(stuck.computer.made.size(), 2);
+        QCOMPARE(stuck.outcome(), QStringLiteral("cannot"));
+    }
+
     // One file that can't be moved doesn't hide the ones that were.
     void saysWhenAMoveStopsPartway()
     {

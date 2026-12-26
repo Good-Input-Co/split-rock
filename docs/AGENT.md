@@ -42,6 +42,9 @@ model (`ASK.md`). Core itself still never calls a model (`CORE.md`).
   fits those words better, Core sends the step back to the model once before it
   joins the plan. The same again is taken as meant. If the model lets it drop,
   the person is told.
+- **It doesn't wander.** A window nobody asked for, Health check or Restore
+  points, is sent back the same way, and what failed twice isn't tried a third
+  time.
 - **Every change goes through the change record** (`app/ChangeRunner.h`), as
   the person and never as the administrator. It is written down with its way
   back before it is made, and What changed has it, with the words the person
