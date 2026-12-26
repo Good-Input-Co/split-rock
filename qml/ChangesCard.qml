@@ -34,7 +34,7 @@ HelperPage {
 
     function iconFor(kind) {
         return ({ own: Icons.undo, update: Icons.refresh, install: Icons.download, remove: Icons.trash,
-                  apps: Icons.box, settings: Icons.sliders, service: Icons.alert, restart: Icons.power })[kind] || Icons.history
+                  apps: Icons.box, settings: Icons.sliders, service: Icons.alert, cut: Icons.alert, restart: Icons.power })[kind] || Icons.history
     }
 
     // The row whose way back is being asked about, before it is done.
@@ -145,7 +145,7 @@ HelperPage {
 
     // A dot for each change, on its day.
     readonly property var hues: ({ own: "#6E8EF5", update: "#4C7DF0", install: "#3E8F7F", remove: "#E8755A", apps: "#3E8F7F",
-                                   settings: "#8E7BE0", service: "#E0A93B", restart: "#E0A93B" })
+                                   settings: "#8E7BE0", service: "#E0A93B", cut: "#E0A93B", restart: "#E0A93B" })
     picture: ChangesPicture {
         clock: card.clock
         picked: card.asking ? card.confirming.date : card.day
@@ -231,7 +231,7 @@ HelperPage {
                     readonly property bool asks: modelData.action === "ask" && modelData.help !== ""
                     readonly property bool canAct: modelData.action !== "" && modelData.action !== "ask"
                                                     && (modelData.action !== "undo" || !helpers.changing)
-                    standing: modelData.kind === "service" || modelData.kind === "restart" ? "warn" : ""
+                    standing: modelData.kind === "service" || modelData.kind === "cut" || modelData.kind === "restart" ? "warn" : ""
                     icon: card.iconFor(modelData.kind)
                     title: modelData.title
                     detail: modelData.detail
