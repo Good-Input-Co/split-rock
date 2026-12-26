@@ -36,6 +36,8 @@ Helpers::Helpers(const QString &store, QObject *parent)
     addChore(QStringLiteral("tidy"), m_tidy);
     m_bring = new BringOver(this);
     addChore(QStringLiteral("bring"), m_bring);
+    m_backup = new Backup(this);
+    addChore(QStringLiteral("backup"), m_backup);
     m_recent = new RecentChanges(this);
     m_recent->setRecords([this] { return m_runner->records(); });
     addChore(QStringLiteral("changes"), m_recent);
@@ -147,11 +149,13 @@ bool Helpers::openChore(const QString &asked, const QString &query)
     else if (name == QLatin1String("report"))
         m_report->check();
     else if (name == QLatin1String("changes"))
-        m_recent->check();
+        m_recent->checkAt(query);
     else if (name == QLatin1String("tidy"))
         m_tidy->check();
     else if (name == QLatin1String("bring"))
         m_bring->check();
+    else if (name == QLatin1String("backup"))
+        m_backup->check();
     return true;
 }
 
@@ -170,7 +174,10 @@ bool Helpers::putBack(const QString &id)
 {
     if (choreBusy() || m_runner->busy())
         return false;
-    const std::optional<ChangeProposal> change = m_recent->putBack(id);
+    if (!m_recent->putBack(id))
+        return false;
+    // Read afresh, so Undo brings back what the setting is now.
+    const std::optional<ChangeProposal> change = m_recent->putBackAll({id});
     if (!change)
         return false;
     const QString made = m_runner->make(*change, [this](const ChangeRunner::Record &record) {

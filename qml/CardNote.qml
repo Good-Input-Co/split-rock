@@ -19,7 +19,7 @@ Row {
     Text {
         width: parent.width - 20
         wrapMode: Text.WordWrap
-        text: note.link !== "" ? note.text + "  <a href=\"" + note.link + "\">Read it</a>" : note.text
+        text: note.link !== "" ? note.text + "  <a href=\"" + note.link + "\">" + qsTr("Read it") + "</a>" : note.text
         textFormat: note.link !== "" ? Text.StyledText : Text.PlainText
         linkColor: theme.accent
         color: theme.text

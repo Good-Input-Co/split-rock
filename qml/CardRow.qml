@@ -36,7 +36,7 @@ Rectangle {
     property string list
     // The list by the names people know, where it has them (Fold.entries).
     property var entries: []
-    property string listTitle: "Show which"
+    property string listTitle: qsTr("Show which")
     // Under its words, in the row's tone, such as New version.
     property string tag
     // Done, or in: a tick at its end.
@@ -69,8 +69,8 @@ Rectangle {
     readonly property bool reads: title !== ""
     Accessible.role: checkable || switches ? Accessible.CheckBox : tappable ? Accessible.Button : Accessible.StaticText
     Accessible.name: title
-    Accessible.description: [standing === "bad" ? "Needs attention" : standing === "warn" ? "Worth a look" : "",
-        ticked ? "Done" : "", tag, detail, trailing, button !== "" ? button : action].filter(words => words !== "").map(words => words.replace(/\.$/, "")).join(". ")
+    Accessible.description: [standing === "bad" ? qsTr("Needs attention") : standing === "warn" ? qsTr("Worth a look") : "",
+        ticked ? qsTr("Done") : "", tag, detail, trailing, button !== "" ? button : action].filter(words => words !== "").map(words => words.replace(/\.$/, "")).join(". ")
     Accessible.focusable: true
     Accessible.checkable: checkable || switches
     Accessible.checked: checked

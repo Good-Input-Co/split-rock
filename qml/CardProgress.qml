@@ -10,7 +10,7 @@ Column {
     // "3 of 12" beside what it is doing; off where the count means nothing.
     property bool showCount: true
     // How far, in words of the card's own, such as "4 GB of 12 GB".
-    property string count: progress.done + " of " + progress.total
+    property string count: qsTr("%1 of %2").arg(progress.done).arg(progress.total)
     property color tone: theme.accent
     property alias barObjectName: bar.objectName
     width: parent ? parent.width : 0

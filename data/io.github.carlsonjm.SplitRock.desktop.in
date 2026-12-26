@@ -1,7 +1,15 @@
 [Desktop Entry]
 Type=Application
 Name=Helpers
+Name[de]=Helfer
+Name[es]=Ayudantes
+Name[fr]=Assistants
+Name[pt_BR]=Ajudantes
 Comment=Updates, space, health and repairs for this computer
+Comment[de]=Aktualisierungen, Speicherplatz, Zustand und Reparaturen für diesen Computer
+Comment[es]=Actualizaciones, espacio, estado y reparaciones de este ordenador
+Comment[fr]=Mises à jour, espace, santé et réparations de cet ordinateur
+Comment[pt_BR]=Atualizações, espaço, saúde e reparos deste computador
 Exec=@SPLIT_ROCK_PROGRAM@ --card health
 Icon=io.github.carlsonjm.SplitRock
 Categories=Utility;System;

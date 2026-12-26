@@ -2,6 +2,7 @@
 //
 // Split Rock Settings, shown off screen against Ask on a bus of the test's
 // own: Ask's switch, who answers, the model and Codex, each from its row.
+#include "app/QmlContext.h"
 #include "ask/Ask.h"
 #include "ask/AskService.h"
 #include "ask/LocalModel.h"
@@ -100,6 +101,7 @@ private Q_SLOTS:
         QVERIFY(settings.installed());
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty(QStringLiteral("askSettings"), &settings);
+        exposeProduct(engine.rootContext());
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qml/SettingsWindow.qml")));
         std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow *>(component.create(engine.rootContext())));
         QVERIFY2(window, qPrintable(component.errorString()));

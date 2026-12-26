@@ -27,25 +27,26 @@ Item {
     // The ones Search lists: Protector and Report a problem only where they are
     // set up, or already open here.
     readonly property var all: [
-        { id: "update", name: "Update", icon: Icons.refresh },
-        { id: "health", name: "Health check", icon: Icons.pulse },
-        { id: "changes", name: "What changed", icon: Icons.history },
-        { id: "restore", name: "Restore points", icon: Icons.undo },
-        { id: "install", name: "Install a new app", icon: Icons.download },
-        { id: "apps", name: "Your apps", icon: Icons.apps },
-        { id: "space", name: "Free up space", icon: Icons.drive },
-        { id: "tidy", name: "Tidy up Downloads", icon: Icons.folder },
-        { id: "bring", name: "Bring your things", icon: Icons.external },
-        { id: "pc", name: "Check this PC", icon: Icons.laptop }
-    ].concat(helpers.protector.here || helpers.chore === "protector" ? [{ id: "protector", name: "Protector", icon: Icons.shield }] : [])
-     .concat(helpers.report.here || helpers.chore === "report" ? [{ id: "report", name: "Report a problem", icon: Icons.chat }] : [])
+        { id: "update", name: qsTr("Update"), icon: Icons.refresh },
+        { id: "health", name: qsTr("Health check"), icon: Icons.pulse },
+        { id: "changes", name: qsTr("What changed"), icon: Icons.history },
+        { id: "restore", name: qsTr("Restore points"), icon: Icons.undo },
+        { id: "backup", name: qsTr("Backup"), icon: Icons.box },
+        { id: "install", name: qsTr("Install a new app"), icon: Icons.download },
+        { id: "apps", name: qsTr("Your apps"), icon: Icons.apps },
+        { id: "space", name: qsTr("Free up space"), icon: Icons.drive },
+        { id: "tidy", name: qsTr("Tidy up Downloads"), icon: Icons.folder },
+        { id: "bring", name: qsTr("Bring your things"), icon: Icons.external },
+        { id: "pc", name: qsTr("Check this PC"), icon: Icons.laptop }
+    ].concat(helpers.protector.here || helpers.chore === "protector" ? [{ id: "protector", name: qsTr("Protector"), icon: Icons.shield }] : [])
+     .concat(helpers.report.here || helpers.chore === "report" ? [{ id: "report", name: qsTr("Report a problem"), icon: Icons.chat }] : [])
     readonly property string current: helpers.chore === "install" && helpers.install.yours ? "apps" : helpers.chore
 
     height: 44
     width: Math.min(room, line.width + 12)
     activeFocusOnTab: true
     Accessible.role: Accessible.ButtonMenu
-    Accessible.name: name + (fact === "" ? "" : ", " + fact) + ", all Helpers"
+    Accessible.name: qsTr("%1, all Helpers").arg(name + (fact === "" ? "" : ", " + fact))
     Accessible.onPressAction: toggle()
     Keys.onSpacePressed: show()
     Keys.onReturnPressed: show()
@@ -71,8 +72,12 @@ Item {
             show()
     }
     function pick(id) {
-        if (!open || (held && id !== current))
+        if (!open)
             return
+        if (held && id !== current) {
+            root.Accessible.announce(words.text, Accessible.Assertive)
+            return
+        }
         // To the page first, so its name is not said on the way.
         if (id !== current && helpers.openChore(id))
             root.window.toPage()
@@ -236,7 +241,7 @@ Item {
         border.width: 1
         border.color: theme.tint(theme.dark ? 0.2 : 0.16)
         Accessible.role: Accessible.PopupMenu
-        Accessible.name: "All Helpers"
+        Accessible.name: qsTr("All Helpers")
 
         Taken { anchors.fill: parent }
         Item {
@@ -253,7 +258,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: root.name + " is changing something. The others open when it's done."
+                text: qsTr("%1 is changing something. The others open when it's done.").arg(root.name)
                 color: theme.quiet
                 font.pixelSize: 13
             }
@@ -301,7 +306,8 @@ Item {
                     border.color: theme.tint(0.3)
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: modelData.name
-                    Accessible.checkable: true
+                    Accessible.description: off ? words.text : ""
+                    Accessible.checkable: here
                     Accessible.checked: here
                     Accessible.focused: list.activeFocus && list.at === index
                     Accessible.onPressAction: root.pick(modelData.id)

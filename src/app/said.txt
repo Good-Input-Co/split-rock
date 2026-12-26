@@ -1,0 +1,1429 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# What the Helpers write in src/ and a window shows, a phrase to a line, under
+# the file that writes it. The Helpers keep writing English; the window asks
+# for the person's language as it shows it (src/app/Said.h).
+#
+#   Last updated %1.     a phrase, %1 where something is filled in
+#   ~ yesterday          words that are filled in, or stand alone
+#   ! Repair them        shown in English until a second reader has seen the
+#                        translations: losing data, keys and restore points
+#   ... <- ...           what the file has instead, where it puts the phrase
+#                        together from pieces; <- - where no file has it
+#   ... <- [file] ...    the same, in another file
+#
+# A phrase listed with no full stop is known with one too.
+#
+# tools/messages.py puts them in the template, and fails when a file no longer
+# has the words of its phrase. A phrase that isn't here is shown in English.
+
+[src/app/HealthCheck.cpp]
+~ today
+~ yesterday
+~ %1 days ago
+~ the desktop
+~ the window manager
+~ the password keeper
+~ the desktop's background helper
+~ the desktop's file picker
+Battery
+It reports a fault: %1. Keep an eye on it while it charges.
+Holds %1% of its original charge. It runs out sooner than it did new.
+Holds %1% of its original charge.
+Copy for help
+Ask about it
+Ask about them
+Services
+Everything that runs in the background started.
+One didn't start: %1.
+%1 didn't start: %2.
+Space
+%1 free of %2.
+Free up space
+Drive
+The drive reports a problem. Copy your files somewhere safe soon.
+It reports %1% of its life used.
+It reports no problems.
+Updates
+Last updated %1.
+Check for updates
+Restore points
+You're running restore point %1. Changes to the system are gone after a restart unless you keep it.
+This computer doesn't take them, so a bad update can't be gone back from.
+The last one couldn't be taken (%1). Updates and installs stop before changing anything until one can be. <- The last one couldn't be taken (%1)
+The last one couldn't be taken (%1): the drive was too full. Updates and installs stop before changing anything until one can be. <- : the drive was too full
+The place they are kept is gone, so none can be taken. Updates and installs stop before changing anything until one can be. <- The place they are kept is gone, so none can be taken
+Repair them
+%1 kept; the newest is from %2.
+See them
+Taken before each change.
+Settings files
+An update brought a newer version of 1 system settings file.
+Updates brought newer versions of %1 system settings files.
+Yours stay in use, which is usual; it matters only if something stops working.
+Crashes
+Nothing crashed this week.
+1 this week: %1.
+%1 this week: %2.
+~ the desktop (%1) <- the desktop
+~ the window manager (%1) <- the window manager
+~ the password keeper (%1) <- the password keeper
+~ the desktop's background helper (%1) <- the desktop's background helper
+~ the desktop's file picker (%1) <- the desktop's file picker
+Old copies
+Copies of past updates take %1.
+Restart
+A restart finishes the last update. Until then, some devices and apps may not work.
+Installing
+An update was cut off and left part of the system half changed. Your files are safe. Go back to the restore point from before that update, then update again.
+An update or install was cut off, so nothing else can install until it's put right.
+Put it right
+Installed apps
+The list of what's installed has a problem.
+The list of what's installed has %1 problems.
+Security check
+The weekly security check last ran %1.
+Open Protector
+The weekly security check found one thing worth a look.
+The weekly security check found %1 things worth a look.
+Checked %1; nothing to fix.
+Old downloads
+%1 files you downloaded over three months ago and haven't opened since take %2.
+Show them
+Backup
+Open Backup
+
+[src/app/RecentChanges.cpp]
+~ on %1 <- on 
+~ the Plasma desktop
+~ the Plasma desktop %1 <- the Plasma desktop
+~ the Linux kernel
+~ the Linux kernel %1 <- the Linux kernel
+~ the graphics drivers
+~ the NVIDIA driver
+~ the devices' firmware
+~ the system's core services
+~ sound
+~ the network
+~ printing
+~ %1 more
+~ %1 others <- others
+Look, colors and fonts
+Go back
+Put back %1
+Tried from a card, and it didn't work
+Made from a card; putting it back didn't work
+Made from a card you approved, at %1
+Undo
+1 part of the system updated <- 1 part of the system %1
+1 part of the system installed <- 1 part of the system %1
+1 part of the system removed <- 1 part of the system %1
+%1 parts of the system updated <- %1 parts of the system %2
+%1 parts of the system installed <- %1 parts of the system %2
+%1 parts of the system removed <- %1 parts of the system %2
+Updated %1
+Installed %1
+Removed %1
+Nothing a person would notice by name
+Including %1
+And 1 part of the system
+And %1 parts of the system
+%1 updated
+From Flathub
+Go back to the %1 you had before?
+It updated %1 at %2.
+Needs your password.
+No password needed.
+The version before
+%1 as it was before %2
+Your next update brings the new version again
+Apps from Flathub
+~ installed %1
+~ removed %1
+~ updated %1
+Settings saved by you or the desktop
+Back as it was
+Put back
+Put it back as it was?
+%1, at %2 %3.
+Goes back as it was before %1 <- Goes back as it was before %2
+What changed keeps it, with Undo, like every change from a card
+Open in Settings
+Stopped working: %1
+A background service, %1
+A background service of yours, %1
+Said "%1"
+Start it again
+Start %1 again?
+It stopped %1 at %2.
+It's part of the system, so it needs your password.
+It said nothing about why
+What it said last
+Nothing to undo
+It only starts the service again
+A restart finishes the last update
+A new Linux kernel is installed; until a restart, some devices and apps may not work
+Through Protector, at %1
+Tried through Protector, and it didn't work
+Putting it back: %1
+~ Putting it back
+Put back as it was. Undo is on its row, at the top.
+It can't be started from here: the system's part of %1 isn't installed as it should be.
+Starting %1 again
+%1 is running again.
+It wasn't started: the password wasn't given.
+%1 stopped again. Copy for help has what it said.
+%1 stopped again. It said: %2
+It can't go back from here: the system's part of %1 isn't installed as it should be.
+Taking %1 back to the version before
+%1 is back to the version before.
+It didn't go back: the password wasn't given.
+~ Going back
+This computer was too busy to look at everything, so some changes may be missing. Look again in a moment.
+Cut off: %1
+~ installing %1
+~ removing %1
+~ updating the computer
+~ free up space <- [src/admin/split-rock-admin] Free up space
+It started at %1, and the computer stopped before it finished, as when the power goes
+To Good Input, at %1
+Good Input deleted it, at %1
+Open Check this PC
+You made it from a card, and Undo puts it back.
+The value from before is kept.
+It can go back to the version before.
+A restore point can take the computer back.
+You can change it back in Settings.
+It can be started again.
+A restart finishes it.
+Protector has the rest.
+There is no automatic way back for this one.
+Undone %1
+You put it back
+That change isn't in the list any more.
+Undoing this one needs your password. Open What changed for it. <- [src/main.cpp] Undoing this one needs your password. Open What changed for it.
+It couldn't be undone. What changed has the details. <- [src/main.cpp] It couldn't be undone. What changed has the details.
+The setting didn't take its old value. <- [src/main.cpp] The setting didn't take its old value.
+Not every setting took its old value. <- [src/main.cpp] Not every setting took its old value.
+It couldn't be written down first, so nothing was changed. <- [src/main.cpp] It couldn't be written down first, so nothing was changed.
+
+[src/app/SettingRows.cpp]
+~ Windows and effects
+~ Window rules
+~ Panels and desktop widgets
+~ Plasma style
+~ Mouse, touchpad and pointer
+~ Keyboard layout
+~ Keyboard shortcuts
+~ Power and sleep
+~ Screen lock
+~ Notifications
+~ Default apps
+~ File search
+~ Password storage <- [src/app/RecentChanges.cpp] Password storage
+~ Apps that start at sign-in <- [src/app/RecentChanges.cpp] Apps that start at sign-in
+~ Background services <- [src/app/RecentChanges.cpp] Background services
+~ Accessibility
+~ Date and time
+~ Language and region
+~ Displays
+%1 set to %2
+%1 back to the default, from %2
+%1 changed from %2 to %3
+~ Built-in screen
+~ Screen on %1
+~ %1 × %2 at %3 Hz
+~ upright
+~ turned left
+~ upside down
+~ turned right
+~ Digital clock
+~ Application launcher
+~ Application menu
+~ Task manager
+~ System tray
+~ Show desktop
+~ Spacer
+~ Sticky note
+~ Audio volume
+~ Networks
+~ Disks and devices
+~ Folder view
+~ web links
+~ web pages
+~ email links
+~ text files
+~ pictures (%1)
+~ videos (%1)
+~ music (%1)
+~ none
+~ never
+~ 1 hour
+~ %1 hours
+~ 1 minute
+~ %1 minutes
+~ %1 seconds
+~ not set
+~ empty
+~ the default
+~ true <-
+~ false <-
+%1: %2
+%1: %2 to %3
+%1: scale %2 to %3
+%1: resolution changed
+%1 turned on <- %1 turned %2
+%1 turned off <- %1 turned %2
+With %1
+%1 moved
+Was at %1, now at %2
+Was %1, now %2
+Shortcut added for %1
+Now %1
+Shortcut for %1 removed
+Was %1
+Shortcut for %1 changed
+Wallpaper changed
+A panel was added
+A panel was removed
+Added the %1 widget
+Removed the %1 widget
+A widget changed to %1
+%1 effect turned on <- %1 effect turned %2
+%1 effect turned off <- %1 effect turned %2
+Night Light turned on <- Night Light turned %1
+Night Light turned off <- Night Light turned %1
+Night Light: %1
+~ Colors
+~ Global theme
+~ Icons
+Accent color changed
+Font changed
+Pointer: %1 to %2
+Pointer size: %1 to %2
+Keyboard layouts changed
+~ Plugged in
+~ On low battery
+~ On battery
+~ screen turns off
+~ screen dims
+~ computer sleeps
+%1, the %2 after %3
+Was after %1
+Locking by itself turned on <- Locking by itself turned %1
+Locking by itself turned off <- Locking by itself turned %1
+Screen no longer locks by itself
+Screen locks after %1
+Was: never
+Locking after sleep turned on <- Locking after sleep turned %1
+Locking after sleep turned off <- Locking after sleep turned %1
+Default app for %1 changed
+%1 and %2 more
+~ on
+~ off
+~ Black
+~ White
+~ Gray
+~ Red
+~ Orange
+~ Yellow
+~ Green
+~ Teal
+~ Blue
+~ Purple
+~ Pink
+~ %1 scale
+~ %1 resolution
+~ %1 rotation
+~ %1 position
+~ Font
+~ Fixed width font
+~ Small font
+~ %1 effect <- %1 effect turned %2
+~ Night Light <- Night Light turned %1
+~ Shortcut for %1
+~ Accent color <- Accent color changed
+~ Pointer <- Pointer: %1 to %2
+~ Pointer size <- Pointer size: %1 to %2
+~ Keyboard layouts <- Keyboard layouts changed
+~ Locking by itself <- Locking by itself turned %1
+~ Locking after sleep <- Locking after sleep turned %1
+~ Screen locks <- Screen locks after %1
+~ Default app for %1 <- Default app for %1 changed
+~ %1, the %2 <- %1, the %2 after %3
+%1 can't be put back from here.
+The wallpaper from before, %1, isn't on this computer any more.
+It is as it was already.
+Put back: %1
+Put back %1 settings
+You asked for it back as it was before %1.
+
+[src/app/Chore.cpp]
+~ under 1 MB <- [src/app/AppInstall.cpp] Under 1 MB
+Nothing was changed: it couldn't be written in the notebook first. %1
+Waiting for your password
+Restore points work again.
+The password prompt was closed, so nothing was repaired.
+The drive is too full for a restore point. Free up some space, then try again.
+The computer was started from a restore point, which can't be changed. Restart it as usual, then try again.
+They couldn't be repaired, and nothing else was changed.
+Getting ready: %1 packages
+Getting ready
+Checking what's new
+~ Downloading %1 <- Downloading
+Downloading
+Checking it's genuine
+Checking there's room
+Finishing up
+~ Installing %1 <- [src/app/AppInstall.cpp] Installing %1
+~ Removing %1 <- [src/app/AppInstall.cpp] Removing %1
+The password prompt was closed, so nothing was changed.
+%1 couldn't start: this computer has no password prompt for it.
+%1 is still running. It carries on by itself, and What changed shows when it's done.
+Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was installed.
+The computer was started from a restore point, so nothing was changed. Keep it from Restore points, or restart as usual, then try again.
+The drive is too full for a restore point, so nothing was changed. Free up some space, or carry on without one: then this can't be gone back from.
+One is taken before each change, so it can be gone back from. This one couldn't be, so nothing was changed. Carry on without one and this change can't be gone back from.
+It needs newer parts of the system than this computer has and wouldn't open, so it wasn't installed. Update this computer, then try again.
+There wasn't enough free space to check that it opens here, so nothing was installed. Free up some space, then try again.
+It couldn't be checked that it opens on this computer, so nothing was installed. Update this computer, then try again.
+It needs newer parts of the system than this computer has and wouldn't open, so it wasn't installed. Those parts are waiting for %1's matching build: it can install once Update brings them. If Flathub has it, that one can install now.
+Another change is still running, so nothing was changed. Try again when it has finished; What changed shows when it's done.
+Something else was installing, so nothing was changed. Try again when it has finished. If nothing is, open Update: it can put right one that was cut off.
+The disk filled up during the download, so nothing was changed. Free up some space and try again.
+This computer's list of apps is older than the one online, so nothing was changed. Update this computer, then try again.
+Nothing could be downloaded. Check the internet connection and try again; nothing was changed.
+There wasn't enough free space, so nothing was changed.
+An earlier update was cut off and left part of the system half changed, so nothing was changed now. Open Update for what to do.
+Some packages couldn't be checked as genuine, so nothing was installed. This is usually the security keys being out of date.
+A download didn't match its maker's signature, so nothing was installed. Usually it was cut short. The bad copy has been cleared away: try again. If it happens again, try later: the server may be at fault.
+Two packages wanted the same file, so nothing was installed.
+Other apps on this computer need it, so nothing was removed.
+Something installed on this computer is in the way, often an app from outside the official shelf. Nothing was installed.
+%1 was stopped.
+%1 didn't finish. Nothing more was changed; the system's log has what happened.
+Nothing more was changed; the system's log has what happened.
+%1 could not be started.
+~ The update <- [src/app/SystemUpdate.cpp] The update
+~ Freeing up space <- [src/app/SpaceCleanup.cpp] Freeing up space
+~ Adding the app store <- [src/app/AppInstall.cpp] Adding the app store
+Installing %1 of %2: %3 <- %1 %2 of %3: %4
+Removing %1 of %2: %3 <- %1 %2 of %3: %4
+The password wasn't right, so nothing was changed.
+Nothing could be started.
+
+[src/app/RestorePoints.cpp]
+~ Today, %1
+~ Yesterday, %1
+~ today, %1 <- Today, %1
+~ yesterday, %1 <- Yesterday, %1
+Hourly restore point
+When the computer started
+Before updating the computer
+Before freeing up space
+Before installing %1
+Before removing %1
+Before updating %1
+Before a change: %1
+Before installing a community app
+Before installing a downloaded package
+Before removing apps
+Restore point
+The computer clears old ones by itself and keeps the newest %1. <- The computer clears old ones by itself and keeps %1.
+The computer clears old ones by itself and keeps the newest %1, plus %2 marked important, such as those before a new kernel. <- the newest %1, plus %2 marked important, such as those before a new kernel
+Pick the one from %1, number %2.
+To keep it, restart normally and install Btrfs Assistant: it puts a restore point back.
+If it's right, open %1 again and press Keep this.
+Restart the computer.
+In the startup menu, open Snapshots.
+Look around. Nothing is kept until you say so: restarting normally comes back to now.
+In the startup menu, open the snapshots entry.
+Then start the line below its date.
+The computer was too busy to read the list. Nothing changed.
+The list wasn't shown, because the password box was closed. Nothing changed.
+The list couldn't be read just now. Nothing changed.
+Nothing was deleted: it couldn't be written in the notebook first. %1
+Nothing was deleted, because the password box was closed.
+The restore points couldn't be deleted. Nothing more was changed.
+%1 came free.
+Restore point %1 is deleted.
+%1 older restore points are deleted.
+
+[src/app/PackageNames.cpp]
+~ Manual pages
+~ Startup menu (%1) <- Startup menu (Limine)
+~ The system's core (Linux)
+~ Device firmware
+~ Spell checking (Hunspell)
+~ Graphics drivers (%1) <- Graphics drivers (Mesa)
+~ Sound (PipeWire)
+~ Network connections
+~ Plasma desktop
+
+[src/app/SystemUpdate.cpp]
+A new Linux kernel
+~ Linux kernel
+Linux kernel (LTS)
+~ NVIDIA graphics drivers
+~ Graphics drivers
+~ Device firmware files
+~ System services
+~ The core system library
+KWin, which draws the windows
+Qt, which apps are drawn with
+Small update
+New
+new build
+Some updates are waiting for %1
+System updates are waiting for %1
+%1 is out, and %2's matching build isn't yet. <- %1 %2 out, and %3's matching build isn't yet.
+%1 are out, and %2's matching build isn't yet. <- %1 %2 out, and %3's matching build isn't yet.
+Until it is, %1 and everything built on it stay as they are, so Cards, Search and Status keep working. <- , so Cards, Search and Status keep working
+Until it is, %1 and everything built on them stay as they are, so Cards, Search and Status keep working. <- , so Cards, Search and Status keep working
+Until it is, %1 and everything built on it stay as they are. <- Until it is, %2 and everything built on %3 stay as they are%4.
+Until it is, %1 and everything built on them stay as they are. <- Until it is, %2 and everything built on %3 stay as they are%4.
+Everything else can update now.
+Parts that use %1
+A restore point is taken first.
+When %1's build is out, usually within a few hours, Update brings the waiting ones too. <- , usually within a few hours
+When %1's build is out, Update brings the waiting ones too. <- 's build is out%3, Update brings the waiting ones too.
+Everything in this system update is tied to %1, so it all waits, so Cards, Search and Status keep working. <- , so Cards, Search and Status keep working
+Everything in this system update is tied to %1, so it all waits. <- Everything in this system update is tied to %2, so it all waits%3.%4
+Your apps can update now.
+Everything else in this update
+System updates resume once %1's build is out, usually within a few hours. <- , usually within a few hours
+System updates resume once %1's build is out. <- System updates resume once %1's build is out%2.
+Open Update again then.
+Apps: %1 <- Apps:
+~ app
+1 app
+%1 apps
+1 package
+%1 packages
+The rest of the system
+The rest of the system, like %1 <- , like
+Something is installing right now, so nothing was changed. Try again when it has finished.
+It couldn't be put right, and nothing was changed.
+An earlier update was cut off and left part of the system half changed. Health check says what to ask.
+This computer was started from a restore point, so updates wait. Keep it from Restore points, or restart as usual, then update.
+An update or install was cut off, so nothing can install until it's put right. Open Update to do that.
+inputOS is checking what the last update left when it was cut off. Try again in a few minutes.
+Something else is installing right now. Try again when it has finished.
+Only %1 is free, and an update needs room to unpack. Free up some space first. <- Only %1 GB is free, and an update needs room to unpack. Free up some space first.
+Space is getting low: %1 free. <- Space is getting low: %1 GB free.
+Plug in first: the battery is at %1%, and an update that stops halfway can leave the computer unable to start.
+Plugging in is safer. The battery is at %1%.
+This computer doesn't take restore points, so this update can't be gone back from.
+This brings KDE Plasma %1. Check Shuffle has its update for Plasma %1 first, or parts of Shuffle may not start after the restart.
+This brings KWin %1, which draws the windows. Check Shuffle has its update for it first, or Shuffle's Cards may not start after the restart.
+Arch posted a notice since your last update. Read it first: some updates need a step by hand.
+Arch posted %1 notices since your last update. Read them first: some updates need a step by hand.
+Something new arrived that's tied to the updates still waiting, so nothing was changed. Open Update again to see what can go ahead now.
+Some updates are waiting for %1's matching build, so nothing was changed. Open Update again to update the rest.
+Some updates haven't reached the download server yet, so nothing was changed. Try again in a few hours.
+Looking over the computer
+Updating your apps
+The system found nothing to install for itself. Its lists of updates may be behind. Try again in a few hours.
+
+[src/app/AppInstall.cpp]
+~ this system
+Web app
+Android app
+Installed on this computer
+%1 is part of Android, so it stays.
+No package on this computer owns %1, so nothing was removed.
+%1 is part of what the system runs on, so it stays.
+Nothing was removed: it couldn't be checked whether the system runs on %1.
+Getting it from Flathub
+The browser that installed %1 couldn't be told from its entry, so nothing was removed.
+%1 opened: tap ⋮ at its top right, then Uninstall %1
+Removing it
+%1 stays: Uninstall wasn't picked from its menu.
+Fetching the list of apps
+Adding Flathub's apps
+
+[src/app/SpaceCleanup.cpp]
+and %1 more
+Clearing old versions of installed apps
+Trimming the system logs
+Clearing crash reports
+Removing parts nothing uses
+Clearing old cache files
+Clearing community apps' build files
+Emptying the trash
+Removing app parts nothing uses
+Clearing older restore points
+Old versions of installed apps
+Copies kept from earlier updates. The copy of each app you're using now always stays.
+no longer installed
+an older copy
+%1 older copies
+System parts
+1 item
+%1 items
+1 part
+%1 parts
+Unfinished app downloads
+Left by updates that stopped partway. Nothing installed uses them.
+Unfinished downloads
+Parts nothing uses
+Installed for an app since removed. Only the ones listed are removed, each by name. Tools and files for building software always stay.
+Your apps' log
+System log
+System logs
+Records of what the computer did. The most recent stay.
+Crash reports
+Saved when an app crashed. Only needed to report that crash.
+Old cache files
+Apps' spare copies, over a month old. Some may still be in use; apps make or download those again.
+Apps' spare copies, unused for a month. Apps make them again when needed.
+Community apps' build files
+Left from building community apps. Fetched again for the next update.
+Trash
+1 thing you deleted. Emptied for good. <- 1 thing you deleted. Emptied for good
+%1 things you deleted. Emptied for good. <- %1 things you deleted. Emptied for good
+1 thing you deleted. Emptied for good, on every drive. <- , on every drive.
+%1 things you deleted. Emptied for good, on every drive. <- , on every drive.
+App parts nothing uses
+Shared parts left by apps from Discover or Flathub that are gone.
+%1 of %2. The newest %3 always stay, so you can still go back to before the last change. How much comes free shows once they're gone.
+Older restore points
+The drive is too full for a restore point, so nothing was changed. Clear something else with the unused parts to make room, or carry on without one.
+Measuring what came free
+Some of it is still held by restore points, which keep their own copy of what they saw. It comes free as the computer clears old ones by itself.
+The parts nothing uses were left: no restore point could be taken before removing them.
+Checking the trash
+The Trash holds something it didn't when you looked, so nothing was cleared. See what is in it now, then tick it again.
+What is in the Trash couldn't be checked again, so nothing was cleared. Try again in a moment.
+The Trash was left: something was put in it while the rest was cleared.
+
+[src/app/TidyUp.cpp]
+%1 holds %2. <- holds
+%1 hold %2. <- hold
+Installers you've used
+Copies
+Not opened in 30 days
+Screenshots
+Folders
+The same as %1
+Windows only
+Kept: you run it from here
+%1 is installed
+Last opened %1
+changed %1 <- Folder · changed %1
+Folder <- Folder · changed %1
+~ 1 file
+~ %1 files
+1 Windows program, which doesn't run here
+%1 Windows programs, which don't run here
+%1 for apps already installed, or for Windows
+%1 for apps already installed
+Kept: apps you run from here
+"%1", the same as the one it copies
+%1 like "%2", the same as the one they copy
+Look before you tick
+%1.
+%1 in %2 <- in %1
+%1 in %2 and in %3 <- in %1
+%1 on the Desktop <- on the Desktop
+%1 in %2 and on the Desktop <- on the Desktop
+~ Downloads <- -
+1 folder, with all it holds. Look before you tick
+%1 folders, each with all it holds. Look before you tick
+Nothing was moved: it couldn't be written in the notebook first. %1
+%1 couldn't be moved.
+Nothing could be moved to the Trash. The files may have moved, or the Trash may be on another drive.
+
+[src/app/ProtectorHelper.cpp]
+~ Marking it as seen
+~ Keeping it
+~ Stopping it
+~ Repairing restore points
+~ Starting it again
+~ Deleting it
+~ Turning the firewall on
+~ Turning the firewall off
+~ Turning remote login on
+~ Turning remote login off
+~ Tightening the system
+~ Loosening the system
+~ Turning it on
+~ Turning it off
+~ Running the security check
+Protector isn't running, so nothing was changed.
+That didn't go through: %1.
+%1 didn't finish; nothing more was changed.
+~ Finding the hourly copies
+~ Looking in the copy
+~ Bringing it back
+
+[src/register/Protector.cpp]
+~ your SSH or signing keys
+~ the desktop's saved passwords
+~ a browser's saved passwords and sign-ins
+%1 read %2
+System tightening on, as inputOS starts <- [src/register/Protector.cpp] System tightening on, as inputOS starts
+Protector saw many more of these this hour
+More than %1 warnings of one kind came in an hour, so Protector stopped saying each one. Look in Protector.
+Brought back %1 from an hourly copy
+Deleted %1 for good
+A background service was changed
+A new background service was added
+“%1” now starts with the computer, for everyone on it. If you didn't add it, stop it; you can put it back from Protector.
+%1 will start when you sign in
+An app you installed set itself to start each time you sign in.
+A program you may not know will start when you sign in
+“%1” runs a program from outside the app store and the system: %2. If you didn't set this up, stop it; you can put it back from Protector.
+Something is loading itself into every program
+%1 is set to load into every program that starts. Hidden malware does this; ordinary apps don't. Get help before you sign in to anything.
+A second administrator account appeared
+A new account, %1, was added
+“%1” has the administrator's full rights. If you didn't make it, get help before signing in again.
+Someone can now sign in to this computer as %1. If you didn't add them, remove the account in %2. <- Someone can now sign in to this computer as %2. If you didn't add them, remove the account in %1.
+“%1” stopped working
+A part of the system that runs in the background (%1) stopped. Starting it again usually brings it back; if it stops again, Health check shows what it said last.
+The hourly copies of your files stopped
+The newest is from %1, so a file changed or deleted since then can't be brought back from Protector.
+There are none yet, so a file changed or deleted can't be brought back from Protector.
+The drive is reporting errors
+The system's drive (%1) counted %2 read or write errors. Copy your files somewhere safe soon, then open Health check.
+An update was cut off
+An update stopped part way, so nothing can be installed or updated until it's put right. Open Update to do that.
+Restore points have stopped
+The drive is too full to take one, so a change stopped before it changed anything, and updates and installs will too. Free up some space.
+One couldn't be taken, so a change stopped before it changed anything, and updates and installs will too until they're repaired.
+Repair restore points
+“%1” is an installer from the web
+Apps from Flathub and inputOS's own shelf are checked before they reach you; this one isn't. Protector found nothing known in it, but run it only if you trust where it came from. Most apps are in Install an app.
+Protector set a harmful download aside
+“%1” matches %2, a known harmful program, so it was moved where it can't run. Nothing else was touched. You can put it back from Protector.
+~ a listed signature
+A harmful download couldn't be set aside
+“%1” matches %2, a known harmful program, but it couldn't be moved (%3). Don't open it; delete it from Downloads.
+Needs the system's audit service, which isn't running.
+%1 (%2) opened %3, which only the program they belong to should read. Programs that steal passwords do exactly this. If you don't know why it did, get help before signing in to anything.
+ClamAV isn't installed.
+%1 starts with the computer (came with %2)
+
+[src/register/Jobs.cpp]
+Update this computer
+Remote login on <- %1 %2
+Remote login off <- %1 %2
+System tightening on <- %1 %2
+System tightening off <- %1 %2
+Firewall on <- %1 %2
+Firewall off <- %1 %2
+Put back a file Protector set aside
+Delete a file Protector set aside
+Change Protector's settings
+Keep something Protector asked about
+Stop a program starting by itself
+Protector: %1 on <- Protector: %1 %2
+Protector: %1 off <- Protector: %1 %2
+~ downloads <- -
+Home network
+Let phones reach this computer on the Wi-Fi network “%1”
+Stop letting phones reach this computer on the Wi-Fi network “%1”
+Sent a Check this PC report
+Took back a Check this PC report
+
+[src/register/HomeCopies.cpp]
+That folder isn't in this copy.
+That file isn't in this copy.
+That copy is gone.
+There wasn't room to bring it back.
+
+[src/app/ChangeRunner.cpp]
+Another change is still being made.
+That change is not in the record.
+That change can't be undone automatically.
+That change can't be undone here: %1.
+Nothing was put back: %1 has changed since.
+
+[src/ask/LocalModel.cpp]
+~ under 1 GB
+~ about %1 GB
+This computer has %1 GB of memory and a graphics chip that can run it, so it gets the larger model, which makes fewer mistakes.
+It runs on this computer's own memory and graphics. Bigger fixes can still go to Codex.
+There's no model to download for this computer.
+This model can't be checked yet, so it isn't downloaded.
+The folder for the model couldn't be made.
+The download needs %1 free, plus a little room to spare. Free up space first.
+The download didn't finish. Check the internet connection, then try again; it carries on where it stopped.
+The model couldn't be saved: %1
+The download came out the wrong size.
+The download didn't match the model's fingerprint.
+Try again.
+The model couldn't be put in place.
+
+[src/codex/Agent.cpp]
+Codex isn't installed on this computer.
+Codex can't be kept to its own folder on this computer, which lacks the sandbox it runs in (bubblewrap).
+
+[src/codex/Chat.cpp]
+Signing in didn't finish. You can try again.
+Done: %1.
+That didn't work: %1. Nothing else was changed.
+That didn't work: %1
+Undone: %1.
+The undo didn't work: %1.
+Codex couldn't be given a folder of its own.
+Codex stopped.
+Codex didn't start: %1
+Codex couldn't start a conversation: %1
+Codex offers no way to sign in here that needs neither a terminal nor a key.
+Codex couldn't answer. %1
+Codex would not answer that.
+The answer was cut short.
+Stopped.
+Undo puts it back as it was
+There is no Undo for this change
+Codex proposed it for your question.
+There is no Undo here; it can be removed in %1
+Nothing was changed: %1 can't make this change safely on this computer.
+It couldn't be kept.
+Kept as a note.
+Notes didn't open. The note is in its Ask folder.
+
+[src/core/Core.cpp]
+Storage
+Focus
+Windows programs
+Shuffle trial
+Nothing needs a look <- [src/core/Health.cpp] Nothing needs a look
+Checked just now <- [src/core/Updates.cpp] Checked just now
+Waiting since today <- [src/core/Updates.cpp] Waiting since today
+Waiting since yesterday <- [src/core/Updates.cpp] Waiting since yesterday
+Waiting for %1 days <- [src/core/Updates.cpp] Waiting for %1 days
+Last updated today <- [src/core/Updates.cpp] Last updated today
+Last updated yesterday <- [src/core/Updates.cpp] Last updated yesterday
+Last updated %1 days ago <- [src/core/Updates.cpp] Last updated %1 days ago
+filling about %1 a day <- [src/core/Storage.cpp] filling about %1 a day
+Backed up today <- [src/core/Backups.cpp] Backed up today
+Backed up yesterday <- [src/core/Backups.cpp] Backed up yesterday
+Backed up %1 days ago <- [src/core/Backups.cpp] Backed up %1 days ago
+To %1 <- [src/core/Backups.cpp] To %1
+%1 is for Windows
+Windows programs don't run here. Find a Linux app that does the same
+Windows programs don't run here. Find the Linux version of %1
+Find a Linux app
+Find %1
+1 notification
+%1 notifications
+While you were sharing
+While you were focused
+Not now
+Open
+Your trial has ended
+1 day left
+%1 days left
+Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files. Add a key any time to bring Shuffle back.
+Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps every app and file.
+Add key
+Buy Shuffle
+Switch now
+Everything, with a restore point first
+The system and your apps
+Add the app store
+Discover, with Flathub's apps
+Install an app
+Say what you need, or remove one
+Your apps
+The apps you added, biggest first
+Old copies and leftovers
+Tidy up Downloads
+Old downloads and copies, to the Trash
+Health check
+A look over the computer
+Downloads checked, and what starts by itself
+What changed
+Undo, or go back to before
+Go back to an earlier state
+Your files on another drive, and back again
+Report a problem
+What this computer knows, for you to read and send
+Bring your things
+Files and setup from another system
+Check this PC
+See what works, and share it if you like
+Automations <- [src/core/Memory.cpp] Automations
+Bring back 1 app from earlier today? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back 1 app from yesterday? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back 1 app from %1? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back %1 apps from earlier today? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back %1 apps from yesterday? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back %1 apps from %2? <- [src/core/Memory.cpp] Bring back %1 %2?
+Each one goes back to its place <- [src/core/Memory.cpp] Each one goes back to its place
+Bring back <- [src/core/Memory.cpp] Bring back
+Open %1 when you sign in? <- [src/core/Automations.cpp] Open %1 when you sign in?
+You've started with these %1 times <- [src/core/Automations.cpp] You've started with these %1 times
+Yes, each time <- [src/core/Automations.h] Yes, each time
+~ three <- [src/core/Automations.cpp] three
+~ four <- [src/core/Automations.cpp] four
+~ five <- [src/core/Automations.cpp] five
+~ six <- [src/core/Automations.cpp] six
+~ seven <- [src/core/Automations.cpp] seven
+~ eight <- [src/core/Automations.cpp] eight
+~ nine <- [src/core/Automations.cpp] nine
+
+[src/core/CoreEyes.cpp]
+Home drive
+Downloads and Desktop
+Devices
+Desktop settings
+Health
+Notifications <- [src/core/CoreEyes.cpp] Notifications
+Not looking
+Not looked yet
+How full it is, out of %1. Not what fills it.
+How full it is. Not what fills it.
+Every 30 minutes
+How many wait, for the computer and your apps.
+Every 6 hours
+Their size. It reads names only to spot Windows installers.
+When files arrive, and every 30 minutes
+%1 connected
+The names of printers, drives, controllers, screens and paired Bluetooth.
+When you connect one
+1 change kept <- change kept
+%1 changes kept <- changes kept
+The value before and after. It can’t tell which app did it.
+When one changes
+Only how many
+How many wait during Do Not Disturb. Never what they say.
+During Do Not Disturb
+Services that stopped, the battery, and the rest of what Health check lists.
+Once a week
+On guard
+New downloads, what starts by itself, and who opens saved passwords.
+Always
+1 setting changed <- setting changed
+%1 settings changed <- settings changed
+%1% full <- [src/core/Storage.cpp] %1% full
+They hold %1 <- [src/core/Core.cpp] They hold %1
+Couldn’t check, will try again <- [src/core/Core.cpp] Couldn’t check, will try again
+Couldn’t look, will try again <- [src/core/Core.cpp] Couldn’t look, will try again
+Up to date <- [src/core/Updates.cpp] Up to date
+%1 waiting <- [src/core/Updates.cpp] %1 waiting
+All good <- [src/core/Health.cpp] All good
+1 problem <- [src/core/Health.cpp] 1 problem
+%1 problems <- [src/core/Health.cpp] %1 problems
+New printer, %1 <- [src/core/Devices.cpp] New printer
+New Bluetooth device, %1 <- [src/core/Devices.cpp] New Bluetooth device
+New game controller, %1 <- [src/core/Devices.cpp] New game controller
+New screen, %1 <- [src/core/Devices.cpp] New screen
+New drive, %1 <- [src/core/Devices.cpp] New drive
+Your question <- [src/main.cpp] Your question
+Your question and 1 thing it read <- [src/main.cpp] Your question and 1 thing it read
+Your question and %1 things it read <- [src/main.cpp] Your question and %1 things it read
+It couldn't be done from here.
+
+[src/core/Backups.cpp]
+~ the backup drive
+The first backup to %1 hasn't finished yet.
+Backed up today, to %1. <- Backed up today
+Backed up yesterday, to %1. <- Backed up yesterday
+Backed up %1 days ago, to %2. <- Backed up %1 days ago
+The first one hasn't finished. <- The first one hasn't finished
+1 day since the last one. <- 1 day since the last one
+%1 days since the last one. <- %1 days since the last one
+Part of it is damaged. <- Part of it is damaged
+Your files on this computer are fine. <- Your files on this computer are fine
+The last backup didn't fit on %1. <- The last backup didn't fit on %1
+The drive can't be written to. <- The drive can't be written to
+%1 can only be read. <- %1 can only be read
+It no longer opens. <- It no longer opens
+This computer's key doesn't fit the backup on %1. <- This computer's key doesn't fit the backup on %1
+Your password no longer opens it. <- Your password no longer opens it
+Change it in Backup, and it does again. <- Change it in Backup, and it does again
+It can't run. <- It can't run
+The last try stopped partway. <- The last try stopped partway
+Plug in %1 and it catches up by itself. <- Plug in %1 and it catches up by itself
+
+[src/app/PcCheck.cpp]
+Do you hear two notes?
+Turn the volume up a little, then play them.
+Play the notes
+Does the camera show you?
+Open any app that uses the camera and look.
+Open the camera and look. Nothing is kept.
+Open the camera
+Does the screen get brighter and dimmer?
+Use the brightness keys, or the slider in the desktop's quick settings.
+Does the screen answer your finger?
+Tap Yes with a finger. If nothing happens, choose No with the mouse.
+Does the pen work?
+Tap Yes with the pen. If nothing happens, choose No another way.
+Does the keyboard light up?
+Use the keyboard light keys. It may need a dark room to show.
+Does it sleep, and wake up as you left it?
+Save your work first. Close the lid, wait ten seconds, then open it.
+Save your work first. Put it to sleep, wait ten seconds, then wake it.
+Sleep now
+~ Graphics
+~ Wi-Fi
+~ Bluetooth
+~ Fingerprint reader
+~ Sound
+~ Screen brightness
+~ Camera
+~ Touch screen
+~ Pen
+~ Keyboard light
+~ Sleep and wake
+%1 works <- works
+%1 doesn't work <- doesn't work
+%1 not checked <- not checked
+~ a chip it can't name
+No driver runs %1.
+The screen works without the graphics chip's help, so it will be slow.
+Drawn by the graphics chip.
+Connected.
+Found and ready.
+It doesn't say how full it is.
+It says it is %1% full.
+~ This PC
+You said it works.
+You said it doesn't work.
+Skipped.
+Make and model
+Chips
+None named
+Software
+Results
+A random number
+Made up for this, so you can send again or take the report back.
+The check stopped before it finished. Try again.
+Too many reports came from this connection today. Try again tomorrow.
+Good Input isn't taking reports yet, so yours wasn't kept. Try again another day.
+Good Input didn't answer. Check the internet connection and try again.
+Good Input didn't answer, so your report may or may not have arrived. You can send it again.
+Good Input couldn't take the report just now, so it wasn't kept. Try again later.
+That didn't go through, so your report may still be there. Try again later.
+
+[src/app/ProblemReport.cpp]
+This computer
+Drives
+Parts that didn't start
+Errors since this start
+Errors in the start before
+%1 of memory <- of memory
+%1 free <- free
+1 drive <- drive
+%1 drives <- drives
+The last 1 change to the system <- The last %1 to the system
+The last %1 changes to the system <- The last %1 to the system
+No changes to the system found
+None
+1 line <- line
+%1 lines <- lines
+%1 left out as private
+
+[src/app/BringOver.cpp]
+Look and colors
+Tint and title buttons
+Dock and top bar
+Apps, folders, clock
+Cards and layouts
+Workspaces too
+Search and Status
+And Notes colors
+Keys and comfort
+Shortcuts, night light
+~ Wallpaper
+Your own picture
+Something went wrong, so it stopped. What came over so far is kept.
+%1 of %2
+Files from %1, %2 <- %1 from %2, %3
+Your setup from %1, %2 <- %1 from %2, %3
+Waits for your next sign-in
+~ USB drive
+Open in someone else's account
+%1 from %2, saved %3
+Windows drive
+Linux drive
+Files, and your desktop's look
+Files, and your setup where Shuffle is on it
+Nobody's things are on that drive.
+%1's files belong to another account and can't be read from yours.
+What you sign in to servers and sign your work with, and your name in Git
+%1. Add each app here to use them
+Mail, accounts and passwords
+What's here now is kept beside it
+The browser you used.
+Bookmarks, passwords, open tabs and sign-ins
+They wait until Output is added here
+1 project, kept whole <- %1, kept whole
+%1 projects, kept whole <- %1, kept whole
+1 more is only in OneDrive <- %1 only in OneDrive
+%1 more are only in OneDrive <- %1 only in OneDrive
+%1 can't be read
+Your picture
+From your Windows desktop
+Dark or light
+As Windows was set
+Your taskbar's apps
+At the end of the dock
+%1 is a link to somewhere else, so it isn't here.
+%1 are links to somewhere else, so they aren't here.
+Outside your own folder, the old drive also has %1. Copy what you need from it in Files.
+%1, already here
+The same app
+Brought things over from %1
+Open Bring your things and choose Undo beside what came over. Files go to the Trash, and settings go back at the next sign-in. Apps that were added stay: remove them in Your apps.
+Nothing was brought over: it couldn't be written in the notebook first. %1
+Finishing this one, then the rest are left
+Adding %1
+Your desktop
+Your desktop waits for your next sign-in
+Your setup waits for your next sign-in
+It goes in place before the desktop starts
+Your setup didn't come
+One app was added
+%1 apps were added
+One app couldn't be added
+%1 apps couldn't be added
+%1. Try again with Install an app
+One app from your old dock isn't here
+%1 apps from your old dock aren't here
+%1. Pin it again once installed <- %1. Pin %2 again once installed
+%1. Pin them again once installed <- %1. Pin %2 again once installed
+One thing was different here, so both stayed
+%1 things were different here, so both stayed <- %1 were different here, so both stayed
+The old one is beside yours, with “from %1” in its name
+The old one came in as “%1”
+Your old Output is a profile of its own
+Pick it in Output's profile menu, on a new tab
+Thunderbird opens your old mail now
+What was here is kept: Help, Troubleshooting Information, about:profiles
+Firefox opens your old one now
+What was here is kept. Type about:profiles in its address bar to go back to it
+One file is only in OneDrive
+%1 files are only in OneDrive <- %1 are only in OneDrive
+They were never on the PC. They're listed, and still at onedrive.com
+One thing couldn't come
+%1 things couldn't come <- %1 couldn't come
+The list says which, and why
+One thing was never on the USB drive
+%1 things were never on the USB drive <- %1 were never on the USB drive
+%1's things are still on the USB drive
+%1 more people's things are still on the USB drive
+Ask them before you empty it
+The old drive is still open
+Something is using it. Eject it in Files when you're done
+One file stayed
+%1 files stayed
+You've worked on them since, or they couldn't go to the Trash
+The apps that were added stayed
+%1. Remove any in Your apps
+
+[src/bring/split-rock-bring]
+~ Documents
+~ Pictures
+~ Music
+~ Videos
+~ Desktop
+%1 in OneDrive <- in OneDrive
+~ Files outside any folder
+~ Fonts you added
+~ Bookmarks from %1 <- Bookmarks from
+~ Sticky Notes
+~ LibreWolf, opened in Firefox
+~ CachyOS Browser, opened in Firefox
+~ Output Browser, opened in Firefox
+~ SSH and signing keys
+~ Your Flathub apps' settings
+~ Saved layouts
+~ Your keyboard shortcuts
+~ Workspaces
+~ Keyboard and touch
+~ Night light and sounds
+~ Notes colors
+~ Browser Spaces
+~ your old system
+Passwords, open tabs and sign-ins in %1 <- Passwords, open tabs and sign-ins in
+%1 keeps them locked to itself. Sign in to the browser here, or export them there first. <- keeps them locked to itself. Sign in to the browser here, or export them there first.
+An older %1 <- An older
+Two were used there. The one used last is offered above; the other's things stay in %1. <- Two were used there. The one used last is offered above; the other's things stay in {}.
+Wi-Fi passwords <- passwords
+Wi-Fi and other passwords %1 kept for you <- and other passwords {} kept for you
+Have them at hand. Bluetooth devices, printers and VPNs are set up again too.
+Games and their saves
+Games are downloaded again. Saves come back by themselves only for games that keep them online, such as in Steam Cloud. Copy any others from the old drive.
+Mail, calendars and contacts in Outlook <- Mail, calendars and contacts in
+Mail, calendars and contacts in the old mail and calendar apps <- the old mail and calendar apps
+Accounts fill up again once added here. Anything kept only on that computer stays there, so export it first.
+Virtual machines and containers
+They stay where they are.
+Programs' own settings
+Each one starts fresh, and asks you to sign in again.
+Each one starts fresh, and asks you to sign in again. So does anything else in hidden folders, such as terminal settings and scripts.
+%1's files <- 's files
+They belong to another account, so yours can't read them.
+This computer's drives couldn't be read.
+That drive isn't one to bring things from.
+The system on this drive is asleep, not shut down. Start it, shut it down, then try again.
+This drive is locked. Type the password that opens it.
+Opening the drive needs your password here first.
+That password didn't open the drive.
+The drive opened, but there's no system on it this can read.
+Someone else opened this drive in their account. Restart the computer, then it opens here.
+The drive is open in Files. Eject it there, then try again.
+This computer needs a restart before it can open that drive without changing it. Restart it, then try again.
+Opening the drive needs your password.
+The drive couldn't be opened for reading. If its system wasn't shut down properly, start it once, shut it down, then try again.
+The drive couldn't be opened for reading.
+The drive is still in use.
+Nobody by that name is on the drive.
+A bring couldn't be started.
+This computer ran out of room. What was copied so far is kept.
+There's no “%1” to bring. <- There's no “{}” to bring.
+%1 is open. Close it, then start again. <- {} is open. Close it, then start again.
+Not enough room: this needs %1, and %2 can be used here. <- Not enough room: this needs {}, and {} can be used here.
+Stopped. What was copied so far is kept, and starting again carries on from here.
+There's no desktop setup to bring.
+A setup is already waiting for your next sign-in.
+That isn't something that was brought over.
+There's nothing of that setup to take back.
+Something in this can't be kept.
+
+[src/app/Backup.cpp]
+What came back went to the Trash, as one folder. %1 stayed, since you've changed it here.
+~ the drive
+~ Your apps' settings
+~ Files in no folder
+~ 1 more folder <- more folder
+~ %1 more folders <- more folders
+Something went wrong, so it stopped.
+The last try didn't finish. <- The last try didn't finish.
+Last checked %1. Every file is whole
+%1 new <- %2 new
+%1 free of %2
+This backup: %1
+With room to spare, your files need %1, and it has %2 free
+Locked. Open it in Files first
+Files can't be written to it
+Too small. It needs %1 free
+A drive with no name
+Plugged in
+Inside this computer
+There's no backup on %1. The files on it are as they were.
+Your first backup is done.
+Backed up just now.
+Stopped. What was copied stays, and the next backup carries on.
+Looking through your files
+Less than a minute left
+About %1 min left
+About %1 hours left
+Every file in the backup is whole.
+Stopped. Nothing was changed.
+The new password is set, but the old one still opens it. Change it again to shut the old one out.
+The new password is set. The old one doesn't open it any more.
+Last backed up %1 <- Last backed up %1, %2
+It never finished a backup
+There is no finished backup in it.
+So your apps look the way you had them
+Go into a folder of their own where an app has some already
+Stopped. Nothing here has changed, and it carries on from there.
+They need %1, and this computer has %2 free. Untick something, or free up space.
+The drive came out. Nothing here has changed. Plug it back in, and it carries on.
+For the apps you have here
+Some are in a folder of their own
+What you ticked
+Beside %1, which is different here
+What came back went to the Trash, as one folder.
+1 file stayed, since you've changed it here. <- %1 stayed, since you've changed it here.
+%1 files stayed, since you've changed it here. <- %1 stayed, since you've changed it here.
+
+[src/backup/split-rock-backup]
+The drive was unplugged, or stopped answering.
+The drive is full.
+The drive can only be read, not written to.
+That password doesn't open this backup.
+Only this computer can open the backup: your password doesn't any more. Change it here, and it does again.
+Part of the backup is damaged.
+The drive couldn't be opened.
+It was cut short, as when the power goes.
+Another backup or restore is still running.
+Stopped before it finished.
+There isn't enough room on this computer.
+The part that makes backups, restic, isn't installed.
+The backup drive isn't plugged in.
+No backup has been set up here yet.
+The backup stopped for a reason it didn't give.
+This computer's own key to the backup is gone. The backup still opens with its password.
+This backup needs its password.
+Use at least %1 characters. <- Use at least {} characters.
+That drive isn't here any more.
+The drive couldn't be opened. Open it in Files, then try again.
+Something is still using the drive. Close what is open from it, then try again.
+That isn't a drive plugged into this computer.
+That is the drive this computer runs from. A backup has to be on another one.
+This backup was made by another account, and its drive keeps it closed to yours.
+There's no backup there.
+This computer already has a backup.
+Files can't be written to this drive from your account.
+Something else on the drive is called Backups. Rename it, then try again.
+Your files need more room than the drive has free.
+Part of this backup is damaged. What you have now is safe in it, but some older dates may not come back whole.
+The newest backup always stays.
+That backup isn't there any more.
+That backup wasn't made here.
+That isn't in the backup.
+That isn't there any more.
+
+[src/bring/windows-apps.json]
+Ableton and FL Studio don't run here reliably. Bitwig works like Ableton; your projects don't carry over.
+Access files can be opened and moved to another database. An Access app someone built for you won't run here.
+Affinity is free now, and Canva says a Linux version is being made, with no date yet. Until then it runs through Wine, but you can't sign in to your Canva account.
+There's no Afterburner. MangoHud shows frame rate and temperatures over games; LACT sets graphics card fans and clocks.
+Motion work is possible, but with different tools and a learning curve.
+AMD graphics work out of the box.
+Android Studio is made for Linux by Google.
+Android apps can run in Waydroid; banking and some apps refuse it.
+ArcGIS Pro doesn't run here. QGIS does most GIS work and opens Esri data; ArcGIS Online runs in the browser.
+Armoury Crate doesn't run here, but open-source tools do most of its job: fan and power modes, battery limit, lighting and graphics mode. Status covers power modes too.
+Audacity runs the same here.
+AutoCAD doesn't run here. These open DWG or DXF drawings; workflows differ.
+Battle.net installs through a game launcher. Most Blizzard games run; check each one.
+Most firmware updates on inputOS go through the PC's own firmware menu for now. Firmware updates in Discover aren't switched on yet.
+inputOS locks the whole drive by default, opened with the PC's security chip.
+Blender runs the same here.
+Bluetooth headphones work. AirPods play sound; their extra features, like noise control, need the free LibrePods app.
+KCalc and Qalculate! install free from Discover. Qalculate! handles units, currencies and long sums.
+Canva runs in the browser, the same as on Windows.
+CapCut works in the browser; a desktop editor handles longer projects.
+Chrome is made for Linux by Google; your bookmarks and passwords sync as before.
+The current Call of Duty games block Linux through their anti-cheat. GeForce NOW streams them if you own them.
+Colour profiles work per screen. Calibrating needs a colorimeter and some patience.
+Xbox and PlayStation controllers work when plugged in or paired.
+inputOS's Protector checks downloads and watches for changes. You don't need a paid antivirus.
+Destiny 2 blocks Linux. A cloud gaming service or console is the way to play.
+Voice typing works with a local app, but it isn't built in.
+Most DirectX games run through Proton. Check a game on ProtonDB before buying.
+Discord makes a Linux app.
+Dropbox makes a Linux app. Online-only files aren't available; choose folders with selective sync instead.
+Many EA games run through Steam. Those with strict anti-cheat don't.
+Microsoft makes Edge for Linux; sign in to bring your favourites.
+The main emulators are made for Linux and run as well as on Windows. Bring your own games and BIOS files.
+Epic's store has no Linux app. Heroic signs in to your Epic account and runs most of your games.
+DocuSign and Adobe Sign are websites.
+What changed shows recent changes on this computer in plain words. The full system log is there for experts.
+Everyday spreadsheets work. Macros, Power Query and some charts don't carry over.
+Dolphin is the file manager on inputOS. Folders, tabs, search and USB drives work as you'd expect.
+There is no single family-safety app. Your router's controls cover every device at once; a time-limit app covers this computer.
+Fan curves work on most desktops through CoolerControl. Laptops depend on the maker.
+Figma runs in the browser.
+Kopia backs up your folders on a schedule, to a drive or the cloud. Restore points cover the system itself.
+Many fingerprint readers work; some have no Linux driver.
+Firefox runs here exactly as on Windows.
+Fortnite came to Linux in beta in December 2026. It needs Secure Boot turned on, and hasn't been tested on inputOS. Tournaments aren't allowed yet.
+The Xbox app needs Windows. Cloud gaming plays many Game Pass titles in the browser.
+There is no official Drive app. The website works; Settings can link the account.
+Logitech mice work. Button and light settings need a separate app.
+Gmail is a website, so nothing changes.
+GOG Galaxy has no Linux app. Heroic signs in to GOG and installs your games, cloud saves included.
+Google Docs, Sheets and Slides are websites, so they work the same here in any browser.
+HDR works on supported screens; some games need it turned on per game.
+There is no iCloud app. Your files and photos are on the iCloud website.
+Corsair iCUE has no Linux version. OpenRGB runs the lights on most brands, Corsair included.
+Inkscape does most vector work and opens many Illustrator files. Some effects won't match.
+Page layout for print works. InDesign files don't open.
+Most machine and PLC software is Windows-only. Use a Windows computer for it.
+If your employer manages your computer, its rules decide. Keep using the computer they gave you.
+Full iPhone backups and restores need Apple's software on Windows or a Mac. iCloud backup works without a computer.
+iTunes doesn't run here. Apple Music plays in the browser; a music library app handles your own files.
+Orca is not a match for JAWS or NVDA in every workflow. If you rely on them daily, test carefully before switching.
+KiCad is made for Linux and imports Altium and Eagle projects.
+LightBurn makes a Linux version; check your machine's controller.
+Raw photo editing is strong here. Your Lightroom edits and catalogue don't move across.
+Meta and + zooms the screen, as on Windows.
+MATLAB makes a Linux version (licence needed). Octave runs most MATLAB scripts free.
+Maya has a Linux version for studios, but not for this system officially. Blender does the same job.
+Minecraft Java Edition runs well. Bedrock Edition, the one from the Microsoft Store, doesn't officially.
+Most mods work. Mod managers made for Windows need some extra setup.
+Different sizes and scaling per screen work, set in Settings.
+VLC and Haruna play nearly any video file. Blu-ray discs usually don't play.
+Project plans can be opened in a free app; teams often move to a web tool.
+Orca reads the screen aloud, but it isn't included in inputOS yet. Some apps work with it better than others.
+Netflix and other streaming sites play in Chrome or Firefox, up to Full HD at best. 4K and downloads for offline aren't available here.
+Easy Effects removes background noise from your microphone. NVIDIA Broadcast's camera effects have no match.
+Plain text files open in KWrite, a simple editor like Notepad. Kate adds tabs and code colours, like Notepad++.
+Notion has no Linux app. The website does what the app does.
+Drives formatted on Windows open and save here. Turn off Fast Startup in Windows first, or files can be damaged.
+NVIDIA's own driver works on Arch Linux, but inputOS doesn't include it yet and hasn't been tested on NVIDIA.
+There is no official OneDrive app. The website works; a sync app keeps folders in step.
+OneNote works in the browser. Moving your notebooks into another app takes some work.
+Shuffle Keyboard comes up when you tap a text box.
+Outlook itself doesn't run here. Outlook on the web does everything most people use; a mail app handles the rest.
+Paint isn't here, but two simple apps do the same job: KolourPaint feels like classic Paint, Pinta like Paint.NET.
+The main password managers make Linux apps or browser add-ons.
+Reading, signing and filling in PDFs works. Heavy editing of a PDF's text is weaker than Acrobat Pro.
+KDE Connect does texts, notifications and files with Android. iPhone support is limited.
+Gwenview opens and flips through photos; digiKam sorts a large library by date, place and face.
+Photoshop doesn't run here. These open PSD files and do most photo work; Photoshop plug-ins and actions don't carry over.
+Power BI Desktop is Windows-only. Reports can be viewed, but not built, in the browser.
+PowerPoint files open and save here. Some transitions and animations can change.
+Professional editing works. Premiere projects don't open, and the shortcuts are different.
+Most network printers work without a driver. Some older USB printers need one.
+Studio recording works; Pro Tools sessions don't open.
+Publisher files open in Scribus, but fonts and formatting change. Check each page before printing.
+QuickBooks Desktop doesn't run here. QuickBooks Online does the same job in the browser.
+Razer Synapse has no Linux version. Polychromatic, with the OpenRazer driver, handles lights and DPI.
+Connect to Windows Remote Desktop, RustDesk or TeamViewer. Being controlled from elsewhere works too, with a prompt each time.
+Restore points are made before updates, and you can start from one at power-on.
+Building design is possible with free tools, but not Revit-compatible for teams.
+Roblox doesn't make a Linux version. Sober, a free community app, runs the Android version of Roblox and plays most games.
+RuneLite is made for Linux. Jagex accounts sign in through Bolt, a free community launcher.
+Skanpage scans to PDF with text recognition. NAPS2 is the same app many Windows offices use.
+Most scanners work; check yours before buying.
+Spectacle records the screen or a window; OBS handles longer recordings and instant replay.
+Signal makes a Linux app.
+SketchUp's desktop app doesn't run here. SketchUp on the web works in the browser; Blender is free and does far more, with more to learn.
+Slack makes a Linux app.
+The main slicers are made for Linux, Bambu Studio included. Cura runs too.
+Print Screen works as on Windows.
+FreeCAD and Onshape do real engineering work. Firms that require SolidWorks files need SolidWorks.
+Spotify makes a Linux app.
+SPSS and Stata both make Linux versions. JASP is free, point-and-click and opens SPSS files.
+SQL Server Management Studio is Windows only. DBeaver and VS Code connect to SQL Server and run queries.
+Steam runs here, and most Windows games in your library play through Steam's own Proton.
+Shuffle has Notes built in.
+OBS runs here; Streamlabs Desktop doesn't. Streamlabs alerts still work inside OBS.
+Adobe makes Substance 3D Painter for Linux, but not checked on this system. ArmorPaint is the independent option.
+Syncthing keeps folders the same between your devices, without a cloud in between.
+Wacom tablets work. Huion and XP-Pen pens work, but some of their buttons and dials need OpenTabletDriver. Avoid the makers' own Linux drivers.
+Ctrl+Shift+Esc opens System Monitor, as on Windows.
+The big tax services run in the browser.
+Microsoft no longer makes a Teams app for Linux. Teams in the browser does calls, chat and screen sharing.
+Todoist makes a Linux app.
+Ubisoft games bought on Steam usually run; check each game.
+Both have Linux editors, with some setup.
+Settings can't format drives yet, and the tools that can aren't included yet. Format the drive on another computer for now.
+Riot's anti-cheat refuses Linux on purpose. Play on Windows or a console.
+Workbooks that run VBA macros need the real Excel on Windows.
+Diagrams are easy to make. Old Visio files open, but not always perfectly.
+.NET apps build here. Visual Studio itself and Windows-only projects don't.
+Most VPN services make Linux apps, and Settings connects to the rest.
+SteamVR runs, and a Quest can stream wirelessly. Setup takes some care.
+VS Code is made for Linux by Microsoft.
+Plug-ins made for Linux just work. Many Windows plug-ins can be bridged in with yabridge, but it takes setup, and some don't work.
+Standard webcams work. Face sign-in cameras need extra setup.
+There is no WhatsApp app for Linux. WhatsApp Web works fully once linked to your phone.
+Most wheels work; settings like force feedback can need an extra app.
+Zip, rar and 7z files open here with a double-click.
+Word files open and save here. Complicated layouts can shift slightly.
+Zoom makes a Linux app. Screen sharing works but is the part most likely to misbehave.
+
+[formats]
+d MMMM
+d MMMM yyyy
+d MMM
+dddd, d MMMM
+%1%
+%1 TB
+%1 GB
+%1 MB
+%1 KB
+and
+%1.

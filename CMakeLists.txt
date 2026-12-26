@@ -20,7 +20,17 @@ target_include_directories(splitrock_settings PUBLIC src)
 target_link_libraries(splitrock_settings PUBLIC Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_settings PRIVATE -Wall -Wextra)
 
+# The person's language, for the windows and for what Core tells the desktop.
+add_library(splitrock_language STATIC
+    src/app/Said.cpp
+    src/app/Words.cpp
+)
+target_include_directories(splitrock_language PUBLIC src)
+target_link_libraries(splitrock_language PUBLIC Qt6::Core)
+target_compile_options(splitrock_language PRIVATE -Wall -Wextra)
+
 add_library(splitrock_core STATIC
+    src/core/Backups.cpp
     src/app/Admin.cpp
     src/app/Appearance.cpp
     src/app/AnswerText.cpp
@@ -36,6 +46,7 @@ add_library(splitrock_core STATIC
     src/app/PackageNames.cpp
     src/app/TidyUp.cpp
     src/app/BringOver.cpp
+    src/app/Backup.cpp
     src/app/AppInstall.cpp
     src/app/RestorePoints.cpp
     src/app/RecentChanges.cpp
@@ -48,14 +59,28 @@ add_library(splitrock_core STATIC
     src/app/Product.cpp
 )
 target_include_directories(splitrock_core PUBLIC src)
-target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings)
+target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings splitrock_language)
 target_compile_options(splitrock_core PRIVATE -Wall -Wextra)
 target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERSION}"
     # The only program Split Rock runs as the administrator.
     SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin"
     # What the Bring your things card runs, as the person.
-    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring")
+    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring"
+    # What the Backup card runs, as the person.
+    SPLIT_ROCK_BACKUP="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-backup")
 install(PROGRAMS src/admin/split-rock-admin DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Backs up to another drive and brings files back, as the person
+# (docs/BACKUP.md). It needs restic.
+install(PROGRAMS src/backup/split-rock-backup DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Its daily run, on for everyone; it does nothing until a backup is set up.
+set(SPLIT_ROCK_BACKUP_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-backup")
+configure_file(data/split-rock-backup.service.in ${CMAKE_CURRENT_BINARY_DIR}/data/split-rock-backup.service @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/split-rock-backup.service data/split-rock-backup.timer
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/data/wants)
+file(CREATE_LINK ../split-rock-backup.timer ${CMAKE_CURRENT_BINARY_DIR}/data/wants/split-rock-backup.timer SYMBOLIC)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/wants/split-rock-backup.timer
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user/timers.target.wants)
 # Brings a person's files and setup over from another system, as the person
 # (docs/BRING.md), for the Bring your things card.
 install(PROGRAMS src/bring/split-rock-bring DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
@@ -77,6 +102,7 @@ qt_add_resources(split-rock "sheet"
     PREFIX "/"
     FILES
         assets/mark.svg
+        assets/scenes/backup.svg
         assets/scenes/bring.svg
         assets/scenes/changes.svg
         assets/scenes/health.svg
@@ -105,6 +131,9 @@ qt_add_resources(split-rock "sheet"
         qml/SpaceCard.qml
         qml/TidyCard.qml
         qml/BringCard.qml
+        qml/BackupCard.qml
+        qml/BackupPicture.qml
+        qml/TileRow.qml
         qml/InstallCard.qml
         qml/RestoreCard.qml
         qml/HealthCard.qml
@@ -165,6 +194,26 @@ splitrock_topbar(split-rock)
 include(scene/scene.cmake)
 goodinput_scene(split-rock)
 
+# The words in other languages (po/), built into the program: the same gettext
+# catalogs the suite's other parts have, with no extra library and no extra installed file.
+find_package(Gettext REQUIRED)
+file(GLOB splitrock_catalogs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/po/*/split-rock.po)
+set(splitrock_words "")
+foreach(catalog IN LISTS splitrock_catalogs)
+    get_filename_component(language ${catalog} DIRECTORY)
+    get_filename_component(language ${language} NAME)
+    set(built ${CMAKE_CURRENT_BINARY_DIR}/words/${language}.mo)
+    add_custom_command(OUTPUT ${built}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/words
+        COMMAND ${GETTEXT_MSGFMT_EXECUTABLE} --check --endianness=little -o ${built} ${catalog}
+        DEPENDS ${catalog} VERBATIM)
+    list(APPEND splitrock_words ${built})
+endforeach()
+add_custom_target(split-rock-words DEPENDS ${splitrock_words})
+qt_add_resources(split-rock "words" PREFIX /words
+    BASE ${CMAKE_CURRENT_BINARY_DIR}/words FILES ${splitrock_words})
+add_dependencies(split-rock split-rock-words)
+
 # The developer install (install.sh), for every account on this computer: the
 # program, its desktop file, its icon, and the guide and the tour. Milestone 3
 # replaces this with a package.
@@ -190,7 +239,9 @@ install(DIRECTORY tour/plasma DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/to
 add_library(splitrock_core_watch STATIC
     src/core/Attention.cpp
     src/core/Automations.cpp
+    src/core/Backups.cpp
     src/core/Core.cpp
+    src/core/CoreEyes.cpp
     src/core/CoreLayouts.cpp
     src/core/CoreService.cpp
     src/core/Devices.cpp
@@ -209,7 +260,10 @@ target_include_directories(splitrock_core_watch PUBLIC src)
 target_link_libraries(splitrock_core_watch PUBLIC Qt6::Core Qt6::DBus splitrock_settings)
 target_compile_options(splitrock_core_watch PRIVATE -Wall -Wextra)
 qt_add_executable(split-rock-core src/core/main.cpp)
-target_link_libraries(split-rock-core PRIVATE splitrock_core_watch)
+target_link_libraries(split-rock-core PRIVATE splitrock_core_watch splitrock_language)
+qt_add_resources(split-rock-core "core_words" PREFIX /words
+    BASE ${CMAKE_CURRENT_BINARY_DIR}/words FILES ${splitrock_words})
+add_dependencies(split-rock-core split-rock-words)
 target_compile_definitions(split-rock-core PRIVATE PROJECT_VERSION="${PROJECT_VERSION}"
     SPLIT_ROCK_INSTALLED_PROGRAM="${SPLIT_ROCK_PROGRAM}")
 install(TARGETS split-rock-core RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)

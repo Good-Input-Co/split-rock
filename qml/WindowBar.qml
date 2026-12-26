@@ -28,6 +28,13 @@ Item {
         window: root.window
         icon: "qrc:/goodinput/io.github.carlsonjm.SplitRock.svg"
         name: root.window.title
+        words: ({
+            menu: qsTr("%1, window menu").arg(name),
+            minimize: qsTr("Minimize"),
+            maximize: qsTr("Maximize"),
+            restore: qsTr("Restore size"),
+            close: qsTr("Close")
+        })
         named: !bar.helper && !WindowMenu.namedElsewhere
         ink: theme.text
         ground: theme.sheet

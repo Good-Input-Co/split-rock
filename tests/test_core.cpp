@@ -22,6 +22,7 @@
 #include <QLockFile>
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDBusPendingCallWatcher>
 #include <QDBusReply>
 #include <QFile>
 #include <QStandardPaths>
@@ -90,6 +91,8 @@ struct Desk {
     bool shuffle = false;
     // Shuffle's trial as inputOS keeps it, and pages opened in the browser.
     TrialLook trial;
+    // The backup to another drive, as its program left word of it.
+    BackupLook backup;
     QStringList urlsOpened;
     SavedThings savedThings;
     Welcome welcome = Welcome::None;
@@ -128,6 +131,7 @@ struct Desk {
         hooks.promptSignOut = [this] { ++signOutsAsked; };
         hooks.shuffle = [this] { return shuffle; };
         hooks.trial = [this](const QDate &) { return trial; };
+        hooks.backup = [this] { return backup; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
         hooks.savedThings = [this] { return savedThings; };
         hooks.welcome = [this] { return welcome; };
@@ -347,6 +351,299 @@ class TestCore : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    // What Core shows of itself (docs/CORE.md § What Core sees).
+    void theEyes()
+    {
+        qRegisterMetaType<QVariantMap>();
+        Desk d;
+        QSignalSpy looking(d.core.get(), &Core::looking);
+        d.look(50);
+        // A look begins, ends, and is written down once with what it found.
+        QCOMPARE(looking.size(), 2);
+        QCOMPARE(looking.at(0), QVariantList({QStringLiteral("storage"), true}));
+        QCOMPARE(looking.at(1), QVariantList({QStringLiteral("storage"), false}));
+        QCOMPARE(d.core->looks().size(), 1);
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("found")).toString(), QStringLiteral("50% full"));
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("Home drive"));
+        // Found the same again: its line moves up, and there is still one.
+        d.look(50);
+        QCOMPARE(d.core->looks().size(), 1);
+        // An end with no beginning says nothing: the settings judge the last
+        // look for updates again, and that is no look.
+        looking.clear();
+        d.updates(3, 1);
+        QCOMPARE(looking.size(), 0);
+        d.core->beginLook(QStringLiteral("updates"));
+        d.updates(3, 1);
+        QCOMPARE(looking.size(), 2);
+        QCOMPARE(d.core->looks().size(), 2);
+        d.core->beginLook(QStringLiteral("settings"));
+        d.core->seeSettings(0, 4);
+        QCOMPARE(d.core->looks().size(), 2); // Nothing changed is not worth a line.
+        // Yesterday's looks are not today's.
+        d.now = d.now.addDays(1);
+        QVERIFY(d.core->looks().isEmpty());
+    }
+
+    void whatCoreSees()
+    {
+        Desk d;
+        d.look(50);
+        d.updates(14, 1);
+        d.core->seeTidy(3 * Gb);
+        d.core->seeDevices(DeviceKind::Drive, {{DeviceKind::Drive, QStringLiteral("a"), QStringLiteral("Backup")}});
+        d.core->beginLook(QStringLiteral("settings"));
+        d.core->seeSettings(1, 4);
+        const auto value = [&d](const char *id, const char *key = "value") {
+            for (const QVariantMap &seen : d.core->sees()) {
+                if (seen.value(QStringLiteral("id")).toString() == QLatin1String(id))
+                    return seen.value(QLatin1String(key)).toString();
+            }
+            return QStringLiteral("missing");
+        };
+        QCOMPARE(value("storage"), QStringLiteral("250 GB free"));
+        QCOMPARE(value("updates"), QStringLiteral("14 waiting"));
+        QCOMPARE(value("downloads"), QStringLiteral("3.0 GB"));
+        QCOMPARE(value("devices"), QStringLiteral("1 connected"));
+        QCOMPARE(value("settings"), QStringLiteral("4 changes kept"));
+        QCOMPARE(value("health"), QStringLiteral("Not looked yet"));
+        QCOMPARE(value("protector"), QStringLiteral("On guard"));
+
+        // Its eyes closed: nothing is looked at but by Protector.
+        QSignalSpy awake(d.core.get(), &Core::awakeChanged);
+        d.core->setAwake(false);
+        QCOMPARE(awake.size(), 1);
+        QCOMPARE(value("storage"), QStringLiteral("Not looking"));
+        QCOMPARE(value("settings"), QStringLiteral("Not looking"));
+        QCOMPARE(value("protector"), QStringLiteral("On guard"));
+        QSignalSpy looking(d.core.get(), &Core::looking);
+        d.look(60);
+        QCOMPARE(looking.size(), 0);
+        // Written once: the settings file's own watcher finds nothing new.
+        d.core->reconsider();
+        QCOMPARE(awake.size(), 1);
+        // Open again: it looks at once.
+        d.core->setAwake(true);
+        QCOMPARE(awake.size(), 2);
+        QCOMPARE(looking.size(), 2);
+        QCOMPARE(value("storage"), QStringLiteral("200 GB free"));
+
+        // Without Protector on the computer there is no word of it.
+        d.protectorHere = false;
+        d.core->check();
+        QCOMPARE(value("protector"), QStringLiteral("missing"));
+    }
+
+    // Closing its eyes takes its own islands down, and leaves Protector's.
+    void closedEyesLeaveTheIsland()
+    {
+        Desk d;
+        d.look(95);
+        d.core->seeProtector({{QStringLiteral("id"), QStringLiteral("1")}, {QStringLiteral("rule"), QStringLiteral("malware")},
+                              {QStringLiteral("level"), QStringLiteral("island")}, {QStringLiteral("title"), QStringLiteral("Set aside")},
+                              {QStringLiteral("body"), QStringLiteral("a.exe")}});
+        QCOMPARE(d.core->facts().size(), 2);
+        QSignalSpy facts(d.core.get(), &Core::factChanged);
+        d.core->setAwake(false);
+        QCOMPARE(facts.size(), 1);
+        const QVariantMap gone = facts.constFirst().constFirst().toMap();
+        QCOMPARE(gone.value(QStringLiteral("topic")).toString(), QStringLiteral("storage"));
+        QCOMPARE(gone.value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        QCOMPARE(d.core->facts().size(), 1);
+        d.core->setAwake(true);
+        QCOMPARE(d.core->facts().size(), 2);
+    }
+
+    void history()
+    {
+        const QByteArray printed = R"({"look":"changes","version":1,"found":{"whole":true,"items":[
+            {"id":"set-1","at":"2026-10-14T21:40:00Z","day":"Yesterday","kind":"settings","title":"Built-in screen: scale 175% to 200%",
+             "detail":"Displays · 9:40 pm · Back as it was","action":"putback","actionLabel":"Put back","way":"The value from before is kept.",
+             "exact":["kwinoutputconfig.json [eDP-1] scale: 1.75 to 2"],"password":false,
+             "parts":["Mesa\t1\t2"],"settings":[{"id":"set-1#eDP-1/scale","title":"Scale","was":"175%","now":"200%","putBack":true},
+                                               {"id":"set-1#eDP-1/hdr","title":"HDR","was":"Off","now":"On","putBack":false}]},
+            {"title":"No id"}]}})";
+        const auto list = readHistoryLook(printed);
+        QVERIFY(list);
+        QCOMPARE(list->size(), 1);
+        QCOMPARE(list->constFirst().value(QStringLiteral("exact")).toStringList().size(), 1);
+        // The time is said once, in "at".
+        QCOMPARE(list->constFirst().value(QStringLiteral("detail")).toString(), QStringLiteral("Displays · Back as it was"));
+        QVERIFY(!readHistoryLook("not json"));
+        QVERIFY(!readHistoryLook(R"({"look":"space","version":1,"found":{}})"));
+
+        Desk d;
+        int reads = 0;
+        std::function<void(const std::optional<QList<QVariantMap>> &)> answer;
+        QStringList put;
+        QStringList undone;
+        std::function<void(const ChangeEnd &)> over;
+        d.wire = [&](Core::Hooks &hooks) {
+            hooks.putBack = [&](const QStringList &ids, std::function<void(const ChangeEnd &)> ended) {
+                put += ids;
+                over = std::move(ended);
+            };
+            hooks.undoChange = [&](const QString &record, std::function<void(const ChangeEnd &)> ended) {
+                undone.append(record);
+                over = std::move(ended);
+            };
+            hooks.readHistory = [&](std::function<void(const std::optional<QList<QVariantMap>> &)> answered) {
+                ++reads;
+                answer = std::move(answered);
+            };
+        };
+        d.make();
+        QSignalSpy changed(d.core.get(), &Core::historyChanged);
+        QVERIFY(d.core->history().isEmpty());
+        // Asked again while it is read: read once more after, never two at once.
+        QVERIFY(d.core->history().isEmpty());
+        QCOMPARE(reads, 1);
+        std::exchange(answer, nullptr)(list);
+        QCOMPARE(reads, 2);
+        std::exchange(answer, nullptr)(list);
+        QCOMPARE(reads, 2);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 2);
+        // An old list is read again, and one that couldn't be read keeps it.
+        d.now = d.now.addSecs(Core::HistoryFreshSeconds);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 3);
+        std::exchange(answer, nullptr)(std::nullopt);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 4);
+        std::exchange(answer, nullptr)(list);
+
+        // With the eyes closed only a person asking reads it.
+        d.core->setAwake(false);
+        d.core->historyMoved();
+        QCOMPARE(reads, 4);
+        d.now = d.now.addSecs(Core::HistoryFreshSeconds);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 5);
+        std::exchange(answer, nullptr)(list);
+        d.core->setAwake(true);
+        d.core->historyMoved();
+        QCOMPARE(reads, 6);
+        std::exchange(answer, nullptr)(list);
+
+        // A change opens What changed at it, and nothing else does.
+        QVERIFY(d.core->openChange(QStringLiteral("set-1")));
+        QCOMPARE(d.opened, QStringList{QStringLiteral("changes: set-1")});
+        QVERIFY(!d.core->openChange(QStringLiteral("set-2; rm")));
+        QCOMPARE(d.opened.size(), 1);
+
+        // Put back takes only what the history lists as able to go back, one
+        // at a time, and Undo only what was made here.
+        QCOMPARE(d.core->history().constFirst().value(QStringLiteral("parts")).toStringList().size(), 1);
+        QSignalSpy ended(d.core.get(), &Core::changeEnded);
+        QVERIFY(!d.core->putBack({}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1"), QStringLiteral("set-2; rm")}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1#eDP-1/hdr")}));
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c1")));
+        QVERIFY(put.isEmpty());
+        QVERIFY(d.core->putBack({QStringLiteral("set-1#eDP-1/scale")}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1")}));
+        QCOMPARE(put, QStringList{QStringLiteral("set-1#eDP-1/scale")});
+        std::exchange(over, nullptr)({true, {}, QStringLiteral("own-c1")});
+        QCOMPARE(ended.size(), 1);
+        QCOMPARE(ended.constFirst().at(3).toString(), QStringLiteral("own-c1"));
+        // The history is read again, and Undo works before it is in.
+        QCOMPARE(reads, 7);
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c2")));
+        QVERIFY(d.core->undoChange(QStringLiteral("own-c1")));
+        QCOMPARE(undone, QStringList{QStringLiteral("c1")});
+        std::exchange(over, nullptr)({true, {}, {}});
+        QCOMPARE(ended.size(), 2);
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c1")));
+
+        const ChangeEnd end = readChangeEnd(R"({"version":1,"ok":true,"said":"","id":"own-c1"})");
+        QVERIFY(end.ok && end.id == QLatin1String("own-c1"));
+        QVERIFY(!readChangeEnd("killed").ok && !readChangeEnd("killed").said.isEmpty());
+    }
+
+    // The corner shows what Core says in the person's language; Core's own
+    // list, what a setting is kept as and the exact change stay as they are.
+    void saysItInThePersonsLanguage()
+    {
+        const QByteArray printed = R"({"look":"changes","version":1,"found":{"items":[
+            {"id":"set-1","at":"2026-12-26T10:00:00Z","kind":"settings","title":"Colors changed","detail":"Displays","action":"putback",
+             "actionLabel":"Put back","exact":["kdeglobals [General] ColorScheme"],"parts":["Mesa\t1\t2"],
+             "settings":[{"id":"set-1#a","title":"Colors changed","name":"Colors","was":"On","now":"Off","wasValue":"true","nowValue":"false"}]}]}})";
+        const auto list = readHistoryLook(printed);
+        QVERIFY(list);
+        Desk d;
+        d.wire = [&](Core::Hooks &hooks) {
+            hooks.readHistory = [&](std::function<void(const std::optional<QList<QVariantMap>> &)> answered) { answered(list); };
+        };
+        d.make();
+        CoreService service(d.core.get());
+        service.History();
+        QCOMPARE(service.History(), *list);
+        const auto marked = [](const QString &text) { return QStringLiteral("<%1>").arg(text); };
+        service.setSay(marked);
+        const QVariantMap change = service.History().constFirst();
+        QCOMPARE(change.value(QStringLiteral("title")).toString(), QStringLiteral("<Colors changed>"));
+        QCOMPARE(change.value(QStringLiteral("detail")).toString(), QStringLiteral("<Displays>"));
+        for (const char *key : {"id", "at", "kind", "action", "exact", "parts"})
+            QCOMPARE(change.value(QLatin1String(key)), list->constFirst().value(QLatin1String(key)));
+        const QVariantMap setting = change.value(QStringLiteral("settings")).value<QList<QVariantMap>>().constFirst();
+        QCOMPARE(setting.value(QStringLiteral("name")).toString(), QStringLiteral("<Colors>"));
+        QCOMPARE(setting.value(QStringLiteral("was")).toString(), QStringLiteral("<On>"));
+        QCOMPARE(setting.value(QStringLiteral("wasValue")).toString(), QStringLiteral("true"));
+        QCOMPARE(setting.value(QStringLiteral("id")).toString(), QStringLiteral("set-1#a"));
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(service.Sees().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("<Home drive>"));
+        QCOMPARE(service.Sees().constFirst().value(QStringLiteral("id")).toString(), QStringLiteral("storage"));
+        QCOMPARE(service.Actions().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("<Check for updates>"));
+        QCOMPARE(service.Actions().constFirst().value(QStringLiteral("keywords")), d.core->offeredActions().constFirst().value(QStringLiteral("keywords")));
+        d.look(92);
+        const QVariantMap fact = service.Facts().constFirst();
+        QCOMPARE(fact.value(QStringLiteral("line")).toString(), QStringLiteral("<92% full>"));
+        QCOMPARE(fact.value(QStringLiteral("topic")).toString(), QStringLiteral("storage"));
+        QCOMPARE(fact.value(QStringLiteral("percent")).toInt(), 92);
+        // What isn't said stays empty.
+        QCOMPARE(service.Sending().value(QStringLiteral("what")).toString(), QString());
+    }
+
+    // The person's words on their way to Codex, until the answer is in or
+    // the program sending them ends.
+    void sending()
+    {
+        Desk d;
+        CoreService service(d.core.get());
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        QVERIFY(service.publish(bus));
+        QSignalSpy changed(&service, &CoreService::SendingChanged);
+        QDBusConnection other = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("codex"));
+        QDBusMessage say = QDBusMessage::createMethodCall(bus.baseService(), QLatin1String(CoreService::Path),
+                                                          QStringLiteral("io.github.carlsonjm.SplitRock.Core"),
+                                                          QStringLiteral("SetSending"));
+        say.setArguments({true, QStringLiteral("Your question")});
+        QVERIFY(other.send(say));
+        QTRY_COMPARE(changed.size(), 1);
+        QVERIFY(service.Sending().value(QStringLiteral("on")).toBool());
+        QCOMPARE(service.Sending().value(QStringLiteral("what")).toString(), QStringLiteral("Your question"));
+        // Another program can't take the sign down.
+        QDBusMessage quiet = QDBusMessage::createMethodCall(bus.baseService(), QLatin1String(CoreService::Path),
+                                                            QStringLiteral("io.github.carlsonjm.SplitRock.Core"),
+                                                            QStringLiteral("SetSending"));
+        quiet.setArguments({false, QString()});
+        QDBusConnection stranger = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("stranger"));
+        QVERIFY(stranger.isConnected());
+        QSignalSpy answered(new QDBusPendingCallWatcher(stranger.asyncCall(quiet), &service), &QDBusPendingCallWatcher::finished);
+        QTRY_COMPARE(answered.size(), 1);
+        QVERIFY(service.Sending().value(QStringLiteral("on")).toBool());
+        stranger = QDBusConnection(QString());
+        QDBusConnection::disconnectFromBus(QStringLiteral("stranger"));
+        other = QDBusConnection(QString());
+        QDBusConnection::disconnectFromBus(QStringLiteral("codex"));
+        QTRY_COMPARE(changed.size(), 2);
+        QVERIFY(!service.Sending().value(QStringLiteral("on")).toBool());
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("Codex"));
+        bus.unregisterObject(QLatin1String(CoreService::Path));
+    }
+
     // Core's look and the Check for updates Helper fetch the package lists
     // into one folder, which outlives a restart.
     // A Protector alert is a notification under Protector's own name and the
@@ -590,7 +887,7 @@ private Q_SLOTS:
         QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("install"), QStringLiteral("apps"),
                                    QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("health"),
                                    QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore"),
-                                   QStringLiteral("bring"), QStringLiteral("pc")}));
+                                   QStringLiteral("backup"), QStringLiteral("bring"), QStringLiteral("pc")}));
         for (const QVariantMap &action : Core::actions())
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
         // Without an app store, Add the app store comes just before Install
@@ -612,7 +909,7 @@ private Q_SLOTS:
         QStringList reports;
         for (const QVariantMap &action : Core::actions(false, true, true, true))
             reports.append(action.value(QStringLiteral("id")).toString());
-        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("restore")) + 1);
+        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("backup")) + 1);
         QCOMPARE(reports.size(), ids.size() + 1);
         QVERIFY(!d.core->openAction(QStringLiteral("report"), QString()));
         // As this computer has it: gone from the row and not opened by its
@@ -1042,9 +1339,9 @@ private Q_SLOTS:
         QCOMPARE(fact.value(QStringLiteral("actionText")).toString(), QStringLiteral("Add key"));
         QCOMPARE(fact.value(QStringLiteral("dismissText")).toString(), QStringLiteral("Not now"));
         QCOMPARE(fact.value(QStringLiteral("icon")).toString(), QStringLiteral("co.goodinput.Shuffle"));
-        const QVariantList choices = fact.value(QStringLiteral("choices")).toList();
+        const auto choices = fact.value(QStringLiteral("choices")).value<QList<QVariantMap>>();
         QCOMPARE(choices.size(), 1);
-        QCOMPARE(choices.first().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Buy Shuffle"));
+        QCOMPARE(choices.first().value(QStringLiteral("text")).toString(), QStringLiteral("Buy Shuffle"));
         QVERIFY(d.ticker.isEmpty());
         // Not now: quiet the next days, until 3 are left.
         QVERIFY(d.core->act(QStringLiteral("trial"), QStringLiteral("not-now")));
@@ -1117,6 +1414,115 @@ private Q_SLOTS:
         QVERIFY(d.ticker.first().startsWith(QStringLiteral("Shuffle trial · 14 days left | ")));
     }
 
+    void aBackupLeftTooLongIsSaidOnceAtAWeekAndAgainAtTwo()
+    {
+        Desk d;
+        const auto after = [&d](int days) {
+            d.now = d.backup.last.addDays(days).addSecs(3600);
+            d.core->check();
+        };
+        const QString topic = QStringLiteral("backup");
+        // None set up: nothing, ever.
+        d.core->check();
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(!d.core->act(topic, QStringLiteral("open")));
+        d.backup.known = true;
+        d.backup.drive = QStringLiteral("Samsung T7");
+        d.backup.made = d.backup.last = Start;
+        after(6);
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(d.ticker.isEmpty());
+        after(7);
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Backup · 7 days since the last one | Plug in Samsung T7 and it catches up by itself")});
+        QCOMPARE(d.topics, QStringList{topic});
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        after(9);
+        QCOMPARE(d.ticker.size(), 1);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("line")).toString(), QStringLiteral("9 days since the last one"));
+        after(14);
+        QCOMPARE(d.ticker.size(), 1);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
+        QVERIFY(d.core->act(topic, QStringLiteral("not-now")));
+        after(20);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        // Kept across a restart: not said again.
+        d.make();
+        d.core->check();
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        after(28);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
+        QVERIFY(d.core->act(topic, QStringLiteral("open")));
+        QCOMPARE(d.opened, QStringList{topic});
+        // The drive came back: settled, and the next time starts over.
+        d.backup.last = d.now;
+        d.core->check();
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(d.logbook().contains(QStringLiteral("Backup  Settled at Backed up today, To Samsung T7.")));
+        after(8);
+        QCOMPARE(d.ticker.size(), 2);
+    }
+
+    void aBackupThatNeedsThePersonIsSaidTheSameDay()
+    {
+        const auto said = [](const QString &failed, int days, bool damaged = false) {
+            BackupLook look;
+            look.known = true;
+            look.drive = QStringLiteral("Samsung T7");
+            look.last = Start;
+            look.failed = failed;
+            look.damaged = damaged;
+            const BackupFact fact = judge(look, Start.addDays(days));
+            return QStringLiteral("%1 %2").arg(fact.step).arg(fact.words);
+        };
+        QCOMPARE(said({}, 0), QStringLiteral("0 Backed up today, to Samsung T7."));
+        QCOMPARE(said({}, 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("full"), 1), QStringLiteral("1 The drive is full. The last backup didn't fit on Samsung T7."));
+        QCOMPARE(said(QStringLiteral("read-only"), 1), QStringLiteral("1 The drive can't be written to. Samsung T7 can only be read."));
+        QCOMPARE(said(QStringLiteral("no-password"), 0),
+                 QStringLiteral("1 Your password no longer opens it. Change it in Backup, and it does again."));
+        // One pulled out halfway carries on by itself, and an unknown reason
+        // gets a second try.
+        QCOMPARE(said(QStringLiteral("unplugged"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("failed"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("failed"), 2), QStringLiteral("1 2 days since the last one. The last try stopped partway."));
+        QCOMPARE(said({}, 0, true), QStringLiteral("2 Part of it is damaged. Your files on this computer are fine."));
+        // Before the first has finished, from the day it was set up, and a
+        // drive without a name.
+        BackupLook look;
+        look.known = true;
+        look.made = Start;
+        QCOMPARE(judge(look, Start).words, QStringLiteral("The first backup to the backup drive hasn't finished yet."));
+        QCOMPARE(judge(look, Start.addDays(8)).words,
+                 QStringLiteral("The first one hasn't finished. Plug in the backup drive and it catches up by itself."));
+        // More notices, sooner; fewer, later.
+        QCOMPARE(backupLimits(100).ticker, 3);
+        QCOMPARE(backupLimits(0).ticker, 14);
+    }
+
+    void theBackupsNoteIsRead()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("backup.json"));
+        QVERIFY(!readBackup(path).known);
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        write("{\"id\": \"a1\", \"label\": \"Samsung T7\", \"made\": \"2026-10-01T08:00:00+02:00\",\n"
+              " \"last\": {\"time\": \"2026-10-14T21:05:09+02:00\", \"files\": 12}, \"failed\": \"full\", \"sound\": true}");
+        BackupLook look = readBackup(path);
+        QVERIFY(look.known && !look.damaged);
+        QCOMPARE(look.drive, QStringLiteral("Samsung T7"));
+        QCOMPARE(look.failed, QStringLiteral("full"));
+        QCOMPARE(look.last, QDateTime(QDate(2026, 10, 14), QTime(19, 5, 9), QTimeZone::utc()));
+        write("{\"id\": \"a1\", \"made\": \"2026-10-01T08:00:00+02:00\", \"last\": null, \"failed\": null, \"sound\": false}");
+        look = readBackup(path);
+        QVERIFY(look.known && look.damaged && !look.last.isValid());
+        write("half a fi");
+        QVERIFY(!readBackup(path).known);
+    }
+
     void inputOSsTrialStatusIsReadForToday()
     {
         QTemporaryDir dir;
@@ -1126,27 +1532,31 @@ private Q_SLOTS:
             QVERIFY(out.open(QIODevice::WriteOnly));
             out.write(text);
         };
-        QVERIFY(!readTrial(file, QDate(2027, 3, 1)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 1), true).known);
         write("state=trial\nstarted=2026-12-18\nends=2027-03-18\nseen=2027-03-01\n");
-        TrialLook look = readTrial(file, QDate(2027, 3, 4));
+        TrialLook look = readTrial(file, QDate(2027, 3, 4), true);
         QVERIFY(look.known);
         QCOMPARE(look.daysLeft, 14);
         QCOMPARE(trialStep(look), 1);
         // A clock set back counts from the latest day seen.
-        QCOMPARE(readTrial(file, QDate(2026, 12, 25)).daysLeft, 17);
-        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 15))), 2);
-        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 17))), 3);
+        QCOMPARE(readTrial(file, QDate(2026, 12, 25), true).daysLeft, 17);
+        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 15), true)), 2);
+        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 17), true)), 3);
+        // A clock the network hasn't set, wrongly far ahead, ends nothing.
+        look = readTrial(file, QDate(2030, 1, 1), false);
+        QCOMPARE(look.state, QStringLiteral("trial"));
+        QCOMPARE(look.daysLeft, 17);
         // The last day is the day it ends.
-        look = readTrial(file, QDate(2027, 3, 18));
+        look = readTrial(file, QDate(2027, 3, 18), true);
         QCOMPARE(look.state, QStringLiteral("ended"));
         QCOMPARE(trialStep(look), 4);
         write("state=keyed\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 18)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 18), true).known);
         // Once returned to plain Plasma, Core isn't there to read it, and says nothing.
         write("state=returned\nends=2027-03-18\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 20)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20), true).known);
         write("state=trial\nends=soon\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 20)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20), true).known);
     }
 
     void toldNotToTellAgainItStopsForGood()
@@ -3018,7 +3428,7 @@ private Q_SLOTS:
             = bus.call(QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                       QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("Actions")));
         QVERIFY2(actions.isValid(), qPrintable(actions.error().message()));
-        QCOMPARE(actions.value().size(), 11);
+        QCOMPARE(actions.value().size(), 12);
         // Do Not Disturb ended, as the notifications tell it.
         QDBusMessage ended = QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                             QStringLiteral("io.github.carlsonjm.SplitRock.Core"),

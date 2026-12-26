@@ -34,6 +34,7 @@ const QString Automations = QStringLiteral("automations");
 const QString Restart = QStringLiteral("restart");
 const QString SignOut = QStringLiteral("signout");
 const QString Trial = QStringLiteral("trial");
+const QString Backup = QStringLiteral("backup");
 const QString Protector = QStringLiteral("protector");
 
 // How many of each kind of device are kept, the latest first.
@@ -69,6 +70,19 @@ Core::Core(const QString &folder, const QString &settings, Hooks hooks, QObject 
     m_storage = judge(m_samples, storageLimits());
     m_updates = judge(m_updatesLook, m_waitingSince, updatesLimits());
     m_health = judge(m_healthLook);
+    m_awake = awake();
+    connect(this, &Core::factChanged, this, [this](const QVariantMap &fact) {
+        const QString topic = fact.value(QStringLiteral("topic")).toString();
+        if (fact.value(QStringLiteral("attention")).toString() == QLatin1String("island"))
+            m_shown.insert(topic, fact);
+        else if (awake())
+            m_shown.remove(topic);
+    });
+    // What stood on the island when Core last ended stands there still.
+    for (const QVariantMap &fact : facts()) {
+        if (fact.value(QStringLiteral("attention")).toString() == QLatin1String("island"))
+            m_shown.insert(fact.value(QStringLiteral("topic")).toString(), fact);
+    }
 }
 
 bool Core::enabled(const QString &topic) const
@@ -126,15 +140,20 @@ void Core::check()
     lookAtProtector();
     lookAtRestart();
     lookAtTrial();
+    lookAtBackup();
     if (!enabled(Storage) || !m_hooks.look)
         return;
+    beginLook(Storage);
     const QDateTime now = m_hooks.now();
     const Sample sample = m_hooks.look(now);
-    if (sample.totalKb <= 0)
+    if (sample.totalKb <= 0) {
+        endLook(Storage, QString());
         return;
+    }
     m_samples.append(sample);
     saveSamples(false);
     judgeStorage(now);
+    endLook(Storage, m_storage.line);
 }
 
 void Core::judgeStorage(const QDateTime &now)
@@ -165,6 +184,7 @@ void Core::judgeStorage(const QDateTime &now)
 
 void Core::reconsider()
 {
+    noticeAwake();
     // Judged again from the looks already taken: a change of settings is no
     // reason to look at the drive.
     if (enabled(Storage))
@@ -186,6 +206,7 @@ void Core::seeUpdates(const UpdatesLook &look)
     if (!enabled(Updates))
         return;
     if (!look.known) {
+        endLook(Updates, QStringLiteral("Couldn’t check, will try again"));
         if (!m_updatesLooked)
             write(QStringLiteral("Updates  Could not check for updates; will try again later."));
         m_updatesLooked = true;
@@ -216,6 +237,7 @@ void Core::seeUpdates(const UpdatesLook &look)
     if (!m_updatesLooked)
         write(QStringLiteral("Updates  First look since starting: %1, %2.").arg(m_updates.line, m_updates.detail));
     m_updatesLooked = true;
+    endLook(Updates, m_updates.line);
     tell(Updates, QStringLiteral("Updates"), spoken, m_updates.line, m_updates.detail);
     hold(QStringLiteral("Updates"), dnd, m_updates.level, spoken);
     // Updated while Core had said nothing yet: the logbook still records it.
@@ -240,6 +262,7 @@ void Core::seeHealth(const HealthLook &look)
     if (!enabled(Health))
         return;
     if (!look.known) {
+        endLook(Health, QStringLiteral("Couldn’t look, will try again"));
         if (!m_healthLooked)
             write(QStringLiteral("Health  Could not look over the computer; will try again later."));
         m_healthLooked = true;
@@ -263,6 +286,7 @@ void Core::seeHealth(const HealthLook &look)
     if (!m_healthLooked)
         write(QStringLiteral("Health  First look since starting: %1, %2.").arg(m_health.line, m_health.detail));
     m_healthLooked = true;
+    endLook(Health, m_health.line);
     tell(Health, QStringLiteral("Health"), spoken, m_health.line, m_health.detail);
     hold(QStringLiteral("Health"), dnd, m_health.level, spoken);
     saveAttention(Health);
@@ -336,6 +360,7 @@ void Core::seeProtector(const QVariantMap &alert)
     // Always an ordinary notification, which every desktop shows, so a
     // desktop without Search's island still hears it.
     write(QStringLiteral("Protector  Told the ticker: %1.").arg(title));
+    noteLook(Protector, title);
     if (m_hooks.notify)
         // Notifications read their body as markup: Protector's words are
         // text, whatever a file's name holds.
@@ -387,6 +412,8 @@ void Core::seeTidy(qint64 kb)
 {
     if (!watchesTidy() || kb < 0)
         return;
+    m_tidyKb = kb;
+    endLook(QStringLiteral("downloads"), QStringLiteral("They hold %1").arg(sizeText(kb)));
     // Tidied since: the next mark is 5 GB above what is left.
     if (kb < m_tidySpokenKb) {
         m_tidySpokenKb = kb;
@@ -413,6 +440,7 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
         return;
     const QString name = deviceKindName(kind);
     const bool first = !m_devicesKnown.contains(name);
+    m_devicesHere.insert(name, int(present.size()));
     QStringList &known = m_devicesKnown[name];
     bool changed = first;
     for (const Device &device : present) {
@@ -424,6 +452,8 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
             continue;
         const QString title = newDeviceTitle(kind);
         write(QStringLiteral("Devices  %1: %2.").arg(title, device.name));
+        beginLook(Devices);
+        endLook(Devices, QStringLiteral("%1, %2").arg(title, device.name));
         // Only when its settings page is there to open; otherwise the
         // logbook alone keeps it.
         if (!m_hooks.hasSettings(deviceSettingsPage(kind)))
@@ -661,8 +691,10 @@ QVariantMap Core::trialFact() const
         {QStringLiteral("attention"), m_trialAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
         {QStringLiteral("icon"), QStringLiteral("co.goodinput.Shuffle")},
         {QStringLiteral("actionText"), QStringLiteral("Add key")},
-        {QStringLiteral("choices"), QVariantList{QVariantMap{{QStringLiteral("action"), QStringLiteral("buy")},
-                                                             {QStringLiteral("text"), QStringLiteral("Buy Shuffle")}}}},
+        // A list of maps, as every other fact's choices: Search reads no other
+        // kind off the bus, and Buy Shuffle was never drawn.
+        {QStringLiteral("choices"), QVariant::fromValue(QList<QVariantMap>{
+             {{QStringLiteral("action"), QStringLiteral("buy")}, {QStringLiteral("text"), QStringLiteral("Buy Shuffle")}}})},
         {QStringLiteral("dismissText"), ended ? QStringLiteral("Switch now") : QStringLiteral("Not now")},
         {QStringLiteral("keywords"), QStringList{QStringLiteral("shuffle trial"), QStringLiteral("shuffle key"),
                                                  QStringLiteral("buy shuffle")}},
@@ -695,7 +727,26 @@ QList<QVariantMap> Core::facts() const
     // The trial is news only while its island is up.
     if (enabled(Trial) && m_trial.known && m_trialAttention.islandOpen)
         facts.append(trialFact());
+    // A backup that is as it should be is no news.
+    if (enabled(Backup) && m_backup.step > 0)
+        facts.append(backupFact());
     return facts;
+}
+
+QVariantMap Core::backupFact() const
+{
+    return {
+        {QStringLiteral("topic"), Backup},
+        {QStringLiteral("title"), QStringLiteral("Backup")},
+        {QStringLiteral("line"), m_backup.line},
+        {QStringLiteral("detail"), m_backup.detail},
+        {QStringLiteral("level"), levelName(m_backup.level)},
+        {QStringLiteral("attention"), m_backupAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
+        {QStringLiteral("icon"), QStringLiteral("drive-harddisk")},
+        {QStringLiteral("actionText"), QStringLiteral("Open Backup")},
+        {QStringLiteral("keywords"), QStringList{QStringLiteral("backup"), QStringLiteral("back up"),
+                                                 QStringLiteral("backups")}},
+    };
 }
 
 QVariantMap Core::healthFact() const
@@ -860,6 +911,7 @@ bool Core::actOn(const QString &topic, const QString &action)
                 write(QStringLiteral("Focus  You opened %1.").arg(m_focusHeld.constFirst()));
                 const QString held = m_focusHeld.constFirst() == QLatin1String("Windows programs") ? Windows
                     : m_focusHeld.constFirst() == QLatin1String("Shuffle trial")                   ? Trial
+                    : m_focusHeld.constFirst() == QLatin1String("Backup")                          ? Backup
                                                                                                     : m_focusHeld.constFirst().toLower();
                 saveAttention(Focus);
                 Q_EMIT factChanged(focusFact());
@@ -904,6 +956,27 @@ bool Core::actOn(const QString &topic, const QString &action)
         saveAttention(Trial);
         if (islandBefore != m_trialAttention.islandOpen)
             Q_EMIT factChanged(trialFact());
+        return true;
+    }
+    if (topic == Backup) {
+        // A notice can be tapped after the backup caught up: the card opens
+        // as long as there is a backup.
+        if (!enabled(Backup) || !m_backup.known)
+            return false;
+        const bool islandBefore = m_backupAttention.islandOpen;
+        if (!answer(m_backupAttention, action, m_backup.step, 1))
+            return false;
+        if (action == QLatin1String("open")) {
+            write(QStringLiteral("Backup  You opened Backup."));
+            if (m_hooks.openCard)
+                m_hooks.openCard(Backup, QString());
+        } else {
+            write(QStringLiteral("Backup  You %1; quiet until it gets worse.")
+                      .arg(action == QLatin1String("not-now") ? QStringLiteral("said not now") : QStringLiteral("dismissed it")));
+        }
+        saveAttention(Backup);
+        if (islandBefore != m_backupAttention.islandOpen)
+            Q_EMIT factChanged(backupFact());
         return true;
     }
     if (topic == Restart) {
@@ -1025,6 +1098,9 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
                {"restore", "restore point", "restore points", "snapshot", "go back", "system restore"}),
+        action("backup", "Backup", "Your files on another drive, and back again", "drive-harddisk", false,
+               {"backup", "back up", "backups", "back up my files", "get files back", "restore files", "deleted files",
+                "external drive", "usb drive", "file history", "windows backup", "time machine"}),
     };
     // Only where the program that writes one is, as on inputOS.
     if (reportHere)
@@ -1117,6 +1193,34 @@ void Core::lookAtTrial()
     }
     if (spoken.island || islandBefore != m_trialAttention.islandOpen || (changed && m_trialAttention.islandOpen))
         Q_EMIT factChanged(trialFact());
+}
+
+void Core::lookAtBackup()
+{
+    if (!enabled(Backup) || !m_hooks.backup)
+        return;
+    const QDateTime now = m_hooks.now();
+    const BackupFact before = m_backup;
+    const bool islandBefore = m_backupAttention.islandOpen;
+    m_backup = judge(m_hooks.backup(), now, backupLimits(notice()));
+    Measure measure;
+    measure.known = true;
+    measure.level = m_backup.level;
+    measure.score = m_backup.step;
+    measure.step = 1;
+    // A good backup, or none set up any more: what was said is forgotten.
+    measure.settled = m_backup.step == 0;
+    const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
+    const Spoken spoken = decide(measure, m_backupAttention, now, dnd);
+    if (spoken.ticker || spoken.island || spoken.ignored || spoken.settled) {
+        tell(Backup, QStringLiteral("Backup"), spoken, m_backup.known ? m_backup.line : QStringLiteral("No backup"),
+             m_backup.known ? m_backup.detail : QStringLiteral("none is set up here now"));
+        hold(QStringLiteral("Backup"), dnd, m_backup.level, spoken);
+        saveAttention(Backup);
+    }
+    if (islandBefore != m_backupAttention.islandOpen || before.step != m_backup.step
+        || (m_backup.step > 0 && (before.line != m_backup.line || before.detail != m_backup.detail)))
+        Q_EMIT factChanged(backupFact());
 }
 
 void Core::lookAtSignOut()
@@ -1316,6 +1420,7 @@ void Core::loadAttention()
     m_windowsNever = saved.value(QStringLiteral("Windows/Never"), false).toBool();
     m_tidySpokenKb = saved.value(QStringLiteral("Tidy/SpokenKb"), 0).toLongLong();
     loadState(saved, QStringLiteral("Trial"), m_trialAttention);
+    loadState(saved, QStringLiteral("Backup"), m_backupAttention);
     m_restartSpoken = saved.value(QStringLiteral("Restart/Spoken")).toString();
     m_signOutSpoken = saved.value(QStringLiteral("Restart/SignOutSpoken")).toString();
     loadState(saved, QStringLiteral("Focus"), m_focusAttention);
@@ -1397,6 +1502,8 @@ void Core::saveAttention(const QString &topic) const
     }
     if (topic == Trial)
         saveState(saved, QStringLiteral("Trial"), m_trialAttention);
+    if (topic == Backup)
+        saveState(saved, QStringLiteral("Backup"), m_backupAttention);
     if (topic == Protector) {
         saveState(saved, QStringLiteral("Protector"), m_protectorAttention);
         saved.setValue(QStringLiteral("Protector/Seen"), m_protectorSeen);

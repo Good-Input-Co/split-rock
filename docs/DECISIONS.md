@@ -1127,6 +1127,38 @@ Rejected: keeping each Helper's own hue and larger corners, which made the
 Helpers the one place in Shuffle that did not match; and redrawing only the
 Helpers new work touched, which would have left two looks side by side.
 
+## Translations are built into the program
+
+The words in a window ask for a translation with Qt's `qsTr()`. The catalogs
+are gettext's, like the suite's other parts (`po/<language>/split-rock.po`),
+and are built into the program, which reads them itself (`src/app/Words.h`).
+A phrase without a translation is shown in English. `tools/messages.py` finds
+words that don't ask, and `tests/verify.sh` runs it.
+
+What the Helpers write in `src/` stays English there: it is compared, kept in
+the notebook, given to the model and sent by the system's own part, which can't
+know who will read it. The window that shows it asks for the person's language
+as it shows it, with `language.say()` (`src/app/Said.h`), which knows a sentence
+by the words around what was filled in. Core does the same for what the
+desktop shows: its facts, what it offers, what it sees, its looks, the history
+and how putting back ended are said in the person's language as they leave on the bus, and its
+logbook stays English. The sentences are listed in
+`src/app/said.txt`, and the check fails when a source file no longer has the
+words of one. Dates, times and sizes follow the language too. A text with any
+sentence that isn't known stays English as a whole.
+
+A sentence that says what would be lost stays in English until a second reader
+has seen its translation, and so does the button it explains: a wrong word
+there does more harm than an English one. Its line in `qml/` says
+`// not translated: a second reader first`, or starts with `!` in
+`src/app/said.txt`. The way out (Back, Cancel, Close) is always translated.
+
+Rejected: `tr()` where each sentence is made, which would put another language
+in the notebook, the model's reading and the comparisons between them; KDE's
+`ki18n`, which would be the only thing here that needs more than Qt; and Qt's
+own `.ts` catalogs, which are a second format for whoever
+translates the suite.
+
 ## Your apps lists only what the person added, and removes one at a time
 
 Your apps lists the apps the person installed on purpose, from the system's
@@ -1777,6 +1809,108 @@ Rejected: always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
 
+## Backups are restic's, on a drive that is never erased
+
+`split-rock-backup` (`docs/BACKUP.md`) hands the copying, the locking and the
+reading back to restic, which is free to ship (BSD 2-Clause) and in Arch's own
+packages. A backup is a folder on the drive beside whatever else is there, and
+it works on any kind of drive a computer comes with. The drive is never
+formatted, and nothing outside that folder is written or removed.
+
+Why: a drive a person has at home already holds things and is often formatted
+for Windows. A backup has to outlive this program, and restic opens one on any
+computer without it.
+
+Rejected: sending btrfs snapshots, which needs the drive erased first; Borg,
+which needs links and file locks FAT and exFAT drives don't have; a plain
+folder of copies, which anyone who finds the drive can read and which keeps no
+older dates; and a format of Split Rock's own.
+
+## A backup is locked with the person's password, which is never kept
+
+A person picks a password when the backup is made, and it opens the backup on
+any computer. Split Rock hands it to restic through a pipe and forgets it. This
+computer has a key of its own, in a file only the person's account can read, so
+backups run without asking, and a forgotten password can be changed from here.
+This is an exception to never asking for a password.
+
+Why: the drive leaves the house in a pocket, with everything the person has on
+it.
+
+Rejected: no lock, for that reason; keeping the password in the wallet, when a
+separate key does the job; and a code Split Rock makes up, which has to be
+written down before the first backup and is lost by the day it is needed.
+
+## The daily backup is a timer of the person's own, not Core's work
+
+A systemd timer in the person's session looks every ten minutes and starts
+`split-rock-backup daily`, which backs up when a day has passed and the drive is
+in. It is on for everyone and starts nothing until a backup is set up.
+
+Why: Core changes nothing on the computer, and switching Core off must not stop
+the backups.
+
+Rejected: Core starting it, for those reasons; and a rule that fires when a
+drive is plugged in, which would miss a drive that stays in.
+
+## A drive is opened only when it is picked
+
+With no backup on this computer the card shows the drives by name and size, and
+opens one only once the person picks it. A row under them, "Have a backup
+already? Look for it on DRIVE", is for a new computer, where the drive holds
+everything the person has.
+
+Why: opening a drive is the person's to ask for, on a stick from somebody else
+most of all.
+
+Rejected: opening each USB drive with the card, which finds a backup by itself
+and shows how much room is free, at the cost of opening drives nobody asked
+about. Until a drive is open, its size stands in for the room it has free.
+
+## A backup's small files are on the drive twice
+
+restic's `config` and keys are a few hundred bytes, and with either gone no
+file comes back. The second copy is in `spare/` beside them, so a new computer
+finds it with nothing but the drive. A key that is taken out goes from there
+first, or an old password would open the backup again.
+
+Dates, keys and lists whose contents don't match their checksum are set aside in
+`broken/`, never deleted. A backup in which only an old date is damaged counts
+as done and says so once.
+
+Rejected: a second copy on this computer, which is what the backup is for when
+it is lost; and reading the whole backup every week, which takes hours.
+
+## A backup that is missing is said; one that was never set up is not
+
+Core speaks after a week without a backup, or the same day about something only
+the person can put right, and the Health check has a Backup row once one is set
+up. With none set up, both say nothing. Health check finds damage to a backup a
+problem and an overdue one worth a look.
+
+Why: the daily backup waits for its drive in silence, so somebody has to say
+when it has waited too long. A backup lives in a drawer between times, and a
+day or two without it is how it is used.
+
+Rejected: a row that asks for a backup until there is one, since a computer
+with nothing wrong would never be all good; and a notice each time a drive is
+pulled out halfway, when the next one carries on.
+
+## Files that come back never replace what is there
+
+A file from a backup goes where it was only if nothing is there. The same file
+is left alone, and one that differs goes beside it with the backup's date in
+its name. Apps' settings come back only when asked for by name, and into a
+folder of their own where the app has some already. Everything is copied to this
+computer and checked before the first file takes its place, and Undo moves what
+came to the Trash.
+
+Why: people get files back in a hurry, and often to a computer they have
+carried on using.
+
+Rejected: replacing older files with newer ones, since the date doesn't say
+which one the person wants; and asking file by file.
+
 ## What inputOS installs itself starts without a word
 
 A system autostart file that one of inputOS's own packages put there (a name
@@ -1837,6 +1971,24 @@ leaves, says something false in the one place people look first.
 Rejected: a picture for its own sake, the same whatever the Helper found; a
 smallest size for small amounts, which made them look bigger than they are; and
 rescaling to what is left, which made one layer grow as another was unticked.
+
+## Core says when it looks, and can be told to stop
+
+Core tells the desktop when a look begins and ends, everything it can see and
+can't, today's looks, and what changed lately, so a surface can show it as it
+is. One switch closes its eyes: every look stops, and Protector stays on guard,
+since it is the register's and has its own.
+
+Why: a program that watches in the background is trusted when a person can see
+it watch, see what it holds, and stop it. The product owner approved the corner
+that shows this on 26 December.
+
+What a desktop's own set-up writes is not listed as a change, since one tap on
+Put back would leave half of that desktop.
+
+Rejected: a sign that moves to look alive, which says nothing true; stopping
+Protector with the same switch, which would leave a person open to harm without
+meaning it; and calling Core an AI, which it isn't.
 
 ## A Helper's picture stands across the top, in every shape
 
