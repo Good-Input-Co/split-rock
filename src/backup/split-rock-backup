@@ -454,6 +454,21 @@ def gone(backup, was):
     return source.startswith("/dev/") and not os.path.exists(source)
 
 
+def answers(backup):
+    """Whether the drive can still be read at all. One bad spot on it says the
+    same to restic as a drive that is dying."""
+    try:
+        file = os.open(os.path.join(backup, "files", "config"), os.O_RDONLY)
+        try:
+            # From the drive itself, not from what is still in memory.
+            os.posix_fadvise(file, 0, 0, os.POSIX_FADV_DONTNEED)
+            return bool(os.read(file, 4096))
+        finally:
+            os.close(file)
+    except OSError:
+        return False
+
+
 def mend_cache():
     """When the power goes, files written a moment before can be left empty.
     With one of its copies in that state restic opens nothing, as if the
@@ -573,6 +588,9 @@ class Restic:
         if not why[0] and code:
             why[0] = "unplugged" if gone(self.backup, was) else {12: "password", 11: "busy"}.get(code, "") \
                 or reason("\n".join(words for item, words in wrong if not item))
+            if why[0] == "unplugged" and arguments[0] in ("restore", "check") and not gone(self.backup, was) \
+                    and answers(self.backup):
+                why[0] = ""
         if why[0]:
             raise Refused(why[0])
         return code, wrong
