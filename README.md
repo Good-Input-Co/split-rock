@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero-page.jpg" alt="Check for updates: a drawing of parcels at a front door by a lake, and 8 updates waiting, with buttons for Update and Not now" width="100%">
+  <img src="assets/readme/hero-dec.jpg" alt="Check for updates: a drawing of parcels at a front door by a lake, and 8 updates waiting, with buttons for Update and Not now" width="100%">
 </p>
 
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/name-dark.png"><img src="assets/readme/name-light.png" alt="Split Rock" width="346"></picture></h1>
