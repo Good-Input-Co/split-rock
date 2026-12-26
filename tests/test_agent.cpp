@@ -762,6 +762,20 @@ private Q_SLOTS:
         QCOMPARE(stuck.plans, 2);
         QCOMPARE(stuck.computer.made.size(), 2);
         QCOMPARE(stuck.outcome(), QStringLiteral("cannot"));
+
+        // What is done isn't done again.
+        Table again({called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), said(QStringLiteral("All moved.\n\nfinish, outcome done"))});
+        again.job.start(1, QStringLiteral("move my papers"));
+        QTRY_COMPARE(again.plans, 1);
+        QVERIFY(again.job.yes(1, again.token()));
+        QVERIFY(again.ended());
+        QCOMPARE(again.plans, 1);
+        QCOMPARE(again.computer.made.size(), 1);
+        QCOMPARE(again.outcome(), QStringLiteral("done"));
+        Table wordy({said(QStringLiteral("Your drive is 91% full.\n\nfinish, outcome answered"))});
+        wordy.job.start(1, QStringLiteral("how full is my drive"));
+        QVERIFY(wordy.ended());
+        QCOMPARE(wordy.text(), QStringLiteral("Your drive is 91% full."));
     }
 
     // One file that can't be moved doesn't hide the ones that were.
