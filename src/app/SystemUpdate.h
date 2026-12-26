@@ -7,6 +7,7 @@
 #include "app/Chore.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QStringList>
 #include <QVariantMap>
 
@@ -166,6 +167,8 @@ public:
         // Updates left waiting, and for what, when part was held back.
         int heldBack = 0;
         QString heldFor;
+        // It stopped at a wrong password: nothing changed.
+        bool passwordWrong = false;
         QVariantMap toMap() const;
     };
 
@@ -200,6 +203,8 @@ public:
     QString cutOffNote() const { return m_cutOffNote; }
     // The person read the desktop warning and updates anyway.
     Q_INVOKABLE void confirm();
+    // After a wrong password: the password window again, at once.
+    Q_INVOKABLE void passwordAgain();
     // With part of the update held back: the rest of the system and the apps,
     // when pacman's own look agreed; or the apps alone.
     Q_INVOKABLE void startRest();
@@ -291,6 +296,8 @@ private:
     // The fresh look after the quick one is under way; a recheck asked for
     // meanwhile is answered by it, against the list read then.
     bool m_refreshing = false;
+    // When the list last passed its look before an update.
+    QElapsedTimer m_checkedAt;
     std::optional<QStringList> m_recheckRead;
     QString m_cutOffNote;
 };

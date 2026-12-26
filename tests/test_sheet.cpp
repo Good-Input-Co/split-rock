@@ -962,6 +962,8 @@ private Q_SLOTS:
         c.healthCheck()->setReport({});
         c.restorePoints()->setLookScript(printing(QStringLiteral("restore-look.txt")));
         c.restorePoints()->setReport({});
+        bool protectorHere = false;
+        c.protectorHelper()->setHere([&protectorHere] { return protectorHere; });
 
         QQmlApplicationEngine engine;
         std::unique_ptr<QQuickWindow> window(open(engine, c));
@@ -985,11 +987,13 @@ private Q_SLOTS:
         QTest::mouseClick(window.get(), Qt::LeftButton, {}, name);
         QTRY_VERIFY(isOpen());
         QStringList listed;
-        for (const char *id : {"update", "health", "changes", "restore", "install", "apps", "space", "tidy", "bring", "protector", "pc"}) {
+        // Protector and Report a problem only where they are set up, as in Search.
+        QVERIFY(!isShown(window.get(), QStringLiteral("menu-protector")));
+        for (const char *id : {"update", "health", "changes", "restore", "install", "apps", "space", "tidy", "bring", "pc"}) {
             if (isShown(window.get(), QLatin1String("menu-") + QLatin1String(id)))
                 listed << QLatin1String(id);
         }
-        QCOMPARE(listed.size(), 11);
+        QCOMPARE(listed.size(), 10);
         QCOMPARE(isShown(window.get(), QStringLiteral("menu-report")), c.problemReport()->here());
         QVERIFY(overflowing(window.get()).isEmpty());
         shoot(window.get(), QStringLiteral("62-menu"));
@@ -1015,8 +1019,11 @@ private Q_SLOTS:
         QTRY_VERIFY(isOpen());
         tap(QPoint(900, 1200));
         QTRY_VERIFY(!isOpen());
+        protectorHere = true;
+        Q_EMIT c.protectorHelper()->changed();
         tap(name);
         QTRY_VERIFY(isOpen());
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("menu-protector")));
         tap(middle(QStringLiteral("menu-restore")));
         QTRY_COMPARE(c.chore(), QStringLiteral("restore"));
         QVERIFY(!isOpen());
@@ -1271,6 +1278,15 @@ private Q_SLOTS:
         shoot(full, QStringLiteral("33b-install-row-hovered"));
         QVERIFY2(step() >= atRest, qPrintable(QStringLiteral("%1 at rest, %2 under the pointer").arg(atRest).arg(step())));
         QTest::mouseMove(full, QPoint(1, 1));
+        // The keyboard on a row is seen there, as on a button.
+        QQuickItem *ring = nullptr;
+        for (QQuickItem *child : rowButton->parentItem()->childItems())
+            if (child->objectName() == QLatin1String("focusRing"))
+                ring = child;
+        QVERIFY(ring && !ring->isVisible());
+        rowButton->parentItem()->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(ring->isVisible());
+        shoot(full, QStringLiteral("33c-install-row-focused"));
         install->install(QStringLiteral("shelf:pdfarranger"));
         QTRY_COMPARE(install->stage(), QStringLiteral("done"));
         shows(QStringLiteral("installCard"), QStringLiteral("34-install-done"));

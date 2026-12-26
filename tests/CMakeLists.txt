@@ -72,6 +72,7 @@ qt_add_resources(test_codex_window "codex_window_for_test"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/CodexWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
@@ -133,6 +134,7 @@ qt_add_resources(test_sheet "sheet_for_test"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/ActionWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/assets/mark.svg
@@ -245,6 +247,7 @@ qt_add_resources(test_settings_window "settings_window_for_test"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/SettingsWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
@@ -288,6 +291,11 @@ qt_add_resources(test_scene "scene_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Amounts.js
         ${PROJECT_SOURCE_DIR}/assets/scenes/porch.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/space.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/yours.svg
+        ${PROJECT_SOURCE_DIR}/qml/AppPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/AppsPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/Icon.qml
+        ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/ScenePicture.qml
         ${PROJECT_SOURCE_DIR}/qml/SceneLayer.qml
         ${PROJECT_SOURCE_DIR}/qml/SpacePicture.qml

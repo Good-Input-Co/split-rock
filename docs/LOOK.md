@@ -18,7 +18,8 @@ This page names only Split Rock's own parts, each a pick from those layers.
 - Signals are the core sheet's green, yellow and red, each with its word or
   icon beside it; a small dot before a button's words is something Core
   noticed, in its signal colour.
-- Keyboard focus is a 2 px ring of the ink, 3 px outside the pill.
+- Keyboard focus is a 2 px ring of the ink, 3 px outside the pill; a row
+  as wide as its list wears it on its own edge.
 - The lighthouse mark and the app icon keep their own drawing.
 - Every Helper is a page (`qml/HelperPage.qml`): its picture across the top,
   its headline under it and then its tiles, the same in every shape a window
@@ -29,8 +30,10 @@ This page names only Split Rock's own parts, each a pick from those layers.
   window's bottom edge; from 1500 wide type and buttons are a step larger. A
   window too short for a picture has none.
 - The Helper's name in its window's bar opens the menu of them all
-  (`qml/HelperMenu.qml`), which changes the window to the one picked. While the
-  Helper there is changing something the others wait, and the menu says so.
+  (`qml/HelperMenu.qml`), which changes the window to the one picked. It lists
+  what Search lists: Protector and Report a problem only where they are set up.
+  While the Helper there is changing something the others wait, and the menu
+  says so.
 - A picture shows its last drawing until the next is ready, so it never goes
   blank while its window is sized (`scene/Drawn.qml`).
 - A page is made of `Tile.qml`, a group with a name, holding `CardRow.qml` rows

@@ -77,6 +77,8 @@ class PolkitStandIn : public QObject
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.PolicyKit1.Authority")
 public:
     bool allow = true;
+    // A refusal the person closed the window on, rather than a wrong password.
+    bool dismissed = false;
     QStringList asked;
 
 public Q_SLOTS:
@@ -86,7 +88,10 @@ public Q_SLOTS:
                                                                 uint flags, const QString &)
     {
         asked << action + QLatin1Char(' ') + subject.kind + QLatin1Char(' ') + QString::number(flags);
-        return PolkitResult{allow, false, {}};
+        QMap<QString, QString> details;
+        if (!allow && dismissed)
+            details.insert(QStringLiteral("polkit.dismissed"), QStringLiteral("true"));
+        return PolkitResult{allow, false, details};
     }
 };
 
@@ -349,6 +354,20 @@ private Q_SLOTS:
         Record record(m_state + QStringLiteral("/record"));
         QVERIFY(record.entries().first().toObject().value(QStringLiteral("step")).toString() != QLatin1String("asked"));
         QVERIFY(!QString::fromUtf8(QJsonDocument(record.entries()).toJson()).contains(QStringLiteral("refused")));
+        m_polkit.allow = true;
+    }
+
+    // The cards tell a wrong password from a closed window by the line.
+    void aWrongPasswordIsToldFromAClosedWindow()
+    {
+        m_polkit.allow = false;
+        QString output;
+        QCOMPARE(call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output), 126);
+        QVERIFY2(output.contains(QStringLiteral("Not allowed: the password wasn't right.")), qPrintable(output));
+        m_polkit.dismissed = true;
+        QCOMPARE(call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output), 126);
+        QVERIFY2(output.contains(QStringLiteral("Not allowed: the password prompt was closed.")), qPrintable(output));
+        m_polkit.dismissed = false;
         m_polkit.allow = true;
     }
 

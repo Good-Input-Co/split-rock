@@ -31,6 +31,14 @@ QString fixture(const QString &name)
 
 const QDateTime Now = QDateTime(QDate(2026, 10, 9), QTime(21, 0), QTimeZone::utc());
 
+// A Chore whose programs the test can run itself.
+class OpenChore : public Chore
+{
+public:
+    using Chore::AtTimeLimit;
+    using Chore::run;
+};
+
 } // namespace
 
 class TestUpdate : public QObject
@@ -361,6 +369,8 @@ private Q_SLOTS:
     void aFailureIsSaidPlainly()
     {
         QVERIFY(SystemUpdate::whyFailed(QString(), 126).contains(QStringLiteral("password prompt was closed")));
+        QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Not allowed: the password wasn't right."), 126)
+                    .contains(QStringLiteral("The password wasn't right, so nothing was changed")));
         // A change the register runs carries on when the card stops waiting.
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Still running: it carries on by itself."), 124)
                     .contains(QStringLiteral("still running. It carries on by itself")));
@@ -398,6 +408,77 @@ private Q_SLOTS:
         QVERIFY(SystemUpdate::whyFailed(gone, 1).contains(QStringLiteral("haven't reached the download server")));
         QVERIFY(Chore::whyFailed(gone, 1, QStringLiteral("Installing Node")).contains(QStringLiteral("Update this computer, then try again")));
         QVERIFY(!SystemUpdate::whyFailed(QStringLiteral("something new"), 1).isEmpty());
+    }
+
+    // A wrong password changed nothing: Try again asks for it at once,
+    // without looking over the list again (0.2.test4 W1).
+    void aWrongPasswordIsAskedAgainAtOnce()
+    {
+        QTemporaryDir dir;
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("echo x >> '%1/looks'; cat '" FIXTURES_DIR "/update/look.txt'").arg(dir.path()));
+        update.setAdmin(adminStandIn(QStringLiteral("if [ -e '%1/asked' ]; then cat '" FIXTURES_DIR "/update/update.out'; "
+                                                    "else touch '%1/asked'; echo \"Not allowed: the password wasn't right.\"; exit 126; fi")
+                                         .arg(dir.path())));
+        update.setAppsScript(QStringLiteral("true"));
+        update.setAfterScript(QStringLiteral("echo '@@ end'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QVERIFY2(update.result().why.contains(QStringLiteral("The password wasn't right")), qPrintable(update.result().why));
+        const auto looks = [&dir] {
+            QFile f(dir.filePath(QStringLiteral("looks")));
+            return f.open(QIODevice::ReadOnly) ? f.readAll().count('x') : 0;
+        };
+        QVERIFY(update.resultMap().value(QStringLiteral("passwordWrong")).toBool());
+        const int before = looks();
+        update.passwordAgain();
+        QTRY_COMPARE(update.stage(), QStringLiteral("done"));
+        QCOMPARE(looks(), before);
+    }
+
+    // A look stopped at its time limit takes everything it started with it:
+    // its pipeline once ran on beside the next look (0.2.test4 W1).
+    void aStoppedLookLeavesNothingRunning()
+    {
+        QTemporaryDir dir;
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setQuickLookScript(QStringLiteral("echo '@@ system'; (sleep 18; touch '%1/late') | cat").arg(dir.path()));
+        update.check();
+        QTRY_COMPARE_WITH_TIMEOUT(update.stage(), QStringLiteral("ready"), 20000);
+        QTest::qWait(4000);
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("late"))));
+    }
+
+    // A look that fetches is stopped at its limit, but its fetch finishes by
+    // itself and clears its own lock, as checkupdates does on a slow line
+    // (Fable A1 on 2e123b6).
+    void aStoppedFetchFinishesByItself()
+    {
+        QTemporaryDir dir;
+        OpenChore chore;
+        const QString fetch = QStringLiteral("(touch '%1/db.lck'; sleep 3; rm '%1/db.lck'; touch '%1/fetched') | cat").arg(dir.path());
+        int code = 0;
+        bool done = false;
+        chore.run({QStringLiteral("sh"), QStringLiteral("-c"), fetch}, 1000, [&](int c, const QString &) { code = c; done = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 3000);
+        QCOMPARE(code, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath(QStringLiteral("fetched"))), 6000);
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("db.lck"))));
+
+        // Stopped with everything it started, it leaves nothing running.
+        QTemporaryDir other;
+        done = false;
+        chore.run({QStringLiteral("sh"), QStringLiteral("-c"), QStringLiteral("(sleep 3; touch '%1/late') | cat").arg(other.path())}, 1000,
+                  [&](int, const QString &) { done = true; }, {}, OpenChore::AtTimeLimit::WholeGroup);
+        QTRY_VERIFY_WITH_TIMEOUT(done, 3000);
+        QTest::qWait(4000);
+        QVERIFY(!QFile::exists(other.filePath(QStringLiteral("late"))));
     }
 
     void theWholeUpdateRuns()
