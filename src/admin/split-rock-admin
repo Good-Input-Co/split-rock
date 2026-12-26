@@ -956,19 +956,29 @@ remote-login)
         [ "$added" = yes ] && ufw limit 22/tcp >/dev/null
         echo "Remote login is on, with keys only."
     else
+        # Only the server's units that exist: systemctl does nothing at all
+        # when one named is missing, and Arch's openssh has no sshd.socket
+        # (0.2.test3 R6). The server stops first; its keys-only settings and
+        # the firewall's rule go only once nothing of it runs or starts by
+        # itself, so a stop that fails never leaves it open to passwords.
+        server=sshd.service
+        [ -f "$units/sshd.socket" ] && server="$server sshd.socket"
         failed=0
-        systemctl disable --now sshd.service sshd.socket >/dev/null 2>&1
-        systemctl is-active --quiet sshd.service && failed=1
-        systemctl is-active --quiet sshd.socket && failed=1
+        # shellcheck disable=SC2086
+        systemctl disable --now $server >/dev/null 2>&1
+        for unit in $server; do
+            systemctl is-active --quiet "$unit" && failed=1
+            [ "$(systemctl is-enabled "$unit" 2>/dev/null)" = enabled ] && failed=1
+        done
+        if [ $failed -ne 0 ]; then
+            echo "The SSH server is still running, or starts by itself; it couldn't be stopped. It keeps keys only, and the firewall's rule stays." >&2
+            exit 1
+        fi
         # The firewall rule goes only if Protector added it.
         if [ -f "$conf" ] && grep -qx '# split-rock-firewall-rule-added=yes' "$conf" && command -v ufw >/dev/null 2>&1; then
             ufw delete limit 22/tcp >/dev/null 2>&1
         fi
         rm -f -- "$conf"
-        if [ $failed -ne 0 ]; then
-            echo "The SSH server is still running; it couldn't be stopped." >&2
-            exit 1
-        fi
         echo "Remote login is off."
     fi
     exit 0

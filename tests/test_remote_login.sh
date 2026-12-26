@@ -33,19 +33,25 @@ case "$*" in
     "delete limit 22/tcp") sed -i '/^22\/tcp /d' "$rules" ;;
 esac
 S
+# Like systemctl, it does nothing at all when a unit named doesn't exist.
 cat > "$root/bin/systemctl" <<'S'
 #!/usr/bin/env bash
+for unit in "${@:2}"; do
+    case "$unit" in -*) continue ;; esac
+    [ -e "$ROOT/units/$unit" ] || { echo "Failed to $1 unit: Unit $unit does not exist" >&2; exit 1; }
+done
 case "$1" in
-    enable) [ -e "$ROOT/wont-start" ] && exit 1; touch "$ROOT/running" ;;
-    disable) rm -f "$ROOT/running" ;;
+    enable) [ -e "$ROOT/wont-start" ] && exit 1; touch "$ROOT/running" "$ROOT/enabled" ;;
+    disable) [ -e "$ROOT/wont-stop" ] && exit 1; rm -f "$ROOT/running" "$ROOT/enabled" ;;
     is-active) [ -e "$ROOT/running" ] && [ "${*: -1}" = sshd.service ] ;;
+    is-enabled) [ -e "$ROOT/enabled" ] && [ "${*: -1}" = sshd.service ] && echo enabled || echo disabled ;;
 esac
 S
 printf '#!/bin/sh\nexit 0\n' > "$root/bin/ssh-keygen"
 chmod +x "$root"/bin/*
 
 fresh() {
-    rm -rf "${root:?}/etc" "$root/running" "$root/wont-start"
+    rm -rf "${root:?}/etc" "$root/running" "$root/enabled" "$root/wont-start" "$root/wont-stop"
     mkdir -p "$root/etc/ssh/sshd_config.d"
     : > "$root/etc/ssh/sshd_config"
     : > "$root/rules"
@@ -106,5 +112,27 @@ for refusal in sorted-first match wont-start; do
     check "refused while off ($refusal): it leaves nothing behind" test ! -e "$own"
     check "refused while off ($refusal): the port stays shut" no grep -q '^22/tcp ' "$root/rules"
 done
+
+# Arch's openssh has no sshd.socket: off still stops the server (0.2.test3 R6).
+fresh
+remote on
+remote off
+check "off with no socket unit says it's off" grep -q "Remote login is off" "$root/said"
+check "off with no socket unit stops the server" test ! -e "$root/running"
+check "off with no socket unit doesn't start it again" test ! -e "$root/enabled"
+# Where there is one, it stops too.
+fresh
+touch "$root/units/sshd.socket"
+remote on
+remote off
+check "off with a socket unit stops the server" test ! -e "$root/running"
+rm -f "$root/units/sshd.socket"
+# A server that won't stop keeps its keys-only settings and the firewall's rule.
+fresh
+remote on
+touch "$root/wont-stop"
+check "a server that won't stop: it says so" no remote off
+check "a server that won't stop: still keys only" test -e "$own"
+check "a server that won't stop: the firewall's rule stays" grep -q '^22/tcp ' "$root/rules"
 
 exit $failed

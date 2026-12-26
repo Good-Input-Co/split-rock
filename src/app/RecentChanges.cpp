@@ -30,9 +30,16 @@ const QString LookScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 since=$(date -d "-14 days" +%Y-%m-%d 2>/dev/null)
 echo "@@ snapper"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
+# pacman's changes since, less the system's own setting up: the installer
+# runs pacman from outside on the new system's folder (pacstrap's
+# "pacman -r /mnt"), and that is no change the person made (0.2.test3 R1b).
+ours() {
+    grep -a -e '\[PACMAN\] Running ' -e '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' /var/log/pacman.log \
+        | awk -v s="[$since" '/\[PACMAN\] Running / { outside = ($0 ~ / (-r|--root|--sysroot)[ =]/); next }
+            !outside && $1 >= s'
+}
 echo "@@ pacman"
-[ -r /var/log/pacman.log ] && grep -a '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' /var/log/pacman.log \
-    | awk -v s="[$since" '$1 >= s' | tail -n 4000
+[ -r /var/log/pacman.log ] && ours | grep -a '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' | tail -n 4000
 echo "@@ flatpak"
 command -v flatpak >/dev/null 2>&1 && flatpak history --since="$since 00:00:00" --columns=time,change,application 2>/dev/null \
     | tail -n 400
@@ -80,16 +87,16 @@ launcher() {
         END { if (name != "" && !hidden) print name }'
 }
 if [ -r /var/log/pacman.log ]; then
-    added=$(grep -a '\[ALPM\] \(installed\|upgraded\|downgraded\|reinstalled\) ' /var/log/pacman.log \
-        | awk -v s="[$since" '$1 >= s { print $4 }' | sort -u | head -n 4000)
+    added=$(ours | grep -a '\[ALPM\] \(installed\|upgraded\|downgraded\|reinstalled\) ' \
+        | awk '{ print $4 }' | sort -u | head -n 4000)
     # Sieved before the shell reads them: a full update lists a file on each
     # of some hundred thousand lines.
     [ -n "$added" ] && pacman -Ql $added 2>/dev/null | grep ' /usr/share/applications/[^/]*\.desktop$' | while read -r pkg path; do
         name=$(launcher < "$path")
         [ -n "$name" ] && echo "$pkg|${path##*/}|$name"
     done
-    command -v bsdtar >/dev/null 2>&1 && grep -a '\[ALPM\] removed ' /var/log/pacman.log \
-        | awk -v s="[$since" '$1 >= s { v = $5; gsub(/[()]/, "", v); print $4, v }' | sort -u | head -n 40 \
+    command -v bsdtar >/dev/null 2>&1 && ours | grep -a '\[ALPM\] removed ' \
+        | awk '{ v = $5; gsub(/[()]/, "", v); print $4, v }' | sort -u | head -n 40 \
         | while read -r pkg version; do
             for file in /var/cache/pacman/pkg/"$pkg-$version"-*.pkg.tar.*; do
                 case "$file" in *.sig) continue ;; esac

@@ -1617,7 +1617,10 @@ QJsonObject Protector::readSwitches() const
     const bool tight = tightenable && link.isSymLink() && link.symLinkTarget() != QLatin1String("/dev/null");
     return QJsonObject{
         {QStringLiteral("firewall"), QJsonObject{{QStringLiteral("on"), firewall}, {QStringLiteral("available"), ufw}}},
-        {QStringLiteral("remoteLogin"), QJsonObject{{QStringLiteral("on"), remote}, {QStringLiteral("available"), sshd}}},
+        // Keys only while Protector's own settings are there: a server left
+        // running without them (0.2.test3 R6) may take passwords.
+        {QStringLiteral("remoteLogin"), QJsonObject{{QStringLiteral("on"), remote}, {QStringLiteral("available"), sshd},
+                                                    {QStringLiteral("keysOnly"), QFileInfo::exists(root + QStringLiteral("/etc/ssh/sshd_config.d/00-split-rock.conf"))}}},
         {QStringLiteral("tightening"), QJsonObject{{QStringLiteral("on"), tight}, {QStringLiteral("available"), tightenable}}},
     };
 }
