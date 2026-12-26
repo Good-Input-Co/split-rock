@@ -15,6 +15,9 @@
 
 #include <memory>
 
+#include <signal.h>
+#include <unistd.h>
+
 namespace splitrock {
 
 namespace {
@@ -422,6 +425,9 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     process->setProcessChannelMode(QProcess::MergedChannels);
     process->setProgram(program.first());
     process->setArguments(program.mid(1));
+    // Each program heads a group of its own, so a look stopped at its limit
+    // can take what it started with it.
+    process->setChildProcessModifier([] { ::setpgid(0, 0); });
     auto output = std::make_shared<QString>();
     auto partial = std::make_shared<QString>();
     connect(process, &QProcess::readyRead, this, [process, output, partial, eachLine] {
@@ -477,7 +483,7 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
         limit->setSingleShot(true);
         connect(limit, &QTimer::timeout, process, [process, atLimit] {
             process->setProperty("timedOut", true);
-            // The whole group it started (setpgid above): a look's pipeline
+            // The whole group it started (the group of its own above): a look's pipeline
             // went on running beside the next look otherwise (0.2.test4 W1).
             // Never for one that fetches: stopped dead, a fetch leaves its
             // lock behind and, on a slow line, would never finish.
