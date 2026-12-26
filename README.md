@@ -174,7 +174,7 @@ cd split-rock
 
 The installer checks the code, builds it and runs every test. Then it asks for
 your password, to install Split Rock for every account on the computer. Nothing
-shows as you type the password. When it's done it says **Split Rock installed**.
+shows as you type the password. It ends with **Split Rock installed**.
 
 ### 4. Finish
 

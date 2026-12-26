@@ -3,7 +3,7 @@
 How Split Rock's windows look. Colors, type, spacing, corners, depth, icons and
 motion come from
 [Itasca](https://github.com/Good-Input-Co/kadunce/blob/main/docs/ITASCA-VISUAL-LANGUAGE.md),
-the design guide all our projects share. This page covers only what is Split
+the visual language all our projects share. This page covers only what is Split
 Rock's own. The values are in `qml/Theme.qml`.
 
 Two of Itasca's words are used below. The **ink** is the text color, and the

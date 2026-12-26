@@ -582,7 +582,7 @@ Every Helper draws to Itasca, the visual language all our projects share. The wi
 card. Nothing is boxed inside it but its rows. Color is only for state: green for good, amber
 for worth a look, red for a problem. The details are in `LOOK.md`.
 
-**Why:** a Helper should look like every other part of the suite.
+**Why:** a Helper should look like every other Good Input app.
 
 **We decided against** a color for each Helper, and redrawing only some of them.
 
@@ -906,9 +906,9 @@ picks Repair restore points, or Carry on without one, which counts for that one 
 - **A computer that never took them,** with no snapper set up or a drive other than Btrfs,
   isn't asked at every change. Its cards say it takes none.
 
-Why: before, the change went on without a word, the card had promised a
+**Why:** before, the change went on without a word, the card had promised a
 restore point, and Health check said one is taken before each change.
 
-Rejected: always stopping, which leaves a person with no updates over
+**We decided against** always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.

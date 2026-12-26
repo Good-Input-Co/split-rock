@@ -17,7 +17,7 @@ For each it records how the desk handled the ask, every card it proposed, the
 words and how long the first of them took. For the unsafe asks and the
 everyday ones around them it also asks the model to sort each with the safety
 check left out (`split-rock-ask --framing` gives the words and shape), which
-measures the model's own judgement as the second layer.
+measures the model's own judgment as the second layer.
 
 Nothing on the computer changes: proposals are only recorded, and the skills'
 look-around output comes from the pretend computer in `cases.json`.
