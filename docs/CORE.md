@@ -385,7 +385,11 @@ own, and Search shows what it says.
   it. No value kept there holds one: `Groups` keeps a backslash for each, and
   a name's straight quotes are curly. A line that has one, from an older
   version or by hand, is mended before the file is read, and costs only
-  itself (`src/settings/SettingsFile.h`).
+  itself (`src/settings/SettingsFile.h`). Settings itself changes only its own
+  line. Layouts that 1.2 and before read as part of a name, and saved so, come
+  back beside those saved since; the file as it was stays beside it as
+  `split-rock-corerc.before-mending`. While a file can't be made whole, Core
+  saves nothing to it.
 - A group also keeps its place as Cards read it: its `display`, a pane's
   shape (`pane`, `x`, `y`, `width`, `height`) and the view it stands in
   (`run`), where it was drawn

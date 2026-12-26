@@ -74,6 +74,8 @@ QList<Automation> readAutomations(const QString &settingsFile)
 Automation addAutomation(const QString &settingsFile, const QStringList &apps, const QStringList &names,
                          const QDateTime &added)
 {
+    if (!settingsKeep(settingsFile))
+        return {};
     QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     int next = 1;
     for (const QString &group : settings.childGroups()) {
