@@ -4494,6 +4494,91 @@ msgid "Open Check this PC"
 msgstr "「このPCをチェック」を開く"
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You made it from a card, and Undo puts it back."
+msgstr "カードから行った変更です。「元に戻す」で前の状態に戻せます。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The value from before is kept."
+msgstr "前の値は保存されています。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can go back to the version before."
+msgstr "前のバージョンに戻せます。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restore point can take the computer back."
+msgstr "復元ポイントを使うと、コンピュータを前の状態に戻せます。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You can change it back in Settings."
+msgstr "「設定」で元に戻せます。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can be started again."
+msgstr "もう一度起動できます。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restart finishes it."
+msgstr "再起動すると完了します。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Protector has the rest."
+msgstr "詳しくはProtectorにあります。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There is no automatic way back for this one."
+msgstr "これを自動で元に戻す方法はありません。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undone %1"
+msgstr "取り消した日：%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You put it back"
+msgstr "自分で元に戻しました"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That change isn't in the list any more."
+msgstr "その変更はもう一覧にありません。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undoing this one needs your password. Open What changed for it."
+msgstr "これを元に戻すにはパスワードが必要です。「変更の記録」を開いてください。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be undone. What changed has the details."
+msgstr "元に戻せませんでした。詳しくは「変更の記録」にあります。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The setting didn't take its old value."
+msgstr "設定が前の値に戻りませんでした。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not every setting took its old value."
+msgstr "一部の設定が前の値に戻りませんでした。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be written down first, so nothing was changed."
+msgstr "先に記録できなかったため、何も変更していません。"
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "Windows and effects"
 msgstr "ウィンドウと効果"
@@ -5047,6 +5132,196 @@ msgstr "標準のアプリを変更：%1"
 msgctxt "said by a Helper"
 msgid "%1 and %2 more"
 msgstr "%1、ほか%2件"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "on"
+msgstr "オン"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "off"
+msgstr "オフ"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Black"
+msgstr "黒"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "White"
+msgstr "白"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Gray"
+msgstr "グレー"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Red"
+msgstr "赤"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Orange"
+msgstr "オレンジ"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Yellow"
+msgstr "黄"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Green"
+msgstr "緑"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Teal"
+msgstr "ティール"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Blue"
+msgstr "青"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Purple"
+msgstr "紫"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pink"
+msgstr "ピンク"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 scale"
+msgstr "%1：拡大率"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 resolution"
+msgstr "%1：解像度"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 rotation"
+msgstr "%1：回転"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 position"
+msgstr "%1：位置"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Font"
+msgstr "フォント"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Fixed width font"
+msgstr "等幅フォント"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Small font"
+msgstr "小さいフォント"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 effect"
+msgstr "効果「%1」"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Night Light"
+msgstr "夜間モード"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Shortcut for %1"
+msgstr "ショートカット：%1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Accent color"
+msgstr "アクセントカラー"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pointer"
+msgstr "ポインタ"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pointer size"
+msgstr "ポインタの大きさ"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Keyboard layouts"
+msgstr "キーボードレイアウト"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Locking by itself"
+msgstr "自動ロック"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Locking after sleep"
+msgstr "スリープ後のロック"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Screen locks"
+msgstr "画面のロック"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Default app for %1"
+msgstr "標準のアプリ：%1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1, the %2"
+msgstr "%1：%2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 can't be put back from here."
+msgstr "ここからは元に戻せません：%1。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The wallpaper from before, %1, isn't on this computer any more."
+msgstr "前の壁紙%1は、もうこのコンピュータにありません。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It is as it was already."
+msgstr "すでに前の状態です。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back: %1"
+msgstr "元に戻した設定：%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back %1 settings"
+msgstr "元に戻した設定：%1件"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You asked for it back as it was before %1."
+msgstr "%1より前の状態に戻すよう求めました。"
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
@@ -7032,6 +7307,651 @@ msgstr "メモとして残しました。"
 msgctxt "said by a Helper"
 msgid "Notes didn't open. The note is in its Ask folder."
 msgstr "「メモ」が開きませんでした。メモは、その中の「Ask」フォルダにあります。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Storage"
+msgstr "ストレージ"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Focus"
+msgstr "マナーモード"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs"
+msgstr "Windowsのプログラム"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shuffle trial"
+msgstr "Shuffleの試用版"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing needs a look"
+msgstr "確認が必要なものはありません"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Checked just now"
+msgstr "たった今確認しました"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting since today"
+msgstr "今日から待機中"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting since yesterday"
+msgstr "昨日から待機中"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting for %1 days"
+msgstr "%1日間待機中"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated today"
+msgstr "前回の更新：今日"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated yesterday"
+msgstr "前回の更新：昨日"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated %1 days ago"
+msgstr "前回の更新：%1日前"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "filling about %1 a day"
+msgstr "1日に約%1ずつ増加"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up today"
+msgstr "今日バックアップしました"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up yesterday"
+msgstr "昨日バックアップしました"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up %1 days ago"
+msgstr "%1日前にバックアップしました"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "To %1"
+msgstr "保存先：%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is for Windows"
+msgstr "%1はWindows用です"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs don't run here. Find a Linux app that does the same"
+msgstr "Windowsのプログラムはここでは動きません。同じことができるLinuxアプリを探しましょう"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs don't run here. Find the Linux version of %1"
+msgstr "Windowsのプログラムはここでは動きません。%1のLinux版を探しましょう"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Find a Linux app"
+msgstr "Linuxアプリを探す"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Find %1"
+msgstr "%1を探す"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 notification"
+msgstr "通知1件"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 notifications"
+msgstr "通知%1件"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "While you were sharing"
+msgstr "画面共有中の通知"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "While you were focused"
+msgstr "マナーモード中の通知"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not now"
+msgstr "今はしない"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open"
+msgstr "開く"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your trial has ended"
+msgstr "試用期間が終了しました"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 day left"
+msgstr "残り1日"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 days left"
+msgstr "残り%1日"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files. Add a key any time to bring Shuffle back."
+msgstr "ログアウトするまでShuffleは使えます。その後、このPCは通常のKDE Plasmaで起動し、アプリとファイルはすべてそのまま残ります。キーを追加すれば、いつでもShuffleに戻せます。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps every app and file."
+msgstr "試用期間は%1に終わります。キーがない場合、このPCは通常のKDE Plasmaに切り替わり、アプリとファイルはすべて残ります。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Add key"
+msgstr "キーを追加"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Buy Shuffle"
+msgstr "Shuffleを購入"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Switch now"
+msgstr "今すぐ切り替える"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Everything, with a restore point first"
+msgstr "復元ポイントを作ってから、すべてを更新"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The system and your apps"
+msgstr "システムとアプリ"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Add the app store"
+msgstr "アプリストアを追加"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Discover, with Flathub's apps"
+msgstr "Discover。Flathubのアプリが使えます"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Install an app"
+msgstr "アプリをインストール"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Say what you need, or remove one"
+msgstr "必要なものを伝えて追加、または削除"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your apps"
+msgstr "自分のアプリ"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The apps you added, biggest first"
+msgstr "追加したアプリを大きい順に"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old copies and leftovers"
+msgstr "古いコピーと不要なファイル"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Tidy up Downloads"
+msgstr "「ダウンロード」の整理"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old downloads and copies, to the Trash"
+msgstr "古いダウンロードとコピーをゴミ箱へ"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Health check"
+msgstr "ヘルスチェック"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A look over the computer"
+msgstr "コンピュータ全体の確認"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Downloads checked, and what starts by itself"
+msgstr "ダウンロードの確認と、自動で起動するもの"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What changed"
+msgstr "変更の記録"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undo, or go back to before"
+msgstr "元に戻す、または前の状態に戻る"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Go back to an earlier state"
+msgstr "以前の状態に戻る"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your files on another drive, and back again"
+msgstr "ファイルを別のドライブに保存し、戻せます"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Report a problem"
+msgstr "問題を報告"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What this computer knows, for you to read and send"
+msgstr "このコンピュータの情報を、読んでから送れます"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring your things"
+msgstr "データの引っ越し"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Files and setup from another system"
+msgstr "別のシステムのファイルと設定"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Check this PC"
+msgstr "このPCをチェック"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "See what works, and share it if you like"
+msgstr "動くものを確認し、よければ共有できます"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Automations"
+msgstr "オートメーション"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from earlier today?"
+msgstr "今日使っていたアプリ1個を元どおり開きますか？"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from yesterday?"
+msgstr "昨日使っていたアプリ1個を元どおり開きますか？"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from %1?"
+msgstr "%1に使っていたアプリ1個を元どおり開きますか？"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from earlier today?"
+msgstr "今日使っていたアプリ%1個を元どおり開きますか？"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from yesterday?"
+msgstr "昨日使っていたアプリ%1個を元どおり開きますか？"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from %2?"
+msgstr "%2に使っていたアプリ%1個を元どおり開きますか？"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Each one goes back to its place"
+msgstr "それぞれ元の場所に戻ります"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back"
+msgstr "元どおり開く"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open %1 when you sign in?"
+msgstr "ログイン時に%1を開きますか？"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You've started with these %1 times"
+msgstr "これらで%1回始めています"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Yes, each time"
+msgstr "はい、毎回"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "three"
+msgstr "3"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "four"
+msgstr "4"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "five"
+msgstr "5"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "six"
+msgstr "6"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "seven"
+msgstr "7"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "eight"
+msgstr "8"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "nine"
+msgstr "9"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Home drive"
+msgstr "ホームのドライブ"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Downloads and Desktop"
+msgstr "ダウンロードとデスクトップ"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Devices"
+msgstr "デバイス"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Desktop settings"
+msgstr "デスクトップの設定"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Health"
+msgstr "状態"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Notifications"
+msgstr "通知"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not looking"
+msgstr "見ていません"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not looked yet"
+msgstr "まだ見ていません"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How full it is, out of %1. Not what fills it."
+msgstr "%1のうち、どれだけ使われているか。中身は見ません。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How full it is. Not what fills it."
+msgstr "どれだけ使われているか。中身は見ません。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Every 30 minutes"
+msgstr "30分ごと"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How many wait, for the computer and your apps."
+msgstr "コンピュータとアプリの更新が何件待っているか。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Every 6 hours"
+msgstr "6時間ごと"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Their size. It reads names only to spot Windows installers."
+msgstr "それぞれの大きさ。名前を読むのは、Windowsのインストーラを見つけるためだけです。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When files arrive, and every 30 minutes"
+msgstr "ファイルが届いたときと、30分ごと"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 connected"
+msgstr "%1台接続中"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The names of printers, drives, controllers, screens and paired Bluetooth."
+msgstr "プリンタ、ドライブ、コントローラ、画面、ペアリング済みBluetooth機器の名前。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When you connect one"
+msgstr "つないだとき"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 change kept"
+msgstr "変更を1件保存"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 changes kept"
+msgstr "変更を%1件保存"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The value before and after. It can’t tell which app did it."
+msgstr "変更前と変更後の値。どのアプリが変えたかはわかりません。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When one changes"
+msgstr "設定が変わったとき"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only how many"
+msgstr "件数だけ"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How many wait during Do Not Disturb. Never what they say."
+msgstr "マナーモードの間に待っている件数。内容は決して見ません。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "During Do Not Disturb"
+msgstr "マナーモードの間"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Services that stopped, the battery, and the rest of what Health check lists."
+msgstr "停止したサービス、バッテリー、そのほか「ヘルスチェック」に並ぶ項目。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Once a week"
+msgstr "週に1回"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "On guard"
+msgstr "見張り中"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New downloads, what starts by itself, and who opens saved passwords."
+msgstr "新しいダウンロード、自動で起動するもの、保存されたパスワードを開いたアプリ。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Always"
+msgstr "常に"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 setting changed"
+msgstr "設定を1件変更"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 settings changed"
+msgstr "設定を%1件変更"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1% full"
+msgstr "%1%使用中"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "They hold %1"
+msgstr "合計%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Couldn’t check, will try again"
+msgstr "確認できませんでした。後でもう一度試します"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Couldn’t look, will try again"
+msgstr "見られませんでした。後でもう一度試します"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Up to date"
+msgstr "最新です"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 waiting"
+msgstr "待機中：%1件"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "All good"
+msgstr "問題ありません"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 problem"
+msgstr "問題が1件"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 problems"
+msgstr "問題が%1件"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New printer, %1"
+msgstr "新しいプリンタ、%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New Bluetooth device, %1"
+msgstr "新しいBluetooth機器、%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New game controller, %1"
+msgstr "新しいゲームコントローラ、%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New screen, %1"
+msgstr "新しい画面、%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New drive, %1"
+msgstr "新しいドライブ、%1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question"
+msgstr "あなたの質問"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question and 1 thing it read"
+msgstr "あなたの質問と、読んだもの1件"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question and %1 things it read"
+msgstr "あなたの質問と、読んだもの%1件"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be done from here."
+msgstr "ここからは実行できませんでした。"
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"

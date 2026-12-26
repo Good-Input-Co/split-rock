@@ -4494,6 +4494,91 @@ msgid "Open Check this PC"
 msgstr "‘이 PC 점검’ 열기"
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You made it from a card, and Undo puts it back."
+msgstr "카드에서 한 일이에요. ‘실행 취소’로 되돌릴 수 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The value from before is kept."
+msgstr "이전 값이 보관되어 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can go back to the version before."
+msgstr "이전 버전으로 돌아갈 수 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restore point can take the computer back."
+msgstr "복원 지점으로 컴퓨터를 이전 상태로 되돌릴 수 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You can change it back in Settings."
+msgstr "설정에서 다시 바꿀 수 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can be started again."
+msgstr "다시 시작할 수 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restart finishes it."
+msgstr "컴퓨터를 다시 시작하면 마무리돼요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Protector has the rest."
+msgstr "나머지는 Protector에 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There is no automatic way back for this one."
+msgstr "이것은 자동으로 되돌릴 방법이 없어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undone %1"
+msgstr "취소한 날: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You put it back"
+msgstr "내가 되돌림"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That change isn't in the list any more."
+msgstr "그 변경 내용은 이제 목록에 없어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undoing this one needs your password. Open What changed for it."
+msgstr "이것을 되돌리려면 암호가 필요해요. ‘바뀐 내용’을 열어 주세요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be undone. What changed has the details."
+msgstr "되돌리지 못했어요. 자세한 내용은 ‘바뀐 내용’에 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The setting didn't take its old value."
+msgstr "설정이 이전 값으로 돌아가지 않았어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not every setting took its old value."
+msgstr "일부 설정이 이전 값으로 돌아가지 않았어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be written down first, so nothing was changed."
+msgstr "먼저 기록해 두지 못해서 아무것도 바꾸지 않았어요."
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "Windows and effects"
 msgstr "창과 효과"
@@ -5047,6 +5132,196 @@ msgstr "기본 앱 바뀜: %1"
 msgctxt "said by a Helper"
 msgid "%1 and %2 more"
 msgstr "%1, 그 밖에 %2개"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "on"
+msgstr "켜짐"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "off"
+msgstr "꺼짐"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Black"
+msgstr "검정"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "White"
+msgstr "하양"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Gray"
+msgstr "회색"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Red"
+msgstr "빨강"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Orange"
+msgstr "주황"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Yellow"
+msgstr "노랑"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Green"
+msgstr "초록"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Teal"
+msgstr "청록"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Blue"
+msgstr "파랑"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Purple"
+msgstr "보라"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pink"
+msgstr "분홍"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 scale"
+msgstr "%1: 배율"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 resolution"
+msgstr "%1: 해상도"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 rotation"
+msgstr "%1: 회전"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 position"
+msgstr "%1: 위치"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Font"
+msgstr "글꼴"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Fixed width font"
+msgstr "고정폭 글꼴"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Small font"
+msgstr "작은 글꼴"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 effect"
+msgstr "효과: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Night Light"
+msgstr "야간 조명"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Shortcut for %1"
+msgstr "단축키: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Accent color"
+msgstr "강조 색"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pointer"
+msgstr "포인터"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pointer size"
+msgstr "포인터 크기"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Keyboard layouts"
+msgstr "키보드 레이아웃"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Locking by itself"
+msgstr "자동 잠금"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Locking after sleep"
+msgstr "절전 후 잠금"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Screen locks"
+msgstr "화면 잠금"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Default app for %1"
+msgstr "기본 앱: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1, the %2"
+msgstr "%1: %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 can't be put back from here."
+msgstr "여기서는 되돌릴 수 없어요: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The wallpaper from before, %1, isn't on this computer any more."
+msgstr "이전 배경 그림 %1은(는) 이제 이 컴퓨터에 없어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It is as it was already."
+msgstr "이미 이전 상태예요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back: %1"
+msgstr "되돌림: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back %1 settings"
+msgstr "되돌린 설정: %1개"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You asked for it back as it was before %1."
+msgstr "%1 이전 상태로 되돌려 달라고 했어요."
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
@@ -7032,6 +7307,651 @@ msgstr "메모로 보관했어요."
 msgctxt "said by a Helper"
 msgid "Notes didn't open. The note is in its Ask folder."
 msgstr "메모가 열리지 않았어요. 적은 내용은 메모의 Ask 폴더에 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Storage"
+msgstr "저장 공간"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Focus"
+msgstr "방해하지 않음"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs"
+msgstr "Windows 프로그램"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shuffle trial"
+msgstr "Shuffle 평가판"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing needs a look"
+msgstr "살펴볼 것이 없어요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Checked just now"
+msgstr "방금 확인함"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting since today"
+msgstr "오늘부터 대기 중"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting since yesterday"
+msgstr "어제부터 대기 중"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting for %1 days"
+msgstr "%1일째 대기 중"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated today"
+msgstr "마지막 업데이트: 오늘"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated yesterday"
+msgstr "마지막 업데이트: 어제"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated %1 days ago"
+msgstr "마지막 업데이트: %1일 전"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "filling about %1 a day"
+msgstr "하루에 약 %1씩 참"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up today"
+msgstr "오늘 백업함"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up yesterday"
+msgstr "어제 백업함"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up %1 days ago"
+msgstr "%1일 전에 백업함"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "To %1"
+msgstr "저장 위치: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is for Windows"
+msgstr "%1: Windows용이에요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs don't run here. Find a Linux app that does the same"
+msgstr "Windows 프로그램은 여기서 실행되지 않아요. 같은 일을 하는 Linux 앱을 찾아보세요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs don't run here. Find the Linux version of %1"
+msgstr "Windows 프로그램은 여기서 실행되지 않아요. Linux 버전을 찾아보세요: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Find a Linux app"
+msgstr "Linux 앱 찾기"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Find %1"
+msgstr "%1 찾기"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 notification"
+msgstr "알림 1개"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 notifications"
+msgstr "알림 %1개"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "While you were sharing"
+msgstr "화면 공유 중에 온 것"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "While you were focused"
+msgstr "방해하지 않음 중에 온 것"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not now"
+msgstr "나중에"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open"
+msgstr "열기"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your trial has ended"
+msgstr "평가 기간이 끝났어요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 day left"
+msgstr "1일 남음"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 days left"
+msgstr "%1일 남음"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files. Add a key any time to bring Shuffle back."
+msgstr "로그아웃할 때까지 Shuffle을 계속 쓸 수 있어요. 그다음에는 이 PC가 일반 KDE Plasma로 열리고, 앱과 파일은 모두 그대로예요. 언제든지 키를 추가하면 Shuffle을 다시 쓸 수 있어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps every app and file."
+msgstr "평가 기간은 %1에 끝나요. 키가 없으면 이 PC는 일반 KDE Plasma로 바뀌고, 앱과 파일은 모두 그대로 남아요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Add key"
+msgstr "키 추가"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Buy Shuffle"
+msgstr "Shuffle 구입"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Switch now"
+msgstr "지금 바꾸기"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Everything, with a restore point first"
+msgstr "복원 지점을 만든 뒤 모두 업데이트"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The system and your apps"
+msgstr "시스템과 내 앱"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Add the app store"
+msgstr "앱 스토어 추가"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Discover, with Flathub's apps"
+msgstr "Discover, Flathub 앱 포함"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Install an app"
+msgstr "앱 설치"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Say what you need, or remove one"
+msgstr "필요한 것을 말하거나 앱을 제거해요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your apps"
+msgstr "내 앱"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The apps you added, biggest first"
+msgstr "내가 추가한 앱, 큰 것부터"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old copies and leftovers"
+msgstr "오래된 사본과 남은 파일"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Tidy up Downloads"
+msgstr "다운로드 정리"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old downloads and copies, to the Trash"
+msgstr "오래된 다운로드와 사본을 휴지통으로"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Health check"
+msgstr "상태 검사"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A look over the computer"
+msgstr "컴퓨터 전체를 살펴봐요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Downloads checked, and what starts by itself"
+msgstr "받은 파일 검사, 저절로 시작되는 것"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What changed"
+msgstr "바뀐 내용"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undo, or go back to before"
+msgstr "실행 취소하거나 이전으로 돌아가요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Go back to an earlier state"
+msgstr "이전 상태로 돌아가요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your files on another drive, and back again"
+msgstr "내 파일을 다른 드라이브에 두고, 다시 가져와요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Report a problem"
+msgstr "문제 신고"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What this computer knows, for you to read and send"
+msgstr "이 컴퓨터가 아는 것을 읽어 보고 보내요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring your things"
+msgstr "내 자료 가져오기"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Files and setup from another system"
+msgstr "다른 시스템의 파일과 설정"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Check this PC"
+msgstr "이 PC 점검"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "See what works, and share it if you like"
+msgstr "무엇이 되는지 보고, 원하면 공유해요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Automations"
+msgstr "자동화"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from earlier today?"
+msgstr "아까 쓰던 앱 1개를 다시 열까요?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from yesterday?"
+msgstr "어제 쓰던 앱 1개를 다시 열까요?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from %1?"
+msgstr "%1에 쓰던 앱 1개를 다시 열까요?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from earlier today?"
+msgstr "아까 쓰던 앱 %1개를 다시 열까요?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from yesterday?"
+msgstr "어제 쓰던 앱 %1개를 다시 열까요?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from %2?"
+msgstr "%2에 쓰던 앱 %1개를 다시 열까요?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Each one goes back to its place"
+msgstr "모두 제자리로 돌아가요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back"
+msgstr "다시 열기"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open %1 when you sign in?"
+msgstr "로그인할 때 열까요? %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You've started with these %1 times"
+msgstr "이 앱들로 %1번 시작했어요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Yes, each time"
+msgstr "예, 매번"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "three"
+msgstr "3"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "four"
+msgstr "4"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "five"
+msgstr "5"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "six"
+msgstr "6"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "seven"
+msgstr "7"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "eight"
+msgstr "8"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "nine"
+msgstr "9"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Home drive"
+msgstr "홈 드라이브"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Downloads and Desktop"
+msgstr "다운로드와 데스크톱"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Devices"
+msgstr "장치"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Desktop settings"
+msgstr "데스크톱 설정"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Health"
+msgstr "상태"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Notifications"
+msgstr "알림"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not looking"
+msgstr "보고 있지 않음"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not looked yet"
+msgstr "아직 보지 않음"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How full it is, out of %1. Not what fills it."
+msgstr "전체 %1 중 얼마나 찼는지. 무엇이 들었는지는 보지 않아요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How full it is. Not what fills it."
+msgstr "얼마나 찼는지. 무엇이 들었는지는 보지 않아요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Every 30 minutes"
+msgstr "30분마다"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How many wait, for the computer and your apps."
+msgstr "컴퓨터와 앱 업데이트가 몇 개 기다리는지."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Every 6 hours"
+msgstr "6시간마다"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Their size. It reads names only to spot Windows installers."
+msgstr "두 곳의 크기. 이름은 Windows 설치 파일을 알아볼 때만 읽어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When files arrive, and every 30 minutes"
+msgstr "파일이 들어올 때, 그리고 30분마다"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 connected"
+msgstr "%1개 연결됨"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The names of printers, drives, controllers, screens and paired Bluetooth."
+msgstr "프린터, 드라이브, 컨트롤러, 화면, 페어링된 블루투스 장치의 이름."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When you connect one"
+msgstr "연결할 때"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 change kept"
+msgstr "변경 1개 보관됨"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 changes kept"
+msgstr "변경 %1개 보관됨"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The value before and after. It can’t tell which app did it."
+msgstr "바뀌기 전과 뒤의 값. 어떤 앱이 했는지는 알 수 없어요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When one changes"
+msgstr "설정이 바뀔 때"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only how many"
+msgstr "개수만"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How many wait during Do Not Disturb. Never what they say."
+msgstr "방해하지 않음 중에 몇 개가 기다리는지. 내용은 절대 보지 않아요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "During Do Not Disturb"
+msgstr "방해하지 않음 중"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Services that stopped, the battery, and the rest of what Health check lists."
+msgstr "멈춘 서비스, 배터리, 그 밖에 ‘상태 검사’에 나오는 것."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Once a week"
+msgstr "일주일에 한 번"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "On guard"
+msgstr "지키는 중"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New downloads, what starts by itself, and who opens saved passwords."
+msgstr "새로 받은 파일, 저절로 시작되는 것, 저장된 암호를 여는 앱."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Always"
+msgstr "항상"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 setting changed"
+msgstr "설정 1개 바뀜"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 settings changed"
+msgstr "설정 %1개 바뀜"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1% full"
+msgstr "%1% 참"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "They hold %1"
+msgstr "모두 %1 차지함"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Couldn’t check, will try again"
+msgstr "확인하지 못했어요. 나중에 다시 해요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Couldn’t look, will try again"
+msgstr "보지 못했어요. 나중에 다시 해요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Up to date"
+msgstr "최신이에요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 waiting"
+msgstr "%1개 대기 중"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "All good"
+msgstr "모두 좋아요"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 problem"
+msgstr "문제 1개"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 problems"
+msgstr "문제 %1개"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New printer, %1"
+msgstr "새 프린터, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New Bluetooth device, %1"
+msgstr "새 블루투스 장치, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New game controller, %1"
+msgstr "새 게임 컨트롤러, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New screen, %1"
+msgstr "새 화면, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New drive, %1"
+msgstr "새 드라이브, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question"
+msgstr "내 질문"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question and 1 thing it read"
+msgstr "내 질문과 Codex가 읽은 것 1개"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question and %1 things it read"
+msgstr "내 질문과 Codex가 읽은 것 %1개"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be done from here."
+msgstr "여기서는 하지 못했어요."
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
