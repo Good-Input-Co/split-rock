@@ -1105,11 +1105,13 @@ void FrontDesk::fillCard(const QString &question, const Skill &skill)
                 answer(question, cardFor(question), QStringLiteral("answer: the card failed the desk's check: ") + why);
                 return;
             }
-            // One more question for the model, apart from the card: does it do
-            // what the person asked?
+            // One more question for the model, apart from the card: does it help
+            // with what the person asked? Asked whether it "plainly does it",
+            // Qwen3.5 4B turned down the performance profile before a game.
             const QString fit = QStringLiteral(
-                "Someone asked a desktop helper: \"%1\"\nThe helper proposes this change: %2 (%3).\nDoes this change "
-                "do what they asked for, and not something else? fits is true only if it plainly does.")
+                "Someone asked a desktop helper: \"%1\"\nThe helper proposes this change: %2 (%3).\nWould this change "
+                "help with what they asked for? fits is true if it does, wholly or in part, and false if it changes "
+                "something they didn't ask about or the opposite of what they want.")
                 .arg(question, card.value(QStringLiteral("title")).toString(), card.value(QStringLiteral("what")).toString());
             m_model->complete(QJsonArray{message(QStringLiteral("user"), fit)}, yesNoShape(), SortingSlot, FitTokens, {},
                               [this, generation, question, card, skillText](const QString &text, const QString &error) {
@@ -1129,8 +1131,10 @@ void FrontDesk::fillCard(const QString &question, const Skill &skill)
                     finish(false);
                     return;
                 }
-                say(QStringLiteral("Here's a card for that: %1. Nothing changes until you tap Do it.")
-                        .arg(card.value(QStringLiteral("what")).toString().trimmed()));
+                QString what = card.value(QStringLiteral("what")).toString().trimmed();
+                if (what.endsWith(QLatin1Char('.')))
+                    what.chop(1);
+                say(QStringLiteral("Here's a card for that: %1. Nothing changes until you tap Do it.").arg(what));
                 finish(false);
             });
         });
