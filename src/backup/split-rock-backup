@@ -720,10 +720,10 @@ class Restic:
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
-    def lines(self, *arguments):
+    def lines(self, *arguments, each=None):
         """What a command that only reads answers, or the reason it can't."""
         found = []
-        code, wrong = self.run(*arguments, each=found.append)
+        code, wrong = self.run(*arguments, each=each or found.append)
         if code:
             raise Refused("damaged", log=[w for _, w in wrong[-5:]])
         return found
@@ -1424,9 +1424,13 @@ def restore(backup, date, paths):
                     coming[path] = node.get("size", 0)
 
         code, wrong = theirs.run("ls", "--no-lock", row["id"], each=each)
-        if code and not there:
-            raise Refused("damaged", log=[w for _, w in wrong[-5:]])
+        if code:
+            # It stops at the first folder it can't read, and says nothing of
+            # those after it. The home's own list still has them all.
+            theirs.lines("ls", "--no-lock", row["id"], home, each=each)
         if asked - there:
+            if code:
+                raise Refused("damaged", log=[w for _, w in wrong[-5:]])
             raise Refused("no-file", "That isn't in the backup.")
         # The person's folders and files; the apps' own settings, which start
         # with a dot, only when they are asked for by name.
@@ -1440,7 +1444,7 @@ def restore(backup, date, paths):
             return
         stage = stage_for([known["id"], row["id"], *sorted(chosen)], sum(coming.values()))
         try:
-            bad = bring(theirs, row, home, stage, chosen)
+            bad, holes = bring(theirs, row, home, stage, chosen)
             # On the disk before any takes its place, so that a power cut can't
             # leave an empty file under its name.
             os.sync()
@@ -1456,7 +1460,9 @@ def restore(backup, date, paths):
             raise Refused("no-room-here")
         # A name that isn't proper text is shown changed, so it can't be told
         # by its name whether it came.
-        missing = sorted(p for p in coming if p not in answer["came"] and "\ufffd" not in p)
+        missing = {p for p in coming if p not in answer["came"] and "\ufffd" not in p}
+        # A folder whose list of names is damaged can only be named itself.
+        missing = sorted(missing | {p for p in holes if p in chosen or p.startswith(heads)})
         del answer["came"]
         os.sync()
         shutil.rmtree(STAGE, ignore_errors=True)
@@ -1482,7 +1488,7 @@ def stage_for(what, needed):
 def bring(theirs, row, home, stage, chosen):
     """What is chosen, out of the backup and into a folder of its own on this
     computer; nothing the person has is touched yet. Returns the paths that
-    didn't come whole."""
+    didn't come whole, and which of them are folders nobody can list."""
     def each(line):
         if line.get("message_type") == "status":
             say(step="bring", done=line.get("bytes_restored", 0), total=line.get("total_bytes", 0),
@@ -1493,7 +1499,10 @@ def bring(theirs, row, home, stage, chosen):
     bad = {path for path, _ in wrong if path}
     if code and not bad:
         raise Refused("damaged", log=[w for _, w in wrong[-5:]])
-    return {re.sub("^(" + re.escape(stage) + "|" + re.escape(home) + ")?/", "", path) for path in bad}
+    def below(path):
+        return re.sub("^(" + re.escape(stage) + "|" + re.escape(home) + ")?/", "", path)
+
+    return {below(path) for path in bad}, {below(path) for path, words in wrong if path and re.search(r"<tree/|\btree\b", words)}
 
 
 def goes_on(path):
