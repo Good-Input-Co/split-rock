@@ -835,6 +835,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             const bool same = touched.contains(c.file)
                 || (c.file == QLatin1String("kwinoutputconfig.json") && touched.contains(QLatin1String("kscreen-doctor")))
                 || (c.file == QLatin1String("kglobalshortcutsrc") && touched.contains(QLatin1String("--set-shortcut")))
+                || (c.key == QLatin1String("ColorScheme") && touched.contains(QLatin1String("plasma-apply-colorscheme")))
                 || (c.key == QLatin1String("Image") && touched.contains(QLatin1String("plasma-apply-wallpaperimage")));
             const auto near = [&row](const QDateTime &at) { return at.isValid() && qAbs(at.secsTo(row.when)) <= 60; };
             return same && (near(record.made) || near(record.undone));
