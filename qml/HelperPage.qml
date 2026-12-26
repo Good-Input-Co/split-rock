@@ -73,6 +73,13 @@ Item {
         function onContentYChanged() { page.clock.touched() }
     }
 
+    // Scrolls the picture away, so what it is about has the room.
+    function toTiles() {
+        away.to = Math.max(0, Math.min(pictureTall, scroller.contentHeight - scroller.height))
+        away.start()
+    }
+    NumberAnimation { id: away; target: scroller; property: "contentY"; duration: 300; easing.type: Easing.OutQuint }
+
     // Brings what is typed or opened into view.
     function reveal(item, from, to) {
         const at = item.mapToItem(scroller.contentItem, 0, from).y
