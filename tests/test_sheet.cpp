@@ -6,6 +6,7 @@
 #include "app/Helpers.h"
 #include "app/QmlContext.h"
 #include "desktop/AppIcons.h"
+#include "desktop/Scenes.h"
 #include "settings/SettingsHistory.h"
 
 #include <QQmlEngine>
@@ -71,6 +72,7 @@ class TestSheet : public QObject
     static QQuickWindow *open(QQmlApplicationEngine &engine, Helpers &helpers)
     {
         engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
+        engine.addImageProvider(QStringLiteral("scene"), new SceneProvider);
         engine.rootContext()->setContextProperty(QStringLiteral("helpers"), &helpers);
         exposeProduct(engine.rootContext());
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qml/ActionWindow.qml")));
@@ -304,6 +306,147 @@ private Q_SLOTS:
         shoot(full, QStringLiteral("59-pc-stopped"));
         check->close();
         QTRY_VERIFY(!full->isVisible());
+    }
+
+    // Report a problem, from the question to the saved file, as somebody
+    // meets it: in a window beside others, a wide one, a phone's width and a
+    // big screen.
+    void reportAProblemShowsAllItSaves()
+    {
+        QTemporaryDir store, home;
+        QFile tool(store.filePath(QStringLiteral("inputos-report")));
+        QVERIFY(tool.open(QIODevice::WriteOnly));
+        tool.write("#!/bin/sh\nsleep 1\ncat '" FIXTURES_DIR "/chores/problem-report.txt'\n");
+        tool.close();
+        QVERIFY(tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        Helpers h(store.path());
+        ProblemReport *report = h.problemReport();
+        report->setProgram(tool.fileName());
+        report->setFolder(home.path());
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QQuickWindow *full = window.get();
+        QVERIFY(h.openChore(QStringLiteral("report")));
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(full));
+        QCOMPARE(window->title(), QStringLiteral("Report a problem"));
+        const QList<QSize> sizes{QSize(1040, 720), QSize(360, 640), QSize(560, 680), QSize(760, 560), QSize(1600, 1000)};
+        const auto inside = [full](const QQuickItem *item) {
+            return QRectF(0, 0, full->width(), full->height()).contains(item->mapRectToScene(QRectF(0, 0, item->width(), item->height())));
+        };
+        // Nothing past its side, and the main button in reach, at every size.
+        const auto look = [&](const QString &name, const QString &main) {
+            for (const QSize size : sizes) {
+                window->setGeometry(0, 0, size.width(), size.height());
+                QTest::qWait(qEnvironmentVariableIsSet("SPLIT_ROCK_SCREENSHOTS") ? 900 : 120);
+                shoot(full, QStringLiteral("60-report-%1-%2x%3").arg(name).arg(size.width()).arg(size.height()));
+                const QStringList past = overflowing(full);
+                QVERIFY2(past.isEmpty(), qPrintable(name + QLatin1Char(' ') + QString::number(size.width()) + past.join(QLatin1Char('\n'))));
+                QQuickItem *button = find(full, main);
+                QVERIFY(button && button->isVisible());
+                QVERIFY2(inside(button), qPrintable(name + QLatin1Char(' ') + QString::number(size.width())));
+            }
+            window->setGeometry(0, 0, 1040, 720);
+            settle();
+        };
+        look(QStringLiteral("1-ask"), QStringLiteral("reportWrite"));
+        // The words go in where the keyboard already is.
+        QQuickItem *words = find(full, QStringLiteral("reportWords"));
+        QVERIFY(words && words->hasActiveFocus());
+        words->setProperty("text", QStringLiteral("After Thursday's update my headphones don't connect any more. They show up in the list, "
+                                                  "I press Connect, and nothing happens."));
+        QVERIFY(report->words().startsWith(QStringLiteral("After Thursday's")));
+        look(QStringLiteral("2-said"), QStringLiteral("reportWrite"));
+        // Stop goes back with the words still there; the next one is let run.
+        QMetaObject::invokeMethod(find(full, QStringLiteral("reportWrite")), "clicked");
+        QCOMPARE(report->stage(), QStringLiteral("writing"));
+        QTest::qWait(500);
+        shoot(full, QStringLiteral("60-report-3-write"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("reportStop")), "clicked");
+        QCOMPARE(report->stage(), QStringLiteral("asking"));
+        QVERIFY(report->words().startsWith(QStringLiteral("After Thursday's")));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("reportWrite")), "clicked");
+        QTRY_COMPARE(report->stage(), QStringLiteral("reading"));
+        look(QStringLiteral("4-read"), QStringLiteral("reportSave"));
+        // A part opens to its very words, and a tick leaves it out.
+        QMetaObject::invokeMethod(find(full, QStringLiteral("report-errors")), "tapped");
+        look(QStringLiteral("5-open"), QStringLiteral("reportSave"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("report-pc")), "toggled");
+        QMetaObject::invokeMethod(find(full, QStringLiteral("report-drives")), "toggled");
+        QCOMPARE(report->kept(), 5);
+        look(QStringLiteral("6-left-out"), QStringLiteral("reportSave"));
+        const QString read = report->text();
+        QVERIFY(!read.contains(QStringLiteral("ThinkPad")));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("reportCopy")), "clicked");
+        QCOMPARE(QGuiApplication::clipboard()->text(), read);
+        QCOMPARE(find(full, QStringLiteral("reportCopy"))->property("text").toString(), QStringLiteral("Copied"));
+        // A folder that takes no file: said, with Copy it still there.
+        report->setFolder(home.filePath(QStringLiteral("gone")));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("reportSave")), "clicked");
+        QCOMPARE(report->problem(), QStringLiteral("other"));
+        look(QStringLiteral("7-not-saved"), QStringLiteral("reportCopy"));
+        report->setFolder(home.path());
+        QMetaObject::invokeMethod(find(full, QStringLiteral("reportSave")), "clicked");
+        QCOMPARE(report->stage(), QStringLiteral("saved"));
+        look(QStringLiteral("8-saved"), QStringLiteral("reportShow"));
+        QFile saved(home.filePath(report->fileName()));
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(saved.readAll()), read);
+        // The same desk in the evening and at night.
+        QObject *scene = find(full, QStringLiteral("reportCard"))->property("pictureItem").value<QObject *>();
+        QVERIFY(scene);
+        for (const int hour : {18, 23}) {
+            scene->setProperty("now", QDateTime(QDate(2026, hour == 18 ? 7 : 12, 26), QTime(hour, 0)));
+            QTest::qWait(600);
+            shoot(full, QStringLiteral("60-report-9-hour-%1").arg(hour));
+        }
+        QMetaObject::invokeMethod(find(full, QStringLiteral("reportClose")), "clicked");
+        QTRY_VERIFY(!full->isVisible());
+    }
+
+    void reportAProblemSaysWhenItCouldNotBeWritten()
+    {
+        QTemporaryDir store;
+        Helpers h(store.path());
+        ProblemReport *report = h.problemReport();
+        report->setProgram(QStringLiteral("/bin/false"));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("report")));
+        report->setWords(QStringLiteral("No sound"));
+        window->show();
+        window->setGeometry(0, 0, 560, 680);
+        QQuickWindow *full = window.get();
+        QVERIFY(QTest::qWaitForWindowExposed(full));
+        report->write();
+        QTRY_COMPARE(report->stage(), QStringLiteral("failed"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        QCOMPARE(find(full, QStringLiteral("pageHeading"))->property("text").toString(), QStringLiteral("The report couldn't be written"));
+        QCOMPARE(find(full, QStringLiteral("reportWords"))->property("text").toString(), QStringLiteral("No sound"));
+        shoot(full, QStringLiteral("61-report-not-written"));
+    }
+
+    // A window onto the lake is cut at its own edges, and the hour and the
+    // season change its colours.
+    void aSceneIsDrawnInTheHoursColours()
+    {
+        const QByteArray drawing = "<svg viewBox=\"0 0 100 100\"><rect x=\"0\" y=\"0\" width=\"100\" height=\"100\" fill=\"#ff0000\"/>"
+                                   "<svg x=\"20\" y=\"20\" width=\"40\" height=\"40\" viewBox=\"0 0 10 10\"><rect x=\"-50\" y=\"-50\" width=\"200\" "
+                                   "height=\"200\" fill=\"var(--s1)\"/></svg><g class=\"sn\"><rect x=\"0\" y=\"90\" width=\"100\" height=\"10\" "
+                                   "fill=\"var(--sw)\"/></g></svg>";
+        const QImage winter = SceneProvider::draw(SceneProvider::coloured(drawing, QStringLiteral("night"), QStringLiteral("winter")),
+                                                  QRectF(0, 0, 100, 100), QSize(200, 200));
+        QCOMPARE(winter.pixelColor(80, 80), QColor(0x14, 0x23, 0x40));
+        QCOMPARE(winter.pixelColor(20, 20), QColor(0xff, 0, 0));
+        QCOMPARE(winter.pixelColor(140, 80), QColor(0xff, 0, 0));
+        QCOMPARE(winter.pixelColor(80, 190), QColor(0x8F, 0xA6, 0xCF));
+        const QImage summer = SceneProvider::draw(SceneProvider::coloured(drawing, QStringLiteral("day"), QStringLiteral("summer")),
+                                                  QRectF(0, 0, 100, 100), QSize(200, 200));
+        QCOMPARE(summer.pixelColor(80, 80), QColor(0x8F, 0xC4, 0xE4));
+        QCOMPARE(summer.pixelColor(80, 190), QColor(0xff, 0, 0));
     }
 
     void theUpdateCardShowsEachStep()

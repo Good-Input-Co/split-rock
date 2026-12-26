@@ -1794,6 +1794,19 @@ Rejected: quieting any package's file, since anything from the AUR or a
 downloaded package is a package too; and quieting by name, which any file
 can take.
 
+## A problem report is the text that was read
+
+Report a problem saves the very text it showed, less the parts the person
+unticked, as a new file in their Home folder. It sends nothing.
+
+Why: a report is only safe to post in public if the person has read all of
+it. Written by a second look, the file could hold a line that wasn't there
+when they read it.
+
+Rejected: having `inputos-report` write the file itself, for that reason; and
+opening a mail or a web page with the report in it, before there is a place
+that takes them.
+
 ## Check this PC sends only what was read first
 
 Check this PC is one Helper for inputOS and for Shuffle on any other system.

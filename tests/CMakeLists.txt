@@ -119,7 +119,7 @@ set_tests_properties(test_battery PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMEN
 
 # The Helpers' window and its cards.
 split_rock_test(test_sheet)
-target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
+target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp ${PROJECT_SOURCE_DIR}/src/desktop/Scenes.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
 splitrock_topbar(test_sheet)
 qt_add_resources(test_sheet "sheet_for_test"
@@ -131,6 +131,14 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/assets/mark.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-room.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-envelope.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-flap-open.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-letter.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-front.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-flap-closed.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-seal.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-pen.svg
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
         ${PROJECT_SOURCE_DIR}/qml/UpdateCard.qml
@@ -151,6 +159,13 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/HealthCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ProtectorCard.qml
         ${PROJECT_SOURCE_DIR}/qml/PcCheckCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperPage.qml
+        ${PROJECT_SOURCE_DIR}/qml/ScenePicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/SceneLayer.qml
+        ${PROJECT_SOURCE_DIR}/qml/ReportPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/ReportCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/Tile.qml
+        ${PROJECT_SOURCE_DIR}/qml/PartRow.qml
         ${PROJECT_SOURCE_DIR}/qml/ChangesCard.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml

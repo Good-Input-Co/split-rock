@@ -54,6 +54,7 @@
 #include "codex/Chat.h"
 #include "settings/AskSettings.h"
 #include "desktop/AppIcons.h"
+#include "desktop/Scenes.h"
 #include "desktop/Entry.h"
 #include "tools/Capabilities.h"
 
@@ -429,6 +430,7 @@ int main(int argc, char **argv)
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("appicon"), new splitrock::AppIconProvider);
+    engine.addImageProvider(QStringLiteral("scene"), new splitrock::SceneProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("askSettings"), &askSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("helpers"), &helpers);
     engine.rootContext()->setContextProperty(QStringLiteral("chat"), &chat);

@@ -971,7 +971,7 @@ bool Core::actOn(const QString &topic, const QString &action)
     return true;
 }
 
-QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints)
+QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints, bool reportHere)
 {
     const auto action = [](const char *id, const char *title, const char *sub, const char *icon, bool more,
                            std::initializer_list<const char *> words) {
@@ -1025,6 +1025,13 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
                {"restore", "restore point", "restore points", "snapshot", "go back", "system restore"}),
+    };
+    // Only where the program that writes one is, as on inputOS.
+    if (reportHere)
+        listed.append(action("report", "Report a problem", "What this computer knows, for you to read and send", "document-edit", false,
+                             {"report a problem", "report", "problem", "bug", "report a bug", "feedback", "get help",
+                              "something is wrong", "not working", "problem report", "error report"}));
+    listed += QList<QVariantMap>{
         action("bring", "Bring your things", "Files and setup from another system", "folder-download", false,
                {"bring your things", "bring", "move files", "import", "migrate", "migration", "transfer", "old computer",
                 "from windows", "copy from windows", "from cachyos", "move from another system", "old files"}),
@@ -1037,7 +1044,8 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
 
 QList<QVariantMap> Core::offeredActions() const
 {
-    return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints());
+    return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints(),
+                   m_hooks.reportHere && m_hooks.reportHere());
 }
 
 void Core::lookAtProtector()
@@ -1132,7 +1140,7 @@ bool Core::openAction(const QString &id, const QString &query)
 {
     // Add the app store opens even where it isn't listed: its card says the
     // computer has one already.
-    for (const QVariantMap &action : actions(true, m_protectorHere)) {
+    for (const QVariantMap &action : actions(true, m_protectorHere, true, m_hooks.reportHere && m_hooks.reportHere())) {
         if (action.value(QStringLiteral("id")).toString() != id)
             continue;
         write(QStringLiteral("Search  You opened %1.").arg(action.value(QStringLiteral("title")).toString()));

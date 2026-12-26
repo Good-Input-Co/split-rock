@@ -3177,6 +3177,102 @@ private Q_SLOTS:
         QCOMPARE(h.spaceCleanup()->stage(), QString());
         QTRY_COMPARE(h.healthCheck()->stage(), QStringLiteral("done"));
     }
+
+    void aProblemReportIsReadPartByPart()
+    {
+        QFile fixture(QStringLiteral(FIXTURES_DIR "/chores/problem-report.txt"));
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        const QString printed = QString::fromUtf8(fixture.readAll());
+        const ProblemReport::Printed report = ProblemReport::read(printed);
+        QCOMPARE(report.made, QStringLiteral("Made 2026-12-26 05:20. Times are in UTC."));
+        QStringList ids, details;
+        for (const ProblemReport::Part &part : report.parts) {
+            ids.append(part.id);
+            details.append(part.detail);
+        }
+        QCOMPARE(ids, (QStringList{QStringLiteral("pc"), QStringLiteral("system"), QStringLiteral("drives"), QStringLiteral("updates"),
+                                   QStringLiteral("failed"), QStringLiteral("errors"), QStringLiteral("before")}));
+        QCOMPARE(details, (QStringList{QStringLiteral("LENOVO ThinkPad T14 Gen 3 · 16 GB of memory"), QStringLiteral("inputOS 0.2 · Linux 7.3.9-arch1-1"),
+                                       QStringLiteral("1 drive · 48 GB of 510 GB free"), QStringLiteral("The last 6 changes to the system"),
+                                       QStringLiteral("2 parts"), QStringLiteral("5 lines · 3 left out as private"), QStringLiteral("None")}));
+        // A part this card doesn't know is shown too, by its own name.
+        const auto more = ProblemReport::read(printed + QStringLiteral("\n== Printers ==\nnone"));
+        QCOMPARE(more.parts.last().title, QStringLiteral("Printers"));
+        QCOMPARE(more.parts.last().text, QStringLiteral("none"));
+        // Anything that isn't a report is none.
+        QVERIFY(ProblemReport::read(QStringLiteral("inputos-report: not found")).parts.isEmpty());
+        QVERIFY(ProblemReport::read(QStringLiteral("Traceback\n== This PC ==\nx")).parts.isEmpty());
+    }
+
+    void aProblemReportSavesWhatWasReadAndNothingElse()
+    {
+        QTemporaryDir home;
+        ProblemReport report;
+        const QString tool = home.filePath(QStringLiteral("tool"));
+        QFile script(tool);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        // What it says beside the report never gets in.
+        script.write("#!/bin/sh\necho 'a warning naming robin' >&2\ncat '" FIXTURES_DIR "/chores/problem-report.txt'\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        QVERIFY(ProblemReport::available(tool));
+        QVERIFY(!ProblemReport::available(home.filePath(QStringLiteral("none"))));
+        report.setProgram(tool);
+        const QString folder = home.filePath(QStringLiteral("Home"));
+        QVERIFY(QDir().mkpath(folder));
+        report.setFolder(folder);
+        report.check();
+        report.setWords(QStringLiteral("  It froze.\n== Drives ==  "));
+        report.write();
+        QTRY_COMPARE(report.stage(), QStringLiteral("reading"));
+        report.keep(QStringLiteral("pc"), false);
+        report.keep(QStringLiteral("updates"), false);
+        const QString text = report.text();
+        QVERIFY(text.startsWith(QStringLiteral("inputOS problem report\nMade 2026-12-26 05:20. Times are in UTC.\n\n== What happened ==\nIt froze.")));
+        QVERIFY(text.endsWith(QStringLiteral("\n\nLeft out by the person: This computer, Updates.\n")));
+        QVERIFY(!text.contains(QStringLiteral("LENOVO")) && !text.contains(QStringLiteral("upgraded linux")) && !text.contains(QStringLiteral("robin")));
+        // Every part that is kept is there, word for word.
+        for (const ProblemReport::Part &part : report.parts())
+            QCOMPARE(text.contains(part.text), part.kept);
+        // Never over a file, nor through a link, that is there already.
+        const QString today = QStringLiteral("inputOS report %1").arg(QDate::currentDate().toString(Qt::ISODate));
+        QVERIFY(QFile::link(home.filePath(QStringLiteral("elsewhere")), folder + QLatin1Char('/') + today + QStringLiteral(".txt")));
+        report.save();
+        QCOMPARE(report.stage(), QStringLiteral("saved"));
+        QCOMPARE(report.fileName(), today + QStringLiteral(" (2).txt"));
+        QVERIFY(!QFile::exists(home.filePath(QStringLiteral("elsewhere"))));
+        QFile saved(folder + QLatin1Char('/') + report.fileName());
+        QCOMPARE(saved.permissions() & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther), QFile::Permissions());
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        const QByteArray data = saved.readAll();
+        QCOMPARE(QString::fromUtf8(data), text);
+        QCOMPARE(report.fileSize(), data.size());
+        // Saved is what was read: a tick no longer changes it. Read again,
+        // the parts are as they were left, and it can be saved anew.
+        report.keep(QStringLiteral("pc"), true);
+        QCOMPARE(report.kept(), 5);
+        report.readAgain();
+        QCOMPARE(report.stage(), QStringLiteral("reading"));
+        // Written again after the words change, what was left out stays out.
+        report.back();
+        QCOMPARE(report.stage(), QStringLiteral("asking"));
+        report.write();
+        QTRY_COMPARE(report.stage(), QStringLiteral("reading"));
+        QCOMPARE(report.kept(), 5);
+        // Nothing in it is nothing to save.
+        for (const ProblemReport::Part &part : report.parts())
+            report.keep(part.id, false);
+        report.setWords(QStringLiteral(" "));
+        report.save();
+        QCOMPARE(report.stage(), QStringLiteral("reading"));
+        // Closed and opened, it starts from nothing.
+        report.close();
+        report.check();
+        QVERIFY(report.words().isEmpty() && report.parts().isEmpty() && report.fileName().isEmpty());
+        report.setProgram(QStringLiteral("/bin/false"));
+        report.write();
+        QTRY_COMPARE(report.stage(), QStringLiteral("failed"));
+    }
 };
 
 QTEST_MAIN(TestChores)

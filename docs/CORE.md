@@ -528,7 +528,8 @@ matches what is typed against them without asking Core anything. The order
 is the product owner's, by how often each is used: the everyday ones,
 Check for updates, Install an app, Your apps, Free up space and Tidy up
 Downloads, then the now and then, Health check, Protector, What changed and
-Restore points, with Check this PC last. None is marked for later: the row holds as many as fit, and the
+Restore points, with Check this PC last. Report a problem comes after Restore
+points, only where `/usr/bin/inputos-report` is. None is marked for later: the row holds as many as fit, and the
 rest wait behind its More, with Search's own Layouts after Health check
 and Settings last.
 

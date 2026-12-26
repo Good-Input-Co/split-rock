@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import QtQuick
+
+// A Helper's whole window: a picture that carries how things stand, with the
+// headline and the buttons pinned under it, and what it is about in tiles
+// beside it. In a narrow window it is one column, the picture first, with the
+// buttons along the window's bottom edge.
+Item {
+    id: page
+    // What the picture is, made once.
+    property Component picture
+    property alias pictureItem: art.item
+    property string heading
+    property string sub
+    // Shows that something is under way, under the headline.
+    property bool working: false
+    // Each: name, text, and main or off where it is; the first is the main
+    // one. Tapped, acted says which.
+    property var buttons: []
+    signal acted(string name)
+    // Room kept along the top for the window's bar.
+    property real barTall: 44
+    default property alias tiles: column.data
+
+    readonly property bool wide: width >= 760
+    readonly property bool big: width >= 1500
+    readonly property real gap: big ? 12 : 8
+    readonly property alias scroller: scroller
+    readonly property real tileWidth: column.width
+    // The page never grows wider than it reads well.
+    readonly property real side: Math.max(10, (width - 2020) / 2)
+    readonly property real panelWidth: wide ? Math.round(Math.max(330, (width - side * 2 - gap) / 3)) : width - side * 2
+
+    // Brings what is typed or opened into view.
+    function reveal(item, from, to) {
+        const at = item.mapToItem(scroller.contentItem, 0, from).y
+        const end = item.mapToItem(scroller.contentItem, 0, to).y
+        if (at < scroller.contentY)
+            scroller.contentY = Math.max(0, at - 12)
+        else if (end > scroller.contentY + scroller.height)
+            scroller.contentY = Math.min(Math.max(0, scroller.contentHeight - scroller.height), end - scroller.height + 12)
+    }
+
+    Rectangle {
+        id: panel
+        visible: page.wide
+        x: page.side
+        y: page.barTall
+        width: page.panelWidth
+        height: page.height - page.barTall - 10
+        radius: theme.cardRadius
+        color: theme.inset
+    }
+
+    Flickable {
+        id: scroller
+        x: page.wide ? panel.x + panel.width + page.gap : page.side
+        y: page.barTall
+        width: page.width - page.side - x
+        height: page.height - page.barTall - (page.wide ? 10 : foot.height)
+        contentHeight: column.height + (page.wide ? 0 : 10)
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        WheelScroll { flickable: scroller }
+
+        Column {
+            id: column
+            width: scroller.width
+            spacing: page.gap
+            Item {
+                id: slot
+                visible: !page.wide
+                width: column.width
+                height: page.wide ? 0 : hero.height
+            }
+        }
+    }
+
+    // The picture and the headline: on the panel, or first in the column.
+    Rectangle {
+        id: hero
+        parent: page.wide ? panel : slot
+        width: page.panelWidth
+        height: page.wide ? panel.height - foot.height : art.height + say.height + 16
+        radius: theme.cardRadius
+        color: page.wide ? "transparent" : theme.inset
+        Loader {
+            id: art
+            width: parent.width
+            height: page.wide ? Math.max(80, panel.height - foot.height - say.height) : page.height < 560 ? 150 : 210
+            sourceComponent: page.picture
+        }
+        // The picture's top corners are the panel's own.
+        Corner { }
+        Corner { mirrored: true; x: hero.width - width }
+
+        Column {
+            id: say
+            y: art.height
+            width: parent.width
+            topPadding: page.big ? 24 : 16
+            bottomPadding: 4
+            leftPadding: page.big ? 28 : 18
+            rightPadding: leftPadding
+            spacing: page.big ? 8 : 5
+            readonly property real room: width - leftPadding * 2
+            Text {
+                objectName: "pageHeading"
+                width: say.room
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: page.heading
+                color: theme.text
+                font.pixelSize: page.big ? 30 : 22
+                font.weight: Font.DemiBold
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            Text {
+                objectName: "pageSub"
+                visible: text !== ""
+                width: say.room
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: page.sub
+                color: theme.quiet
+                font.pixelSize: page.big ? 17 : 15
+                lineHeight: 1.15
+            }
+            Item {
+                visible: page.working
+                width: say.room
+                height: 26
+                Rectangle {
+                    y: 10
+                    width: parent.width
+                    height: 8
+                    radius: 4
+                    color: theme.sunk
+                    clip: true
+                    Rectangle {
+                        id: runner
+                        width: parent.width * 0.34
+                        height: 8
+                        radius: 4
+                        color: theme.accent
+                        SequentialAnimation on x {
+                            running: page.working && page.visible
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 0; to: runner.parent.width - runner.width; duration: 1300; easing.type: Easing.InOutQuad }
+                            NumberAnimation { from: runner.parent.width - runner.width; to: 0; duration: 1300; easing.type: Easing.InOutQuad }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The buttons: one line where they fit, or the main one on its own with
+    // the others sharing the line under it.
+    Item {
+        id: foot
+        readonly property real pad: page.wide ? (page.big ? 28 : 18) : 10
+        readonly property real room: width - pad * 2
+        readonly property real tall: page.big ? 52 : 44
+        x: page.wide ? panel.x : 0
+        width: page.wide ? panel.width : page.width
+        height: page.buttons.length === 0 ? (page.wide ? 14 : 0) : lines * tall + (lines - 1) * 8 + (page.wide ? 10 + pad : 20)
+        y: page.height - height - (page.wide ? 10 : 0)
+        property real needed: 0
+        readonly property int lines: needed > room && page.buttons.length > 1 ? 2 : 1
+        function measure() {
+            let sum = 0
+            for (let i = 0; i < pills.count; ++i)
+                sum += (pills.itemAt(i) ? pills.itemAt(i).implicitWidth : 0) + (i > 0 ? 8 : 0)
+            needed = sum
+        }
+
+        Rectangle {
+            visible: !page.wide && scroller.contentHeight > scroller.height + 1
+            width: parent.width
+            height: 1
+            color: theme.line
+        }
+        Repeater {
+            id: pills
+            model: page.buttons
+            onCountChanged: Qt.callLater(foot.measure)
+            Pill {
+                required property var modelData
+                required property int index
+                readonly property real shares: foot.lines === 1 ? page.buttons.length + 1 : page.buttons.length - 1
+                readonly property bool first: index === 0
+                // The main one is twice the others where they share a line.
+                readonly property real share: foot.lines === 1
+                    ? Math.max(0, foot.room - foot.needed) / shares
+                    : (foot.room - 8 * (page.buttons.length - 2)) / Math.max(1, page.buttons.length - 1)
+                objectName: modelData.name
+                filled: modelData.main === true
+                enabled: modelData.off !== true
+                implicitHeight: foot.tall
+                height: foot.tall
+                fontSize: page.big ? 17 : 15
+                text: modelData.text
+                width: foot.lines === 1 ? implicitWidth + share * (first ? 2 : 1) : first ? foot.room : share
+                x: {
+                    if (foot.lines === 2)
+                        return foot.pad + (first ? 0 : (index - 1) * (share + 8))
+                    let at = foot.pad
+                    for (let i = 0; i < index; ++i)
+                        at += (pills.itemAt(i) ? pills.itemAt(i).width : 0) + 8
+                    return at
+                }
+                y: 10 + (foot.lines === 2 && !first ? foot.tall + 8 : 0)
+                onImplicitWidthChanged: Qt.callLater(foot.measure)
+                onClicked: page.acted(modelData.name)
+            }
+        }
+    }
+
+    // A square corner of the picture, covered to the panel's round one.
+    component Corner: Canvas {
+        property bool mirrored: false
+        width: theme.cardRadius
+        height: theme.cardRadius
+        property color ground: theme.sheet
+        onGroundChanged: requestPaint()
+        onPaint: {
+            const c = getContext("2d"), r = width
+            c.reset()
+            c.fillStyle = ground
+            c.beginPath()
+            if (mirrored) {
+                c.moveTo(r, 0); c.lineTo(0, 0); c.arc(0, r, r, -Math.PI / 2, 0, false); c.closePath()
+            } else {
+                c.moveTo(0, 0); c.lineTo(0, r); c.arc(r, r, r, Math.PI, Math.PI * 1.5, false); c.closePath()
+            }
+            c.fill()
+        }
+    }
+}

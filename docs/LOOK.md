@@ -21,3 +21,22 @@ This page names only Split Rock's own parts, each a pick from those layers.
   noticed, in its signal colour.
 - Keyboard focus is a 2 px ring of the ink, 3 px outside the pill.
 - The lighthouse mark and the app icon keep their own drawing.
+- A Helper laid out as a page (`qml/HelperPage.qml`) has its picture, headline
+  and buttons in one panel, a third of the width, and its tiles beside it.
+  Under 760 wide it is one column with the buttons along the window's bottom
+  edge; from 1500 wide its type and buttons are a step larger. It is made of
+  `Tile.qml` and `PartRow.qml`.
+
+## Pictures
+
+- Each picture is a spot in one house by the lake: flat shapes in two or three
+  tones, light from the top left. It carries the computer's real state, and
+  anything in it that shows an amount is true to that amount.
+- `qml/ScenePicture.qml` draws the room; `qml/SceneLayer.qml` is one part that
+  moves in front of it. Drawings are in `assets/scenes`, 360 units wide and
+  standing on the bottom edge. A larger window shows more of the room.
+- The room follows the hour (day, evening from 17:00, night from 20:00 to
+  7:00) and the season. A drawing names a colour that changes as `var(--name)`;
+  `src/desktop/Scenes.cpp` holds the values. The room darkens behind; what the
+  picture is about stays lit.
+- Small motions rest while the window isn't in use.

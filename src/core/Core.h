@@ -89,6 +89,8 @@ public:
         // switched on to start with the system, or is running now. The
         // Helpers row lists Protector only then (docs/REGISTER.md).
         std::function<bool()> protectorHere = [] { return true; };
+        // Whether this computer has the program that writes a problem report.
+        std::function<bool()> reportHere;
         // Whether this computer takes restore points.
         std::function<bool()> takesPoints = [] { return true; };
         // The running kernel, when an update removed its modules so new
@@ -271,7 +273,8 @@ public:
     // in the order the row shows them. They act only after the person's
     // yes, on the card. Add the app store leads them where the computer
     // has no app store. Protector is left out where it isn't set up.
-    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true, bool takesPoints = true);
+    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true, bool takesPoints = true,
+                                      bool reportHere = false);
     // The cards as this computer has them now.
     QList<QVariantMap> offeredActions() const;
     // Looks again whether the computer has an app store, and says so when

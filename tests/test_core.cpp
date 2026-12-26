@@ -607,6 +607,13 @@ private Q_SLOTS:
             without.append(action.value(QStringLiteral("id")).toString());
         QVERIFY(!without.contains(QStringLiteral("protector")));
         QCOMPARE(without.size(), ids.size() - 1);
+        // Report a problem only where the program that writes one is.
+        QStringList reports;
+        for (const QVariantMap &action : Core::actions(false, true, true, true))
+            reports.append(action.value(QStringLiteral("id")).toString());
+        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("restore")) + 1);
+        QCOMPARE(reports.size(), ids.size() + 1);
+        QVERIFY(!d.core->openAction(QStringLiteral("report"), QString()));
         // As this computer has it: gone from the row and not opened by its
         // words, back once the register is switched on.
         d.protectorHere = false;

@@ -42,6 +42,7 @@ add_library(splitrock_core STATIC
     src/app/SettingRows.cpp
     src/app/HealthCheck.cpp
     src/app/PcCheck.cpp
+    src/app/ProblemReport.cpp
     src/app/ProtectorHelper.cpp
     src/guide/GuideLibrary.cpp
     src/app/Product.cpp
@@ -71,11 +72,19 @@ configure_file(data/io.github.carlsonjm.splitrock.admin.policy.in
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/io.github.carlsonjm.splitrock.admin.policy
     DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 
-qt_add_executable(split-rock src/main.cpp src/desktop/Entry.h src/desktop/AppIcons.cpp)
+qt_add_executable(split-rock src/main.cpp src/desktop/Entry.h src/desktop/AppIcons.cpp src/desktop/Scenes.cpp)
 qt_add_resources(split-rock "sheet"
     PREFIX "/"
     FILES
         assets/mark.svg
+        assets/scenes/report-room.svg
+        assets/scenes/report-envelope.svg
+        assets/scenes/report-flap-open.svg
+        assets/scenes/report-letter.svg
+        assets/scenes/report-front.svg
+        assets/scenes/report-flap-closed.svg
+        assets/scenes/report-seal.svg
+        assets/scenes/report-pen.svg
         qml/Theme.qml
         qml/Icon.qml
         qml/Icons.js
@@ -99,6 +108,13 @@ qt_add_resources(split-rock "sheet"
         qml/HealthCard.qml
         qml/ProtectorCard.qml
         qml/PcCheckCard.qml
+        qml/HelperPage.qml
+        qml/ScenePicture.qml
+        qml/SceneLayer.qml
+        qml/ReportPicture.qml
+        qml/ReportCard.qml
+        qml/Tile.qml
+        qml/PartRow.qml
         qml/ChangesCard.qml
         qml/ActionWindow.qml
         qml/CodexWindow.qml

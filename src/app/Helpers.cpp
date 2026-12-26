@@ -30,6 +30,8 @@ Helpers::Helpers(const QString &store, QObject *parent)
     addChore(QStringLiteral("protector"), m_protector);
     m_pc = new PcCheck(this);
     addChore(QStringLiteral("pc"), m_pc);
+    m_report = new ProblemReport(this);
+    addChore(QStringLiteral("report"), m_report);
     m_tidy = new TidyUp(this);
     addChore(QStringLiteral("tidy"), m_tidy);
     m_bring = new BringOver(this);
@@ -142,6 +144,8 @@ bool Helpers::openChore(const QString &asked, const QString &query)
         m_protector->check();
     else if (name == QLatin1String("pc"))
         m_pc->check();
+    else if (name == QLatin1String("report"))
+        m_report->check();
     else if (name == QLatin1String("changes"))
         m_recent->check();
     else if (name == QLatin1String("tidy"))
