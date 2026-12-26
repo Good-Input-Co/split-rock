@@ -49,6 +49,7 @@ import ctypes
 import datetime
 import errno
 import fcntl
+import glob
 import filecmp
 import hashlib
 import json
@@ -492,13 +493,15 @@ def all_down(backup):
         os.close(folder)
 
 
-def sweep(files):
+def sweep(files, every=False):
     """What the power going leaves of a file that had just got its name on a
     FAT drive: the name, with nothing in it. restic then opens no date at all,
     though every finished one is whole. The same goes for one date, one key or
     one list of what is where with a bad spot in it: it opens nothing itself
-    any more, and is set aside so that the others do. Whether there was any."""
-    found = False
+    any more, and is set aside so that the others do. Whether there was any.
+    A big backup's lists take a while to read. Of those this computer has a copy
+    of its own, which is what restic goes by, so they are read only for every."""
+    found, copied = False, set() if every else {os.path.basename(path) for path in glob.glob(COPIES + "/*/index/*/*")}
     for kind in ("snapshots", "keys", "index", "locks"):
         try:
             for one in list(os.scandir(os.path.join(files, kind))):
@@ -507,7 +510,7 @@ def sweep(files):
                 if one.stat(follow_symlinks=False).st_size == 0:
                     os.unlink(one.path)
                 # Asked twice: a drive can stumble once over what is whole.
-                elif kind != "locks" and not is_itself(one.path) and not is_itself(one.path):
+                elif kind != "locks" and one.name not in copied and not is_itself(one.path) and not is_itself(one.path):
                     aside = os.path.join(os.path.dirname(files), "broken", kind)
                     os.makedirs(aside, exist_ok=True)
                     os.replace(one.path, os.path.join(aside, one.name))
@@ -584,7 +587,9 @@ def copy_what_reads(source, target):
         at = 0
         while at < size:
             # Quickly while it reads, and a little at a time around a bad spot.
-            for much in (256 * step, step):
+            # A drive can stumble once over what it holds, so a spot is asked
+            # for three times before it is given up.
+            for much in (256 * step, step, step, step):
                 try:
                     new.seek(at)
                     new.write(os.pread(old.fileno(), much, at))
@@ -592,6 +597,7 @@ def copy_what_reads(source, target):
                 except OSError as error:
                     if error.errno != errno.EIO:
                         raise
+                    os.posix_fadvise(old.fileno(), at, much, os.POSIX_FADV_DONTNEED)
             at += much
         new.flush()
         os.fsync(new.fileno())
@@ -632,6 +638,8 @@ class Restic:
     def __init__(self, backup, secret):
         self.backup, self.secret = backup, secret
         self.files = os.path.join(backup, "files")
+        # Whether the drive failed to read or write anything since.
+        self.stumbled = False
         self.from_spare()
         self.swept = sweep(self.files)
 
@@ -676,6 +684,15 @@ class Restic:
         for name in [*os.listdir(spare), *("keys/" + name for name in os.listdir(os.path.join(spare, "keys")))]:
             if name != "keys" and name not in now:
                 os.unlink(os.path.join(spare, name))
+
+    def keep_dates(self):
+        """Every date as it is now, beside the backup, for restic to read again
+        if they are ever copied back."""
+        dates, aside = os.path.join(self.files, "snapshots"), os.path.join(self.backup, "broken", "before")
+        os.makedirs(aside, exist_ok=True)
+        for name in os.listdir(dates):
+            if re.fullmatch("[0-9a-f]{64}", name) and checksum(os.path.join(aside, name)) != name:
+                put_whole(os.path.join(dates, name), os.path.join(aside, name))
 
     def password_opens(self):
         """Whether a password's key is still on the drive, whole. Which key is
@@ -732,6 +749,7 @@ class Restic:
         def listen():
             for line in process.stderr:
                 text = line.decode("utf-8", "replace").strip()
+                self.stumbled = self.stumbled or "input/output error" in text.lower()
                 sick = spots and re.search(SICK, text.replace("\\u003c", "<").replace("\\u003e", ">"))
                 spot[0] = spot[0] or (sick[1] if sick else "")
                 try:
@@ -865,7 +883,15 @@ class Restic:
         except OSError as error:
             if error.errno != errno.EIO or not answers(self.backup):
                 raise
-            put_whole(path, path)
+            # The piece itself stays, until the backup is known to be whole.
+            aside = os.path.join(self.backup, "broken", "data")
+            os.makedirs(aside, exist_ok=True)
+            part = path + "-tmp-0"
+            copy_what_reads(path, part)
+            os.replace(path, os.path.join(aside, piece))
+            os.replace(part, path)
+            keep_name(os.path.join(aside, piece))
+            keep_name(path)
 
     def past_spots(self, *arguments, **more):
         """Runs restic on the backup where it is, without the wait at a spot
@@ -936,13 +962,20 @@ class Restic:
             for name in names:
                 if re.fullmatch(r"(config-)?([0-9a-f]{64}|config)-tmp-[0-9]+", name) or re.fullmatch(r"\.trying-[0-9a-f]{8}", name):
                     try:
-                        os.unlink(os.path.join(at, name))
+                        whole = name.partition("-tmp-")[0]
+                        if name.endswith("-tmp-0") and whole not in names \
+                                and os.path.exists(os.path.join(self.backup, "broken", "data", whole)):
+                            # Cut between the two moves of fill_spots.
+                            os.replace(os.path.join(at, name), os.path.join(at, whole))
+                        else:
+                            os.unlink(os.path.join(at, name))
                     except OSError:
                         pass
 
     def mend(self, broken):
         """Puts right what can be: the list of what is where, and pieces that
         went bad, which this backup then puts in again from the files here."""
+        sweep(self.files, every=True)
         code, wrong = self.past_spots("check")
         if not code and not broken:
             return
@@ -1438,9 +1471,13 @@ def back_up(note, ours, unclean, by_itself=False):
     holes, lost = 0, []
     if unclean:
         holes, words = ours.past_spots("check")
-        if holes and note.get("holes"):
+        if holes and note.get("holes") and not ours.stumbled:
             # Looked for twice, a day apart, and gone from here too. The older
             # dates go on without those files, and are whole again themselves.
+            # They are kept as they were too, and for a week so is what they
+            # hold, should it be the drive that didn't answer well.
+            ours.keep_dates()
+            remember(note, thinned=int(time.time()))
             ours.run("repair", "snapshots", "--forget")
             holes, words = ours.run("check")
         lost = unreadable(ours, " ".join(w for _, w in words)) if holes else []
@@ -1490,6 +1527,9 @@ def thin_out(note, ours):
         code, _ = ours.tidy("10%")
         if code == 0:
             remember(note, thinned=int(time.time()))
+            # Whole now, and what these named is gone.
+            for name in ("data", "before"):
+                shutil.rmtree(os.path.join(ours.backup, "broken", name), ignore_errors=True)
 
 
 def look_over(note, ours):

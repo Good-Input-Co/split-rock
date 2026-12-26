@@ -796,30 +796,33 @@ class Trouble(Case):
 
     def test_what_is_gone_for_good_is_said_and_then_let_go(self):
         """Damage in an older date, in files that aren't here any more either."""
-        for number in range(3):
-            self.pat.write("Videos/{}.mp4".format(number), self.noise(2 * MB))
+        # Alone in its piece, so that the spot is in it.
+        self.pat.write("Videos/0.mp4", self.noise(2 * MB))
         backup = self.started()
         first = self.well(self.pat.ask("run"))["date"]
         pieces = [p for p in Path(backup, "files", "data").rglob("*") if p.is_file() and p.stat().st_size > MB]
         (self.pat.home / "Videos/0.mp4").unlink()
         self.pat.write("Documents/new.txt", "new")
+        self.pat.write("Videos/1.mp4", self.noise(2 * MB))
         self.well(self.pat.ask("run"))
         for piece in pieces:
             spoil(piece)
         self.assertEqual(self.pat.ask("check", "all")["error"], "damaged")
         was = self.pat.ask("status")["last"]
         said = self.pat.ask("run")
-        if "done" not in said:
-            self.assertEqual(said["error"], "damaged")
-            now = self.pat.ask("status")
-            self.assertGreater(now["last"]["time"], was["time"])
-            self.assertEqual([one["path"] for one in now["lost"]], ["Videos/0.mp4"])
+        self.assertEqual(said["error"], "damaged")
+        now = self.pat.ask("status")
+        self.assertGreater(now["last"]["time"], was["time"])
+        self.assertEqual([one["path"] for one in now["lost"]], ["Videos/0.mp4"])
         # What is here is whole again at once, and the next one is quiet.
         self.comes_back(backup, "latest", picture(self.pat.home, dot=False), "between")
         self.well(self.pat.ask("run"))
         self.assertTrue(self.pat.ask("check", "all")["sound"])
         self.assertEqual(len(self.pat.ask("dates", backup)["dates"]), 4)
         self.assertNotIn(first, [row["date"] for row in self.pat.ask("dates", backup)["dates"]])
+        # As it was, it is kept for a week, and nothing it holds is tidied away.
+        self.assertTrue(Path(backup, "broken", "before", first).exists())
+        self.assertLess(time.time() - json.loads((self.pat.home / ".local/share/split-rock/backup/backup.json").read_text())["thinned"], 300)
         self.assertEqual(self.pat.ask("status")["lost"], [])
 
     def test_something_else_called_backups(self):
