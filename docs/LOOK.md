@@ -22,11 +22,12 @@ This page names only Split Rock's own parts, each a pick from those layers.
 - The lighthouse mark and the app icon keep their own drawing.
 - Every Helper is a page (`qml/HelperPage.qml`): its picture across the top,
   its headline under it and then its tiles, the same in every shape a window
-  takes. The picture scrolls away and the headline stays. The page is 1500 wide
-  at most. From 760 wide the buttons stand at the headline's right, where they
-  leave it room, and otherwise along the window's bottom edge; from 1400 wide
-  the tiles that say `second` have a column of their own; from 1500 wide type
-  and buttons are a step larger. A window too short for a picture has none.
+  takes. The picture scrolls away and the headline stays. The page is at most
+  1260 wide, a tablet's own, and 1156 on a monitor, as wide as a web page,
+  where the picture takes less of the height. From 760 wide the buttons stand
+  at the headline's right, where they leave it room, and otherwise along the
+  window's bottom edge; from 1500 wide type and buttons are a step larger. A
+  window too short for a picture has none.
 - The Helper's name in its window's bar opens the menu of them all
   (`qml/HelperMenu.qml`), which changes the window to the one picked. While the
   Helper there is changing something the others wait, and the menu says so.

@@ -1398,17 +1398,34 @@ private Q_SLOTS:
         QTest::keyClick(window.get(), Qt::Key_Return);
         QTRY_COMPARE(c.chore(), QStringLiteral("health"));
         QTRY_COMPARE(c.healthCheck()->property("stage").toString(), QStringLiteral("done"));
+        // The keys go to the page picked, and leave the closed menu.
+        QQuickItem *picked = find(window.get(), QStringLiteral("healthCard"));
+        QVERIFY(picked);
+        const auto onPage = [&] {
+            for (QQuickItem *at = window->activeFocusItem(); at; at = at->parentItem()) {
+                if (at == picked)
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY(onPage());
+        QTest::keyClick(window.get(), Qt::Key_Down);
+        QVERIFY(onPage());
 
         // The picture is across the top at the sizes a card takes, and a
         // window too short for one has the headline first.
         QQuickItem *page = find(window.get(), QStringLiteral("healthCard"));
-        for (const QSize &size : {QSize(2174, 1367), QSize(1082, 1367), QSize(536, 1367), QSize(1082, 678), QSize(536, 678), QSize(1260, 704), QSize(625, 704), QSize(1260, 430)}) {
+        for (const QSize &size : {QSize(2174, 1367), QSize(1440, 1367), QSize(1082, 1367), QSize(536, 1367), QSize(1082, 678), QSize(536, 678), QSize(1260, 704), QSize(625, 704), QSize(1260, 430)}) {
             window->resize(size);
             QTRY_COMPARE(window->width(), size.width());
             const auto tall = [page] { return page->property("pictureTall").toDouble(); };
             const auto fits = [&] {
                 return size.height() < 450 ? tall() == 0 : tall() >= page->property("pageWidth").toDouble() / 5.5 && tall() <= size.height() / 2.;
             };
+            // As wide as a web page on a monitor, and the window's own width up
+            // to a tablet's.
+            QTRY_COMPARE(page->property("pageWidth").toDouble(), size.width() > 1384 ? 1156. : size.width() - 20.);
+            QVERIFY(size.width() <= 1384 || tall() <= size.height() / 3.);
             QTRY_VERIFY2(fits(), qPrintable(QStringLiteral("%1 x %2: %3").arg(size.width()).arg(size.height()).arg(tall())));
         }
 

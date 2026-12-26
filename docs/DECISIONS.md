@@ -1928,17 +1928,18 @@ rescaling to what is left, which made one layer grow as another was unticked.
 
 ## A Helper's picture stands across the top, in every shape
 
-A Helper's window has one layout: picture, headline, tiles. A wider window gives
-the tiles a second column and the page stops at 1500 wide; nothing moves to
-another side while a window is sized.
+A Helper's window has one layout: picture, headline, tiles. On a monitor the
+page is as wide as a web page, 1156, in the middle, with a shorter picture;
+nothing moves to another side while a window is sized.
 
 Why: Shuffle's cards are halves, quarters and whole monitors, and are sized all
 day. A picture beside the tiles left both too narrow in a half, and pulled
 apart across a monitor.
 
 Rejected: the picture beside the tiles from a certain width, which jumps from
-one place to another as a card passes it; and a page as wide as the monitor,
-whose rows are too long to read across.
+one place to another as a card passes it; a page as wide as the monitor, whose
+rows are too long to read across; and a page of 1500 with the tiles in two
+columns, whose picture took half the screen.
 
 ## One entry in the launcher, and every Helper under its name
 

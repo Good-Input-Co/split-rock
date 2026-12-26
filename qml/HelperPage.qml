@@ -11,6 +11,7 @@ import "qrc:/goodinput/scene"
 // the headline stays. In a narrow window the buttons are along the bottom edge.
 Item {
     id: page
+    focus: true
     // What the picture is, made once.
     property Component picture
     property alias pictureItem: art.item
@@ -52,15 +53,18 @@ Item {
     readonly property real gap: big ? 12 : 8
     readonly property alias scroller: scroller
     readonly property real tileWidth: column.width
-    // The page never grows wider than it reads well.
-    readonly property real side: Math.max(10, (width - 1500) / 2)
-    readonly property real pageWidth: width - side * 2
+    // On a monitor the page is as wide as a web page and no wider, with a
+    // shorter picture, so the headline and the tiles are what the eye lands
+    // on. From a tablet's width it narrows to that evenly, without a jump.
+    readonly property real narrowed: Math.max(0, Math.min(1, (width - 1280) / 104))
+    readonly property real pageWidth: Math.min(width - 20, 1260 - 104 * narrowed)
+    readonly property real side: (width - pageWidth) / 2
     // How tall the picture is: its own shape where there is the height for it,
     // otherwise a share of the window, and never a strip so long that its
     // rooms run out of wall. A window too short for that leaves it out.
     readonly property real pictureTall: {
         const room = height - barTall
-        const share = Math.min(pageWidth * (roomy ? 0.42 : 0.6), room * (width >= 1420 ? 0.46 : 0.36))
+        const share = Math.min(pageWidth * (roomy ? 0.42 : 0.6), room * (0.36 - 0.06 * narrowed))
         const least = pageWidth / 5.4
         return height < 450 || least * 2.2 > room ? 0 : Math.round(Math.max(least, share))
     }
@@ -96,34 +100,21 @@ Item {
 
         WheelScroll { flickable: scroller }
 
-        // The tiles, one under another. On a page as wide as a monitor, those
-        // that say `property bool second: true` go in a column of their own
-        // beside the others, which would make rows too wide to read across.
-        // This item is one column wide, so a tile as wide as its parent fits
-        // either.
+        // The tiles, one under another.
         Item {
             id: column
-            property bool two: false
-            width: two ? (scroller.width - page.gap) / 2 : scroller.width
+            width: scroller.width
             property var watched: []
             function place() {
-                const shown = []
+                let y = hero.height + page.gap
                 for (let i = 0; i < children.length; ++i) {
-                    if (children[i].visible && children[i].width > 0 && children[i].height > 0)
-                        shown.push(children[i])
+                    const c = children[i]
+                    if (!c.visible || c.width <= 0 || c.height <= 0)
+                        continue
+                    c.y = y
+                    y += c.height + page.gap
                 }
-                two = scroller.width >= 1400 && shown.some(c => c.second === true) && shown.some(c => c.second !== true)
-                let first = hero.height + page.gap, second = first
-                for (const c of shown) {
-                    const right = two && c.second === true
-                    c.x = right ? width + page.gap : 0
-                    c.y = right ? second : first
-                    if (right)
-                        second += c.height + page.gap
-                    else
-                        first += c.height + page.gap
-                }
-                height = Math.max(first, second) - page.gap
+                height = y - page.gap
             }
             // A tile may still change while its page is being taken away.
             function later() {
@@ -151,10 +142,6 @@ Item {
             Connections {
                 target: page
                 function onGapChanged() { column.later() }
-            }
-            Connections {
-                target: scroller
-                function onWidthChanged() { column.later() }
             }
         }
     }
@@ -187,11 +174,11 @@ Item {
                 id: say
                 y: art.height
                 width: parent.width
-                topPadding: page.big ? 24 : 16
+                topPadding: page.big ? 20 : 16
                 bottomPadding: page.inline ? 0 : 16
-                leftPadding: page.big ? 28 : 18
+                leftPadding: page.big ? 24 : 18
                 rightPadding: leftPadding
-                spacing: page.big ? 8 : 5
+                spacing: page.big ? 6 : 5
                 readonly property real room: width - leftPadding * 2 - (page.inline ? foot.needed + 32 : 0)
                 Text {
                     objectName: page.headingName
@@ -200,7 +187,7 @@ Item {
                     textFormat: Text.PlainText
                     text: page.heading
                     color: theme.text
-                    font.pixelSize: page.big ? 30 : 22
+                    font.pixelSize: page.big ? 26 : 22
                     font.weight: Font.DemiBold
                     Accessible.role: Accessible.Heading
                     Accessible.name: text
@@ -213,7 +200,7 @@ Item {
                     textFormat: Text.PlainText
                     text: page.sub
                     color: theme.quiet
-                    font.pixelSize: page.big ? 17 : 15
+                    font.pixelSize: page.big ? 16 : 15
                     lineHeight: 1.15
                 }
                 Loader {
@@ -281,9 +268,9 @@ Item {
     // others sharing the line under it.
     Item {
         id: foot
-        readonly property real pad: page.inline ? (page.big ? 28 : 18) : 10
+        readonly property real pad: page.inline ? (page.big ? 24 : 18) : 10
         readonly property real room: page.inline ? needed : width - pad * 2
-        readonly property real tall: page.big ? 52 : 44
+        readonly property real tall: page.big ? 48 : 44
         x: page.inline ? page.width - page.side - width : 0
         y: page.inline ? page.barTall + hero.y + (page.pictureTall + hero.height - height) / 2 : page.height - height
         width: page.inline ? needed + pad * 2 : page.width
@@ -322,7 +309,7 @@ Item {
                 enabled: button.off !== true
                 implicitHeight: foot.tall
                 height: foot.tall
-                fontSize: page.big ? 17 : 15
+                fontSize: page.big ? 16 : 15
                 text: button.text || ""
                 width: foot.lines === 1 ? implicitWidth + share * (first ? 2 : 1) : first ? foot.room : share
                 x: {

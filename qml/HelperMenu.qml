@@ -56,11 +56,12 @@ Item {
         open = true
         list.forceActiveFocus()
     }
-    function hide() {
-        if (!open)
-            return
-        open = false
-        root.forceActiveFocus()
+    function hide() { open = false }
+    // Closed in any way, the menu keeps no keys: they would go on walking it
+    // out of sight.
+    onOpenChanged: {
+        if (!open && list.focus)
+            root.forceActiveFocus()
     }
     function toggle() {
         if (open)
@@ -71,9 +72,10 @@ Item {
     function pick(id) {
         if (!open || (held && id !== current))
             return
+        // To the page first, so its name is not said on the way.
+        if (id !== current && helpers.openChore(id))
+            root.window.toPage()
         open = false
-        if (id !== current)
-            helpers.openChore(id)
     }
 
     Shortcut {

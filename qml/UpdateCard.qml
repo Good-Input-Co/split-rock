@@ -211,7 +211,6 @@ HelperPage {
     // The big pieces of the desktop it moves; one that takes a step up says so.
     Tile {
         objectName: "updatePieces"
-        property bool second: true
         visible: (card.reading || card.stage === "updating") && !card.holding && (card.plan.pieces || []).length > 0
         title: "Big pieces in this update"
         TileGrid {
@@ -257,7 +256,6 @@ HelperPage {
     }
     Tile {
         objectName: "updateReadyNow"
-        property bool second: true
         visible: card.holding && (card.plan.apps > 0 || card.held.restOk === true)
         title: "Ready now"
         CardRow {
@@ -316,7 +314,6 @@ HelperPage {
         Packages { label: "Show what's included"; list: card.listed ? card.plan.list || [] : [] }
     }
     TileGrid {
-        property bool second: true
         visible: card.stage === "ready" && !card.holding
         least: 200
         FactTile {
@@ -438,7 +435,6 @@ HelperPage {
     }
     NoteTile {
         objectName: "updateCarryOn"
-        property bool second: true
         visible: card.stage === "done" && !card.result.restart
         tone: theme.good
         text: "Nothing needs a restart: it's safe to carry on as you are."
@@ -449,13 +445,11 @@ HelperPage {
         text: (count === 1 ? "1 settings file has" : count + " settings files have") + " a new version beside yours. Yours were kept."
     }
     NoteTile {
-        property bool second: true
         visible: card.stage === "done" && (card.result.failedServices || []).length > 0
         tone: theme.bad
         text: "Not running since: " + (card.result.failedServices || []).join(", ") + ". Health check shows what stopped."
     }
     Tile {
-        property bool second: true
         visible: (card.stage === "done" || card.stage === "failed") && card.result.restorePoint >= 0
         title: "If anything seems wrong"
         CardRow {
