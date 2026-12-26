@@ -29,7 +29,7 @@ on every Plasma release since 6.7.
     <td width="50%" valign="top"><img src="assets/readme/features/space-page.jpg" alt="Free up space: a jar with one colored layer for each kind of file that can go, and the size of each"><br><b>Free up space</b><br>See what can be cleared, and how big it is, before anything goes. Tidy up Downloads moves old downloads to the Trash.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/install-1225.jpg" alt="Install an app finding Stellarium"><br><b>Install or remove an app</b><br>Search for an app by its name or by what you need it for. Your apps lists what you've added, biggest first.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/install-page.jpg" alt="Install an app: a shop counter, and five photo editors found by searching for photo editor"><br><b>Install or remove an app</b><br>Search for an app by its name or by what you need it for. Your apps lists what you've added, biggest first.</td>
     <td width="50%" valign="top"><img src="assets/readme/features/health-page.jpg" alt="Health check with one thing to look at, disk space, and everything else fine"><br><b>Health check</b><br>Looks at services, disk space, updates and restore points, and tells you what needs attention.</td>
   </tr>
   <tr>
