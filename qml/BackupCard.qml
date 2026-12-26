@@ -310,6 +310,11 @@ HelperPage {
         }
     }
     Tile {
+        visible: card.stage === "none" && !card.job.replacing && card.job.drives.some(d => d.picked && !d.open)
+        title: "Have a backup already?"
+        TileRow { objectName: "backupLook"; icon: Icons.search; opens: true; title: "Look for it on " + card.drive; detail: "Opens the drive. The files on it stay as they are"; onClicked: card.job.lookOnDrive() }
+    }
+    Tile {
         visible: (card.stage === "none" || (card.stage === "running" && !card.job.elsewhere)) && card.job.parts.length > 0
         title: card.stage === "running" ? "Going in" : "What goes in · " + card.job.needed
         Grid {
@@ -331,11 +336,6 @@ HelperPage {
             }
         }
         Aside { text: "Caches, the Trash and downloaded games stay out. They come back by themselves." }
-    }
-    Tile {
-        visible: card.stage === "none" && !card.job.replacing && card.job.drives.some(d => d.picked && !d.open)
-        title: "Have a backup already?"
-        TileRow { objectName: "backupLook"; icon: Icons.search; opens: true; title: "Look for it on " + card.drive; detail: "Opens the drive. The files on it stay as they are"; onClicked: card.job.lookOnDrive() }
     }
     Facts {
         visible: card.stage === "none"
