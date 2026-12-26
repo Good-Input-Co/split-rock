@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero-1226.jpg" alt="The What changed Helper open over the desktop, each change with a button to undo it" width="100%">
+  <img src="assets/readme/hero-page.jpg" alt="Check for updates: a drawing of parcels at a front door by a lake, and 8 updates waiting, with buttons for Update and Not now" width="100%">
 </p>
 
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/name-dark.png"><img src="assets/readme/name-light.png" alt="Split Rock" width="346"></picture></h1>
@@ -25,15 +25,15 @@ on every Plasma release since 6.7.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/update-1225.jpg" alt="The Update Helper listing six app updates, with a restore point first"><br><b>Check for updates</b><br>See every update before it starts. If your computer is set up for restore points, it makes one first, so you can go back.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/space-1226.jpg" alt="Free up space naming crash reports, system logs and old app versions before clearing them"><br><b>Free up space</b><br>See what can be cleared, and how big it is, before anything goes. Tidy up Downloads moves old downloads to the Trash.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/update-page.jpg" alt="Check for updates in light colors, listing the big pieces and every app it will install"><br><b>Check for updates</b><br>See every update before it starts. If your computer is set up for restore points, it makes one first, so you can go back.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/space-page.jpg" alt="Free up space: a jar with one colored layer for each kind of file that can go, and the size of each"><br><b>Free up space</b><br>See what can be cleared, and how big it is, before anything goes. Tidy up Downloads moves old downloads to the Trash.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="assets/readme/features/install-1225.jpg" alt="Install an app finding Stellarium"><br><b>Install or remove an app</b><br>Search for an app by its name or by what you need it for. Your apps lists what you've added, biggest first.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/health-1226.jpg" alt="Health check results: services, space, updates and restore points all fine"><br><b>Health check</b><br>Looks at services, disk space, updates and restore points, and tells you what needs attention.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/health-page.jpg" alt="Health check with one thing to look at, disk space, and everything else fine"><br><b>Health check</b><br>Looks at services, disk space, updates and restore points, and tells you what needs attention.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/changed-1225.jpg" alt="What changed listing recent changes, each with Go back"><br><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/changed-page.jpg" alt="What changed: a calendar with the days marked, and recent changes with buttons to undo them"><br><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too.</td>
     <td width="50%" valign="top"><b>Core</b><br>A background program with no window. It notices when space runs low, updates have waited too long, a problem turns up, a Windows program lands in Downloads or a new device is plugged in, and says so without nagging.</td>
   </tr>
   <tr>
