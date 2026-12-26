@@ -976,6 +976,20 @@ packages? [Y/n]" with no one to answer, and a removal failed.
 Rejected: answering the question by feeding "y" to the change, which answers
 every other question it might ask too.
 
+## A search for apps shows each source as it answers
+
+Install an app shows the system's own apps as soon as its shelf answers, and
+says it is still looking in Flathub. Flathub's apps go under them in a group of
+their own, however well they fit, so a row being pressed never moves. When
+Flathub can't be looked through, the card says so instead of finding nothing.
+Opening the card brings Flathub's list up to date, except on a metered
+connection, and closing it stops that.
+
+Why: Flatpak fetches its list of apps on the first search of a day, which took
+17 seconds on a new computer, while the shelf answers in one to three. One list
+ordered by fit would put the best answer first, but only by moving rows someone
+may be reaching for.
+
 ## Apps are removed from the app card
 
 "Uninstall", "remove" or "get rid of" an app opens the app card to remove one,

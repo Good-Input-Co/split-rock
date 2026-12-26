@@ -14,11 +14,15 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
+#include <QTimer>
 #include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
 #include <utility>
+
+#include <signal.h>
+#include <unistd.h>
 
 namespace splitrock {
 
@@ -54,7 +58,9 @@ done
 )SH"
 
 // Run as the person, with what they asked for as $1: the apps the system's
-// shelf and Flathub describe for it, and what is installed already.
+// shelf describes for it, and what is installed already. It ends in "@@ more"
+// where Flathub can be looked through too, which FlathubSearchScript does
+// after: loading its list the first time takes far longer than all of this.
 const QString SearchScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 echo "@@ shelf"
 command -v appstreamcli >/dev/null 2>&1 && appstreamcli search -- "$1" 2>/dev/null
@@ -71,8 +77,6 @@ case $1 in
     done
     ;;
 esac
-echo "@@ flathub"
-command -v flatpak >/dev/null 2>&1 && flatpak search --columns=application,name,description,remotes -- "$1" 2>/dev/null
 echo "@@ installed"
 pacman -Qq 2>/dev/null
 command -v flatpak >/dev/null 2>&1 && flatpak list --app --columns=application 2>/dev/null
@@ -80,7 +84,36 @@ echo "@@ owned"
 pacman -Qqe 2>/dev/null
 command -v flatpak >/dev/null 2>&1 && flatpak list --app --columns=application,name 2>/dev/null
 )SH" SPLITROCK_MENU R"SH(echo "@@ local"
-)SH" SPLITROCK_LOCAL_APPS R"SH(echo "@@ end"
+)SH" SPLITROCK_LOCAL_APPS R"SH(command -v flatpak >/dev/null 2>&1 && echo "@@ more"
+echo "@@ end"
+)SH");
+
+// Run as the person: Flathub's apps for $1, in the columns readSearch takes.
+// Flatpak says "No matches found", and that all is well, when it never got
+// Flathub's list, as without a connection: with no list here and nothing
+// found, this fails instead.
+const QString FlathubSearchScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
+found=$(flatpak search --columns=application,name,description,remotes -- "$1" 2>/dev/null) || exit 1
+printf '%s\n' "$found"
+case $found in
+*"	"*) exit 0 ;;
+esac
+for list in "${XDG_DATA_HOME:-$HOME/.local/share}"/flatpak/appstream/*/*/active/appstream.xml* \
+    /var/lib/flatpak/appstream/*/*/active/appstream.xml*; do
+    [ -s "$list" ] && exit 0
+done
+exit 3
+)SH");
+
+// Run as the person when the card opens: the same search for a word nothing
+// has, so Flatpak brings its list of Flathub's apps up to date before it is
+// needed. It does that once a day. Not on a connection NetworkManager calls
+// metered (1), or guesses is (3), where a search the person asks for still does.
+const QString FlathubListScript = QStringLiteral(R"SH(command -v flatpak >/dev/null 2>&1 || exit 0
+case $(busctl --system get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null) in
+"u 1" | "u 3") exit 0 ;;
+esac
+flatpak search --columns=application -- zzsplitrockzz >/dev/null 2>&1
 )SH");
 
 // Run as the person: removes a web app, $1 its desktop file id, through the
@@ -525,7 +558,6 @@ QVariantMap AppInstall::App::toMap() const
             {QStringLiteral("gone"), gone},
             {QStringLiteral("leftover"), !left.isEmpty()},
             {QStringLiteral("leftIcons"), std::max<qsizetype>(0, left.size() - 1)},
-            {QStringLiteral("alsoFlathub"), alsoFlathub},
             {QStringLiteral("kb"), kb},
             {QStringLiteral("size"), kb < 0 ? QString() : kb < 1024 ? QStringLiteral("Under 1 MB") : Chore::size(kb)}};
 }
@@ -533,6 +565,8 @@ QVariantMap AppInstall::App::toMap() const
 AppInstall::AppInstall(QObject *parent)
     : Chore(parent)
     , m_searchScript(SearchScript)
+    , m_flathubSearchScript(FlathubSearchScript)
+    , m_flathubListScript(FlathubListScript)
     , m_flathubScript(FlathubScript)
     , m_openScript(OpenScript)
     , m_flathubRemoveScript(FlathubRemoveScript)
@@ -670,13 +704,10 @@ QList<AppInstall::App> AppInstall::readSearch(const QString &output, const QStri
         f.icons = {f.package};
         f.installed = installed.contains(f.package);
         // The shelf's copy is kept when both have it.
-        const auto same = std::find_if(apps.begin(), apps.end(), [&f](const App &a) {
-            return a.source == QLatin1String("shelf") && a.name.compare(f.name, Qt::CaseInsensitive) == 0;
-        });
-        if (same != apps.end()) {
-            same->alsoFlathub = true;
+        if (std::any_of(apps.cbegin(), apps.cend(), [&f](const App &a) {
+                return a.source == QLatin1String("shelf") && a.name.compare(f.name, Qt::CaseInsensitive) == 0;
+            }))
             continue;
-        }
         if (std::none_of(apps.cbegin(), apps.cend(), [&f](const App &a) { return a.key == f.key; }))
             apps.append(f);
     }
@@ -1365,6 +1396,8 @@ void AppInstall::ask()
     clearProgress();
     setStage(QStringLiteral("asking"));
     Q_EMIT changed();
+    if (m_loadsAhead)
+        lookInFlathub(QString());
 }
 
 void AppInstall::search(const QString &query)
@@ -1390,17 +1423,120 @@ void AppInstall::search(const QString &query)
     clearProgress();
     setStage(QStringLiteral("searching"));
     run(asPerson(m_searchScript, {words}), 60000, [this](int, const QString &output) {
-        m_results = readSearch(output, m_query);
-        // Only what is installed can be removed, and never what the system
-        // runs on.
-        if (m_removing)
-            m_results.removeIf([](const App &a) {
-                return !a.installed || (a.source == QLatin1String("android") ? keptByAndroid(a.package) : keptBySystem(a.package));
-            });
+        m_found = output;
+        m_results = searched(output);
         qInfo().noquote() << QStringLiteral("%1: %2 apps found").arg(productName()).arg(m_results.size());
-        setStage(QStringLiteral("results"));
+        if (sections(output).contains(QStringLiteral("more"))) {
+            // These show now; Flathub's go under them once it answers. With
+            // none of these, the card keeps looking.
+            m_flathub = QStringLiteral("looking");
+            m_first = m_results.size();
+            m_waiting = m_results.isEmpty();
+            lookInFlathub(m_query);
+        }
+        if (!m_waiting)
+            setStage(QStringLiteral("results"));
         Q_EMIT changed();
     });
+}
+
+QList<AppInstall::App> AppInstall::searched(const QString &output) const
+{
+    QList<App> apps = readSearch(output, m_query);
+    // Only what is installed can be removed, and never what the system runs on.
+    if (m_removing)
+        apps.removeIf([](const App &a) {
+            return !a.installed || (a.source == QLatin1String("android") ? keptByAndroid(a.package) : keptBySystem(a.package));
+        });
+    return apps;
+}
+
+void AppInstall::lookInFlathub(const QString &words)
+{
+    // One at a time: a second would load the same list beside the first. What
+    // is asked for meanwhile is looked for next, and only the newest.
+    if (m_flathubLook) {
+        if (!words.isEmpty())
+            m_flathubNext = words;
+        return;
+    }
+    QStringList program = words.isEmpty() ? asPerson(m_flathubListScript) : asPerson(m_flathubSearchScript, {words});
+    auto *look = new QProcess(this);
+    m_flathubLook = look;
+    look->setProgram(program.takeFirst());
+    look->setArguments(program);
+    look->setStandardErrorFile(QProcess::nullDevice());
+    look->setChildProcessModifier([] { ::setpgid(0, 0); });
+    const auto ended = [this, look, words](bool ok) {
+        const QString output = QString::fromUtf8(look->readAllStandardOutput());
+        look->disconnect(this);
+        look->deleteLater();
+        m_flathubLook = nullptr;
+        if (!m_flathubNext.isEmpty())
+            lookInFlathub(std::exchange(m_flathubNext, QString()));
+        else if (!words.isEmpty() && words == m_query && m_flathub == QLatin1String("looking"))
+            flathubAnswered(ok, output);
+    };
+    connect(look, &QProcess::finished, this, [ended](int exitCode, QProcess::ExitStatus status) {
+        ended(status == QProcess::NormalExit && exitCode == 0);
+    });
+    connect(look, &QProcess::errorOccurred, this, [ended](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            ended(false);
+    });
+    auto *limit = new QTimer(look);
+    limit->setSingleShot(true);
+    connect(limit, &QTimer::timeout, look, [look] { ::kill(-pid_t(look->processId()), SIGKILL); });
+    limit->start(m_flathubLimit);
+    look->start(QIODevice::ReadOnly);
+}
+
+void AppInstall::flathubAnswered(bool ok, const QString &output)
+{
+    m_flathub = ok ? QStringLiteral("done") : QStringLiteral("failed");
+    // The rows already shown stay where they are, whatever fits better:
+    // someone may be pressing one.
+    const QList<App> all = ok ? searched(m_found + QStringLiteral("\n@@ flathub\n") + output) : QList<App>();
+    for (const App &app : all) {
+        if (app.source == QLatin1String("flathub")
+            && std::none_of(m_results.cbegin(), m_results.cend(), [&app](const App &a) { return a.key == app.key; }))
+            m_results.append(app);
+    }
+    qInfo().noquote() << QStringLiteral("%1: Flathub %2, %3 apps in all").arg(productName(), m_flathub).arg(m_results.size());
+    if (std::exchange(m_waiting, false))
+        setStage(QStringLiteral("results"));
+    Q_EMIT changed();
+}
+
+void AppInstall::stopFlathub()
+{
+    m_flathubNext.clear();
+    if (!m_flathubLook)
+        return;
+    QProcess *look = std::exchange(m_flathubLook, nullptr);
+    look->disconnect(this);
+    if (look->processId() > 0)
+        ::kill(-pid_t(look->processId()), SIGTERM);
+    look->kill();
+    look->waitForFinished(1000);
+    look->deleteLater();
+}
+
+void AppInstall::forgetFlathub()
+{
+    m_flathub.clear();
+    m_found.clear();
+    m_first = -1;
+    m_waiting = false;
+}
+
+void AppInstall::close()
+{
+    if (!canClose())
+        return;
+    stopFlathub();
+    forgetFlathub();
+    Chore::close();
 }
 
 QString AppInstall::flathubScript()
@@ -1639,12 +1775,14 @@ void AppInstall::openApp(const QString &key)
 void AppInstall::leaveStore()
 {
     m_store = false;
+    forgetFlathub();
 }
 
 void AppInstall::askStore()
 {
     if (busy())
         return;
+    forgetFlathub();
     m_store = true;
     m_removing = false;
     m_yours = false;

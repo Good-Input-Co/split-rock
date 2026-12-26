@@ -1152,8 +1152,131 @@ private Q_SLOTS:
         QCOMPARE(keys, (QStringList{QStringLiteral("flathub:net.code_industry.MasterPDFEditor"), QStringLiteral("shelf:pdfarranger"),
                                     QStringLiteral("flathub:com.github.xournalpp.xournalpp"), QStringLiteral("shelf:okular")}));
         QVERIFY(apps.at(3).installed);
-        QVERIFY(apps.at(3).alsoFlathub);
         QVERIFY(!apps.at(1).installed);
+    }
+
+    // The system's own apps show at once; Flathub's go under them when they
+    // come, and nothing already shown moves.
+    void installShowsFlathubsAppsUnderTheFirstOnes()
+    {
+        QTemporaryDir dir;
+        const QString go = dir.filePath(QStringLiteral("go"));
+        const QString asked = dir.filePath(QStringLiteral("asked"));
+        const QString shelf = QStringLiteral("cat <<'EOF'\n@@ shelf\nIdentifier: org.kde.okular [desktop-application]\nName: Okular\n"
+                                             "Summary: Document viewer\nPackage: okular\n---\n@@ installed\n@@ owned\n@@ more\n@@ end\nEOF");
+        const QString flathub = QStringLiteral("echo \"$1\" >> '%1'; while [ ! -e '%2' ]; do sleep 0.05; done\n"
+                                               "printf 'org.kde.okular\\tOkular\\tViewer\\tflathub\\norg.example.Pdf\\tPDF Best\\tA PDF editor\\tflathub\\n'")
+                                    .arg(asked, go);
+        const auto keys = [](const AppInstall &install) {
+            QStringList list;
+            for (const AppInstall::App &a : install.results())
+                list.append(a.key);
+            return list;
+        };
+        const auto askedFor = [&asked] {
+            QFile f(asked);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts) : QStringList();
+        };
+        AppInstall install;
+        install.setSearchScript(shelf);
+        install.setFlathubSearchScript(flathub);
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QCOMPARE(install.flathub(), QStringLiteral("looking"));
+        QCOMPARE(keys(install), QStringList{QStringLiteral("shelf:okular")});
+        // Nothing is being changed, so the window can close and another search
+        // can start; the look that runs is let finish, and only the newest
+        // words are looked for after it.
+        QVERIFY(install.canClose() && !install.busy());
+        QTRY_COMPARE(askedFor().size(), 1);
+        for (const char *words : {"viewer", "pdf editor"}) {
+            install.search(QString::fromLatin1(words));
+            QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        }
+        QCOMPARE(install.flathub(), QStringLiteral("looking"));
+        QVERIFY(write(go, QString()));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("done"));
+        QCOMPARE(askedFor(), (QStringList{QStringLiteral("pdf"), QStringLiteral("pdf editor")}));
+        // The better fit goes under what was there, which the shelf has too.
+        QCOMPARE(keys(install), (QStringList{QStringLiteral("shelf:okular"), QStringLiteral("flathub:org.example.Pdf")}));
+        QCOMPARE(install.first(), 1);
+
+        // With nothing from the shelf the card keeps looking.
+        QVERIFY(QFile::remove(go));
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
+        QCOMPARE(install.stage(), QStringLiteral("searching"));
+        QVERIFY(write(go, QString()));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QCOMPARE(install.first(), 0);
+        QCOMPARE(install.results().size(), 2);
+
+        // One that fails or takes too long says so, and what was found stays.
+        install.setSearchScript(shelf);
+        install.setFlathubSearchScript(QStringLiteral("exit 3"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+        QCOMPARE(keys(install), QStringList{QStringLiteral("shelf:okular")});
+        install.setFlathubSearchScript(QStringLiteral("sleep 30"), 300);
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+
+        // Closing ends the look with all it started.
+        const QString left = dir.filePath(QStringLiteral("left"));
+        const QString began = dir.filePath(QStringLiteral("began"));
+        install.setFlathubSearchScript(QStringLiteral("(sleep 1; touch '%1') & touch '%2'; sleep 30").arg(left, began));
+        install.search(QStringLiteral("pdf"));
+        QTRY_VERIFY(QFile::exists(began));
+        install.close();
+        QCOMPARE(install.stage(), QString());
+        QTest::qWait(1500);
+        QVERIFY(!QFile::exists(left));
+    }
+
+    // Opening the card brings Flathub's list up to date, and a search made
+    // meanwhile waits for that one look instead of starting another.
+    void openingInstallLoadsFlathubsList()
+    {
+        QTemporaryDir dir;
+        const QString marks = dir.filePath(QStringLiteral("marks"));
+        AppInstall install;
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.setFlathubListScript(QStringLiteral("echo began >> '%1'; sleep 1; echo ended >> '%1'").arg(marks));
+        install.setFlathubSearchScript(QStringLiteral("echo searched >> '%1'").arg(marks));
+        install.ask();
+        QTest::qWait(200);
+        QVERIFY(!QFile::exists(marks));
+        install.setLoadsAhead(true);
+        install.ask();
+        QCOMPARE(install.stage(), QStringLiteral("asking"));
+        QVERIFY(install.canClose());
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QFile f(marks);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("began\nended\nsearched\n"));
+    }
+
+    // Flatpak says all is well when it never got Flathub's list.
+    void aFlathubSearchWithoutItsListFails()
+    {
+        QTemporaryDir data;
+        const QByteArray old = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", data.path().toUtf8());
+        const auto restore = qScopeGuard([&] { old.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", old); });
+        if (!QDir(QStringLiteral("/var/lib/flatpak/appstream")).isEmpty())
+            QSKIP("this computer has a list of its own");
+        StandIns standIns;
+        QVERIFY(standIns.add(QStringLiteral("flatpak"), QStringLiteral("echo 'No matches found'\n")));
+        AppInstall install;
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+        QVERIFY(write(data.filePath(QStringLiteral("flatpak/appstream/flathub/x86_64/active/appstream.xml.gz")), QStringLiteral("list")));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("done"));
     }
 
     // An app installed already is named as its launcher names it, not by its
