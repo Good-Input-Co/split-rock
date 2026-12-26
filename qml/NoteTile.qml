@@ -8,6 +8,10 @@ Rectangle {
     property alias tone: note.tone
     property alias link: note.link
     signal linkOpened(string url)
+    readonly property bool reads: text !== ""
+    Accessible.role: Accessible.StaticText
+    Accessible.name: text
+    Accessible.focusable: true
     width: parent ? parent.width : 0
     height: note.implicitHeight + 28
     radius: theme.cardRadius
@@ -19,4 +23,5 @@ Rectangle {
         width: parent.width - 32
         onLinkOpened: url => tile.linkOpened(url)
     }
+    KeyLine { }
 }

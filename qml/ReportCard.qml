@@ -138,6 +138,7 @@ HelperPage {
             }
             TextEdit {
                 id: field
+                activeFocusOnTab: true
                 objectName: "reportWords"
                 x: 14; y: 14
                 width: parent.width - 28

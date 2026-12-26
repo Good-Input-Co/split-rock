@@ -5,12 +5,16 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 
 | Task | Touch | Keyboard |
 | --- | --- | --- |
-| Open a Helper | Tap it in Search | None yet |
-| Act on a Helper | Tap its button | None yet |
-| Undo a past change | Tap Undo beside a change on What changed | None yet |
-| Put a change back | Tap Put back on a settings row | None yet |
-| Scroll | Drag the Helper | None yet |
+| Open a Helper | Tap it in Search | Enter on it in Search |
+| Act on a Helper | Tap its button | Tab to it, then Enter |
+| Undo a past change | Tap Undo beside a change on What changed | Tab to it, then Enter |
+| Put a change back | Tap Put back on a settings row | Tab to it, then Enter |
+| Scroll | Drag the Helper | Up and Down |
 | Close | Tap Close or Not now, or close the window | The window's own |
+
+Up and Down go through everything a Helper lists, a line round the one the keys
+are on; `Tab` stops only where there is something to press. With a screen reader
+running, a Helper says its headline as it opens and each time it changes.
 
 ## Open a Helper
 

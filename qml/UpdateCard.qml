@@ -376,6 +376,11 @@ HelperPage {
             x: 8
             width: parent.width - 16
             bottomPadding: 8
+            readonly property bool reads: true
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            Accessible.focusable: true
+            KeyLine { }
             wrapMode: Text.WrapAnywhere
             textFormat: Text.PlainText
             text: said.lines.join("\n")
@@ -495,6 +500,8 @@ HelperPage {
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: packages.label
+            Accessible.description: packages.open ? "Open" : "Closed"
+            KeyLine { }
             Accessible.onPressAction: packages.open = !packages.open
             Keys.onReturnPressed: packages.open = !packages.open
             Keys.onSpacePressed: packages.open = !packages.open

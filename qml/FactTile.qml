@@ -10,12 +10,18 @@ Rectangle {
     property string title
     property string detail
     property color tone: theme.quiet
+    readonly property bool reads: title !== ""
+    Accessible.role: Accessible.StaticText
+    Accessible.name: title
+    Accessible.description: detail
+    Accessible.focusable: true
     Layout.fillWidth: true
     Layout.fillHeight: true
     Layout.preferredWidth: 1
     implicitHeight: words.implicitHeight + 28
     radius: theme.cardRadius
     color: theme.inset
+    KeyLine { }
     Icon {
         x: 14; y: 15
         width: 18; height: 18
