@@ -1222,6 +1222,21 @@ private Q_SLOTS:
         QVERIFY(!apps.first().installed);
     }
 
+    // One package with several apps is one row, named by the words they
+    // share (0.2.test5 D4: "LibreOffice Base" once, "LibreOffice Impress" once).
+    void installNamesAPackageOfSeveralAppsByWhatTheyShare()
+    {
+        QString output = QStringLiteral("@@ shelf\n");
+        for (const char *app : {"Base", "Impress", "Writer"})
+            output += QStringLiteral("Identifier: libreoffice-%1.desktop [desktop-application]\nName: LibreOffice %2\n"
+                                     "Summary: Office\nPackage: libreoffice-fresh\n---\n")
+                          .arg(QString::fromLatin1(app).toLower(), QString::fromLatin1(app));
+        output += QStringLiteral("@@ flathub\n@@ installed\n@@ owned\n@@ end\n");
+        const QList<AppInstall::App> apps = AppInstall::readSearch(output, QStringLiteral("libreoffice"));
+        QCOMPARE(apps.size(), 1);
+        QCOMPARE(apps.first().name, QStringLiteral("LibreOffice"));
+    }
+
     void theAppStoreIsAddedThroughTheTransaction()
     {
         // The real transaction, with pacman and flatpak stood in for.

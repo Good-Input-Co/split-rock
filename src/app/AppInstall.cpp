@@ -536,8 +536,20 @@ QList<AppInstall::App> AppInstall::readSearch(const QString &output, const QStri
             app.key = QStringLiteral("shelf:") + app.package;
             app.installed = installed.contains(app.package);
             app.icons = iconNames({launchers.value(app.package).icon, cachedIcon, identifier, app.package});
-            if (std::none_of(apps.cbegin(), apps.cend(), [&](const App &a) { return a.key == app.key; }))
+            const auto same = std::find_if(apps.begin(), apps.end(), [&](const App &a) { return a.key == app.key; });
+            if (same == apps.end()) {
                 apps.append(app);
+            } else {
+                // One package, several apps (LibreOffice's Base, Impress,
+                // Writer…): named by the words they share (0.2.test5 D4).
+                const QStringList a = same->name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                const QStringList b = app.name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                QStringList shared;
+                for (qsizetype i = 0; i < std::min(a.size(), b.size()) && a.at(i) == b.at(i); ++i)
+                    shared << a.at(i);
+                if (!shared.isEmpty() && shared.size() < a.size())
+                    same->name = shared.join(QLatin1Char(' '));
+            }
         }
         app = App();
         desktopApp = false;
