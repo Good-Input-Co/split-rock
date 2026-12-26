@@ -814,11 +814,25 @@ class Trouble(Case):
         now = self.pat.ask("status")
         self.assertGreater(now["last"]["time"], was["time"])
         self.assertEqual([one["path"] for one in now["lost"]], ["Videos/0.mp4"])
-        # What is here is whole again at once, and the next one is quiet.
+        # What is here is whole again at once.
         self.comes_back(backup, "latest", picture(self.pat.home, dot=False), "between")
+        # A drive that stumbles while the old dates are changed: they are put
+        # back as they were, and it is tried again another day.
+        stumbles = self.base / "stumbles"
+        for number, end in enumerate(("", "; kill -9 $PPID")):
+            stumbles.write_text("#!/bin/sh\nrestic \"$@\" || exit\ncase \"$*\" in *' repair snapshots '*) "
+                                "echo 'read x: input/output error' >&2{};; esac\n".format(end))
+            stumbles.chmod(0o755)
+            process = self.pat.begin("run", SPLIT_ROCK_RESTIC=str(stumbles))
+            process.communicate(b"", timeout=120)
+            if end:
+                self.assertEqual(process.returncode, -signal.SIGKILL)
+            else:
+                self.assertIn(first, [row["date"] for row in self.pat.ask("dates", backup)["dates"]])
+        # Then the next one is quiet.
         self.well(self.pat.ask("run"))
         self.assertTrue(self.pat.ask("check", "all")["sound"])
-        self.assertEqual(len(self.pat.ask("dates", backup)["dates"]), 4)
+        self.assertGreaterEqual(len(self.pat.ask("dates", backup)["dates"]), 4)
         self.assertNotIn(first, [row["date"] for row in self.pat.ask("dates", backup)["dates"]])
         # As it was, it is kept for a week, and nothing it holds is tidied away.
         self.assertTrue(Path(backup, "broken", "before", first).exists())

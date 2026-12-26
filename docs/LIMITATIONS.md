@@ -85,6 +85,8 @@ What Split Rock does not do yet, and what it will not do.
   The weekly look and `check all` find it, no sooner.
 - A bad spot in a date's own lists of names is mended only by the next backup.
   On a new computer that date can come back in part, or not at all.
+- For a week after old dates went on without files that were gone, they can be
+  put back as they were. Making room by hand, or a full drive, ends that sooner.
 - The daily backup lets go of a drive it opened, even if the person has begun
   looking at it in Files since. Files goes back to the start; nothing is lost.
 - A home on a drive that can't give one file two names, such as FAT, gets files

@@ -686,13 +686,24 @@ class Restic:
                 os.unlink(os.path.join(spare, name))
 
     def keep_dates(self):
-        """Every date as it is now, beside the backup, for restic to read again
-        if they are ever copied back."""
+        """Every date as it is now, beside the backup, for put_dates_back.
+        Which they are."""
         dates, aside = os.path.join(self.files, "snapshots"), os.path.join(self.backup, "broken", "before")
         os.makedirs(aside, exist_ok=True)
         for name in os.listdir(dates):
             if re.fullmatch("[0-9a-f]{64}", name) and checksum(os.path.join(aside, name)) != name:
                 put_whole(os.path.join(dates, name), os.path.join(aside, name))
+        return sorted(name for name in os.listdir(dates) if re.fullmatch("[0-9a-f]{64}", name))
+
+    def put_dates_back(self, names):
+        """The dates that keep_dates kept, and no others."""
+        dates, aside = os.path.join(self.files, "snapshots"), os.path.join(self.backup, "broken", "before")
+        for name in names:
+            if checksum(os.path.join(dates, name)) != name and checksum(os.path.join(aside, name)) == name:
+                put_whole(os.path.join(aside, name), os.path.join(dates, name))
+        for name in os.listdir(dates):
+            if re.fullmatch("[0-9a-f]{64}", name) and name not in names:
+                os.unlink(os.path.join(dates, name))
 
     def password_opens(self):
         """Whether a password's key is still on the drive, whole. Which key is
@@ -1426,6 +1437,10 @@ OLDER = "Part of this backup is damaged. What you have now is safe in it, but so
 
 def back_up(note, ours, unclean, by_itself=False):
     ours.tidy_locks()
+    if note.get("repairing"):
+        # The drive came out, or the power went, while old dates were changed.
+        ours.put_dates_back(note["repairing"])
+        remember(note, repairing=[])
     # What a check found broken would be taken for good, and left out again.
     unclean = unclean or ours.swept or note.get("sound") is False
     if unclean:
@@ -1476,10 +1491,15 @@ def back_up(note, ours, unclean, by_itself=False):
             # dates go on without those files, and are whole again themselves.
             # They are kept as they were too, and for a week so is what they
             # hold, should it be the drive that didn't answer well.
-            ours.keep_dates()
-            remember(note, thinned=int(time.time()))
+            remember(note, repairing=ours.keep_dates(), thinned=int(time.time()))
             ours.run("repair", "snapshots", "--forget")
-            holes, words = ours.run("check")
+            again, words_now = ours.run("check")
+            if ours.stumbled:
+                # It may have let go of what the drive only failed to read.
+                ours.put_dates_back(note["repairing"])
+            else:
+                holes, words = again, words_now
+            remember(note, repairing=[])
         lost = unreadable(ours, " ".join(w for _, w in words)) if holes else []
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     last = {"time": now, "date": found["snapshot_id"], "files": found.get("total_files_processed", 0),
