@@ -266,8 +266,14 @@ void LocalModel::tryUrl(int index)
             m_part->seek(0);
         }
     });
-    connect(reply, &QNetworkReply::readyRead, this, [this, reply] {
-        if (!m_part)
+    // Only the model goes in the file. A page that says the server is busy
+    // would spoil what is already here, and hours of a slow download with it.
+    const auto isTheModel = [reply] {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        return status == 200 || status == 206;
+    };
+    connect(reply, &QNetworkReply::readyRead, this, [this, reply, isTheModel] {
+        if (!m_part || !isTheModel())
             return;
         m_part->write(reply->readAll());
         if (m_choice.bytes > 0) {
@@ -278,13 +284,13 @@ void LocalModel::tryUrl(int index)
             }
         }
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, index] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, index, isTheModel] {
         reply->deleteLater();
         if (m_reply == reply)
             m_reply = nullptr;
         if (!m_part)
             return;
-        if (!reply->property("cancelled").toBool())
+        if (!reply->property("cancelled").toBool() && isTheModel())
             m_part->write(reply->readAll());
         m_part->close();
         if (reply->property("cancelled").toBool())

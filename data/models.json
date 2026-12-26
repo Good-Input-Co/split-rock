@@ -11,7 +11,7 @@
       "licence": "Apache-2.0",
       "credit": "Gemma 4 12B by Google, an open model under the Apache 2.0 licence",
       "needs": { "memoryGiB": 23, "graphicsMiB": 10000 },
-      "urls": ["https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf"]
+      "urls": ["https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/980b060c40a8539ac159e0501a3e0f66a6365af3/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf"]
     },
     {
       "id": "qwen3.5-4b",
@@ -22,7 +22,7 @@
       "licence": "Apache-2.0",
       "credit": "Qwen3.5 4B by the Qwen team, an open model under the Apache 2.0 licence",
       "needs": { "memoryGiB": 7, "graphicsMiB": 0 },
-      "urls": ["https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"]
+      "urls": ["https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf"]
     },
     {
       "id": "qwen3-4b",

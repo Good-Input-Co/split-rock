@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
+#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -27,6 +28,9 @@ class FileServer : public QObject
 public:
     QByteArray data;
     int requests = 0;
+    // Sends the first ask on to another address, as the models' own site does.
+    bool sendsOn = false;
+    bool busy = false;
 
     FileServer()
     {
@@ -38,6 +42,14 @@ public:
                     if (!request.contains("\r\n\r\n"))
                         return;
                     ++requests;
+                    if (busy || (sendsOn && !request.contains(" /elsewhere"))) {
+                        const QByteArray page(5000, 'x');
+                        socket->write((busy ? QByteArray("HTTP/1.1 503 Service Unavailable\r\n")
+                                            : QByteArray("HTTP/1.1 302 Found\r\nLocation: /elsewhere\r\n"))
+                                      + "Content-Length: 5000\r\nConnection: close\r\n\r\n" + page);
+                        socket->disconnectFromHost();
+                        return;
+                    }
                     qsizetype from = 0;
                     const qsizetype range = request.indexOf("Range: bytes=");
                     if (range >= 0)
@@ -216,6 +228,36 @@ private Q_SLOTS:
         QCOMPARE(kept.readAll(), server.data);
     }
 
+    void aBusyServerSpoilsNothing()
+    {
+        QTemporaryDir dir;
+        FileServer server;
+        server.data = someModel();
+        server.sendsOn = true;
+        const QString models = dir.filePath(QStringLiteral("models"));
+        QDir().mkpath(models);
+        QFile part(QDir(models).filePath(QStringLiteral("small.gguf.part")));
+        QVERIFY(part.open(QIODevice::WriteOnly));
+        part.write(server.data.left(100000));
+        part.close();
+        LocalModel model(QString(), writeCatalogue(dir.path(), server.data, server.url()), models);
+        model.surveyAs(8, 0);
+        server.busy = true;
+        model.download();
+        QTRY_COMPARE_WITH_TIMEOUT(model.state(), QStringLiteral("failed"), 10000);
+        QCOMPARE(part.size(), 100000);
+        // Then it carries on from the same place, through the address it is
+        // sent on to.
+        server.busy = false;
+        server.requests = 0;
+        model.download();
+        QTRY_COMPARE_WITH_TIMEOUT(model.state(), QStringLiteral("ready"), 10000);
+        QCOMPARE(server.requests, 2);
+        QFile kept(model.path());
+        QVERIFY(kept.open(QIODevice::ReadOnly));
+        QCOMPARE(kept.readAll(), server.data);
+    }
+
     void neverKeepsAFileThatDoesntMatch()
     {
         QTemporaryDir dir;
@@ -261,13 +303,14 @@ private Q_SLOTS:
                 QVERIFY(choice.urls.isEmpty());
                 continue;
             }
-            // Each can be checked, comes over a safe line, and says whose it
-            // is and its licence.
+            // Each can be checked, comes over a safe line from one exact version
+            // (a newer file at the same address would fail its check), and says
+            // whose it is and its licence.
             QCOMPARE(choice.sha256.size(), 64);
             QVERIFY(choice.bytes > 1000000000);
             QVERIFY(!choice.urls.isEmpty());
             for (const QString &url : choice.urls)
-                QVERIFY(url.startsWith(QLatin1String("https://")));
+                QVERIFY(QRegularExpression(QStringLiteral("^https://[^?]+/resolve/[0-9a-f]{40}/")).match(url).hasMatch());
             QVERIFY(choice.credit.contains(QLatin1String("Apache 2.0")));
         }
     }
