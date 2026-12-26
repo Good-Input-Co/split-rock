@@ -2810,6 +2810,25 @@ private Q_SLOTS:
                  QStringLiteral("kwriteconfig6 --file 'powerdevilrc' --group 'AC' --group 'Display' "
                                 "--key 'TurnOffDisplayIdleTimeoutSec' --notify --delete"));
 
+        // Plasma reads its notification settings again on KConfig's notice
+        // alone, so that is sent as a step of its own, naming each key.
+        SettingsChange popups{at, QStringLiteral("plasmanotifyrc"), QStringLiteral("Applications][it's"), QStringLiteral("Show"),
+                              QStringLiteral("true"), QStringLiteral("false"), true, true};
+        const QList<SettingRow> told = SettingRows::rows({popups}, program);
+        QCOMPARE(told.size(), 1);
+        for (const QString &line : {told.constFirst().putBack.command, told.constFirst().putBack.undo})
+            QVERIFY2(line.endsWith(QStringLiteral(" ; wrote=$? ; gdbus emit --session --object-path /plasmanotifyrc --signal "
+                                                  "org.kde.kconfig.notify.ConfigChanged ")
+                                   + SettingRows::quoted(QStringLiteral("{'Applications\\u001dit\\'s': [[byte 83, 104, 111, 119]]}"))
+                                   + QStringLiteral(" >/dev/null 2>&1 || true ; ( exit $wrote )")),
+                     qPrintable(line));
+        // One that couldn't be written ends as failed, told or not.
+        const QString line = told.constFirst().putBack.command;
+        const QString unwritten = QStringLiteral("false") + line.mid(line.indexOf(QLatin1String(" ; wrote=")));
+        QCOMPARE(QProcess::execute(QStringLiteral("sh"), {QStringLiteral("-c"), unwritten}), 1);
+        popups.file = QStringLiteral("mimeapps.list");
+        QVERIFY(SettingRows::told({popups}).isEmpty());
+
         // A second screen KWin knew on the same connector is put back on the
         // screen in that connector now.
         SettingsChange monitor{at, QStringLiteral("kwinoutputconfig.json"), QStringLiteral("DP-1 (DEL A123)"), QStringLiteral("scale"),
