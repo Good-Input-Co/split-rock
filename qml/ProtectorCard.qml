@@ -69,7 +69,7 @@ HelperPage {
             return qsTr("yesterday")
         if (days < 7)
             return qsTr("%1 days ago").arg(days)
-        return then.toLocaleDateString(Qt.locale(), "d MMM")
+        return then.toLocaleDateString(Qt.locale(), qsTr("d MMM", "how a day is written"))
     }
 
     // What Protector watches, each as good, worth a look or a problem, with
@@ -150,7 +150,7 @@ HelperPage {
         const time = then.toLocaleTimeString(Qt.locale(), "HH:mm")
         const day = card.when(iso)
         return day === qsTr("today") ? qsTr("%1 today").arg(time) : day === qsTr("yesterday") ? qsTr("yesterday %1").arg(time)
-             : then.toLocaleDateString(Qt.locale(), "d MMM") + " " + time
+             : then.toLocaleDateString(Qt.locale(), qsTr("d MMM", "how a day is written")) + " " + time
     }
 
     function bytes(n) {

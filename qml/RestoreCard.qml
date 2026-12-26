@@ -96,7 +96,7 @@ HelperPage {
     // Each a photograph on the line, with the newest at its end.
     picture: RestorePicture {
         clock: card.clock
-        points: card.stage === "looking" || card.stage === "denied" ? [] : card.points.map(point => ({ number: point.number, date: Qt.formatDate(point.date, "MMM d") }))
+        points: card.stage === "looking" || card.stage === "denied" ? [] : card.points.map(point => ({ number: point.number, date: point.date.toLocaleDateString(Qt.locale(), qsTr("MMM d", "how a day is written")) }))
         picked: card.stage === "chosen" || card.stage === "confirmDelete" ? card.chosen.number : card.stage === "booted" ? card.job.bootedFrom : -1
         onPointPicked: number => {
             if (card.stage === "ready" || card.stage === "chosen")

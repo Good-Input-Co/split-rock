@@ -2108,6 +2108,11 @@ msgstr "hier"
 msgid "%1 days ago"
 msgstr "il y a %1 jours"
 
+#: qml/ProtectorCard.qml
+msgctxt "how a day is written"
+msgid "d MMM"
+msgstr "d MMM"
+
 #: qml/ProtectorCard.qml qml/TidyPicture.qml
 msgid "Downloads"
 msgstr "Téléchargements"
@@ -2752,6 +2757,11 @@ msgstr "Le supprimer"
 #: qml/RestoreCard.qml
 msgid "Keep them"
 msgstr "Les garder"
+
+#: qml/RestoreCard.qml
+msgctxt "how a day is written"
+msgid "MMM d"
+msgstr "d MMM"
 
 #: qml/RestoreCard.qml
 msgid "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."

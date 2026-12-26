@@ -2108,6 +2108,11 @@ msgstr "ontem"
 msgid "%1 days ago"
 msgstr "há %1 dias"
 
+#: qml/ProtectorCard.qml
+msgctxt "how a day is written"
+msgid "d MMM"
+msgstr "d 'de' MMM"
+
 #: qml/ProtectorCard.qml qml/TidyPicture.qml
 msgid "Downloads"
 msgstr "Downloads"
@@ -2752,6 +2757,11 @@ msgstr "Excluir"
 #: qml/RestoreCard.qml
 msgid "Keep them"
 msgstr "Manter"
+
+#: qml/RestoreCard.qml
+msgctxt "how a day is written"
+msgid "MMM d"
+msgstr "d 'de' MMM"
 
 #: qml/RestoreCard.qml
 msgid "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."
