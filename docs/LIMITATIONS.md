@@ -75,10 +75,15 @@ What Split Rock does not do yet, and what it will not do.
   set before Protector turned it on.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- Backups on another drive (`BACKUP.md`) have been tested on made-up homes, on
-  ext4, btrfs and NTFS drive images, not on a real USB drive, nor on FAT or
-  exFAT. The daily run needs systemd and hasn't run in a real session, and
-  files haven't been brought back on a second real computer.
+- Backups on another drive (`BACKUP.md`) have been tested on made-up homes: on
+  ext4, btrfs and NTFS drive images, and on FAT and exFAT sticks in virtual
+  computers, the daily run and a restore on a second one included. No real USB
+  drive or second real computer has been tried.
+- The daily backup lets go of a drive it opened, even if the person has begun
+  looking at it in Files since. Files goes back to the start; nothing is lost.
+- A home on a drive that can't give one file two names, such as FAT, gets files
+  back by a check and then a move: a file made under the same name in that
+  instant would be replaced.
 - A file an app is writing while it is backed up, such as a mail program's
   database, goes in as it was read and may be half changed.
 - On a drive that keeps Linux's owners (ext4, btrfs), a backup opens only for

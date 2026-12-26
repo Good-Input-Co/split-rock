@@ -418,7 +418,17 @@ class PulledOut(Case):
                 pass
         process.kill()
         process.communicate()
+        # Nobody was left to write it down, and the card says it all the same.
+        self.assertEqual(self.pat.ask("status")["failed"], "cut")
         self.comes_back(self.backup, self.first, self.was, "between")
+        # What was written last can be left empty, restic's own copies too.
+        copies = [path for path in (self.pat.home / ".cache/split-rock/backup").rglob("*") if path.is_file()]
+        self.assertTrue([path for path in copies if path.name == "version"])
+        for path in copies:
+            path.chmod(0o600)
+            path.write_bytes(b"")
+            os.utime(path, (1, 1))
+        self.assertEqual(len(self.pat.ask("dates", self.backup)["dates"]), 1)
         self.well(self.pat.ask("run"))
         self.assertTrue(self.pat.ask("check", "all")["sound"])
         self.comes_back(self.backup, "latest", picture(self.pat.home, dot=False), "after")
@@ -481,7 +491,7 @@ class Trouble(Case):
         self.started(size=40)
         answer = self.pat.ask("run")
         self.assertEqual(answer["error"], "full")
-        self.assertGreater(answer["needed"], answer["free"] - 8 * MB)
+        self.assertGreater(answer["needed"], answer["free"])
 
     def test_drive_filled_to_the_brim_by_something_else(self):
         self.pat.write("Documents/a.txt", "first")

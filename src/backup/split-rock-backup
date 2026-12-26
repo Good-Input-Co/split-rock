@@ -69,6 +69,8 @@ import urllib.parse
 HOME = os.path.realpath(os.environ.get("HOME") or os.path.expanduser("~"))
 DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
 CACHE = os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
+# restic's own copies of what it reads most, which can always be made again.
+COPIES = os.path.join(CACHE, "split-rock", "backup")
 KEPT = os.path.join(DATA, "split-rock", "backup")
 NOTE = os.path.join(KEPT, "backup.json")
 STAGE = os.path.join(KEPT, "coming-back")
@@ -109,6 +111,7 @@ WORDS = {
     "read-only": "The drive can only be read, not written to.",
     "password": "That password doesn't open this backup.",
     "damaged": "Part of the backup is damaged.",
+    "cut": "It was cut short, as when the power goes.",
     "busy": "Another backup or restore is still running.",
     "stopped": "Stopped before it finished.",
     "no-room-here": "There isn't enough room on this computer.",
@@ -144,8 +147,14 @@ def told(error):
     return {"error": word_for(error), "words": WORDS[word_for(error)], "log": [str(error)]}
 
 
+class Quiet:
+    """Whether how far a job has got is left unsaid."""
+    steps = False
+
+
 def say(**answer):
-    print(json.dumps(answer, ensure_ascii=False), flush=True)
+    if not ("step" in answer and Quiet.steps):
+        print(json.dumps(answer, ensure_ascii=False), flush=True)
 
 
 def write_private(path, text):
@@ -416,6 +425,19 @@ def gone(backup, was):
     return source.startswith("/dev/") and not os.path.exists(source)
 
 
+def mend_cache():
+    """When the power goes, files written a moment before can be left empty.
+    With one of its copies in that state restic opens nothing, as if the
+    backup itself were damaged. A new one is empty for an instant too."""
+    for one in os.listdir(COPIES) if os.path.isdir(COPIES) else ():
+        try:
+            info = os.stat(os.path.join(COPIES, one, "version"))
+        except OSError:
+            continue
+        if info.st_size == 0 and time.time() - info.st_mtime > 30:
+            shutil.rmtree(os.path.join(COPIES, one), ignore_errors=True)
+
+
 def settle_in():
     """For restic as it starts: gently, and told to stop if this program is
     killed, so it never carries on alone (PR_SET_PDEATHSIG)."""
@@ -436,6 +458,7 @@ class Restic:
         [(item, words)]."""
         if not shutil.which(RESTIC):
             raise Refused("no-restic")
+        mend_cache()
         try:
             was = os.stat(self.backup).st_dev
         except OSError:
@@ -451,7 +474,7 @@ class Restic:
             ends.append(out)
             return "/dev/fd/{}".format(out)
 
-        command = [RESTIC, "--json", "--repo", self.files, "--cache-dir", os.path.join(CACHE, "split-rock", "backup"),
+        command = [RESTIC, "--json", "--repo", self.files, "--cache-dir", COPIES,
                    "--password-file", handed(self.secret), *arguments]
         if new_secret is not None:
             command += ["--new-password-file", handed(new_secret)]
@@ -917,6 +940,9 @@ def daily():
                 say(skipped="away")
                 return
             opened_at(device, "--no-user-interaction")
+        # Nobody watches it go by, and what it says is kept in the system's log,
+        # where the names of a person's files don't belong.
+        Quiet.steps = True
         with awake(True):
             run_backup()
     except (Refused, OSError) as error:
@@ -936,7 +962,7 @@ def run_backup():
                 size = measure()[1]
                 free = room_on(ours.backup)
                 if size > free - FLOOR:
-                    raise Refused("full", "Your files need more room than the drive has free.", needed=size, free=free)
+                    raise Refused("full", "Your files need more room than the drive has free.", needed=size + FLOOR, free=free)
             # Written before anything else, so a power cut counts as cut short.
             unclean, begun = note.get("unclean"), True
             remember(note, unclean=True, tried=tried)
@@ -1087,16 +1113,20 @@ def status():
     backup = here(note)
     answer = {key: note.get(key) for key in ("id", "drive", "label", "made", "last", "tried", "failed", "missed",
                                              "checked", "sound", "lost", "unclean", "reached")}
-    if note.get("failed"):
-        answer["why"] = KEY_GONE if note["failed"] == "password" else WORDS.get(note["failed"], WORDS["failed"])
-    if backup:
-        use = shutil.disk_usage(backup)
-        answer.update(free=use.free, size=use.total, device=mount_of(backup)[1])
     try:
         with one_at_a_time():
             running = False
     except Refused:
         running = True
+    # Nobody was left to write down that the power went.
+    if not note.get("failed") and note.get("unclean") and not running \
+            and hours_since(note.get("tried")) < hours_since((note.get("last") or {}).get("time")):
+        answer["failed"] = note["failed"] = "cut"
+    if note.get("failed"):
+        answer["why"] = KEY_GONE if note["failed"] == "password" else WORDS.get(note["failed"], WORDS["failed"])
+    if backup:
+        use = shutil.disk_usage(backup)
+        answer.update(free=use.free, size=use.total, device=mount_of(backup)[1])
     say(backup=backup or note["backup"], here=bool(backup), running=running, **answer)
 
 
@@ -1198,11 +1228,15 @@ def restore(backup, date, paths):
             return
         stage = stage_for([known["id"], row["id"], *sorted(chosen)], sum(coming.values()))
         bad = bring(theirs, row, home, stage, chosen)
+        # On the disk before any takes its place, so that a power cut can't
+        # leave an empty file under its name.
+        os.sync()
         answer = Placing(stage, when(row["time"]).astimezone(), chosen, bad).all()
         # A name that isn't proper text is shown changed, so it can't be told
         # by its name whether it came.
         missing = sorted(p for p in coming if p not in answer["came"] and "\ufffd" not in p)
         del answer["came"]
+        os.sync()
         shutil.rmtree(STAGE, ignore_errors=True)
     say(done=True, missing=missing, **answer)
 
@@ -1216,7 +1250,8 @@ def stage_for(what, needed):
             shutil.rmtree(os.path.join(STAGE, other), ignore_errors=True)
     held = sum(os.lstat(os.path.join(at, name)).st_blocks * 512 for at, _, names in os.walk(stage) for name in names)
     free = room_on(HOME)
-    if needed - held + MARGIN > free:
+    needed += MARGIN - held
+    if needed > free:
         raise Refused("no-room-here", needed=needed, free=free)
     os.makedirs(stage, mode=0o700, exist_ok=True)
     return stage
@@ -1467,7 +1502,7 @@ def undo(which):
 def size():
     last = (remembered().get("last") or {}).get("time")
     files, total, parts = measure(datetime.datetime.fromisoformat(last).timestamp() if last else float("inf"))
-    say(files=files, size=total, parts=[{"name": name, "files": count, "size": much, "new": new}
+    say(files=files, size=total, spare=FLOOR, parts=[{"name": name, "files": count, "size": much, "new": new}
                                         for name, (count, much, new) in sorted(parts.items(), key=lambda p: -p[1][1])])
 
 

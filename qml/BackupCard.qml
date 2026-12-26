@@ -59,7 +59,7 @@ HelperPage {
         case "closing": return "Closing " + drive
         case "safe": return "You can unplug " + drive
         case "away": return job.lastDays >= 14 ? job.lastDays + " days without a backup" : "The drive is away"
-        case "cut": return job.first ? "The first backup isn't finished" : "The drive came out halfway"
+        case "cut": return job.first ? "The first backup isn't finished" : job.cameOut ? "The drive came out halfway" : "The last backup was cut short"
         case "full": return job.shortWords !== "" ? "The drive is too small" : "The drive is full"
         case "making": return "Making room"
         case "damaged": return "Part of the backup is damaged"
@@ -121,7 +121,7 @@ HelperPage {
         case "cut": return job.here ? [{ name: "backupNow", text: "Carry on", main: true }, close] : [close]
         case "full": return job.oldest.length > 0 && job.shortWords === ""
                             ? [{ name: "backupRoom", text: "Make room", main: true }, { name: "backupAnother", text: "Use another drive" }]
-                            : [{ name: "backupAnother", text: "Use another drive", main: true }, close]
+                            : [{ name: "backupAnother", text: "Use another drive", main: true }, { name: "backupNow", text: "Try again" }]
         case "damaged": return [{ name: "backupAnother", text: "Use another drive", main: true }, { name: "backupClose", text: "Not now" }]
         case "change": return [{ name: "backupChange", text: "Change it", main: true, off: !typed }, { name: "backupBack", text: "Back" }]
         case "found": return [{ name: "backupGet", text: "Get them back", main: true }, { name: "backupPass", text: "Not now" }]

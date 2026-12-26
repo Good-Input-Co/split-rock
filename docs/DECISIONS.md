@@ -1821,6 +1821,20 @@ the backups.
 Rejected: Core starting it, for those reasons; and a rule that fires when a
 drive is plugged in, which would miss a drive that stays in.
 
+## With no backup here, the card opens the USB drives that are in
+
+Until a computer has a backup, opening Backup opens each USB drive that is
+plugged in and closed, to see whether somebody's files are on it, and closes it
+again with the card.
+
+Why: on a new computer the drive in the port holds everything the person has,
+and the desktop doesn't open it by itself. "No backup yet" is the wrong thing
+for them to read.
+
+Rejected: opening it only once it is picked, which asks them to press "Use this
+drive" on the drive they are afraid of losing. Drives inside the computer are
+left closed, since opening one can ask for a password.
+
 ## A backup that is missing is said; one that was never set up is not
 
 Core speaks after a week without a backup, or the same day about something only

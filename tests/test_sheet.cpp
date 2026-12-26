@@ -537,6 +537,8 @@ private Q_SLOTS:
         QTRY_COMPARE(backup->stage(), QStringLiteral("none"));
         QTRY_COMPARE(backup->needed(), QStringLiteral("212 GB"));
         QCOMPARE(backup->drive(), QStringLiteral("Seagate Expansion"));
+        // The closed one was opened, in case it holds somebody's backup.
+        QCOMPARE(asked().count(QStringLiteral("[\"open\", \"/dev/sdb1\"]")), 1);
         QCOMPARE(backup->drives().at(2).toMap().value(QStringLiteral("ok")).toBool(), false);
         backup->pickDrive(QStringLiteral("/dev/sda1"));
         look(QStringLiteral("01-none"), QStringLiteral("backupUse"));
@@ -630,6 +632,12 @@ private Q_SLOTS:
         status({{QStringLiteral("failed"), QStringLiteral("unplugged")}, {QStringLiteral("last"), QJsonValue()}});
         reopen(QStringLiteral("cut"));
         look(QStringLiteral("09-cut-here"), QStringLiteral("backupNow"));
+
+        // The power went halfway.
+        status({{QStringLiteral("failed"), QStringLiteral("cut")}, {QStringLiteral("last"), QJsonObject{{QStringLiteral("time"), ago(1)}, {QStringLiteral("size"), 212 * GB}}}});
+        reopen(QStringLiteral("cut"));
+        QCOMPARE(heading(), QStringLiteral("The last backup was cut short"));
+        look(QStringLiteral("09b-cut-power"), QStringLiteral("backupNow"));
 
         // A first one stopped by hand, and the drive put away.
         status({{QStringLiteral("here"), false}, {QStringLiteral("failed"), QStringLiteral("stopped")}, {QStringLiteral("last"), QJsonValue()}});

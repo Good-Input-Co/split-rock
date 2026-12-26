@@ -89,6 +89,7 @@ class Backup : public Chore
     // It is the first backup, and it was started by the daily timer, so this
     // card can't stop it.
     Q_PROPERTY(bool first READ first NOTIFY changed)
+    Q_PROPERTY(bool cameOut READ cameOut NOTIFY changed)
     Q_PROPERTY(bool elsewhere READ elsewhere NOTIFY changed)
 
     // A backup found on a drive: its name, "Last backed up today", and
@@ -156,6 +157,7 @@ public:
     double share() const { return m_total > 0 ? qBound(0.0, m_done / m_total, 1.0) : 0; }
     QString progressWords() const;
     QString leftWords() const;
+    bool cameOut() const { return m_status.value(QStringLiteral("failed")).toString() == QLatin1String("unplugged"); }
     bool first() const { return !m_status.value(QStringLiteral("last")).isObject(); }
     bool elsewhere() const { return m_elsewhere; }
     QString foundName() const;
@@ -260,8 +262,9 @@ private:
     QJsonObject m_measured;
     QJsonArray m_dates;
     double m_room = 0;
-    // The drive this card opened, closed again after it, and whether it tried.
-    QString m_opened;
+    // The drives this card opened, closed again after it, and those it tried.
+    QStringList m_opened;
+    QSet<QString> m_tried;
     bool m_triedOpening = false;
     bool m_replacing = false;
     bool m_elsewhere = false;

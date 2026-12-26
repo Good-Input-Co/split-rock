@@ -178,13 +178,13 @@ void Backup::forget()
     m_date.clear();
 }
 
-// Closes the drive this card opened, so it can be unplugged any time.
+// Closes the drives this card opened, so they can be unplugged any time.
 void Backup::letGo()
 {
-    if (m_opened.isEmpty() || m_program.isEmpty())
-        return;
-    QProcess::startDetached(m_program.first(), m_program.mid(1) + QStringList{QStringLiteral("close"), m_opened});
-    m_opened.clear();
+    for (const QString &device : std::exchange(m_opened, {})) {
+        if (!m_program.isEmpty())
+            QProcess::startDetached(m_program.first(), m_program.mid(1) + QStringList{QStringLiteral("close"), device});
+    }
 }
 
 void Backup::dropLooks()
@@ -297,6 +297,7 @@ void Backup::check()
     m_replacing = false;
     m_passedBy = false;
     m_triedOpening = false;
+    m_tried.clear();
     m_measured = {};
     m_found = {};
     m_dates = {};
@@ -334,7 +335,7 @@ void Backup::readStatus()
                     continue;
                 ask({QStringLiteral("open"), device}, [this, device](const QJsonObject &opened) {
                     if (opened.contains(QStringLiteral("folder"))) {
-                        m_opened = device;
+                        m_opened.append(device);
                         readStatus();
                     } else {
                         settle();
@@ -358,7 +359,7 @@ void Backup::settle()
         return;
     }
     const QString failed = text(m_status, "failed");
-    const bool halfway = failed == QLatin1String("unplugged") || first();
+    const bool halfway = cameOut() || failed == QLatin1String("cut") || first();
     if (!here()) {
         moveOn(halfway ? QStringLiteral("cut") : QStringLiteral("away"));
         measure();
@@ -379,7 +380,8 @@ void Backup::settle()
 // that can only be read.
 void Backup::sayTrouble()
 {
-    static const QSet<QString> itself{QString(), QStringLiteral("stopped"), QStringLiteral("busy"), QStringLiteral("unplugged")};
+    static const QSet<QString> itself{QString(), QStringLiteral("stopped"), QStringLiteral("busy"), QStringLiteral("unplugged"),
+                                     QStringLiteral("cut")};
     if (itself.contains(text(m_status, "failed")))
         return;
     m_why = QStringLiteral("The last try didn't finish. ") + text(m_status, "why");
@@ -524,7 +526,7 @@ QVariantList Backup::oldest() const
 QString Backup::shortWords() const
 {
     return m_short.isEmpty() ? QString()
-                             : QStringLiteral("Your files need %1, and it has %2 free").arg(bytes(number(m_short, "needed")), bytes(number(m_short, "free")));
+                             : QStringLiteral("With room to spare, your files need %1, and it has %2 free").arg(bytes(number(m_short, "needed")), bytes(number(m_short, "free")));
 }
 
 QVariantList Backup::lost() const
@@ -559,6 +561,28 @@ void Backup::findDrives(bool quietly)
     ask({QStringLiteral("drives")}, [this, quietly](const QJsonObject &answer) {
         if (answer.contains(QStringLiteral("error"))) {
             fail(answer);
+            return;
+        }
+        // On a new computer the drive that is in may hold the person's files,
+        // which shows only once it is open.
+        QSet<QString> in;
+        QString closed;
+        for (const QJsonValue &value : answer.value(QStringLiteral("drives")).toArray()) {
+            const QJsonObject one = value.toObject();
+            const QString device = text(one, "device");
+            in.insert(device);
+            if (closed.isEmpty() && m_status.isEmpty() && !m_passedBy && !m_tried.contains(device) && text(one, "folder").isEmpty()
+                && one.value(QStringLiteral("outside")).toBool() && !one.value(QStringLiteral("locked")).toBool())
+                closed = device;
+        }
+        m_tried.intersect(in);
+        if (!closed.isEmpty()) {
+            m_tried.insert(closed);
+            ask({QStringLiteral("open"), closed}, [this, closed, quietly](const QJsonObject &opened) {
+                if (opened.contains(QStringLiteral("folder")))
+                    m_opened.append(closed);
+                findDrives(quietly);
+            }, {}, true);
             return;
         }
         m_drives = {};
@@ -609,7 +633,7 @@ void Backup::findDrives(bool quietly)
 QVariantList Backup::drives() const
 {
     QVariantList rows;
-    const double need = number(m_measured, "size");
+    const double files = number(m_measured, "size"), need = files > 0 ? files + number(m_measured, "spare") : 0;
     const QString picked = text(pickedDrive(), "device");
     for (const QJsonValue &value : m_drives) {
         const QJsonObject one = value.toObject();
@@ -622,7 +646,7 @@ QVariantList Backup::drives() const
         else if (one.value(QStringLiteral("readOnly")).toBool() || (open && !one.value(QStringLiteral("writable")).toBool()))
             why = QStringLiteral("Files can't be written to it");
         else if (need > 0 && holds < need)
-            why = QStringLiteral("Too small. Your files need %1").arg(bytes(need));
+            why = QStringLiteral("Too small. It needs %1 free").arg(bytes(need));
         const QString label = text(one, "label"), model = text(one, "model");
         const QString title = !label.isEmpty() ? label : !model.isEmpty() ? model : QStringLiteral("A drive with no name");
         rows.append(QVariantMap{{QStringLiteral("device"), text(one, "device")}, {QStringLiteral("title"), title},
@@ -735,7 +759,7 @@ void Backup::next()
             Q_EMIT changed();
             return;
         }
-        m_opened = m_device;
+        m_opened.append(m_device);
         ask({QStringLiteral("drives")}, [this](const QJsonObject &found) {
             QString holds;
             m_drives = found.value(QStringLiteral("drives")).toArray();
@@ -895,14 +919,14 @@ void Backup::unplug()
         return;
     const QString device = text(m_status, "device");
     moveOn(QStringLiteral("closing"));
-    ask({QStringLiteral("close"), device}, [this](const QJsonObject &answer) {
+    ask({QStringLiteral("close"), device}, [this, device](const QJsonObject &answer) {
         if (answer.contains(QStringLiteral("error"))) {
             say(text(answer, "words"), true);
             moveOn(QStringLiteral("home"));
             loadDates();
             return;
         }
-        m_opened.clear();
+        m_opened.removeAll(device);
         say({});
         moveOn(QStringLiteral("safe"));
         sayTrouble();

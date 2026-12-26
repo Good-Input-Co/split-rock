@@ -53,7 +53,8 @@ again after, so it can be unplugged. It waits while a battery is under 30%.
 
 A backup cut short by the drive coming out is tried again when the drive is
 back. One that needs the person, such as a full drive, is tried once a day.
-`status` tells how the last one went, and why it stopped, for the card. Until a backup is set up
+Whatever stops one is written down, even before the first file is copied, so
+`status` can tell the card how the last one went and why it stopped. Until a backup is set up
 the timer starts nothing.
 
 ## What holds
@@ -71,8 +72,9 @@ the timer starts nothing.
   `letter (from backup 26 Dec 2026).odt`. An app's settings come back only when
   asked for by name, and go to `Settings from backup 26 Dec 2026/` where the app
   has some already.
-- **A restore cut short changes nothing**, and starting it again carries on.
-- **A restore can be undone.** What it brought goes to the Trash as one folder.
+- **A restore cut short replaces nothing**, and starting it again carries on.
+- **A restore can be undone**, all of it, even one finished in two goes. What it
+  brought goes to the Trash as one folder.
   A file changed since stays.
 - **Damage is said.** `check` reads the store's structure and `check all` every
   byte. A restore names each file that didn't come whole and brings the rest.
@@ -87,3 +89,11 @@ out during a backup and during a restore, power lost, full, read-only, damaged,
 wrong and forgotten passwords, and a restore onto another computer.
 `tests/real-backup.sh` pulls a drive out halfway on ext4, btrfs and NTFS disk
 images. It runs by hand, as root.
+
+What neither can show is a whole system: its own `lsblk` and `udisksctl`, the
+session, the timer and a USB port. A change to how a drive is found, opened or
+let go of is tried in a virtual computer with an emulated USB stick that is
+pulled out, filled, put to sleep with the computer and left without power, and
+then on another with nothing but the stick and its password. That is how
+`lsblk` was found to list no partition as part of its drive unless it is asked
+for names, which every stand-in had answered as if it had been.
