@@ -72,8 +72,12 @@ Item {
             show()
     }
     function pick(id) {
-        if (!open || (held && id !== current))
+        if (!open)
             return
+        if (held && id !== current) {
+            root.Accessible.announce(words.text, Accessible.Assertive)
+            return
+        }
         // To the page first, so its name is not said on the way.
         if (id !== current && helpers.openChore(id))
             root.window.toPage()
@@ -302,7 +306,8 @@ Item {
                     border.color: theme.tint(0.3)
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: modelData.name
-                    Accessible.checkable: true
+                    Accessible.description: off ? words.text : ""
+                    Accessible.checkable: here
                     Accessible.checked: here
                     Accessible.focused: list.activeFocus && list.at === index
                     Accessible.onPressAction: root.pick(modelData.id)
