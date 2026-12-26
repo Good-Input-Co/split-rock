@@ -1338,7 +1338,7 @@ msgstr "%1, %2"
 #: qml/ChangesPicture.qml
 msgctxt "how a day is written"
 msgid "dddd, MMMM d"
-msgstr "MMMM d일 dddd"
+msgstr "M월 d일 dddd"
 
 #: qml/ChangesPicture.qml
 msgid "%1, %2 changes"
@@ -2108,6 +2108,11 @@ msgstr "어제"
 msgid "%1 days ago"
 msgstr "%1일 전"
 
+#: qml/ProtectorCard.qml
+msgctxt "how a day is written"
+msgid "d MMM"
+msgstr "M월 d일"
+
 #: qml/ProtectorCard.qml qml/TidyPicture.qml
 msgid "Downloads"
 msgstr "다운로드"
@@ -2752,6 +2757,11 @@ msgstr "삭제"
 #: qml/RestoreCard.qml
 msgid "Keep them"
 msgstr "남겨 두기"
+
+#: qml/RestoreCard.qml
+msgctxt "how a day is written"
+msgid "MMM d"
+msgstr "M월 d일"
 
 #: qml/RestoreCard.qml
 msgid "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."

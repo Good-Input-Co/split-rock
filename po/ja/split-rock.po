@@ -1338,7 +1338,7 @@ msgstr "%1と%2"
 #: qml/ChangesPicture.qml
 msgctxt "how a day is written"
 msgid "dddd, MMMM d"
-msgstr "M月d日 dddd"
+msgstr "M月d日dddd"
 
 #: qml/ChangesPicture.qml
 msgid "%1, %2 changes"
@@ -2108,6 +2108,11 @@ msgstr "昨日"
 msgid "%1 days ago"
 msgstr "%1日前"
 
+#: qml/ProtectorCard.qml
+msgctxt "how a day is written"
+msgid "d MMM"
+msgstr "M月d日"
+
 #: qml/ProtectorCard.qml qml/TidyPicture.qml
 msgid "Downloads"
 msgstr "ダウンロード"
@@ -2752,6 +2757,11 @@ msgstr "削除する"
 #: qml/RestoreCard.qml
 msgid "Keep them"
 msgstr "残す"
+
+#: qml/RestoreCard.qml
+msgctxt "how a day is written"
+msgid "MMM d"
+msgstr "M月d日"
 
 #: qml/RestoreCard.qml
 msgid "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."
