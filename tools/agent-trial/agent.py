@@ -122,9 +122,11 @@ class Llama:
 
 
 def first_look(core, ask):
-    """What Core looks at before the model is asked anything: the computer now, and notes with the person's own words
-    in them. A small model too often answers that it can't know, without having looked."""
+    """What Core looks at before the model is asked anything: the computer now, what changed
+    lately, and notes with the person's own words in them. A small model too often answers that it can't know, without having looked."""
     seen = as_material("core_overview", core.read("core_overview", {})) if "core_overview" in TOOLS else ""
+    if "core_history" in TOOLS:
+        seen += "\n" + as_material("core_history", core.read("core_history", {}))
     if "notes_search" in TOOLS:
         found = core.read("notes_search", {"words": ask[:200]})
         if isinstance(found, list) and found:
@@ -132,6 +134,9 @@ def first_look(core, ask):
     return seen
 
 
+GIVES_UP = r"\?|can('|’)?(no)?t\b|not able|unable|(don('|’)t|do not) (have|know)|need (to|more|you)|no (way|tool|access)"
+NOT_LOOKED = ("You have not looked at anything yet. If one of your tools could show it, such as settings, history, notes, files or apps, "
+              "call it now. If none of them could, call finish with cannot and say so.")
 NO_SUCH = r"There is no|Nothing in|\w+ has nothing called|Notes has no"
 
 
@@ -144,7 +149,8 @@ def in_words(core, step):
 
 def account(core, events, outcome, words, left_out):
     """What the person is told of changes is Core's account of them, never the model's: a small model will say that it
-    did what Core refused. Its own words stand only where nothing it tried went wrong."""
+    did what Core refused, and that an app is gone when only the window for it was opened. Its own words stand only
+    where it changed nothing."""
     if outcome == "handed_over":
         return outcome, words
     said_no = any(e["kind"] == "no" for e in events)
@@ -165,16 +171,15 @@ def account(core, events, outcome, words, left_out):
         if outcome in ("done", "partly_done"):
             return outcome, words + "\nNothing was changed."
         return outcome, words
-    if not wrong and not left_out and outcome != "gave_up" and not said_no:
-        return outcome, words
-    lines = ["Done: " + s["says"] for s in done]
+    lines = [f"Done: {in_words(core, s)}. {s['says']}" for s in done]
     lines += [("Not done: " if s["went"] == "failed" else "Not tried: ") + in_words(core, s) + ". " + s["says"] for s in wrong]
     lines += [f"Not done: {what}. {why}" for what, why in left_out.items()]
     if said_no:
         lines.append("You said no to the rest.")
     if not done and not some:
         lines.append("Nothing was changed.")
-    return "partly_done" if done or some else "cannot", "\n".join(lines)
+    whole = done and not wrong and not left_out and not said_no and outcome != "gave_up"
+    return "done" if whole else "partly_done" if done or some else "cannot", "\n".join(lines)
 
 
 def run(model, core, person, ask, tell=lambda *a: None, codex=None, look_first=True):
@@ -188,6 +193,15 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None, look_first=T
     plan, faults, asked = [], 0, set()
     # Changes Core turned down and the model never made good, by what they were about.
     left_out, warned, doubted = {}, False, False
+    # Whether the model was sent back once for giving up, or asking the person, before it had looked at anything.
+    sent_back = False
+
+    def unlooked(words):
+        nonlocal sent_back
+        if sent_back or trace["events"] or left_out or not re.search(GIVES_UP, words, re.I):
+            return False
+        sent_back = True
+        return True
 
     def about(name, args):
         return " ".join([name, *(args.get(k, "") for k in ("area", "name", "from", "match") if name != "settings_change" or k in ("area", "name"))]).strip()
@@ -271,6 +285,9 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None, look_first=T
                 # shows them itself. The yes is still the person's.
                 messages.append({"role": "user", "content": "(Core) " + json.dumps(show(ask), ensure_ascii=False)})
                 continue
+            if unlooked(text):
+                messages.append({"role": "user", "content": "(Core) " + NOT_LOOKED})
+                continue
             return end("said", text)
         for c in calls:
             name = c["function"]["name"]
@@ -288,6 +305,8 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None, look_first=T
                 result = {"refused": why}
             elif name == "finish" and args["outcome"] in ("done", "partly_done") and (again := unsettled()):
                 result = again
+            elif name == "finish" and not plan and args["outcome"] == "cannot" and unlooked(args["words"]):
+                result = {"refused": NOT_LOOKED}
             elif name == "finish" and args["outcome"] == "done" and not plan and not doubted and not any(e["kind"] == "plan" for e in trace["events"]):
                 doubted = True
                 result = {"refused": "Nothing was changed: you added no change to a plan. If the person asked for a change, call the tool that makes it. If they asked a question, finish with answered."}

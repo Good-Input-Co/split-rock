@@ -95,6 +95,13 @@ class Loop(unittest.TestCase):
         self.assertIn("W1500A", first)
         self.assertIn("91% full", first)
 
+    def test_giving_up_before_looking_is_sent_back_once(self):
+        model = Script("I need more information. What is Steam?", "I can't know that.")
+        t = agent.run(model, World(), Person(), "stop steam at sign-in")
+        self.assertEqual(t["turns"], 2)
+        self.assertIn("not looked", model.heard[1][-1]["content"])
+        self.assertEqual(t["words"], "I can't know that.")
+
     def test_what_was_turned_down_is_said_once_before_the_plan(self):
         bad = ("settings_change", {"area": "look", "name": "colours", "value": "Midnight"})
         world, person = World(), Person()
@@ -121,6 +128,9 @@ class Loop(unittest.TestCase):
         t = agent.run(Script([DARK], [("show_plan", {"title": "Dark"})], lie), broken, Person(), "dark")
         self.assertEqual(t["outcome"], "cannot")
         self.assertIn("KDE did not take it.", t["words"])
+        t = agent.run(Script([DARK], [("show_plan", {"title": "Dark"})], [("finish", {"outcome": "done", "words": "Dark, and Steam is gone too."})]), World(), Person(), "dark")
+        self.assertEqual(t["outcome"], "done")
+        self.assertNotIn("Steam", t["words"])
         t = agent.run(Script(lie, lie), World(), Person(), "size 40")
         self.assertIn("Nothing was changed", t["words"])
 
