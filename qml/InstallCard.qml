@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
+import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Install an app card: what the person needs, the apps for it with where
@@ -7,7 +8,7 @@ import "Icons.js" as Icons
 // installed apps that fit, and a yes before one is removed; or, as Your apps,
 // the apps the person added, biggest first; or, as Add the app store, what
 // adding Discover and Flathub brings, and a yes (src/app/AppInstall.h).
-CardFrame {
+HelperPage {
     id: card
     objectName: "installCard"
     readonly property var job: helpers.install
@@ -24,100 +25,167 @@ CardFrame {
                                           + " If another app needs it, nothing is removed."
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
-    hue: card.pointless ? "amber" : card.stage === "failed" && !card.carrying ? "coral" : "violet"
+
+    readonly property bool typing: !card.yours && !card.store && (card.stage === "asking" || card.stage === "results" || (card.stage === "failed" && !card.pointless))
+    function sign(app) {
+        return app.source === "shelf" ? Icons.box : app.source === "android" ? Icons.phone : Icons.globe
+    }
 
     function search(text) {
         if (text.trim() !== "")
             card.job.search(text)
     }
 
-    CardHead {
-        headingObjectName: "installHeading"
-        tone: card.tone
-        icon: card.stage === "done" || card.stage === "removed" || card.stage === "added" ? Icons.check : card.stage === "failed" && !card.carrying ? Icons.alert
-            : card.yours && card.stage !== "confirm" ? Icons.apps : card.removing ? Icons.trash : Icons.download
-        spinning: false
-        heading: {
-            switch (card.stage) {
-            case "searching": return card.yours ? "Your apps" : "Looking for " + card.job.query
-            case "results":
-                if (card.yours)
-                    return card.results.length === 0 ? "No apps you added" : "Your apps"
-                if (card.removing)
-                    return card.results.length === 0 ? "Nothing installed fits “" + card.job.query + "”"
-                                                     : "Remove which app?"
-                return card.results.length === 0 ? "Nothing found for “" + card.job.query + "”"
-                                                 : "Apps for “" + card.job.query + "”"
-            case "confirm": return "Remove " + card.picked.name + "?"
-            case "installing": return "Installing " + card.picked.name
-            case "removing": return "Removing " + card.picked.name
-            case "done": return card.picked.name + " is installed"
-            case "removed": return card.picked.name + " is removed"
-            case "store": return card.job.storeMissing ? "This computer has no app store yet" : "This computer has the app store"
-            case "adding": return "Adding the app store"
-            case "added": return "The app store is added"
-            case "failed": return card.carrying ? (card.store ? "Adding the app store" : card.removing ? "Removing " + card.picked.name
-                                                   : "Installing " + card.picked.name) + " carries on by itself"
-                                : card.pointless ? pointsAsk.heading
-                                : card.store ? "Adding the app store didn't finish"
-                                : card.removing ? "Removing didn't finish" : "Installing didn't finish"
-            }
-            return card.removing ? "Remove an app" : "Install an app"
+    headingName: "installHeading"
+    heading: {
+        switch (card.stage) {
+        case "searching": return card.yours ? "Your apps" : "Looking for " + card.job.query
+        case "results":
+            if (card.yours)
+                return card.results.length === 0 ? "No apps you added" : card.results.length === 1 ? "1 app you added" : card.results.length + " apps you added"
+            if (card.removing)
+                return card.results.length === 0 ? "Nothing installed fits “" + card.job.query + "”"
+                                                 : "Remove which app?"
+            return card.results.length === 0 ? "Nothing found for “" + card.job.query + "”"
+                                             : "Apps for “" + card.job.query + "”"
+        case "confirm": return "Remove " + card.picked.name + "?"
+        case "installing": return "Installing " + card.picked.name
+        case "removing": return "Removing " + card.picked.name
+        case "done": return card.picked.name + " is installed"
+        case "removed": return card.picked.name + " is removed"
+        case "store": return card.job.storeMissing ? "This computer has no app store yet" : "This computer has the app store"
+        case "adding": return "Adding the app store"
+        case "added": return "The app store is added"
+        case "failed": return card.carrying ? (card.store ? "Adding the app store" : card.removing ? "Removing " + card.picked.name
+                                               : "Installing " + card.picked.name) + " carries on by itself"
+                            : card.pointless ? pointsAsk.heading
+                            : card.store ? "Adding the app store didn't finish"
+                            : card.removing ? "Removing didn't finish" : "Installing didn't finish"
         }
-        sub: {
-            switch (card.stage) {
-            case "asking": return card.removing ? "Say which app, and " + productName + " finds it on this computer."
-                                                : "Say what you need, and " + productName + " finds the apps for it."
-            case "searching": return card.yours ? "Looking at the apps you added." : card.removing ? "Among the apps installed on this computer."
-                                                   : "From " + card.job.shelf + " and Flathub."
-            case "results":
-                if (card.yours)
-                    return card.results.length === 0 ? "Apps you install from " + card.job.shelf + " or Flathub, web apps and Android apps show here."
-                         : (card.results.length === 1 ? "1 app you added takes " : card.results.length + " apps you added take ")
-                           + card.job.yoursSize + ". Biggest first."
-                if (card.removing)
-                    return card.results.length === 0 ? "Try its name as the app menu shows it. Parts the system needs aren't listed."
-                                                     : "Tap the one to remove. Nothing is removed until you say yes."
-                return card.results.length === 0 ? "Try other words, such as what you want to do with it."
-                                                 : "Apps from " + card.job.shelf + " come first: they update with the rest of the computer."
-            case "confirm": return card.yours && card.picked.size !== "" ? card.picked.size + " comes free." : card.picked.source === "shelf"
-                                   ? card.removeWords
-                                   : card.picked.source === "web" ? "It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay."
-                                   : card.picked.source === "android" ? "Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running."
-                                   : "It's removed from Flathub's apps on this computer. Its own settings stay."
-            case "installing": return card.picked.source === "shelf" ? "From " + card.job.shelf + (card.job.takesPoints ? ", with a restore point first." : ". This computer doesn't take restore points.")
-                                                                    : "From Flathub."
-            case "removing": return "You can keep working."
-            case "done": return "It's in the app menu now."
-            case "removed": return card.yours ? "To have it back, install it again from Install an app."
-                                              : "To have it back, install it again from this card."
-            case "store": return card.job.storeMissing
-                                 ? "Adding it lets you get apps like Spotify, Zoom and Steam with one tap, here or in Discover."
-                                 : "Discover is in your apps, with Flathub's apps in it."
-            case "adding": return "This takes a minute or two on a good connection. You can keep working."
-            case "added": return "Discover is in your apps, and Install an app now finds Flathub's apps too."
-            case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
+        return card.removing ? "Remove an app" : "Install an app"
+    }
+    sub: {
+        switch (card.stage) {
+        case "asking": return card.removing ? "Say which app, and " + productName + " finds it on this computer."
+                                            : "Say what you need, and " + productName + " finds the apps for it."
+        case "searching": return card.yours ? "Looking at the apps you added." : card.removing ? "Among the apps installed on this computer."
+                                               : "From " + card.job.shelf + " and Flathub."
+        case "results":
+            if (card.yours)
+                return card.results.length === 0 ? "Apps you install from " + card.job.shelf + " or Flathub, web apps and Android apps show here."
+                     : "They take " + card.job.yoursSize + ". Pick one to remove it. Nothing goes until you say yes."
+            if (card.removing)
+                return card.results.length === 0 ? "Try its name as the app menu shows it. Parts the system needs aren't listed."
+                                                 : "Pick the one to remove. Nothing is removed until you say yes."
+            return card.results.length === 0 ? "Try other words, such as what you want to do with it."
+                                             : "Apps from " + card.job.shelf + " come first: they update with the rest of the computer."
+        case "confirm": return card.yours && card.picked.size !== "" ? card.picked.size + " comes free." : card.picked.source === "shelf"
+                               ? card.removeWords
+                               : card.picked.source === "web" ? "It opens: press ⋮ at its top right, then Uninstall. The website and your sign-in stay."
+                               : card.picked.source === "android" ? "Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running."
+                               : "It's removed from Flathub's apps on this computer. Its own settings stay."
+        case "installing": return card.picked.source === "shelf" ? "From " + card.job.shelf + (card.job.takesPoints ? ", with a restore point first." : ". This computer doesn't take restore points.")
+                                                                : "From Flathub."
+        case "removing": return "You can keep working."
+        case "done": return "It's in the app menu now."
+        case "removed": return card.yours ? "To have it back, install it again from Install an app."
+                                          : "To have it back, install it again from this card."
+        case "store": return card.job.storeMissing
+                             ? "Adding it lets you get apps like Spotify, Zoom and Steam in one press, here or in Discover."
+                             : "Discover is in your apps, with Flathub's apps in it."
+        case "adding": return "This takes a minute or two on a good connection. You can keep working."
+        case "added": return "Discover is in your apps, and Install an app now finds Flathub's apps too."
+        case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
+        }
+        return ""
+    }
+    working: card.stage === "searching" || card.job.pointsState === "repairing"
+    underShown: card.stage === "installing" || card.stage === "removing" || card.stage === "adding"
+    under: CardProgress {
+        topPadding: 8
+        barObjectName: "installProgress"
+        done: card.job.done
+        total: card.job.total
+        now: card.job.now
+    }
+    buttons: {
+        if (card.pointless)
+            return pointsAsk.buttons
+        if (card.job.busy)
+            return card.stage === "removing" && card.picked.source === "web" ? [{ name: "stopWaiting", text: "Stop waiting" }] : []
+        const close = { name: "installClose", text: card.stage === "asking" || card.stage === "results" || card.stage === "store" ? "Not now" : card.stage === "added" ? "Done" : "Close" }
+        const openStore = { name: "openStore", text: "Open Discover", main: true }, back = { name: "backToYours", text: "Back to your apps", main: true }
+        switch (card.stage) {
+        case "asking": return [{ name: "findApps", text: card.removing ? "Find it" : "Find apps", main: true, off: queryField.text.trim() === "" }, close]
+        case "results": return card.yours ? [{ name: "installInstead", text: "Install an app" }, close] : [close]
+        case "confirm": return [{ name: "confirmRemove", text: "Remove " + card.picked.name, main: true }, { name: "keepApp", text: card.yours ? "Keep it" : "Back" }]
+        case "done": return [{ name: "openApp", text: "Open " + card.picked.name, main: true }, { name: "findAnother", text: "Find another" }, close]
+        case "store": return [card.job.storeMissing ? { name: "addStore", text: "Add the app store", main: true } : openStore, close]
+        case "added": return [openStore, close]
+        case "removed":
+        case "failed": return card.yours ? [back, close] : [close]
+        }
+        return [close]
+    }
+    onActed: name => {
+        switch (name) {
+        case "stopWaiting": return card.job.stopWaiting()
+        case "installClose": return card.job.close()
+        case "openStore": return card.job.openStore()
+        case "backToYours": return card.job.listYours()
+        case "findApps": return card.search(queryField.text)
+        case "installInstead":
+        case "findAnother": return card.job.ask()
+        case "confirmRemove": return card.job.confirmRemove()
+        case "keepApp": return card.job.back()
+        case "openApp": return card.job.openApp()
+        case "addStore": return card.job.addStore()
+        }
+        pointsAsk.act(name)
+    }
+
+    // The shelf at home for the apps already here, the shop for new ones.
+    picture: card.yours || card.removing ? shelf : shop
+    Component {
+        id: shelf
+        AppsPicture {
+            clock: card.clock
+            apps: card.results
+            picked: card.stage === "confirm" || card.stage === "removing" ? card.picked.key || "" : ""
+            onAppPicked: key => {
+                if (card.stage === "results")
+                    card.job.remove(key)
             }
-            return ""
+        }
+    }
+    Component {
+        id: shop
+        InstallPicture {
+            readonly property var app: card.stage === "installing" || card.stage === "done" || card.stage === "failed" ? card.picked
+                                     : card.stage === "results" ? card.results.find(result => !result.installed) || null : null
+            clock: card.clock
+            shown: app !== null
+            icon: app && app.icon ? app.icon : ""
+            share: card.stage === "installing" && card.job.total > 0 ? card.job.done / card.job.total : 0
+            done: card.stage === "done"
         }
     }
 
     // What the person needs, in their words.
     Rectangle {
-        visible: !card.yours && !card.store && (card.stage === "asking" || card.stage === "results" || (card.stage === "failed" && !card.pointless))
-        width: card.innerWidth
-        height: 44
-        radius: 22
+        visible: card.typing
+        width: parent.width
+        height: 56
+        radius: 28
         color: theme.inset
-        border.width: 1
-        border.color: queryField.activeFocus ? card.tone : theme.hairline
-        Behavior on border.color { ColorAnimation { duration: 140 } }
+        border.width: queryField.activeFocus ? 2 : 0
+        border.color: theme.accent
         Icon {
             id: lens
             anchors.left: parent.left
-            anchors.leftMargin: 18
+            anchors.leftMargin: 20
             anchors.verticalCenter: parent.verticalCenter
-            width: 18; height: 18
+            width: 20; height: 20
             path: Icons.search
             color: theme.quiet
         }
@@ -125,16 +193,18 @@ CardFrame {
             id: queryField
             objectName: "installField"
             anchors.left: lens.right
-            anchors.leftMargin: 10
+            anchors.leftMargin: 12
             anchors.right: parent.right
-            anchors.rightMargin: 18
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.rightMargin: 20
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            verticalAlignment: TextInput.AlignVCenter
             clip: true
             text: card.job.query
             color: theme.text
             selectionColor: theme.palette.highlight
             selectedTextColor: theme.palette.highlightedText
-            font.pixelSize: 16
+            font.pixelSize: 17
             selectByMouse: true
             Accessible.role: Accessible.EditableText
             Accessible.name: "What do you need?"
@@ -152,73 +222,59 @@ CardFrame {
             }
         }
     }
+    RestorePointChoice {
+        id: pointsAsk
+        job: card.job
+        points: card.pointless ? card.job.pointsState : ""
+    }
 
     // Ways to start, while nothing is asked yet.
-    Flow {
+    Tile {
         visible: card.stage === "asking" && !card.removing
-        width: card.innerWidth
-        spacing: 8
-        Repeater {
-            model: [{ text: "PDF editor", hue: "violet" }, { text: "Photo editor", hue: "pink" },
-                    { text: "Video player", hue: "coral" }, { text: "Office suite", hue: "blue" },
-                    { text: "Password manager", hue: "green" }]
-            Rectangle {
-                height: 36
-                width: ideaText.implicitWidth + 30
-                radius: 18
-                color: ideaArea.pressed ? theme.soft(theme.hue(modelData.hue), 0.30) : theme.soft(theme.hue(modelData.hue))
-                Accessible.role: Accessible.Button
-                Accessible.name: modelData.text
-                Text {
-                    id: ideaText
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    text: modelData.text
-                    color: theme.text
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                }
-                MouseArea {
-                    id: ideaArea
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
+        title: "Or pick one of these"
+        TileGrid {
+            Repeater {
+                model: [{ text: "Photo editor", what: "Crop, fix and draw on pictures", icon: Icons.image },
+                        { text: "PDF editor", what: "Fill in, sign and rearrange pages", icon: Icons.file },
+                        { text: "Office suite", what: "Documents, sheets and slides", icon: Icons.layers },
+                        { text: "Video player", what: "Films and clips of any kind", icon: Icons.watch },
+                        { text: "Password manager", what: "One place for every sign-in", icon: Icons.key },
+                        { text: "E-book reader", what: "Books you already have", icon: Icons.book }]
+                GridCell {
+                    required property var modelData
+                    icon: modelData.icon
+                    title: modelData.text
+                    detail: modelData.what
+                    acts: true
                     onClicked: card.search(modelData.text)
                 }
             }
         }
     }
-
-    // Searching: soft bars where the apps will be.
-    Column {
-        visible: card.stage === "searching"
-        width: card.innerWidth
-        spacing: 8
-        Repeater {
-            model: 3
-            Rectangle {
-                width: card.innerWidth
-                height: 56; radius: theme.cardRadius
-                color: theme.inset
-                SequentialAnimation on opacity {
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 0.5; to: 1; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1; to: 0.5; duration: 700; easing.type: Easing.InOutSine }
-                }
-            }
+    Tile {
+        visible: card.stage === "asking" && !card.removing
+        title: "Already have it?"
+        CardRow {
+            objectName: "removeInstead"
+            icon: Icons.trash
+            title: "Remove an app instead"
+            detail: "Say which, and " + productName + " finds it on this computer"
+            opens: true
+            onClicked: card.job.askRemove()
         }
     }
 
+    // Searching: where the apps will be.
+    LookingTile {
+        visible: card.stage === "searching"
+        rows: 4
+    }
     // A slow search says it is still at it, after a few seconds.
-    Text {
+    NoteTile {
         objectName: "stillLooking"
         visible: card.stage === "searching" && stillTimer.slow
-        width: card.innerWidth
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
         text: card.yours || card.removing ? "Still looking at the apps on this computer…"
                                           : "Still looking in " + card.job.shelf + " and Flathub…"
-        color: theme.quiet
-        font.pixelSize: 13
         Timer {
             id: stillTimer
             property bool slow: false
@@ -229,98 +285,84 @@ CardFrame {
         }
     }
 
-    Column {
+    Tile {
         objectName: "installResults"
         visible: card.stage === "results" && card.results.length > 0
-        width: card.innerWidth
-        spacing: 8
-        Repeater {
-            model: card.stage === "results" ? card.results : []
-            CardRow {
-                objectName: "install-" + index
-                tone: modelData.source === "shelf" ? card.tone : theme.hue("teal")
-                icon: modelData.source === "shelf" ? Icons.box : modelData.source === "android" ? Icons.phone : Icons.globe
-                appIcon: modelData.icon
-                title: modelData.name
-                // Where each came from, only when they don't all come from
-                // the same place.
-                detail: card.yours ? (card.results.some(r => r.source !== card.results[0].source) ? modelData.sourceName : "")
-                      : modelData.summary + (modelData.summary !== "" ? "\n" : "") + modelData.sourceName
-                        + (modelData.alsoFlathub ? " · also on Flathub" : "")
-                // What a tap does, as a button; Your apps' size in quiet
-                // words before it. The whole row is the button's tap.
-                trailing: card.yours ? modelData.size : ""
-                button: card.removing ? "Remove" : modelData.installed ? "Open" : "Install"
-                Accessible.name: (card.removing ? "Remove " : modelData.installed ? "Open " : "Install ") + modelData.name
-                onClicked: card.removing ? card.job.remove(modelData.key)
-                         : modelData.installed ? card.job.openApp(modelData.key) : card.job.install(modelData.key)
+        title: card.yours ? "Biggest first" : ""
+        TileGrid {
+            least: card.yours ? 300 : 330
+            Repeater {
+                model: card.stage === "results" ? card.results : []
+                GridCell {
+                    required property var modelData
+                    required property int index
+                    objectName: "install-" + index
+                    icon: card.sign(modelData)
+                    appIcon: modelData.icon || ""
+                    title: modelData.name
+                    // Where each came from, only when they don't all come from
+                    // the same place.
+                    detail: card.yours ? [modelData.size, card.results.some(r => r.source !== card.results[0].source) ? modelData.sourceName : ""].filter(part => part).join(" · ")
+                          : modelData.summary + (modelData.summary !== "" ? "\n" : "") + modelData.sourceName
+                            + (modelData.alsoFlathub ? " · also on Flathub" : "")
+                            // Among apps to install, one that only opens says why.
+                            + (modelData.installed && !card.removing ? " · Already installed" : "")
+                    button: card.removing ? "Remove" : modelData.installed ? "Open" : "Install"
+                    Accessible.name: (card.removing ? "Remove " : modelData.installed ? "Open " : "Install ") + modelData.name
+                    onClicked: card.removing ? card.job.remove(modelData.key)
+                             : modelData.installed ? card.job.openApp(modelData.key) : card.job.install(modelData.key)
+                }
             }
         }
     }
+    NoteTile {
+        visible: card.stage === "results" && card.results.some(r => r.source === "shelf" && (card.removing || !r.installed))
+        text: card.yours ? "Apps from " + card.job.shelf + " need your password, once per app."
+                         : "Apps from " + card.job.shelf + " need your password."
+    }
+    // Nothing of the person's yet: what would be here.
+    Tile {
+        visible: card.stage === "results" && card.yours && card.results.length === 0
+        title: "What shows here"
+        CardRow { icon: Icons.download; title: "Apps you install"; detail: "From " + card.job.shelf + " or Flathub" }
+        CardRow { icon: Icons.globe; title: "Web apps"; detail: "Sites you added from the browser" }
+        CardRow { icon: Icons.phone; title: "Android apps"; detail: "Where this computer runs them" }
+    }
 
     // What adding the app store brings.
-    Column {
+    Tile {
         objectName: "storeParts"
         visible: card.stage === "store" && card.job.storeMissing
-        width: card.innerWidth
-        spacing: 8
+        title: "What it adds"
         CardRow {
-            tone: card.tone
             icon: Icons.apps
             title: "Discover"
             detail: "The app store window, in your apps"
         }
         CardRow {
-            tone: theme.hue("teal")
             icon: Icons.globe
             title: "Flathub"
             detail: "Where most apps come from, kept apart from the system"
         }
     }
-
-    CardFact {
+    TileGrid {
         visible: card.stage === "store" && card.job.storeMissing
-        icon: Icons.lock
-        label: "A restore point is taken first. The system asks for your password once."
+        FactTile { icon: Icons.shield; title: "Restore point first"; detail: "So you can go back"; tone: theme.good }
+        FactTile { icon: Icons.lock; title: "Needs your password"; detail: "Once" }
     }
 
     // Without the app store only the system's own shelf is searched: most
     // apps live on Flathub, so the results offer it.
-    Rectangle {
+    Tile {
         objectName: "storeOffer"
         visible: card.stage === "results" && !card.removing && !card.yours && card.job.storeMissing
-        width: card.innerWidth
-        height: offerRow.implicitHeight + 24
-        radius: theme.cardRadius
-        color: theme.inset
-        Row {
-            id: offerRow
-            x: 16
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 32
-            spacing: 12
-            Text {
-                width: parent.width - offerPill.width - parent.spacing
-                anchors.verticalCenter: parent.verticalCenter
-                wrapMode: Text.WordWrap
-                text: "Most apps come from the app store, and this computer doesn't have it yet."
-                color: theme.quiet
-                font.pixelSize: 14
-                lineHeight: 1.3
-            }
-            Pill {
-                id: offerPill
-                objectName: "storeOfferPill"
-                anchors.verticalCenter: parent.verticalCenter
-                implicitHeight: 40
-                padding: 16
-                fontSize: 15
-                filled: true
-                tone: card.tone
-                toneInk: theme.hueInk
-                text: "Add the app store"
-                onClicked: card.job.askStore()
-            }
+        CardRow {
+            objectName: "storeOfferPill"
+            icon: Icons.globe
+            title: "Most apps come from the app store"
+            detail: "This computer doesn't have it yet."
+            button: "Add the app store"
+            onClicked: card.job.askStore()
         }
     }
 
@@ -328,168 +370,43 @@ CardFrame {
     CardRow {
         objectName: "yoursPicked"
         visible: card.yours && card.stage === "confirm"
-        tone: card.picked.source === "shelf" ? card.tone : theme.hue("teal")
-        icon: card.picked.source === "shelf" ? Icons.box : card.picked.source === "android" ? Icons.phone : Icons.globe
+        icon: card.sign(card.picked)
         appIcon: card.picked.icon || ""
         title: card.picked.name || ""
         detail: card.picked.source === "shelf"
                 ? card.removeWords
-                : card.picked.source === "web" ? "A web app. It opens: tap ⋮ at its top right, then Uninstall. The website and your sign-in stay."
+                : card.picked.source === "web" ? "A web app. It opens: press ⋮ at its top right, then Uninstall. The website and your sign-in stay."
                 : card.picked.source === "android" ? "An Android app. Android removes it, with what it kept on this computer."
                 : "From Flathub. Its own settings stay."
         trailing: card.picked.size || ""
     }
-
-    CardFact {
-        visible: card.stage === "results" && card.results.some(r => r.source === "shelf" && (card.removing || !r.installed))
-        icon: Icons.lock
-        label: card.yours ? "Apps from " + card.job.shelf + " need your password, once per app"
-                          : "Apps from " + card.job.shelf + " need your password"
+    CardRow {
+        visible: !card.yours && (card.stage === "installing" || card.stage === "confirm" || card.stage === "removing")
+        icon: card.sign(card.picked)
+        appIcon: card.picked.icon || ""
+        title: card.picked.name || ""
+        detail: [card.picked.summary, card.picked.sourceName].filter(part => part).join("\n")
     }
-
-    CardProgress {
-        visible: card.stage === "installing" || card.stage === "removing" || card.stage === "adding"
-        barObjectName: "installProgress"
-        tone: card.tone
-        done: card.job.done
-        total: card.job.total
-        now: card.job.now
-    }
-
-    Fold {
-        width: card.innerWidth
-        title: "Show what it did"
-        body: card.stage === "done" || card.stage === "removed" || card.stage === "added" || card.stage === "failed" ? card.job.log : ""
-    }
-
-    RestorePointChoice {
-        id: pointsAsk
-        job: card.job
-        tone: card.tone
-        visible: card.pointless
-    }
-
-    Flow {
-        width: card.innerWidth
-        spacing: 10
-        visible: !card.job.busy && !card.pointless
-        Pill {
-            objectName: "openApp"
-            visible: card.stage === "done"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            iconPath: Icons.external
-            text: "Open " + card.picked.name
-            onClicked: card.job.openApp()
-        }
-        Pill {
-            objectName: "addStore"
-            visible: card.stage === "store" && card.job.storeMissing
-            implicitHeight: 44
-            padding: 16
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            iconPath: Icons.download
-            text: "Add the app store"
-            onClicked: card.job.addStore()
-        }
-        Pill {
-            objectName: "openStore"
-            visible: card.stage === "added" || (card.stage === "store" && !card.job.storeMissing)
-            implicitHeight: 44
-            padding: 16
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            iconPath: Icons.external
-            text: "Open Discover"
-            onClicked: card.job.openStore()
-        }
-        Pill {
-            visible: card.stage === "asking"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            enabled: queryField.text.trim() !== ""
-            iconPath: Icons.search
-            text: card.removing ? "Find it" : "Find apps"
-            onClicked: card.search(queryField.text)
-        }
-        Pill {
-            objectName: "confirmRemove"
-            visible: card.stage === "confirm"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 16
-            filled: true
-            tone: theme.bad
-            toneInk: theme.hueInk
-            iconPath: Icons.trash
-            text: "Remove"
-            onClicked: card.job.confirmRemove()
-        }
-        Pill {
-            visible: card.stage === "confirm"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: card.yours ? "Keep it" : "Back"
-            onClicked: card.job.back()
-        }
-        Pill {
-            visible: card.stage === "done"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Find another"
-            onClicked: card.job.ask()
-        }
-        Pill {
-            objectName: "backToYours"
-            visible: card.yours && (card.stage === "removed" || card.stage === "failed")
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Back to your apps"
+    Tile {
+        visible: card.stage === "done" || card.stage === "removed"
+        title: "Next"
+        CardRow {
+            visible: !card.yours
+            icon: Icons.apps
+            title: "Your apps"
+            detail: "Everything you added, biggest first"
+            button: "Show them"
             onClicked: card.job.listYours()
         }
-        Pill {
-            objectName: "removeInstead"
-            visible: card.stage === "asking" && !card.removing
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Remove an app instead"
-            onClicked: card.job.askRemove()
+        CardRow {
+            icon: Icons.undo
+            title: "What changed"
+            detail: card.picked.name + " is on today's list, with its way back"
+            button: "Show it"
+            onClicked: helpers.openChore("changes")
         }
-        Pill {
-            objectName: "stopWaiting"
-            visible: card.stage === "removing" && card.picked.source === "web"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Stop waiting"
-            onClicked: card.job.stopWaiting()
-        }
-        Pill {
-            objectName: "installClose"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            visible: card.stage !== "confirm"
-            text: card.stage === "asking" || card.stage === "results" || card.stage === "store" ? "Not now"
-                : card.stage === "added" ? "Done" : "Close"
-            onClicked: card.job.close()
-        }
+    }
+    LogTile {
+        body: card.stage === "done" || card.stage === "removed" || card.stage === "added" || card.stage === "failed" ? card.job.log : ""
     }
 }

@@ -670,7 +670,14 @@ QList<AppInstall::App> AppInstall::readSearch(const QString &output, const QStri
     // rest on this desktop, unless GNOME is what was asked for.
     const bool askedGnome = words.contains(QStringLiteral("gnome"));
     const auto gnome = [askedGnome](const App &a) { return !askedGnome && madeForGnome(a); };
-    std::stable_sort(apps.begin(), apps.end(), [&score, &gnome](const App &a, const App &b) {
+    // What is here already goes after what could be installed, unless it was
+    // asked for by its name.
+    const auto here = [&words](const App &a) {
+        return a.installed && std::none_of(words.cbegin(), words.cend(), [&a](const QString &w) { return a.name.toLower().contains(w); });
+    };
+    std::stable_sort(apps.begin(), apps.end(), [&score, &gnome, &here](const App &a, const App &b) {
+        if (here(a) != here(b))
+            return here(b);
         if (gnome(a) != gnome(b))
             return gnome(b);
         return score(a) > score(b);

@@ -72,32 +72,33 @@ configure_file(data/io.github.carlsonjm.splitrock.admin.policy.in
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/io.github.carlsonjm.splitrock.admin.policy
     DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 
-qt_add_executable(split-rock src/main.cpp src/desktop/Entry.h src/desktop/AppIcons.cpp src/desktop/Scenes.cpp)
+qt_add_executable(split-rock src/main.cpp src/desktop/Entry.h src/desktop/AppIcons.cpp)
 qt_add_resources(split-rock "sheet"
     PREFIX "/"
     FILES
         assets/mark.svg
-        assets/scenes/report-room.svg
-        assets/scenes/report-envelope.svg
-        assets/scenes/report-flap-open.svg
-        assets/scenes/report-letter.svg
-        assets/scenes/report-front.svg
-        assets/scenes/report-flap-closed.svg
-        assets/scenes/report-seal.svg
-        assets/scenes/report-pen.svg
+        assets/scenes/bring.svg
+        assets/scenes/changes.svg
+        assets/scenes/health.svg
+        assets/scenes/install.svg
+        assets/scenes/pc.svg
+        assets/scenes/porch.svg
+        assets/scenes/protector.svg
+        assets/scenes/report.svg
+        assets/scenes/restore.svg
+        assets/scenes/space.svg
+        assets/scenes/tidy.svg
+        assets/scenes/yours.svg
         qml/Theme.qml
         qml/Icon.qml
         qml/Icons.js
         qml/Pill.qml
         qml/Fold.qml
         qml/UpdateCard.qml
-        qml/CardButtons.qml
         qml/CardFrame.qml
         qml/CardHead.qml
         qml/CardNote.qml
-        qml/CardFact.qml
         qml/CardProgress.qml
-        qml/CardLooking.qml
         qml/CardRow.qml
         qml/RestorePointChoice.qml
         qml/SpaceCard.qml
@@ -121,6 +122,29 @@ qt_add_resources(split-rock "sheet"
         qml/SettingsWindow.qml
         qml/WheelScroll.qml
         qml/WindowBar.qml
+        qml/Amounts.js
+        qml/Porch.qml
+        qml/Motion.js
+        qml/AppPicture.qml
+        qml/AppsPicture.qml
+        qml/BringPicture.qml
+        qml/ChangesPicture.qml
+        qml/FactTile.qml
+        qml/Flies.qml
+        qml/GridCell.qml
+        qml/HealthPicture.qml
+        qml/InstallPicture.qml
+        qml/LogTile.qml
+        qml/LookingTile.qml
+        qml/NoteTile.qml
+        qml/PcPicture.qml
+        qml/ProtectorPicture.qml
+        qml/RestorePicture.qml
+        qml/SpacePicture.qml
+        qml/StepTile.qml
+        qml/TidyPicture.qml
+        qml/TileGrid.qml
+        qml/PorchArt.js
 )
 target_link_libraries(split-rock PRIVATE splitrock_core splitrock_codex Qt6::DBus Qt6::Gui Qt6::Quick)
 # The windows' own bar, the same folder in every Good Input app
@@ -133,6 +157,9 @@ function(splitrock_topbar target)
         FILES ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/data/io.github.carlsonjm.SplitRock.svg)
 endfunction()
 splitrock_topbar(split-rock)
+# The lake shore the Helpers' pictures look out on (scene/README.md).
+include(scene/scene.cmake)
+goodinput_scene(split-rock)
 
 # The developer install (install.sh), for every account on this computer: the
 # program, its desktop file, its icon, and the guide and the tour. Milestone 3

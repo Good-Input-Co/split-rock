@@ -274,7 +274,7 @@ QString pieceVersion(const QString &from, const QString &to, bool step)
         return QStringLiteral("New · %1").arg(plain(to));
     if (plain(from) == plain(to))
         return QStringLiteral("%1 · new build").arg(plain(to));
-    return QStringLiteral("%1 → %2%3").arg(plain(from), plain(to), step ? QStringLiteral(" · new version") : QString());
+    return QStringLiteral("%1 → %2").arg(plain(from), plain(to));
 }
 
 // A big piece's name: a long-term kernel beside the usual one says so.
@@ -450,6 +450,14 @@ QStringList SystemUpdate::Plan::fingerprint() const
     return found;
 }
 
+namespace {
+struct Parcel {
+    QString name;
+    qint64 bytes = 0;
+    int count = 0;
+};
+} // namespace
+
 QVariantMap SystemUpdate::Plan::toMap() const
 {
     QVariantList pieces;
@@ -470,6 +478,27 @@ QVariantMap SystemUpdate::Plan::toMap() const
         }
     }
     std::stable_sort(named.begin(), named.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+    // What the card's picture stacks up: each big piece and each app with
+    // what it costs to download, and the system's own parts together.
+    QList<Parcel> parcels;
+    Parcel rest;
+    for (const Package &p : list) {
+        const QString name = p.piece.isEmpty() ? p.known : p.piece;
+        Parcel *parcel = &rest;
+        if (!name.isEmpty()) {
+            auto same = std::find_if(parcels.begin(), parcels.end(), [&name](const Parcel &known) { return known.name == name; });
+            if (same == parcels.end())
+                same = parcels.insert(parcels.end(), {name});
+            parcel = &*same;
+        }
+        parcel->bytes += std::max<qint64>(0, p.size);
+        ++parcel->count;
+    }
+    if (rest.count > 0)
+        parcels.append(rest);
+    QVariantList parcelRows;
+    for (const Parcel &p : std::as_const(parcels))
+        parcelRows.append(QVariantMap{{QStringLiteral("name"), p.name}, {QStringLiteral("bytes"), p.bytes}, {QStringLiteral("count"), p.count}});
     QVariantList namedRows;
     for (const auto &[name, bytes] : std::as_const(named))
         namedRows.append(QVariantMap{{QStringLiteral("name"), name},
@@ -493,6 +522,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("pieces"), pieces},
             {QStringLiteral("named"), namedRows},
             {QStringLiteral("parts"), parts},
+            {QStringLiteral("parcels"), parcelRows},
             {QStringLiteral("appIds"), appIds},
             {QStringLiteral("appNames"), [this] {
                  QStringList names;

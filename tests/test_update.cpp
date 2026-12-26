@@ -702,7 +702,7 @@ private Q_SLOTS:
         QVERIFY2(versions.contains(QStringLiteral("Linux kernel:7.3.6 → 7.3.7")), qPrintable(all));
         QVERIFY2(versions.contains(QStringLiteral("Linux kernel (LTS):6.18.65 → 6.18.66")), qPrintable(all));
         QVERIFY2(versions.contains(QStringLiteral("Shuffle:Small update")), qPrintable(all));
-        QVERIFY2(versions.contains(QStringLiteral("KWin, which draws the windows:6.8.3 → 6.9.0 · new version")), qPrintable(all));
+        QVERIFY2(versions.contains(QStringLiteral("KWin, which draws the windows:6.8.3 → 6.9.0")), qPrintable(all));
         QVERIFY(!all.contains(QLatin1String("2026")));
     }
 

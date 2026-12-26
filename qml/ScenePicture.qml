@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Window
+import co.goodinput.scene
+import "qrc:/goodinput/scene"
 
 // A Helper's picture: a room by the lake that keeps the hour and the season,
 // with what the picture is about in front (docs/LOOK.md). The drawing is 360
@@ -8,85 +9,108 @@ import QtQuick.Window
 // left shows more of the house, never a stretched one.
 Item {
     id: scene
-    // The room's drawing in assets/scenes, and the colour of its wall until
-    // it is drawn.
+    // The one thing that moves it, from the Helper's page.
+    required property SceneClock clock
+    // The room's file in assets/scenes. Its part "back" is the wall, "over"
+    // what stands before the windows, and "glow", where it has one, the lamp.
     required property string room
-    property color wall: theme.inset
+    // A place out of doors lays its own ground, trees and sky, in its own
+    // order; the rest here is for a room.
+    property bool indoors: true
+    readonly property string file: ":/assets/scenes/" + room + ".svg"
+    // The windows onto the lake: x, y, width and height, the part of the
+    // shore each shows, and where the sun passes.
+    property var windows: []
+    // Where sunlight falls through them: x, y, width, height.
+    property var light: []
+    property bool lamp: false
+    // Children are placed and sized in the drawing's own units.
     default property alias content: stage.data
 
-    // How many pixels one unit of the drawing takes.
+    readonly property var day: clock.day
+    // How many pixels one unit of the drawing takes, and the part of the
+    // drawing that shows.
     readonly property real unit: Math.max(0.1, Math.min(width / 360, height / 340))
-    // Small motions rest while the window isn't in use.
-    readonly property bool lively: Window.window !== null && Window.window.active && visible
-
-    property date now: new Date()
-    readonly property string hour: now.getHours() < 7 || now.getHours() >= 20 ? "night" : now.getHours() >= 17 ? "evening" : "day"
-    readonly property string season: ["winter", "winter", "spring", "spring", "spring", "summer", "summer", "summer",
-                                      "autumn", "autumn", "autumn", "winter"][now.getMonth()]
-
-    function picture(name, box) {
-        return "image://scene/" + name + "/" + hour + "/" + season + "/" + [box.x, box.y, box.width, box.height].map(n => n.toFixed(2)).join(",")
+    readonly property rect view: Qt.rect(150 - width / unit / 2, 320 - height / unit, width / unit, height / unit)
+    function shows(x, y, w, h) {
+        return x < view.x + view.width && x + w > view.x && y < view.y + view.height && y + h > view.y
     }
-    function pixels(box) {
-        return Qt.size(Math.max(1, Math.round(box.width * unit * Screen.devicePixelRatio)),
-                       Math.max(1, Math.round(box.height * unit * Screen.devicePixelRatio)))
-    }
-
     clip: true
 
-    Timer {
-        interval: 60000
-        repeat: true
-        running: scene.visible
-        triggeredOnStart: false
-        onTriggered: scene.now = new Date()
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: scene.wall
-    }
-
-    // The room fills the picture. While the window is being resized the last
-    // one stays, cut to fit, and the right one is drawn once it settles.
-    Image {
-        id: backdrop
-        property rect box
-        anchors.fill: parent
-        fillMode: Image.PreserveAspectCrop
-        verticalAlignment: Image.AlignBottom
-        asynchronous: true
-        retainWhileLoading: true
-        source: box.width > 0 ? scene.picture(scene.room, box) : ""
-        sourceSize: box.width > 0 ? scene.pixels(box) : Qt.size(1, 1)
-        function settle() {
-            if (scene.width < 1 || scene.height < 1)
-                return
-            const w = scene.width / scene.unit
-            const h = scene.height / scene.unit
-            box = Qt.rect(150 - w / 2, 320 - h, w, h)
-        }
-        Component.onCompleted: settle()
-    }
-    Timer {
-        id: settling
-        interval: backdrop.box.width > 0 ? 120 : 0
-        onTriggered: backdrop.settle()
-    }
-    onWidthChanged: settling.restart()
-    onHeightChanged: settling.restart()
-
-    // The room darkens with the hour; what the picture is about stays lit.
-    Rectangle {
-        anchors.fill: parent
-        color: scene.hour === "night" ? "#0B1530" : "#5A1F3C"
-        opacity: scene.hour === "night" ? 0.4 : scene.hour === "evening" ? 0.17 : 0
-    }
-
-    // Children are placed in the drawing's units, times unit.
     Item {
-        id: stage
-        x: scene.width / 2 - 150 * scene.unit
-        y: scene.height - 320 * scene.unit
+        x: -scene.view.x * scene.unit
+        y: -scene.view.y * scene.unit
+        scale: scene.unit
+        transformOrigin: Item.TopLeft
+
+        Loader {
+            active: scene.indoors
+            sourceComponent: SceneLayer { picture: scene; name: "back" }
+        }
+        Repeater {
+            model: scene.windows
+            Loader {
+                required property var modelData
+                x: modelData.x
+                y: modelData.y
+                width: modelData.width
+                height: modelData.height
+                active: scene.shows(x, y, width, height)
+                sourceComponent: Lake {
+                    clock: scene.clock
+                    zoom: scene.unit
+                    view: modelData.view
+                    high: modelData.high
+                    trees: modelData.trees !== false
+                    falls: modelData.falls !== false
+                }
+            }
+        }
+        // It leans and slides as the day goes, and is gone by evening.
+        Repeater {
+            model: scene.light
+            Drawn {
+                id: ray
+                required property var modelData
+                readonly property real w: modelData.width
+                readonly property real h: modelData.height
+                day: scene.day
+                zoom: scene.unit
+                x: modelData.x
+                y: modelData.y
+                box: Qt.rect(0, 0, w, h)
+                drawing: `<path d="M0 0h${w * 0.46}v${h * 0.42}h${-w * 0.46}zM${w * 0.54} 0h${w * 0.46}v${h * 0.42}h${-w * 0.46}zM0 ${h * 0.5}h${w * 0.46}v${h * 0.5}h${-w * 0.46}zM${w * 0.54} ${h * 0.5}h${w * 0.46}v${h * 0.5}h${-w * 0.46}z" fill="#FFE1A1"/>`
+                opacity: scene.day.ry
+                visible: opacity > 0.01
+                transform: Matrix4x4 {
+                    matrix: Qt.matrix4x4(1, Math.tan(scene.day.lean * Math.PI / 180), 0, scene.day.rayX, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+                }
+            }
+        }
+        Loader {
+            active: scene.indoors && SceneHost.holds(scene.file, "over")
+            sourceComponent: SceneLayer { picture: scene; name: "over" }
+        }
+        // The room darkens with the hour; what the picture is about stays lit.
+        Rectangle {
+            visible: scene.indoors
+            x: scene.view.x
+            y: scene.view.y
+            width: scene.view.width
+            height: scene.view.height
+            color: scene.day.dc
+            opacity: scene.day.da
+        }
+        Item { id: stage }
+        Loader {
+            active: scene.lamp
+            sourceComponent: SceneLayer {
+                picture: scene
+                name: "glow"
+                detail: 0.5
+                opacity: scene.day.go
+                visible: opacity > 0.01
+            }
+        }
     }
 }
