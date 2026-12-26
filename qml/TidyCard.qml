@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Tidy up Downloads card: what has piled up in Downloads and on the
@@ -125,173 +124,181 @@ HelperPage {
         objectName: "tidyGroups"
         visible: card.stage === "ready"
         title: "What could go"
-        Repeater {
-            model: card.stage === "ready" ? card.groups : []
-            Column {
-                id: group
-                required property var modelData
-                readonly property bool open: card.opened[group.modelData.id] === true
-                width: parent.width
-
-                // Opens it to its files, or folds them away.
-                function toggle() {
-                    const next = Object.assign({}, card.opened)
-                    next[group.modelData.id] = !group.open
-                    card.opened = next
-                }
-
-                // The group: a tap on the box ticks every file; anywhere else
-                // opens it to its files.
-                Rectangle {
-                    objectName: "tidy-" + group.modelData.id
-                    width: parent.width
-                    height: Math.max(56, groupText.implicitHeight + 16)
-                    radius: theme.cardRadius
-                    color: openArea.pressed ? theme.line : openArea.containsMouse ? theme.chip : theme.inset
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                    Accessible.role: Accessible.Button
-                    Accessible.name: group.modelData.title
-                    Accessible.onPressAction: group.toggle()
-                    Accessible.onToggleAction: card.job.choose(group.modelData.id, !group.modelData.chosen)
-
-                    MouseArea {
-                        id: openArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: group.toggle()
-                    }
-                    Item {
-                        objectName: "tidyTick-" + group.modelData.id
-                        x: 4; width: 44; height: parent.height
-                        Tick {
-                            anchors.centerIn: parent
-                            checked: group.modelData.chosen
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: card.job.choose(group.modelData.id, !group.modelData.chosen)
-                        }
-                        function clicked() { card.job.choose(group.modelData.id, !group.modelData.chosen) }
-                    }
-                    Rectangle {
-                        x: 52
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 36; height: 36; radius: 18
-                        color: theme.key
-                        Icon {
-                            anchors.centerIn: parent
-                            width: 18; height: 18
-                            stroke: 1.9
-                            path: card.signs[group.modelData.id] || Icons.file
-                            color: theme.text
-                        }
-                    }
-                    Column {
-                        id: groupText
-                        x: 102
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - x - 12 - groupEnd.width - 12
-                        spacing: 1
-                        Text {
-                            width: parent.width
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            text: group.modelData.title
-                            color: theme.text
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                        }
-                        Text {
-                            width: parent.width
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            text: group.modelData.detail
-                            color: theme.quiet
-                            font.pixelSize: 14
-                        }
-                    }
-                    Row {
-                        id: groupEnd
-                        anchors.right: parent.right
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 12
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            textFormat: Text.PlainText
-                            text: group.modelData.size
-                            color: group.modelData.chosen ? theme.text : theme.quiet
-                            font.pixelSize: 14
-                            font.weight: Font.DemiBold
-                        }
-                        Icon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 16; height: 16
-                            rotation: group.open ? 0 : -90
-                            path: Icons.chevron
-                            color: theme.quiet
-                            Behavior on rotation { NumberAnimation { duration: 120 } }
-                        }
-                    }
-                }
-
-                // Its files, each with its own tick, indented under it.
+        // Two beside each other where one would be too wide to read across.
+        Grid {
+            id: sides
+            readonly property real each: (width - columnSpacing * (columns - 1)) / columns
+            width: parent.width
+            columns: width >= 1200 ? 2 : 1
+            columnSpacing: 24
+            Repeater {
+                model: card.stage === "ready" ? card.groups : []
                 Column {
-                    visible: group.open
-                    x: 44
-                    width: parent.width - 44
-                    Repeater {
-                        model: group.open ? group.modelData.files : []
-                        Rectangle {
-                            id: fileRow
-                            required property var modelData
-                            objectName: "tidyFile-" + fileRow.modelData.name
-                            width: parent.width
-                            height: 44
-                            radius: theme.cardRadius
-                            color: fileArea.pressed ? theme.line : fileArea.containsMouse ? theme.chip : theme.inset
-                            Accessible.role: Accessible.CheckBox
-                            Accessible.name: fileRow.modelData.name
-                            Accessible.checkable: true
-                            Accessible.checked: fileRow.modelData.chosen
-                            Accessible.onPressAction: fileRow.clicked()
-                            Accessible.onToggleAction: fileRow.clicked()
-                            function clicked() { card.job.chooseFile(fileRow.modelData.path, !fileRow.modelData.chosen) }
-                            MouseArea {
-                                id: fileArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: fileRow.clicked()
-                            }
+                    id: group
+                    required property var modelData
+                    readonly property bool open: card.opened[group.modelData.id] === true
+                    width: sides.each
+
+                    // Opens it to its files, or folds them away.
+                    function toggle() {
+                        const next = Object.assign({}, card.opened)
+                        next[group.modelData.id] = !group.open
+                        card.opened = next
+                    }
+
+                    // The group: a tap on the box ticks every file; anywhere else
+                    // opens it to its files.
+                    Rectangle {
+                        objectName: "tidy-" + group.modelData.id
+                        width: parent.width
+                        height: Math.max(56, groupText.implicitHeight + 16)
+                        radius: theme.cardRadius
+                        color: openArea.pressed ? theme.line : openArea.containsMouse ? theme.chip : theme.inset
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: group.modelData.title
+                        Accessible.onPressAction: group.toggle()
+                        Accessible.onToggleAction: card.job.choose(group.modelData.id, !group.modelData.chosen)
+
+                        MouseArea {
+                            id: openArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: group.toggle()
+                        }
+                        Item {
+                            objectName: "tidyTick-" + group.modelData.id
+                            x: 4; width: 44; height: parent.height
                             Tick {
-                                x: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                checked: fileRow.modelData.chosen
+                                anchors.centerIn: parent
+                                checked: group.modelData.chosen
                             }
-                            Text {
-                                x: 44
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - x - 12 - fileEnd.width - 12
-                                elide: Text.ElideMiddle
-                                textFormat: Text.PlainText
-                                text: fileRow.modelData.name
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: card.job.choose(group.modelData.id, !group.modelData.chosen)
+                            }
+                            function clicked() { card.job.choose(group.modelData.id, !group.modelData.chosen) }
+                        }
+                        Rectangle {
+                            x: 52
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 36; height: 36; radius: 18
+                            color: theme.key
+                            Icon {
+                                anchors.centerIn: parent
+                                width: 18; height: 18
+                                stroke: 1.9
+                                path: card.signs[group.modelData.id] || Icons.file
                                 color: theme.text
-                                font.pixelSize: 14
+                            }
+                        }
+                        Column {
+                            id: groupText
+                            x: 102
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - x - 12 - groupEnd.width - 12
+                            spacing: 1
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.PlainText
+                                text: group.modelData.title
+                                color: theme.text
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
                             }
                             Text {
-                                id: fileEnd
-                                anchors.right: parent.right
-                                anchors.rightMargin: 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, parent.width * 0.55)
-                                elide: Text.ElideLeft
+                                width: parent.width
+                                wrapMode: Text.WordWrap
                                 textFormat: Text.PlainText
-                                text: fileRow.modelData.detail + " · " + fileRow.modelData.size
+                                text: group.modelData.detail
                                 color: theme.quiet
                                 font.pixelSize: 14
+                            }
+                        }
+                        Row {
+                            id: groupEnd
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                textFormat: Text.PlainText
+                                text: group.modelData.size
+                                color: group.modelData.chosen ? theme.text : theme.quiet
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 16; height: 16
+                                rotation: group.open ? 0 : -90
+                                path: Icons.chevron
+                                color: theme.quiet
+                                Behavior on rotation { NumberAnimation { duration: 120 } }
+                            }
+                        }
+                    }
+
+                    // Its files, each with its own tick, indented under it.
+                    Column {
+                        visible: group.open
+                        x: 44
+                        width: parent.width - 44
+                        Repeater {
+                            model: group.open ? group.modelData.files : []
+                            Rectangle {
+                                id: fileRow
+                                required property var modelData
+                                objectName: "tidyFile-" + fileRow.modelData.name
+                                width: parent.width
+                                height: 44
+                                radius: theme.cardRadius
+                                color: fileArea.pressed ? theme.line : fileArea.containsMouse ? theme.chip : theme.inset
+                                Accessible.role: Accessible.CheckBox
+                                Accessible.name: fileRow.modelData.name
+                                Accessible.checkable: true
+                                Accessible.checked: fileRow.modelData.chosen
+                                Accessible.onPressAction: fileRow.clicked()
+                                Accessible.onToggleAction: fileRow.clicked()
+                                function clicked() { card.job.chooseFile(fileRow.modelData.path, !fileRow.modelData.chosen) }
+                                MouseArea {
+                                    id: fileArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: fileRow.clicked()
+                                }
+                                Tick {
+                                    x: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    checked: fileRow.modelData.chosen
+                                }
+                                Text {
+                                    x: 44
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - x - 12 - fileEnd.width - 12
+                                    elide: Text.ElideMiddle
+                                    textFormat: Text.PlainText
+                                    text: fileRow.modelData.name
+                                    color: theme.text
+                                    font.pixelSize: 14
+                                }
+                                Text {
+                                    id: fileEnd
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, parent.width * 0.55)
+                                    elide: Text.ElideLeft
+                                    textFormat: Text.PlainText
+                                    text: fileRow.modelData.detail + " · " + fileRow.modelData.size
+                                    color: theme.quiet
+                                    font.pixelSize: 14
+                                }
                             }
                         }
                     }

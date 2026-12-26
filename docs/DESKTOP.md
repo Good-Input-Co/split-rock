@@ -11,8 +11,10 @@ The desktop file id is `io.github.carlsonjm.SplitRock`, and it is every window's
 application id, so a window tool such as Kadunce knows a Helper's window as
 Split Rock's.
 The desktop file is `data/io.github.carlsonjm.SplitRock.desktop.in`. It names
-the program and its icon for the windows and Core's notices. It is hidden from
-the launcher, because without a Helper there is nothing to open. `install.sh`
+the program and its icon for the windows and Core's notices, and it is the one
+entry in the launcher, Helpers, for a desktop without Search. It opens Health
+check, whose name opens the menu of them all. It gives none of the Helpers' own
+words to be found by: Search lists each Helper by those already. `install.sh`
 installs it, with the program, its icon, Core, the guide and the tour, for
 every account; `uninstall.sh` removes them. That is a developer install, not a
 package.
