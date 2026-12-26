@@ -7,6 +7,8 @@
 #include <QObject>
 #include <QVariantMap>
 
+class QDBusServiceWatcher;
+
 namespace splitrock::core {
 
 class Core;
@@ -61,7 +63,26 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool RemoveLayout(const QString &id);
     Q_SCRIPTABLE bool SetLayoutAtSignIn(const QString &id, bool on);
 
+    // Core seen from outside (docs/CORE.md § What Core sees).
+    Q_SCRIPTABLE bool Awake() const;
+    Q_SCRIPTABLE void SetAwake(bool on);
+    Q_SCRIPTABLE QList<QVariantMap> Sees() const;
+    Q_SCRIPTABLE QList<QVariantMap> Looks() const;
+    Q_SCRIPTABLE QList<QVariantMap> History();
+    Q_SCRIPTABLE bool OpenChange(const QString &id);
+    // Ask Codex alone calls it, as the person's words leave and as the
+    // answer is in; a caller that ends without saying so is let go.
+    Q_SCRIPTABLE void SetSending(bool on, const QString &what);
+    Q_SCRIPTABLE QVariantMap Sending() const;
+
 Q_SIGNALS:
+    // Core was switched on or off as a whole.
+    Q_SCRIPTABLE void AwakeChanged(bool on);
+    // A look began or ended, by its topic.
+    Q_SCRIPTABLE void Looking(const QString &topic, bool begun);
+    // What History answers changed; a surface asks again.
+    Q_SCRIPTABLE void HistoryChanged();
+    Q_SCRIPTABLE void SendingChanged(bool on, const QString &what);
     Q_SCRIPTABLE void FactChanged(const QVariantMap &fact);
     // The person asked to see the notifications that came in during Do Not
     // Disturb; whatever keeps them opens them, on the display named `screen`
@@ -77,6 +98,11 @@ Q_SIGNALS:
 
 private:
     Core *m_core;
+    void stopSending(const QString &caller);
+    // Who is sending and what, the latest last. Only the program that put
+    // the sign up takes it down, or ends.
+    QList<std::pair<QString, QString>> m_senders;
+    QDBusServiceWatcher *m_sendersWatch = nullptr;
 };
 
 } // namespace splitrock::core

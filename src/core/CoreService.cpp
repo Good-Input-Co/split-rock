@@ -5,6 +5,7 @@
 
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDBusServiceWatcher>
 
 namespace splitrock::core {
 
@@ -17,6 +18,10 @@ CoreService::CoreService(Core *core, QObject *parent)
     connect(m_core, &Core::layoutsChanged, this, &CoreService::LayoutsChanged);
     connect(m_core, &Core::actionsChanged, this, &CoreService::ActionsChanged);
     connect(m_core, &Core::layoutOpened, this, &CoreService::LayoutOpened);
+    connect(m_core, &Core::awakeChanged, this, &CoreService::AwakeChanged);
+    connect(m_core, &Core::looking, this, &CoreService::Looking);
+    connect(m_core, &Core::historyChanged, this, &CoreService::HistoryChanged);
+    connect(m_core, &Core::sendingChanged, this, &CoreService::SendingChanged);
 }
 
 bool CoreService::publish(QDBusConnection bus)
@@ -131,6 +136,73 @@ bool CoreService::RemoveLayout(const QString &id)
 bool CoreService::SetLayoutAtSignIn(const QString &id, bool on)
 {
     return m_core->setLayoutAtSignIn(id, on);
+}
+
+bool CoreService::Awake() const
+{
+    return m_core->awake();
+}
+
+void CoreService::SetAwake(bool on)
+{
+    m_core->setAwake(on);
+}
+
+QList<QVariantMap> CoreService::Sees() const
+{
+    return m_core->sees();
+}
+
+QList<QVariantMap> CoreService::Looks() const
+{
+    return m_core->looks();
+}
+
+QList<QVariantMap> CoreService::History()
+{
+    return m_core->history();
+}
+
+bool CoreService::OpenChange(const QString &id)
+{
+    return m_core->openChange(id);
+}
+
+void CoreService::SetSending(bool on, const QString &what)
+{
+    const QString caller = calledFromDBus() ? message().service() : QString();
+    if (!on) {
+        stopSending(caller);
+        return;
+    }
+    if (calledFromDBus()) {
+        if (!m_sendersWatch) {
+            m_sendersWatch = new QDBusServiceWatcher(caller, connection(), QDBusServiceWatcher::WatchForUnregistration, this);
+            connect(m_sendersWatch, &QDBusServiceWatcher::serviceUnregistered, this, &CoreService::stopSending);
+        } else if (!m_sendersWatch->watchedServices().contains(caller)) {
+            m_sendersWatch->addWatchedService(caller);
+        }
+    }
+    m_senders.removeIf([&caller](const auto &sender) { return sender.first == caller; });
+    m_senders.append({caller, what});
+    m_core->setSending(true, what);
+}
+
+void CoreService::stopSending(const QString &caller)
+{
+    if (m_senders.removeIf([&caller](const auto &sender) { return sender.first == caller; }) == 0)
+        return;
+    if (m_sendersWatch)
+        m_sendersWatch->removeWatchedService(caller);
+    if (m_senders.isEmpty())
+        m_core->setSending(false, QString());
+    else
+        m_core->setSending(true, m_senders.constLast().second);
+}
+
+QVariantMap CoreService::Sending() const
+{
+    return {{QStringLiteral("on"), m_core->sending()}, {QStringLiteral("what"), m_core->sendingWhat()}};
 }
 
 } // namespace splitrock::core

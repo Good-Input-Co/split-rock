@@ -1925,3 +1925,18 @@ leaves, says something false in the one place people look first.
 Rejected: a picture for its own sake, the same whatever the Helper found; a
 smallest size for small amounts, which made them look bigger than they are; and
 rescaling to what is left, which made one layer grow as another was unticked.
+
+## Core says when it looks, and can be told to stop
+
+Core tells the desktop when a look begins and ends, everything it can see and
+can't, today's looks, and what changed lately, so a surface can show it as it
+is. One switch closes its eyes: every look stops, and Protector stays on guard,
+since it is the register's and has its own.
+
+Why: a program that watches in the background is trusted when a person can see
+it watch, see what it holds, and stop it. The product owner approved the corner
+that shows this on 26 December.
+
+Rejected: a sign that moves to look alive, which says nothing true; stopping
+Protector with the same switch, which would leave a person open to harm without
+meaning it; and calling Core an AI, which it isn't.

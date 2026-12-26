@@ -149,7 +149,7 @@ bool Helpers::openChore(const QString &asked, const QString &query)
     else if (name == QLatin1String("report"))
         m_report->check();
     else if (name == QLatin1String("changes"))
-        m_recent->check();
+        m_recent->checkAt(query);
     else if (name == QLatin1String("tidy"))
         m_tidy->check();
     else if (name == QLatin1String("bring"))

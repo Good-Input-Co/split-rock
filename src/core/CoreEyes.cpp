@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Core seen from outside (docs/CORE.md § What Core sees): when it looks, what
+// it saw today, all it can see, what changed on the computer lately, and the
+// one switch that closes its eyes.
+#include "core/Core.h"
+
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QSettings>
+
+#include <utility>
+
+namespace splitrock::core {
+
+namespace {
+
+const QString Codex = QStringLiteral("codex");
+constexpr int LooksKept = 40;
+
+QString counted(int count, const QString &one, const QString &many)
+{
+    return QStringLiteral("%1 %2").arg(count).arg(count == 1 ? one : many);
+}
+
+// What a look is called when it is written down.
+QString titleOf(const QString &topic)
+{
+    static const QHash<QString, QString> titles{
+        {QStringLiteral("storage"), QStringLiteral("Home drive")},
+        {QStringLiteral("updates"), QStringLiteral("Updates")},
+        {QStringLiteral("downloads"), QStringLiteral("Downloads and Desktop")},
+        {QStringLiteral("devices"), QStringLiteral("Devices")},
+        {QStringLiteral("settings"), QStringLiteral("Desktop settings")},
+        {QStringLiteral("health"), QStringLiteral("Health")},
+        {QStringLiteral("protector"), QStringLiteral("Protector")},
+        {Codex, QStringLiteral("Codex")},
+    };
+    return titles.value(topic, topic);
+}
+
+} // namespace
+
+std::optional<QList<QVariantMap>> readHistoryLook(const QByteArray &printed)
+{
+    const QJsonObject look = QJsonDocument::fromJson(printed).object();
+    if (look.value(QStringLiteral("look")).toString() != QLatin1String("changes")
+        || look.value(QStringLiteral("version")).toInt() != 1)
+        return std::nullopt;
+    QList<QVariantMap> list;
+    for (const QJsonValue &value : look.value(QStringLiteral("found")).toObject().value(QStringLiteral("items")).toArray()) {
+        const QJsonObject item = value.toObject();
+        QVariantMap change;
+        for (const char *key : {"id", "at", "day", "kind", "title", "detail", "action", "actionLabel", "way"})
+            change.insert(QLatin1String(key), item.value(QLatin1String(key)).toString());
+        // What changed says the time at the end of its line; here it is in `at`.
+        static const QRegularExpression time(QStringLiteral(" · \\d{1,2}:\\d\\d( ?[ap]m)?(?= · |$)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+        change.insert(QStringLiteral("detail"), change.value(QStringLiteral("detail")).toString().remove(time));
+        QStringList exact;
+        for (const QJsonValue &line : item.value(QStringLiteral("exact")).toArray())
+            exact.append(line.toString());
+        change.insert(QStringLiteral("exact"), exact);
+        if (!change.value(QStringLiteral("id")).toString().isEmpty())
+            list.append(change);
+    }
+    return list;
+}
+
+bool Core::awake() const
+{
+    return QSettings(m_settings, QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool();
+}
+
+void Core::setAwake(bool on)
+{
+    if (awake() == on)
+        return;
+    setSetting(QStringLiteral("Enabled"), on);
+    write(on ? QStringLiteral("Core  You opened its eyes; it looks again.")
+             : QStringLiteral("Core  You closed its eyes; it stops looking until you open them."));
+    noticeAwake();
+}
+
+void Core::noticeAwake()
+{
+    const bool on = awake();
+    if (on == m_awake)
+        return;
+    m_awake = on;
+    if (!on) {
+        for (const QString &topic : std::exchange(m_looking, {}))
+            Q_EMIT looking(topic, false);
+        // What stands on the island goes with it. Protector's stays: it has
+        // its own switch, in the register.
+        for (const QVariantMap &shown : std::as_const(m_shown)) {
+            QVariantMap gone = shown;
+            if (gone.value(QStringLiteral("topic")).toString() == QLatin1String("protector"))
+                continue;
+            gone.insert(QStringLiteral("attention"), QStringLiteral("none"));
+            Q_EMIT factChanged(gone);
+        }
+        Q_EMIT awakeChanged(false);
+        return;
+    }
+    Q_EMIT awakeChanged(true);
+    for (const QVariantMap &fact : facts())
+        Q_EMIT factChanged(fact);
+    check();
+}
+
+void Core::beginLook(const QString &topic)
+{
+    if (!awake() || m_looking.contains(topic))
+        return;
+    m_looking.append(topic);
+    Q_EMIT looking(topic, true);
+}
+
+void Core::endLook(const QString &topic, const QString &found)
+{
+    if (!m_looking.removeOne(topic))
+        return;
+    noteLook(topic, found);
+    Q_EMIT looking(topic, false);
+}
+
+void Core::noteLook(const QString &topic, const QString &found)
+{
+    const QDateTime now = m_hooks.now();
+    m_lookedAt.insert(topic, now);
+    if (found.isEmpty())
+        return;
+    // The same thing found again moves its line up instead of adding one.
+    for (qsizetype i = 0; i < m_looks.size(); ++i) {
+        if (m_looks.at(i).topic == topic && m_looks.at(i).found == found) {
+            m_looks.removeAt(i);
+            break;
+        }
+    }
+    m_looks.prepend({topic, found, now});
+    if (m_looks.size() > LooksKept)
+        m_looks.resize(LooksKept);
+}
+
+QList<QVariantMap> Core::looks() const
+{
+    const QDate today = m_hooks.now().toLocalTime().date();
+    QList<QVariantMap> list;
+    for (const Seen &look : m_looks) {
+        if (look.at.toLocalTime().date() != today)
+            continue;
+        list.append({{QStringLiteral("topic"), look.topic},
+                     {QStringLiteral("title"), titleOf(look.topic)},
+                     {QStringLiteral("found"), look.found},
+                     {QStringLiteral("at"), look.at.toUTC().toString(Qt::ISODate)}});
+    }
+    return list;
+}
+
+void Core::seeSettings(int changed, int kept)
+{
+    m_settingsKept = kept;
+    endLook(QStringLiteral("settings"),
+            changed > 0 ? counted(changed, QStringLiteral("setting changed"), QStringLiteral("settings changed")) : QString());
+}
+
+QList<QVariantMap> Core::sees() const
+{
+    const bool on = awake();
+    QList<QVariantMap> list;
+    const auto add = [&](const QString &id, bool watched, const QString &value, const QString &what, const QString &when) {
+        const QDateTime at = m_lookedAt.value(id);
+        list.append({{QStringLiteral("id"), id},
+                     {QStringLiteral("title"), titleOf(id)},
+                     {QStringLiteral("on"), watched},
+                     {QStringLiteral("value"), !watched ? QStringLiteral("Not looking")
+                                                        : value.isEmpty() ? QStringLiteral("Not looked yet") : value},
+                     {QStringLiteral("what"), what},
+                     {QStringLiteral("when"), when},
+                     {QStringLiteral("looking"), m_looking.contains(id)},
+                     {QStringLiteral("at"), at.isValid() ? at.toUTC().toString(Qt::ISODate) : QString()}});
+    };
+    add(QStringLiteral("storage"), enabled(QStringLiteral("storage")),
+        m_storage.known ? QStringLiteral("%1 free").arg(sizeText(m_storage.freeKb)) : QString(),
+        m_storage.known ? QStringLiteral("How full it is, out of %1. Not what fills it.").arg(sizeText(m_storage.totalKb))
+                        : QStringLiteral("How full it is. Not what fills it."),
+        QStringLiteral("Every 30 minutes"));
+    add(QStringLiteral("updates"), watchesUpdates(), m_updates.known ? m_updates.line : QString(),
+        QStringLiteral("How many wait, for the computer and your apps."), QStringLiteral("Every 6 hours"));
+    add(QStringLiteral("downloads"), watchesTidy() || watchesDownloads(),
+        m_tidyKb < 0 ? QString() : sizeText(m_tidyKb),
+        QStringLiteral("Their size. It reads names only to spot Windows installers."), QStringLiteral("When files arrive, and every 30 minutes"));
+    int devices = 0;
+    for (const int count : m_devicesHere)
+        devices += count;
+    add(QStringLiteral("devices"), watchesDevices(),
+        m_devicesHere.isEmpty() ? QString() : QStringLiteral("%1 connected").arg(devices),
+        QStringLiteral("The names of printers, drives, controllers, screens and paired Bluetooth."),
+        QStringLiteral("When you connect one"));
+    add(QStringLiteral("settings"), on,
+        m_settingsKept < 0 ? QString()
+                           : counted(m_settingsKept, QStringLiteral("change kept"), QStringLiteral("changes kept")),
+        QStringLiteral("The value before and after. It can’t tell which app did it."), QStringLiteral("When one changes"));
+    list.append({{QStringLiteral("id"), QStringLiteral("focus")},
+                 {QStringLiteral("title"), QStringLiteral("Notifications")},
+                 {QStringLiteral("on"), watchesFocus()},
+                 {QStringLiteral("value"), watchesFocus() ? QStringLiteral("Only how many") : QStringLiteral("Not looking")},
+                 {QStringLiteral("what"), QStringLiteral("How many wait during Do Not Disturb. Never what they say.")},
+                 {QStringLiteral("when"), QStringLiteral("During Do Not Disturb")},
+                 {QStringLiteral("looking"), false},
+                 {QStringLiteral("at"), QString()}});
+    add(QStringLiteral("health"), enabled(QStringLiteral("health")), m_health.known ? m_health.line : QString(),
+        QStringLiteral("Services that stopped, the battery, and the rest of what Health check lists."), QStringLiteral("Once a week"));
+    // Protector is the register's, with its own switch, so closing Core's
+    // eyes leaves it on guard. Only where it is set up.
+    if (m_protectorHere) {
+        add(QStringLiteral("protector"), true, QStringLiteral("On guard"),
+            QStringLiteral("New downloads, what starts by itself, and who opens saved passwords."), QStringLiteral("Always"));
+    }
+    return list;
+}
+
+QList<QVariantMap> Core::history()
+{
+    // Asked for by a person looking at it, so an old list is read again.
+    if (!m_historyAt.isValid() || m_historyAt.secsTo(m_hooks.now()) >= HistoryFreshSeconds)
+        refreshHistory();
+    return m_history;
+}
+
+void Core::historyMoved()
+{
+    if (awake())
+        refreshHistory();
+}
+
+void Core::refreshHistory()
+{
+    if (!m_hooks.readHistory)
+        return;
+    if (m_historyReading) {
+        // Something changed while it was read: once more when it is done.
+        m_historyAgain = true;
+        return;
+    }
+    m_historyReading = true;
+    m_hooks.readHistory([this](const std::optional<QList<QVariantMap>> &read) {
+        m_historyReading = false;
+        if (read) {
+            m_historyAt = m_hooks.now();
+            if (*read != m_history) {
+                m_history = *read;
+                Q_EMIT historyChanged();
+            }
+        }
+        if (std::exchange(m_historyAgain, false))
+            refreshHistory();
+    });
+}
+
+bool Core::openChange(const QString &id)
+{
+    for (const QVariantMap &change : std::as_const(m_history)) {
+        if (change.value(QStringLiteral("id")).toString() != id)
+            continue;
+        write(QStringLiteral("History  You opened %1.").arg(change.value(QStringLiteral("title")).toString()));
+        if (m_hooks.openCard)
+            m_hooks.openCard(QStringLiteral("changes"), id);
+        return true;
+    }
+    return false;
+}
+
+void Core::setSending(bool on, const QString &what)
+{
+    if (on == m_sending && (!on || what == m_sendingWhat))
+        return;
+    if (!on)
+        noteLook(Codex, m_sendingWhat);
+    m_sending = on;
+    m_sendingWhat = on ? what : QString();
+    Q_EMIT sendingChanged(m_sending, m_sendingWhat);
+}
+
+} // namespace splitrock::core
