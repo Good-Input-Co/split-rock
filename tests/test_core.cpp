@@ -90,6 +90,8 @@ struct Desk {
     bool shuffle = false;
     // Shuffle's trial as inputOS keeps it, and pages opened in the browser.
     TrialLook trial;
+    // The backup to another drive, as its program left word of it.
+    BackupLook backup;
     QStringList urlsOpened;
     SavedThings savedThings;
     Welcome welcome = Welcome::None;
@@ -128,6 +130,7 @@ struct Desk {
         hooks.promptSignOut = [this] { ++signOutsAsked; };
         hooks.shuffle = [this] { return shuffle; };
         hooks.trial = [this](const QDate &) { return trial; };
+        hooks.backup = [this] { return backup; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
         hooks.savedThings = [this] { return savedThings; };
         hooks.welcome = [this] { return welcome; };
@@ -590,7 +593,7 @@ private Q_SLOTS:
         QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("install"), QStringLiteral("apps"),
                                    QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("health"),
                                    QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore"),
-                                   QStringLiteral("bring"), QStringLiteral("pc")}));
+                                   QStringLiteral("backup"), QStringLiteral("bring"), QStringLiteral("pc")}));
         for (const QVariantMap &action : Core::actions())
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
         // Without an app store, Add the app store comes just before Install
@@ -612,7 +615,7 @@ private Q_SLOTS:
         QStringList reports;
         for (const QVariantMap &action : Core::actions(false, true, true, true))
             reports.append(action.value(QStringLiteral("id")).toString());
-        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("restore")) + 1);
+        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("backup")) + 1);
         QCOMPARE(reports.size(), ids.size() + 1);
         QVERIFY(!d.core->openAction(QStringLiteral("report"), QString()));
         // As this computer has it: gone from the row and not opened by its
@@ -1115,6 +1118,115 @@ private Q_SLOTS:
         QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
         QCOMPARE(d.ticker.size(), 1);
         QVERIFY(d.ticker.first().startsWith(QStringLiteral("Shuffle trial · 14 days left | ")));
+    }
+
+    void aBackupLeftTooLongIsSaidOnceAtAWeekAndAgainAtTwo()
+    {
+        Desk d;
+        const auto after = [&d](int days) {
+            d.now = d.backup.last.addDays(days).addSecs(3600);
+            d.core->check();
+        };
+        const QString topic = QStringLiteral("backup");
+        // None set up: nothing, ever.
+        d.core->check();
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(!d.core->act(topic, QStringLiteral("open")));
+        d.backup.known = true;
+        d.backup.drive = QStringLiteral("Samsung T7");
+        d.backup.made = d.backup.last = Start;
+        after(6);
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(d.ticker.isEmpty());
+        after(7);
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Backup · 7 days since the last one | Plug in Samsung T7 and it catches up by itself")});
+        QCOMPARE(d.topics, QStringList{topic});
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        after(9);
+        QCOMPARE(d.ticker.size(), 1);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("line")).toString(), QStringLiteral("9 days since the last one"));
+        after(14);
+        QCOMPARE(d.ticker.size(), 1);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
+        QVERIFY(d.core->act(topic, QStringLiteral("not-now")));
+        after(20);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        // Kept across a restart: not said again.
+        d.make();
+        d.core->check();
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        after(28);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
+        QVERIFY(d.core->act(topic, QStringLiteral("open")));
+        QCOMPARE(d.opened, QStringList{topic});
+        // The drive came back: settled, and the next time starts over.
+        d.backup.last = d.now;
+        d.core->check();
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(d.logbook().contains(QStringLiteral("Backup  Settled at Backed up today, To Samsung T7.")));
+        after(8);
+        QCOMPARE(d.ticker.size(), 2);
+    }
+
+    void aBackupThatNeedsThePersonIsSaidTheSameDay()
+    {
+        const auto said = [](const QString &failed, int days, bool damaged = false) {
+            BackupLook look;
+            look.known = true;
+            look.drive = QStringLiteral("Samsung T7");
+            look.last = Start;
+            look.failed = failed;
+            look.damaged = damaged;
+            const BackupFact fact = judge(look, Start.addDays(days));
+            return QStringLiteral("%1 %2").arg(fact.step).arg(fact.words);
+        };
+        QCOMPARE(said({}, 0), QStringLiteral("0 Backed up today, to Samsung T7."));
+        QCOMPARE(said({}, 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("full"), 1), QStringLiteral("1 The drive is full. The last backup didn't fit on Samsung T7."));
+        QCOMPARE(said(QStringLiteral("read-only"), 1), QStringLiteral("1 The drive can't be written to. Samsung T7 can only be read."));
+        QCOMPARE(said(QStringLiteral("no-password"), 0),
+                 QStringLiteral("1 Your password no longer opens it. Change it in Backup, and it does again."));
+        // One pulled out halfway carries on by itself, and an unknown reason
+        // gets a second try.
+        QCOMPARE(said(QStringLiteral("unplugged"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("failed"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("failed"), 2), QStringLiteral("1 2 days since the last one. The last try stopped partway."));
+        QCOMPARE(said({}, 0, true), QStringLiteral("2 Part of it is damaged. Your files on this computer are fine."));
+        // Before the first has finished, from the day it was set up, and a
+        // drive without a name.
+        BackupLook look;
+        look.known = true;
+        look.made = Start;
+        QCOMPARE(judge(look, Start).words, QStringLiteral("The first backup to the backup drive hasn't finished yet."));
+        QCOMPARE(judge(look, Start.addDays(8)).words,
+                 QStringLiteral("The first one hasn't finished. Plug in the backup drive and it catches up by itself."));
+        // More notices, sooner; fewer, later.
+        QCOMPARE(backupLimits(100).ticker, 3);
+        QCOMPARE(backupLimits(0).ticker, 14);
+    }
+
+    void theBackupsNoteIsRead()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("backup.json"));
+        QVERIFY(!readBackup(path).known);
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        write("{\"id\": \"a1\", \"label\": \"Samsung T7\", \"made\": \"2026-10-01T08:00:00+02:00\",\n"
+              " \"last\": {\"time\": \"2026-10-14T21:05:09+02:00\", \"files\": 12}, \"failed\": \"full\", \"sound\": true}");
+        BackupLook look = readBackup(path);
+        QVERIFY(look.known && !look.damaged);
+        QCOMPARE(look.drive, QStringLiteral("Samsung T7"));
+        QCOMPARE(look.failed, QStringLiteral("full"));
+        QCOMPARE(look.last, QDateTime(QDate(2026, 10, 14), QTime(19, 5, 9), QTimeZone::utc()));
+        write("{\"id\": \"a1\", \"made\": \"2026-10-01T08:00:00+02:00\", \"last\": null, \"failed\": null, \"sound\": false}");
+        look = readBackup(path);
+        QVERIFY(look.known && look.damaged && !look.last.isValid());
+        write("half a fi");
+        QVERIFY(!readBackup(path).known);
     }
 
     void inputOSsTrialStatusIsReadForToday()
@@ -3018,7 +3130,7 @@ private Q_SLOTS:
             = bus.call(QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                       QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("Actions")));
         QVERIFY2(actions.isValid(), qPrintable(actions.error().message()));
-        QCOMPARE(actions.value().size(), 11);
+        QCOMPARE(actions.value().size(), 12);
         // Do Not Disturb ended, as the notifications tell it.
         QDBusMessage ended = QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                             QStringLiteral("io.github.carlsonjm.SplitRock.Core"),

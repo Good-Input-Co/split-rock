@@ -21,6 +21,7 @@ target_link_libraries(splitrock_settings PUBLIC Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_settings PRIVATE -Wall -Wextra)
 
 add_library(splitrock_core STATIC
+    src/core/Backups.cpp
     src/app/Admin.cpp
     src/app/Appearance.cpp
     src/app/AnswerText.cpp
@@ -36,6 +37,7 @@ add_library(splitrock_core STATIC
     src/app/PackageNames.cpp
     src/app/TidyUp.cpp
     src/app/BringOver.cpp
+    src/app/Backup.cpp
     src/app/AppInstall.cpp
     src/app/RestorePoints.cpp
     src/app/RecentChanges.cpp
@@ -54,8 +56,22 @@ target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERS
     # The only program Split Rock runs as the administrator.
     SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin"
     # What the Bring your things card runs, as the person.
-    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring")
+    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring"
+    # What the Backup card runs, as the person.
+    SPLIT_ROCK_BACKUP="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-backup")
 install(PROGRAMS src/admin/split-rock-admin DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Backs up to another drive and brings files back, as the person
+# (docs/BACKUP.md). It needs restic.
+install(PROGRAMS src/backup/split-rock-backup DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Its daily run, on for everyone; it does nothing until a backup is set up.
+set(SPLIT_ROCK_BACKUP_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-backup")
+configure_file(data/split-rock-backup.service.in ${CMAKE_CURRENT_BINARY_DIR}/data/split-rock-backup.service @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/split-rock-backup.service data/split-rock-backup.timer
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/data/wants)
+file(CREATE_LINK ../split-rock-backup.timer ${CMAKE_CURRENT_BINARY_DIR}/data/wants/split-rock-backup.timer SYMBOLIC)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/wants/split-rock-backup.timer
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user/timers.target.wants)
 # Brings a person's files and setup over from another system, as the person
 # (docs/BRING.md), for the Bring your things card.
 install(PROGRAMS src/bring/split-rock-bring DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
@@ -77,6 +93,7 @@ qt_add_resources(split-rock "sheet"
     PREFIX "/"
     FILES
         assets/mark.svg
+        assets/scenes/backup.svg
         assets/scenes/bring.svg
         assets/scenes/changes.svg
         assets/scenes/health.svg
@@ -105,6 +122,9 @@ qt_add_resources(split-rock "sheet"
         qml/SpaceCard.qml
         qml/TidyCard.qml
         qml/BringCard.qml
+        qml/BackupCard.qml
+        qml/BackupPicture.qml
+        qml/TileRow.qml
         qml/InstallCard.qml
         qml/RestoreCard.qml
         qml/HealthCard.qml
@@ -190,6 +210,7 @@ install(DIRECTORY tour/plasma DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/to
 add_library(splitrock_core_watch STATIC
     src/core/Attention.cpp
     src/core/Automations.cpp
+    src/core/Backups.cpp
     src/core/Core.cpp
     src/core/CoreLayouts.cpp
     src/core/CoreService.cpp

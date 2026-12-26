@@ -138,6 +138,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/assets/mark.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/backup.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/bring.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/changes.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/health.svg
@@ -163,6 +164,9 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/SpaceCard.qml
         ${PROJECT_SOURCE_DIR}/qml/TidyCard.qml
         ${PROJECT_SOURCE_DIR}/qml/BringCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/BackupCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/BackupPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/TileRow.qml
         ${PROJECT_SOURCE_DIR}/qml/InstallCard.qml
         ${PROJECT_SOURCE_DIR}/qml/RestoreCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthCard.qml
