@@ -63,9 +63,9 @@
 <path d="M-8 69L-2.6239999999999997 82.44H-7.35488z" fill="var(--pd)"/>
 </g>
 </g>
-<path d="M160 138q9-6 19-5t18-2 20 2 20-2 22 2H760V140H160z" fill="var(--rp)"/>
-<path d="M170 139q30-5 60 0t60 0 60 0 460 0V146H170z" fill="var(--lk)"/>
-<path d="M-420 128h70M-250 150h54M-30 126h44M86 122h30M140 146h54M330 150h70M470 132h60M-160 186h80M-330 212h90M300 190h60M420 214h90M40 168h36" fill="none" stroke="var(--rp)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M160 138q9-6 19-5t18-2 20 2 20-2 22 2H2000V140H160z" fill="var(--rp)"/>
+<path d="M170 139q30-5 60 0t60 0 60 0H2000V146H170z" fill="var(--lk)"/>
+<path d="M-420 128h70M-250 150h54M-30 126h44M86 122h30M140 146h54M330 150h70M560 156h64M-160 186h80M-330 212h90M300 190h60M420 214h90M40 168h36M-560 142h60M-700 164h76M-820 136h58M-500 196h70M-640 222h84M-790 206h72M640 188h84M720 222h70M790 164h60M900 200h86M960 150h52M1060 180h74M1110 218h60" fill="none" stroke="var(--rp)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 <g id="hull">
 <path d="M112 224Q222 204 336 212Q222 252 112 224z" fill="#744A24"/>
@@ -169,16 +169,24 @@
 <path d="M104 246q4 18 14-12" fill="none" stroke="#F6EBD6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 <g id="near">
-<path d="M-2000 282q40-6 80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0V1200H-2000z" fill="var(--lk)"/>
-<path d="M126 292h70M232 298h60M320 288h50M170 312h54M400 304h60M300 316h40M520 290h70M150 340h90M300 352h70" fill="none" stroke="var(--rp)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-2000 282q40-6 80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0V1200H-2000z" fill="var(--lk)"/>
+<path d="M126 292h70M232 298h60M320 288h50M170 312h54M400 304h60M300 316h40M520 290h70M150 340h90M300 352h70M640 304h64M760 294h52M840 312h72M980 300h60M1080 290h56M1130 314h50" fill="none" stroke="var(--rp)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 <g id="jetty">
+<rect x="-970" y="262" width="14" height="400" fill="#744A24"/>
+<rect x="-860" y="262" width="14" height="400" fill="#744A24"/>
+<rect x="-750" y="262" width="14" height="400" fill="#744A24"/>
+<rect x="-640" y="262" width="14" height="400" fill="#744A24"/>
+<rect x="-530" y="262" width="14" height="400" fill="#744A24"/>
+<rect x="-420" y="262" width="14" height="400" fill="#744A24"/>
+<rect x="-310" y="262" width="14" height="400" fill="#744A24"/>
+<rect x="-200" y="262" width="14" height="400" fill="#744A24"/>
 <rect x="-90" y="262" width="14" height="400" fill="#744A24"/>
 <rect x="20" y="262" width="14" height="400" fill="#744A24"/>
 <rect x="-2000" y="258" width="2112" height="11" fill="#DDA567"/>
 <rect x="-2000" y="269" width="2112" height="15" fill="#C98B4E"/>
 <rect x="-2000" y="280" width="2112" height="4" fill="#A06A35"/>
-<path d="M-300 259v9M-250 259v9M-200 259v9M-150 259v9M-100 259v9M-52 259v9M-6 259v9M40 259v9M84 259v9" fill="none" stroke="#A06A35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-900 259v9M-850 259v9M-800 259v9M-750 259v9M-700 259v9M-650 259v9M-600 259v9M-550 259v9M-500 259v9M-450 259v9M-400 259v9M-350 259v9M-300 259v9M-250 259v9M-200 259v9M-150 259v9M-100 259v9M-52 259v9M-6 259v9M40 259v9M84 259v9" fill="none" stroke="#A06A35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <g class="winter">
 <path d="M-2000 258H112v7q-20 4-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0t-40 0H-2000z" fill="var(--sw)"/>
 </g>

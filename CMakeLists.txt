@@ -142,6 +142,7 @@ qt_add_resources(split-rock "sheet"
         qml/SettingsWindow.qml
         qml/WheelScroll.qml
         qml/WindowBar.qml
+        qml/HelperMenu.qml
         qml/Amounts.js
         qml/Porch.qml
         qml/Motion.js

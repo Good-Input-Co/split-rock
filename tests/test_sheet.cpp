@@ -539,7 +539,7 @@ private Q_SLOTS:
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(full));
         QCOMPARE(window->title(), QStringLiteral("Backup"));
-        const QList<QSize> sizes{QSize(1040, 720), QSize(360, 640), QSize(760, 560), QSize(1600, 1000)};
+        const QList<QSize> sizes{QSize(1082, 678), QSize(360, 640), QSize(625, 704), QSize(2174, 1367)};
         // Nothing past its side, and the main button in reach, at every size.
         const auto look = [&](const QString &name, const QString &main) {
             for (const QSize size : sizes) {
@@ -1270,6 +1270,173 @@ private Q_SLOTS:
         QTRY_COMPARE(c.healthCheck()->property("stage").toString(), QStringLiteral("done"));
         const int attention = c.healthCheck()->attention();
         QTRY_COMPARE(window->title(), attention > 0 ? QStringLiteral("Health check · %1 to look at").arg(attention) : QStringLiteral("Health check"));
+    }
+
+    // Cells share the width evenly at every size, also while they are being
+    // replaced.
+    void aTileGridFitsItsWidth()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport \"qrc:/qml\"\n"
+                          "TileGrid { id: g; property int n: 5; width: 900; least: 200\n"
+                          "Repeater { model: g.n; Rectangle { objectName: 'cell'; implicitHeight: 40 + index * 10 } } }", QUrl());
+        std::unique_ptr<QQuickItem> grid(qobject_cast<QQuickItem *>(component.create()));
+        QVERIFY2(grid, qPrintable(component.errorString()));
+        const auto across = [&] {
+            int first = 0;
+            for (QQuickItem *cell : grid->childItems())
+                first += cell->objectName() == QLatin1String("cell") && cell->y() == 0;
+            return first;
+        };
+        QTRY_COMPARE(across(), 4);
+        QCOMPARE(grid->height(), 70. + 8 + 80);
+        for (int width : {200, 420, 1260, 625, 900}) {
+            grid->setWidth(width);
+            QCOMPARE(across(), std::min(5, (width + 8) / 208));
+        }
+        for (int step = 0; step < 60; ++step) {
+            grid->setProperty("n", step % 7);
+            grid->setWidth(300 + step * 13);
+            if (step % 5 == 0)
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        }
+        grid->setProperty("n", 2);
+        grid->setWidth(900);
+        QTRY_COMPARE(across(), 2);
+        for (QQuickItem *cell : grid->childItems())
+            QVERIFY(cell->objectName() != QLatin1String("cell") || cell->width() == 446);
+    }
+
+    // Every Helper is under the window's name: by mouse, finger and keys, and
+    // none while the one here changes something.
+    void theNameOpensTheMenuOfEveryHelper()
+    {
+        QTemporaryDir store;
+        Helpers c(store.path());
+        const QString chores = QStringLiteral(FIXTURES_DIR "/chores/");
+        const auto printing = [&chores](const QString &name) { return QStringLiteral("cat '") + chores + name + QLatin1Char('\''); };
+        SpaceCleanup *space = c.spaceCleanup();
+        space->setElevate({});
+        space->setLookScript(printing(QStringLiteral("space-look.txt")));
+        space->setYoursScript(printing(QStringLiteral("yours-look.txt")));
+        space->setReport({});
+        c.healthCheck()->setLookScript(printing(QStringLiteral("health-look.txt")));
+        c.healthCheck()->setReport({});
+        c.restorePoints()->setLookScript(printing(QStringLiteral("restore-look.txt")));
+        c.restorePoints()->setReport({});
+
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        QVERIFY(c.openChore(QStringLiteral("space")));
+        window->show();
+        window->setGeometry(0, 0, 1082, 1367);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window.get()));
+        QTRY_COMPARE(space->stage(), QStringLiteral("ready"));
+        QQuickItem *menu = find(window.get(), QStringLiteral("helperMenu"));
+        QVERIFY(menu);
+        const auto isOpen = [&] { return isShown(window.get(), QStringLiteral("helperMenuSheet")); };
+        const auto middle = [&](const QString &name) {
+            QQuickItem *item = find(window.get(), name);
+            return item ? item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint() : QPoint();
+        };
+
+        // By mouse: open, closed by a press elsewhere, and a pick.
+        const QPoint name = middle(QStringLiteral("helperMenu"));
+        QTest::mouseClick(window.get(), Qt::LeftButton, {}, name);
+        QTRY_VERIFY(isOpen());
+        QStringList listed;
+        for (const char *id : {"update", "health", "changes", "restore", "backup", "install", "apps", "space", "tidy", "bring", "protector", "pc"}) {
+            if (isShown(window.get(), QLatin1String("menu-") + QLatin1String(id)))
+                listed << QLatin1String(id);
+        }
+        QCOMPARE(listed.size(), 12);
+        QCOMPARE(isShown(window.get(), QStringLiteral("menu-report")), c.problemReport()->here());
+        QVERIFY(overflowing(window.get()).isEmpty());
+        shoot(window.get(), QStringLiteral("62-menu"));
+        QTest::mouseClick(window.get(), Qt::LeftButton, {}, QPoint(900, 1200));
+        QTRY_VERIFY(!isOpen());
+        QTest::mouseClick(window.get(), Qt::LeftButton, {}, name);
+        QTRY_VERIFY(isOpen());
+        QTest::mouseClick(window.get(), Qt::LeftButton, {}, middle(QStringLiteral("menu-health")));
+        QTRY_COMPARE(c.chore(), QStringLiteral("health"));
+        QVERIFY(!isOpen());
+        QVERIFY(window->isVisible());
+        QTRY_COMPARE(c.healthCheck()->property("stage").toString(), QStringLiteral("done"));
+
+        // By finger, which opens it once and not through to what lies under.
+        static QPointingDevice *touch = QTest::createTouchDevice();
+        const auto tap = [&](const QPoint &at) {
+            QTest::touchEvent(window.get(), touch).press(0, at, window.get());
+            QTest::qWait(30);
+            QTest::touchEvent(window.get(), touch).release(0, at, window.get());
+            QTest::qWait(60);
+        };
+        tap(name);
+        QTRY_VERIFY(isOpen());
+        tap(QPoint(900, 1200));
+        QTRY_VERIFY(!isOpen());
+        tap(name);
+        QTRY_VERIFY(isOpen());
+        tap(middle(QStringLiteral("menu-restore")));
+        QTRY_COMPARE(c.chore(), QStringLiteral("restore"));
+        QVERIFY(!isOpen());
+        QTRY_COMPARE(c.restorePoints()->property("stage").toString(), QStringLiteral("ready"));
+
+        // By keys: F10, the arrows, Escape, and Enter.
+        QTest::keyClick(window.get(), Qt::Key_F10);
+        QTRY_VERIFY(isOpen());
+        QTest::keyClick(window.get(), Qt::Key_Escape);
+        QTRY_VERIFY(!isOpen());
+        QVERIFY(menu->hasActiveFocus());
+        QTest::keyClick(window.get(), Qt::Key_Down);
+        QTRY_VERIFY(isOpen());
+        QTest::keyClick(window.get(), Qt::Key_Home);
+        QTest::keyClick(window.get(), Qt::Key_Down);
+        QTest::keyClick(window.get(), Qt::Key_Return);
+        QTRY_COMPARE(c.chore(), QStringLiteral("health"));
+        QTRY_COMPARE(c.healthCheck()->property("stage").toString(), QStringLiteral("done"));
+
+        // The picture is across the top at the sizes a card takes, and a
+        // window too short for one has the headline first.
+        QQuickItem *page = find(window.get(), QStringLiteral("healthCard"));
+        for (const QSize &size : {QSize(2174, 1367), QSize(1082, 1367), QSize(536, 1367), QSize(1082, 678), QSize(536, 678), QSize(1260, 704), QSize(625, 704), QSize(1260, 430)}) {
+            window->resize(size);
+            QTRY_COMPARE(window->width(), size.width());
+            const auto tall = [page] { return page->property("pictureTall").toDouble(); };
+            const auto fits = [&] {
+                return size.height() < 450 ? tall() == 0 : tall() >= page->property("pageWidth").toDouble() / 5.5 && tall() <= size.height() / 2.;
+            };
+            QTRY_VERIFY2(fits(), qPrintable(QStringLiteral("%1 x %2: %3").arg(size.width()).arg(size.height()).arg(tall())));
+        }
+
+        // The smallest window holds it whole.
+        window->setGeometry(0, 0, 360, 360);
+        QTRY_COMPARE(window->width(), 360);
+        QTest::keyClick(window.get(), Qt::Key_F10);
+        QTRY_VERIFY(isOpen());
+        QQuickItem *sheet = find(window.get(), QStringLiteral("helperMenuSheet"));
+        QTRY_VERIFY(sheet->x() + sheet->width() <= 360 && sheet->y() + sheet->height() <= 360);
+        shoot(window.get(), QStringLiteral("62-menu-smallest"));
+        QTest::keyClick(window.get(), Qt::Key_Escape);
+        window->setGeometry(0, 0, 1082, 1367);
+
+        // While something is changing, the others wait and the menu says why.
+        QVERIFY(c.openChore(QStringLiteral("space")));
+        QTRY_COMPARE(space->stage(), QStringLiteral("ready"));
+        space->setAdmin(adminStandIn(QStringLiteral("sleep 2")));
+        QMetaObject::invokeMethod(find(window.get(), QStringLiteral("spaceButton")), "clicked");
+        QTRY_VERIFY(!space->canClose());
+        QTest::keyClick(window.get(), Qt::Key_F10);
+        QTRY_VERIFY(isOpen());
+        QVERIFY(isShown(window.get(), QStringLiteral("helperMenuNote")));
+        shoot(window.get(), QStringLiteral("62-menu-waits"));
+        QTest::mouseClick(window.get(), Qt::LeftButton, {}, middle(QStringLiteral("menu-health")));
+        QCOMPARE(c.chore(), QStringLiteral("space"));
+        QTRY_VERIFY(space->canClose());
+        QTRY_VERIFY(!isShown(window.get(), QStringLiteral("helperMenuNote")));
     }
 
     // A look can take minutes and changes nothing, so the window's own close

@@ -47,6 +47,9 @@ ScenePicture {
         property real x: scene.away ? 52 : scene.pose === "cut" ? 26 : 0
         property real y: scene.away ? 72 : scene.pose === "full" ? 4 : 0
         property real size: scene.away ? 0.2 : 1
+        // Far off it is drawn small, as an image shrunk that much would be
+        // full of holes.
+        readonly property real fine: size < 0.3 ? 0.3 : 1
         readonly property real lean: scene.shut ? -0.8 + 1.6 * scene.clock.sway(5) : 0
         readonly property real lift: scene.shut ? 2 * scene.clock.sway(5) : 0
         Behavior on x { enabled: scene.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
@@ -63,15 +66,38 @@ ScenePicture {
     }
 
     // The lake, six tenths of its size: the far shore is further off here.
-    Lake {
+    // Its hills and sky end before a wide window does, so there each side goes
+    // on as its own reflection: far enough out that no cloud drifts through,
+    // and that no second lighthouse comes into view.
+    component Shore: Lake {
+        property real from: x
         clock: scene.clock
         zoom: scene.unit
         high: Qt.point(66, 40)
-        x: scene.view.x
         y: scene.view.y
-        width: scene.view.width
         height: Math.max(0, 240 - scene.view.y)
-        view: Qt.rect((x - 20) / 0.6, (y + 48) / 0.6, width / 0.6, height / 0.6)
+        view: Qt.rect((from - 20) / 0.6, (y + 48) / 0.6, width / 0.6, height / 0.6)
+    }
+    readonly property real west: -490
+    readonly property real east: 800
+    readonly property real end: view.x + view.width
+    Shore {
+        x: Math.max(scene.west, scene.view.x)
+        width: Math.min(scene.east, scene.end) - x
+    }
+    Shore {
+        visible: width > 0
+        width: Math.max(0, scene.west - scene.view.x)
+        x: scene.west - width
+        from: scene.west
+        transform: Scale { origin.x: (scene.west - scene.view.x) / 2; xScale: -1 }
+    }
+    Shore {
+        visible: width > 0
+        width: Math.max(0, scene.end - scene.east)
+        x: scene.east
+        from: scene.east - width
+        transform: Scale { origin.x: (scene.end - scene.east) / 2; xScale: -1 }
     }
     Part {
         name: "lake"
@@ -87,7 +113,7 @@ ScenePicture {
     }
 
     Afloat {
-        Part { name: "hull"; box: Qt.rect(106, 200, 236, 50); mipmap: true }
+        Part { name: "hull"; box: Qt.rect(106, 200, 236, 50); detail: boat.fine }
         Part {
             name: "lid-open"
             box: Qt.rect(146, 100, 148, 90)
@@ -121,7 +147,7 @@ ScenePicture {
         }
     }
     Afloat {
-        Part { name: "chest"; box: Qt.rect(156, 170, 128, 82); mipmap: true }
+        Part { name: "chest"; box: Qt.rect(156, 170, 128, 82); detail: boat.fine }
         Part {
             name: "hole"
             box: Qt.rect(220, 170, 80, 64)
@@ -131,7 +157,7 @@ ScenePicture {
         Part {
             name: "lid"
             box: Qt.rect(156, 128, 128, 50)
-            mipmap: true
+            detail: boat.fine
             opacity: scene.shut ? 1 : 0
             Fade on opacity {}
         }
@@ -139,7 +165,7 @@ ScenePicture {
             id: lock
             name: "lock"
             box: Qt.rect(200, 156, 40, 50)
-            mipmap: true
+            detail: boat.fine
             opacity: scene.shut ? 1 : 0
             transformOrigin: Item.Top
             Fade on opacity {}
@@ -159,7 +185,7 @@ ScenePicture {
             opacity: scene.pose === "done" && !scene.asks ? 1 : 0
             Fade on opacity {}
         }
-        Part { name: "side"; box: Qt.rect(104, 202, 240, 96); mipmap: true }
+        Part { name: "side"; box: Qt.rect(104, 202, 240, 96); detail: boat.fine }
         Text {
             objectName: "boatName"
             x: 136; y: 253
