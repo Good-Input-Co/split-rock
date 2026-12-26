@@ -129,8 +129,9 @@ public:
         // Helper lists it; nothing when it couldn't be read.
         std::function<void(std::function<void(const std::optional<QList<QVariantMap>> &)> answered)> readHistory;
         // A desktop's own set-up begins, or is over: what it writes is no
-        // change of the person's (settings/SettingsHistory.h).
-        std::function<void(bool begins)> desktopSetUp;
+        // change of the person's (settings/SettingsHistory.h). False when it
+        // is a change all the same, since too many were begun today.
+        std::function<bool(bool begins)> desktopSetUp;
         // Puts settings back as they were, by their names in the history, or
         // undoes a change made here, by its record's name.
         std::function<void(const QStringList &ids, std::function<void(const ChangeEnd &)> ended)> putBack;

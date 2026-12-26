@@ -790,10 +790,9 @@ int main(int argc, char **argv)
         changeWith(QStringList{QStringLiteral("--put-back")} + ids, std::move(ended));
     };
     // The copies below, once there are any.
-    std::function<void(bool)> settingUp;
+    std::function<bool(bool)> settingUp;
     hooks.desktopSetUp = [&settingUp](bool begins) {
-        if (settingUp)
-            settingUp(begins);
+        return settingUp && settingUp(begins);
     };
     hooks.undoChange = [](const QString &record, std::function<void(const ChangeEnd &)> ended) {
         changeWith({QStringLiteral("--undo-change"), record}, std::move(ended));
@@ -968,10 +967,15 @@ int main(int argc, char **argv)
     };
     settingUp = [&desk, &settingsHistory, coreSettings](bool begins) {
         if (!QSettings(coreSettings, QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
-            return;
+            return false;
         const QDateTime now = QDateTime::currentDateTime();
-        begins ? settingsHistory.beginSetUp(now) : settingsHistory.endSetUp(now);
+        bool quiet = true;
+        if (begins)
+            quiet = settingsHistory.beginSetUp(now);
+        else
+            settingsHistory.endSetUp(now);
         desk.historyMoved();
+        return quiet;
     };
     QObject::connect(&desktopWatcher, &QFileSystemWatcher::directoryChanged, &desk, [&settingsSettled] { settingsSettled.start(); });
     QObject::connect(&desktopWatcher, &QFileSystemWatcher::fileChanged, &desk, [&settingsSettled] { settingsSettled.start(); });

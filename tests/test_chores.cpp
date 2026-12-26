@@ -2955,7 +2955,8 @@ private Q_SLOTS:
         QCOMPARE(SettingRows::sides(accent).now, QStringLiteral("Pink"));
         QCOMPARE(SettingRows::sides(blur).was, QStringLiteral("On"));
         QCOMPARE(SettingRows::sides(first).now, QStringLiteral("10 minutes"));
-        QCOMPARE(SettingRows::sides(wallpaper).wasValue, QStringLiteral("/nowhere/lake.jpg"));
+        // A picture that is gone is said by its name and not drawn.
+        QCOMPARE(SettingRows::sides(wallpaper).wasValue, QString());
         // A scheme writes every colour out; only its name is a change.
         QVERIFY(!SettingRows::words(setting("kdeglobals", "Colors:Button", "BackgroundNormal", "1,2,3", "4,5,6", 0)).meaningful);
     }
@@ -3021,14 +3022,67 @@ private Q_SLOTS:
         write("BreezeLight");
         QCOMPARE(later.look(after(300100)).size(), 1);
 
+        // The same with the clock set back meanwhile.
+        later.beginSetUp(after(390000));
+        write("Desk7");
+        SettingsHistory back(folder.path(), config.path());
+        back.setStarted(after(389000));
+        QVERIFY(back.look(after(389015)).isEmpty());
+        write("BreezeLight2");
+        QCOMPARE(back.look(after(389100)).size(), 1);
+        write("BreezeLight");
+        back.look(after(389200));
+
         // One that never says it is over doesn't quiet the history for good.
+        later.look(after(399000));
         later.beginSetUp(after(400000));
         write("BreezeDark");
         QCOMPARE(later.look(after(400000 + 16 * 60)).size(), 1);
+
+        // Said again and again, it is no longer quiet than once, and four
+        // times in a day is the most.
+        SettingsHistory often(folder.path(), config.path());
+        const int day = 900000;
+        QVERIFY(often.beginSetUp(after(day)));
+        QVERIFY(often.beginSetUp(after(day + 14 * 60)));
+        write("Often1");
+        QCOMPARE(often.look(after(day + 16 * 60)).size(), 1);
+        for (int hour = 1; hour < 4; ++hour)
+            QVERIFY(often.beginSetUp(after(day + hour * 3600)));
+        QVERIFY(!often.beginSetUp(after(day + 4 * 3600)));
+        write("Often2");
+        QCOMPARE(often.look(after(day + 4 * 3600 + 5)).size(), 1);
+        QVERIFY(!often.beginSetUp(after(day + 23 * 3600)));
+        QVERIFY(often.beginSetUp(after(day + 25 * 3600)));
+
         // The end of none is nothing.
         SettingsHistory none(folder.path() + QStringLiteral("/none"), config.path());
         none.endSetUp(start);
         QVERIFY(!QFile::exists(folder.path() + QStringLiteral("/none/setting-up")));
+    }
+
+    // A surface draws the wallpaper from before, so only a file that can be
+    // read to its end is named.
+    void onlyAPictureInAFileIsDrawn()
+    {
+        QTemporaryDir dir;
+        const auto was = [](const QString &path) {
+            return SettingRows::sides({QDateTime::currentDateTime(), QStringLiteral("plasma-org.kde.plasma.desktop-appletsrc"),
+                                       QStringLiteral("Containments][1][Wallpaper][org.kde.image][General"), QStringLiteral("Image"),
+                                       path, QString(), true, true}).wasValue;
+        };
+        const QString picture = dir.filePath(QStringLiteral("lake.png"));
+        QFile file(picture);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("png");
+        file.close();
+        QCOMPARE(was(QStringLiteral("file://") + picture), picture);
+        const QString pipe = dir.filePath(QStringLiteral("pipe.png"));
+        QCOMPARE(QProcess::execute(QStringLiteral("mkfifo"), {pipe}), 0);
+        QFile::link(pipe, dir.filePath(QStringLiteral("link.png")));
+        for (const QString &path : {pipe, dir.filePath(QStringLiteral("link.png")), QStringLiteral("/dev/zero"),
+                                    QStringLiteral("/proc/self/environ"), dir.filePath(QStringLiteral("gone.png"))})
+            QCOMPARE(was(path), QString());
     }
 
     // The ids alone say what goes back, read from Core's copies.

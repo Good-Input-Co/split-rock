@@ -64,8 +64,11 @@ public:
     // settings that are its own look and no choice of the person's. Between
     // these two what changes is only copied: it is no change, so nothing
     // offers to put a part of that desktop back. What the person changed
-    // before is looked at first and kept.
-    void beginSetUp(const QDateTime &now);
+    // before is looked at first and kept. Saying it again while one is under
+    // way makes it no longer, and only the first four in a day are quiet, so
+    // no program can keep changes out of the history for good. False, and
+    // nothing is quiet, for one more.
+    bool beginSetUp(const QDateTime &now);
     void endSetUp(const QDateTime &now);
     // When the program that looks started. A set-up is finished by the next
     // sign-in, so the first minute after it belongs to it as well.
@@ -94,12 +97,15 @@ private:
     // What changed until now is a set-up's; one that is over is forgotten.
     bool settingUp(const QDateTime &now);
     QString setUpNote() const;
+    QString setUpsNote() const;
     void append(const QList<SettingsChange> &changes, const QDateTime &now) const;
 
     QString m_folder;
     QString m_configHome;
     QDateTime m_started;
     bool m_looked = false;
+    // The set-up noted last began while this one was looking.
+    bool m_heard = false;
 };
 
 } // namespace splitrock

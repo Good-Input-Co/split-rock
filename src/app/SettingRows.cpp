@@ -288,8 +288,14 @@ QString pictureOf(QString path)
 {
     if (path.startsWith(QLatin1String("file://")))
         path = path.mid(7);
+    // A surface draws it, so only a file with something in it is named: a
+    // pipe or a device would never come to an end.
+    const auto ordinary = [](const QString &file) {
+        const QFileInfo info(file);
+        return info.isFile() && info.size() > 0 ? file : QString();
+    };
     if (!QFileInfo(path).isDir())
-        return path;
+        return ordinary(path);
     const QDir images(path + QStringLiteral("/contents/images"));
     static const QRegularExpression size(QStringLiteral(R"(^(\d+)x(\d+)\.)"));
     QString largest;
@@ -301,7 +307,7 @@ QString pictureOf(QString path)
             largest = images.filePath(name);
         }
     }
-    return largest;
+    return ordinary(largest);
 }
 
 QString valueOr(const QString &value, bool set)

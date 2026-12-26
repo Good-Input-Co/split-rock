@@ -21,6 +21,7 @@ constexpr int KeptDays = 30;
 constexpr int SetUpTail = 60;
 // One that never said so, as when the computer was switched off.
 constexpr int SetUpLongest = 15 * 60;
+constexpr int SetUpsInADay = 4;
 const QString Outputs = QStringLiteral("kwinoutputconfig.json");
 const QString Applets = QStringLiteral("plasma-org.kde.plasma.desktop-appletsrc");
 
@@ -270,14 +271,40 @@ QString SettingsHistory::setUpNote() const
     return QDir(m_folder).filePath(QStringLiteral("setting-up"));
 }
 
-void SettingsHistory::beginSetUp(const QDateTime &now)
+// When each of the last day's began.
+QString SettingsHistory::setUpsNote() const
+{
+    return QDir(m_folder).filePath(QStringLiteral("set-ups"));
+}
+
+bool SettingsHistory::beginSetUp(const QDateTime &now)
 {
     look(now);
+    const auto at = [](const QByteArray &line) { return QDateTime::fromString(QString::fromUtf8(line), Qt::ISODate); };
+    const QList<QByteArray> lines = readFile(setUpNote()).split('\n');
+    const QDateTime begun = at(lines.constFirst());
+    if (m_heard && begun.isValid() && !at(lines.value(1)).isValid() && now >= begun && now <= begun.addSecs(SetUpLongest))
+        return true;
+    // One said to begin later than now is from before the clock was set back,
+    // and counts.
+    QList<QByteArray> today;
+    for (const QByteArray &line : readFile(setUpsNote()).split('\n')) {
+        if (at(line).isValid() && at(line) > now.addDays(-1))
+            today.append(line);
+    }
+    if (today.size() >= SetUpsInADay)
+        return false;
+    m_heard = true;
+    today.append(now.toUTC().toString(Qt::ISODate).toUtf8());
+    QSaveFile counted(setUpsNote());
+    if (!counted.open(QIODevice::WriteOnly) || counted.write(today.join('\n') + '\n') < 0 || !counted.commit())
+        return false;
     QSaveFile note(setUpNote());
     if (note.open(QIODevice::WriteOnly)) {
         note.write(now.toUTC().toString(Qt::ISODate).toUtf8() + '\n');
-        note.commit();
+        return note.commit();
     }
+    return false;
 }
 
 void SettingsHistory::endSetUp(const QDateTime &now)
@@ -306,8 +333,10 @@ bool SettingsHistory::settingUp(const QDateTime &now)
     const QDateTime until = ended.isValid() ? ended.addSecs(SetUpTail) : begun.addSecs(SetUpLongest);
     if (begun.isValid() && now >= begun && now <= until)
         return true;
-    // Signed in since: the desktop finished what the set-up began.
-    if (m_started.isValid() && m_started > (ended.isValid() ? ended : begun)) {
+    // Another Core heard of it, so this is a later start: the desktop finished
+    // what the set-up began. Told by that and not by the times, which a clock
+    // set in between would turn around.
+    if (m_started.isValid() && !m_heard) {
         if (!m_looked || now <= m_started.addSecs(SetUpTail))
             return true;
         QFile::remove(setUpNote());

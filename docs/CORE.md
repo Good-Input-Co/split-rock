@@ -418,7 +418,8 @@ one is written, five seconds after the last write, and on its usual schedule.
   and is no change: it is that desktop's look, not a choice of the person's,
   and putting part of it back would leave half a desktop. What the person
   changed before is kept. A set-up that never says it is over ends after 15
-  minutes. The desktop's own way off is the way back.
+  minutes, however often it says it begins, and only the first four in a day
+  are quiet: after those, changes are kept as always and the logbook says so. The desktop's own way off is the way back.
 - It reads the settings and writes only its own folder. With Core off as a
   whole, it keeps no copies.
 
