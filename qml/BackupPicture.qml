@@ -82,8 +82,9 @@ ScenePicture {
     readonly property real east: 800
     readonly property real end: view.x + view.width
     Shore {
-        x: Math.max(scene.west, scene.view.x)
-        width: Math.min(scene.east, scene.end) - x
+        // A little past what shows, so no edge falls inside the last pixel.
+        x: Math.max(scene.west, scene.view.x - 1)
+        width: Math.min(scene.east, scene.end + 1) - x
     }
     Shore {
         visible: width > 0
@@ -101,7 +102,7 @@ ScenePicture {
     }
     Part {
         name: "lake"
-        box: Qt.rect(scene.view.x, 40, scene.view.width, 280)
+        box: Qt.rect(scene.view.x - 1, 40, scene.view.width + 2, 280)
     }
     Rectangle {
         x: scene.view.x
@@ -208,7 +209,7 @@ ScenePicture {
         opacity: scene.away || scene.untied || scene.pose === "cut" ? 0 : 1
         Fade on opacity {}
     }
-    Part { name: "near"; box: Qt.rect(scene.view.x, 276, scene.view.width, 60) }
+    Part { name: "near"; box: Qt.rect(scene.view.x - 1, 276, scene.view.width + 2, 60) }
     Part {
         name: "jetty"
         box: Qt.rect(scene.view.x, 160, scene.view.width, 164)

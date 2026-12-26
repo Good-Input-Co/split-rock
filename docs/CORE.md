@@ -151,7 +151,7 @@ never suggests one.
 | Level | When | Where it shows |
 | --- | --- | --- |
 | Quiet | Backed up within the week | Nowhere |
-| Ticker | 7 days without a backup; or, the same day, a drive that is full or can only be read, a key that no longer fits, or restic missing | "Backup · 9 days since the last one", "Plug in Samsung T7 and it catches up by itself". Tapping it opens Backup |
+| Ticker | 7 days without a backup; or, the same day, a drive that is full or can only be read, a key or password that no longer opens it, or restic missing | "Backup · 9 days since the last one", "Plug in Samsung T7 and it catches up by itself". Tapping it opens Backup |
 | Island | 14 days without a backup, and again at 28; or a check that found damage | Search's island. Tapping it opens Backup |
 
 A drive pulled out halfway is no news, since the next backup carries on, and a

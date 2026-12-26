@@ -315,7 +315,6 @@ HelperPage {
         TileRow { objectName: "backupLook"; icon: Icons.search; opens: true; title: "Look for it on " + card.drive; detail: "Opens the drive. The files on it stay as they are"; onClicked: card.job.lookOnDrive() }
     }
     Tile {
-        property bool second: true
         visible: (card.stage === "none" || (card.stage === "running" && !card.job.elsewhere)) && card.job.parts.length > 0
         title: card.stage === "running" ? "Going in" : "What goes in · " + card.job.needed
         Grid {
@@ -339,7 +338,6 @@ HelperPage {
         Aside { text: "Caches, the Trash and downloaded games stay out. They come back by themselves." }
     }
     Facts {
-        property bool second: true
         visible: card.stage === "none"
         facts: [{ icon: Icons.drive, title: "Nothing is erased", detail: "The drive keeps what's on it" },
                 { icon: Icons.lock, title: "Locked", detail: "Nobody who finds it can read it" },
@@ -365,7 +363,6 @@ HelperPage {
         }
     }
     Tile {
-        property bool second: true
         visible: card.setting
         title: "When you'll need it"
         TileRow { icon: Icons.undo; title: "Getting files back on another computer"; detail: "It asks for this password. Nothing else opens the backup" }
@@ -373,7 +370,6 @@ HelperPage {
         TileRow { icon: Icons.key; title: "If you forget it"; detail: "Set a new one here. If this computer is gone too, nobody can open the backup" }
     }
     Facts {
-        property bool second: true
         visible: card.stage === "running"
         facts: [{ icon: Icons.plug, title: "If the drive comes out", detail: "It carries on next time" },
                 { icon: Icons.refresh, title: "Only what's new", detail: "After the first one, it's much quicker" }]
@@ -427,7 +423,6 @@ HelperPage {
         }
     }
     Tile {
-        property bool second: true
         visible: (card.stage === "home" || card.stage === "full") && card.job.freeWords !== ""
         title: card.drive
         Item {
@@ -456,7 +451,6 @@ HelperPage {
         }
     }
     Tile {
-        property bool second: true
         visible: card.stage === "home"
         title: "Looking after it"
         TileRow { objectName: "backupCheck"; icon: Icons.shield; opens: true; title: "Check every file"; detail: card.job.checkedWords !== "" ? card.job.checkedWords : "Reads the whole backup, which can take a while"; onClicked: card.job.checkEveryFile() }
@@ -492,7 +486,6 @@ HelperPage {
         }
     }
     Tile {
-        property bool second: true
         visible: card.stage === "away"
         title: "Can't find the drive?"
         TileRow { objectName: "backupOtherAway"; icon: Icons.drive; opens: true; title: "Start again on another one"; detail: "If the old one turns up, its files can still be got back"; onClicked: card.job.useAnother() }
@@ -505,7 +498,6 @@ HelperPage {
         TileRow { mark: "3"; title: "It carries on, and copies only what is missing" }
     }
     Tile {
-        property bool second: true
         visible: card.stage === "cut" && (card.job.reachedWords !== "" || !card.job.first)
         title: "Where it got to"
         TileRow { visible: card.job.reachedWords !== ""; icon: Icons.drive; title: "This backup"; detail: card.job.reachedWords + ". That part doesn't have to be copied again" }
@@ -540,7 +532,6 @@ HelperPage {
         Aside { text: card.job.lost.length > 0 ? "They can't be read from the backup. Everything else in it can." : "Some of the backup can't be read. Bringing files back still brings every one that is whole." }
     }
     Facts {
-        property bool second: true
         visible: card.stage === "damaged"
         facts: [{ icon: Icons.drive, title: "Start on a new drive", detail: "A first backup of everything, on a drive you trust" },
                 { icon: Icons.history, title: "Keep this one for now", detail: "What is whole in it can still be got back" }]
@@ -565,7 +556,6 @@ HelperPage {
         }
     }
     Tile {
-        property bool second: true
         visible: card.stage === "found"
         title: "What happens"
         TileRow { mark: "1"; title: "You type the password you picked for it" }
@@ -573,7 +563,6 @@ HelperPage {
         TileRow { mark: "3"; title: "Your files are copied here and checked"; detail: "The backup stays as it is" }
     }
     Tile {
-        property bool second: true
         visible: card.stage === "open"
         title: "Forgot it?"
         TileRow { icon: Icons.key; title: "Use the old computer, if it still starts"; detail: "Open Backup there and press Change the password" }
@@ -636,7 +625,6 @@ HelperPage {
         }
     }
     Facts {
-        property bool second: true
         visible: card.stage === "pick"
         facts: [{ icon: Icons.copy, title: "If a file is here already", detail: "The same one is left alone. A different one goes beside it" },
                 { icon: Icons.undo, title: "If it's wrong", detail: "One press takes it out again" }]
@@ -671,12 +659,10 @@ HelperPage {
         }
     }
     Facts {
-        property bool second: true
         visible: card.stage === "bringing"
         facts: [{ icon: Icons.plug, title: "If it's cut off", detail: "Nothing here has changed yet, and it carries on" }]
     }
     Tile {
-        property bool second: true
         visible: card.stage === "back" && card.job.beside.length > 0
         title: card.job.beside.length === 1 ? "One you already had, but different" : card.job.beside.length + " you already had, but different"
         Repeater {
@@ -693,7 +679,6 @@ HelperPage {
         Aside { visible: card.job.beside.length > 20; text: "And " + (card.job.beside.length - 20) + " more, each beside its own file." }
     }
     Tile {
-        property bool second: true
         visible: card.stage === "back" && card.job.newComputer
         title: card.job.kept ? "Backup is on for this computer" : "Keep this backup going?"
         TileRow {

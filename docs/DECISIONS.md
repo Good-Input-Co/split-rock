@@ -1835,6 +1835,20 @@ Rejected: opening each USB drive with the card, which finds a backup by itself
 and shows how much room is free, at the cost of opening drives nobody asked
 about. Until a drive is open, its size stands in for the room it has free.
 
+## A backup's small files are on the drive twice
+
+restic's `config` and keys are a few hundred bytes, and with either gone no
+file comes back. The second copy is in `spare/` beside them, so a new computer
+finds it with nothing but the drive. A key that is taken out goes from there
+first, or an old password would open the backup again.
+
+Dates, keys and lists whose contents don't match their checksum are set aside in
+`broken/`, never deleted. A backup in which only an old date is damaged counts
+as done and says so once.
+
+Rejected: a second copy on this computer, which is what the backup is for when
+it is lost; and reading the whole backup every week, which takes hours.
+
 ## A backup that is missing is said; one that was never set up is not
 
 Core speaks after a week without a backup, or the same day about something only
