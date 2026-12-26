@@ -586,7 +586,8 @@ QString AppInstall::flathubInstallScript()
 
 bool AppInstall::busy() const
 {
-    return repairing() || stage() == QLatin1String("searching") || stage() == QLatin1String("installing")
+    // Waiting for Flathub alone, other words can be asked for.
+    return repairing() || (stage() == QLatin1String("searching") && !m_waiting) || stage() == QLatin1String("installing")
         || stage() == QLatin1String("removing") || stage() == QLatin1String("adding");
 }
 
@@ -1486,7 +1487,11 @@ void AppInstall::lookInFlathub(const QString &words)
     });
     auto *limit = new QTimer(look);
     limit->setSingleShot(true);
-    connect(limit, &QTimer::timeout, look, [look] { ::kill(-pid_t(look->processId()), SIGKILL); });
+    connect(limit, &QTimer::timeout, look, [look] {
+        // One that has ended has no id, and 0 would be Split Rock's own group.
+        if (look->processId() > 0)
+            ::kill(-pid_t(look->processId()), SIGKILL);
+    });
     limit->start(m_flathubLimit);
     look->start(QIODevice::ReadOnly);
 }
@@ -1496,7 +1501,10 @@ void AppInstall::flathubAnswered(bool ok, const QString &output)
     m_flathub = ok ? QStringLiteral("done") : QStringLiteral("failed");
     // The rows already shown stay where they are, whatever fits better:
     // someone may be pressing one.
-    const QList<App> all = ok ? searched(m_found + QStringLiteral("\n@@ flathub\n") + output) : QList<App>();
+    // A line of Flathub's own that looks like a section's start isn't one.
+    QStringList lines = output.split(QLatin1Char('\n'));
+    lines.removeIf([](const QString &line) { return line.startsWith(QLatin1String("@@")); });
+    const QList<App> all = ok ? searched(m_found + QStringLiteral("\n@@ flathub\n") + lines.join(QLatin1Char('\n'))) : QList<App>();
     for (const App &app : all) {
         if (app.source == QLatin1String("flathub")
             && std::none_of(m_results.cbegin(), m_results.cend(), [&app](const App &a) { return a.key == app.key; }))

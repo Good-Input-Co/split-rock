@@ -1165,7 +1165,7 @@ private Q_SLOTS:
         const QString shelf = QStringLiteral("cat <<'EOF'\n@@ shelf\nIdentifier: org.kde.okular [desktop-application]\nName: Okular\n"
                                              "Summary: Document viewer\nPackage: okular\n---\n@@ installed\n@@ owned\n@@ more\n@@ end\nEOF");
         const QString flathub = QStringLiteral("echo \"$1\" >> '%1'; while [ ! -e '%2' ]; do sleep 0.05; done\n"
-                                               "printf 'org.kde.okular\\tOkular\\tViewer\\tflathub\\norg.example.Pdf\\tPDF Best\\tA PDF editor\\tflathub\\n'")
+                                               "printf 'org.kde.okular\\tOkular\\tViewer\\tflathub\\n@@ installed\\norg.example.Pdf\\n@@ flathub\\norg.example.Pdf\\tPDF Best\\tA PDF editor\\tflathub\\n'")
                                     .arg(asked, go);
         const auto keys = [](const AppInstall &install) {
             QStringList list;
@@ -1200,6 +1200,7 @@ private Q_SLOTS:
         // The better fit goes under what was there, which the shelf has too.
         QCOMPARE(keys(install), (QStringList{QStringLiteral("shelf:okular"), QStringLiteral("flathub:org.example.Pdf")}));
         QCOMPARE(install.first(), 1);
+        QVERIFY(!install.results().last().installed);
 
         // With nothing from the shelf the card keeps looking.
         QVERIFY(QFile::remove(go));
@@ -1207,6 +1208,12 @@ private Q_SLOTS:
         install.search(QStringLiteral("pdf"));
         QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
         QCOMPARE(install.stage(), QStringLiteral("searching"));
+        // Other words can be asked for meanwhile.
+        QVERIFY(!install.busy());
+        install.search(QStringLiteral("viewer"));
+        QCOMPARE(install.query(), QStringLiteral("viewer"));
+        QVERIFY(install.busy());
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
         QVERIFY(write(go, QString()));
         QTRY_COMPARE(install.stage(), QStringLiteral("results"));
         QCOMPARE(install.first(), 0);

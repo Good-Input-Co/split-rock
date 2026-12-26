@@ -28,7 +28,7 @@ HelperPage {
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
 
-    readonly property bool typing: !card.yours && !card.store && (card.stage === "asking" || card.stage === "results" || (card.stage === "failed" && !card.pointless))
+    readonly property bool typing: !card.yours && !card.store && (card.stage === "asking" || card.stage === "results" || (card.stage === "searching" && card.job.flathub === "looking") || (card.stage === "failed" && !card.pointless))
     function sign(app) {
         return app.source === "shelf" ? Icons.box : app.source === "android" ? Icons.phone : Icons.globe
     }

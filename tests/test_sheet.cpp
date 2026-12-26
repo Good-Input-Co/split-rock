@@ -1159,6 +1159,7 @@ private Q_SLOTS:
         QTRY_COMPARE(install->flathub(), QStringLiteral("looking"));
         QCOMPARE(install->stage(), QStringLiteral("searching"));
         QTRY_VERIFY(isShown(window.get(), QStringLiteral("stillLooking")));
+        QVERIFY(isShown(window.get(), QStringLiteral("installField")));
         shoot(window.get(), QStringLiteral("33f-install-only-flathub"));
         c.appInstall()->close();
     }
