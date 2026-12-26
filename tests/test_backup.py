@@ -248,6 +248,56 @@ class RoundTrip(Case):
         self.assertNotIn("Online [mine]", names)
         self.assertIn("Documents", names)
 
+    def test_a_name_that_is_not_proper_text_at_the_top(self):
+        self.fill()
+        for name in (b"caf\xe9.odt", b"r\xe9sum\xe9s/old.odt"):
+            path = os.path.join(os.fsencode(self.pat.home), name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as file:
+                file.write(b"kept")
+        was = picture(self.pat.home, dot=False)
+        backup = self.started()
+        self.well(self.pat.ask("run"))
+        self.comes_back(backup, "latest", was, "new")
+
+    def test_a_backup_from_when_the_clock_ran_ahead(self):
+        self.fill()
+        backup = self.started()
+        ahead = self.well(self.pat.ask("run"))["date"]
+        # As restic keeps a date made then.
+        key = next((self.pat.home / ".local/share/split-rock/backup").glob("*.key"))
+        subprocess.run(["restic", "--repo", Path(backup, "files"), "--password-file", key, "--no-cache", "rewrite", "--forget",
+                        "--new-time", "2090-01-01 00:00:00", ahead], check=True, capture_output=True)
+        note = self.pat.home / ".local/share/split-rock/backup/backup.json"
+        note.write_text(json.dumps(dict(json.loads(note.read_text()), thinned=3786912000)))
+        self.pat.write("Documents/report.odt", "newer")
+        now = self.well(self.pat.ask("run"))["date"]
+        self.assertLess(json.loads(note.read_text())["thinned"], time.time() + 60)
+        dates = [row["date"] for row in self.pat.ask("dates", backup)["dates"]]
+        self.assertEqual(dates[0], now)
+        self.comes_back(backup, "latest", picture(self.pat.home, dot=False), "new")
+        self.assertEqual(self.pat.ask("remove", now)["error"], "newest")
+        self.assertEqual(self.pat.ask("remove", dates[1])["removed"], 1)
+
+    def test_about_json_gone(self):
+        self.fill()
+        backup = self.started()
+        self.well(self.pat.ask("run"))
+        was, about = picture(self.pat.home, dot=False), Path(backup, "about.json")
+        for n, loss in enumerate((about.unlink, lambda: about.write_bytes(b""))):
+            loss()
+            self.assertIs(self.pat.ask("status")["here"], True)
+            self.assertTrue(self.pat.ask("dates", backup)["dates"])
+            found = Computer(self.base / "looks{}".format(n), "x").ask("find", self.usb)["backups"]
+            self.assertEqual([(one["person"], one["backup"]) for one in found], [("pat", backup)])
+            self.comes_back(backup, "latest", was, "new{}".format(n))
+            self.well(self.pat.ask("run"))
+            self.assertEqual(json.loads(about.read_text())["id"], self.pat.ask("status")["id"])
+        about.unlink()
+        new = Computer(self.base / "carries-on", "pat")
+        self.assertTrue(new.ask("use", backup, password=PASSWORD)["started"])
+        self.well(new.ask("run"))
+
 
 class Passwords(Case):
     def test_wrong_password_and_a_new_one(self):
@@ -433,6 +483,89 @@ class PulledOut(Case):
         self.assertTrue(self.pat.ask("check", "all")["sound"])
         self.comes_back(self.backup, "latest", picture(self.pat.home, dot=False), "after")
 
+    def test_what_a_fat_drive_keeps_of_the_newest_files(self):
+        """There a file that had just got its name is left empty when the
+        power goes, and restic then opens nothing at all."""
+        key = next((self.pat.home / ".local/share/split-rock/backup").glob("*.key"))
+        files = Path(self.backup, "files")
+        self.pat.write("Documents/new.txt", "new")
+        kept = {path for kind in ("snapshots", "index") for path in (files / kind).iterdir()}
+        self.well(self.pat.ask("run"))
+        def cut():
+            for kind in ("snapshots", "index"):
+                for path in set((files / kind).iterdir()) - kept:
+                    path.chmod(0o600)
+                    path.write_bytes(b"")
+            (files / "locks" / ("0" * 64)).write_bytes(b"")
+            (files / "keys" / ("0" * 64)).write_bytes(b"")
+        cut()
+        # On another computer, and on this one.
+        self.comes_back(self.backup, self.first, self.was, "between")
+        self.assertEqual([row["date"] for row in self.pat.ask("dates", self.backup)["dates"]], [self.first])
+        self.well(self.pat.ask("run"))
+        self.assertTrue(self.pat.ask("check", "all")["sound"])
+        self.comes_back(self.backup, "latest", picture(self.pat.home, dot=False), "after")
+
+    def test_one_bad_date_or_key_does_not_cost_the_others(self):
+        self.pat.write("Documents/new.txt", "new")
+        second = self.well(self.pat.ask("run"))["date"]
+        path = Path(self.backup, "files", "snapshots", second)
+        whole = path.read_bytes()
+        path.chmod(0o600)
+        path.write_bytes(whole[:50] + b"\0" * 9 + whole[59:])
+        self.comes_back(self.backup, self.first, self.was, "between")
+        # The person's password still opens it when this computer's key is bad.
+        listed = subprocess.run(["restic", "--repo", Path(self.backup, "files"), "--no-cache", "--json", "key", "list"],
+                                env=dict(os.environ, RESTIC_PASSWORD=PASSWORD), capture_output=True, text=True)
+        [other] = [key["id"] for key in json.loads(listed.stdout) if key["userName"] != "password"]
+        [path] = Path(self.backup, "files", "keys").glob(other + "*")
+        path.chmod(0o600)
+        path.write_bytes(path.read_bytes()[:-9] + b"012345678")
+        self.comes_back(self.backup, "latest", self.was, "after")
+
+    def test_nothing_is_packed_again_on_fat(self):
+        """Not even small pieces into one: the old ones would go before FAT has
+        the new one down."""
+        for number in range(12):
+            self.pat.write("Documents/new.txt", "new {}".format(number))
+            self.well(self.pat.ask("run"))
+        data = Path(self.backup, "files", "data")
+        before = {path.name for path in data.glob("*/*")}
+        as_fat = ("import sys, types; engine = types.ModuleType('engine'); sys.argv[0] = sys.argv.pop(1); "
+                  "exec(compile(open(sys.argv[0]).read(), sys.argv[0], 'exec'), engine.__dict__); "
+                  "engine.kind_of = lambda path: 'vfat'; engine.main()")
+        done = subprocess.run([sys.executable, "-c", as_fat, BACKUP, "remove", self.first], capture_output=True,
+                              text=True, env={"PATH": os.environ["PATH"], "HOME": str(self.pat.home),
+                                              "SPLIT_ROCK_BACKUP_MADE_UP": "1"})
+        self.assertEqual(json.loads(done.stdout.strip().split("\n")[-1]).get("removed"), 1, done.stdout + done.stderr)
+        self.assertLessEqual({path.name for path in data.glob("*/*")}, before)
+        self.assertTrue(self.pat.ask("check", "all")["sound"])
+
+    def test_what_was_half_written_does_not_stay(self):
+        half = Path(self.backup, "files", "data", "ab", "ab" * 32 + "-tmp-123456")
+        trying = Path(self.backup, ".trying-0123abcd")
+        for path in (half, trying):
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(self.noise(MB))
+        note = self.pat.home / ".local/share/split-rock/backup/backup.json"
+        note.write_text(json.dumps(dict(json.loads(note.read_text()), unclean=True)))
+        self.assertEqual(self.well(self.pat.ask("run"))["missed"], [])
+        self.assertFalse(half.exists() or trying.exists())
+
+    def test_one_spot_that_cannot_be_read(self):
+        """restic tries for a quarter of an hour, then names what it is in. The
+        drive itself still answers."""
+        sick = self.base / "sick"
+        sick.write_text("#!/bin/sh\ncase \"$*\" in *\" restore \"*) ;; *) exec restic \"$@\";; esac\nrestic \"$@\"\n"
+                        "echo 'Load(<data/30bf>, 9, 0) failed: read x: input/output error' >&2\n"
+                        "echo '{\"message_type\":\"error\",\"error\":{\"message\":\"input/output error\"},"
+                        "\"during\":\"restore\",\"item\":\"/Documents/a.txt\"}' >&2\nexit 1\n")
+        sick.chmod(0o755)
+        new = Computer(self.base / "sick-new", "pat")
+        answer = self.well(new.ask("restore", self.backup, "latest", password=PASSWORD, SPLIT_ROCK_RESTIC=str(sick)))
+        self.assertEqual(answer["missing"], ["Documents/a.txt"])
+        self.assertTrue((new.home / "Documents").exists())
+
     def test_a_restic_still_at_work_is_left_alone(self):
         self.pat.write("Videos/long.mp4", self.noise(60 * MB))
         key = next((self.pat.home / ".local/share/split-rock/backup").glob("*.key"))
@@ -581,6 +714,37 @@ class Trouble(Case):
         self.assertEqual({k for k in was if k not in now}, {p.encode() for p in answer["missing"]})
         self.assertEqual({k: v for k, v in was.items() if k in now and v[0] == "file"},
                          {k: v for k, v in now.items() if v[0] == "file"})
+
+    def test_a_damaged_folder_is_named_and_the_next_backup_puts_it_right(self):
+        for n in range(3):
+            self.pat.write("Documents/deep/{}.txt".format(n), "deep {}".format(n))
+            self.pat.write("Music/{}.ogg".format(n), "tune {}".format(n))
+        backup = self.started()
+        self.well(self.pat.ask("run"))
+        was = picture(self.pat.home, dot=False)
+        # The smaller piece holds the folders. Whichever it hits, what doesn't
+        # come back is said.
+        piece = min(Path(backup, "files", "data").rglob("*"), key=lambda p: p.stat().st_size if p.is_file() else 1 << 40)
+        whole = piece.read_bytes()
+        piece.chmod(0o600)
+        named = 0
+        for at in range(0, len(whole) - 100, len(whole) // 12):
+            piece.write_bytes(whole[:at] + bytes(64) + whole[at + 64:])
+            new = Computer(self.base / "new{}".format(at), "pat")
+            answer = new.ask("restore", backup, "latest", password=PASSWORD)
+            if answer.get("done"):
+                now = picture(new.home, dot=False)
+                gone = [os.fsdecode(path) for path in was if path not in now]
+                self.assertTrue(all(any((path + "/").startswith(one + "/") for one in answer["missing"]) for path in gone),
+                                (gone, answer))
+                named += bool(gone)
+            else:
+                self.assertEqual(answer["error"], "damaged")
+        self.assertTrue(named)
+        self.assertEqual(self.pat.ask("check", "all")["error"], "damaged")
+        self.well(self.pat.ask("run"))
+        self.assertTrue(self.pat.ask("check", "all")["sound"])
+        self.comes_back(backup, "latest", was, "after")
 
     def test_something_else_called_backups(self):
         usb = self.drive()
