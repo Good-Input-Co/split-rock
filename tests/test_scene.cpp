@@ -215,6 +215,26 @@ private Q_SLOTS:
         QTRY_VERIFY(red(3, 3) && red(window->width() - 4, window->height() - 4));
     }
 
+    // Nor when the next can't be drawn; what can be drawn after it still is.
+    void aDrawingThatFailsLeavesTheLastOne()
+    {
+        const auto made = make("Window { width: 100; height: 100; visible: true; color: 'black'\n"
+                               "Drawn { objectName: 'part'; drawing: '<rect width=\"100\" height=\"100\" fill=\"#ff0000\"/>'\n"
+                               "box: Qt.rect(0, 0, 100, 100); day: ({}); zoom: 1 } }");
+        auto *window = qobject_cast<QQuickWindow *>(made.get());
+        QVERIFY(window);
+        auto *part = window->findChild<QObject *>(QStringLiteral("part"));
+        QVERIFY(part);
+        const auto colour = [&] { return window->grabWindow().pixelColor(50, 50); };
+        QTRY_COMPARE(colour(), QColor(255, 0, 0));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Error decoding|Cannot|Opening and ending")));
+        part->setProperty("drawing", QStringLiteral("<rect></g>"));
+        QTRY_VERIFY(!part->property("failed").toString().isEmpty());
+        QCOMPARE(colour(), QColor(255, 0, 0));
+        part->setProperty("drawing", QStringLiteral("<rect width=\"100\" height=\"100\" fill=\"#0000ff\"/>"));
+        QTRY_COMPARE(colour(), QColor(0, 0, 255));
+    }
+
     // The costly part: how often the window is drawn.
     void aPictureNobodyWatchesIsNeverDrawn()
     {
