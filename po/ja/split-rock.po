@@ -1488,6 +1488,18 @@ msgstr "ほかに困ったことがありますか？"
 msgid "Report a problem writes down what this computer knows, for you to read and send."
 msgstr "「問題を報告」が、このコンピュータについてわかることを書き出します。読んでから送れます。"
 
+#: qml/HelperMenu.qml
+msgid "%1, all Helpers"
+msgstr "%1、すべてのヘルパー"
+
+#: qml/HelperMenu.qml
+msgid "All Helpers"
+msgstr "すべてのヘルパー"
+
+#: qml/HelperMenu.qml
+msgid "%1 is changing something. The others open when it's done."
+msgstr "%1が変更を行っています。終わると、ほかのヘルパーを開けます。"
+
 #: qml/InstallCard.qml
 msgid "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."
 msgstr "先に復元ポイントを作成します。削除するのはこのアプリと、コンピュータ全体用の設定だけです。自分の設定は残ります。"
@@ -7098,6 +7110,16 @@ msgstr "このコンピュータの鍵では、%1のバックアップが開き�
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Your password no longer opens it."
+msgstr "あなたのパスワードでは開けなくなっています。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Change it in Backup, and it does again."
+msgstr "「バックアップ」で変更すると、また開けるようになります。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "It can't run."
 msgstr "実行できません。"
 
@@ -8307,6 +8329,11 @@ msgid "Something in this can't be kept."
 msgstr "この中に、保存できないものがあります。"
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What came back went to the Trash, as one folder. %1 stayed, since you've changed it here."
+msgstr "復元したものは、1つのフォルダにまとめてゴミ箱に入れました。復元後にここで変更した%1は、そのまま残しました。"
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "the drive"
 msgstr "ドライブ"
@@ -8550,6 +8577,11 @@ msgstr "ドライブは読み取り専用で、書き込めません。"
 msgctxt "said by a Helper"
 msgid "That password doesn't open this backup."
 msgstr "そのパスワードではこのバックアップが開きません。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only this computer can open the backup: your password doesn't any more. Change it here, and it does again."
+msgstr "バックアップを開けるのはこのコンピュータだけです。あなたのパスワードでは開けなくなっています。ここで変更すると、また開けるようになります。"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"

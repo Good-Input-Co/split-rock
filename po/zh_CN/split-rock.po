@@ -1488,6 +1488,18 @@ msgstr "还有别的问题？"
 msgid "Report a problem writes down what this computer knows, for you to read and send."
 msgstr "“报告问题”会写下这台电脑知道的情况，供你阅读和发送。"
 
+#: qml/HelperMenu.qml
+msgid "%1, all Helpers"
+msgstr "%1，所有助手"
+
+#: qml/HelperMenu.qml
+msgid "All Helpers"
+msgstr "所有助手"
+
+#: qml/HelperMenu.qml
+msgid "%1 is changing something. The others open when it's done."
+msgstr "%1正在进行更改。完成后即可打开其他助手。"
+
 #: qml/InstallCard.qml
 msgid "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."
 msgstr "会先创建还原点。只移除此应用和它在整台电脑上的设置；你自己的设置会保留。"
@@ -7098,6 +7110,16 @@ msgstr "这台电脑的密钥打不开%1上的备份。"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Your password no longer opens it."
+msgstr "你的密码再也打不开它了。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Change it in Backup, and it does again."
+msgstr "在“备份”中更改密码，就又能打开了。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "It can't run."
 msgstr "它无法运行。"
 
@@ -8307,6 +8329,11 @@ msgid "Something in this can't be kept."
 msgstr "其中有无法保存的内容。"
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What came back went to the Trash, as one folder. %1 stayed, since you've changed it here."
+msgstr "恢复的内容已作为一个文件夹移到回收站。%1因为你在这里改动过，所以保留了下来。"
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "the drive"
 msgstr "驱动器"
@@ -8550,6 +8577,11 @@ msgstr "驱动器只能读取，不能写入。"
 msgctxt "said by a Helper"
 msgid "That password doesn't open this backup."
 msgstr "该密码打不开此备份。"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only this computer can open the backup: your password doesn't any more. Change it here, and it does again."
+msgstr "只有这台电脑能打开备份：你的密码再也打不开它了。在这里更改密码，就又能打开了。"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"

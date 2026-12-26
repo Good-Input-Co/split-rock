@@ -1488,6 +1488,18 @@ msgstr "다른 문제가 있나요?"
 msgid "Report a problem writes down what this computer knows, for you to read and send."
 msgstr "‘문제 신고’는 이 컴퓨터가 아는 내용을 적어 줘요. 읽어 보고 보낼 수 있어요."
 
+#: qml/HelperMenu.qml
+msgid "%1, all Helpers"
+msgstr "%1, 모든 도우미"
+
+#: qml/HelperMenu.qml
+msgid "All Helpers"
+msgstr "모든 도우미"
+
+#: qml/HelperMenu.qml
+msgid "%1 is changing something. The others open when it's done."
+msgstr "%1에서 변경하는 중이에요. 끝나면 다른 도우미를 열 수 있어요."
+
 #: qml/InstallCard.qml
 msgid "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."
 msgstr "먼저 복원 지점을 만들어요. 이 앱과 컴퓨터 전체에 적용되는 앱 설정만 제거하고, 내 설정은 남아요."
@@ -7098,6 +7110,16 @@ msgstr "이 컴퓨터의 키가 %1에 있는 백업과 맞지 않아요."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Your password no longer opens it."
+msgstr "내 암호로는 더 이상 열리지 않아요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Change it in Backup, and it does again."
+msgstr "백업에서 암호를 바꾸면 다시 열려요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "It can't run."
 msgstr "실행할 수 없어요."
 
@@ -8307,6 +8329,11 @@ msgid "Something in this can't be kept."
 msgstr "이 중에 보관할 수 없는 것이 있어요."
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What came back went to the Trash, as one folder. %1 stayed, since you've changed it here."
+msgstr "되돌린 것은 폴더 하나로 휴지통에 들어갔어요. 여기서 바꾼 것은 그대로 남았어요: %1."
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "the drive"
 msgstr "드라이브"
@@ -8550,6 +8577,11 @@ msgstr "드라이브가 읽기 전용이라 쓸 수 없어요."
 msgctxt "said by a Helper"
 msgid "That password doesn't open this backup."
 msgstr "그 암호로는 이 백업이 열리지 않아요."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only this computer can open the backup: your password doesn't any more. Change it here, and it does again."
+msgstr "이 컴퓨터에서만 백업을 열 수 있고, 내 암호로는 더 이상 열리지 않아요. 여기서 암호를 바꾸면 다시 열려요."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
