@@ -51,6 +51,10 @@
 #                                           linked from /etc when on
 #   firewall on|off                         the firewall (ufw), as inputOS sets
 #                                           it: nothing in, everything out
+#   home-network on|off UUID NAME           mark a saved Wi-Fi network as home:
+#                                           on inputOS, phones (KDE Connect) can
+#                                           reach this computer on it, from its
+#                                           own addresses only
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
 # SNAP is 1 to take a restore point before and after, 0 not to; pacman's
@@ -93,6 +97,8 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     run=/run/split-rock-points
     loader=/usr/lib/ld-linux-x86-64.so.2
     trace=LD_TRACE_LOADED_OBJECTS
+    nmhook=/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network
+    guard=/usr/lib/inputos/update-guard
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
@@ -110,11 +116,31 @@ else
     # Where the system's settings folders are, for Protector's switches.
     etc=${SPLIT_ROCK_ADMIN_ETC:-/etc}
     units=${SPLIT_ROCK_ADMIN_UNITS:-/usr/lib/systemd/system}
+    nmhook=${SPLIT_ROCK_ADMIN_NMHOOK:-/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network}
+    # inputOS's keeper of a cut-off update (update-guard).
+    guard=${SPLIT_ROCK_ADMIN_GUARD:-/usr/lib/inputos/update-guard}
 fi
 
 is_switch() {
     case ${1-} in on|off) return 0 ;; esac
     return 1
+}
+
+# A NetworkManager connection's UUID, as it writes them.
+is_uuid() {
+    case ${1-} in
+        [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) return 0 ;;
+    esac
+    return 1
+}
+
+# A network's name as the person sees it: 1 to 64 characters, no control
+# characters (so it shows as one plain line in the password prompt).
+is_label() {
+    case ${1-} in
+        ''|*[[:cntrl:]]*) return 1 ;;
+    esac
+    [ ${#1} -le 64 ]
 }
 
 is_snap() {
@@ -342,7 +368,7 @@ is_build_input() {
 # suite's own parts, and any package another installed package needs.
 system_part() {
     case $1 in
-        base|filesystem|glibc|bash|coreutils|pacman|sudo|dbus|polkit|mesa|snapper|btrfs-progs|networkmanager|grub|sddm|plasma-login-manager|pipewire|wireplumber|flatpak|konsole|dolphin|systemsettings|kinfocenter|plasma-systemmonitor|kadunce|tettegouche|temperance|gooseberry|linux|linux-*|systemd*|limine*|cachyos-*|split-rock*|shuffle*|pipewire-*|xorg-server*|xdg-desktop-portal*|qt6-*|kf6*|nvidia*|*-firmware|base-*|plasma*|kwin*|breeze*|kde-*|kscreen*|libplasma*|polkit-*|sddm-*)
+        base|filesystem|glibc|bash|coreutils|pacman|sudo|dbus|polkit|mesa|snapper|btrfs-progs|networkmanager|grub|sddm|plasma-login-manager|pipewire|wireplumber|flatpak|konsole|dolphin|systemsettings|kinfocenter|plasma-systemmonitor|kadunce|tettegouche|temperance|gooseberry|linux|linux-*|systemd*|limine*|cachyos-*|split-rock*|shuffle*|pipewire-*|xorg-server*|xdg-desktop-portal*|qt6-*|kf6*|nvidia*|*-firmware|base-*|plasma*|kwin*|breeze*|kde-*|kscreen*|libplasma*|polkit-*|sddm-*|inputos*)
             echo "system"; return 0 ;;
     esac
     info=$(pacman -Qi -- "$1" 2>/dev/null) || return 1
@@ -380,23 +406,69 @@ transaction() {
     not_inside
     trap '' HUP PIPE
     point_before "$desc" "$snap"
+    # On inputOS, a power cut from here until pacman's work is on the drive
+    # starts this restore point by itself: the start-up menu is asked to, and
+    # the request is taken away only after (inputOS update-guard). Where it
+    # can't be asked, the point is no use after a cut: this is the stop for
+    # a restore point that can't be taken, which the person may pass.
+    guarded=
+    if [ -n "$pre" ] && [ -x "$guard" ]; then
+        if ! said=$("$guard" open "$pre" 2>&1); then
+            snapper -c root delete "$pre" >/dev/null 2>&1
+            point_failed
+            refuse "no restore point ($why): the start-up menu can't start it if the power goes: $said"
+        fi
+        guarded=yes
+    fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     : > "$log"
+    # What the guard asked of the start-up menu heads the change's own log,
+    # so a check after a cut can compare it with what the menu started.
+    [ -n "$guarded" ] && [ -n "$said" ] && printf '%s\n' "$said" >> "$log"
     command -v stdbuf >/dev/null 2>&1 && set -- stdbuf -oL "$@"
     if systemd-inhibit --list >/dev/null 2>&1; then
-        systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --who="$desc" --why="$desc" "$@" >"$log" 2>&1 &
+        systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --who="$desc" --why="$desc" "$@" >>"$log" 2>&1 &
     else
-        "$@" >"$log" 2>&1 &
+        "$@" >>"$log" 2>&1 &
     fi
     pid=$!
     tail -n +1 --pid="$pid" -f "$log" 2>/dev/null
     wait "$pid"
     status=$?
+    [ -n "$guarded" ] && "$guard" close >&2
     if [ -n "$pre" ]; then
-        post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$desc") \
-            && echo "split-rock-post=$post"
+        if post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$desc"); then
+            point_pair_kept "$pre" "$post" && echo "split-rock-post=$post"
+        else
+            ended_alone "$pre"
+        fi
     fi
     return $status
+}
+
+# The change ended though the restore point after it couldn't be taken, as on
+# a full drive: the one before says so, so What changed never reads it as cut
+# off.
+ended_alone() {
+    snapper -c root modify --userdata "split-rock-ended=yes" "$1" >/dev/null 2>&1 || true
+}
+
+# Whether a pair of restore points holds a change worth putting back. A change
+# that failed before touching anything, or found nothing to do, leaves only
+# pacman's fetched package lists, its log and its download cache changed: the
+# pair is deleted, and nothing offers to put back what didn't change. A pair
+# whose differences can't be read is kept.
+point_pair_kept() {
+    changed=$(snapper -c root status "$1..$2" 2>/dev/null) || return 0
+    printf '%s\n' "$changed" | awk '
+        { path = $0; sub(/^[^ ]+ +/, "", path) }
+        path == "" { next }
+        path ~ "^/var/lib/pacman/sync(/|$)" || path ~ "^/var/log(/|$)" || path ~ "^/var/cache/pacman(/|$)" { next }
+        path == "/var/lib/pacman/db.lck" { next }
+        { found = 1; exit }
+        END { exit !found }' && return 0
+    snapper -c root delete --sync "$1" "$2" >/dev/null 2>&1 && echo "split-rock-dropped=$1"
+    return 1
 }
 
 # A package source the system lists whose package list was never fetched:
@@ -609,6 +681,8 @@ install|remove)
     [ $# -eq 3 ] && is_name "$1" && is_snap "$2" && is_package "$3" || refuse "$job takes a name, 0 or 1, and a package"
     not_inside
     if [ "$job" = install ]; then
+        # A fresh install has no package lists yet (0.2.test2, R1).
+        fetch_missing_lists
         check_sources "$3"
         check_opens "$3"
         transaction "$1: Install $3" "$2" "$logs/split-rock-install.log" pacman -S --needed --noconfirm --noprogressbar --color never -- "$3"
@@ -686,7 +760,15 @@ free-space)
     # shellcheck disable=SC2086 # each name checked above, one word each
     pacman -Rn --noconfirm --noprogressbar --color never -- $keep
     status=$?
-    [ -n "$pre" ] && snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --description "$name: Free up space"
+    # The number after, as the other changes print it, so What changed can
+    # put this one back.
+    if [ -n "$pre" ]; then
+        if post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$name: Free up space"); then
+            echo "split-rock-post=$post"
+        else
+            ended_alone "$pre"
+        fi
+    fi
     echo "split-rock-removed=$keep"
     exit $status
     ;;
@@ -733,11 +815,17 @@ restore-undo)
     [ $# -eq 2 ] && is_number "$1" && is_number "$2" && [ "$1" -gt 0 ] && [ "$2" -gt "$1" ] \
         || refuse "restore-undo takes two restore point numbers, the earlier first"
     not_inside
-    exec snapper -c root undochange "$1..$2"
+    snapper -c root undochange "$1..$2"
+    status=$?
+    # The older package lists came back dated now, so pacman would take them
+    # for the newest and find nothing to update.
+    touch -c -d @0 /var/lib/pacman/sync/*.db 2>/dev/null
+    exit $status
     ;;
 
 restore-repair)
     [ $# -eq 0 ] || refuse "restore-repair takes nothing"
+    not_inside
     takes_points || refuse "this computer doesn't take restore points"
     # What stops snapper, each put right only where that adds what is missing
     # and touches nothing that is there; then one is taken to be sure.
@@ -828,8 +916,11 @@ appstore)
     check_opens discover flatpak
     # Only what is missing, from the system's own shelf, then Flathub's apps
     # for everyone on the computer. Nothing here comes from the caller.
+    # flatpak fetches Flathub's file before it sees Flathub is already there,
+    # so with no network an app store already set up would read as a failure:
+    # one already listed is left as it is.
     transaction "$1: Add the app store" "$2" "$logs/split-rock-install.log" sh -c \
-        'pacman -S --needed --noconfirm --noprogressbar --color never -- discover flatpak && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo'
+        'pacman -S --needed --noconfirm --noprogressbar --color never -- discover flatpak && { flatpak remotes --system --columns=name | grep -qx flathub || flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; }'
     ;;
 
 remote-login)
@@ -862,9 +953,9 @@ remote-login)
         ssh-keygen -A >/dev/null 2>&1
         effective=$(sshd -T 2>/dev/null)
         if ! sshd -t >/dev/null 2>&1 \
-            || ! printf '%s\n' "$effective" | grep -qx 'passwordauthentication no' \
-            || ! printf '%s\n' "$effective" | grep -qx 'kbdinteractiveauthentication no' \
-            || ! printf '%s\n' "$effective" | grep -qx 'permitrootlogin no'; then
+            || ! printf '%s\n' "$effective" | grep -qix 'passwordauthentication no' \
+            || ! printf '%s\n' "$effective" | grep -qix 'kbdinteractiveauthentication no' \
+            || ! printf '%s\n' "$effective" | grep -qix 'permitrootlogin no'; then
             put_back "$conf" "$before"
             refuse "the SSH server's own settings would still allow passwords or the administrator's account, $stays"
         fi
@@ -883,19 +974,29 @@ remote-login)
         [ "$added" = yes ] && ufw limit 22/tcp >/dev/null
         echo "Remote login is on, with keys only."
     else
+        # Only the server's units that exist: systemctl does nothing at all
+        # when one named is missing, and Arch's openssh has no sshd.socket
+        # (0.2.test3 R6). The server stops first; its keys-only settings and
+        # the firewall's rule go only once nothing of it runs or starts by
+        # itself, so a stop that fails never leaves it open to passwords.
+        server=sshd.service
+        [ -f "$units/sshd.socket" ] && server="$server sshd.socket"
         failed=0
-        systemctl disable --now sshd.service sshd.socket >/dev/null 2>&1
-        systemctl is-active --quiet sshd.service && failed=1
-        systemctl is-active --quiet sshd.socket && failed=1
+        # shellcheck disable=SC2086
+        systemctl disable --now $server >/dev/null 2>&1
+        for unit in $server; do
+            systemctl is-active --quiet "$unit" && failed=1
+            case $(systemctl is-enabled "$unit" 2>/dev/null) in enabled*) failed=1 ;; esac
+        done
+        if [ $failed -ne 0 ]; then
+            echo "The SSH server is still running, or starts by itself; it couldn't be stopped. It keeps keys only, and the firewall's rule stays." >&2
+            exit 1
+        fi
         # The firewall rule goes only if Protector added it.
         if [ -f "$conf" ] && grep -qx '# split-rock-firewall-rule-added=yes' "$conf" && command -v ufw >/dev/null 2>&1; then
             ufw delete limit 22/tcp >/dev/null 2>&1
         fi
         rm -f -- "$conf"
-        if [ $failed -ne 0 ]; then
-            echo "The SSH server is still running; it couldn't be stopped." >&2
-            exit 1
-        fi
         echo "Remote login is off."
     fi
     exit 0
@@ -940,6 +1041,78 @@ firewall)
     else
         ufw disable
     fi
+    ;;
+
+home-network)
+    # NAME is the Wi-Fi network name (SSID), which the prompt names.
+    [ $# -eq 3 ] && is_switch "$1" && is_uuid "$2" && is_label "$3" \
+        || refuse "home-network takes on or off, a network's UUID and its name"
+    list=$etc/inputos/home-networks
+    # inputOS's own: its NetworkManager script does the opening and closing.
+    [ -f "$list" ] && [ -x "$nmhook" ] || refuse "home networks are an inputOS setting"
+    command -v nmcli >/dev/null 2>&1 || refuse "NetworkManager isn't installed"
+    nm() { nmcli --escape no -g "$1" connection show "$2" 2>/dev/null; }
+    if [ "$1" = on ]; then
+        kind=$(nm connection.type "$2") || refuse "no saved network has that UUID"
+        # Wi-Fi only: a wired profile has the same UUID on any cable, so a
+        # mark would follow the computer to a hotel's socket.
+        [ "$kind" = 802-11-wireless ] || refuse "only a Wi-Fi network can be a home network"
+        # A network with no password can be copied by anyone who knows its name.
+        case $(nm 802-11-wireless-security.key-mgmt "$2") in
+            wpa-psk|sae|wpa-eap|wpa-eap-suite-b-192) ;;
+            *) refuse "a Wi-Fi network without a WPA password can't be a home network" ;;
+        esac
+        # Its network name is kept with it: renaming the saved network to
+        # another one's name later doesn't carry the mark across.
+        ssid=$(nm 802-11-wireless.ssid "$2") && [ -n "$ssid" ] || refuse "that saved network has no network name"
+        # NAME is the Wi-Fi network's own name (the one the air carries), which
+        # the prompt shows; the saved network's label could be changed by any
+        # program the person runs, so it isn't what the prompt names.
+        [ "$ssid" = "$3" ] || refuse "that saved network has another network name"
+        # As hex, the way the inputOS script compares it (nmcli's line, less its newline).
+        ssid=$(printf '%s' "$ssid" | od -An -v -tx1 | tr -d ' \n')
+        # And the router it's marked behind: a café's network with the same
+        # name and a password typed there is the same saved network, but
+        # not the same router. So it's marked while connected to it.
+        dev=$(nm GENERAL.DEVICES "$2" | tr ',' '\n' | head -n 1)
+        case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) refuse "connect to it first, so its router can be known" ;; esac
+        gw=$(nmcli --escape no -g IP4.GATEWAY device show "$dev" 2>/dev/null)
+        [ -n "$gw" ] || gw=$(nmcli --escape no -g IP6.GATEWAY device show "$dev" 2>/dev/null)
+        case $gw in ''|*[!0-9a-fA-F.:%]*) refuse "this network has no router to mark it by" ;; esac
+        router=$(env -i PATH="$PATH" "$nmhook" --router "$dev" "$gw") || refuse "its router didn't answer; try again in a moment"
+        printf '%s' "$router" | grep -qxE '[0-9a-f]{2}(:[0-9a-f]{2}){5}' || refuse "its router didn't answer; try again in a moment"
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && printf '%s %s %s\n' "$2" "$ssid" "$router" >> "$list.new" \
+            && cat -- "$list.new" > "$list" && rm -f -- "$list.new" || refuse "$list can't be written"
+    else
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && cat -- "$list.new" > "$list" && rm -f -- "$list.new" \
+            || refuse "$list can't be written"
+    fi
+    # Where that network is up now, the firewall follows at once: the same
+    # script NetworkManager runs, with what NetworkManager would tell it.
+    for dev in $(nm GENERAL.DEVICES "$2" | tr ',' ' '); do
+        case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) continue ;; esac
+        vars=
+        for v in 4 6; do
+            n=0
+            for a in $(nmcli --escape no -g "IP$v.ADDRESS" device show "$dev" 2>/dev/null | tr '|' ' '); do
+                case $a in *[!0-9a-fA-F.:/]*) continue ;; esac
+                vars="$vars IP${v}_ADDRESS_$n=$a"; n=$((n + 1))
+            done
+        done
+        # Its router too, which the script checks against the mark.
+        for v in 4 6; do
+            g=$(nmcli --escape no -g "IP$v.GATEWAY" device show "$dev" 2>/dev/null)
+            case $g in ''|*[!0-9a-fA-F.:%]*) ;; *) vars="$vars IP${v}_GATEWAY=$g" ;; esac
+        done
+        # shellcheck disable=SC2086
+        env -i PATH="$PATH" CONNECTION_UUID="$2" $vars "$nmhook" "$dev" up
+    done
+    if [ "$1" = on ]; then
+        echo "Phones can reach this computer on that network."
+    else
+        echo "That network isn't a home network any more."
+    fi
+    exit 0
     ;;
 
 *)

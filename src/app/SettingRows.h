@@ -106,12 +106,19 @@ public:
     // What tells the running desktop to read a file again after it is
     // written; empty when writing it is enough.
     static QString reload(const QString &file);
+    // KConfig's own notice that these keys of one file changed, for a file
+    // the desktop reads again on that alone; empty for any other.
+    static QString told(const QList<SettingsChange> &changes);
     // KDE's settings page for a change.
     static QString page(const SettingsChange &change);
     // A shell word, quoted.
     static QString quoted(const QString &word);
     // An app's name from its desktop file id, as "Firefox".
     static QString appName(const QString &desktopId);
+    // A Flatpak app by the name its launcher shows, "KPatience" for
+    // org.kde.kpat; one no longer here by its id's last telling part, "Firefox"
+    // for org.mozilla.firefox and "Spotify" for com.spotify.Client.
+    static QString flatpakName(const QString &id);
     // "9:14 am".
     static QString timeWords(const QDateTime &when);
 };

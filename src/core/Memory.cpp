@@ -5,6 +5,7 @@
 // that asks, and Always; and the apps opened together, the offer to open them
 // at sign-in, and running the ones the person accepted.
 #include "core/Core.h"
+#include "settings/SettingsFile.h"
 
 #include <QSettings>
 
@@ -31,12 +32,14 @@ bool Core::watchesMemory() const
 
 bool Core::bringsBackAlways() const
 {
-    return QSettings(m_settings, QSettings::IniFormat).value(QStringLiteral("WorkspaceMemory/Always"), false).toBool();
+    return QSettings(soundSettings(m_settings), QSettings::IniFormat).value(QStringLiteral("WorkspaceMemory/Always"), false).toBool();
 }
 
 void Core::setSetting(const QString &key, const QVariant &value)
 {
-    QSettings settings(m_settings, QSettings::IniFormat);
+    if (!settingsKeep(m_settings))
+        return;
+    QSettings settings(soundSettings(m_settings), QSettings::IniFormat);
     settings.setValue(key, value);
     settings.sync();
 }

@@ -15,9 +15,11 @@
 #include "core/Updates.h"
 #include "core/Windows.h"
 #include "core/WorkspaceMemory.h"
+#include "settings/SettingsFile.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QLockFile>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
@@ -90,6 +92,8 @@ struct Desk {
     // Shuffle's trial as inputOS keeps it, and pages opened in the browser.
     TrialLook trial;
     QStringList urlsOpened;
+    SavedThings savedThings;
+    Welcome welcome = Welcome::None;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -126,6 +130,8 @@ struct Desk {
         hooks.shuffle = [this] { return shuffle; };
         hooks.trial = [this](const QDate &) { return trial; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
+        hooks.savedThings = [this] { return savedThings; };
+        hooks.welcome = [this] { return welcome; };
         hooks.appName = [](const QString &id) {
             return id == QLatin1String("org.mozilla.firefox") ? QStringLiteral("Firefox") : appName(id);
         };
@@ -833,7 +839,8 @@ private Q_SLOTS:
         // The everyday ones first, then the now and then.
         QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("install"), QStringLiteral("apps"),
                                    QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("health"),
-                                   QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore")}));
+                                   QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore"),
+                                   QStringLiteral("bring"), QStringLiteral("pc")}));
         for (const QVariantMap &action : Core::actions())
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
         // Without an app store, Add the app store comes just before Install
@@ -851,6 +858,13 @@ private Q_SLOTS:
             without.append(action.value(QStringLiteral("id")).toString());
         QVERIFY(!without.contains(QStringLiteral("protector")));
         QCOMPARE(without.size(), ids.size() - 1);
+        // Report a problem only where the program that writes one is.
+        QStringList reports;
+        for (const QVariantMap &action : Core::actions(false, true, true, true))
+            reports.append(action.value(QStringLiteral("id")).toString());
+        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("restore")) + 1);
+        QCOMPARE(reports.size(), ids.size() + 1);
+        QVERIFY(!d.core->openAction(QStringLiteral("report"), QString()));
         // As this computer has it: gone from the row and not opened by its
         // words, back once the register is switched on.
         d.protectorHere = false;
@@ -1612,6 +1626,173 @@ private Q_SLOTS:
         QCOMPARE(deviceSettingsPage(DeviceKind::Bluetooth), QStringLiteral("kcm_bluetooth"));
     }
 
+    void theDriveWithSavedThingsOpensTheirCard()
+    {
+        const QString own = QStringLiteral("1111-AAAA");
+        const QString saved = QStringLiteral("2222-BBBB");
+        const QStringList bring{QStringLiteral("bring")};
+        {
+            // In at the first sign-in; said once while it stays in.
+            Desk d;
+            d.savedThings = {saved, false};
+            QVERIFY(d.core->awaitsSavedThings());
+            d.core->seeFilesystems({own, saved.toLower()});
+            d.core->openWaiting();
+            QCOMPARE(d.opened, bring);
+            d.core->seeFilesystems({own, saved, QStringLiteral("3333-CCCC")});
+            d.core->openWaiting();
+            QCOMPARE(d.opened, bring);
+        }
+        Desk d;
+        d.savedThings = {saved, false};
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Plugged in later, and again after Not now.
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring);
+        d.savedThings.later = true;
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring + bring);
+        // Left in after Not now, the next sign-in says nothing.
+        d.opened.clear();
+        d.make();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Brought over, or nothing saved: nothing waits.
+        d.savedThings = {};
+        QVERIFY(!d.core->awaitsSavedThings());
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved, QString()});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Switched off.
+        d.savedThings = {saved, false};
+        QSettings(d.dir.filePath(QStringLiteral("corerc")), QSettings::IniFormat).setValue(QStringLiteral("Bring/Enabled"), false);
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && !d.core->awaitsSavedThings());
+    }
+
+    void theCardOfSavedThingsWaitsForTheWelcome()
+    {
+        const QString saved = QStringLiteral("2222-BBBB");
+        const QStringList bring{QStringLiteral("bring")};
+        Desk d;
+        d.savedThings = {saved, false};
+        d.welcome = Welcome::SettingUp;
+        d.core->seeFilesystems({saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && d.ticker.isEmpty() && d.core->openWaits());
+        // A moment between Set up's programs is not its end.
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.welcome = Welcome::SettingUp;
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Left open for long, the ticker says it, once.
+        d.now = d.now.addSecs(700);
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Your things are here · Bring them in | The USB drive they were saved to is plugged in")});
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring);
+        QVERIFY(!d.core->openWaits());
+        // The desktop restarted under the card: again, but not without end.
+        for (int fell = 0; fell < 4; ++fell) {
+            d.core->savedCardFell();
+            d.core->openWaiting();
+        }
+        QCOMPARE(d.opened, bring + bring + bring);
+        // Plugged in over the welcome: said at once, and opened from there.
+        d.opened.clear();
+        d.ticker.clear();
+        d.welcome = Welcome::SettingUp;
+        d.core->seeFilesystems({});
+        d.core->seeFilesystems({saved});
+        QCOMPARE(d.ticker.size(), 1);
+        QVERIFY(d.core->act(QStringLiteral("bring"), QStringLiteral("open")));
+        QCOMPARE(d.opened, bring);
+        // Taken out, or answered, while it waited.
+        d.opened.clear();
+        d.core->seeFilesystems({});
+        d.core->seeFilesystems({saved});
+        QVERIFY(d.core->openWaits());
+        d.core->seeFilesystems({});
+        QVERIFY(!d.core->openWaits());
+        d.core->seeFilesystems({saved});
+        d.savedThings = {};
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && !d.core->openWaits());
+
+        // The start page may stay open for days: the ticker says it at once.
+        Desk later;
+        later.savedThings = {saved, false};
+        later.welcome = Welcome::StartPage;
+        later.core->seeFilesystems({saved});
+        QCOMPARE(later.ticker.size(), 1);
+        QVERIFY(later.opened.isEmpty());
+
+        const auto is = [](const QString &line, bool reached = false) { return welcomeOf(line.split(QLatin1Char(' ')), reached); };
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --first-run")), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --first-run"), true), Welcome::StartPage);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --start")), Welcome::StartPage);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --welcome setup"), true), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/bin/bash /usr/bin/shuffle-setup on"), true), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings")), Welcome::None);
+        QCOMPARE(is(QString()), Welcome::None);
+    }
+
+    void theInstallersNoteAndTheAnswerToItAreRead()
+    {
+        QTemporaryDir dir;
+        const QString note = dir.filePath(QStringLiteral("note"));
+        const QString answer = dir.filePath(QStringLiteral("answer"));
+        const auto put = [](const QString &path, const QByteArray &words) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(words) == words.size());
+        };
+        const QString pat = QStringLiteral("pat");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat"})");
+        QCOMPARE(readSavedThings(note, answer, pat).drive, QStringLiteral("2222-BBBB"));
+        QVERIFY(readSavedThings(note, answer, QStringLiteral("ann")).drive.isEmpty());
+        put(answer, R"({"came": [], "later": {"folder": "Pat", "saved": 9}})");
+        QVERIFY(readSavedThings(note, answer, pat).later);
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 8}], "later": {"folder": "Pat", "saved": 8}})");
+        QVERIFY(!readSavedThings(note, answer, pat).drive.isEmpty() && !readSavedThings(note, answer, pat).later);
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 9}]})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        // Two people's: each account is asked until something came over there.
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat", "others": [{"folder": "Ann", "saved": 10}]})");
+        const QString ann = QStringLiteral("ann");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), ann).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Ann", "saved": 10}]})");
+        QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
+        // Ann's was saved first, though the new account is Pat's.
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Ann", "saved": 9, "person": "pat", "others": [{"folder": "Pat", "saved": 10}]})");
+        QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), pat).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 10}], "later": null})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Ann", "saved": 9}], "later": null})");
+        QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
+        put(note, "not json");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+    }
+
     void aNewDeviceSpeaksOnceAtTheTickerAndOpensItsSettings()
     {
         Desk d;
@@ -2299,6 +2480,149 @@ private Q_SLOTS:
         QCOMPARE(groups.last().value(QStringLiteral("names")).toStringList(), QStringList{QStringLiteral("Firefox")});
     }
 
+    // Settings writes the file through KDE, which hands a quote inside a value
+    // back so Qt reads on over the lines after it: none is kept there, one from
+    // before is mended, and a line past mending costs only itself.
+    void aQuoteInTheSettingsFileCostsNothingAfterIt()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("split-rock-corerc"));
+        const auto read = [&path] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+        };
+        const QDateTime added = QDateTime::currentDateTime();
+        const QList<LayoutGroup> groups{{{QStringLiteral("firefox"), QStringLiteral("org.kde.dolphin")}, true}};
+        saveLayout(path, QStringLiteral("27\" desk"), groups, false, added);
+        saveLayout(path, QStringLiteral("Tom's \"big\" one, at home"), groups, false, added);
+        addAutomation(path, {QStringLiteral("a"), QStringLiteral("b")}, {QStringLiteral("Calc \"pro\""), QStringLiteral("Mail, too")}, added);
+        QVERIFY2(!read().contains("\\\""), read().constData());
+        QList<Layout> kept = readLayouts(path);
+        QCOMPARE(kept.size(), 2);
+        QCOMPARE(kept.first().name, QStringLiteral("27\u201D desk"));
+        QCOMPARE(kept.last().name, QStringLiteral("Tom's \u201Cbig\u201D one, at home"));
+        QCOMPARE(kept.first().groups, groups);
+        QCOMPARE(readAutomations(path).first().names, (QStringList{QStringLiteral("Calc \u201Cpro\u201D"), QStringLiteral("Mail, too")}));
+        // The same name, typed as before, still replaces that layout.
+        QCOMPARE(saveLayout(path, QStringLiteral("27\" DESK"), groups, false, added).id, kept.first().id);
+
+        // As it was written before, and then as KDE leaves that.
+        const QByteArray before =
+            "[Layout%201]\nGroups=\"[{\\\"apps\\\":[\\\"firefox\\\",\\\"org.kde.dolphin\\\"],\\\"stack\\\":true}]\"\nName=27\\\" desk\n\n"
+            "[Layout%202]\nGroups=\"[{\\\"apps\\\":[\\\"firefox\\\",\\\"org.kde.dolphin\\\"],\\\"stack\\\":true}]\"\n"
+            "Name=\"Tom's \\\"big\\\" one, at home\"\n\n[WorkspaceMemory]\nAlways=true\n";
+        for (const QByteArray &text : {before, QByteArray(before).replace("\\\"", "\\\\\"")}) {
+            QVERIFY(write(text));
+            QCOMPARE(readLayouts(path).size(), 2);
+            QCOMPARE(readLayouts(path).first().groups, groups);
+            QCOMPARE(readLayouts(path).first().name, QStringLiteral("27\u201D desk"));
+            QCOMPARE(readLayouts(path).last().name, QStringLiteral("Tom's \u201Cbig\u201D one, at home"));
+            QVERIFY(QSettings(path, QSettings::IniFormat).value(QStringLiteral("WorkspaceMemory/Always")).toBool());
+            QVERIFY(!read().contains("\\\""));
+        }
+
+        // By hand: a quote with no partner, a line that says nothing, and one
+        // that ends in a backslash.
+        QVERIFY(write("[Layout%201]\nName=\"Desk\nnonsense\nGroups=\"[{\\\\apps\\\\:[\\\\vlc\\\\],\\\\stack\\\\:false}]\"\nAdded=x\\\n"
+                      "AtSignIn=true\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+        QCOMPARE(readLayouts(path).first().name, QStringLiteral("Desk"));
+        QVERIFY(readLayouts(path).first().atSignIn);
+
+        // What needs nothing is left byte for byte.
+        for (const QByteArray &whole : {QByteArray("A=\"a, b\\\\\"\nB=c:\\\\d\\\\e\n; \"it's\nC=\"x,\\\\\", y\n"), QByteArray(), QByteArray("[A]\nx=1")})
+            QCOMPARE(splitrock::mendedSettings(whole), whole);
+    }
+
+    // 1.2 and before read a file like the last test's as one long name, and the
+    // next save kept it so. The layouts it hid come back beside those saved
+    // since, and nothing is saved over a file that can't be made whole.
+    void layoutsHiddenInANameComeBack()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("split-rock-corerc"));
+        const auto read = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+        };
+        const QList<LayoutGroup> groups{{{QStringLiteral("firefox"), QStringLiteral("vlc")}, true}};
+        // As the shipped version left it, after a look was chosen: Layout 3 and
+        // 4 and the health check's switch are in Layout 2's name, and a new
+        // Layout 3 and a second "Film" were saved since.
+        const QByteArray kept = "Groups=\"[{\\\\apps\\\\:[\\\\firefox\\\\,\\\\vlc\\\\],\\\\stack\\\\:true}]\"\n";
+        const QByteArray hidden = "Groups=[{\\\\apps\\\\:[\\\\firefox\\\\\", \\\\vlc\\\\], \"\\\\stack\\\\:true}]\\n";
+        const QByteArray left = "[General]\nNotice=60\n\n[Layout%201]\n" + kept + "Name=Daily\n\n"
+            "[Layout%202]\n" + kept + "Name=\"27\\\\ desk\\nOpened=2026-12-24T10:00:00Z\\n\\n[Layout%203]\\nAtSignIn=true\\n"
+            + hidden + "Name=Work\", \"home\\n\\n[Layout%204]\\n" + hidden + "Name=Film\\n\\n[Health]\\nEnabled=false\\n\\n"
+            "[WorkspaceMemory]\\nAlways=true\"\n\n[Layout%203]\n" + kept + "Name=New one\n\n"
+            "[Layout%204]\nGroups=\"[{\\\\apps\\\\:[\\\\steam\\\\],\\\\stack\\\\:false}]\"\nName=Film\n\n[WorkspaceMemory]\nAlways=false\n";
+        QVERIFY(write(left));
+        const QList<Layout> layouts = readLayouts(path);
+        QStringList names;
+        for (const Layout &layout : layouts) {
+            names.append(layout.id + QLatin1Char(' ') + layout.name);
+            QCOMPARE(layout.groups, layout.id == QLatin1String("4") ? (QList<LayoutGroup>{{{QStringLiteral("steam")}, false}}) : groups);
+        }
+        QCOMPARE(names, (QStringList{QStringLiteral("1 Daily"), QStringLiteral("2 27\u201D desk"), QStringLiteral("3 New one"),
+                                     QStringLiteral("4 Film"), QStringLiteral("5 Work, home"), QStringLiteral("6 Film (2)")}));
+        QVERIFY(layouts.at(1).opened.isValid());
+        QVERIFY(layouts.at(4).atSignIn);
+        {
+            // A switch it hid is set again; one turned since stays as turned.
+            QSettings settings(path, QSettings::IniFormat);
+            QCOMPARE(settings.value(QStringLiteral("Health/Enabled")).toString(), QStringLiteral("false"));
+            QCOMPARE(settings.value(QStringLiteral("WorkspaceMemory/Always")).toBool(), false);
+        }
+        // The file as it was stays beside it, and mending is over in one go.
+        QCOMPARE(read(path + QStringLiteral(".before-mending")), left);
+        const QByteArray mended = read(path);
+        QCOMPARE(splitrock::mendedSettings(mended), mended);
+        QVERIFY(setLayoutOpened(path, QStringLiteral("5"), QDateTime::currentDateTime()));
+        QCOMPARE(readLayouts(path).size(), 6);
+
+        // One saved again since, just as it was, comes back once; a name told
+        // apart takes a number that is free.
+        QByteArray again = left;
+        again.replace("[Layout%203]\n" + kept + "Name=New one\n", "[Layout%203]\n" + QByteArray(kept).replace("\\\\", "\\\"") + "Name=\"Work, home\"\n\n"
+                      "[Layout%208]\nGroups=\"[{\\\\apps\\\\:[\\\\gimp\\\\],\\\\stack\\\\:false}]\"\nName=Film (2)\n");
+        QVERIFY(write(again));
+        names.clear();
+        for (const Layout &layout : readLayouts(path))
+            names.append(layout.name);
+        QCOMPARE(names, (QStringList{QStringLiteral("Daily"), QStringLiteral("27\u201D desk"), QStringLiteral("Work, home"),
+                                     QStringLiteral("Film"), QStringLiteral("Film (2)"), QStringLiteral("Film (3)")}));
+        // A smaller mend later keeps the copy that held them.
+        QVERIFY(write("[Layout%201]\n" + kept + "Name=27\\\" desk\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+        QCOMPARE(read(path + QStringLiteral(".before-mending")), again);
+
+        // A name with a comma whose quotes were lost is still a name.
+        QVERIFY(write("[Layout%201]\n" + kept + "Name=a \\\\b, c\\\\ d\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+
+        // While the file can't be mended, every save is refused and it stays.
+        QVERIFY(write(left));
+        QLockFile busy(path + QStringLiteral(".lock"));
+        QVERIFY(busy.lock());
+        QVERIFY(saveLayout(path, QStringLiteral("Another"), groups, false, QDateTime::currentDateTime()).id.isEmpty());
+        QVERIFY(!removeLayout(path, QStringLiteral("1")));
+        QVERIFY(!setLayoutAtSignIn(path, QStringLiteral("1"), true));
+        QVERIFY(!setLayoutOpened(path, QStringLiteral("1"), QDateTime::currentDateTime()));
+        QVERIFY(addAutomation(path, {QStringLiteral("a")}, {QStringLiteral("A")}, QDateTime::currentDateTime()).group.isEmpty());
+        QCOMPARE(read(path), left);
+        busy.unlock();
+        QCOMPARE(saveLayout(path, QStringLiteral("Another"), groups, false, QDateTime::currentDateTime()).id, QStringLiteral("7"));
+        QCOMPARE(readLayouts(path).size(), 7);
+    }
+
     void aLayoutKeepsWhereEachGroupStood()
     {
         // Only a place's own keys are kept, each as its type.
@@ -2355,7 +2679,7 @@ private Q_SLOTS:
                      .groups,
                  (QList<LayoutGroup>{{{QStringLiteral("mail")}, false}}));
 
-        // An early Split Rock wrote each quote as a backslash; read as meant.
+        // Each quote kept as a backslash; read as meant.
         QCOMPARE(groupsFromJson(QStringLiteral("[{\\apps\\:[\\zen\\],\\stack\\:false},"
                                                "{\\apps\\:[\\mail\\,\\ghostty\\],\\stack\\:true}]")),
                  (QList<LayoutGroup>{{{QStringLiteral("zen")}, false}, {{QStringLiteral("mail"), QStringLiteral("ghostty")}, true}}));
@@ -2944,7 +3268,7 @@ private Q_SLOTS:
             = bus.call(QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                       QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("Actions")));
         QVERIFY2(actions.isValid(), qPrintable(actions.error().message()));
-        QCOMPARE(actions.value().size(), 9);
+        QCOMPARE(actions.value().size(), 11);
         // Do Not Disturb ended, as the notifications tell it.
         QDBusMessage ended = QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                             QStringLiteral("io.github.carlsonjm.SplitRock.Core"),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "settings/AskSettings.h"
+#include "settings/SettingsFile.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -35,14 +36,16 @@ AskSettings::AskSettings(const QString &settings, QObject *parent)
 
 bool AskSettings::enabled() const
 {
-    return QSettings(m_settings, QSettings::IniFormat).value(QStringLiteral("Ask/Enabled"), true).toBool();
+    return QSettings(soundSettings(m_settings), QSettings::IniFormat).value(QStringLiteral("Ask/Enabled"), true).toBool();
 }
 
 void AskSettings::setEnabled(bool on)
 {
     if (on == enabled())
         return;
-    QSettings settings(m_settings, QSettings::IniFormat);
+    if (!settingsKeep(m_settings))
+        return;
+    QSettings settings(soundSettings(m_settings), QSettings::IniFormat);
     settings.setValue(QStringLiteral("Ask/Enabled"), on);
     settings.sync();
     Q_EMIT enabledChanged();

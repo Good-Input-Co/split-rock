@@ -780,7 +780,9 @@ page and in the notebook opens each.
   reports, the person's cache and leftover app builds, Flatpak runtimes nothing
   uses, the Trash and packages nothing needs, each with its size. Packages
   nothing needs and the Trash start unticked, and removing packages takes a
-  restore point first. Old copies of packages never include the copy of the
+  restore point first. The Trash is looked at again at the press, and once more
+  after a password: with anything in it the list didn't have, on any drive, it
+  is left and the new list shown. Old copies of packages never include the copy of the
   version installed now, which paccache alone would take where a newer one was
   fetched and not yet installed; Show which names them as people know them,
   by their launcher or a short list of well-known parts, and folds the rest
@@ -1663,6 +1665,90 @@ and to an SSH server that is there but off.
 Rejected: a row per Lynis warning, which fills Health check with words most
 people can't act on.
 
+## Bring your things asks for a drive's own password
+
+The card has a field for the password of the old system's locked drive, or
+Windows' recovery key. What is typed goes straight to the program that opens
+the drive, read-only, and is cleared from the field at once. The person's own
+password here, and the administrator's, stay with the system's prompt: this is
+the one password Split Rock asks for itself.
+
+Why: the system's prompt has no way to ask for it. It asks who the person is,
+not what opens a drive, and the product owner approved the card with the field
+in it. The recovery key is 48 digits read off a phone, so the card says where
+to find it beside the field.
+
+Rejected: sending the person to Files to open the drive first, which opens it
+for writing, and leaves it open afterwards; and keeping the password, so a
+second try needn't type it again.
+
+## A browser's whole profile comes only when ticked
+
+Every folder of the person's own starts ticked. A browser's or mail program's
+profile starts unticked, as do keys and Flathub apps' settings. The browser
+they used is the first of these. Where that program was already used here, the
+old profile comes beside the one here, and opens.
+
+Why: it holds saved passwords and sign-ins, so bringing it is a choice of its
+own; and two profiles can't be mixed. Someone who tried the browser here for a
+minute before bringing their things would otherwise never get them.
+
+## What stays behind is said before copying
+
+The files step names what won't come, only where the old drive has it, with
+what to do about it there.
+
+Why: said afterwards, it is found out a week later, when the old system may be
+gone. A list of everything that could ever be missing would teach people to
+pass over it.
+
+## Things saved to a USB drive aren't locked
+
+Before an install that erases the old system, a person's things can be saved
+to a USB drive: plain files in a folder with their name on it, read back one
+by one before the save counts.
+
+Why: Windows and any other computer can open the drive, so the person can
+check it themselves before anything is erased, and nothing depends on this
+program to get them back.
+
+Rejected: a locked container, which only inputOS could open and one forgotten
+password would lose; and trusting the copy without reading it back, since the
+originals are erased next.
+
+## Protector knows one sign-in script word for word
+
+Protector warns about any sign-in script it can't show to be harmless. The
+one Bring your things leaves, once, to put a desktop setup in place is only
+recorded, when it is that script to the letter. It runs only the installed
+program, and that step can't start another, nor write any file but the
+settings files a setup is made of.
+
+Why: the warning came at the first sign-in after bringing a setup over, about
+Split Rock itself. Its Stop, pressed before signing out, would have kept the
+setup from arriving, and a false warning teaches people to pass over a real
+one.
+
+Rejected: going by the script's name or folder, which any program can take;
+and letting any script that runs installed programs pass, since a shell or an
+interpreter is one.
+
+## An old drive isn't written to, even to finish what a crash left
+
+Bring your things opens an old Btrfs, XFS or F2FS drive with its unfinished
+log left alone. UDisks doesn't allow the words for that, so a rule adds them,
+each only as it is used, to what UDisks allows for such drives.
+
+Why: the card says that nothing on the old drive changes, and it is often the
+only copy of a person's things. Opened only for reading, Linux still wrote to
+one that had crashed, and couldn't open a locked one at all. A system that
+sleeps into a swap file can't be told from one that was shut down, and a write
+under it could harm it.
+
+Rejected: a file in `/etc/udisks2`, which belongs to the person; and refusing
+every drive that wasn't shut down cleanly, since the old system may no longer
+start. A file saved in the last half minute before a crash may not show.
+
 ## A change stops when its restore point can't be taken
 
 Where the computer takes restore points and one can't be taken, a Helper's
@@ -1705,3 +1791,92 @@ that shows this on 26 December.
 Rejected: a sign that moves to look alive, which says nothing true; stopping
 Protector with the same switch, which would leave a person open to harm without
 meaning it; and calling Core an AI, which it isn't.
+
+## What inputOS installs itself starts without a word
+
+A system autostart file that one of inputOS's own packages put there (a name
+in the stick's list, `/usr/share/inputos/offered`) and that still holds
+exactly what that package's record says is written in the record, not said.
+Anything else in that folder is said as before: a package from outside the
+list, our package's file once changed, a file no package lists, and every
+file on a system without the list.
+
+Why: catch-up brings inputOS's own apps to PCs from older sticks, and Clock's
+background part then reached the person as "A new background service was
+added", a warning about our own update that an ordinary owner can't judge.
+
+Rejected: quieting any package's file, since anything from the AUR or a
+downloaded package is a package too; and quieting by name, which any file
+can take.
+
+## A problem report is the text that was read
+
+Report a problem saves the very text it showed, less the parts the person
+unticked, as a new file in their Home folder. It sends nothing.
+
+Why: a report is only safe to post in public if the person has read all of
+it. Written by a second look, the file could hold a line that wasn't there
+when they read it.
+
+Rejected: having `inputos-report` write the file itself, for that reason; and
+opening a mail or a web page with the report in it, before there is a place
+that takes them.
+
+## Check this PC sends only what was read first
+
+Check this PC is one Helper for inputOS and for Shuffle on any other system.
+Its result leaves the computer only after two taps, the second on a page that
+shows everything that goes. A random number stands for the computer, so a
+report can be replaced or taken back.
+
+Why: the product owner decided on 14 Dec 2026 that people may certify their
+own PCs, with no telemetry, and on 22 Dec that it comes with inputOS 0.2 and
+is open to Shuffle on other systems. One Helper means one set of checks, so
+reports from both can be compared.
+
+Rejected: a separate inputOS app, which Shuffle's people would never get; an
+account to send with; and a number made from the hardware, which would name
+the computer to anyone who has it.
+
+## A Helper's picture shows only what is true
+
+Every Helper has a picture of one house by a lake, and the picture carries that
+Helper's own state: parcels for what an update downloads, layers in a jar for
+what can go, a dog that looks around while the check runs. An amount is drawn
+on one scale that holds in every state and while it moves.
+
+Why: the Helpers are seen every day, and were the plainest windows in the
+suite. A picture that rounds an amount up, or lets one part swell when another
+leaves, says something false in the one place people look first.
+
+Rejected: a picture for its own sake, the same whatever the Helper found; a
+smallest size for small amounts, which made them look bigger than they are; and
+rescaling to what is left, which made one layer grow as another was unticked.
+
+## A Helper's picture stands across the top, in every shape
+
+A Helper's window has one layout: picture, headline, tiles. On a monitor the
+page is as wide as a web page, 1156, in the middle, with a shorter picture;
+nothing moves to another side while a window is sized.
+
+Why: Shuffle's cards are halves, quarters and whole monitors, and are sized all
+day. A picture beside the tiles left both too narrow in a half, and pulled
+apart across a monitor.
+
+Rejected: the picture beside the tiles from a certain width, which jumps from
+one place to another as a card passes it; a page as wide as the monitor, whose
+rows are too long to read across; and a page of 1500 with the tiles in two
+columns, whose picture took half the screen.
+
+## One entry in the launcher, and every Helper under its name
+
+The launcher lists one entry, Helpers, which opens Health check. The name in
+any Helper's window opens the menu of them all, and picking one changes that
+window to it.
+
+Why: without Shuffle's Search the Helpers could not be found at all, and going
+from one to another meant going back to Search.
+
+Rejected: an entry for each, a dozen in a list of a person's own apps; and the
+Helpers' own words on the entry, such as update, which would list it beside the
+Helper itself in Search.

@@ -74,6 +74,7 @@ int serve()
     // restarting the register never stops an update halfway, and with
     // shutdown and sleep held off while it runs.
     options.jobs = qEnvironmentVariable("SPLIT_ROCK_JOBS", QStringLiteral("/run/split-rock/jobs"));
+    options.cmdline = qEnvironmentVariable("SPLIT_ROCK_CMDLINE", QStringLiteral("/proc/cmdline"));
     options.wrapper = {QCoreApplication::applicationFilePath(), QStringLiteral("job")};
     const bool systemd = ::geteuid() == 0 && QFileInfo::exists(QStringLiteral("/run/systemd/system"));
     const QString launch = qEnvironmentVariable("SPLIT_ROCK_JOB_LAUNCH", systemd ? QStringLiteral("systemd") : QStringLiteral("direct"));

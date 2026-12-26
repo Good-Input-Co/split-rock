@@ -1,0 +1,42 @@
+@@ dmi
+sys_vendor=ASUSTeK COMPUTER INC.
+product_name=ROG Flow Z13 GZ302EA_GZ302EA
+product_family=ROG Flow Z13
+product_version=1.0
+board_vendor=ASUSTeK COMPUTER INC.
+board_name=GZ302EA
+chassis_type=32
+@@ pci
+0x028000|0x14c3|0x7925|mt7925e|MEDIATEK Corp. MT7925 802.11be 160MHz 2x2 PCIe Wireless Network Adapter
+0x030000|0x1002|0x1586|amdgpu|Advanced Micro Devices, Inc. [AMD/ATI] Strix Halo [Radeon Graphics / Radeon 8050S Graphics / Radeon 8060S Graphics]
+0x040300|0x1002|0x1640|snd_hda_intel|Advanced Micro Devices, Inc. [AMD/ATI] Radeon High Definition Audio Controller
+@@ render
+renderD128
+@@ backlight
+amdgpu_bl1
+@@ wifi
+up
+@@ bluetooth
+hci0
+@@ playback
+01-00: ALC294 Analog : ALC294 Analog : playback 1 : capture 1
+@@ battery
+charge 82
+@@ keylight
+asus::kbd_backlight
+@@ camera
+USB2.0 FHD UVC WebCam: USB2.0 F
+@@ input
+E: ID_INPUT_TABLET=1
+E: ID_INPUT_TOUCHSCREEN=1
+@@ fingerprint
+@@ slept
+3
+@@ system
+id=inputos
+name=inputOS
+version=0.2
+kernel=7.2.1-arch1-1
+plasma=6.8.4
+shuffle=1.1.43-1
+@@ end
