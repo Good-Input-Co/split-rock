@@ -467,7 +467,7 @@ ThisComputersHands::ThisComputersHands(const Eyes *eyes, ChangeRunner *runner, c
     });
     m_coreLimit.setSingleShot(true);
     m_coreLimit.setInterval(120000);
-    connect(&m_coreLimit, &QTimer::timeout, this, [this] { coreEnded({}, false, QStringLiteral("Core didn't say how it went. What changed has it."), {}); });
+    connect(&m_coreLimit, &QTimer::timeout, this, [this] { coreEnded(m_coreIds, false, QStringLiteral("Core didn't say how it went. What changed has it."), {}); });
     m_bus.connect(QLatin1String(CorePlace.service), QLatin1String(CorePlace.path), QLatin1String(CorePlace.interface), QStringLiteral("ChangeEnded"), this,
                   SLOT(coreEnded(QStringList, bool, QString, QString)));
     connect(m_runner, &ChangeRunner::undone, this, [this](const ChangeRunner::Record &record) {
@@ -630,15 +630,30 @@ void ThisComputersHands::coreChange(const QString &method, const QVariant &what,
     m_coreDone = done;
     m_coreIds = what.toStringList();
     m_coreLimit.start();
-    ask(this, m_bus, CorePlace, method, {what}, 15000, [this](const QVariant &value, const QString &problem) {
-        if (m_coreDone && (!problem.isEmpty() || !value.toBool()))
-            coreEnded(m_coreIds, false, QStringLiteral("Core couldn't take it. It goes back from What changed."), {});
+    // A change just put back may not be in its history yet, and one refused was
+    // not begun, so undoing asks again for a few seconds.
+    askCore(method, what, method == QLatin1String("UndoChange") ? 3 : 1);
+}
+
+void ThisComputersHands::askCore(const QString &method, const QVariant &what, int tries)
+{
+    ask(this, m_bus, CorePlace, method, {what}, 15000, [this, method, what, tries](const QVariant &value, const QString &problem) {
+        if (!m_coreDone || m_coreIds != what.toStringList() || (problem.isEmpty() && value.toBool()))
+            return;
+        if (problem.isEmpty() && tries > 1) {
+            QTimer::singleShot(2000, this, [this, method, what, tries] {
+                if (m_coreDone && m_coreIds == what.toStringList())
+                    askCore(method, what, tries - 1);
+            });
+            return;
+        }
+        coreEnded(m_coreIds, false, QStringLiteral("Core couldn't take it. It goes back from What changed."), {});
     });
 }
 
 void ThisComputersHands::coreEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo)
 {
-    if (!m_coreDone || (!ids.isEmpty() && ids != m_coreIds))
+    if (!m_coreDone || ids != m_coreIds)
         return;
     m_coreLimit.stop();
     std::exchange(m_coreDone, {})(ok, said, undo);

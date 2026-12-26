@@ -83,6 +83,7 @@ private:
     void run(const ChangeProposal &change, const std::function<void(const Made &)> &done);
     // Core's own PutBack and UndoChange, for a change it found by itself.
     void coreChange(const QString &method, const QVariant &what, const std::function<void(bool ok, const QString &said, const QString &undo)> &done);
+    void askCore(const QString &method, const QVariant &what, int tries);
 
     const Eyes *m_eyes;
     ChangeRunner *m_runner;

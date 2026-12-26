@@ -170,6 +170,7 @@ public:
     QList<QVariantMap> changes;
     QStringList back, undone;
     bool works = true;
+    int notYet = 0;
 
 public Q_SLOTS:
     QList<QVariantMap> History() { return changes; }
@@ -179,12 +180,15 @@ public Q_SLOTS:
         QMetaObject::invokeMethod(this, [this, ids] {
             // Another surface's change ends meanwhile: not this one's.
             Q_EMIT ChangeEnded({QStringLiteral("someone-elses")}, true, {}, {});
+            Q_EMIT ChangeEnded({}, true, {}, {});
             Q_EMIT ChangeEnded(ids, works, works ? QString() : QStringLiteral("The file is locked."), works ? QStringLiteral("own-new") : QString());
         }, Qt::QueuedConnection);
         return true;
     }
     bool UndoChange(const QString &id)
     {
+        if (notYet-- > 0)
+            return false;
         undone += id;
         QMetaObject::invokeMethod(this, [this, id] { Q_EMIT ChangeEnded({id}, true, {}, {}); }, Qt::QueuedConnection);
         return true;
@@ -778,6 +782,10 @@ private Q_SLOTS:
         wordy.job.start(1, QStringLiteral("how full is my drive"));
         QVERIFY(wordy.ended());
         QCOMPARE(wordy.text(), QStringLiteral("Your drive is 91% full."));
+        Table honest({said(QStringLiteral("Your drive is 91% full.\nFinish: Free up space clears it."))});
+        honest.job.start(1, QStringLiteral("how full is my drive"));
+        QVERIFY(honest.ended());
+        QVERIFY(honest.text().endsWith(QStringLiteral("Free up space clears it.")));
     }
 
     // One file that can't be moved doesn't hide the ones that were.
@@ -878,6 +886,7 @@ private Q_SLOTS:
         const Made made = make(found.step);
         QCOMPARE(made.went, QStringLiteral("done"));
         QCOMPARE(core.back, QStringList{QStringLiteral("found-1")});
+        core.notYet = 1;
         QCOMPARE(putBack(made.change), QString());
         QCOMPARE(core.undone, QStringList{QStringLiteral("own-new")});
         core.works = false;

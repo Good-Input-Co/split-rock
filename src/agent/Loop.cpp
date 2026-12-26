@@ -72,7 +72,7 @@ QString keyOf(const QString &tool, const QVariantMap &args)
 // Without a call the model wrote out as text instead of making it.
 QString tidy(const QString &words)
 {
-    static const QRegularExpression call(QStringLiteral("\\n*\\b(?:finish|show_plan)\\(.*\\z|\\n\\s*(?:finish|show_plan)\\s*(?:[,:].*)?\\z"), QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression call(QStringLiteral("\\n*\\b(?:finish|show_plan)\\(.*\\z|\\n\\s*(?:finish|show_plan)\\s*(?:[,:]\\s*(?:outcome|words|title|answered|partly_done)\\b.*)?\\z"), QRegularExpression::DotMatchesEverythingOption);
     QString clean = desk::withoutThinking(words);
     // The window shows plain text, so the marks for bold go.
     static const QRegularExpression bold(QStringLiteral("\\*\\*([^*\\n]+)\\*\\*"));
