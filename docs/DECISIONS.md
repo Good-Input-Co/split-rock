@@ -1723,6 +1723,18 @@ Rejected: no lock, for that reason; keeping the password in the wallet, when a
 separate key does the job; and a code Split Rock makes up, which has to be
 written down before the first backup and is lost by the day it is needed.
 
+## The daily backup is a timer of the person's own, not Core's work
+
+A systemd timer in the person's session looks every ten minutes and starts
+`split-rock-backup daily`, which backs up when a day has passed and the drive is
+in. It is on for everyone and starts nothing until a backup is set up.
+
+Why: Core changes nothing on the computer, and switching Core off must not stop
+the backups.
+
+Rejected: Core starting it, for those reasons; and a rule that fires when a
+drive is plugged in, which would miss a drive that stays in.
+
 ## Files that come back never replace what is there
 
 A file from a backup goes where it was only if nothing is there. The same file

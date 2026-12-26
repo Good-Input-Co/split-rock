@@ -35,6 +35,18 @@ Every date is whole by itself, though only what changed is copied. Every day is
 kept for a month, every week for three months and every month for two years.
 The newest three always stay.
 
+## Every day
+
+`split-rock-backup.timer`, one of the person's own systemd timers, looks every
+ten minutes. When 20 hours have passed since the last backup and the drive is
+in, it backs up. A drive that is in but not open is opened for it and let go of
+again after, so it can be unplugged. It waits while a battery is under 30%.
+
+A backup cut short by the drive coming out is tried again when the drive is
+back. One that needs the person, such as a full drive, is tried once a day.
+`status` tells how the last one went, for the card. Until a backup is set up
+the timer starts nothing.
+
 ## What holds
 
 - **A backup cut short costs nothing that was finished.** Pulling the drive,

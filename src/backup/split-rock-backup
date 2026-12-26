@@ -16,6 +16,8 @@ goes, and that nothing here is ever replaced when it comes back.
   split-rock-backup use BACKUP            carries on with one already there,
                                           with its password from the input
   split-rock-backup run                   backs up now
+  split-rock-backup daily                 backs up if a day has passed and the
+                                          drive is in; for the timer
   split-rock-backup status                this person's backup, and how it is
   split-rock-backup password              a new password, from the input, set
                                           with this computer's own key
@@ -246,15 +248,18 @@ def listed(path):
 
 
 def open_drive(path):
+    say(folder=opened_at(path))
+
+
+def opened_at(path, *how):
+    """The folder a drive is open at, once it is."""
     part = listed(path)
     if not mounts(part):
-        done = subprocess.run([UDISKS, "mount", "-b", path], capture_output=True, text=True)
-        if done.returncode:
-            raise Refused("closed", "The drive couldn't be opened. Open it in Files, then try again.")
+        subprocess.run([UDISKS, "mount", *how, "-b", path], capture_output=True)
         part = listed(path)
     if not mounts(part):
         raise Refused("closed", "The drive couldn't be opened. Open it in Files, then try again.")
-    say(folder=mounts(part)[0])
+    return mounts(part)[0]
 
 
 def close_drive(path):
@@ -376,7 +381,7 @@ def on_signal(*_):
 def gone(backup, was):
     """Whether the drive a backup is on went away since the job began."""
     try:
-        if os.stat(os.path.join(backup, "files")).st_dev != was:
+        if os.stat(backup).st_dev != was:
             return True
     except OSError:
         return True
@@ -798,6 +803,71 @@ def measure():
     return files, size
 
 
+def hours_since(text):
+    try:
+        return (datetime.datetime.now().astimezone() - datetime.datetime.fromisoformat(text)).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return float("inf")
+
+
+def not_yet(note):
+    """Why the daily backup has nothing to do now, or ""."""
+    if not note:
+        return "none"
+    # A clock set back can't put it off for ever.
+    if 0 <= hours_since((note.get("last") or {}).get("time")) < 20:
+        return "done"
+    # What a person has to put right is tried once a day, and a backup that
+    # was only cut short again within the hour.
+    wait = {"": 0, "unplugged": 0, "stopped": 1, "busy": 1}.get(note.get("failed") or "", 20)
+    return "tried" if 0 <= hours_since(note.get("tried")) < wait else ""
+
+
+def low_battery():
+    """Whether this computer runs on a battery with little left in it."""
+    base, low = "/sys/class/power_supply", False
+    for name in os.listdir(base) if os.path.isdir(base) else ():
+        def told(what):
+            try:
+                with open(os.path.join(base, name, what), encoding="ascii") as file:
+                    return file.read().strip()
+            except (OSError, ValueError):
+                return ""
+        # A mouse's or a pen's own battery says it is a device's.
+        if told("type") == "Battery" and told("scope") != "Device" and told("status") == "Discharging" \
+                and told("capacity").isdigit():
+            low = low or int(told("capacity")) < 30
+    return low
+
+
+def daily():
+    """The backup nobody has to think of. A drive that is in but not open is
+    opened for it and let go of again, so it can be unplugged any time after.
+    How it went is in the note for the card, and it never ends as failed: the
+    system would call that a broken service."""
+    note = remembered()
+    why = not_yet(note) or ("battery" if low_battery() else "")
+    if why:
+        say(skipped=why)
+        return
+    device = ""
+    try:
+        if not here(note):
+            device = next((part["path"] for disk in block_devices() for part in inside_of(disk)
+                           if note.get("drive") and part.get("uuid") == note["drive"] and not mounts(part)), "")
+            if not device:
+                say(skipped="away")
+                return
+            opened_at(device, "--no-user-interaction")
+        with awake(True):
+            run_backup()
+    except Refused as refused:
+        say(error=refused.why, words=str(refused), **refused.more)
+    finally:
+        if device:
+            subprocess.run([UDISKS, "unmount", "--no-user-interaction", "-b", device], capture_output=True)
+
+
 def run_backup():
     with one_at_a_time():
         note, ours = mine()
@@ -928,7 +998,12 @@ def status():
     if backup:
         use = shutil.disk_usage(backup)
         answer.update(free=use.free, size=use.total)
-    say(backup=backup or note["backup"], here=bool(backup), **answer)
+    try:
+        with one_at_a_time():
+            running = False
+    except Refused:
+        running = True
+    say(backup=backup or note["backup"], here=bool(backup), running=running, **answer)
 
 
 # ------------------------------------------------------------ getting back
@@ -1256,7 +1331,8 @@ def size():
 
 
 JOBS = {"drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1), "size": (size, 0, 0),
-        "start": (start, 1, 1), "use": (carry_on, 1, 1), "run": (run_backup, 0, 0), "status": (status, 0, 0),
+        "start": (start, 1, 1), "use": (carry_on, 1, 1), "run": (run_backup, 0, 0), "daily": (daily, 0, 0),
+        "status": (status, 0, 0),
         "password": (set_password, 0, 0), "stop": (stop, 0, 0), "dates": (dates, 1, 1), "undo": (undo, 1, 1),
         "check": (lambda how="": check(how == "all"), 0, 1), "remove": (lambda *d: remove(d), 1, 999),
         "find": (lambda folder: say(backups=backups_on(folder)), 1, 1),

@@ -25,7 +25,7 @@ Paths are from the repository root.
 | `tools/desk-trial/` | The trial: the front desk's 144 questions against the real model, on a computer that has it |
 | `docs/BACKUP.md` | Backups on another drive: what goes in, what is on the drive, how files come back, and what holds |
 | `docs/DESKTOP.md` | The desktop file, the command line, and how a Helper opens in a window of its own |
-| `data/` | The desktop file, Core's, Ask's and the broker's bus services, Core's systemd unit and autostart entry, filled in at build time; the model list and its licence |
+| `data/` | The desktop file, Core's, Ask's and the broker's bus services, Core's systemd unit and autostart entry, the daily backup's systemd timer, filled in at build time; the model list and its licence |
 | `src/` | The Helpers, the change record and the notebook (`app/`); the guide reader (`guide/`); how a second start hands over (`desktop/`); `split-rock-admin`, the administrator's jobs (`admin/`); `split-rock-backup`, which backs up to another drive (`backup/`); Core, the front desk (`core/`); Ask, its model and fence (`ask/`), and the front desk in front of the model (`desk/`); the broker (`broker/`); the register and Protector (`register/`); Codex's protocol client (`acp/`) and its window's conversation (`codex/`); the pretend assistant the tests use (`pretend/`) |
 | `qml/` | The Helpers' window and each Helper's card |
 | `tests/` | The tests, each run in its own home folder; `tests/bus/` holds the private bus Core's test runs on |

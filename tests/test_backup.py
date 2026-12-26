@@ -490,6 +490,68 @@ class Trouble(Case):
         self.assertEqual(os.listdir(usb), [])
 
 
+class SlowDrive(Case):
+    def test_a_slow_drive_is_not_taken_for_one_pulled_out(self):
+        slow = self.base / "restic"
+        slow.write_text("#!/bin/sh\nsleep 1\nexec {} \"$@\"\n".format(shutil.which("restic")))
+        slow.chmod(0o755)
+        answer = self.pat.ask("start", self.drive(), password=PASSWORD, SPLIT_ROCK_RESTIC=str(slow))
+        self.assertTrue(answer.get("started"), answer)
+
+
+class EveryDay(Case):
+    def setUp(self):
+        super().setUp()
+        self.pat.write("Documents/letter.txt", "first")
+        self.backup = self.started()
+        self.note = self.pat.home / ".local/share/split-rock/backup/backup.json"
+
+    def later(self, **changes):
+        self.note.write_text(json.dumps(dict(json.loads(self.note.read_text()), **changes)))
+
+    def test_once_a_day(self):
+        long_ago = "2026-01-02T08:00:00+00:00"
+        self.well(self.pat.ask("daily"))
+        self.assertEqual(self.pat.ask("daily"), {"skipped": "done"})
+        last = json.loads(self.note.read_text())["last"]
+        self.later(last=dict(last, time=long_ago))
+        self.well(self.pat.ask("daily"))
+        # What needs the person isn't tried again and again.
+        now = json.loads(self.note.read_text())["last"]["time"]
+        self.later(last=dict(last, time=long_ago), failed="full", tried=now)
+        self.assertEqual(self.pat.ask("daily"), {"skipped": "tried"})
+        # A drive that came out is, as soon as it is back.
+        self.later(failed="unplugged")
+        self.pull()
+        self.assertEqual(self.pat.ask("daily"), {"skipped": "away"})
+        self.plug()
+        self.well(self.pat.ask("daily"))
+
+    def test_nothing_set_up(self):
+        self.assertEqual(Computer(self.base / "new", "someone").ask("daily"), {"skipped": "none"})
+
+    def test_a_drive_that_is_in_but_not_open(self):
+        """Opened for the backup and let go of after, by stand-ins for the
+        system's own lsblk and udisksctl."""
+        tools, is_open, asked = self.base / "tools", self.base / "is-open", self.base / "asked"
+        tools.mkdir()
+        disk = {"path": "/dev/made-up", "type": "disk", "uuid": "1234", "mountpoints": []}
+        for name, text in (
+                ("lsblk", 'if [ -e {0} ]; then echo \'{1}\'; else echo \'{2}\'; fi'.format(
+                    is_open, json.dumps({"blockdevices": [dict(disk, mountpoints=[str(self.usb)])]}),
+                    json.dumps({"blockdevices": [disk]}))),
+                ("udisksctl", 'echo "$1" >> {1}\ncase $1 in mount) touch {0};; *) rm {0};; esac'.format(
+                    is_open, asked))):
+            (tools / name).write_text("#!/bin/sh\n" + text + "\n")
+            (tools / name).chmod(0o755)
+        self.later(drive="1234", folder=os.path.relpath(self.backup, self.usb))
+        path = "{}:{}".format(tools, os.environ["PATH"])
+        self.well(self.pat.ask("daily", PATH=path))
+        self.assertEqual(asked.read_text().split(), ["mount", "unmount"])
+        self.assertFalse(is_open.exists())
+        self.assertFalse(self.pat.ask("status", PATH=path)["here"])
+
+
 class NeverReplaced(Case):
     def test_what_is_here_stays(self):
         pat = self.pat

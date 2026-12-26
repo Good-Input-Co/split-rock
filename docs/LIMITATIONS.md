@@ -75,8 +75,8 @@ What Split Rock does not do yet, and what it will not do.
   set before Protector turned it on.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- Backups on another drive (`BACKUP.md`) have no card yet, and none runs by
-  itself. They have been tested on made-up homes, on ext4, btrfs and NTFS drive
+- Backups on another drive (`BACKUP.md`) have no card yet, and nothing says when
+  one is overdue or didn't finish. The daily run needs systemd. They have been tested on made-up homes, on ext4, btrfs and NTFS drive
   images, not on a real USB drive, nor on FAT or exFAT.
 - A file an app is writing while it is backed up, such as a mail program's
   database, goes in as it was read and may be half changed.

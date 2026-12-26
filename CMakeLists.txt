@@ -53,6 +53,15 @@ install(PROGRAMS src/admin/split-rock-admin DESTINATION ${CMAKE_INSTALL_LIBDIR}/
 # Backs up to another drive and brings files back, as the person
 # (docs/BACKUP.md). It needs restic.
 install(PROGRAMS src/backup/split-rock-backup DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Its daily run, on for everyone; it does nothing until a backup is set up.
+set(SPLIT_ROCK_BACKUP_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-backup")
+configure_file(data/split-rock-backup.service.in ${CMAKE_CURRENT_BINARY_DIR}/data/split-rock-backup.service @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/split-rock-backup.service data/split-rock-backup.timer
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/data/wants)
+file(CREATE_LINK ../split-rock-backup.timer ${CMAKE_CURRENT_BINARY_DIR}/data/wants/split-rock-backup.timer SYMBOLIC)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/wants/split-rock-backup.timer
+    DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user/timers.target.wants)
 # Its password prompt says what it is for, not the command line.
 set(SPLIT_ROCK_ADMIN_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin")
 configure_file(data/io.github.carlsonjm.splitrock.admin.policy.in
