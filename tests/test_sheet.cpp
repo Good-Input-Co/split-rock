@@ -602,6 +602,8 @@ private Q_SLOTS:
         press("backupUnplug");
         QTRY_COMPARE(backup->stage(), QStringLiteral("safe"));
         look(QStringLiteral("05-safe"), QStringLiteral("backupClose"));
+        QVERIFY(find(full, QStringLiteral("pageSub"))->property("text").toString().startsWith(QStringLiteral("Your backup from today is on it. ")));
+        QCOMPARE(find(full, QStringLiteral("backupNote"))->property("title").toString(), QString());
 
         // Away, for a while and for long.
         const auto reopen = [&](const QString &stage) {
@@ -628,6 +630,11 @@ private Q_SLOTS:
         status({{QStringLiteral("failed"), QStringLiteral("unplugged")}, {QStringLiteral("last"), QJsonValue()}});
         reopen(QStringLiteral("cut"));
         look(QStringLiteral("09-cut-here"), QStringLiteral("backupNow"));
+
+        // A first one stopped by hand, and the drive put away.
+        status({{QStringLiteral("here"), false}, {QStringLiteral("failed"), QStringLiteral("stopped")}, {QStringLiteral("last"), QJsonValue()}});
+        reopen(QStringLiteral("cut"));
+        QCOMPARE(heading(), QStringLiteral("The first backup isn't finished"));
 
         // Full: the two oldest dates go, and it backs up.
         status({{QStringLiteral("failed"), QStringLiteral("full")}, {QStringLiteral("free"), 0.3 * GB}, {QStringLiteral("last"), QJsonObject{{QStringLiteral("time"), ago(1)}, {QStringLiteral("size"), 212 * GB}}}});
@@ -662,6 +669,13 @@ private Q_SLOTS:
         QCOMPARE(find(full, QStringLiteral("backupNote"))->property("title").toString(),
                  QStringLiteral("The last try didn't finish. The drive can only be read, not written to."));
         look(QStringLiteral("10b-read-only"), QStringLiteral("backupNow"));
+        // Still said once the drive may come out, with the day of what is on it.
+        press("backupUnplug");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("safe"));
+        QCOMPARE(find(full, QStringLiteral("backupNote"))->property("title").toString(),
+                 QStringLiteral("The last try didn't finish. The drive can only be read, not written to."));
+        look(QStringLiteral("10c-safe-old"), QStringLiteral("backupClose"));
+        reopen(QStringLiteral("home"));
 
         // Damaged: which files, and another drive in place of it.
         QJsonArray lost;

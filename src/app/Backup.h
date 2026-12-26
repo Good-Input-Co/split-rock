@@ -227,6 +227,7 @@ private:
     void fail(const QJsonObject &answer);
     void readStatus();
     void settle();
+    void sayTrouble();
     void findDrives(bool quietly);
     void measure();
     void loadDates();

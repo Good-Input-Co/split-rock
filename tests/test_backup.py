@@ -270,6 +270,16 @@ class Passwords(Case):
         self.assertEqual(new.ask("dates", backup, password="caf\u00e9 au lait")["error"], "password")
         self.assertEqual(len(new.ask("dates", backup, password="a brand new one")["dates"]), 1)
         self.well(self.pat.ask("run"))
+        # An old one that couldn't be taken off is said, not passed over.
+        keeps = self.base / "keeps-keys"
+        keeps.write_text('#!/bin/sh\ncase "$*" in *"key remove"*) exit 1;; esac\nexec restic "$@"\n')
+        keeps.chmod(0o755)
+        answer = self.pat.ask("password", password="and another one", SPLIT_ROCK_RESTIC=str(keeps))
+        self.assertIs(answer["old_opens"], True)
+        self.assertEqual(len(new.ask("dates", backup, password="a brand new one")["dates"]), 2)
+        self.assertIs(self.pat.ask("password", password="and a last one")["old_opens"], False)
+        for old in ("a brand new one", "and another one"):
+            self.assertEqual(new.ask("dates", backup, password=old)["error"], "password")
 
     def test_password_is_kept_nowhere(self):
         self.pat.write("Documents/a.txt", "a")
@@ -494,6 +504,44 @@ class Trouble(Case):
         self.assertEqual(self.pat.ask("run")["error"], "read-only")
         self.comes_back(backup, "latest", picture(self.pat.home, dot=False), "new")
 
+    def stopped_from_the_start(self, why, words):
+        """The daily run says why it can't, leaves it for the card, and
+        doesn't try again every ten minutes."""
+        process = self.pat.begin("daily")
+        out, err = process.communicate(timeout=120)
+        self.assertEqual((Computer.last(out, err)["error"], process.returncode), (why, 0))
+        status = self.pat.ask("status")
+        self.assertEqual((status["failed"], status["why"]), (why, words))
+        self.assertEqual(self.pat.ask("daily"), {"skipped": "tried"})
+
+    def a_day_later(self):
+        note = self.pat.home / ".local/share/split-rock/backup/backup.json"
+        kept = json.loads(note.read_text())
+        kept["last"]["time"] = "2026-01-02T08:00:00+00:00"
+        note.write_text(json.dumps(kept))
+
+    def test_daily_on_a_drive_that_can_only_be_read(self):
+        self.pat.write("Documents/a.txt", "first")
+        self.started()
+        self.well(self.pat.ask("run"))
+        self.a_day_later()
+        subprocess.run(["mount", "-o", "remount,bind,ro", self.usb], check=True)
+        self.stopped_from_the_start("read-only", "The drive can only be read, not written to.")
+
+    def test_daily_without_this_computers_key(self):
+        self.pat.write("Documents/a.txt", "first")
+        self.started()
+        self.well(self.pat.ask("run"))
+        self.a_day_later()
+        next((self.pat.home / ".local/share/split-rock/backup").glob("*.key")).unlink()
+        self.stopped_from_the_start(
+            "password", "This computer's own key to the backup is gone. The backup still opens with its password.")
+
+    def test_daily_when_the_first_one_does_not_fit(self):
+        self.pat.write("Videos/a.mp4", self.noise(40 * MB))
+        self.started(size=40)
+        self.stopped_from_the_start("full", "The drive is full.")
+
     def test_damaged_drive(self):
         self.pat.write("Documents/good.txt", "good")
         for n in range(6):
@@ -523,6 +571,13 @@ class Trouble(Case):
         self.assertEqual({k for k in was if k not in now}, {p.encode() for p in answer["missing"]})
         self.assertEqual({k: v for k, v in was.items() if k in now and v[0] == "file"},
                          {k: v for k, v in now.items() if v[0] == "file"})
+
+    def test_something_else_called_backups(self):
+        usb = self.drive()
+        (usb / "Backups").symlink_to(self.base)
+        answer = self.pat.ask("start", usb, password=PASSWORD)
+        self.assertIn("called Backups", answer["words"])
+        self.assertEqual(os.listdir(usb), ["Backups"])
 
     def test_no_restic(self):
         usb = self.drive()
@@ -576,11 +631,16 @@ class EveryDay(Case):
         system's own lsblk and udisksctl."""
         tools, is_open, asked = self.base / "tools", self.base / "is-open", self.base / "asked"
         tools.mkdir()
-        disk = {"path": "/dev/made-up", "type": "disk", "uuid": "1234", "mountpoints": []}
+        disk = {"path": "/dev/made-up1", "type": "part", "uuid": "1234", "mountpoints": []}
+        # A drive's partitions are inside it only where names are asked for:
+        # without them lsblk answers with one flat list.
+        def inside(part):
+            return json.dumps({"blockdevices": [{"path": "/dev/made-up", "type": "disk", "children": [part]}]})
         for name, text in (
-                ("lsblk", 'if [ -e {0} ]; then echo \'{1}\'; else echo \'{2}\'; fi'.format(
-                    is_open, json.dumps({"blockdevices": [dict(disk, mountpoints=[str(self.usb)])]}),
-                    json.dumps({"blockdevices": [disk]}))),
+                ("lsblk", 'case "$*" in *NAME,*) ;; *) echo \'{3}\'; exit;; esac\n'
+                          'if [ -e {0} ]; then echo \'{1}\'; else echo \'{2}\'; fi'.format(
+                              is_open, inside(dict(disk, mountpoints=[str(self.usb)])), inside(disk),
+                              json.dumps({"blockdevices": []}))),
                 ("udisksctl", 'echo "$1" >> {1}\ncase $1 in mount) touch {0};; *) rm {0};; esac'.format(
                     is_open, asked))):
             (tools / name).write_text("#!/bin/sh\n" + text + "\n")
@@ -641,6 +701,29 @@ class NeverReplaced(Case):
         self.assertEqual({k: v for k, v in now.items() if k != b"Documents/only there.txt"}, before)
         self.assertFalse(aside.exists())
         self.assertEqual(len(list((new.home / ".local/share/Trash/info").iterdir())), 1)
+
+    def test_cut_short_while_placing_then_worked_on(self):
+        """A file waits under two names while it is placed. What the person
+        does to theirs is never undone by bringing the rest."""
+        self.pat.write("Documents/a.txt", "old")
+        self.pat.write("Pictures/b.jpg", "picture")
+        backup = self.started()
+        self.well(self.pat.ask("run"))
+        new = Computer(self.base / "new", "pat")
+        (new.home / "Pictures").mkdir()
+        (new.home / "Pictures").chmod(0o555)
+        self.assertEqual(new.ask("restore", backup, "latest", password=PASSWORD)["error"], "failed")
+        self.assertEqual((new.home / "Documents/a.txt").read_text(), "old")
+        with open(new.home / "Documents/a.txt", "r+") as file:
+            file.write("new words of my own")
+        (new.home / "Pictures").chmod(0o755)
+        answer = self.well(new.ask("restore", backup, "latest", password=PASSWORD))
+        self.assertEqual((new.home / "Documents/a.txt").read_text(), "new words of my own")
+        self.assertEqual(len(answer["beside"]), 1)
+        self.assertEqual((new.home / answer["beside"][0]).read_text(), "old")
+        # Undo takes back what both of them brought.
+        self.assertEqual(new.ask("undo", answer["id"])["kept"], ["Documents/a.txt"])
+        self.assertEqual({k for k, v in picture(new.home, dot=False).items() if v[0] == "file"}, {b"Documents/a.txt"})
 
     def test_a_link_never_leads_out(self):
         """A folder that is a link here is the person's own arrangement; one

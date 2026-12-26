@@ -85,7 +85,7 @@ HelperPage {
         case "running": return job.elsewhere ? "It started by itself, as it does every day. You can close this." : "You can keep working. The computer stays awake until it's done."
         case "home": return "At " + job.lastTime + ", to " + drive + ". It runs by itself every day while the drive is in."
         case "closing": return "The last of it is being written."
-        case "safe": return "Everything is on it. Keep it somewhere else if you can, and plug it in again within a week or two."
+        case "safe": return "Your backup from " + job.lastDay + " is on it. Keep it somewhere else if you can, and plug it in again within a week or two."
         case "away": return job.lastDays >= 14 ? drive + " was last here on " + job.lastDay.replace("today", "this day") + ". Plug it in, and it catches up by itself."
                                                 : "Last backup " + lastWords + ". Plug in " + drive + ", and it catches up by itself."
         case "cut": return job.first ? (job.here ? "What was copied is safe on the drive, and it carries on from there." : "Plug " + drive + " back in, and it carries on from where it was.")
@@ -372,7 +372,7 @@ HelperPage {
 
     // ------------------------------------------------ how it is
     Tile {
-        visible: card.stage === "home" && card.job.missed.length > 0
+        visible: ["home", "safe"].indexOf(card.stage) >= 0 && card.job.missed.length > 0
         title: card.job.missed.length === 1 ? "One file couldn't be read" : card.job.missed.length + " files couldn't be read"
         Names { names: card.job.missed }
         Aside { text: "The rest is backed up. These are closed to your account, or were changing at the time." }

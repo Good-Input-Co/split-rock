@@ -45,6 +45,7 @@ DATE is an id from dates, or latest. Every answer is one line of JSON; run and
 restore also print a line as they go.
 """
 import contextlib
+import ctypes
 import datetime
 import errno
 import fcntl
@@ -85,6 +86,10 @@ if MADE_UP:
     FLOOR = int(os.environ.get("SPLIT_ROCK_BACKUP_FLOOR", 8 * 1024 ** 2))
     MARGIN = 0
 SHORTEST = 8
+# The number of one restore, by when it was made.
+RESTORE = r"[0-9]{8}-[0-9]{6}-[0-9a-f]{4}"
+# Loaded here: between a new process and its program is no place for it.
+LIBC = ctypes.CDLL(None)
 HOLDS = {"ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "vfat", "exfat", "ntfs", "ntfs3"}
 # What never goes in, from the home folder down: what is made again by itself,
 # or downloaded again. A * stands for one name.
@@ -114,12 +119,29 @@ WORDS = {
 }
 
 
+KEY_GONE = "This computer's own key to the backup is gone. The backup still opens with its password."
+
+
 class Refused(Exception):
     """Something the person should read, in plain words, and its short name."""
 
     def __init__(self, why, words="", **more):
         super().__init__(words or WORDS[why])
         self.why, self.more = why, more
+
+
+def word_for(error):
+    """What stopped a job, as this program's word."""
+    if isinstance(error, Refused):
+        return error.why
+    return {errno.ENOSPC: "full", errno.EIO: "unplugged", errno.EROFS: "read-only"}.get(error.errno, "failed")
+
+
+def told(error):
+    """The answer of a job that was stopped."""
+    if isinstance(error, Refused):
+        return dict(error=error.why, words=str(error), **error.more)
+    return {"error": word_for(error), "words": WORDS[word_for(error)], "log": [str(error)]}
 
 
 def say(**answer):
@@ -174,8 +196,8 @@ def new_password():
 # ------------------------------------------------------------------ drives
 
 def block_devices():
-    done = subprocess.run(["lsblk", "--json", "--bytes", "--output",
-                           "PATH,TYPE,FSTYPE,UUID,LABEL,SIZE,MOUNTPOINTS,RM,HOTPLUG,TRAN,RO,MODEL,PARTTYPE"],
+    done = subprocess.run(["lsblk", "--json", "--tree", "--bytes", "--output",
+                           "NAME,PATH,TYPE,FSTYPE,UUID,LABEL,SIZE,MOUNTPOINTS,RM,HOTPLUG,TRAN,RO,MODEL,PARTTYPE"],
                           capture_output=True, text=True)
     try:
         return json.loads(done.stdout).get("blockdevices", [])
@@ -394,6 +416,13 @@ def gone(backup, was):
     return source.startswith("/dev/") and not os.path.exists(source)
 
 
+def settle_in():
+    """For restic as it starts: gently, and told to stop if this program is
+    killed, so it never carries on alone (PR_SET_PDEATHSIG)."""
+    os.nice(10)
+    LIBC.prctl(1, signal.SIGINT)
+
+
 class Restic:
     """One backup, and the key or password that opens it."""
 
@@ -430,7 +459,7 @@ class Restic:
         environment.update(RESTIC_PROGRESS_FPS="2", LC_ALL="C.UTF-8")
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    pass_fds=ends, env=environment, start_new_session=True,
-                                   preexec_fn=lambda: os.nice(10))
+                                   preexec_fn=settle_in)
         for end in ends:
             os.close(end)
         wrong, why, refusal, over = [], [""], [""], threading.Event()
@@ -613,7 +642,7 @@ def mine():
         raise Refused("away", drive=note.get("label", ""))
     key = own_key(note["id"])
     if not key:
-        raise Refused("password", "This computer's own key to the backup is gone. Carry on with its password.")
+        raise Refused("password", KEY_GONE)
     refuse_unwritable(backup)
     return note, Restic(backup, key)
 
@@ -663,7 +692,9 @@ def start(folder, how=""):
         number += 1
         name = "{} {}".format(plain, number)
     backup = os.path.join(base, name)
-    fresh = not os.path.isdir(base)
+    fresh = not os.path.lexists(base)
+    if os.path.islink(base) or not (fresh or os.path.isdir(base)):
+        raise Refused("failed", "Something else on the drive is called Backups. Rename it, then try again.")
     try:
         os.makedirs(backup)
         # This computer's own key makes it, so backing up never needs the
@@ -752,9 +783,15 @@ def set_password():
             raise Refused("failed")
         # The old one goes only once the new one has been seen to open it.
         Restic(ours.backup, secret).answer("cat", "config")
+        left = 0
         for old in before:
-            ours.run("key", "remove", old)
-    say(changed=True)
+            try:
+                code, _ = ours.run("key", "remove", old)
+            except Refused:
+                code = 1
+            left += code != 0
+    # Somebody whose password got out must know if it still opens the backup.
+    say(changed=True, old_opens=left > 0)
 
 
 def stop():
@@ -882,8 +919,8 @@ def daily():
             opened_at(device, "--no-user-interaction")
         with awake(True):
             run_backup()
-    except Refused as refused:
-        say(error=refused.why, words=str(refused), **refused.more)
+    except (Refused, OSError) as error:
+        say(**told(error))
     finally:
         if device:
             subprocess.run([UDISKS, "unmount", "--no-user-interaction", "-b", device], capture_output=True)
@@ -891,20 +928,29 @@ def daily():
 
 def run_backup():
     with one_at_a_time():
-        note, ours = mine()
-        if not note.get("last"):
-            size = measure()[1]
-            free = room_on(ours.backup)
-            if size > free - FLOOR:
-                raise Refused("full", "Your files need more room than the drive has free.", needed=size, free=free)
-        # Written before anything else, so a power cut counts as cut short.
-        unclean = note.get("unclean")
-        remember(note, unclean=True, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
+        note, ours, begun = remembered(), None, False
+        tried = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
         try:
+            note, ours = mine()
+            if not note.get("last"):
+                size = measure()[1]
+                free = room_on(ours.backup)
+                if size > free - FLOOR:
+                    raise Refused("full", "Your files need more room than the drive has free.", needed=size, free=free)
+            # Written before anything else, so a power cut counts as cut short.
+            unclean, begun = note.get("unclean"), True
+            remember(note, unclean=True, tried=tried)
             answer = back_up(note, ours, unclean)
-        except Refused as refused:
-            remember(note, failed=refused.why, reached=note.get("reached") if refused.why in ("unplugged", "stopped") else None)
-            if refused.why == "full":
+        except (Refused, OSError) as error:
+            why = word_for(error)
+            if begun and why == "away":
+                why = "unplugged"
+            # Whatever stops it is written down, so the card and the notice can
+            # say so. A drive that simply isn't in is no failure.
+            if note and why != "away":
+                remember(note, tried=tried, failed=why,
+                         reached=note.get("reached") if why in ("unplugged", "stopped") else None)
+            if begun and why == "full":
                 give_room_back(ours)
             raise
     say(**answer)
@@ -1042,7 +1088,7 @@ def status():
     answer = {key: note.get(key) for key in ("id", "drive", "label", "made", "last", "tried", "failed", "missed",
                                              "checked", "sound", "lost", "unclean", "reached")}
     if note.get("failed"):
-        answer["why"] = WORDS.get(note["failed"], WORDS["failed"])
+        answer["why"] = KEY_GONE if note["failed"] == "password" else WORDS.get(note["failed"], WORDS["failed"])
     if backup:
         use = shutil.disk_usage(backup)
         answer.update(free=use.free, size=use.total, device=mount_of(backup)[1])
@@ -1193,6 +1239,20 @@ def bring(theirs, row, home, stage, chosen):
     return {re.sub("^(" + re.escape(stage) + "|" + re.escape(home) + ")?/", "", path) for path in bad}
 
 
+def goes_on(path):
+    """The number a restore has, kept beside what waits for its place."""
+    try:
+        with open(path, encoding="ascii") as file:
+            found = file.read()
+        if re.fullmatch(RESTORE, found):
+            return found
+    except (OSError, ValueError):
+        pass
+    made = time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
+    write_private(path, made)
+    return made
+
+
 class Placing:
     """Puts what came back in its place in the home, never over anything. The
     same file already here is left as it is; one that differs goes beside it.
@@ -1203,7 +1263,9 @@ class Placing:
         self.stage, self.chosen, self.bad = stage, chosen, bad
         self.date = "{} {}".format(made.day, made.strftime("%b %Y"))
         self.aside = os.path.join(HOME, "Settings from backup " + self.date)
-        self.id = time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
+        # One cut short while placing goes on under the same number, so Undo
+        # takes back all of it.
+        self.id = goes_on(stage + ".id")
         self.brought = self.same = 0
         self.beside, self.came = [], set()
 
@@ -1211,7 +1273,9 @@ class Placing:
         folder = os.path.join(KEPT, "brought")
         os.makedirs(folder, mode=0o700, exist_ok=True)
         # Paths are kept byte for byte, whatever they are written in.
-        with open(os.path.join(folder, self.id + ".jsonl"), "w", encoding="ascii") as self.log:
+        with open(os.path.join(folder, self.id + ".jsonl"), "a", encoding="ascii") as self.log:
+            # Apart from a line the power cut in two.
+            self.log.write("\n")
             self.inside("", HOME)
         return {"id": self.id, "brought": self.brought, "same": self.same, "beside": self.beside, "came": self.came,
                 "aside": os.path.basename(self.aside) if os.path.isdir(self.aside) else ""}
@@ -1344,16 +1408,23 @@ def take(source, target):
             os.unlink(part)
 
 
+def read_line(line):
+    try:
+        return json.loads(line)
+    except ValueError:
+        return None
+
+
 def undo(which):
     """What one restore brought goes to the Trash as one folder. A file changed
     since stays."""
-    if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{4}", which):
+    if not re.fullmatch(RESTORE, which):
         raise Refused("no-date", "That isn't there any more.")
     path = os.path.join(KEPT, "brought", which + ".jsonl")
     with one_at_a_time():
         try:
             with open(path, encoding="ascii") as file:
-                lines = [json.loads(line) for line in file if line.endswith("\n")]
+                lines = [line for line in map(read_line, file) if line]
         except (OSError, ValueError):
             raise Refused("no-date", "That isn't there any more.")
         trash = os.path.join(DATA, "Trash")
@@ -1442,12 +1513,8 @@ def main():
     try:
         with awake(job in AWAKE):
             JOBS[job][0](*rest)
-    except Refused as refused:
-        say(error=refused.why, words=str(refused), **refused.more)
-        sys.exit(1)
-    except OSError as error:
-        why = {errno.ENOSPC: "full", errno.EIO: "unplugged", errno.EROFS: "read-only"}.get(error.errno, "failed")
-        say(error=why, words=WORDS[why], log=[str(error)])
+    except (Refused, OSError) as error:
+        say(**told(error))
         sys.exit(1)
 
 

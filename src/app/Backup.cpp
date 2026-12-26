@@ -358,7 +358,7 @@ void Backup::settle()
         return;
     }
     const QString failed = text(m_status, "failed");
-    const bool halfway = failed == QLatin1String("unplugged") || (first() && failed.isEmpty());
+    const bool halfway = failed == QLatin1String("unplugged") || first();
     if (!here()) {
         moveOn(halfway ? QStringLiteral("cut") : QStringLiteral("away"));
         measure();
@@ -368,18 +368,22 @@ void Backup::settle()
         moveOn(QStringLiteral("full"));
     else if (m_status.value(QStringLiteral("sound")).toBool(true) == false || failed == QLatin1String("damaged"))
         moveOn(QStringLiteral("damaged"));
-    else if (halfway || first())
-        moveOn(QStringLiteral("cut"));
     else {
-        moveOn(QStringLiteral("home"));
-        // What stops the daily backup and has no screen of its own, such as a
-        // drive that can only be read.
-        if (!failed.isEmpty() && failed != QLatin1String("stopped") && failed != QLatin1String("busy")) {
-            m_why = QStringLiteral("The last try didn't finish. ") + text(m_status, "why");
-            Q_EMIT changed();
-        }
+        moveOn(halfway ? QStringLiteral("cut") : QStringLiteral("home"));
+        sayTrouble();
     }
     loadDates();
+}
+
+// What stops the daily backup and has no screen of its own, such as a drive
+// that can only be read.
+void Backup::sayTrouble()
+{
+    static const QSet<QString> itself{QString(), QStringLiteral("stopped"), QStringLiteral("busy"), QStringLiteral("unplugged")};
+    if (itself.contains(text(m_status, "failed")))
+        return;
+    m_why = QStringLiteral("The last try didn't finish. ") + text(m_status, "why");
+    Q_EMIT changed();
 }
 
 void Backup::loadDates()
@@ -901,6 +905,7 @@ void Backup::unplug()
         m_opened.clear();
         say({});
         moveOn(QStringLiteral("safe"));
+        sayTrouble();
     });
 }
 
@@ -957,7 +962,9 @@ void Backup::changePassword(const QString &password)
             fail(answer);
             return;
         }
-        say(QStringLiteral("The new password is set. The old one doesn't open it any more."));
+        const bool open = answer.value(QStringLiteral("old_opens")).toBool();
+        say(open ? QStringLiteral("The new password is set, but the old one still opens it. Change it again to shut the old one out.")
+                 : QStringLiteral("The new password is set. The old one doesn't open it any more."), open);
         moveOn(QStringLiteral("home"));
         loadDates();
     }, password);
