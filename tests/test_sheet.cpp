@@ -566,8 +566,16 @@ private Q_SLOTS:
         QTRY_COMPARE(backup->stage(), QStringLiteral("none"));
         QTRY_COMPARE(backup->needed(), QStringLiteral("212 GB"));
         QCOMPARE(backup->drive(), QStringLiteral("Seagate Expansion"));
-        // The closed one was opened, in case it holds somebody's backup.
+        // The closed one stays closed until it is picked and looked at.
+        QVERIFY(!asked().contains(QStringLiteral("[\"open\"")));
+        QVERIFY(find(full, QStringLiteral("backupLook"))->isVisible());
+        look(QStringLiteral("00-closed"), QStringLiteral("backupUse"));
+        say(QStringLiteral("open"), {{{QStringLiteral("folder"), QStringLiteral("/run/media/pat/S")}}});
+        press("backupLook");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("none"));
         QCOMPARE(asked().count(QStringLiteral("[\"open\", \"/dev/sdb1\"]")), 1);
+        QCOMPARE(find(full, QStringLiteral("backupNote"))->property("title").toString(),
+                 QStringLiteral("There's no backup on Seagate Expansion. The files on it are as they were."));
         QCOMPARE(backup->drives().at(2).toMap().value(QStringLiteral("ok")).toBool(), false);
         backup->pickDrive(QStringLiteral("/dev/sda1"));
         look(QStringLiteral("01-none"), QStringLiteral("backupUse"));
