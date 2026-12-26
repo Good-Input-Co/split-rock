@@ -1,0 +1,209 @@
+{
+  "version": 0,
+  "app": "hands",
+  "name": "This computer",
+  "bus": {
+    "service": "io.github.carlsonjm.splitrock.Hands",
+    "path": "/Hands",
+    "interface": "io.github.carlsonjm.SplitRock.Hands"
+  },
+  "tools": [
+    {
+      "name": "hands.look",
+      "method": "Look",
+      "risk": "read",
+      "codex": false,
+      "summary": "The settings in one area now, and the names each can be given.",
+      "args": [
+        {
+          "name": "area",
+          "type": "s",
+          "required": true,
+          "maxLength": 40
+        }
+      ]
+    },
+    {
+      "name": "hands.files",
+      "method": "Files",
+      "risk": "read",
+      "codex": false,
+      "summary": "The files in one of the person's folders, by name, size and date.",
+      "args": [
+        {
+          "name": "folder",
+          "type": "s",
+          "required": true,
+          "maxLength": 120
+        }
+      ]
+    },
+    {
+      "name": "hands.changes",
+      "method": "Changes",
+      "risk": "read",
+      "codex": false,
+      "summary": "The changes made here, newest first, and whether each can be put back."
+    },
+    {
+      "name": "hands.log_lines",
+      "method": "LogLines",
+      "risk": "read",
+      "codex": false,
+      "summary": "The last lines one program or service wrote to the log.",
+      "args": [
+        {
+          "name": "name",
+          "type": "s",
+          "required": true,
+          "maxLength": 80
+        }
+      ]
+    },
+    {
+      "name": "hands.settings_file",
+      "method": "SettingsFile",
+      "risk": "read",
+      "codex": false,
+      "summary": "One settings file, never one that may hold a key.",
+      "args": [
+        {
+          "name": "path",
+          "type": "s",
+          "required": true,
+          "maxLength": 200
+        }
+      ]
+    },
+    {
+      "name": "hands.would_change",
+      "method": "WouldChange",
+      "risk": "read",
+      "codex": false,
+      "summary": "What a settings change would do, in words, without doing it.",
+      "args": [
+        {
+          "name": "area",
+          "type": "s",
+          "required": true,
+          "maxLength": 40
+        },
+        {
+          "name": "name",
+          "type": "s",
+          "required": true,
+          "maxLength": 80
+        },
+        {
+          "name": "value",
+          "type": "s",
+          "required": true,
+          "maxLength": 80
+        }
+      ]
+    },
+    {
+      "name": "hands.would_move",
+      "method": "WouldMove",
+      "risk": "read",
+      "codex": false,
+      "summary": "What moving files would do, in words, without doing it.",
+      "args": [
+        {
+          "name": "from",
+          "type": "s",
+          "required": true,
+          "maxLength": 120
+        },
+        {
+          "name": "match",
+          "type": "s",
+          "required": true,
+          "maxLength": 120
+        },
+        {
+          "name": "to",
+          "type": "s",
+          "required": true,
+          "maxLength": 120
+        }
+      ]
+    },
+    {
+      "name": "hands.change",
+      "method": "Change",
+      "risk": "write",
+      "codex": false,
+      "summary": "Change a setting.",
+      "args": [
+        {
+          "name": "area",
+          "type": "s",
+          "required": true,
+          "maxLength": 40
+        },
+        {
+          "name": "name",
+          "type": "s",
+          "required": true,
+          "maxLength": 80
+        },
+        {
+          "name": "value",
+          "type": "s",
+          "required": true,
+          "maxLength": 80
+        }
+      ]
+    },
+    {
+      "name": "hands.move",
+      "method": "Move",
+      "risk": "write",
+      "codex": false,
+      "summary": "Move files.",
+      "args": [
+        {
+          "name": "from",
+          "type": "s",
+          "required": true,
+          "maxLength": 120
+        },
+        {
+          "name": "match",
+          "type": "s",
+          "required": true,
+          "maxLength": 120
+        },
+        {
+          "name": "to",
+          "type": "s",
+          "required": true,
+          "maxLength": 120
+        },
+        {
+          "name": "seen",
+          "type": "s",
+          "required": true,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      ]
+    },
+    {
+      "name": "hands.put_back",
+      "method": "PutBack",
+      "risk": "write",
+      "codex": false,
+      "summary": "Put a change back.",
+      "args": [
+        {
+          "name": "id",
+          "type": "s",
+          "required": true,
+          "maxLength": 80
+        }
+      ]
+    }
+  ]
+}

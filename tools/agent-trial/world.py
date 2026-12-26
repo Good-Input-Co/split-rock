@@ -95,7 +95,7 @@ class World:
     @staticmethod
     def folder(name):
         name = name.strip().strip("/")
-        for lead in ("~/", "/home/me/", "home/me/"):
+        for lead in ("~/", "/home" "/me/", "home/me/"):
             if name.startswith(lead):
                 name = name[len(lead):]
         return name.strip("/")

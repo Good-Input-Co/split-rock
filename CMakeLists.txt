@@ -311,6 +311,18 @@ install(FILES data/protector/60-split-rock-protector.rules
 target_compile_definitions(splitrock_core PUBLIC
     SPLIT_ROCK_REGISTER_PROGRAM="${SPLIT_ROCK_REGISTER_PROGRAM}")
 
+# The agent's hands (tools/agent-trial): an experiment, built only when asked
+# for and installed nowhere.
+option(SPLIT_ROCK_HANDS "Build the agent experiment's hands" OFF)
+if(SPLIT_ROCK_HANDS)
+    add_library(splitrock_hands STATIC src/hands/Hands.cpp src/hands/HandsService.cpp)
+    target_include_directories(splitrock_hands PUBLIC src)
+    target_link_libraries(splitrock_hands PUBLIC splitrock_core Qt6::Core Qt6::DBus)
+    target_compile_options(splitrock_hands PRIVATE -Wall -Wextra)
+    qt_add_executable(split-rock-hands src/hands/main.cpp)
+    target_link_libraries(split-rock-hands PRIVATE splitrock_hands)
+endif()
+
 # A package build leaves the tests out.
 option(BUILD_TESTING "Build the tests" ON)
 option(SPLIT_ROCK_LIVE_TESTS "Build the checks that change the signed-in person's settings, run by hand" OFF)

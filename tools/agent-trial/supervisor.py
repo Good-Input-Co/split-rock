@@ -11,6 +11,7 @@ import json
 import os
 import queue
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -59,13 +60,15 @@ def instructions():
 HIDE = [
     (r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|\Z)", "[key]"),
     (r"(?i)\b((?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|psk|pin|authorization|cookie)\b[\"']?\s*[:=]\s*)(\"[^\"\n]*\"|'[^'\n]*'|[^\s,;]+(?: [^\s,;=:]+)?)", r"\1[hidden]"),
+    (r"(?i)\b((?:password|passphrase|passcode|pin|psk)(?: code| number)?(?: is| was)?\s+)[\w!@#$%^&*-]*\d[\w!@#$%^&*-]*", r"\1[hidden]"),
     (r"\b(?:sk|ghp|gho|github_pat|glpat|xox[abp]|AKIA)[-_A-Za-z0-9]{12,}", "[key]"),
     (r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*", "[key]"),
     (r"(?i)(\w+://)[^/\s:@]+:[^/\s@]+@", r"\1[hidden]@"),
-    (r"[\w.+-]+@[\w-]+\.[\w.-]+\w(?<!\.service)(?<!\.timer)(?<!\.socket)", "[email]"),
+    (r"[\w.+-]+@[\w-]+\.[\w.-]+\w\b(?<!\.service)(?<!\.timer)(?<!\.socket)", "[email]"),
     (r"(/home/|/var/home/)[^/\s:\"']+", r"\1person"),
     (r"(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b", "[device address]"),
     (r"\b(?:\d{1,3}\.){3}\d{1,3}\b(?!-)", "[address]"),
+    (r"(?i)(?<![\w:])(?:(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,6}(?::[0-9a-f]{1,4}){1,6})(?![\w:])", "[address]"),
     (r"(?i)\b(serial(?: number)?|machine-id|uuid)(\s*[:=]?\s*)[\w-]{6,}", r"\1\2[hidden]"),
     (r"(?i)\b(ssid|wifi|wi-fi network|essid)([\"']?\s*[:=]\s*[\"']?)[^\n\"',]+", r"\1\2[hidden]"),
 ]
@@ -105,6 +108,8 @@ def brief(ask, handed, trace, names=()):
                 kept_back.append(n)
     made = {n: r for n, r in seen}
     text = f"What the person asked:\n{ask}\n\nWhy the helper is asking:\n{handed['why']}\n\nWhat it found and tried:\n{handed['found']}\n\nWhat it needs back:\n{handed['need']}\n"
+    if handed.get("computer"):
+        made = {"core_overview": handed["computer"], **made}
     for n, r in made.items():
         r = re.sub(r"</?tool_result[^>]*>", "", r).strip()
         text += f"\n<seen by=\"{n}\">\n{r.replace('</seen', '<seen')}\n</seen>\n"
@@ -139,6 +144,19 @@ class AppServer:
 
     def __init__(self, program="codex", home=None, model=None, effort="low", limit=180, wrap=()):
         self.program, self.home, self.model, self.effort, self.limit, self.wrap = program, home, model, effort, limit, list(wrap)
+
+    def ready(self):
+        """Why Codex can't be asked now, before the person is shown anything to send; None when it can."""
+        try:
+            socket.create_connection(("chatgpt.com", 443), 3).close()
+        except OSError:
+            if not os.environ.get("HTTPS_PROXY"):
+                return Problem("offline", WORDS["offline"])
+        try:
+            self.ask(None)
+        except Problem as p:
+            return p
+        return None
 
     def ask(self, text):
         env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "HTTPS_PROXY", "SSL_CERT_FILE", "CODEX_CA_CERTIFICATE")}
@@ -189,6 +207,8 @@ class AppServer:
             who = wait(send("account/read", {"refreshToken": False}))
             if not who.get("account"):
                 raise Problem("sign_in", WORDS["sign_in"])
+            if text is None:
+                return None
             start = {"ephemeral": True, "approvalPolicy": "never", "sandbox": "read-only", "baseInstructions": instructions()}
             if self.model:
                 start["model"] = self.model
@@ -223,8 +243,11 @@ class AppServer:
 class StandIn:
     """Answers from a list, so the hand-over can be tried with no account."""
 
-    def __init__(self, answers):
-        self.answers, self.sent = list(answers), []
+    def __init__(self, answers, problem=None):
+        self.answers, self.sent, self.problem = list(answers), [], problem
+
+    def ready(self):
+        return self.problem
 
     def ask(self, text):
         self.sent.append(text)
@@ -235,22 +258,28 @@ class StandIn:
 
 
 def supervise(codex, core, person, names=(), tell=lambda *a: None):
-    """What agent.run calls on a hand-over: gives back what the agent is told."""
+    """What agent.run calls on a hand-over: outcome, words, and any steps and by_hand."""
 
     def go(ask, handed, trace):
+        problem = codex.ready()
+        if problem:
+            tell("codex_problem", {"kind": problem.kind, "words": str(problem)})
+            return {"outcome": "cannot", "words": f"Codex may be able to help with this. {problem} What this computer found: {handed['found']}", "problem": problem.kind}
+        if not any(c["function"]["name"] == "core_overview" for m in trace.get("live") or [] for c in m.get("tool_calls") or []):
+            handed = {**handed, "computer": json.dumps(core.read("core_overview", {}), ensure_ascii=False)}
         text, left = brief(ask, handed, {**trace, "messages": trace.get("live") or trace.get("messages")}, names)
         for _ in range(MAX_ROUNDS):
             if not person.send(text, left):
                 tell("not_sent", {})
-                return {"codex": "The person chose not to send it. Nothing left the computer. Say what you can without it."}
+                return {"outcome": "cannot", "words": "Nothing was sent. " + handed["found"]}
             tell("sent", {"text": text})
             try:
                 got, used = codex.ask(text)
             except Problem as p:
                 tell("codex_problem", {"kind": p.kind, "words": str(p)})
-                return {"codex": "No answer.", "why": str(p), "next": "Tell the person this, and what you know without Codex."}
+                return {"outcome": "cannot", "words": f"{p} What this computer found: {handed['found']}", "problem": p.kind}
             if not fits_form(got):
-                return {"codex": "No answer.", "why": WORDS["broken"]}
+                return {"outcome": "cannot", "words": f"{WORDS['broken']} What this computer found: {handed['found']}", "problem": "broken"}
             tell("answered", {"got": got, "used": used})
             if got["outcome"] == "need_a_look" and got["look"]["what"] in LOOKS:
                 found = core.look_for_codex(got["look"]["what"], got["look"]["about"][:200])
@@ -266,6 +295,6 @@ def supervise(codex, core, person, names=(), tell=lambda *a: None):
                     continue
                 why = "That tool changes nothing." if TOOLS.get(s["tool"], {}).get("risk") != "write" else check(s["tool"], args) or core.checks(s["tool"], args)
                 refused.append(f"{s['tool']}: {why}") if why else steps.append({"tool": s["tool"], "args": args})
-            return {"codex": got["words"], "by_hand": got["by_hand"], "steps": steps, "refused": refused}
-        return {"codex": "Codex asked for too many looks.", "next": "Finish with what is known."}
+            return {"outcome": "codex", "title": "Codex suggests", "words": "Codex says: " + got["words"], "by_hand": got["by_hand"], "steps": steps, "refused": refused}
+        return {"outcome": "cannot", "words": "Codex kept asking to see more, so it was stopped. What this computer found: " + handed["found"]}
     return go

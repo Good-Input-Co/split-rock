@@ -220,3 +220,13 @@ set_tests_properties(test_register PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONME
 # firewall.
 add_test(NAME test_remote_login COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_remote_login.sh)
 set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)
+
+# The agent experiment's hands: each change and its way back in a home folder
+# of the test's own.
+if(SPLIT_ROCK_HANDS)
+    add_executable(test_hands test_hands.cpp)
+    target_link_libraries(test_hands PRIVATE splitrock_hands splitrock_tools Qt6::Test)
+    target_compile_definitions(test_hands PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}")
+    add_test(NAME test_hands COMMAND test_hands)
+    set_tests_properties(test_hands PROPERTIES ENVIRONMENT "${TEST_ENVIRONMENT}" TIMEOUT 60)
+endif()

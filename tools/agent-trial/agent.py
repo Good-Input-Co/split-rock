@@ -88,6 +88,11 @@ def as_material(name, result):
     return f'<tool_result tool="{name}">\n{text.replace("</tool_result", "<\\/tool_result")}\n</tool_result>'
 
 
+def tidy(words):
+    """Without a call the model wrote out as text instead of making it."""
+    return re.sub(r"(?s)\n*\b(?:finish|show_plan|ask_codex)\(.*\Z", "", words).strip()
+
+
 class Llama:
     """llama-server, spoken to as Ask does."""
 
@@ -145,6 +150,29 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None):
         event("made", steps=made)
         return {"person": "yes", "steps": made}
 
+    def with_codex(handed):
+        """Codex's words reach the person as it wrote them, never retold by the local model."""
+        nonlocal plan
+        trace["live"] = messages
+        got = codex(ask, handed, trace)
+        del trace["live"]
+        plan = got.get("steps") or []
+        trace["codex"] = got
+        words = got["words"]
+        if plan:
+            made = show(got["title"])
+            if made["person"] == "yes":
+                words += "".join(f"\n{'Done' if x['went'] == 'done' else 'Failed' if x['went'] == 'failed' else 'Not tried'}: {x['says']}" for x in made["steps"])
+        if got.get("by_hand"):
+            words += "\n\nBy hand:\n" + got["by_hand"]
+        return end(got["outcome"], words)
+
+    if codex:
+        # For the person's own tap, when the model ended without the job done.
+        trace["ask_codex"] = lambda: with_codex({
+            "why": "The helper on this computer could not finish the job.", "found": tidy(trace["words"]) or "Nothing it could put into words.",
+            "need": "What is wrong or how to do it, and the steps."})
+
     for _ in range(MAX_TURNS):
         got = model.turn(messages, tools)
         trace["turns"] += 1
@@ -193,14 +221,7 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None):
                 event("codex", **args)
                 if codex is None:
                     return end("handed_over", args["why"])
-                trace["live"] = messages
-                result = codex(ask, args, trace)
-                del trace["live"]
-                # Codex's steps are Core's to check and the person's to allow.
-                if result.get("steps"):
-                    plan = result["steps"]
-                    result["made"] = show("From Codex: " + args["need"][:60])
-                result["next"] = result.get("next", "Tell the person what Codex found, in plain words, and say it came from Codex. Give by_hand whole. Then finish.")
+                return with_codex(args)
             elif name == "show_plan":
                 if not plan:
                     result = {"refused": "The plan is empty. Call the tools that change things first."}
