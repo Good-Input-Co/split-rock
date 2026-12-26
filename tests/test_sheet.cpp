@@ -9,6 +9,8 @@
 #include "settings/SettingsHistory.h"
 #include "SceneHost.h"
 
+#include <QIcon>
+#include <QElapsedTimer>
 #include <QQmlEngine>
 #include <QDir>
 #include <QFile>
