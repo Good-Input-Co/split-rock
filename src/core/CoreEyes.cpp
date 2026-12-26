@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSettings>
 
 #include <utility>
@@ -55,6 +56,10 @@ std::optional<QList<QVariantMap>> readHistoryLook(const QByteArray &printed)
         QVariantMap change;
         for (const char *key : {"id", "at", "day", "kind", "title", "detail", "action", "actionLabel", "way"})
             change.insert(QLatin1String(key), item.value(QLatin1String(key)).toString());
+        // What changed says the time at the end of its line; here it is in `at`.
+        static const QRegularExpression time(QStringLiteral(" · \\d{1,2}:\\d\\d( ?[ap]m)?(?= · |$)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+        change.insert(QStringLiteral("detail"), change.value(QStringLiteral("detail")).toString().remove(time));
         QStringList exact;
         for (const QJsonValue &line : item.value(QStringLiteral("exact")).toArray())
             exact.append(line.toString());

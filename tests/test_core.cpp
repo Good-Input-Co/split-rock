@@ -448,13 +448,15 @@ private Q_SLOTS:
     {
         const QByteArray printed = R"({"look":"changes","version":1,"found":{"whole":true,"items":[
             {"id":"set-1","at":"2026-10-14T21:40:00Z","day":"Yesterday","kind":"settings","title":"Built-in screen: scale 175% to 200%",
-             "detail":"Displays, 9:40 pm","action":"putback","actionLabel":"Put back","way":"The value from before is kept.",
+             "detail":"Displays · 9:40 pm · Back as it was","action":"putback","actionLabel":"Put back","way":"The value from before is kept.",
              "exact":["kwinoutputconfig.json [eDP-1] scale: 1.75 to 2"],"password":false},
             {"title":"No id"}]}})";
         const auto list = readHistoryLook(printed);
         QVERIFY(list);
         QCOMPARE(list->size(), 1);
         QCOMPARE(list->constFirst().value(QStringLiteral("exact")).toStringList().size(), 1);
+        // The time is said once, in "at".
+        QCOMPARE(list->constFirst().value(QStringLiteral("detail")).toString(), QStringLiteral("Displays · Back as it was"));
         QVERIFY(!readHistoryLook("not json"));
         QVERIFY(!readHistoryLook(R"({"look":"space","version":1,"found":{}})"));
 
