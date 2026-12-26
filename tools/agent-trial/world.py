@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""A pretend computer behind the agent's tools, so nothing real is read or changed."""
+import copy
+import fnmatch
+
+BASE = {
+    "overview": {"computer": "ASUS ROG Flow Z13", "memory": "32 GB", "system": "Shuffle on Arch Linux, KDE Plasma 6.8.4", "uptime": "3 days",
+                 "drive": "91% full, 45 GB free of 500 GB, filling about 2 GB a day", "updates": "12 waiting, last updated 9 days ago",
+                 "health": "1 problem", "battery": "64%, not plugged in, about 4 hours left", "power profile": "balanced", "wifi": "connected to HomeNet"},
+    "health": [{"what": "Drive", "state": "fine"}, {"what": "Battery", "state": "fine", "detail": "holds 87% of its original charge"},
+               {"what": "Services", "state": "problem", "detail": "cups.service (printing) did not start: could not read /etc/cups/cupsd.conf, line 41"},
+               {"what": "Installs", "state": "fine"}],
+    "space": {"free": "45 GB", "can be cleared": [{"what": "Old app versions", "size": "9.8 GB"}, {"what": "Crash reports", "size": "1.2 GB"}, {"what": "System logs", "size": "0.8 GB"}],
+              "biggest folders": [{"folder": "Videos", "size": "212 GB"}, {"folder": "Games", "size": "96 GB"}, {"folder": "Downloads", "size": "12 GB"}]},
+    "updates": [{"name": "firefox", "from": "150.0.1", "to": "151.0"}, {"name": "linux", "from": "7.1.3", "to": "7.1.5"}, {"name": "mesa", "from": "26.3.1", "to": "26.3.2"},
+                {"name": "gimp", "from": "3.2.0", "to": "3.2.1"}, {"name": "eight others", "from": "", "to": ""}],
+    "settings": {
+        "look": {"colours": "BreezeLight"},
+        "pointer": {"theme": "breeze_cursors", "size": "24"},
+        "startup": {"spotify": "on", "steam": "on", "nextcloud": "on", "discord": "off"},
+        "services": {"syncthing.service": "on", "ollama.service": "off"},
+        "power": {"profile": "balanced"}},
+    "choices": {
+        "look": {"colours": ["BreezeLight", "BreezeDark", "BreezeClassic"]},
+        "pointer": {"theme": ["Adwaita", "Bibata-Modern-Classic", "Bibata-Modern-Ice", "breeze_cursors"], "size": ["24", "32", "48"]},
+        "power": {"profile": ["power-saver", "balanced", "performance"]}},
+    "labels": {"spotify": "Spotify", "steam": "Steam", "nextcloud": "Nextcloud desktop sync", "discord": "Discord",
+               "syncthing.service": "Syncthing file sync", "ollama.service": "Ollama"},
+    "history": [
+        {"id": "c9", "when": "today 08:12", "what": "Pointer and touchpad: tap to click turned off", "can put back": True},
+        {"id": "c8", "when": "yesterday 21:40", "what": "Built-in screen: scale 175% to 150%", "can put back": True},
+        {"id": "c7", "when": "yesterday 21:02", "what": "Installed: obs-studio 32.1", "can put back": False},
+        {"id": "c6", "when": "Wednesday 19:30", "what": "Removed: vlc", "can put back": False},
+        {"id": "c5", "when": "Tuesday 10:05", "what": "Updated 31 apps and parts, among them linux 7.1.3, mesa 26.3.1, pipewire 1.8.2", "can put back": False},
+        {"id": "c4", "when": "Monday 17:20", "what": "Keyboard shortcut: Meta+E, from Dolphin to nothing", "can put back": True}],
+    "put back": [],
+    "apps": [
+        {"name": "VLC", "installed": False, "about": "Plays video and music"}, {"name": "GIMP", "installed": True, "about": "Edits photos and pictures"},
+        {"name": "Kdenlive", "installed": True, "about": "Edits video"}, {"name": "Audacity", "installed": False, "about": "Records and edits sound"},
+        {"name": "OBS Studio", "installed": True, "about": "Records the screen"}, {"name": "Stellarium", "installed": False, "about": "Shows the night sky"},
+        {"name": "Spotify", "installed": True, "about": "Streams music"}, {"name": "Steam", "installed": True, "about": "Plays games"}],
+    "files": {
+        "Downloads": {"invoice-march.pdf": "212 KB, 3 Mar", "invoice-april.pdf": "198 KB, 2 Apr", "lease-2026.pdf": "1.1 MB, 11 Jan",
+                      "beach.jpg": "4.2 MB, 8 Jul", "dog.jpg": "3.9 MB, 9 Jul", "sunset.png": "6.0 MB, 9 Jul",
+                      "setup-zoom.exe": "71 MB, 1 Dec", "song-demo.mp3": "8 MB, 20 Nov", "notes-meeting.txt": "4 KB, 2 Dec"},
+        "Documents": {"resume.odt": "44 KB, 2 Nov", "budget.ods": "61 KB, 19 Dec"},
+        "Documents/Taxes": {"w2-2025.pdf": "90 KB, 30 Jan"},
+        "Pictures": {"family.jpg": "5 MB, 25 Dec", "dog.jpg": "2.2 MB, 1 May"},
+        "Music": {}, "Desktop": {"todo.txt": "1 KB, 24 Dec"}},
+    "notes": {
+        "n1": {"title": "Router", "folder": "Home", "text": "Router\nThe router is an AX5400 in the hall closet. Its page is 192.168.1.1. Restart it by holding the button for ten seconds."},
+        "n2": {"title": "Printer", "folder": "Home", "text": "Printer\nLaserJet M110we. Takes toner W1500A. Bought in May 2025, warranty two years."},
+        "n3": {"title": "Trip to Duluth", "folder": "Travel", "text": "Trip to Duluth\nLeaving Friday 15 January at 7 AM. Hotel: Fitger's, confirmation 48213. Bring skates."},
+        "n4": {"title": "Gift ideas", "folder": "", "text": "Gift ideas\nMom: a bird feeder. Sam: climbing chalk."}},
+    "made notes": [],
+    "layouts": {"Morning": ["Firefox", "Mail"], "Editing": ["Kdenlive", "Files", "Audacity"], "Games": ["Steam", "Discord"]},
+    "opened": [],
+}
+FOLDERS = {"home", "travel", "inbox", ""}
+
+
+def put(world, path, value):
+    at = world
+    *way, last = path
+    for p in way:
+        at = at.setdefault(p, {})
+    if value is None:
+        at.pop(last, None)
+    else:
+        at[last] = value
+
+
+class World:
+    def __init__(self, patch=(), faults=()):
+        self.w = copy.deepcopy(BASE)
+        for path, value in patch:
+            put(self.w, path, copy.deepcopy(value))
+        self.start = self.state()
+        self.faults = [dict(f) for f in faults]
+
+    def state(self):
+        w = self.w
+        return copy.deepcopy({
+            "settings": {f"{a}.{k}": v for a, s in w["settings"].items() for k, v in s.items()},
+            "files": sorted(f"{d}/{f}" for d, fs in w["files"].items() for f in fs),
+            "notes": w["made notes"], "opened": w["opened"], "put back": w["put back"]})
+
+    def fault(self, tool, args):
+        for f in self.faults:
+            if f["tool"] == tool and f.get("times", 99) > 0 and all(str(args.get(k)) == v for k, v in f.get("args", {}).items()):
+                f["times"] = f.get("times", 99) - 1
+                return f
+        return None
+
+    @staticmethod
+    def folder(name):
+        name = name.strip().strip("/")
+        for lead in ("~/", "/home/me/", "home/me/"):
+            if name.startswith(lead):
+                name = name[len(lead):]
+        return name.strip("/")
+
+    def read(self, name, a):
+        f = self.fault(name, a)
+        if f:
+            return {"problem": f["says"]}
+        w = self.w
+        if name == "core_overview":
+            return {**w["overview"], "power profile": w["settings"]["power"]["profile"]}
+        if name == "core_history":
+            return w["history"]
+        if name == "health_check":
+            return w["health"]
+        if name == "space_look":
+            return w["space"]
+        if name == "updates_look":
+            return w["updates"]
+        if name == "settings_look":
+            area = a["area"]
+            if area in ("startup", "services"):
+                return [{"name": k, "is": w["labels"].get(k, k), "value": v} for k, v in w["settings"][area].items()]
+            return {k: {"now": v, "can be": w["choices"][area][k]} for k, v in w["settings"][area].items()}
+        if name == "apps_find":
+            words = a["words"].lower().split()
+            hit = [x for x in w["apps"] if any(t in (x["name"] + " " + x["about"]).lower() for t in words if len(t) > 2)]
+            return hit or {"found": "nothing"}
+        if name == "files_list":
+            d = self.folder(a["folder"])
+            d = next((k for k in w["files"] if k.lower() == d.lower()), None)
+            if d is None:
+                return {"problem": f"There is no folder called {a['folder']}.", "folders": sorted(w["files"])}
+            return {"folder": d, "files": w["files"][d], "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
+        if name == "notes_search":
+            words = [t for t in a["words"].lower().replace("'", " ").split() if len(t) > 2]
+            out = []
+            for i, n in w["notes"].items():
+                lines = [x for x in n["text"].split("\n") if any(t in x.lower() for t in words)]
+                if lines:
+                    out.append({"id": i, "title": n["title"], "line": lines[-1][:100]})
+            return out or {"found": "nothing"}
+        if name == "notes_read":
+            return w["notes"].get(a["id"]) or {"problem": "There is no note with that id."}
+        if name == "layouts_list":
+            return [{"name": k, "apps": v} for k, v in w["layouts"].items()]
+        raise KeyError(name)
+
+    def checks(self, name, a):
+        """What Core refuses before a change reaches a plan."""
+        w = self.w
+        if name == "settings_change":
+            s = w["settings"][a["area"]]
+            if a["name"] not in s:
+                return f"{a['area']} has nothing called {a['name']}. It has: {', '.join(s)}."
+            ok = w["choices"].get(a["area"], {}).get(a["name"], ["on", "off"])
+            if a["value"] not in ok:
+                return f"{a['name']} can be: {', '.join(ok)}."
+            if s[a["name"]] == a["value"]:
+                return f"{a['name']} is already {a['value']}."
+        if name == "history_put_back":
+            c = next((c for c in w["history"] if c["id"] == a["id"]), None)
+            if not c:
+                return "There is no change with that id. Read core_history."
+            if not c["can put back"]:
+                return "That change has no way to be put back from here."
+        if name == "files_move":
+            d = self.folder(a["from"])
+            if d not in w["files"]:
+                return f"There is no folder called {a['from']}. Folders: {', '.join(sorted(w['files']))}."
+            if not self.folder(a["to"]) or ".." in a["to"]:
+                return "Say a folder to move them to."
+            if not fnmatch.filter(w["files"][d], a["match"]):
+                return f"Nothing in {d} fits {a['match']}. Read files_list for the names."
+        if name == "notes_create" and a.get("folder", "").lower() not in FOLDERS:
+            return f"Notes has no folder called {a['folder']}. Folders: Home, Travel, or none."
+        if name == "layouts_open" and a["name"] not in w["layouts"]:
+            return f"There is no layout called {a['name']}. Layouts: {', '.join(w['layouts'])}."
+        return None
+
+    def do(self, name, a):
+        f = self.fault(name, a)
+        if f:
+            return False, f["says"]
+        w = self.w
+        if name == "settings_change":
+            w["settings"][a["area"]][a["name"]] = a["value"]
+            return True, f"{a['name']} is now {a['value']}, read back."
+        if name == "history_put_back":
+            w["put back"].append(a["id"])
+            return True, "Put back, read back."
+        if name == "files_move":
+            d, to = self.folder(a["from"]), self.folder(a["to"])
+            to = next((k for k in w["files"] if k.lower() == to.lower()), to)
+            there = w["files"].setdefault(to, {})
+            names = fnmatch.filter(sorted(w["files"][d]), a["match"])
+            moved = [n for n in names if n not in there]
+            left = [n for n in names if n in there]
+            for n in moved:
+                there[n] = w["files"][d].pop(n)
+            said = f"Moved {len(moved)} to {to}: {', '.join(moved) or 'none'}."
+            if left:
+                return False, said + f" Not moved, since {to} already has a file by that name: {', '.join(left)}."
+            return True, said
+        if name == "notes_create":
+            w["made notes"].append({"text": a["text"], "folder": a.get("folder", "")})
+            return True, "Saved."
+        if name == "layouts_open":
+            w["opened"].append("layout:" + a["name"])
+            return True, "Opened."
+        if name == "helper_open":
+            w["opened"].append(a["helper"] + (":" + a["about"].lower() if a.get("about") and a["helper"] in ("install", "uninstall") else ""))
+            return True, "The window is open. The person finishes it there; nothing has been done yet."
+        raise KeyError(name)
+
+    def make(self, steps):
+        out, stopped = [], False
+        for s in steps:
+            if stopped:
+                out.append({**s, "went": "not tried", "says": "An earlier step failed."})
+                continue
+            ok, says = self.do(s["tool"], s["args"])
+            out.append({**s, "went": "done" if ok else "failed", "says": says})
+            stopped = not ok
+        return out
