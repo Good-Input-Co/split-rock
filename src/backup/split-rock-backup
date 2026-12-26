@@ -9,11 +9,14 @@ goes, and that nothing here is ever replaced when it comes back.
   split-rock-backup drives                the drives a backup could go on
   split-rock-backup open DEVICE           opens one
   split-rock-backup close DEVICE          lets go of it, so it can be unplugged
-  split-rock-backup size                  how much there is to back up
-  split-rock-backup start FOLDER          makes a backup on the drive open at
+  split-rock-backup size                  how much there is to back up, and what
+                                          is new since the last backup
+  split-rock-backup start FOLDER [instead]
+                                          makes a backup on the drive open at
                                           FOLDER, locked with the password read
-                                          from the input
-  split-rock-backup use BACKUP            carries on with one already there,
+                                          from the input; instead, in place of
+                                          the one this computer has
+  split-rock-backup use BACKUP [instead]  carries on with one already there,
                                           with its password from the input
   split-rock-backup run                   backs up now
   split-rock-backup daily                 backs up if a day has passed and the
@@ -30,11 +33,13 @@ goes, and that nothing here is ever replaced when it comes back.
   split-rock-backup dates BACKUP          when it was made
   split-rock-backup look BACKUP DATE [FOLDER]
                                           what is in one folder of one date
+  split-rock-backup weigh BACKUP DATE     how much is in each of a date's
+                                          folders
   split-rock-backup restore BACKUP DATE [PATH...]
                                           brings files back, beside what is here
   split-rock-backup undo ID               takes what one restore brought back out
 
-dates, look and restore read a password from the input when this computer has
+dates, look, weigh and restore read a password from the input when this computer has
 no key of its own to that backup.
 DATE is an id from dates, or latest. Every answer is one line of JSON; run and
 restore also print a line as they go.
@@ -227,7 +232,7 @@ def drives():
                     or (part.get("parttype") or "").lower() == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b":
                 continue
             where = (mounts(part) or [""])[0]
-            row = {"device": part["path"], "label": part.get("label") or "", "model": (disk.get("model") or "").strip(),
+            row = {"device": part["path"], "id": part.get("uuid") or "", "label": part.get("label") or "", "model": (disk.get("model") or "").strip(),
                    "size": part.get("size") or 0, "outside": disk.get("tran") == "usb" or bool(disk.get("hotplug")),
                    "locked": locked, "folder": where, "readOnly": bool(part.get("ro"))}
             if where:
@@ -630,9 +635,17 @@ def fits_anywhere(name):
     return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "-", name).strip(" .")[:80] or "Files"
 
 
-def start(folder):
-    if remembered():
+def refuse_second(how):
+    """One backup at a time, unless this one takes its place. The other keeps
+    what it has, and its key here, so its files can still be got at."""
+    if how not in ("", "instead"):
+        raise Refused("failed")
+    if remembered() and not how:
         raise Refused("already", "This computer already has a backup.")
+
+
+def start(folder, how=""):
+    refuse_second(how)
     folder = os.path.realpath(folder)
     if not os.path.isdir(folder):
         raise Refused("away")
@@ -705,10 +718,9 @@ def write_about(backup, known):
     os.replace(path + ".part", path)
 
 
-def carry_on(backup):
+def carry_on(backup, how=""):
     """A backup made before, on this computer or another, goes on here."""
-    if remembered():
-        raise Refused("already", "This computer already has a backup.")
+    refuse_second(how)
     backup = os.path.realpath(backup)
     known = about(backup)
     if not known:
@@ -769,14 +781,16 @@ def pattern(path):
     return re.sub(r"([\\*?\[])", r"\\\1", path)
 
 
-def measure():
-    """How much there is to back up: files and bytes. A big home takes a few
-    seconds, since only the names and sizes are read."""
+def measure(since=float("inf")):
+    """How much there is to back up: files and bytes, in all and in each
+    folder of the home, with how many changed after since. What starts with a
+    dot is the apps' settings, counted as one. A big home takes a few seconds,
+    since only the names and sizes are read."""
     usual, apart = kept_out()
     skip = re.compile("|".join(["(?:{})".format("[^/]+".join(re.escape(p) for p in one.split("*"))) for one in usual]
                                + [re.escape(one) for one in apart]))
     files = size = 0
-    todo, seen = [""], set()
+    todo, seen, parts = [""], set(), {}
     while todo and not Stop.asked:
         below = todo.pop()
         try:
@@ -795,12 +809,18 @@ def measure():
                 todo.append(path)
             elif stat.S_ISREG(info.st_mode):
                 files += 1
+                top = path.split("/")[0]
+                part = parts.setdefault("." if top.startswith(".") else top, [0, 0, 0])
+                part[0] += 1
+                part[2] += info.st_mtime > since
                 if info.st_nlink > 1:
                     if (info.st_dev, info.st_ino) in seen:
                         continue
                     seen.add((info.st_dev, info.st_ino))
-                size += min(info.st_size, info.st_blocks * 512) if info.st_blocks else info.st_size
-    return files, size
+                here_now = min(info.st_size, info.st_blocks * 512) if info.st_blocks else info.st_size
+                size += here_now
+                part[1] += here_now
+    return files, size, parts
 
 
 def hours_since(text):
@@ -872,7 +892,7 @@ def run_backup():
     with one_at_a_time():
         note, ours = mine()
         if not note.get("last"):
-            files, size = measure()
+            size = measure()[1]
             free = room_on(ours.backup)
             if size > free - FLOOR:
                 raise Refused("full", "Your files need more room than the drive has free.", needed=size, free=free)
@@ -882,7 +902,7 @@ def run_backup():
         try:
             answer = back_up(note, ours, unclean)
         except Refused as refused:
-            remember(note, failed=refused.why)
+            remember(note, failed=refused.why, reached=note.get("reached") if refused.why in ("unplugged", "stopped") else None)
             if refused.why == "full":
                 give_room_back(ours)
             raise
@@ -905,6 +925,8 @@ def back_up(note, ours, unclean):
     def each(line):
         kind = line.get("message_type")
         if kind == "status":
+            # How far one that is cut short had got, for the card.
+            note["reached"] = [line.get("bytes_done", 0), line.get("total_bytes", 0)]
             say(step="copy", done=line.get("bytes_done", 0), total=line.get("total_bytes", 0),
                 files=line.get("files_done", 0), now=below_home((line.get("current_files") or [""])[0]))
         elif kind == "summary":
@@ -924,7 +946,7 @@ def back_up(note, ours, unclean):
             "size": found.get("total_bytes_processed", 0), "added": found.get("data_added_packed", 0),
             "missed": len(missed)}
     # From here the date is safe; thinning out old ones can be cut short.
-    remember(note, unclean=False, failed="", last=last, missed=missed[:1000])
+    remember(note, unclean=False, failed="", reached=None, last=last, missed=missed[:1000])
     try:
         write_about(ours.backup, dict(read_json(os.path.join(ours.backup, "about.json")), last=now))
         thin_out(note, ours)
@@ -977,12 +999,34 @@ def remove(dates):
     say(removed=len(chosen), freed=max(0, room_on(ours.backup) - free))
 
 
+def unreadable(ours, words):
+    """Which files the damage found is in, the newest date of each: path and
+    time. Empty where it can't be told."""
+    pieces = sorted(set(re.findall(r"\bblob ([0-9a-f]{64})", words)))[:500]
+    if not pieces:
+        return []
+    try:
+        found = ours.answer("find", "--no-lock", "--blob", *pieces)
+        homes = {row["id"]: home_in(row) for row in ours.dates()}
+    except Refused:
+        return []
+    files = {}
+    for one in found or []:
+        home = homes.get(one.get("snapshot"), "")
+        path = one.get("path", "")
+        if home and path.startswith(home + "/"):
+            files[path[len(home) + 1:]] = max(one.get("time", ""), files.get(path[len(home) + 1:], ""))
+    return [{"path": path, "time": files[path]} for path in sorted(files)][:1000]
+
+
 def check(everything):
     with one_at_a_time():
         note, ours = mine()
         ours.tidy_locks()
-        good = ours.sound(*(["--read-data"] if everything else []))
-        remember(note, checked=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), sound=good)
+        code, wrong = ours.run("check", *(["--read-data"] if everything else []))
+        good = code == 0
+        lost = [] if good else unreadable(ours, " ".join(words for _, words in wrong))
+        remember(note, checked=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), sound=good, lost=lost)
     if not good:
         raise Refused("damaged")
     say(sound=True)
@@ -994,10 +1038,11 @@ def status():
         say(backup=None)
         return
     backup = here(note)
-    answer = {key: note.get(key) for key in ("label", "made", "last", "tried", "failed", "missed", "checked", "sound")}
+    answer = {key: note.get(key) for key in ("id", "drive", "label", "made", "last", "tried", "failed", "missed",
+                                             "checked", "sound", "lost", "unclean", "reached")}
     if backup:
         use = shutil.disk_usage(backup)
-        answer.update(free=use.free, size=use.total)
+        answer.update(free=use.free, size=use.total, device=mount_of(backup)[1])
     try:
         with one_at_a_time():
             running = False
@@ -1023,7 +1068,9 @@ def dates(backup):
     say(person=known["person"], computer=known["computer"], dates=[
         {"date": row["id"], "time": row["time"], "computer": row.get("hostname", ""),
          "files": (row.get("summary") or {}).get("total_files_processed", 0),
-         "size": (row.get("summary") or {}).get("total_bytes_processed", 0)} for row in reversed(rows)])
+         "size": (row.get("summary") or {}).get("total_bytes_processed", 0),
+         "added": (row.get("summary") or {}).get("data_added_packed", 0)} for row in reversed(rows)],
+        room=sum(os.lstat(os.path.join(at, name)).st_size for at, _, names in os.walk(theirs.files) for name in names))
 
 
 def home_in(row):
@@ -1050,6 +1097,24 @@ def look(backup, date, folder):
             if n.get("message_type") == "node" and os.path.dirname(n["path"]) == where]
     say(folder=folder, items=[{"name": n["name"], "kind": n["type"], "size": n.get("size", 0), "changed": n.get("mtime")}
                               for n in rows])
+
+
+def weigh(backup, date):
+    _, theirs = opened(backup)
+    row = one_date(theirs.dates(), date)
+    home, parts = home_in(row) + "/", {}
+
+    def each(node):
+        path = node.get("path", "")
+        if node.get("message_type") == "node" and node["type"] != "dir" and path.startswith(home):
+            part = parts.setdefault(path[len(home):].split("/")[0], [0, 0])
+            part[0] += 1
+            part[1] += node.get("size", 0)
+
+    code, wrong = theirs.run("ls", "--no-lock", row["id"], each=each)
+    if code:
+        raise Refused("damaged", log=[w for _, w in wrong[-5:]])
+    say(items=[{"name": name, "files": files, "size": size} for name, (files, size) in sorted(parts.items())])
 
 
 def restore(backup, date, paths):
@@ -1326,16 +1391,19 @@ def undo(which):
 # -------------------------------------------------------------------- main
 
 def size():
-    files, total = measure()
-    say(files=files, size=total)
+    last = (remembered().get("last") or {}).get("time")
+    files, total, parts = measure(datetime.datetime.fromisoformat(last).timestamp() if last else float("inf"))
+    say(files=files, size=total, parts=[{"name": name, "files": count, "size": much, "new": new}
+                                        for name, (count, much, new) in sorted(parts.items(), key=lambda p: -p[1][1])])
 
 
 JOBS = {"drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1), "size": (size, 0, 0),
-        "start": (start, 1, 1), "use": (carry_on, 1, 1), "run": (run_backup, 0, 0), "daily": (daily, 0, 0),
+        "start": (start, 1, 2), "use": (carry_on, 1, 2), "run": (run_backup, 0, 0), "daily": (daily, 0, 0),
         "status": (status, 0, 0),
         "password": (set_password, 0, 0), "stop": (stop, 0, 0), "dates": (dates, 1, 1), "undo": (undo, 1, 1),
         "check": (lambda how="": check(how == "all"), 0, 1), "remove": (lambda *d: remove(d), 1, 999),
         "find": (lambda folder: say(backups=backups_on(folder)), 1, 1),
+        "weigh": (weigh, 2, 2),
         "look": (lambda backup, date, folder="": look(backup, date, folder), 2, 3),
         "restore": (lambda backup, date, *paths: restore(backup, date, paths), 2, 9999)}
 AWAKE = {"run", "restore", "remove", "check"}

@@ -307,6 +307,41 @@ class Passwords(Case):
         self.assertEqual([b["name"] for b in self.pat.ask("find", self.usb)["backups"]], [os.path.basename(backup)])
 
 
+class ForTheCard(Case):
+    def test_what_goes_in_and_what_is_in_it(self):
+        self.pat.write("Documents/letter.txt", "first", when=1_700_000_000)
+        self.pat.write("Pictures/one.jpg", self.noise(MB), when=1_700_000_000)
+        self.pat.write(".config/app.conf", "set", when=1_700_000_000)
+        parts = {p["name"]: p for p in self.pat.ask("size")["parts"]}
+        self.assertEqual({n: p["files"] for n, p in parts.items()}, {"Documents": 1, "Pictures": 1, ".": 1})
+        self.assertEqual(self.pat.ask("size")["parts"][0]["name"], "Pictures")
+        backup = self.started()
+        self.well(self.pat.ask("run"))
+        self.assertEqual({p["new"] for p in self.pat.ask("size")["parts"]}, {0})
+        self.pat.write("Documents/later.txt", "later", when=time.time() + 5)
+        self.assertEqual({p["name"]: p["new"] for p in self.pat.ask("size")["parts"]}["Documents"], 1)
+        inside = {i["name"]: i for i in self.pat.ask("weigh", backup, "latest")["items"]}
+        self.assertEqual(inside["Pictures"], {"name": "Pictures", "files": 1, "size": MB})
+        self.assertIn(".config", inside)
+        self.assertGreater(self.pat.ask("dates", backup)["room"], MB)
+
+    def test_another_backup_takes_its_place(self):
+        self.pat.write("Documents/letter.txt", "first")
+        first = self.started()
+        self.well(self.pat.ask("run"))
+        self.assertEqual(self.pat.ask("start", self.usb, password=PASSWORD)["error"], "already")
+        # One that can't be made leaves the one there is.
+        self.assertEqual(self.pat.ask("start", self.usb, "instead", password="short")["error"], "short")
+        self.assertEqual(self.pat.ask("status")["backup"], str(first))
+        second = self.pat.ask("start", self.usb, "instead", password=PASSWORD)["backup"]
+        self.assertNotEqual(second, str(first))
+        self.well(self.pat.ask("run"))
+        # The first one's files are still there to get, with no password.
+        self.assertEqual(len(self.pat.ask("dates", first)["dates"]), 1)
+        self.assertTrue(self.pat.ask("use", first, "instead", password=PASSWORD).get("started"))
+        self.assertEqual(self.pat.ask("status")["backup"], str(first))
+
+
 class PulledOut(Case):
     def setUp(self):
         super().setUp()
@@ -471,7 +506,12 @@ class Trouble(Case):
             file.seek(5 * MB)
             file.write(b"\0" * 4096)
         self.assertEqual(self.pat.ask("check", "all")["error"], "damaged")
-        self.assertIs(self.pat.ask("status")["sound"], False)
+        told = self.pat.ask("status")
+        self.assertIs(told["sound"], False)
+        # The files it is in are named for the person.
+        self.assertTrue(told["lost"])
+        for lost in told["lost"]:
+            self.assertRegex(lost["path"], r"^Pictures/\d\.jpg$")
         new = Computer(self.base / "new", "pat")
         answer = self.well(new.ask("restore", backup, "latest", password=PASSWORD))
         self.assertTrue(answer["missing"])
