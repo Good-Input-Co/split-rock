@@ -277,6 +277,7 @@ HelperPage {
         border.color: theme.accent
         TextInput {
             id: secretField
+            activeFocusOnTab: true
             objectName: "bringSecret"
             anchors.fill: parent
             anchors.leftMargin: 22

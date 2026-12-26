@@ -109,6 +109,7 @@ Window {
 
     Loader {
         id: pages
+        focus: true
         anchors.fill: parent
         sourceComponent: {
             switch (helpers.chore) {

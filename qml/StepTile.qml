@@ -10,6 +10,11 @@ Tile {
         Item {
             required property string modelData
             required property int index
+            readonly property bool reads: true
+            Accessible.role: Accessible.StaticText
+            Accessible.name: "Step " + (index + 1) + " of " + tile.steps.length + ". " + modelData
+            Accessible.focusable: true
+            KeyLine { }
             width: parent ? parent.width : 0
             height: Math.max(44, words.implicitHeight + 14)
             Rectangle {
