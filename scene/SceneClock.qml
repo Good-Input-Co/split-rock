@@ -13,8 +13,10 @@ QtObject {
     property bool inUse: false
     property bool still: false
     property bool south: false
+    // A big window costs more for every picture of it.
+    property bool big: false
     // Rain is quick, and needs more pictures a second to look like rain.
-    readonly property int beat: day.wet && day.season !== "winter" ? 33 : 50
+    readonly property int beat: day.wet && day.season !== "winter" && !big ? 33 : 50
     readonly property bool playing: inUse && !still && !rested
     property bool rested: false
     // Seconds of motion so far.

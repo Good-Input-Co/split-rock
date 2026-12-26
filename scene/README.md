@@ -18,7 +18,8 @@ where a copy no longer matches them.
   `Falling.qml`: a tree that sways, and snow, rain, leaves or petals.
 - `SceneClock.qml`: the one thing that moves a scene.
 - `SceneHost`: what the computer says: which half of the world its time zone is
-  in, and whether the desktop's animations are off.
+  in, and whether the desktop's animations are off. `part` reads one part of a
+  drawing kept as an SVG file, as the season has it.
 - `scene.cmake`: `goodinput_scene(<program>)`.
 
 ## The season
@@ -36,7 +37,7 @@ a holiday, is a new name there, with its colours beside the four in `SEASONS`.
 - Each part is drawn once, at the size it is shown, and kept as an image. It is
   drawn again when its size or the day's colours change, every five minutes.
 - Everything that sways, drifts or falls is worked out from `SceneClock.time`,
-  which moves 20 times a second, 30 in rain. No part runs an endless animation
+  which moves 20 times a second, 30 in rain unless the window is `big`. No part runs an endless animation
   of its own, which would draw the window as often as the screen allows.
 - The clock stands still while its window isn't the one in use, a minute after
   the person last touched it, and whenever the desktop's animations are off.

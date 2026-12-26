@@ -1708,7 +1708,7 @@ private Q_SLOTS:
         const QStringList steps = restore.steps();
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("open Snapshots")));
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("number 311")));
-        QVERIFY(steps.last().contains(QStringLiteral("tap Keep this")));
+        QVERIFY(steps.last().contains(QStringLiteral("press Keep this")));
         restore.back();
         QCOMPARE(restore.stage(), QStringLiteral("ready"));
 

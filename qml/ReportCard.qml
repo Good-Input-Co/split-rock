@@ -90,6 +90,7 @@ HelperPage {
     }
 
     picture: ReportPicture {
+        clock: card.clock
         pose: card.stage === "writing" ? "write" : card.stage === "reading" ? "read" : card.stage === "saved" ? "saved" : "ask"
         kept: card.parts.map(p => p.kept)
     }
@@ -181,19 +182,10 @@ HelperPage {
     }
 
     // Writing: where the parts will be.
-    Tile {
+    LookingTile {
         visible: card.stage === "writing"
         title: "What this computer adds"
-        Repeater {
-            model: 6
-            Item {
-                width: parent.width
-                height: 56
-                Rectangle { x: 8; y: 10; width: 36; height: 36; radius: 18; color: theme.key }
-                Rectangle { x: 58; y: 15; width: parent.width * 0.42; height: 11; radius: 5.5; color: theme.key }
-                Rectangle { x: 58; y: 33; width: parent.width * 0.27; height: 11; radius: 5.5; color: theme.key }
-            }
-        }
+        rows: 6
     }
 
     // Reading: every word of it.

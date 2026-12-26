@@ -274,7 +274,7 @@ QString pieceVersion(const QString &from, const QString &to, bool step)
         return QStringLiteral("New · %1").arg(plain(to));
     if (plain(from) == plain(to))
         return QStringLiteral("%1 · new build").arg(plain(to));
-    return QStringLiteral("%1 → %2%3").arg(plain(from), plain(to), step ? QStringLiteral(" · new version") : QString());
+    return QStringLiteral("%1 → %2").arg(plain(from), plain(to));
 }
 
 // A big piece's name: a long-term kernel beside the usual one says so.

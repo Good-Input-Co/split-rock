@@ -116,6 +116,10 @@ function at(hour, season, wet) {
     const night = ((hour - down + 24) % 24) / ((up - down + 24) % 24)
     v.moonX = isNight ? (night - 0.4) * 170 : -90
     v.moonY = isNight ? (Math.pow((night - 0.5) * 2, 2) - 0.1) * 130 : 150
+    // Sunlight on the wall, sliding and leaning the other way.
+    const through = Math.max(0, Math.min(1, along))
+    v.rayX = (0.5 - through) * 70
+    v.lean = (through - 0.5) * -34
     v.dy = lit
     v.ff = season === "summer" && !wet ? v.st : 0
     v.au = season === "winter" && !wet ? v.st : 0

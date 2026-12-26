@@ -79,17 +79,3 @@ function opened(list, done) {
     }
     return open
 }
-
-// Layers in a jar that is full when everything on offer is in it: each
-// { from, height } up from the bottom, 0 to 1. One that isn't chosen isn't in
-// the jar, and the others keep their size.
-function layers(items) {
-    const full = items.reduce((sum, i) => sum + Math.max(0, i.kb), 0)
-    let from = 0
-    return items.map(i => {
-        const height = full > 0 && i.chosen ? Math.max(0, i.kb) / full : 0
-        const layer = { from: from, height: height }
-        from += height
-        return layer
-    })
-}

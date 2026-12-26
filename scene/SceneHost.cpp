@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimeZone>
 #include <qqml.h>
@@ -29,6 +30,48 @@ void SceneHost::refresh()
     m_still = still;
     m_south = south;
     Q_EMIT changed();
+}
+
+const QString &SceneHost::text(const QString &file)
+{
+    auto held = m_files.find(file);
+    if (held == m_files.end()) {
+        QFile drawing(file);
+        if (!drawing.open(QIODevice::ReadOnly))
+            qWarning("SceneHost: no drawing at %s", qPrintable(file));
+        QString read = QString::fromUtf8(drawing.readAll());
+        static const QRegularExpression colour(QStringLiteral("var\\(--(\\w+)\\)"));
+        held = m_files.insert(file, read.replace(colour, QStringLiteral("{\\1}")));
+    }
+    return *held;
+}
+
+bool SceneHost::holds(const QString &file, const QString &name)
+{
+    return text(file).contains(QStringLiteral("<g id=\"") + name + QStringLiteral("\">"));
+}
+
+QString SceneHost::part(const QString &file, const QString &name, const QString &season)
+{
+    const QString &held = text(file);
+    // Parts are the file's outermost groups, one after the other.
+    const QString mark = QStringLiteral("<g id=\"");
+    const qsizetype start = held.indexOf(mark + name + QStringLiteral("\">"));
+    if (start < 0) {
+        qWarning("SceneHost: %s has no part %s", qPrintable(file), qPrintable(name));
+        return {};
+    }
+    const qsizetype from = held.indexOf(QLatin1Char('>'), start) + 1;
+    qsizetype to = held.indexOf(mark, from);
+    if (to < 0)
+        to = held.lastIndexOf(QLatin1String("</svg>"));
+    QString body = held.mid(from, held.lastIndexOf(QLatin1String("</g>"), to) - from);
+    for (const char *each : {"winter", "spring", "summer", "autumn", "thawed"}) {
+        const QString kind = QLatin1String(each);
+        const bool grows = kind == QLatin1String("thawed") ? season != QLatin1String("winter") : season == kind;
+        body.replace(QStringLiteral("class=\"%1\"").arg(kind), grows ? QString() : QStringLiteral("display=\"none\""));
+    }
+    return body;
 }
 
 bool SceneHost::liesSouth(const QByteArray &zone, const QString &table)

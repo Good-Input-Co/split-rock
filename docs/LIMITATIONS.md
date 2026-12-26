@@ -113,6 +113,10 @@ What Split Rock does not do yet, and what it will not do.
 - Check this PC has been run against recorded looks and a stand-in service,
   not yet on a real computer. Bluetooth and the fingerprint reader count as
   working once found; nothing is paired or enrolled.
+- The Updates picture sizes a parcel by its download. What a Flathub app will
+  download isn't read yet, so those join the last parcel, uncounted.
+- What a Helper's picture costs has been measured without a real graphics chip,
+  not yet on a tablet.
 
 ## Not planned
 

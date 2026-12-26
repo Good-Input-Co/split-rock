@@ -264,6 +264,7 @@ QVariantMap RecentChanges::Item::toMap(const QDate &today) const
 {
     return {{QStringLiteral("id"), id},
             {QStringLiteral("day"), dayWords(day, today)},
+            {QStringLiteral("date"), day.toString(Qt::ISODate)},
             {QStringLiteral("kind"), kind},
             {QStringLiteral("title"), title},
             {QStringLiteral("detail"), detail},

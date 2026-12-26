@@ -158,18 +158,8 @@ HelperPage {
         }
     }
 
-    SceneClock {
-        id: sceneClock
-        objectName: "sceneClock"
-        inUse: card.visible && card.Window.active
-        still: SceneHost.still
-        south: SceneHost.south
-        onInUseChanged: if (inUse) SceneHost.refresh()
-    }
-    HoverHandler { onPointChanged: sceneClock.touched() }
-
     picture: BackupPicture {
-        clock: sceneClock
+        clock: card.clock
         name: card.drive === "the drive" ? "" : card.drive
         wrong: card.job.wrong
         untied: card.stage === "safe"

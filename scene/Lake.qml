@@ -112,14 +112,17 @@ Item {
             visible: lake.winter
         }
         Part {
+            id: beam
             drawing: Shore.BEAM
             box: Qt.rect(-1100, -136, 1100, 254)
             detail: 0.25
-            opacity: lake.day.bm
+            readonly property real turned: Math.cos(Math.PI * lake.clock.time / 5)
+            // Seen nearly end on it would be a tall slab, so it is gone by then.
+            opacity: lake.day.bm * Math.max(0, Math.min(1, (Math.abs(turned) - 0.31) / 0.4))
             visible: opacity > 0.01
             x: Shore.LAMP.x - 1100
             y: Shore.LAMP.y - 136
-            transform: Scale { origin.x: 1100; xScale: Math.cos(Math.PI * lake.clock.time / 5) }
+            transform: Scale { origin.x: 1100; xScale: beam.turned }
         }
         Part {
             drawing: Shore.cliff(lake.winter)

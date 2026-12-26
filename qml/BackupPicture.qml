@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
 import "qrc:/goodinput/scene"
-import "BackupArt.js" as Art
 
 // The Backup card's picture: a boat at the jetty that takes a locked chest of
 // copies away from the house. The boat is the drive: tied up when it is
 // plugged in, out by the island when it isn't. What is in the chest is what
 // is in the backup.
-Item {
-    id: picture
-    required property SceneClock clock
+ScenePicture {
+    id: scene
+    room: "backup"
+    indoors: false
     // none, run, done, away, cut, full, bad or open.
     property string pose: "none"
     // How many of the six things are in the chest, while it stands open.
@@ -26,21 +26,17 @@ Item {
     property bool settled: false
     readonly property bool moves: settled && !clock.still
 
-    readonly property var day: clock.day
     readonly property bool shut: pose === "done" || pose === "bad" || pose === "away"
     readonly property bool away: pose === "away"
-    readonly property real unit: Math.max(0.01, Math.min(width / 360, height / 340))
-    readonly property rect view: Qt.rect(150 - width / unit / 2, 320 - height / unit, width / unit, height / unit)
-    clip: true
-
+    // Where each thing waits on the jetty, and where its top shows in the
+    // chest: x, y and how it leans.
+    readonly property var waiting: [[-30, 216, 0], [13, 215, 0], [56, 215, 0], [12, 173, -3], [-33, 172, 2], [52, 173, 0]]
+    readonly property var inChest: [[172, 136, -7], [203, 130, 4], [234, 136, 8], [180, 148, -4], [222, 150, 6], [202, 144, 2]]
     onWrongChanged: if (wrong > 0 && !clock.still) shake.restart()
 
-    component Part: Drawn {
-        day: picture.day
-        zoom: picture.unit
-    }
+    component Part: SceneLayer { picture: scene }
     component Fade: Behavior {
-        enabled: picture.moves
+        enabled: scene.moves
         NumberAnimation { duration: 300 }
     }
 
@@ -48,14 +44,14 @@ Item {
     // in it between them.
     QtObject {
         id: boat
-        property real x: picture.away ? 52 : picture.pose === "cut" ? 26 : 0
-        property real y: picture.away ? 72 : picture.pose === "full" ? 4 : 0
-        property real size: picture.away ? 0.2 : 1
-        readonly property real lean: picture.shut ? -0.8 + 1.6 * picture.clock.sway(5) : 0
-        readonly property real lift: picture.shut ? 2 * picture.clock.sway(5) : 0
-        Behavior on x { enabled: picture.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
-        Behavior on y { enabled: picture.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
-        Behavior on size { enabled: picture.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
+        property real x: scene.away ? 52 : scene.pose === "cut" ? 26 : 0
+        property real y: scene.away ? 72 : scene.pose === "full" ? 4 : 0
+        property real size: scene.away ? 0.2 : 1
+        readonly property real lean: scene.shut ? -0.8 + 1.6 * scene.clock.sway(5) : 0
+        readonly property real lift: scene.shut ? 2 * scene.clock.sway(5) : 0
+        Behavior on x { enabled: scene.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
+        Behavior on y { enabled: scene.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
+        Behavior on size { enabled: scene.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
     }
     component Afloat: Item {
         transform: [
@@ -66,168 +62,160 @@ Item {
         ]
     }
 
-    Item {
-        x: -picture.view.x * picture.unit
-        y: -picture.view.y * picture.unit
-        scale: picture.unit
-        transformOrigin: Item.TopLeft
+    // The lake, six tenths of its size: the far shore is further off here.
+    Lake {
+        clock: scene.clock
+        zoom: scene.unit
+        high: Qt.point(66, 40)
+        x: scene.view.x
+        y: scene.view.y
+        width: scene.view.width
+        height: Math.max(0, 240 - scene.view.y)
+        view: Qt.rect((x - 20) / 0.6, (y + 48) / 0.6, width / 0.6, height / 0.6)
+    }
+    Part {
+        name: "lake"
+        box: Qt.rect(scene.view.x, 40, scene.view.width, 280)
+    }
+    Rectangle {
+        x: scene.view.x
+        y: scene.view.y
+        width: scene.view.width
+        height: scene.view.height
+        color: scene.day.dc
+        opacity: scene.day.da
+    }
 
-        // The lake, six tenths of its size: the far shore is further off here.
-        Lake {
-            clock: picture.clock
-            zoom: picture.unit
-            high: Qt.point(66, 40)
-            x: picture.view.x
-            y: picture.view.y
-            width: picture.view.width
-            height: Math.max(0, 240 - picture.view.y)
-            view: Qt.rect((x - 20) / 0.6, (y + 48) / 0.6, width / 0.6, height / 0.6)
-        }
+    Afloat {
+        Part { name: "hull"; box: Qt.rect(106, 200, 236, 50); mipmap: true }
         Part {
-            drawing: Art.island(picture.day.season)
-            box: Qt.rect(picture.view.x, 40, picture.view.width, 280)
-        }
-        Rectangle {
-            x: picture.view.x
-            y: picture.view.y
-            width: picture.view.width
-            height: picture.view.height
-            color: picture.day.dc
-            opacity: picture.day.da
-        }
-
-        Afloat {
-            Part { drawing: Art.HULL; box: Qt.rect(106, 200, 236, 50); mipmap: true }
-            Part {
-                drawing: Art.LID_OPEN
-                box: Qt.rect(146, 100, 148, 90)
-                opacity: picture.shut ? 0 : 1
-                Fade on opacity {}
-            }
-        }
-        Repeater {
-            model: Art.THINGS
-            Part {
-                id: thing
-                required property int index
-                required property string modelData
-                objectName: "thing-" + index
-                // The top of the pile goes in first.
-                readonly property bool inside: picture.shut || 5 - index < picture.packed
-                readonly property var at: inside ? Art.PACKED[index] : Art.WAITING[index]
-                drawing: modelData
-                box: Qt.rect(-2, -2, 50, 48)
-                x: at[0] - 2
-                y: at[1] - 2
-                // What is in the boat moves with it, not after it.
-                property real aboard: inside ? 1 : 0
-                Behavior on aboard { enabled: picture.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
-                transform: Translate { x: thing.aboard * boat.x; y: thing.aboard * boat.y }
-                rotation: at[2]
-                transformOrigin: Item.TopLeft
-                visible: !picture.shut
-                Behavior on x { enabled: picture.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
-                Behavior on y { enabled: picture.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
-                Behavior on rotation { enabled: picture.moves && thing.visible; NumberAnimation { duration: 900 } }
-            }
-        }
-        Afloat {
-            Part { drawing: Art.CHEST; box: Qt.rect(156, 170, 128, 82); mipmap: true }
-            Part {
-                drawing: Art.HOLE
-                box: Qt.rect(220, 170, 80, 64)
-                opacity: picture.pose === "bad" ? 1 : 0
-                Fade on opacity {}
-            }
-            Part {
-                drawing: Art.LID_SHUT
-                box: Qt.rect(156, 128, 128, 50)
-                mipmap: true
-                opacity: picture.shut ? 1 : 0
-                Fade on opacity {}
-            }
-            Part {
-                id: lock
-                drawing: Art.LOCK
-                box: Qt.rect(200, 156, 40, 50)
-                mipmap: true
-                opacity: picture.shut ? 1 : 0
-                transformOrigin: Item.Top
-                Fade on opacity {}
-                SequentialAnimation {
-                    id: shake
-                    loops: 3
-                    NumberAnimation { target: lock; property: "rotation"; to: 9; duration: 50 }
-                    NumberAnimation { target: lock; property: "rotation"; to: -9; duration: 90 }
-                    NumberAnimation { target: lock; property: "rotation"; to: 0; duration: 50 }
-                }
-            }
-            Part {
-                objectName: "catOnChest"
-                drawing: Art.CAT
-                box: Qt.rect(-12, -52, 122, 74)
-                x: 158; y: 82
-                opacity: picture.pose === "done" && !picture.asks ? 1 : 0
-                Fade on opacity {}
-            }
-            Part { drawing: Art.SIDE; box: Qt.rect(104, 202, 240, 96); mipmap: true }
-            Text {
-                objectName: "boatName"
-                x: 136; y: 253
-                width: 164; height: 24
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: 11
-                font.pixelSize: 17
-                font.weight: Font.Bold
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                text: picture.pose === "none" ? "" : picture.name
-                color: "#F8F8FF"
-            }
-        }
-        Part {
-            drawing: Art.TIED
-            box: Qt.rect(100, 228, 24, 34)
-            opacity: picture.away || picture.untied || picture.pose === "cut" ? 0 : 1
+            name: "lid-open"
+            box: Qt.rect(146, 100, 148, 90)
+            opacity: scene.shut ? 0 : 1
             Fade on opacity {}
         }
-        Part { drawing: Art.NEAR; box: Qt.rect(picture.view.x, 276, picture.view.width, 60) }
+    }
+    Repeater {
+        model: 6
         Part {
-            drawing: Art.jetty(picture.day.season)
-            box: Qt.rect(picture.view.x, 160, picture.view.width, 164)
+            id: thing
+            required property int index
+            objectName: "thing-" + index
+            // The top of the pile goes in first.
+            readonly property bool inside: scene.shut || 5 - index < scene.packed
+            readonly property var at: inside ? scene.inChest[index] : scene.waiting[index]
+            name: "thing-" + index
+            box: Qt.rect(-2, -2, 50, 48)
+            x: at[0] - 2
+            y: at[1] - 2
+            // What is in the boat moves with it, not after it.
+            property real aboard: inside ? 1 : 0
+            Behavior on aboard { enabled: scene.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
+            transform: Translate { x: thing.aboard * boat.x; y: thing.aboard * boat.y }
+            rotation: at[2]
+            transformOrigin: Item.TopLeft
+            visible: !scene.shut
+            Behavior on x { enabled: scene.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
+            Behavior on y { enabled: scene.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
+            Behavior on rotation { enabled: scene.moves && thing.visible; NumberAnimation { duration: 900 } }
         }
+    }
+    Afloat {
+        Part { name: "chest"; box: Qt.rect(156, 170, 128, 82); mipmap: true }
         Part {
-            drawing: Art.LOOSE
-            box: Qt.rect(98, 240, 20, 50)
-            opacity: picture.away || picture.untied || picture.pose === "cut" ? 1 : 0
+            name: "hole"
+            box: Qt.rect(220, 170, 80, 64)
+            opacity: scene.pose === "bad" ? 1 : 0
             Fade on opacity {}
         }
-        // Waiting on the jetty for the boat to come back.
         Part {
-            objectName: "catWaiting"
-            drawing: Art.CAT
+            name: "lid"
+            box: Qt.rect(156, 128, 128, 50)
+            mipmap: true
+            opacity: scene.shut ? 1 : 0
+            Fade on opacity {}
+        }
+        Part {
+            id: lock
+            name: "lock"
+            box: Qt.rect(200, 156, 40, 50)
+            mipmap: true
+            opacity: scene.shut ? 1 : 0
+            transformOrigin: Item.Top
+            Fade on opacity {}
+            SequentialAnimation {
+                id: shake
+                loops: 3
+                NumberAnimation { target: lock; property: "rotation"; to: 9; duration: 50 }
+                NumberAnimation { target: lock; property: "rotation"; to: -9; duration: 90 }
+                NumberAnimation { target: lock; property: "rotation"; to: 0; duration: 50 }
+            }
+        }
+        Part {
+            objectName: "catOnChest"
+            name: "cat"
             box: Qt.rect(-12, -52, 122, 74)
-            x: -36; y: 207
-            opacity: picture.away ? 1 : 0
+            x: 158; y: 82
+            opacity: scene.pose === "done" && !scene.asks ? 1 : 0
             Fade on opacity {}
         }
-        Part { drawing: Art.LANTERN; box: Qt.rect(84, 178, 40, 48) }
-        Part {
-            drawing: Art.GLOW
-            box: Qt.rect(33, 142, 140, 140)
-            detail: 0.5
-            opacity: picture.day.go
-            visible: opacity > 0.01
+        Part { name: "side"; box: Qt.rect(104, 202, 240, 96); mipmap: true }
+        Text {
+            objectName: "boatName"
+            x: 136; y: 253
+            width: 164; height: 24
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 11
+            font.pixelSize: 17
+            font.weight: Font.Bold
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: scene.pose === "none" ? "" : scene.name
+            color: "#F8F8FF"
         }
-        Falling {
-            clock: picture.clock
-            zoom: picture.unit
-            x: picture.view.x
-            y: picture.view.y
-            width: picture.view.width
-            height: picture.view.height
-        }
+    }
+    Part {
+        name: "tied"
+        box: Qt.rect(100, 228, 24, 34)
+        opacity: scene.away || scene.untied || scene.pose === "cut" ? 0 : 1
+        Fade on opacity {}
+    }
+    Part { name: "near"; box: Qt.rect(scene.view.x, 276, scene.view.width, 60) }
+    Part {
+        name: "jetty"
+        box: Qt.rect(scene.view.x, 160, scene.view.width, 164)
+    }
+    Part {
+        name: "loose"
+        box: Qt.rect(98, 240, 20, 50)
+        opacity: scene.away || scene.untied || scene.pose === "cut" ? 1 : 0
+        Fade on opacity {}
+    }
+    // Waiting on the jetty for the boat to come back.
+    Part {
+        objectName: "catWaiting"
+        name: "cat"
+        box: Qt.rect(-12, -52, 122, 74)
+        x: -36; y: 207
+        opacity: scene.away ? 1 : 0
+        Fade on opacity {}
+    }
+    Part { name: "lantern"; box: Qt.rect(84, 178, 40, 48) }
+    Part {
+        name: "glow"
+        box: Qt.rect(33, 142, 140, 140)
+        detail: 0.5
+        opacity: scene.day.go
+        visible: opacity > 0.01
+    }
+    Falling {
+        clock: scene.clock
+        zoom: scene.unit
+        x: scene.view.x
+        y: scene.view.y
+        width: scene.view.width
+        height: scene.view.height
     }
 }

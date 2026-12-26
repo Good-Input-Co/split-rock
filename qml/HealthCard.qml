@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
+import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Health check card: each part of the computer as good, worth a look or a
 // problem, with the card that helps, or the problem described for someone to
 // help with (src/app/HealthCheck.h).
-CardFrame {
+HelperPage {
     id: card
     objectName: "healthCard"
     readonly property var job: helpers.health
     readonly property string stage: card.job.stage
     readonly property var items: card.job.items
-    readonly property int bad: card.items.filter(i => i.state === "bad").length
-    readonly property int warn: card.items.filter(i => i.state === "warn").length
-    readonly property int good: card.items.filter(i => i.state === "good").length
-    hue: card.stage === "done" && card.bad > 0 ? "coral" : card.stage === "done" && card.warn > 0 ? "amber" : "green"
+    readonly property bool done: card.stage === "done"
+    readonly property var signs: ({ services: Icons.sliders, updates: Icons.refresh, restore: Icons.history, space: Icons.drive, drive: Icons.drive,
+                                    battery: Icons.bolt, settings: Icons.file, crashes: Icons.bug, pkgcache: Icons.box, restart: Icons.power,
+                                    packages: Icons.apps, security: Icons.shield, downloads: Icons.download })
 
     // The row whose description was copied last, to say so for a moment.
     property string copied: ""
@@ -35,16 +36,27 @@ CardFrame {
         }
     }
 
-    CardHead {
-        headingObjectName: "healthHeading"
-        tone: card.tone
-        icon: Icons.pulse
-        spinning: false
-        heading: card.stage === "looking" ? "Checking this computer"
-               : card.job.attention === 0 ? "All good"
-               : card.job.attention === 1 ? "1 thing to look at" : card.job.attention + " things to look at"
-        sub: card.stage === "looking" ? "It only reads; nothing changes."
-           : "Checked " + card.job.lastChecked.toLowerCase() + "." + (card.job.watched ? " It runs by itself once a week." : "")
+    headingName: "healthHeading"
+    heading: !card.done ? "Checking this computer"
+           : card.job.attention === 0 ? "All good"
+           : card.job.attention === 1 ? "1 thing to look at" : card.job.attention + " things to look at"
+    sub: !card.done ? "It only reads; nothing changes."
+       : "Checked " + card.job.lastChecked.toLowerCase() + "." + (card.job.watched ? " It runs by itself once a week." : "")
+    working: card.stage === "looking"
+    buttons: card.done ? [{ name: "healthAgain", text: "Check again", main: true }, { name: "healthClose", text: "Close" }] : []
+    onActed: name => name === "healthAgain" ? card.job.check() : card.job.close()
+
+    // A leaf for each thing read. The plant has ten; where there are more,
+    // the ones that need a look keep theirs.
+    picture: HealthPicture {
+        clock: card.clock
+        reading: !card.done
+        leaves: {
+            let all = card.items.map(item => item.state === "good" || item.state === "none")
+            while (all.length > 10 && all.lastIndexOf(true) >= 0)
+                all.splice(all.lastIndexOf(true), 1)
+            return all.slice(0, 10)
+        }
     }
 
     // The clipboard, through an edit nobody sees.
@@ -58,79 +70,47 @@ CardFrame {
         onTriggered: card.copied = ""
     }
 
-    // How it stands, in colour: plain words, since a pill would read as a
-    // control.
-    Flow {
-        visible: card.stage === "done"
-        width: card.innerWidth
-        spacing: 16
-        Repeater {
-            model: [{ n: card.bad, words: card.bad === 1 ? "problem" : "problems", color: theme.bad },
-                    { n: card.warn, words: "to look at", color: theme.warn },
-                    { n: card.good, words: "good", color: theme.good }].filter(c => c.n > 0)
-            Item {
-                height: 20
-                width: tally.implicitWidth
-                Row {
-                    id: tally
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 8; height: 8; radius: 4
-                        color: modelData.color
-                    }
-                    Text {
-                        textFormat: Text.PlainText
-                        text: modelData.n + " " + modelData.words
-                        color: theme.quiet
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
-                }
-            }
-        }
-    }
-
-    Column {
+    LookingTile {
         visible: card.stage === "looking"
-        width: card.innerWidth
-        spacing: 8
-        Repeater {
-            model: 4
-            Rectangle {
-                width: card.innerWidth
-                height: 56; radius: theme.cardRadius
-                color: theme.inset
-                SequentialAnimation on opacity {
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 0.5; to: 1; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1; to: 0.5; duration: 700; easing.type: Easing.InOutSine }
-                }
+        rows: 6
+    }
+
+    component Finding: GridCell {
+        required property var modelData
+        objectName: "health-" + modelData.id
+        // A finding no card can fix is copied, to ask someone about.
+        readonly property bool asks: modelData.action === "ask" && modelData.question !== ""
+        readonly property bool canAct: modelData.action !== "" && modelData.action !== "ask"
+        icon: card.signs[modelData.id] || (modelData.state === "good" ? Icons.check : Icons.alert)
+        standing: modelData.state
+        title: modelData.title
+        detail: modelData.detail
+        button: asks ? (card.copied === modelData.id ? "Copied" : "Copy for help") : canAct ? modelData.actionLabel : ""
+        buttonQuiet: asks
+        onClicked: card.act(modelData)
+    }
+    Tile {
+        objectName: "healthItems"
+        visible: card.done && worse.count > 0
+        title: "Worth a look"
+        TileGrid {
+            least: 420
+            Repeater {
+                id: worse
+                model: card.done ? card.items.filter(item => item.state === "bad" || item.state === "warn") : []
+                Finding { }
             }
         }
     }
-
-    Column {
-        objectName: "healthItems"
-        visible: card.stage === "done"
-        width: card.innerWidth
-        spacing: 8
-        Repeater {
-            model: card.stage === "done" ? card.items : []
-            CardRow {
-                objectName: "health-" + modelData.id
-                // A finding no card can fix is copied, to ask someone about.
-                readonly property bool asks: modelData.action === "ask" && modelData.question !== ""
-                readonly property bool canAct: modelData.action !== "" && modelData.action !== "ask"
-                standing: modelData.state
-                tone: modelData.state === "bad" ? theme.bad : modelData.state === "warn" ? theme.warn : theme.good
-                title: modelData.title
-                detail: modelData.detail
-                trailing: asks ? (card.copied === modelData.id ? "Copied" : "Copy for help") : canAct ? modelData.actionLabel : ""
-                opens: canAct
-                acts: asks
-                onClicked: card.act(modelData)
+    Tile {
+        visible: card.done && fine.count > 0
+        title: worse.count > 0 ? "Everything else is fine" : "Everything is fine"
+        TileGrid {
+            least: 330
+            Repeater {
+                id: fine
+                model: card.done ? card.items.filter(item => item.state !== "bad" && item.state !== "warn") : []
+                Finding { }
             }
         }
     }
@@ -138,34 +118,11 @@ CardFrame {
     // What the check can't see: the person's own words, with what it knows.
     CardRow {
         objectName: "healthReport"
-        visible: card.stage === "done" && helpers.report.here
-        width: card.innerWidth
+        visible: card.done && helpers.report.here
         icon: Icons.file
         title: "Something else wrong?"
         detail: "Report a problem writes down what this computer knows, for you to read and send."
         opens: true
         onClicked: helpers.openChore("report")
-    }
-
-    Flow {
-        width: card.innerWidth
-        spacing: 10
-        visible: card.stage === "done"
-        Pill {
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            iconPath: Icons.refresh
-            text: "Check again"
-            onClicked: card.job.check()
-        }
-        Pill {
-            objectName: "healthClose"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Close"
-            onClicked: card.job.close()
-        }
     }
 }

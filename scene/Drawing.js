@@ -34,6 +34,11 @@ function oval(x, y, rx, ry, fill, turn) {
     return `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}"${turn ? ` transform="rotate(${turn} ${x} ${y})"` : ""}/>`
 }
 
+// Where something stands: every thing on a floor, a table or the ground has one.
+function shadow(x, y, rx, ry) {
+    return `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#0B1022" opacity="0.3"/>`
+}
+
 // The picture's day colours put in, and the whole made into an image's source.
 // box is the part of the drawing the image shows.
 function source(drawing, box, day) {

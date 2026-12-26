@@ -13,7 +13,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 
 class TestScene : public QObject
@@ -99,22 +101,49 @@ private Q_SLOTS:
         QCOMPARE(before, 3);
     }
 
+    // In the jar itself, and while it moves: a layer's height is its amount on
+    // the one scale, whatever else is picked.
     void aLayerKeepsItsSizeWhateverElseIsPicked()
     {
+        const auto scene = make("Item { id: top; property var picked: [1, 1, 1, 1, 1]\n"
+                                "SceneClock { id: hour }\n"
+                                "SpacePicture { width: 360; height: 340; clock: hour; layers: [41000, 9000, 700, 27000, 1200].map((kb, i) => ({ kb: kb, colour: '#5491CC', in: top.picked[i] })) } }");
+        QVERIFY(scene);
         const QList<double> sizes{41000, 9000, 700, 27000, 1200};
-        for (int picked = 0; picked < 32; ++picked) {
-            QByteArray items("[");
+        QList<QObject *> layers;
+        std::function<void(QQuickItem *)> look = [&](QQuickItem *item) {
+            if (item->objectName().startsWith(QLatin1String("layer-")))
+                layers << item;
+            for (QQuickItem *child : item->childItems())
+                look(child);
+        };
+        look(qobject_cast<QQuickItem *>(scene.get()));
+        QCOMPARE(layers.size(), 5);
+        std::sort(layers.begin(), layers.end(), [](QObject *a, QObject *b) { return a->objectName() < b->objectName(); });
+        const auto height = [&layers](int i) {
+            return layers.at(i)->property("reaches").toDouble() - (i > 0 ? layers.at(i - 1)->property("reaches").toDouble() : 0);
+        };
+        QVariantList before{1, 1, 1, 1, 1};
+        // Each way of picking, from the one before it; half of them one tap away.
+        for (int picked : {30, 14, 15, 11, 9, 0, 4, 20, 31}) {
+            QVariantList now;
             for (int i = 0; i < 5; ++i)
-                items += "{kb:" + QByteArray::number(sizes[i]) + ",chosen:" + (picked >> i & 1 ? "true" : "false") + "},";
-            const QVariantList layers = ask("Amounts.layers(" + items + "])").toList();
-            double from = 0;
-            for (int i = 0; i < 5; ++i) {
-                const QVariantMap layer = layers.at(i).toMap();
-                const double height = picked >> i & 1 ? sizes[i] / 78900 : 0;
-                QVERIFY(std::abs(layer.value(QStringLiteral("height")).toDouble() - height) < 1e-9);
-                QVERIFY(std::abs(layer.value(QStringLiteral("from")).toDouble() - from) < 1e-9);
-                from += height;
+                now << (picked >> i & 1);
+            scene->setProperty("picked", now);
+            for (int look = 0; look < 9; ++look) {
+                for (int i = 0; i < 5; ++i) {
+                    const double full = sizes[i] / 78900 * 176;
+                    QVERIFY(std::abs(layers.at(i)->property("tall").toDouble() - full) < 1e-6);
+                    if (now[i] == before[i])
+                        QVERIFY(std::abs(height(i) - full * now[i].toInt()) < 1e-6);
+                    else
+                        QVERIFY(height(i) > -1e-6 && height(i) < full + 1e-6);
+                }
+                QTest::qWait(100);
             }
+            for (int i = 0; i < 5; ++i)
+                QVERIFY(std::abs(height(i) - sizes[i] / 78900 * 176 * now[i].toInt()) < 1e-6);
+            before = now;
         }
     }
 
