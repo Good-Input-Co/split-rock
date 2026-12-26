@@ -346,9 +346,13 @@ QString Chore::heldForName(const QString &holder, bool shuffle)
 
 QString Chore::whyFailed(const QString &output, int exitCode, const QString &what)
 {
-    // The register's line tells a wrong password from a closed window.
+    // The register's line tells a closed window from a refusal only where the
+    // password agent says it was closed. KDE's agent (Shuffle's too) can't:
+    // polkit-qt answers every ending, Cancel included, as a failure, so
+    // polkit never marks it dismissed (0.2.test5 U1). A refusal then reads
+    // true either way.
     if (exitCode == 126 && output.contains(QLatin1String("Not allowed: the password wasn't right.")))
-        return QStringLiteral("The password wasn't right, so nothing was changed.");
+        return QStringLiteral("The password window closed without the right password, so nothing was changed.");
     // pkexec's own: the prompt was dismissed, or not allowed.
     if (exitCode == 126 || exitCode == 127)
         return QStringLiteral("The password prompt was closed, so nothing was changed.");

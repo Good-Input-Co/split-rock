@@ -370,7 +370,7 @@ private Q_SLOTS:
     {
         QVERIFY(SystemUpdate::whyFailed(QString(), 126).contains(QStringLiteral("password prompt was closed")));
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Not allowed: the password wasn't right."), 126)
-                    .contains(QStringLiteral("The password wasn't right, so nothing was changed")));
+                    .contains(QStringLiteral("The password window closed without the right password, so nothing was changed")));
         // A change the register runs carries on when the card stops waiting.
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Still running: it carries on by itself."), 124)
                     .contains(QStringLiteral("still running. It carries on by itself")));
@@ -428,7 +428,7 @@ private Q_SLOTS:
         update.start();
         update.confirm();
         QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
-        QVERIFY2(update.result().why.contains(QStringLiteral("The password wasn't right")), qPrintable(update.result().why));
+        QVERIFY2(update.result().why.contains(QStringLiteral("without the right password")), qPrintable(update.result().why));
         const auto looks = [&dir] {
             QFile f(dir.filePath(QStringLiteral("looks")));
             return f.open(QIODevice::ReadOnly) ? f.readAll().count('x') : 0;

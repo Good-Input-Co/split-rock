@@ -268,7 +268,7 @@ clear_pkgcache() {
     done | grep -oE '[^ /]+\.pkg\.tar(\.[a-z0-9]+)?' | sort -u | while IFS= read -r f; do
         v=${f%%.pkg.tar*}
         v=${v%-*}
-        printf '%s\n' "$installed" | grep -qxF -- "$v" && continue
+        printf '%s\n' "$installed" | grep -xF -- "$v" >/dev/null && continue
         rm -f -- "$pkgcache/$f" "$pkgcache/$f.sig" && echo "removed $f"
     done
     # Folders pacman left from downloads it never finished (download-XXXXXX),
@@ -457,7 +457,10 @@ ended_alone() {
 # that failed before touching anything, or found nothing to do, leaves only
 # pacman's fetched package lists, its log and its download cache changed: the
 # pair is deleted, and nothing offers to put back what didn't change. A pair
-# whose differences can't be read is kept.
+# whose differences can't be read is kept. awk reads the whole list: one that
+# stops at the first change leaves printf writing to a closed pipe, and, run
+# from Split Rock (which ignores that signal), printf says "write error:
+# Broken pipe" in the update's own log (0.2.test5 B2-late).
 point_pair_kept() {
     changed=$(snapper -c root status "$1..$2" 2>/dev/null) || return 0
     printf '%s\n' "$changed" | awk '
@@ -465,7 +468,7 @@ point_pair_kept() {
         path == "" { next }
         path ~ "^/var/lib/pacman/sync(/|$)" || path ~ "^/var/log(/|$)" || path ~ "^/var/cache/pacman(/|$)" { next }
         path == "/var/lib/pacman/db.lck" { next }
-        { found = 1; exit }
+        { found = 1 }
         END { exit !found }' && return 0
     snapper -c root delete --sync "$1" "$2" >/dev/null 2>&1 && echo "split-rock-dropped=$1"
     return 1
