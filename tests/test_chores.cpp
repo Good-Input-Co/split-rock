@@ -2313,6 +2313,38 @@ private Q_SLOTS:
     }
 
     // What changed: a day at a time, newest first, each with its way back.
+    // An install whose restore point before it has none after it, taken
+    // before this start, was cut off: told though pacman's log kept nothing
+    // of it (0.2.test4 D4). One taken since this start may still be running.
+    void whatChangedTellsACutOffChange()
+    {
+        const QDateTime pre = QDateTime(QDate(2026, 10, 9), QTime(10, 2, 30));
+        const QString points = QStringLiteral(
+            "{\"root\":[{\"number\":0,\"type\":\"single\",\"pre-number\":null,\"date\":\"\",\"description\":\"current\"},"
+            "{\"number\":4,\"type\":\"pre\",\"pre-number\":null,\"date\":\"%1\",\"description\":\"Shuffle Core: Install libreoffice-fresh\"}"
+            "%2]}").arg(pre.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+        const QString look = QStringLiteral("@@ snapper\nyes\n@@ points\n%1\n@@ boot\n%2\n@@ pacman\n@@ end\n");
+        const qint64 after = pre.toSecsSinceEpoch() + 600;
+
+        const RecentChanges::Look cut = RecentChanges::readLook(look.arg(points.arg(QString())).arg(after), {}, Now);
+        QCOMPARE(cut.items.size(), 1);
+        QCOMPARE(cut.items.at(0).kind, QStringLiteral("cut"));
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing libreoffice-fresh"));
+        QVERIFY(cut.items.at(0).help.contains(QLatin1String("restore point 4")));
+
+        // Still running: taken since this start.
+        QVERIFY(RecentChanges::readLook(look.arg(points.arg(QString())).arg(pre.toSecsSinceEpoch() - 600), {}, Now).items.isEmpty());
+        // Finished: it has its partner.
+        const QString post = QStringLiteral(",{\"number\":5,\"type\":\"post\",\"pre-number\":4,\"date\":\"%1\",\"description\":\"\"}")
+                                 .arg(pre.addSecs(60).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+        QVERIFY(RecentChanges::readLook(look.arg(points.arg(post)).arg(after), {}, Now).items.isEmpty());
+        // Not one of ours, or no start known: nothing said.
+        QString theirs = points.arg(QString());
+        theirs.replace(QStringLiteral("Shuffle Core: Install libreoffice-fresh"), QStringLiteral("pacman -S vlc"));
+        QVERIFY(RecentChanges::readLook(look.arg(theirs).arg(after), {}, Now).items.isEmpty());
+        QVERIFY(RecentChanges::readLook(look.arg(points.arg(QString())).arg(QString()), {}, Now).items.isEmpty());
+    }
+
     void whatChangedReadsEachDay()
     {
         QList<ChangeRunner::Record> records;

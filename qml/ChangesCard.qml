@@ -20,7 +20,7 @@ CardFrame {
 
     function iconFor(kind) {
         return ({ own: Icons.undo, update: Icons.refresh, install: Icons.download, remove: Icons.trash,
-                  apps: Icons.box, settings: Icons.sliders, service: Icons.alert, restart: Icons.power })[kind] || Icons.history
+                  apps: Icons.box, settings: Icons.sliders, service: Icons.alert, cut: Icons.alert, restart: Icons.power })[kind] || Icons.history
     }
 
     // The row whose way back is being asked about, before it is done.
@@ -232,7 +232,7 @@ CardFrame {
                     readonly property bool opensOther: modelData.action === "restore"
                     readonly property bool canAct: modelData.action !== "" && modelData.action !== "ask"
                                                     && (modelData.action !== "undo" || !helpers.changing)
-                    tone: modelData.kind === "service" || modelData.kind === "restart" ? theme.warn : card.tone
+                    tone: modelData.kind === "service" || modelData.kind === "cut" || modelData.kind === "restart" ? theme.warn : card.tone
                     icon: card.iconFor(modelData.kind)
                     title: modelData.title
                     detail: modelData.detail
