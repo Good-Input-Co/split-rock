@@ -1440,6 +1440,15 @@ private Q_SLOTS:
         shoot(full, QStringLiteral("33b-install-row-hovered"));
         QVERIFY2(step() >= atRest, qPrintable(QStringLiteral("%1 at rest, %2 under the pointer").arg(atRest).arg(step())));
         QTest::mouseMove(full, QPoint(1, 1));
+        // The keyboard on a row is seen there, as on a button.
+        QQuickItem *ring = nullptr;
+        for (QQuickItem *child : rowButton->parentItem()->childItems())
+            if (child->objectName() == QLatin1String("focusRing"))
+                ring = child;
+        QVERIFY(ring && !ring->isVisible());
+        rowButton->parentItem()->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(ring->isVisible());
+        shoot(full, QStringLiteral("33c-install-row-focused"));
         install->install(QStringLiteral("shelf:pdfarranger"));
         QTRY_COMPARE(install->stage(), QStringLiteral("done"));
         shows(QStringLiteral("installCard"), QStringLiteral("34-install-done"));

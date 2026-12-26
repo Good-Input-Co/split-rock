@@ -175,21 +175,6 @@ QString onDay(const QDate &day, const QDate &today)
     return QStringLiteral("on ") + words;
 }
 
-// A Flatpak app's id said as its name: "org.mozilla.firefox" as "Firefox".
-QString flatpakName(const QString &id)
-{
-    // The last part names the app, unless it only says what kind of thing it
-    // is: "com.spotify.Client" is Spotify.
-    static const QStringList generic{QStringLiteral("Client"), QStringLiteral("App"), QStringLiteral("app"),
-                                     QStringLiteral("Desktop"), QStringLiteral("desktop"), QStringLiteral("Launcher")};
-    QString name = id.section(QLatin1Char('.'), -1);
-    if (generic.contains(name) && id.count(QLatin1Char('.')) >= 2)
-        name = id.section(QLatin1Char('.'), -2, -2);
-    if (!name.isEmpty())
-        name[0] = name.at(0).toUpper();
-    return name;
-}
-
 // Each package's app by the name its launcher shows, from the look's
 // "package|launcher|Name" lines. Where a package brings several, the launcher
 // named after the package says it best: elisa's org.kde.elisa.desktop.
@@ -686,7 +671,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                     item.day = at.date();
                     item.when = at;
                     item.kind = QStringLiteral("apps");
-                    item.title = QStringLiteral("%1 updated").arg(flatpakName(id));
+                    item.title = QStringLiteral("%1 updated").arg(SettingRows::flatpakName(id));
                     item.detail = QStringLiteral("From Flathub · %1").arg(SettingRows::timeWords(at));
                     item.action = QStringLiteral("goback");
                     item.actionLabel = QStringLiteral("Go back");
@@ -694,15 +679,15 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                     item.installation = back->installation;
                     item.commit = back->commit;
                     item.password = back->installation != QLatin1String("user");
-                    item.confirmTitle = QStringLiteral("Go back to the %1 you had before?").arg(flatpakName(id));
+                    item.confirmTitle = QStringLiteral("Go back to the %1 you had before?").arg(SettingRows::flatpakName(id));
                     item.confirmSub = QStringLiteral("It updated %1 at %2.%3")
                                           .arg(onDay(at.date(), today), SettingRows::timeWords(at),
                                                item.password ? QStringLiteral(" Needs your password.") : QString());
-                    item.confirmLines = {QStringLiteral("The version before\n%1 as it was before %2").arg(flatpakName(id), SettingRows::timeWords(at)),
+                    item.confirmLines = {QStringLiteral("The version before\n%1 as it was before %2").arg(SettingRows::flatpakName(id), SettingRows::timeWords(at)),
                                          QStringLiteral("Undo\nYour next update brings the new version again")};
                     item.question = QStringLiteral("%1 (%2), a Flathub app, updated on my computer %3 at %4. Could that be "
                                                    "why something stopped working?")
-                                        .arg(flatpakName(id), id, onDay(at.date(), today), SettingRows::timeWords(at));
+                                        .arg(SettingRows::flatpakName(id), id, onDay(at.date(), today), SettingRows::timeWords(at));
                     item.help = item.question + QStringLiteral("\n\nThe way back: flatpak update --commit=%1 %2").arg(back->commit, id);
                     item.exact = {QStringLiteral("flatpak update --%1 --commit=%2 %3").arg(back->installation, back->commit, id)};
                     look.items.append(item);
@@ -712,11 +697,11 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             Day &day = days[at.date()];
             day.last = std::max(day.last, at);
             if (change.contains(QLatin1String("uninstall")))
-                day.removed.append(flatpakName(id));
+                day.removed.append(SettingRows::flatpakName(id));
             else if (change.contains(QLatin1String("install")))
-                day.installed.append(flatpakName(id));
+                day.installed.append(SettingRows::flatpakName(id));
             else if (change.contains(QLatin1String("update")))
-                day.updated.append(flatpakName(id));
+                day.updated.append(SettingRows::flatpakName(id));
         }
         for (auto it = days.cbegin(); it != days.cend(); ++it) {
             const Day &day = it.value();
@@ -1173,7 +1158,7 @@ void RecentChanges::goBack(const QString &id)
     const std::optional<Item> item = find(id);
     if (busy() || stage() == QLatin1String("working") || !item || item->action != QLatin1String("goback"))
         return;
-    const QString name = flatpakName(item->app);
+    const QString name = SettingRows::flatpakName(item->app);
     const bool user = item->installation == QLatin1String("user");
     QString error;
     if (!writeDown(item->id, QStringLiteral("Take %1 back to the version before").arg(name),

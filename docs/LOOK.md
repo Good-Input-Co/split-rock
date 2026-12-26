@@ -18,7 +18,8 @@ This page names only Split Rock's own parts, each a pick from those layers.
 - Signals are the core sheet's green, yellow and red, each with its word or
   icon beside it; a small dot before a button's words is something Core
   noticed, in its signal colour.
-- Keyboard focus is a 2 px ring of the ink, 3 px outside the pill.
+- Keyboard focus is a 2 px ring of the ink, 3 px outside the pill; a row
+  as wide as its list wears it on its own edge.
 - The lighthouse mark and the app icon keep their own drawing.
 - Every Helper is a page (`qml/HelperPage.qml`): its picture, headline and
   buttons in one panel, a third of the width, and its tiles beside it. Under

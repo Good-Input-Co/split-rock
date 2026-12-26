@@ -50,6 +50,7 @@ Column {
                 font.weight: Font.Medium
             }
         }
+        FocusRing { anchors.leftMargin: -6; reach: 0 }
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor

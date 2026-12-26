@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/SystemUpdate.h"
 
+#include "app/SettingRows.h"
+
 #include "app/PackageNames.h"
 #include "app/Product.h"
 
@@ -306,15 +308,6 @@ const QRegularExpression &holdLine()
     return line;
 }
 
-// A Flatpak app's id as a person reads it: org.mozilla.firefox to Firefox.
-QString appName(const QString &id)
-{
-    QString name = id.section(QLatin1Char('.'), -1);
-    if (!name.isEmpty())
-        name[0] = name.at(0).toUpper();
-    return name;
-}
-
 // A package's row for the card: its name, the versions, its size.
 QVariantMap packageRow(const SystemUpdate::Package &p);
 
@@ -422,7 +415,7 @@ QVariantMap heldMap(const SystemUpdate::Plan &plan)
             apps.append(QStringLiteral("…"));
             break;
         }
-        apps.append(appName(id));
+        apps.append(SettingRows::flatpakName(id));
     }
     map[QStringLiteral("apps")] = apps.isEmpty() ? QString() : QStringLiteral("Apps: ") + apps.join(QStringLiteral(", "));
     map[QStringLiteral("appsCount")] = plan.apps == 1 ? QStringLiteral("1 app") : QStringLiteral("%1 apps").arg(plan.apps);
@@ -545,7 +538,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("appRows"), [this] {
                  QVariantList flathub;
                  for (const QString &id : appIds)
-                     flathub.append(QVariantMap{{QStringLiteral("name"), appName(id)}, {QStringLiteral("icon"), appPicture({id})}, {QStringLiteral("flathub"), true}});
+                     flathub.append(QVariantMap{{QStringLiteral("name"), SettingRows::flatpakName(id)}, {QStringLiteral("icon"), appPicture({id})}, {QStringLiteral("flathub"), true}});
                  return flathub;
              }()},
             {QStringLiteral("download"), download > 0 ? Chore::size(std::max<qint64>(1, download / 1024)) : QString()},

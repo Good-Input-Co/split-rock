@@ -97,6 +97,8 @@ private Q_SLOTS:
         // Only ever the test's own home.
         QVERIFY(!qEnvironmentVariable("SPLIT_ROCK_TEST_HOME").isEmpty());
         QCOMPARE(QDir::homePath(), qEnvironmentVariable("SPLIT_ROCK_TEST_HOME"));
+        // Nor the Trash on a drive of the computer the test runs on.
+        qputenv("SPLIT_ROCK_DRIVES", "/nowhere");
         // With no temporary folder its paths are empty, which is the folder
         // the test runs in, or a script's own default: the real computer's.
         QVERIFY2(QTemporaryDir().isValid(), "No temporary folder could be made.");
@@ -235,7 +237,7 @@ private Q_SLOTS:
         space.setYoursScript(QStringLiteral("true"));
         space.check();
         QTRY_VERIFY_WITH_TIMEOUT(space.stage() == QLatin1String("ready") || space.stage() == QLatin1String("nothing"), 60000);
-        qunsetenv("SPLIT_ROCK_DRIVES");
+        qputenv("SPLIT_ROCK_DRIVES", "/nowhere");
         QDir(trash).removeRecursively();
         const QList<SpaceCleanup::Item> items = space.items();
         const auto it = std::find_if(items.cbegin(), items.cend(), [](const auto &i) { return i.id == QLatin1String("trash"); });
@@ -329,7 +331,7 @@ private Q_SLOTS:
         QTRY_COMPARE(space.stage(), QStringLiteral("done"));
         QVERIFY(QFile::exists(emptied));
         QCOMPARE(written, 2);
-        qunsetenv("SPLIT_ROCK_DRIVES");
+        qputenv("SPLIT_ROCK_DRIVES", "/nowhere");
         QDir(trash).removeRecursively();
     }
 
@@ -1614,6 +1616,34 @@ private Q_SLOTS:
         install.removeApp(QStringLiteral("waydroid.com.android.settings.desktop"));
         QTRY_COMPARE(install.stage(), QStringLiteral("failed"));
         QVERIFY(install.why().contains(QStringLiteral("is part of Android")));
+    }
+
+    // A Flathub app is said by the name its launcher shows, and one no longer
+    // here by its id.
+    void flathubAppsBearTheirOwnNames()
+    {
+        const QString apps = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/applications");
+        QVERIFY(QDir().mkpath(apps));
+        QFile launcher(apps + QStringLiteral("/org.example.kpat.desktop"));
+        QVERIFY(launcher.open(QIODevice::WriteOnly));
+        launcher.write("[Desktop Entry]\nType=Application\nName=KPatience\nExec=kpat\n");
+        launcher.close();
+        QCOMPARE(SettingRows::flatpakName(QStringLiteral("org.example.kpat")), QStringLiteral("KPatience"));
+        QVERIFY(launcher.remove());
+        QCOMPARE(SettingRows::flatpakName(QStringLiteral("org.example.kpat")), QStringLiteral("Kpat"));
+        QCOMPARE(SettingRows::flatpakName(QStringLiteral("com.example.Client")), QStringLiteral("Example"));
+    }
+
+    // Restore points and What changed keep one clock, so a time in the one can
+    // be found in the other.
+    void restorePointsKeepWhatChangedsClock()
+    {
+        RestorePoints::Look look = RestorePoints::readLook(fixture(QStringLiteral("restore-look.txt")));
+        const QDateTime afternoon(QDate::currentDate(), QTime(15, 5));
+        look.points.first().date = afternoon;
+        const QString when = look.points.first().toMap().value(QStringLiteral("when")).toString();
+        QCOMPARE(when, QStringLiteral("Today, ") + SettingRows::timeWords(afternoon));
+        QVERIFY2(when.endsWith(QStringLiteral("3:05 pm")), qPrintable(when));
     }
 
     void restorePointsSayWhatCameNext()

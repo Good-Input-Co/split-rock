@@ -316,4 +316,6 @@ Rectangle {
         path: Icons.chevron
         color: theme.quiet
     }
+
+    FocusRing { objectName: "focusRing"; reach: 0; radius: row.radius }
 }
