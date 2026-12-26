@@ -428,8 +428,8 @@ each other, and each row has the way back that is known to work on it:
 
 | Way back | For | What it does |
 | --- | --- | --- |
-| Put back | A screen's scale, resolution and turn; keyboard shortcuts; windows and effects; window rules; keyboard layouts; power; screen lock; notifications; default apps; the wallpaper | A change from a card of Split Rock's own, after the person's yes, with Undo: KDE's own tools set the values from before and the desktop is told |
-| Open in Settings | The look, pointer and touchpad, Bluetooth and the rest | KDE's page for it opens; the row says what it was |
+| Put back | A screen's scale, resolution and turn; keyboard shortcuts; windows and effects; window rules; keyboard layouts; power; screen lock; notifications; default apps; the color scheme and accent; the icons; the pointer and its size; the wallpaper | A change from a card of Split Rock's own, after the person's yes, with Undo: KDE's own tools set the values from before and the desktop is told |
+| Open in Settings | Fonts, the mouse and touchpad, Bluetooth and the rest | Its page opens in Shuffle's Settings where that is installed, and in KDE's otherwise; the row says what it was |
 | Copy for help | Panels and widgets | Everything that changed, exactly, with what the computer is |
 
 A setting already back as it was says so on its row and offers nothing.

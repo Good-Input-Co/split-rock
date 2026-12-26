@@ -81,6 +81,8 @@ public:
         QString page;
         QStringList exact;
         QString confirmTitle;
+        // A change from a card that has been undone.
+        bool undone = false;
         QString confirmSub;
         QStringList confirmLines;
         bool password = false;

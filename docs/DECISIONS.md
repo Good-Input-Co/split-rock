@@ -1252,7 +1252,9 @@ What changed says what changed, old to new, and offers the way back on the
 row. A settings change is said as it was made, from Core's own copies of the
 settings files (CORE.md, Settings copies), and Put back sets the values from
 before as a change of Split Rock's own, after a yes, with Undo; only where that
-is proven to take effect at once, and the rest open KDE's own page for it. A
+is proven to take effect at once, and the rest open their page in Settings.
+Undo at the top acts at once and then stays with the change it undid: it used
+to move on to the next one, under the finger, and a double tap undid two. A
 background service that stopped working says what it said last and offers
 Start it again; a Flathub app updated from a commit Flathub still keeps offers
 Go back; a system update with no restore point copies every version, old to

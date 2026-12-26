@@ -20,9 +20,9 @@ namespace splitrock {
 // tells the running desktop, as a change from a card with its own Undo, where
 // that is known to take effect live: screens' scale, mode and turn, keyboard
 // shortcuts, windows and effects, window rules, keyboard layouts, power,
-// screen lock, notifications, default apps, the color scheme, the accent color
-// and the wallpaper. "settings" opens
-// KDE's own page for it, where the old value is shown on the row. "help"
+// screen lock, notifications, default apps, the color scheme, the accent color,
+// the icons, the pointer and its size, and the wallpaper. "settings" opens
+// the page for it, where the old value is shown on the row. "help"
 // copies the change, exactly, to ask someone, as for a panel's widgets.
 struct SettingRow {
     QString id;

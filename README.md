@@ -56,7 +56,7 @@ when to speak is in [docs/CORE.md](docs/CORE.md).
   <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
   <tr><td><b>Open a Helper</b></td><td>Tap it in Search</td><td>None yet</td></tr>
   <tr><td><b>Act on a Helper</b></td><td>Tap its button</td><td>None yet</td></tr>
-  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed</td><td>None yet</td></tr>
+  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed, then Do it</td><td>None yet</td></tr>
   <tr><td><b>Scroll</b></td><td>Drag the Helper</td><td>None yet</td></tr>
   <tr><td><b>Close</b></td><td>Tap Close or Not now, or close the window</td><td>The window's own</td></tr>
 </table>

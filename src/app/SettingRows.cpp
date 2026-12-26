@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/SettingRows.h"
 
+#include "app/ShuffleSettings.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -64,13 +66,173 @@ QString themeName(const QString &id)
 
 // "Colors changed from Breeze Dark to Shuffle Dark", "Colors set to Shuffle
 // Dark", "Colors back to the default, from Shuffle Dark".
-QString themeChange(const QString &what, const SettingsChange &c)
+QString changedWords(const QString &what, const SettingsChange &c, const QString &before, const QString &after)
 {
     if (!c.wasSet)
-        return QStringLiteral("%1 set to %2").arg(what, themeName(c.after));
+        return QStringLiteral("%1 set to %2").arg(what, after);
     if (!c.isSet)
-        return QStringLiteral("%1 back to the default, from %2").arg(what, themeName(c.before));
-    return QStringLiteral("%1 changed from %2 to %3").arg(what, themeName(c.before), themeName(c.after));
+        return QStringLiteral("%1 back to the default, from %2").arg(what, before);
+    return QStringLiteral("%1 changed from %2 to %3").arg(what, before, after);
+}
+QString themeChange(const QString &what, const SettingsChange &c)
+{
+    return changedWords(what, c, themeName(c.before), themeName(c.after));
+}
+
+bool isIcons(const SettingsChange &c)
+{
+    return c.file == QLatin1String("kdeglobals") && c.group == QLatin1String("Icons") && c.key == QLatin1String("Theme");
+}
+bool isPointer(const SettingsChange &c)
+{
+    return c.file == QLatin1String("kcminputrc") && c.group == QLatin1String("Mouse") && c.key == QLatin1String("cursorTheme");
+}
+bool isPointerSize(const SettingsChange &c)
+{
+    return c.file == QLatin1String("kcminputrc") && c.group == QLatin1String("Mouse") && c.key == QLatin1String("cursorSize");
+}
+
+// An icon or pointer set goes by its folder's name: nothing that could name
+// another place, or be read as an option.
+bool isSetName(const QString &id)
+{
+    return !id.isEmpty() && !id.startsWith(QLatin1Char('.')) && !id.startsWith(QLatin1Char('-')) && !id.contains(QLatin1Char('/'));
+}
+
+// Where an icon or pointer set is installed, as Plasma looks; empty when it
+// isn't here.
+QString setFolder(const QString &id, const QString &holds)
+{
+    if (!isSetName(id))
+        return {};
+    QStringList roots = QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, QStringLiteral("icons"),
+                                                  QStandardPaths::LocateDirectory);
+    roots.append(QDir::homePath() + QStringLiteral("/.icons"));
+    for (const QString &root : std::as_const(roots)) {
+        const QString folder = root + QLatin1Char('/') + id;
+        if (QFileInfo::exists(folder + QLatin1Char('/') + holds))
+            return folder;
+    }
+    return {};
+}
+QString iconsFolder(const QString &id)
+{
+    return setFolder(id, QStringLiteral("index.theme"));
+}
+QString pointerFolder(const QString &id)
+{
+    return setFolder(id, QStringLiteral("cursors"));
+}
+
+// The name a set gives itself, or its folder's in words. A set may be a
+// stranger's: only a plain file of a sensible size is read, and a name of a
+// sensible length taken.
+QString setName(const QString &folder, const QString &id)
+{
+    const QFileInfo about(folder + QStringLiteral("/index.theme"));
+    QFile file(about.filePath());
+    if (!folder.isEmpty() && about.isFile() && about.size() <= 1024 * 1024 && file.open(QIODevice::ReadOnly)) {
+        bool own = false;
+        for (const QByteArray &line : file.readAll().split('\n')) {
+            const QByteArray text = line.trimmed();
+            if (text.startsWith('['))
+                own = text == "[Icon Theme]";
+            else if (own && text.startsWith("Name=") && text.size() > 5)
+                return QString::fromUtf8(text.mid(5)).simplified().left(60);
+        }
+    }
+    return themeName(id);
+}
+
+const QRegularExpression &darkOrLight()
+{
+    static const QRegularExpression twin(QStringLiteral("[-_ ](dark|light)$"), QRegularExpression::CaseInsensitiveOption);
+    return twin;
+}
+
+// An icon set as the person chose it: a dark and a light half are one pack,
+// and the one Shuffle's looks wear is Shuffle's, as its Settings says.
+QString iconsName(const QString &id)
+{
+    if (shuffleSettingsHere() && (id == QLatin1String("Colloid") || id == QLatin1String("Colloid-Dark")))
+        return QStringLiteral("Shuffle");
+    const QString pack = QString(id).remove(darkOrLight());
+    if (const QString folder = iconsFolder(pack); !folder.isEmpty())
+        return setName(folder, pack);
+    return setName(iconsFolder(id), id);
+}
+
+// The sets a change went from and to. The halves of one pack are told apart.
+std::pair<QString, QString> setNames(const SettingsChange &c)
+{
+    if (isPointer(c))
+        return {setName(pointerFolder(c.before), c.before), setName(pointerFolder(c.after), c.after)};
+    std::pair<QString, QString> names{iconsName(c.before), iconsName(c.after)};
+    if (c.wasSet && c.isSet && names.first == names.second) {
+        const auto half = [](const QString &id) {
+            return id.endsWith(QLatin1String("dark"), Qt::CaseInsensitive) ? QStringLiteral(", dark") : QStringLiteral(", light");
+        };
+        names.first += half(c.before);
+        names.second += half(c.after);
+    }
+    return names;
+}
+
+// A corner or an edge of the screen, by KWin's name for it, "TopRight", and
+// by its number, 1; empty for any other.
+QString edgeName(const QString &edge)
+{
+    static const QMap<QString, QString> names{
+        {QStringLiteral("Top"), QStringLiteral("Top edge")},             {QStringLiteral("0"), QStringLiteral("Top edge")},
+        {QStringLiteral("TopRight"), QStringLiteral("Top right corner")}, {QStringLiteral("1"), QStringLiteral("Top right corner")},
+        {QStringLiteral("Right"), QStringLiteral("Right edge")},         {QStringLiteral("2"), QStringLiteral("Right edge")},
+        {QStringLiteral("BottomRight"), QStringLiteral("Bottom right corner")},
+        {QStringLiteral("3"), QStringLiteral("Bottom right corner")},
+        {QStringLiteral("Bottom"), QStringLiteral("Bottom edge")},       {QStringLiteral("4"), QStringLiteral("Bottom edge")},
+        {QStringLiteral("BottomLeft"), QStringLiteral("Bottom left corner")},
+        {QStringLiteral("5"), QStringLiteral("Bottom left corner")},
+        {QStringLiteral("Left"), QStringLiteral("Left edge")},           {QStringLiteral("6"), QStringLiteral("Left edge")},
+        {QStringLiteral("TopLeft"), QStringLiteral("Top left corner")},   {QStringLiteral("7"), QStringLiteral("Top left corner")}};
+    return names.value(edge);
+}
+bool isEdge(const SettingsChange &c)
+{
+    return c.file == QLatin1String("kwinrc") && c.group == QLatin1String("ElectricBorders") && !edgeName(c.key).isEmpty();
+}
+// What a corner does, in the words of Shuffle's Settings and KDE's.
+QString edgeDoes(const SettingsChange &c, const QString &value, bool set)
+{
+    const QString action = set ? value.toLower() : QStringLiteral("none");
+    if (action == QLatin1String("none") || action.isEmpty()) {
+        // Shuffle's Table has the top left while KWin has nothing there.
+        return c.key == QLatin1String("TopLeft") && shuffleSettingsHere() ? QStringLiteral("Table") : QStringLiteral("Nothing");
+    }
+    static const QMap<QString, QString> does{{QStringLiteral("nothing"), QStringLiteral("Nothing")},
+                                             {QStringLiteral("showdesktop"), QStringLiteral("Show desktop")},
+                                             {QStringLiteral("lockscreen"), QStringLiteral("Lock the screen")},
+                                             {QStringLiteral("krunner"), QStringLiteral("KRunner")},
+                                             {QStringLiteral("activitymanager"), QStringLiteral("Activity manager")},
+                                             {QStringLiteral("applicationlauncherview"), QStringLiteral("Application launcher")},
+                                             {QStringLiteral("applicationlauncher"), QStringLiteral("Application launcher")}};
+    return does.value(action, capitalised(keyWords(value)));
+}
+
+// The corners an effect of KWin's opens from, such as Overview. Giving a
+// corner something else to do takes it from there in the same moment.
+bool isEffectCorner(const SettingsChange &c)
+{
+    return c.file == QLatin1String("kwinrc") && c.key == QLatin1String("BorderActivate") && c.group.startsWith(QLatin1String("Effect-"));
+}
+QString effectCorners(const SettingsChange &c, const QString &value, bool set)
+{
+    // Overview has the top left until its settings say otherwise.
+    const QString corners = !set && c.group == QLatin1String("Effect-overview") ? QStringLiteral("7") : value;
+    QStringList names;
+    for (const QString &corner : corners.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        if (const QString name = edgeName(corner.trimmed()); !name.isEmpty())
+            names.append(names.isEmpty() ? name : name.toLower());
+    }
+    return names.isEmpty() ? QStringLiteral("None") : names.join(QStringLiteral(", "));
 }
 
 QString keyWords(const QString &key)
@@ -463,6 +625,13 @@ SettingRows::Words SettingRows::words(const SettingsChange &c)
         return {QStringLiteral("A widget changed to %1").arg(what), {}};
     }
 
+    if (isEdge(c))
+        return {QStringLiteral("%1 changed from %2 to %3").arg(edgeName(c.key), edgeDoes(c, c.before, c.wasSet), edgeDoes(c, c.after, c.isSet)), {},
+                edgeDoes(c, c.before, c.wasSet) != edgeDoes(c, c.after, c.isSet)};
+    if (isEffectCorner(c))
+        return {QStringLiteral("Corner for %1 changed from %2 to %3")
+                    .arg(capitalised(keyWords(c.group.mid(7))), effectCorners(c, c.before, c.wasSet), effectCorners(c, c.after, c.isSet)), {}};
+
     if (c.file == QLatin1String("kwinrc")) {
         if (c.group == QLatin1String("Plugins") && c.key.endsWith(QLatin1String("Enabled")))
             return {QStringLiteral("%1 effect turned %2").arg(capitalised(keyWords(c.key.chopped(7))), onOff(c.after)), {}};
@@ -488,8 +657,8 @@ SettingRows::Words SettingRows::words(const SettingsChange &c)
             return {themeChange(QStringLiteral("Colors"), c), {}};
         if (c.key == QLatin1String("LookAndFeelPackage"))
             return {themeChange(QStringLiteral("Global theme"), c), {}};
-        if (c.group == QLatin1String("Icons") && c.key == QLatin1String("Theme"))
-            return {themeChange(QStringLiteral("Icons"), c), {}};
+        if (isIcons(c))
+            return {changedWords(QStringLiteral("Icons"), c, setNames(c).first, setNames(c).second), {}};
         if (c.key == QLatin1String("AccentColor"))
             return {QStringLiteral("Accent color changed"), genericWasNow};
         if (c.key == QLatin1String("font") || c.key == QLatin1String("fixed") || c.key.endsWith(QLatin1String("Font")))
@@ -500,12 +669,10 @@ SettingRows::Words SettingRows::words(const SettingsChange &c)
     if (c.file == QLatin1String("plasmarc") && c.group == QLatin1String("Theme") && c.key == QLatin1String("name"))
         return {themeChange(QStringLiteral("Plasma style"), c), {}};
 
-    if (c.file == QLatin1String("kcminputrc") && c.group == QLatin1String("Mouse")) {
-        if (c.key == QLatin1String("cursorTheme"))
-            return {QStringLiteral("Pointer: %1 to %2").arg(was, now), {}};
-        if (c.key == QLatin1String("cursorSize"))
-            return {QStringLiteral("Pointer size: %1 to %2").arg(was, now), {}};
-    }
+    if (isPointer(c))
+        return {changedWords(QStringLiteral("Pointer"), c, setNames(c).first, setNames(c).second), {}};
+    if (isPointerSize(c))
+        return {changedWords(QStringLiteral("Pointer size"), c, c.before, c.after), {}};
 
     if (c.file == QLatin1String("kxkbrc") && c.group == QLatin1String("Layout") && c.key == QLatin1String("LayoutList"))
         return {QStringLiteral("Keyboard layouts changed"), genericWasNow};
@@ -600,8 +767,18 @@ SettingRows::Sides SettingRows::sides(const SettingsChange &c)
     }
     if (c.file == QLatin1String("kdeglobals") && c.key == QLatin1String("AccentColor"))
         return drawn(each(colorName, theDefault), QStringLiteral("color"), itself);
+    if (isIcons(c) || isPointer(c)) {
+        const auto [was, now] = setNames(c);
+        return {c.wasSet ? was : theDefault, c.isSet ? now : theDefault, {}, {}, {}};
+    }
+    if (isPointerSize(c))
+        return each(itself, theDefault);
+    if (isEdge(c))
+        return {edgeDoes(c, c.before, c.wasSet), edgeDoes(c, c.after, c.isSet), {}, {}, {}};
+    if (isEffectCorner(c))
+        return {effectCorners(c, c.before, c.wasSet), effectCorners(c, c.after, c.isSet), {}, {}, {}};
     if ((c.file == QLatin1String("kdeglobals")
-         && (c.key == QLatin1String("ColorScheme") || c.key == QLatin1String("LookAndFeelPackage") || c.group == QLatin1String("Icons")))
+         && (c.key == QLatin1String("ColorScheme") || c.key == QLatin1String("LookAndFeelPackage")))
         || (c.file == QLatin1String("plasmarc") && c.group == QLatin1String("Theme")))
         return each(themeName, theDefault);
     if (c.file == QLatin1String("powerdevilrc") && c.key.endsWith(QLatin1String("TimeoutSec")))
@@ -697,6 +874,10 @@ std::optional<ChangeProposal> SettingRows::putBack(const QList<SettingsChange> &
             return no(QStringLiteral("%1 can't be put back from here.").arg(title));
         if (change.file == Applets && !QFileInfo::exists(change.before.startsWith(QLatin1String("file://")) ? change.before.mid(7) : change.before))
             return no(QStringLiteral("The wallpaper from before, %1, isn't on this computer any more.").arg(fileName(change.before)));
+        if (isIcons(change) && change.wasSet && iconsFolder(change.before).isEmpty())
+            return no(QStringLiteral("The icons from before, %1, aren't on this computer any more.").arg(iconsName(change.before)));
+        if (isPointer(change) && change.wasSet && pointerFolder(change.before).isEmpty())
+            return no(QStringLiteral("The pointer from before, %1, isn't on this computer any more.").arg(themeName(change.before)));
         // One command sets the wallpaper of every screen.
         if (!back.contains(to)) {
             back.append(to);
@@ -756,6 +937,8 @@ QString SettingRows::page(const SettingsChange &c)
     if (c.file == QLatin1String("kwinrc")) {
         if (c.group == QLatin1String("Plugins"))
             return QStringLiteral("kcm_kwin_effects");
+        if (isEdge(c) || isEffectCorner(c))
+            return QStringLiteral("kcm_kwinscreenedges");
         if (c.group == QLatin1String("NightColor"))
             return QStringLiteral("kcm_nightlight");
         return QStringLiteral("kcm_kwinoptions");
@@ -786,6 +969,9 @@ QString SettingRows::page(const SettingsChange &c)
 QString SettingRows::reload(const QString &file)
 {
     // kwinrc is read again by the change runner itself (app/ChangeRunner.h).
+    // The pointer, its size too, is drawn again at Plasma's own notice of it.
+    if (file == QLatin1String("kcminputrc"))
+        return QStringLiteral("dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:5 int32:0 || true");
     if (file == QLatin1String("kwinrulesrc"))
         return QStringLiteral("{ qdbus6 org.kde.KWin /KWin reconfigure || qdbus org.kde.KWin /KWin reconfigure; } >/dev/null 2>&1 || true");
     if (file == QLatin1String("kxkbrc"))
@@ -911,7 +1097,14 @@ QString SettingRows::command(const SettingsChange &c, bool before, const QString
             return QStringLiteral("plasma-apply-colorscheme %1").arg(quoted(value));
     }
 
-    if (!Written.contains(c.file))
+    // Icon and pointer sets are written as Plasma's own tools write them:
+    // plasma-changeicons is in no one place on every system, and
+    // plasma-apply-cursortheme does nothing for a size alone. Of the pointer's
+    // file only these two are read again at once.
+    const bool icons = isIcons(c);
+    if ((icons || isPointer(c)) && set && !isSetName(value))
+        return {};
+    if (!Written.contains(c.file) && !icons && !isPointer(c) && !isPointerSize(c))
         return {};
     // KDE writes some values escaped; those are left to the settings page.
     static const QRegularExpression localised(QStringLiteral(R"(\[[^\]]*\]$)"));
@@ -923,12 +1116,20 @@ QString SettingRows::command(const SettingsChange &c, bool before, const QString
         where << QStringLiteral("--group") << quoted(part);
     where << QStringLiteral("--key") << quoted(c.key);
     const QString at = where.join(QLatin1Char(' '));
+    // Every icon on screen is drawn again at this notice, one for each kind
+    // of icon KDE knows, and GTK apps follow at KConfig's own, which
+    // kwriteconfig6 sometimes ends too soon to send.
+    const QString drawn = icons ? QStringLiteral(" && { for kind in 0 1 2 3 4 5; do dbus-send --session --type=signal /KIconLoader "
+                                                 "org.kde.KIconLoader.iconChanged int32:$kind || true; done ; gdbus emit --session --object-path /kdeglobals --signal "
+                                                 "org.kde.kconfig.notify.ConfigChanged \"{'Icons': [[byte 84, 104, 101, 109, 101]]}\" "
+                                                 ">/dev/null 2>&1 || true; }")
+                                : QString();
     // The value after --, so one such as -1 isn't read as an option; then
     // read back, since kwriteconfig6 ends well even when it wrote nothing.
     if (set)
-        return QStringLiteral("kwriteconfig6 --file %1 --notify -- %2 && [ \"$(kreadconfig6 --file %1)\" = %2 ]").arg(at, quoted(value));
+        return QStringLiteral("kwriteconfig6 --file %1 --notify -- %2 && [ \"$(kreadconfig6 --file %1)\" = %2 ]").arg(at, quoted(value)) + drawn;
     // Gone, it may read as the system's own default, so it isn't read back.
-    return QStringLiteral("kwriteconfig6 --file %1 --notify --delete").arg(at);
+    return QStringLiteral("kwriteconfig6 --file %1 --notify --delete").arg(at) + drawn;
 }
 
 QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const QString &program, const Current &current)
@@ -1015,7 +1216,9 @@ QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const 
         if (first.file == Outputs)
             row.id += QLatin1Char('-') + first.group;
         row.page = page(first);
-        const Words said = words(first);
+        // A corner given something to do says more than the effect that had it.
+        const auto telling = std::find_if_not(group.cbegin(), group.cend(), isEffectCorner);
+        const Words said = words(telling == group.cend() ? first : *telling);
         const QString at = timeWords(row.when);
         if (group.size() == 1) {
             row.title = said.title;
@@ -1055,9 +1258,9 @@ QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const 
                     row.back.append(partId(row.id, c));
             }
         }
-        const QString telling = told(group);
-        if (!telling.isEmpty())
-            reloads.append(telling);
+        const QString notice = told(group);
+        if (!notice.isEmpty())
+            reloads.append(notice);
         row.alreadyBack = alreadyBack;
         row.question = QStringLiteral("This setting changed on my computer at %1 on %2: %3. %4")
                            .arg(at, QLocale::c().toString(row.when.toLocalTime().date(), QStringLiteral("d MMMM")),
