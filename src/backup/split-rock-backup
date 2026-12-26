@@ -946,8 +946,10 @@ def daily():
             try:
                 opened_at(device, "--no-user-interaction")
             except Refused as refused:
-                remember(note, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-                         failed=refused.why)
+                # One that came out just now is only away.
+                if refused.why == "closed":
+                    remember(note, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                             failed="closed")
                 raise
         Quiet.steps = True
         with awake(True):
