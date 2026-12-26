@@ -45,8 +45,8 @@ function sky(day) {
         + (day.st > 0.02 ? `<g fill="${K.ghost}" opacity="${day.st}">` + STARS.map((s, i) => `<circle cx="${s[0]}" cy="${s[1]}" r="${1.1 + i % 3 * 0.4}"/>`).join("") + "</g>" : "")
 }
 
-const LIGHTS = Draw.shape("M-900 60Q-600 10-300 52T140 30 520 62 1300 20V70Q800 100 520 104T140 76-300 96-900 110z", "#5BE0A8", 'opacity="0.32"')
-    + Draw.shape("M-900 30Q-500-10-200 24T260 2 700 30 1300-6V24Q900 60 700 62T260 36-200 58-900 66z", "#8C7BE0", 'opacity="0.34"')
+const LIGHTS = Draw.shape("M-980 60Q-600 10-300 52T140 30 520 62 1380 20V70Q800 100 520 104T140 76-300 96-980 110z", "#5BE0A8", 'opacity="0.32"')
+    + Draw.shape("M-980 30Q-500-10-200 24T260 2 700 30 1380-6V24Q900 60 700 62T260 36-200 58-980 66z", "#8C7BE0", 'opacity="0.34"')
 
 const SUN = Draw.dot(0, 0, 19, "{sun}")
 const MOON = Draw.dot(0, 0, 16, "#F4EFDC") + Draw.shape("M3 -15.7a16 16 0 0 1 0 31.4 20 20 0 0 0 0 -31.4z", "#D8D2BC")

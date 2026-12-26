@@ -225,7 +225,6 @@
   <rect x="-44" y="190" width="30" height="26" fill="#7DB2E2" rx="3"/>
 <path d="M-38 190v-24M-30 190v-32M-22 190v-20" fill="none" stroke="#744A24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M-34 158h8v-12h-8z" fill="#E9B44C"/>
-  <ellipse cx="294" cy="303" rx="58" ry="5" fill="#0B1022" opacity=".3"/>
 <g transform="translate(140 98) scale(.72)">
 </g>
 </g>

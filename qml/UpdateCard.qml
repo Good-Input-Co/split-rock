@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Update card: what is waiting, then the update itself with its

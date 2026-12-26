@@ -746,6 +746,8 @@ The drive can't be written to. <- The drive can't be written to
 %1 can only be read. <- %1 can only be read
 It no longer opens. <- It no longer opens
 This computer's key doesn't fit the backup on %1. <- This computer's key doesn't fit the backup on %1
+Your password no longer opens it. <- Your password no longer opens it
+Change it in Backup, and it does again. <- Change it in Backup, and it does again
 It can't run. <- It can't run
 The last try stopped partway. <- The last try stopped partway
 Plug in %1 and it catches up by itself. <- Plug in %1 and it catches up by itself
@@ -998,6 +1000,7 @@ There's nothing of that setup to take back.
 Something in this can't be kept.
 
 [src/app/Backup.cpp]
+What came back went to the Trash, as one folder. %1 stayed, since you've changed it here.
 ~ the drive
 ~ Your apps' settings
 ~ Files in no folder
@@ -1049,6 +1052,7 @@ The drive was unplugged, or stopped answering.
 The drive is full.
 The drive can only be read, not written to.
 That password doesn't open this backup.
+Only this computer can open the backup: your password doesn't any more. Change it here, and it does again.
 Part of the backup is damaged.
 The drive couldn't be opened.
 It was cut short, as when the power goes.

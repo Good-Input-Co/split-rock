@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Bring your things card: the drives another system may be on, the

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // Something the computer does on its own, on a tile that is its switch: the
@@ -16,9 +15,6 @@ Rectangle {
     property bool checked: false
     signal clicked()
     readonly property color dot: standing === "bad" ? theme.bad : theme.warn
-    Layout.fillWidth: true
-    Layout.fillHeight: true
-    Layout.preferredWidth: 1
     implicitHeight: Math.max(132, 72 + words.implicitHeight + 12)
     radius: theme.cardRadius
     color: switches && area.pressed ? theme.line : switches && area.containsMouse ? theme.tint(theme.dark ? 0.18 : 0.13) : theme.cell

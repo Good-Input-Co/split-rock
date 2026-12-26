@@ -4,10 +4,11 @@ import QtQuick.Window
 import co.goodinput.scene
 import "qrc:/goodinput/scene"
 
-// A Helper's whole window: a picture that carries how things stand, with the
-// headline and the buttons pinned under it, and what it is about in tiles
-// beside it. In a narrow window it is one column, the picture first, with the
-// buttons along the window's bottom edge.
+// A Helper's whole window: a picture that carries how things stand across the
+// top, with the headline and the buttons under it, then what it is about in
+// tiles. It is the same page in every shape a window takes, so nothing moves to
+// another place while one is sized. The picture goes away with the scroll and
+// the headline stays. In a narrow window the buttons are along the bottom edge.
 Item {
     id: page
     focus: true
@@ -45,14 +46,31 @@ Item {
     property real barTall: 44
     default property alias tiles: column.data
 
-    readonly property bool wide: width >= 760
+    readonly property bool roomy: width >= 760
     readonly property bool big: width >= 1500
+    // The buttons stand at the headline's right where they leave it room.
+    readonly property bool inline: roomy && foot.needed <= pageWidth * 0.55
     readonly property real gap: big ? 12 : 8
     readonly property alias scroller: scroller
     readonly property real tileWidth: column.width
-    // The page never grows wider than it reads well.
-    readonly property real side: Math.max(10, (width - 2020) / 2)
-    readonly property real panelWidth: wide ? Math.round(Math.max(330, (width - side * 2 - gap) / 3)) : width - side * 2
+    // On a monitor the page is as wide as a web page and no wider, with a
+    // shorter picture, so the headline and the tiles are what the eye lands
+    // on. From a tablet's width it narrows to that evenly, without a jump.
+    readonly property real narrowed: Math.max(0, Math.min(1, (width - 1280) / 104))
+    readonly property real pageWidth: Math.min(width - 20, 1260 - 104 * narrowed)
+    readonly property real side: (width - pageWidth) / 2
+    // How tall the picture is: its own shape where there is the height for it,
+    // otherwise a share of the window, and never a strip so long that its
+    // rooms run out of wall. A window too short for that leaves it out.
+    readonly property real pictureTall: {
+        const room = height - barTall
+        const share = Math.min(pageWidth * (roomy ? 0.42 : 0.6), room * (0.36 - 0.06 * narrowed))
+        const least = pageWidth / 5.4
+        return height < 450 || least * 2.2 > room ? 0 : Math.round(Math.max(least, share))
+    }
+    // What stays while the rest scrolls: the headline, but in a narrow window
+    // that is short as well, where the rows need its room.
+    readonly property real pinned: roomy || height >= 560 ? hero.height - pictureTall : 0
 
     HoverHandler { onPointChanged: page.clock.touched() }
     Connections {
@@ -72,7 +90,7 @@ Item {
         property string last
         onTriggered: {
             // Seconds and sizes that count in the smaller line are not repeated.
-            const words = page.heading + (page.sub !== "" ? ". " + page.sub : "")
+            const words = page.heading + (page.sub === "" ? "" : (/[.?!]$/.test(page.heading) ? " " : ". ") + page.sub)
             const steady = words.replace(/[0-9]+/g, "")
             if (!page.inFront || page.heading === "" || steady === last)
                 return
@@ -120,162 +138,191 @@ Item {
         }
     }
 
+    // Scrolls the picture away, so what it is about has the room.
+    function toTiles() {
+        away.to = Math.max(0, Math.min(pictureTall, scroller.contentHeight - scroller.height))
+        away.start()
+    }
+    NumberAnimation { id: away; target: scroller; property: "contentY"; duration: 300; easing.type: Easing.OutQuint }
+
     // Brings what is typed or opened into view.
     function reveal(item, from, to) {
         const at = item.mapToItem(scroller.contentItem, 0, from).y
         const end = item.mapToItem(scroller.contentItem, 0, to).y
-        if (at < scroller.contentY)
-            scroller.contentY = Math.max(0, at - 12)
+        if (at < scroller.contentY + pinned)
+            scroller.contentY = Math.max(0, at - pinned - 12)
         else if (end > scroller.contentY + scroller.height)
             scroller.contentY = Math.min(Math.max(0, scroller.contentHeight - scroller.height), end - scroller.height + 12)
     }
 
-    Rectangle {
-        id: panel
-        visible: page.wide
-        x: page.side
-        y: page.barTall
-        width: page.panelWidth
-        height: page.height - page.barTall - 10
-        radius: theme.cardRadius
-        color: theme.inset
-    }
-
     Flickable {
         id: scroller
-        x: page.wide ? panel.x + panel.width + page.gap : page.side
+        x: page.side
         y: page.barTall
-        width: page.width - page.side - x
-        height: page.height - page.barTall - (page.wide ? 10 : foot.height)
-        contentHeight: column.height + (page.wide ? 0 : 10)
+        width: page.pageWidth
+        height: page.height - page.barTall - (page.inline ? 10 : foot.height)
+        contentHeight: column.height + (page.inline ? 0 : 10)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
         WheelScroll { flickable: scroller }
 
-        Column {
+        // The tiles, one under another.
+        Item {
             id: column
             width: scroller.width
-            spacing: page.gap
-            Item {
-                id: slot
-                visible: !page.wide
-                width: column.width
-                height: page.wide ? 0 : hero.height
+            property var watched: []
+            function place() {
+                let y = hero.height + page.gap
+                for (let i = 0; i < children.length; ++i) {
+                    const c = children[i]
+                    if (!c.visible || c.width <= 0 || c.height <= 0)
+                        continue
+                    c.y = y
+                    y += c.height + page.gap
+                }
+                height = y - page.gap
+            }
+            // A tile may still change while its page is being taken away.
+            function later() {
+                if (typeof place === "function")
+                    Qt.callLater(place)
+            }
+            function watch() {
+                for (let i = 0; i < children.length; ++i) {
+                    const c = children[i]
+                    if (watched.indexOf(c) >= 0)
+                        continue
+                    c.heightChanged.connect(later)
+                    c.visibleChanged.connect(later)
+                }
+                watched = Array.from(children)
+                later()
+            }
+            onChildrenChanged: watch()
+            onWidthChanged: later()
+            Component.onCompleted: watch()
+            Connections {
+                target: hero
+                function onHeightChanged() { column.later() }
+            }
+            Connections {
+                target: page
+                function onGapChanged() { column.later() }
             }
         }
     }
 
-    // The picture and the headline: on the panel, or first in the column.
-    Rectangle {
-        id: hero
-        parent: page.wide ? panel : slot
-        width: page.panelWidth
-        height: page.wide ? panel.height - foot.height : art.height + say.height + 16
-        radius: theme.cardRadius
-        color: page.wide ? "transparent" : theme.inset
-        // The words keep the tallest room they have needed at this width, so
-        // the picture above them doesn't jump from step to step.
-        property real room: 0
-        readonly property real needs: say.implicitHeight + foot.height
-        function settle() { if (needs > room) room = needs }
-        onNeedsChanged: settle()
-        onWidthChanged: { room = 0; settle() }
-        Loader {
-            id: art
+    // The picture and the headline, over the first of the scrolled page.
+    Item {
+        x: page.side
+        y: page.barTall
+        width: page.pageWidth
+        height: scroller.height
+        clip: true
+        Rectangle {
+            id: hero
+            y: -Math.max(0, Math.min(scroller.contentY, height - page.pinned))
             width: parent.width
-            height: page.wide ? Math.max(80, panel.height - Math.max(hero.room, hero.needs)) : page.height < 450 ? 0 : Math.min(210, Math.round((page.height - 360) * 0.7))
-            sourceComponent: page.picture
-        }
-        // The picture's top corners are the panel's own.
-        Corner { }
-        Corner { mirrored: true; x: hero.width - width }
-
-        Column {
-            id: say
-            y: art.height
-            width: parent.width
-            topPadding: page.big ? 24 : 16
-            bottomPadding: 8
-            leftPadding: page.big ? 28 : 18
-            rightPadding: leftPadding
-            spacing: page.big ? 8 : 5
-            readonly property real room: width - leftPadding * 2
-            Text {
-                objectName: page.headingName
-                width: say.room
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                text: page.heading
-                color: theme.text
-                font.pixelSize: page.big ? 30 : 22
-                font.weight: Font.DemiBold
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
-            Text {
-                objectName: "pageSub"
-                visible: text !== ""
-                width: say.room
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                text: page.sub
-                color: theme.quiet
-                font.pixelSize: page.big ? 17 : 15
-                lineHeight: 1.15
-            }
+            height: art.height + Math.max(say.height + (page.inline ? 16 : 0), page.inline ? foot.height : 0)
+            radius: theme.cardRadius
+            color: theme.inset
             Loader {
-                active: page.under !== null && page.underShown
-                visible: active
-                width: say.room
-                sourceComponent: page.under
+                id: art
+                width: parent.width
+                height: page.pictureTall
+                sourceComponent: page.picture
             }
-            Item {
-                visible: page.share >= 0
-                width: say.room
-                height: 50
-                Rectangle {
-                    y: 10
-                    width: parent.width
-                    height: 8
-                    radius: 4
-                    color: theme.sunk
-                    Accessible.role: Accessible.ProgressBar
-                    Accessible.name: page.shareWords
-                    Rectangle {
-                        objectName: "pageShare"
-                        width: Math.max(8, parent.width * Math.max(0, page.share))
-                        height: 8
-                        radius: 4
-                        color: theme.accent
-                        Behavior on width { NumberAnimation { duration: 300 } }
-                    }
+            // The picture's top corners are the page's own.
+            Corner { }
+            Corner { mirrored: true; x: hero.width - width }
+
+            Column {
+                id: say
+                y: art.height
+                width: parent.width
+                topPadding: page.big ? 20 : 16
+                bottomPadding: page.inline ? 0 : 16
+                leftPadding: page.big ? 24 : 18
+                rightPadding: leftPadding
+                spacing: page.big ? 6 : 5
+                readonly property real room: width - leftPadding * 2 - (page.inline ? foot.needed + 32 : 0)
+                Text {
+                    objectName: page.headingName
+                    width: say.room
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: page.heading
+                    color: theme.text
+                    font.pixelSize: page.big ? 26 : 22
+                    font.weight: Font.DemiBold
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: text
                 }
-                Text { y: 25; textFormat: Text.PlainText; text: page.shareWords; color: theme.quiet; font.pixelSize: 14 }
-                Text { y: 25; anchors.right: parent.right; textFormat: Text.PlainText; text: page.shareEnd; color: theme.quiet; font.pixelSize: 14 }
-            }
-            Item {
-                visible: page.working
-                width: say.room
-                height: 26
-                Rectangle {
-                    y: 10
-                    width: parent.width
-                    height: 8
-                    radius: 4
-                    color: theme.sunk
-                    clip: true
+                Text {
+                    objectName: "pageSub"
+                    visible: text !== ""
+                    width: say.room
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: page.sub
+                    color: theme.quiet
+                    font.pixelSize: page.big ? 16 : 15
+                    lineHeight: 1.15
+                }
+                Loader {
+                    active: page.under !== null && page.underShown
+                    visible: active
+                    width: say.room
+                    sourceComponent: page.under
+                }
+                Item {
+                    visible: page.share >= 0
+                    width: say.room
+                    height: 50
                     Rectangle {
-                        id: runner
-                        width: parent.width * 0.34
+                        y: 10
+                        width: parent.width
                         height: 8
                         radius: 4
-                        color: theme.accent
-                        SequentialAnimation on x {
-                            running: page.working && page.clock.inUse
-                            loops: Animation.Infinite
-                            NumberAnimation { from: 0; to: runner.parent.width - runner.width; duration: 1300; easing.type: Easing.InOutQuad }
-                            NumberAnimation { from: runner.parent.width - runner.width; to: 0; duration: 1300; easing.type: Easing.InOutQuad }
+                        color: theme.sunk
+                        Accessible.role: Accessible.ProgressBar
+                        Accessible.name: page.shareWords
+                        Rectangle {
+                            objectName: "pageShare"
+                            width: Math.max(8, parent.width * Math.max(0, page.share))
+                            height: 8
+                            radius: 4
+                            color: theme.accent
+                            Behavior on width { NumberAnimation { duration: 300 } }
+                        }
+                    }
+                    Text { y: 25; textFormat: Text.PlainText; text: page.shareWords; color: theme.quiet; font.pixelSize: 14 }
+                    Text { y: 25; anchors.right: parent.right; textFormat: Text.PlainText; text: page.shareEnd; color: theme.quiet; font.pixelSize: 14 }
+                }
+                Item {
+                    visible: page.working
+                    width: say.room
+                    height: 26
+                    Rectangle {
+                        y: 10
+                        width: parent.width
+                        height: 8
+                        radius: 4
+                        color: theme.sunk
+                        clip: true
+                        Rectangle {
+                            id: runner
+                            width: parent.width * 0.34
+                            height: 8
+                            radius: 4
+                            color: theme.accent
+                            SequentialAnimation on x {
+                                running: page.working && page.clock.inUse
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 0; to: runner.parent.width - runner.width; duration: 1300; easing.type: Easing.InOutQuad }
+                                NumberAnimation { from: runner.parent.width - runner.width; to: 0; duration: 1300; easing.type: Easing.InOutQuad }
+                            }
                         }
                     }
                 }
@@ -283,17 +330,18 @@ Item {
         }
     }
 
-    // The buttons: one line where they fit, or the main one on its own with
-    // the others sharing the line under it, or each on its own.
+    // The buttons: beside the headline, or along the window's bottom edge, on
+    // one line where they fit, and otherwise the main one on its own with the
+    // others sharing the line under it.
     Item {
         id: foot
-        readonly property real pad: page.wide ? (page.big ? 28 : 18) : 10
-        readonly property real room: width - pad * 2
-        readonly property real tall: page.big ? 52 : 44
-        x: page.wide ? panel.x : 0
-        width: page.wide ? panel.width : page.width
-        height: page.buttons.length === 0 ? (page.wide ? 14 : 0) : lines * tall + (lines - 1) * 8 + (page.wide ? 10 + pad : 20)
-        y: page.height - height - (page.wide ? 10 : 0)
+        readonly property real pad: page.inline ? (page.big ? 24 : 18) : 10
+        readonly property real room: page.inline ? needed : width - pad * 2
+        readonly property real tall: page.big ? 48 : 44
+        x: page.inline ? page.width - page.side - width : 0
+        y: page.inline ? page.barTall + hero.y + (page.pictureTall + hero.height - height) / 2 : page.height - height
+        width: page.inline ? needed + pad * 2 : page.width
+        height: page.buttons.length === 0 ? 0 : lines * tall + (lines - 1) * 8 + 20
         property real needed: 0
         // The widest of those that would share the second line.
         property real widest: 0
@@ -312,7 +360,7 @@ Item {
         }
 
         Rectangle {
-            visible: !page.wide && scroller.contentHeight > scroller.height + 1
+            visible: !page.inline && scroller.contentHeight > scroller.height + 1
             width: parent.width
             height: 1
             color: theme.line
@@ -335,7 +383,7 @@ Item {
                 enabled: button.off !== true
                 implicitHeight: foot.tall
                 height: foot.tall
-                fontSize: page.big ? 17 : 15
+                fontSize: page.big ? 16 : 15
                 text: button.text || ""
                 width: foot.lines === 1 ? implicitWidth + share * (first ? 2 : 1) : first ? foot.room : share
                 x: {
@@ -359,7 +407,7 @@ Item {
         }
     }
 
-    // A square corner of the picture, covered to the panel's round one.
+    // A square corner of the picture, covered to the page's round one.
     component Corner: Canvas {
         property bool mirrored: false
         width: theme.cardRadius

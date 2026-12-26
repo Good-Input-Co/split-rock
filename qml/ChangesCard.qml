@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The What changed card: the last two weeks on this computer, a day at a
@@ -242,6 +241,7 @@ HelperPage {
     Repeater {
         model: card.stage === "ready" && !card.asking ? card.shownDays : []
         Tile {
+            required property int index
             required property var modelData
             title: language.say(modelData.day)
             Repeater {

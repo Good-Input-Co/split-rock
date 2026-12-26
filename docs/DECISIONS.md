@@ -1864,6 +1864,20 @@ Rejected: opening each USB drive with the card, which finds a backup by itself
 and shows how much room is free, at the cost of opening drives nobody asked
 about. Until a drive is open, its size stands in for the room it has free.
 
+## A backup's small files are on the drive twice
+
+restic's `config` and keys are a few hundred bytes, and with either gone no
+file comes back. The second copy is in `spare/` beside them, so a new computer
+finds it with nothing but the drive. A key that is taken out goes from there
+first, or an old password would open the backup again.
+
+Dates, keys and lists whose contents don't match their checksum are set aside in
+`broken/`, never deleted. A backup in which only an old date is damaged counts
+as done and says so once.
+
+Rejected: a second copy on this computer, which is what the backup is for when
+it is lost; and reading the whole backup every week, which takes hours.
+
 ## A backup that is missing is said; one that was never set up is not
 
 Core speaks after a week without a backup, or the same day about something only
@@ -1970,3 +1984,30 @@ Rejected: a sign that moves to look alive, which says nothing true; stopping
 Protector with the same switch, which would leave a person open to harm without
 meaning it; and calling Core an AI, which it isn't.
 
+## A Helper's picture stands across the top, in every shape
+
+A Helper's window has one layout: picture, headline, tiles. On a monitor the
+page is as wide as a web page, 1156, in the middle, with a shorter picture;
+nothing moves to another side while a window is sized.
+
+Why: Shuffle's cards are halves, quarters and whole monitors, and are sized all
+day. A picture beside the tiles left both too narrow in a half, and pulled
+apart across a monitor.
+
+Rejected: the picture beside the tiles from a certain width, which jumps from
+one place to another as a card passes it; a page as wide as the monitor, whose
+rows are too long to read across; and a page of 1500 with the tiles in two
+columns, whose picture took half the screen.
+
+## One entry in the launcher, and every Helper under its name
+
+The launcher lists one entry, Helpers, which opens Health check. The name in
+any Helper's window opens the menu of them all, and picking one changes that
+window to it.
+
+Why: without Shuffle's Search the Helpers could not be found at all, and going
+from one to another meant going back to Search.
+
+Rejected: an entry for each, a dozen in a list of a person's own apps; and the
+Helpers' own words on the entry, such as update, which would list it beside the
+Helper itself in Search.

@@ -56,9 +56,10 @@ BackupFact judge(const BackupLook &look, const QDateTime &now, const BackupLimit
     const bool full = look.failed == QLatin1String("full");
     const bool readOnly = look.failed == QLatin1String("read-only");
     const bool shut = look.failed == QLatin1String("password");
+    const bool locked = look.failed == QLatin1String("no-password");
     const bool missing = look.failed == QLatin1String("no-restic");
     const bool broke = look.failed == QLatin1String("failed") && fact.days >= 2;
-    const bool waits = full || readOnly || shut || missing || broke;
+    const bool waits = full || readOnly || shut || locked || missing || broke;
     fact.step = fact.days >= 2 * limits.island ? 3
               : fact.damaged || fact.days >= limits.island ? 2
               : waits || fact.days >= limits.ticker ? 1 : 0;
@@ -89,6 +90,9 @@ BackupFact judge(const BackupLook &look, const QDateTime &now, const BackupLimit
     } else if (shut) {
         fact.line = QStringLiteral("It no longer opens");
         fact.detail = QStringLiteral("This computer's key doesn't fit the backup on %1").arg(drive);
+    } else if (locked) {
+        fact.line = QStringLiteral("Your password no longer opens it");
+        fact.detail = QStringLiteral("Change it in Backup, and it does again");
     } else if (missing) {
         fact.line = QStringLiteral("It can't run");
         fact.detail = QStringLiteral("The part that makes backups, restic, isn't installed");

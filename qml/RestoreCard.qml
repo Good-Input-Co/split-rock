@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Restore points card: each restore point as what was about to happen,
@@ -127,13 +126,14 @@ HelperPage {
         visible: card.stage === "ready"
         title: qsTr("Newest first")
         TileGrid {
+            id: wall
+            readonly property var shown: card.stage !== "ready" ? [] : card.all ? card.points : card.points.slice(0, 6)
             least: 176
             // One or two don't stretch to fill the row, which would cut the
             // photograph to a strip.
-            width: Math.min(parent.width, 348 * photos.count - 8)
+            width: Math.min(parent.width, 348 * shown.length - 8)
             Repeater {
-                id: photos
-                model: card.stage === "ready" ? (card.all ? card.points : card.points.slice(0, 6)) : []
+                model: wall.shown
                 PhotoTile {
                     required property var modelData
                     objectName: "restore-" + modelData.number

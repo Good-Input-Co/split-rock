@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Install an app card: what the person needs, the apps for it with where
@@ -156,6 +155,7 @@ HelperPage {
                 if (card.stage === "results")
                     card.job.remove(key)
             }
+            onMoreAsked: card.toTiles()
         }
     }
     Component {

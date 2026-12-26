@@ -87,6 +87,7 @@ qt_add_resources(test_codex_window "codex_window_for_test"
         ${PROJECT_SOURCE_DIR}/qml/CardRow.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperMenu.qml
 )
 
 # Core, the front desk: its judgement, when it speaks, its files and its bus
@@ -124,6 +125,8 @@ set_tests_properties(test_battery PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMEN
 
 # The Helpers' window and its cards.
 split_rock_test(test_sheet)
+# Every Helper in every state, one after another.
+set_tests_properties(test_sheet PROPERTIES TIMEOUT 240)
 target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
 splitrock_topbar(test_sheet)
@@ -217,6 +220,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Porch.qml
         ${PROJECT_SOURCE_DIR}/qml/PorchArt.js
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperMenu.qml
 )
 
 # What changed's ways back on the real desktop: it changes the person's own
@@ -266,6 +270,7 @@ qt_add_resources(test_settings_window "settings_window_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperMenu.qml
 )
 add_test(NAME test_settings_window COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_settings_window>)
@@ -303,6 +308,11 @@ qt_add_resources(test_scene "scene_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Amounts.js
         ${PROJECT_SOURCE_DIR}/assets/scenes/porch.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/space.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/yours.svg
+        ${PROJECT_SOURCE_DIR}/qml/AppPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/AppsPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/Icon.qml
+        ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/ScenePicture.qml
         ${PROJECT_SOURCE_DIR}/qml/SceneLayer.qml
         ${PROJECT_SOURCE_DIR}/qml/SpacePicture.qml

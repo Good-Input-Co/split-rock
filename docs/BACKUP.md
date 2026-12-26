@@ -22,6 +22,8 @@ touched. The drive keeps what it had and is never formatted.
 | --- | --- |
 | `files/` | restic's own store, locked |
 | `about.json` | Whose backup it is and when it last ran, readable before a password is asked |
+| `spare/` | A second copy of the two small things nothing opens without: the store's `config` and its keys |
+| `broken/` | Only after damage: dates, keys and lists that no longer hold what their name says, set aside so the others open; and what a mend replaced, as it was, until a week's tidying has gone well |
 | `How to get these files back.txt` | The way back on any computer, without this program |
 
 Two keys open it: the password the person picked, on any computer, and this
@@ -77,7 +79,19 @@ the timer starts nothing.
   brought goes to the Trash as one folder.
   A file changed since stays.
 - **Damage is said.** `check` reads the store's structure and `check all` every
-  byte. A restore names each file that didn't come whole and brings the rest.
+  byte. The daily backup reads a sixteenth of it once a week. A restore names
+  each file and folder that didn't come whole and brings the rest.
+- **One bad spot costs what is in it, and no more.** Where the drive can't read
+  a spot, the rest is read around it at once.
+- **What can be mended is.** The next backup puts in again what a check found
+  broken. Files that are gone from the computer too are named; after two
+  backups in a row the older dates go on without them, never in a run where
+  the drive itself failed to answer. Nothing is tidied away for a week after.
+- **A password that no longer opens it is said**, while this computer still
+  does and a new one can be set.
+- **"Done" means it is on the drive.** Everything is written out before a job
+  says so. On FAT, where a new file can be empty after a power cut, old pieces
+  are never packed together again, so old dates give back less room there.
 
 When something stops a job, the answer has `error`, a short name for the
 program to act on, and `words` for the person to read.

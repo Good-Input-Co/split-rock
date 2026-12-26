@@ -18,11 +18,35 @@
 <rect x="-2000" y="262" width="5000" height="900" fill="#A06A35"/>
 <path d="M-2000 279h5000M-2000 302h5000" fill="none" stroke="#744A24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M-300 262v17M-190 279v23M-80 262v17M46 279v23M150 262v17M262 279v23M370 262v17M480 279v23M590 262v17" fill="none" stroke="#744A24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M-300 290v-78q0-22 22-22h96q22 0 22 22v78z" fill="#5491CC"/>
-<path d="M-184 190h2q22 0 22 22v78h-30z" fill="#3B70A6"/>
-<rect x="-318" y="236" width="34" height="54" fill="#7DB2E2" rx="12"/>
-<rect x="-176" y="236" width="34" height="54" fill="#3B70A6" rx="12"/>
-<rect x="-286" y="240" width="112" height="22" fill="#7DB2E2" rx="6"/>
+<path d="M-292 276h12v16h-12zM-58 276h12v16h-12z" fill="#141414"/>
+<path d="M-290 250V152q0-22 22-22H-70q22 0 22 22v98z" fill="#5491CC"/>
+<path d="M-86 130h16q22 0 22 22v98h-38z" fill="#3B70A6"/>
+<path d="M-169 136v78" fill="none" stroke="#3B70A6" stroke-width="3" stroke-linecap="round"/>
+<path d="M-286 236h232v46h-232z" fill="#5491CC"/>
+<rect x="-274" y="212" width="104" height="34" fill="#7DB2E2" rx="9"/>
+<rect x="-168" y="212" width="104" height="34" fill="#7DB2E2" rx="9"/>
+<rect x="-312" y="184" width="46" height="98" fill="#7DB2E2" rx="17"/>
+<rect x="-72" y="184" width="46" height="98" fill="#3B70A6" rx="17"/>
+<g transform="rotate(-14 -238 192)">
+<rect x="-262" y="168" width="48" height="46" fill="#E9B44C" rx="9"/>
+<path d="M-262 184h48M-262 198h48" stroke="#F6EBD6" stroke-width="3.5"/>
+</g>
+<g transform="translate(-590 284)">
+<rect x="24" y="-262" width="110" height="84" fill="#F8F8FF"/>
+<rect x="128" y="-262" width="6" height="84" fill="#C6CAD6"/>
+<path d="M30 -256h98v72h-98z" fill="#CDBDE4"/>
+<circle cx="100.56" cy="-232.96" r="8.82" fill="#F8F8FF"/>
+<path d="M30 -184V-204.16l29.4-24.48 23.52 15.84 15.68-10.08 29.4 21.6V-184z" fill="#7DB2E2"/>
+<path d="M30 -184v-14.4q39.2-11.52 98 0v14.4z" fill="#3B70A6"/>
+</g>
+<g transform="translate(424 304)">
+<rect x="160" y="-300" width="76" height="96" fill="#744A24"/>
+<rect x="230" y="-300" width="6" height="96" fill="#56351A"/>
+<path d="M166 -294h64v84h-64z" fill="#FFE1A1"/>
+<circle cx="212.08" cy="-267.12" r="5.76" fill="#F8F8FF"/>
+<path d="M166 -210V-233.52l19.2-28.56 15.36 18.48 10.24-11.76 19.2 25.2V-210z" fill="#E8755A"/>
+<path d="M166 -210v-16.8q25.6-13.44 64 0v16.8z" fill="#C2553D"/>
+</g>
 <rect x="24" y="-262" width="110" height="84" fill="#F8F8FF"/>
 <rect x="128" y="-262" width="6" height="84" fill="#C6CAD6"/>
 <path d="M30 -256h98v72h-98z" fill="#CDBDE4"/>
@@ -80,12 +104,6 @@
   <path d="M44 40v58M52 40v58M44 126v58M44 212v58" fill="none" stroke="#56351A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".35"/>
 <path d="M30 102h240v11H30zM30 188h240v11H30zM30 274h240v14H30z" fill="#C98B4E"/>
 <path d="M30 113h240v7H30zM30 199h240v7H30z" fill="#56351A"/>
-  <g>
-<path d="M222 248h30l-4 24h-22z" fill="#E8755A"/>
-<path d="M242 248h10l-4 24h-9z" fill="#C2553D"/>
-<path d="M237 250q-22-6-22-26 18 2 22 26zM237 250q22-6 20-28-18 4-20 28zM237 250q-9-18 1-34 10 16-1 34z" fill="#5BA67B"/>
-<path d="M237 250q22-6 20-28-9 14-20 28z" fill="#2C6A47"/>
-</g>
   <g transform="translate(46 8) scale(1 1)">
 </g>
 <rect x="168" y="-34" width="13" height="42" fill="#E8755A" rx="1"/>
@@ -113,6 +131,12 @@
 <path transform="translate(289 52) rotate(70)" d="M0 8Q-10-2 0-14 10-2 0 8z" fill="#418A60"/>
 <path transform="translate(280 70) rotate(120)" d="M0 8Q-10-2 0-14 10-2 0 8z" fill="#5BA67B"/>
 <path transform="translate(280 84) rotate(90)" d="M0 8Q-10-2 0-14 10-2 0 8z" fill="#418A60"/>
+</g>
+<g id="plant">
+<path d="M237 244q-28-4-29-27 23 0 29 27zM237 244q28-4 27-28-22 2-27 28zM237 244q-13-18 0-37 13 19 0 37z" fill="#5BA67B"/>
+<path d="M237 244q28-4 27-28-9 16-27 28z" fill="#2C6A47"/>
+<path d="M210 240h54l-6 34h-42z" fill="#E8755A"/>
+<path d="M248 240h16l-6 34h-14z" fill="#C2553D"/>
 </g>
 <g id="cat">
 <path d="M4 0q-4-36 34-38 46 0 52 38z" fill="#E9B44C"/>

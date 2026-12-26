@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Protector Helper, the Security page: what Protector asks the person to
@@ -326,7 +325,8 @@ HelperPage {
         visible: card.stage === "done" && !card.files
         title: qsTr("Watching")
         TileGrid {
-            least: 200
+            // Two even rows on a monitor.
+            least: card.narrowed === 1 ? 300 : 200
             Repeater {
                 model: card.stage === "done" ? card.guards : []
                 GuardTile {

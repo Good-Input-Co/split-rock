@@ -1393,6 +1393,8 @@ private Q_SLOTS:
         QCOMPARE(said({}, 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
         QCOMPARE(said(QStringLiteral("full"), 1), QStringLiteral("1 The drive is full. The last backup didn't fit on Samsung T7."));
         QCOMPARE(said(QStringLiteral("read-only"), 1), QStringLiteral("1 The drive can't be written to. Samsung T7 can only be read."));
+        QCOMPARE(said(QStringLiteral("no-password"), 0),
+                 QStringLiteral("1 Your password no longer opens it. Change it in Backup, and it does again."));
         // One pulled out halfway carries on by itself, and an unknown reason
         // gets a second try.
         QCOMPARE(said(QStringLiteral("unplugged"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));

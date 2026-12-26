@@ -232,7 +232,7 @@ HelperPage {
         title: qsTr("Pick a drive")
         Grid {
             width: parent.width
-            columns: card.two ? 3 : 1
+            columns: card.two ? Math.max(2, Math.min(3, card.job.drives.length)) : 1
             spacing: 8
             Repeater {
                 model: card.stage === "none" ? card.job.drives : []
@@ -723,7 +723,8 @@ HelperPage {
         property var facts: []
         Grid {
             width: parent.width
-            columns: card.two ? facts_.facts.length : 1
+            // Side by side only where each has room for its words.
+            columns: width / facts_.facts.length >= 300 ? facts_.facts.length : 1
             columnSpacing: 8
             Repeater {
                 model: facts_.facts

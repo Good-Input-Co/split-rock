@@ -196,6 +196,80 @@ private Q_SLOTS:
         QVERIFY(!SceneHost::animationsOff({silent, folder.filePath(QStringLiteral("none"))}));
     }
 
+    // A window being sized shows the last drawing until the next is ready.
+    void aPictureNeverGoesBlankWhileItIsSized()
+    {
+        const auto made = make("Window { id: w; width: 300; height: 200; visible: true; color: 'black'\n"
+                               "Drawn { drawing: '<rect x=\"-900\" y=\"-900\" width=\"1800\" height=\"1800\" fill=\"#ff0000\"/>'\n"
+                               "box: Qt.rect(-w.width / 2, -w.height / 2, w.width, w.height); x: 0; y: 0; day: ({}); zoom: 1 } }");
+        auto *window = qobject_cast<QQuickWindow *>(made.get());
+        QVERIFY(window);
+        const auto red = [&](int x, int y) { return window->grabWindow().pixelColor(x, y).red() > 200; };
+        QTRY_VERIFY(red(150, 100));
+        for (int step = 1; step <= 40; ++step) {
+            window->resize(300 + step * 7, 200 + step * 4);
+            QCoreApplication::processEvents();
+            QVERIFY2(red(window->width() / 2, window->height() / 2), qPrintable(QString::number(step)));
+        }
+        // And it ends up drawn for the size it was left at.
+        QTRY_VERIFY(red(3, 3) && red(window->width() - 4, window->height() - 4));
+    }
+
+    // Nor when the next can't be drawn; what can be drawn after it still is.
+    void aDrawingThatFailsLeavesTheLastOne()
+    {
+        const auto made = make("Window { width: 100; height: 100; visible: true; color: 'black'\n"
+                               "Drawn { objectName: 'part'; drawing: '<rect width=\"100\" height=\"100\" fill=\"#ff0000\"/>'\n"
+                               "box: Qt.rect(0, 0, 100, 100); day: ({}); zoom: 1 } }");
+        auto *window = qobject_cast<QQuickWindow *>(made.get());
+        QVERIFY(window);
+        auto *part = window->findChild<QObject *>(QStringLiteral("part"));
+        QVERIFY(part);
+        const auto colour = [&] { return window->grabWindow().pixelColor(50, 50); };
+        QTRY_COMPARE(colour(), QColor(255, 0, 0));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Error decoding|Cannot|Opening and ending")));
+        part->setProperty("drawing", QStringLiteral("<rect></g>"));
+        QTRY_VERIFY(!part->property("failed").toString().isEmpty());
+        QCOMPARE(colour(), QColor(255, 0, 0));
+        part->setProperty("drawing", QStringLiteral("<rect width=\"100\" height=\"100\" fill=\"#0000ff\"/>"));
+        QTRY_COMPARE(colour(), QColor(0, 0, 255));
+    }
+
+    // More apps than the shelf holds: the plant keeps the last place, says so
+    // and is pressed for the list; with twelve, every place is an app's.
+    void theShelfSaysWhereThereIsMore()
+    {
+        const auto made = make("Window { width: 700; height: 380; visible: true\n"
+                               "property int count: 14; property int asked: 0\n"
+                               "SceneClock { id: hours; still: true; day: Day.at(10, 'winter', true) }\n"
+                               "AppsPicture { objectName: 'shelf'; anchors.fill: parent; clock: hours; onMoreAsked: ++parent.Window.window.asked\n"
+                               "apps: Array.from({ length: parent.Window.window.count }, (x, i) => ({ key: 'app' + i, icon: '' })) } }");
+        auto *window = qobject_cast<QQuickWindow *>(made.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *plant = window->findChild<QQuickItem *>(QStringLiteral("shelfPlant"));
+        QVERIFY(plant);
+        QVERIFY(plant->isVisible());
+        const QRectF place = plant->mapRectToScene(QRectF(0, 0, plant->width(), plant->height()));
+        const auto covered = [&] {
+            const auto items = plant->parentItem()->childItems();
+            return std::any_of(items.cbegin(), items.cend(), [&](QQuickItem *item) {
+                return item->inherits("QQuickItem") && item->property("modelData").isValid()
+                    && item->mapRectToScene(QRectF(0, 0, item->width(), item->height())).intersects(place);
+            });
+        };
+        QTRY_VERIFY(!covered());
+        QTest::mouseClick(window, Qt::LeftButton, {}, place.center().toPoint());
+        QTRY_COMPARE(window->property("asked").toInt(), 1);
+        window->setProperty("count", 12);
+        QTRY_VERIFY(!plant->isVisible());
+        QVERIFY(covered());
+        window->setProperty("count", 5);
+        QTRY_VERIFY(plant->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, {}, place.center().toPoint());
+        QCOMPARE(window->property("asked").toInt(), 1);
+    }
+
     // The costly part: how often the window is drawn.
     void aPictureNobodyWatchesIsNeverDrawn()
     {
@@ -208,8 +282,15 @@ private Q_SLOTS:
         QVERIFY(clock);
         int drawn = 0;
         connect(window, &QQuickWindow::afterRendering, this, [&drawn] { ++drawn; }, Qt::DirectConnection);
-        const auto drawnIn = [&drawn](int ms) {
-            QTest::qWait(300);
+        const auto drawnIn = [&drawn, clock](int ms) {
+            // Until what was already under way is drawn, however long a busy
+            // computer takes over it, unless it is moving.
+            for (int waited = 0; waited < 5000; waited += 300) {
+                drawn = 0;
+                QTest::qWait(300);
+                if (drawn == 0 || (clock->property("inUse").toBool() && !clock->property("still").toBool() && !clock->property("rested").toBool()))
+                    break;
+            }
             drawn = 0;
             QTest::qWait(ms);
             return drawn;

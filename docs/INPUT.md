@@ -7,6 +7,7 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | --- | --- | --- |
 | Open a Helper | Tap it in Search | Enter on it in Search |
 | Act on a Helper | Tap its button | Tab to it, then Enter |
+| Go to another Helper | Tap the Helper's name | `F10`, then `Up` or `Down`, then `Enter` |
 | Undo a past change | Tap Undo beside a change on What changed | Tab to it, then Enter |
 | Put a change back | Tap Put back on a settings row | Tab to it, then Enter |
 | Scroll | Drag the Helper | Up and Down |
@@ -27,6 +28,15 @@ running, a Helper says its headline as it opens and each time it changes.
 | Input | What happens |
 | --- | --- |
 | Tap or click its button | The Helper does its one job, as it said it would. It first writes what it will change in the notebook, with how to undo it, and shows its progress until it is done. |
+
+## Go to another Helper
+
+| Input | What happens |
+| --- | --- |
+| Tap or click the Helper's name, or press `F10` | The menu of all Helpers opens under it, on the one you are in. |
+| `Up`, `Down`, `Home`, `End`, `Left` or `Right` | Move through the menu. |
+| `Enter`, or tap or click a name in the menu | This window changes to that Helper, and the keys go to it. While the one here is changing something, the others wait and the menu says so. |
+| `Escape`, or tap or click anywhere else | The menu closes. |
 
 ## Report a problem
 

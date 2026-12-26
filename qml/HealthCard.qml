@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Health check card: each part of the computer as good, worth a look or a
@@ -106,7 +105,7 @@ HelperPage {
         visible: card.done && fine.count > 0
         title: worse.count > 0 ? qsTr("Everything else is fine") : qsTr("Everything is fine")
         TileGrid {
-            least: 330
+            least: 440
             Repeater {
                 id: fine
                 model: card.done ? card.items.filter(item => item.state !== "bad" && item.state !== "warn") : []

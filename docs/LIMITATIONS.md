@@ -84,6 +84,12 @@ What Split Rock does not do yet, and what it will not do.
   ext4, btrfs and NTFS drive images, and on FAT and exFAT sticks in virtual
   computers, the daily run and a restore on a second one included. No real USB
   drive or second real computer has been tried.
+- On a FAT drive, taking out old dates gives back only the room of pieces
+  nothing uses any more. A drive formatted as exFAT or ext4 gives back all.
+- A drive that says it holds more than it does takes backups that aren't there.
+  The weekly look and `check all` find it, no sooner.
+- A bad spot in a date's own lists of names is mended only by the next backup.
+  On a new computer that date can come back in part, or not at all.
 - The daily backup lets go of a drive it opened, even if the person has begun
   looking at it in Files since. Files goes back to the start; nothing is lost.
 - A home on a drive that can't give one file two names, such as FAT, gets files
