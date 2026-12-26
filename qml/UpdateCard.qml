@@ -128,7 +128,9 @@ HelperPage {
         case "confirming": return [{ name: "updateAnyway", text: "Update anyway", main: true }, later]
         case "unfetched": return [{ name: "updateAgain", text: "Try again", main: true }, close]
         case "nothing": return [{ name: "updateAgain", text: "Look again" }, close]
-        case "failed": return card.carrying ? [close] : [{ name: "updateAgain", text: "Try again", main: true }, close]
+        case "failed": return card.carrying ? [close]
+            : card.result.passwordWrong ? [{ name: "updatePassword", text: "Type the password again", main: true }, close]
+            : [{ name: "updateAgain", text: "Try again", main: true }, close]
         case "done": return card.result.restart ? [{ name: "restartButton", text: "Restart now", main: true }, { name: "updateClose", text: "Later" }] : [close]
         case "ready": {
             if (!card.holding)
@@ -153,6 +155,7 @@ HelperPage {
         case "updateAnyway": return card.job.confirm()
         case "restartButton": return card.job.restart()
         case "updateAgain": return card.job.check()
+        case "updatePassword": return card.job.passwordAgain()
         case "updateClose": return card.job.close()
         }
         pointsAsk.act(name)

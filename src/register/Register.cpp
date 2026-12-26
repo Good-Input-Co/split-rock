@@ -394,10 +394,12 @@ void Register::authorize(Run run, const Job &job)
             m_asking.remove(run.uid);
         if (answer != Authority::Answer::Allowed) {
             qInfo().noquote() << QStringLiteral("split-rock-register: %1 refused for uid %2").arg(run.job).arg(run.uid);
-            run.output = answer == Authority::Answer::Refused ? QStringLiteral("Not allowed: the password prompt was closed or refused.")
-                                                              : QStringLiteral("No password prompt could be asked.");
+            // The cards read the line to tell a wrong password from a closed window.
+            run.output = answer == Authority::Answer::Dismissed ? QStringLiteral("Not allowed: the password prompt was closed.")
+                : answer == Authority::Answer::Refused ? QStringLiteral("Not allowed: the password wasn't right.")
+                                                       : QStringLiteral("No password prompt could be asked.");
             send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});
-            send(run.caller, QStringLiteral("Finished"), {run.ticket, answer == Authority::Answer::Refused ? Refused : NoAuthority});
+            send(run.caller, QStringLiteral("Finished"), {run.ticket, answer == Authority::Answer::Unavailable ? NoAuthority : Refused});
             return;
         }
         if (job.note)
