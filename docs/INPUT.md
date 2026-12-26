@@ -29,6 +29,15 @@ running, a Helper says its headline as it opens and each time it changes.
 | --- | --- |
 | Tap or click its button | The Helper does its one job, as it said it would. It first writes what it will change in the notebook, with how to undo it, and shows its progress until it is done. |
 
+## Go to another Helper
+
+| Input | What happens |
+| --- | --- |
+| Tap or click the Helper's name, or press F10 | The menu of all Helpers opens under it, on the one you are in. |
+| Up, Down, Home, End, Left, Right | Move through the menu. |
+| Enter, or tap or click a name | This window changes to that Helper, and the keys go to it. While the one here is changing something, the others wait and the menu says so. |
+| Escape, or tap or click anywhere else | The menu closes. |
+
 ## Report a problem
 
 | Input | What happens |
