@@ -54,6 +54,7 @@ private:
 
     // Each is null for a text it doesn't know.
     QString whole(const QString &text) const;
+    QString inParts(const QString &text) const;
     // With or without its full stop.
     QString sentence(const QString &text) const;
     QString phrase(const QString &text, bool wordsOnly, bool strict) const;
@@ -72,6 +73,8 @@ private:
     QList<Pattern> m_patterns;
     QLocale m_locale = QLocale::c();
     mutable QHash<QString, QString> m_told;
+    // What wasn't known, while one text is looked through.
+    mutable QSet<QString> m_unknown;
 };
 
 } // namespace splitrock

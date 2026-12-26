@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QtTest>
 
@@ -246,6 +248,23 @@ private slots:
         QCOMPARE(said.say(QStringLiteral("It updated on Tuesday at 10:42.")), QStringLiteral("火曜日の10:42に更新しました。"));
     }
 
+    // A file or a program can be called anything, and a settings file can hold
+    // any text: a name stays inside its sentence, and nothing takes long.
+    void namesAndLongTextsFromOutside()
+    {
+        Words words;
+        QVERIFY(words.read(catalog("de"), "de"));
+        // A name that is also a phrase is said as one, in its own place.
+        QCOMPARE(words.say(QStringLiteral("the desktop is for Windows")), QStringLiteral("die Arbeitsfläche ist für Windows"));
+        for (const int times : {30, 200, 5000}) {
+            const QString text = QStringLiteral("On. ").repeated(times) + QStringLiteral("Zzz qq.");
+            QElapsedTimer timer;
+            timer.start();
+            QCOMPARE(words.say(text), text);
+            QVERIFY2(timer.elapsed() < 2000, qPrintable(QStringLiteral("%1 sentences took %2 ms").arg(times).arg(timer.elapsed())));
+        }
+    }
+
     void picksThePersonsLanguage_data()
     {
         QTest::addColumn<QStringList>("languages");
@@ -266,6 +285,18 @@ private slots:
         QFETCH(QStringList, languages);
         QFETCH(QString, picked);
         QCOMPARE(wordsFor(languages, {"de", "es", "fr", "pt_BR", "zh_CN"}), picked);
+    }
+
+    // What is built in shows by itself on a computer set to it, so a language
+    // whose words nobody has read yet must not be there: it gets English.
+    void aLanguageThatWaitsGetsEnglish()
+    {
+        QStringList built;
+        for (const QString &file : QDir(QStringLiteral(WORDS_DIR)).entryList({QStringLiteral("*.mo")}))
+            built.append(file.chopped(3));
+        QCOMPARE(wordsFor({QStringLiteral("de-DE")}, built), QStringLiteral("de"));
+        for (const char *language : {"it-IT", "nl-NL", "pl-PL", "ja-JP", "zh-CN", "ko-KR"})
+            QCOMPARE(wordsFor({QString::fromLatin1(language)}, built), QString());
     }
 };
 

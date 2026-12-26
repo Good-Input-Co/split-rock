@@ -115,6 +115,7 @@ QString Said::say(const QString &text) const
         return text;
     if (const auto it = m_told.constFind(text); it != m_told.cend())
         return it.value();
+    m_unknown.clear();
     QString told = whole(text);
     if (told.isNull())
         told = text;
@@ -129,11 +130,23 @@ QString Said::list(const QString &text) const
 {
     if (text.isEmpty() || isEmpty())
         return text;
+    m_unknown.clear();
     const QString told = whole(text);
     return told.isNull() ? filled(text) : told;
 }
 
 QString Said::whole(const QString &text) const
+{
+    // The same end of a text is come to from each of its beginnings.
+    if (m_unknown.contains(text))
+        return QString();
+    const QString told = inParts(text);
+    if (told.isNull())
+        m_unknown.insert(text);
+    return told;
+}
+
+QString Said::inParts(const QString &text) const
 {
     if (QString told = phrase(text, false, true); !told.isNull())
         return told;
@@ -150,6 +163,10 @@ QString Said::whole(const QString &text) const
     QList<qsizetype> ends;
     for (auto it = end.globalMatch(text); it.hasNext();)
         ends.prepend(it.next().capturedStart() + 1);
+    // No Helper says so much in one line. It came from a file, and would take
+    // long to look through.
+    if (ends.size() > 40)
+        return QString();
     for (const qsizetype at : std::as_const(ends)) {
         const QString first = sentence(text.left(at));
         if (first.isNull())
