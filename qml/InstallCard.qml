@@ -247,6 +247,8 @@ CardFrame {
                 detail: card.yours ? (card.results.some(r => r.source !== card.results[0].source) ? modelData.sourceName : "")
                       : modelData.summary + (modelData.summary !== "" ? "\n" : "") + modelData.sourceName
                         + (modelData.alsoFlathub ? " · also on Flathub" : "")
+                        // Among apps to install, one that only opens says why.
+                        + (modelData.installed && !card.removing ? " · Already installed" : "")
                 // What a tap does, as a button; Your apps' size in quiet
                 // words before it. The whole row is the button's tap.
                 trailing: card.yours ? modelData.size : ""
