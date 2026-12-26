@@ -17,6 +17,7 @@
 
 #include <memory>
 
+#include <errno.h>
 #include <signal.h>
 #include <unistd.h>
 
@@ -229,8 +230,15 @@ void Chore::stopRunning(bool all)
     if (all && m_process->processId() > 0)
         ::kill(-pid_t(m_process->processId()), SIGTERM);
     m_process->kill();
-    m_process->waitForFinished(1000);
-    m_process->deleteLater();
+    // One behind the password prompt is the administrator's, which can't be
+    // stopped from here: it is left to end by itself rather than waited for.
+    if (m_process->processId() > 0 && ::kill(pid_t(m_process->processId()), 0) != 0 && errno == EPERM) {
+        connect(m_process, &QProcess::finished, m_process, &QObject::deleteLater);
+        m_process->setParent(nullptr);
+    } else {
+        m_process->waitForFinished(1000);
+        m_process->deleteLater();
+    }
     m_process = nullptr;
 }
 

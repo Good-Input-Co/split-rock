@@ -196,6 +196,25 @@ private Q_SLOTS:
         QVERIFY(!SceneHost::animationsOff({silent, folder.filePath(QStringLiteral("none"))}));
     }
 
+    // A window being sized shows the last drawing until the next is ready.
+    void aPictureNeverGoesBlankWhileItIsSized()
+    {
+        const auto made = make("Window { id: w; width: 300; height: 200; visible: true; color: 'black'\n"
+                               "Drawn { drawing: '<rect x=\"-900\" y=\"-900\" width=\"1800\" height=\"1800\" fill=\"#ff0000\"/>'\n"
+                               "box: Qt.rect(-w.width / 2, -w.height / 2, w.width, w.height); x: 0; y: 0; day: ({}); zoom: 1 } }");
+        auto *window = qobject_cast<QQuickWindow *>(made.get());
+        QVERIFY(window);
+        const auto red = [&](int x, int y) { return window->grabWindow().pixelColor(x, y).red() > 200; };
+        QTRY_VERIFY(red(150, 100));
+        for (int step = 1; step <= 40; ++step) {
+            window->resize(300 + step * 7, 200 + step * 4);
+            QCoreApplication::processEvents();
+            QVERIFY2(red(window->width() / 2, window->height() / 2), qPrintable(QString::number(step)));
+        }
+        // And it ends up drawn for the size it was left at.
+        QTRY_VERIFY(red(3, 3) && red(window->width() - 4, window->height() - 4));
+    }
+
     // The costly part: how often the window is drawn.
     void aPictureNobodyWatchesIsNeverDrawn()
     {
@@ -208,8 +227,15 @@ private Q_SLOTS:
         QVERIFY(clock);
         int drawn = 0;
         connect(window, &QQuickWindow::afterRendering, this, [&drawn] { ++drawn; }, Qt::DirectConnection);
-        const auto drawnIn = [&drawn](int ms) {
-            QTest::qWait(300);
+        const auto drawnIn = [&drawn, clock](int ms) {
+            // Until what was already under way is drawn, however long a busy
+            // computer takes over it, unless it is moving.
+            for (int waited = 0; waited < 5000; waited += 300) {
+                drawn = 0;
+                QTest::qWait(300);
+                if (drawn == 0 || (clock->property("inUse").toBool() && !clock->property("still").toBool() && !clock->property("rested").toBool()))
+                    break;
+            }
             drawn = 0;
             QTest::qWait(ms);
             return drawn;

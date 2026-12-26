@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 
 // One short fact on the sheet beside others like it: what to know before
 // pressing the main button.
@@ -15,9 +14,6 @@ Rectangle {
     Accessible.name: title
     Accessible.description: detail
     Accessible.focusable: true
-    Layout.fillWidth: true
-    Layout.fillHeight: true
-    Layout.preferredWidth: 1
     implicitHeight: words.implicitHeight + 28
     radius: theme.cardRadius
     color: theme.inset
