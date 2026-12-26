@@ -385,7 +385,10 @@ void Backup::sayTrouble()
                                      QStringLiteral("cut")};
     if (itself.contains(text(m_status, "failed")))
         return;
-    m_why = QStringLiteral("The last try didn't finish. ") + text(m_status, "why");
+    m_why = text(m_status, "why");
+    // The backup itself went well then.
+    if (text(m_status, "failed") != QLatin1String("no-password"))
+        m_why.prepend(QStringLiteral("The last try didn't finish. "));
     Q_EMIT changed();
 }
 
@@ -864,7 +867,7 @@ void Backup::run()
             if (answer.contains(QStringLiteral("needed")))
                 m_short = answer;
         } else if (error != QLatin1String("unplugged") && error != QLatin1String("damaged") && error != QLatin1String("away")
-                   && error != QLatin1String("busy")) {
+                   && error != QLatin1String("busy") && error != QLatin1String("no-password")) {
             fail(answer);
             return;
         }

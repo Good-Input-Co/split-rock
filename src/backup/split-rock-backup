@@ -120,6 +120,7 @@ WORDS = {
     "no-restic": "The part that makes backups, restic, isn't installed.",
     "away": "The backup drive isn't plugged in.",
     "none": "No backup has been set up here yet.",
+    "no-password": "Only this computer can open the backup: your password doesn't any more. Change it here, and it does again.",
     "failed": "The backup stopped for a reason it didn't give.",
 }
 
@@ -378,7 +379,8 @@ def about(backup):
     # about.json is written again with every backup, so it is what a bad drive
     # loses first. The files are all there without it: the folder's name tells
     # whose they are, and the password whether it is the right one.
-    if all(os.path.exists(os.path.join(backup, "files", one)) for one in ("config", "keys", "snapshots")):
+    if all(os.path.isdir(os.path.join(backup, "files", one)) for one in ("keys", "snapshots")) \
+            and any(os.path.exists(os.path.join(backup, *one)) for one in (("files", "config"), ("spare",))):
         person, _, computer = os.path.basename(backup.rstrip("/")).partition(" on ")
         return {"id": "", "person": person, "computer": computer, "made": None, "last": None}
     return {}
@@ -387,7 +389,9 @@ def about(backup):
 def refuse_shut(backup):
     """On a drive that keeps Linux's owners, what another account number wrote
     is closed to this one, whatever the password."""
-    if not os.access(os.path.join(backup, "files", "config"), os.R_OK):
+    files = os.path.join(backup, "files")
+    config = os.path.join(files, "config")
+    if not os.access(files, os.R_OK | os.X_OK) or (os.path.lexists(config) and not os.access(config, os.R_OK)):
         raise Refused("shut", "This backup was made by another account, and its drive keeps it closed to yours.")
 
 
@@ -441,6 +445,9 @@ them (restic.net). In the folder this note is in:
     restic -r files snapshots
     restic -r files restore latest --target FOLDER
 
+If restic says the config file or a key is damaged, the folder "spare" has a
+second copy of both.
+
 Nothing in this folder should be renamed, moved or deleted by hand.
 """
 
@@ -488,9 +495,9 @@ def all_down(backup):
 def sweep(files):
     """What the power going leaves of a file that had just got its name on a
     FAT drive: the name, with nothing in it. restic then opens no date at all,
-    though every finished one is whole. The same goes for one date or one key
-    with a bad spot in it: it opens nothing itself any more, and is set aside
-    so that the others do. Whether there was any."""
+    though every finished one is whole. The same goes for one date, one key or
+    one list of what is where with a bad spot in it: it opens nothing itself
+    any more, and is set aside so that the others do. Whether there was any."""
     found = False
     for kind in ("snapshots", "keys", "index", "locks"):
         try:
@@ -499,27 +506,58 @@ def sweep(files):
                     continue
                 if one.stat(follow_symlinks=False).st_size == 0:
                     os.unlink(one.path)
-                    found = True
-                elif kind in ("snapshots", "keys") and not is_itself(one.path):
+                # Asked twice: a drive can stumble once over what is whole.
+                elif kind != "locks" and not is_itself(one.path) and not is_itself(one.path):
                     aside = os.path.join(os.path.dirname(files), "broken", kind)
                     os.makedirs(aside, exist_ok=True)
                     os.replace(one.path, os.path.join(aside, one.name))
-                    found = True
+                else:
+                    continue
+                found = True
+                spare = os.path.join(os.path.dirname(files), "spare", kind, one.name)
+                if kind == "keys" and checksum(spare) == one.name:
+                    put_whole(spare, one.path)
         except OSError:
             # A drive that can only be read, say. What there is to say comes next.
             pass
     return found
 
 
+def checksum(path):
+    """The checksum of what is in a file, or "" where it can't be read."""
+    found = hashlib.sha256()
+    try:
+        with open(path, "rb") as file:
+            # From the drive itself, not from what is still in memory.
+            os.posix_fadvise(file.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+            for part in iter(lambda: file.read(1 << 20), b""):
+                found.update(part)
+    except OSError as error:
+        if error.errno not in (errno.EIO, errno.ENOENT, errno.ENOTDIR):
+            raise
+        return ""
+    return found.hexdigest()
+
+
 def is_itself(path):
     """Whether one of restic's files holds what its name says: that is the
     checksum of what is in it."""
+    found = checksum(path)
+    # A bad spot counts only while the drive itself still answers.
+    return found == os.path.basename(path) \
+        or (not found and not answers(os.path.dirname(os.path.dirname(os.path.dirname(path)))))
+
+
+def put_whole(source, target):
+    """A copy in a file's place, there only once all of it is on the drive."""
+    part = "{}-tmp-{}".format(target, os.getpid())
     try:
-        with open(path, "rb") as file:
-            return hashlib.sha256(file.read(1 << 24)).hexdigest() == os.path.basename(path)
-    except OSError as error:
-        # A bad spot, while the drive itself still answers.
-        return error.errno != errno.EIO or not answers(os.path.dirname(os.path.dirname(os.path.dirname(path))))
+        copy_what_reads(source, part)
+        os.replace(part, target)
+    finally:
+        if os.path.exists(part):
+            os.unlink(part)
+    keep_name(target)
 
 
 def answers(backup):
@@ -555,6 +593,8 @@ def copy_what_reads(source, target):
                     if error.errno != errno.EIO:
                         raise
             at += much
+        new.flush()
+        os.fsync(new.fileno())
 
 
 def mend_cache():
@@ -577,13 +617,71 @@ def settle_in():
     LIBC.prctl(1, signal.SIGINT)
 
 
+def own_folder():
+    """Where this job may put copies of pieces of the backup. What one that was
+    cut short left there goes."""
+    for name in os.listdir(KEPT) if os.path.isdir(KEPT) else ():
+        if re.fullmatch("around-[0-9]+", name) and (name[7:] == str(os.getpid()) or not os.path.exists("/proc/" + name[7:])):
+            shutil.rmtree(os.path.join(KEPT, name), ignore_errors=True)
+    return os.path.join(KEPT, "around-{}".format(os.getpid()))
+
+
 class Restic:
     """One backup, and the key or password that opens it."""
 
     def __init__(self, backup, secret):
         self.backup, self.secret = backup, secret
         self.files = os.path.join(backup, "files")
+        self.from_spare()
         self.swept = sweep(self.files)
+
+    def from_spare(self):
+        """Without its config file, or with no key at all, nobody opens the
+        backup. Both are small and lie on the drive twice."""
+        spare, config = os.path.join(self.backup, "spare"), os.path.join(self.files, "config")
+        try:
+            for name in [n for n in os.listdir(spare) if re.fullmatch("config-[0-9a-f]{64}", n)] if os.path.isdir(spare) else ():
+                kept, was = os.path.join(spare, name), checksum(config)
+                if name == "config-" + was or name != "config-" + checksum(kept):
+                    continue
+                # It never changes, unless somebody has restic change it by hand.
+                if was and os.path.getsize(config):
+                    try:
+                        if self.run("cat", "config", "--no-lock", whole=[])[0] == 0:
+                            continue
+                    except Refused as refused:
+                        if refused.why != "damaged":
+                            continue
+                put_whole(kept, config)
+            keys, kept = os.path.join(self.files, "keys"), os.path.join(spare, "keys")
+            if os.path.isdir(kept) and not (os.path.isdir(keys) and os.listdir(keys)):
+                os.makedirs(keys, exist_ok=True)
+                for name in os.listdir(kept):
+                    if checksum(os.path.join(kept, name)) == name:
+                        put_whole(os.path.join(kept, name), os.path.join(keys, name))
+        except OSError:
+            # A drive that can only be read, say. What there is to say comes next.
+            pass
+
+    def keep_spare(self):
+        """The second copy of what from_spare brings back, as it is now."""
+        spare, keys = os.path.join(self.backup, "spare"), os.path.join(self.files, "keys")
+        os.makedirs(os.path.join(spare, "keys"), exist_ok=True)
+        now = {"config-" + checksum(os.path.join(self.files, "config")): os.path.join(self.files, "config")}
+        now.update({"keys/" + name: os.path.join(keys, name) for name in os.listdir(keys)
+                    if checksum(os.path.join(keys, name)) == name})
+        for name, source in now.items():
+            if checksum(os.path.join(spare, name)) != name[-64:]:
+                put_whole(source, os.path.join(spare, name))
+        for name in [*os.listdir(spare), *("keys/" + name for name in os.listdir(os.path.join(spare, "keys")))]:
+            if name != "keys" and name not in now:
+                os.unlink(os.path.join(spare, name))
+
+    def password_opens(self):
+        """Whether a password's key is still on the drive, whole. Which key is
+        whose can be read without opening any."""
+        keys = os.path.join(self.files, "keys")
+        return any((read_json(os.path.join(keys, name)) or {}).get("username") == "password" for name in os.listdir(keys))
 
     def tidy(self, most):
         """Takes off the drive what no date needs, and leaves at most this much
@@ -734,7 +832,7 @@ class Restic:
     def around_spots(self, *arguments, **more):
         """Runs restic so that a spot the drive can't read costs only what is in
         it, without the wait."""
-        folder, seen, tried = os.path.join(KEPT, "around"), self, set()
+        folder, seen, tried = own_folder(), self, set()
         try:
             while True:
                 try:
@@ -747,10 +845,47 @@ class Restic:
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
+    def pieces(self, start):
+        """The pieces whose names begin so."""
+        folder = os.path.join(self.files, "data", start[:2])
+        return [name for name in (os.listdir(folder) if os.path.isdir(folder) else ()) if re.fullmatch("[0-9a-f]{64}", name)
+                and name.startswith(start)]
+
+    def fill_spots(self, piece):
+        """Puts a copy in a piece's place that can be read from end to end,
+        with nothing in the spots the drive can't read. What else is in it can
+        then be taken out of it, and what was in the spots be put in again."""
+        path = os.path.join(self.files, "data", piece[:2], piece)
+        try:
+            with open(path, "rb") as file:
+                while file.read(1 << 20):
+                    pass
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            if error.errno != errno.EIO or not answers(self.backup):
+                raise
+            put_whole(path, path)
+
+    def past_spots(self, *arguments, **more):
+        """Runs restic on the backup where it is, without the wait at a spot
+        the drive can't read."""
+        tried = set()
+        while True:
+            try:
+                return self.run(*arguments, spots=True, **more)
+            except BadSpot as spot:
+                if str(spot) in tried:
+                    raise Refused("damaged")
+                tried.add(str(spot))
+                self.tidy_locks()
+                for piece in self.pieces(str(spot)):
+                    self.fill_spots(piece)
+
     def lines(self, *arguments, each=None):
         """What a command that only reads answers, or the reason it can't."""
         found = []
-        code, wrong = self.run(*arguments, each=each or found.append)
+        code, wrong = self.around_spots(*arguments, each=each or found.append)
         if code:
             raise Refused("damaged", log=[w for _, w in wrong[-5:]])
         return found
@@ -799,7 +934,7 @@ class Restic:
         restic is at work here, as tidy_locks makes sure."""
         for at, _, names in os.walk(self.backup):
             for name in names:
-                if re.fullmatch(r"[0-9a-f]{64}-tmp-[0-9]+", name) or re.fullmatch(r"\.trying-[0-9a-f]{8}", name):
+                if re.fullmatch(r"(config-)?([0-9a-f]{64}|config)-tmp-[0-9]+", name) or re.fullmatch(r"\.trying-[0-9a-f]{8}", name):
                     try:
                         os.unlink(os.path.join(at, name))
                     except OSError:
@@ -808,23 +943,21 @@ class Restic:
     def mend(self, broken):
         """Puts right what can be: the list of what is where, and pieces that
         went bad, which this backup then puts in again from the files here."""
-        code, wrong = self.run("check")
+        code, wrong = self.past_spots("check")
         if not code and not broken:
             return
-        self.run("repair", "index")
+        self.past_spots("repair", "index")
         broken = sorted(set(broken) | broken_in(wrong))[:500]
+        for piece in broken:
+            self.fill_spots(piece)
         if broken:
             # restic puts its own copies of them in the folder it runs in.
-            folder = os.path.join(KEPT, "around")
-            os.makedirs(folder, mode=0o700, exist_ok=True)
+            folder = own_folder()
+            os.makedirs(folder, mode=0o700)
             try:
                 self.run("repair", "packs", *broken, folder=folder)
             finally:
                 shutil.rmtree(folder, ignore_errors=True)
-
-    def sound(self, *how):
-        code, _ = self.run("check", *how)
-        return code == 0
 
 
 def broken_in(wrong):
@@ -925,6 +1058,7 @@ def opened(backup):
     if theirs.swept:
         # The list of what is where may have been among it.
         try:
+            theirs.tidy_locks()
             theirs.run("repair", "index")
         except Refused as refused:
             if refused.why == "password":
@@ -995,6 +1129,7 @@ def start(folder, how=""):
         write_private(key_path(which), key)
         made = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
         write_about(backup, {"format": 1, "id": which, "person": person, "computer": computer, "made": made})
+        maker.keep_spare()
         with open(os.path.join(backup, "How to get these files back.txt"), "w", encoding="utf-8", newline="\r\n") as file:
             file.write(GUIDE.format(person=person, computer=computer))
         remember({}, id=which, backup=backup, drive=drive, label=label, made=made,
@@ -1060,12 +1195,21 @@ def set_password():
         # The old one goes only once the new one has been seen to open it.
         Restic(ours.backup, secret).answer("cat", "config")
         left = 0
+        # Nor may a second copy of it open the backup again.
+        shutil.rmtree(os.path.join(ours.backup, "broken", "keys"), ignore_errors=True)
         for old in before:
+            try:
+                os.unlink(os.path.join(ours.backup, "spare", "keys", old))
+            except FileNotFoundError:
+                pass
             try:
                 code, _ = ours.run("key", "remove", old)
             except Refused:
                 code = 1
             left += code != 0
+        ours.keep_spare()
+        if note.get("failed") == "no-password":
+            remember(note, failed="")
     # Somebody whose password got out must know if it still opens the backup.
     say(changed=True, old_opens=left > 0)
 
@@ -1204,7 +1348,7 @@ def daily():
                 raise
         Quiet.steps = True
         with awake(True):
-            run_backup()
+            run_backup(by_itself=True)
     except (Refused, OSError) as error:
         # What this says is kept in the system's log, where the names of a
         # person's files don't belong.
@@ -1214,7 +1358,7 @@ def daily():
             subprocess.run([UDISKS, "unmount", "--no-user-interaction", "-b", device], capture_output=True)
 
 
-def run_backup():
+def run_backup(by_itself=False):
     with one_at_a_time():
         note, ours, begun = remembered(), None, False
         tried = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
@@ -1228,7 +1372,7 @@ def run_backup():
             # Written before anything else, so a power cut counts as cut short.
             unclean, begun = note.get("unclean"), True
             remember(note, unclean=True, tried=tried)
-            answer = back_up(note, ours, unclean)
+            answer = back_up(note, ours, unclean, by_itself)
         except (Refused, OSError) as error:
             why = word_for(error)
             if begun and why == "away":
@@ -1244,7 +1388,10 @@ def run_backup():
     say(**answer)
 
 
-def back_up(note, ours, unclean):
+OLDER = "Part of this backup is damaged. What you have now is safe in it, but some older dates may not come back whole."
+
+
+def back_up(note, ours, unclean, by_itself=False):
     ours.tidy_locks()
     # What a check found broken would be taken for good, and left out again.
     unclean = unclean or ours.swept or note.get("sound") is False
@@ -1269,30 +1416,61 @@ def back_up(note, ours, unclean):
         elif kind == "summary":
             found.update(line)
 
-    code, wrong = ours.run("backup", "--exclude-caches", *left_out, "--tag", TAG,
-                           "--host", socket.gethostname(), "--", HOME, each=each, watch_room=True)
+    def copy(**how):
+        return ours.run("backup", "--exclude-caches", *left_out, "--tag", TAG,
+                        "--host", socket.gethostname(), "--", HOME, each=each, watch_room=True, **how)
+
+    try:
+        code, wrong = copy(spots=True)
+    except BadSpot as spot:
+        # The last date's own lists are in it. Mended, it is all put in again.
+        unclean = True
+        ours.tidy_locks()
+        say(step="mend")
+        ours.mend(ours.pieces(str(spot)))
+        code, wrong = copy()
     if not found.get("snapshot_id"):
         raise Refused("failed", log=[w for _, w in wrong[-5:]])
     # Some files couldn't be read: the rest is backed up, and they are named.
     # What a cut left out of the last one is said too, though it goes in now.
     missed = sorted({below_home(item) for item, words in wrong if item and "storing the file again" not in words}) \
         if code == 3 else []
-    if unclean and not ours.sound():
-        raise Refused("damaged", "Part of this backup is damaged. What you have now is safe in it, but some older "
-                                 "dates may not come back whole.")
+    holes, lost = 0, []
+    if unclean:
+        holes, words = ours.past_spots("check")
+        if holes and note.get("holes"):
+            # Looked for twice, a day apart, and gone from here too. The older
+            # dates go on without those files, and are whole again themselves.
+            ours.run("repair", "snapshots", "--forget")
+            holes, words = ours.run("check")
+        lost = unreadable(ours, " ".join(w for _, w in words)) if holes else []
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     last = {"time": now, "date": found["snapshot_id"], "files": found.get("total_files_processed", 0),
             "size": found.get("total_bytes_processed", 0), "added": found.get("data_added_packed", 0),
             "missed": len(missed)}
     # From here the date is safe; thinning out old ones can be cut short.
-    remember(note, unclean=False, failed="", reached=None, last=last, missed=missed[:1000],
+    remember(note, unclean=bool(holes), holes=bool(holes), failed="", reached=None, last=last, missed=missed[:1000],
+             lost=lost or (note.get("lost") if holes else []),
              **({"sound": None, "broken": []} if note.get("sound") is False else {}))
+    if holes:
+        raise Refused("damaged", OLDER)
     try:
         write_about(ours.backup, dict(read_json(os.path.join(ours.backup, "about.json")), last=now))
+        ours.keep_spare()
         thin_out(note, ours)
     except (OSError, Refused):
         # The new date is whole; the next backup looks the drive over first.
         remember(note, unclean=True)
+    if by_itself:
+        look_over(note, ours)
+    # A date that was set aside is gone from the list: said once.
+    aside = os.path.join(ours.backup, "broken", "snapshots")
+    aside = sorted(os.listdir(aside)) if os.path.isdir(aside) else []
+    if set(aside) - set(note.get("aside") or []):
+        remember(note, aside=aside)
+        raise Refused("damaged", OLDER)
+    if not ours.password_opens():
+        raise Refused("no-password")
     return dict(done=True, missed=missed[:1000], free=room_on(ours.backup),
                 **{k: last[k] for k in ("date", "time", "files", "size", "added")})
 
@@ -1312,6 +1490,24 @@ def thin_out(note, ours):
         code, _ = ours.tidy("10%")
         if code == 0:
             remember(note, thinned=int(time.time()))
+
+
+def look_over(note, ours):
+    """Once a week a sixteenth of the backup is read from end to end, so a
+    drive that is wearing out is found while the files are still here."""
+    if 0 <= time.time() - note.get("looked", 0) <= 7 * 86400:
+        return
+    part = note.get("part", 0) % 16 + 1
+    try:
+        code, wrong = ours.around_spots("check", "--read-data-subset", "{}/16".format(part))
+    except (OSError, Refused):
+        # Pulled out or stopped meanwhile: the backup itself is done.
+        return
+    remember(note, looked=int(time.time()), part=part)
+    if code:
+        remember(note, sound=False, broken=sorted(broken_in(wrong))[:500],
+                 lost=unreadable(ours, " ".join(words for _, words in wrong)))
+        raise Refused("damaged")
 
 
 def give_room_back(ours):
@@ -1334,6 +1530,8 @@ def remove(dates):
             raise Refused("newest", "The newest backup always stays.")
         free = room_on(ours.backup)
         ours.clear_halves()
+        if ours.swept:
+            ours.mend([])
         # Cut short here, the next backup looks the drive over first.
         unclean = note.get("unclean")
         remember(note, unclean=True)
@@ -1467,7 +1665,7 @@ def weigh(backup, date):
             part[0] += 1
             part[1] += node.get("size", 0)
 
-    code, wrong = theirs.run("ls", "--no-lock", row["id"], each=each)
+    code, wrong = theirs.around_spots("ls", "--no-lock", row["id"], each=each)
     if code:
         raise Refused("damaged", log=[w for _, w in wrong[-5:]])
     say(items=[{"name": name, "files": files, "size": size} for name, (files, size) in sorted(parts.items())])
@@ -1488,7 +1686,7 @@ def restore(backup, date, paths):
                 if node["type"] != "dir":
                     coming[path] = node.get("size", 0)
 
-        code, wrong = theirs.run("ls", "--no-lock", row["id"], each=each)
+        code, wrong = theirs.around_spots("ls", "--no-lock", row["id"], each=each)
         if code:
             # It stops at the first folder it can't read, and says nothing of
             # those after it. The home's own list still has them all.
@@ -1559,14 +1757,15 @@ def bring(theirs, row, home, stage, chosen):
             say(step="bring", done=line.get("bytes_restored", 0), total=line.get("total_bytes", 0),
                 files=line.get("files_restored", 0))
 
-    code, wrong = theirs.around_spots("restore", "--no-lock", "{}:{}".format(row["id"], home), "--target", stage, "--verify",
-                                      *(x for p in sorted(chosen) for x in ("--include", pattern("/" + p))), each=each)
-    bad = {path for path, _ in wrong if path}
-    if code and not bad:
-        raise Refused("damaged", log=[w for _, w in wrong[-5:]])
     def below(path):
         return re.sub("^(" + re.escape(stage) + "|" + re.escape(home) + ")?/", "", path)
 
+    code, wrong = theirs.around_spots("restore", "--no-lock", "{}:{}".format(row["id"], home), "--target", stage,
+                                      "--verify", *(x for p in sorted(chosen) for x in ("--include", pattern("/" + p))),
+                                      each=each)
+    bad = {path for path, _ in wrong if path}
+    if code and not bad:
+        raise Refused("damaged", log=[w for _, w in wrong[-5:]])
     return {below(path) for path in bad}, {below(path) for path, words in wrong if path and re.search(r"<tree/|\btree\b", words)}
 
 

@@ -98,6 +98,14 @@ class Computer:
         raise AssertionError("it ended before anything was copied")
 
 
+def spoil(path):
+    """A spot gone bad in the middle of a file."""
+    held = bytearray(path.read_bytes())
+    held[len(held) // 2:len(held) // 2 + 8] = bytes(8)
+    path.chmod(0o600)
+    path.write_bytes(held)
+
+
 def slow_restic(folder):
     """restic at the pace of an old USB drive, so it can be stopped halfway."""
     path = Path(folder) / "slow-restic"
@@ -523,6 +531,46 @@ class PulledOut(Case):
         path.write_bytes(path.read_bytes()[:-9] + b"012345678")
         self.comes_back(self.backup, "latest", self.was, "after")
 
+    def test_one_bad_list_of_what_is_where(self):
+        """On a new computer, which has no copy of its own to go by."""
+        [index] = Path(self.backup, "files", "index").iterdir()
+        spoil(index)
+        self.comes_back(self.backup, "latest", self.was, "after")
+        self.well(self.pat.ask("run"))
+        self.assertTrue(self.pat.ask("check", "all")["sound"])
+
+    def test_the_small_files_everything_hangs_on(self):
+        files = Path(self.backup, "files")
+        config, keys = files / "config", files / "keys"
+        whole = config.read_bytes()
+
+        def emptied():
+            config.chmod(0o600)
+            config.write_bytes(b"")
+
+        for number, harm in enumerate((config.unlink, emptied, lambda: spoil(config), lambda: shutil.rmtree(keys),
+                                       lambda: [spoil(key) for key in keys.iterdir()])):
+            harm()
+            self.comes_back(self.backup, "latest", self.was, "after{}".format(number))
+            self.assertEqual(config.read_bytes(), whole)
+            self.well(self.pat.ask("run"))
+        self.assertTrue(self.pat.ask("check", "all")["sound"])
+
+    def test_a_password_that_no_longer_opens_it_is_said(self):
+        for folder in ("files", "spare"):
+            for key in Path(self.backup, folder, "keys").iterdir():
+                if json.loads(key.read_text())["username"] == "password":
+                    spoil(key)
+        self.assertEqual(self.pat.ask("run")["error"], "no-password")
+        status = self.pat.ask("status")
+        self.assertEqual(status["failed"], "no-password")
+        self.assertGreater(status["last"]["time"], status["made"])
+        self.assertTrue(self.pat.ask("password", password="another long one")["changed"])
+        self.assertEqual(self.pat.ask("status")["failed"], "")
+        self.well(self.pat.ask("run"))
+        new = Computer(self.base / "new", "pat")
+        self.well(new.ask("restore", self.backup, "latest", password="another long one"))
+
     def test_nothing_is_packed_again_on_fat(self):
         """Not even small pieces into one: the old ones would go before FAT has
         the new one down."""
@@ -746,6 +794,34 @@ class Trouble(Case):
         self.assertTrue(self.pat.ask("check", "all")["sound"])
         self.comes_back(backup, "latest", was, "after")
 
+    def test_what_is_gone_for_good_is_said_and_then_let_go(self):
+        """Damage in an older date, in files that aren't here any more either."""
+        for number in range(3):
+            self.pat.write("Videos/{}.mp4".format(number), self.noise(2 * MB))
+        backup = self.started()
+        first = self.well(self.pat.ask("run"))["date"]
+        pieces = [p for p in Path(backup, "files", "data").rglob("*") if p.is_file() and p.stat().st_size > MB]
+        (self.pat.home / "Videos/0.mp4").unlink()
+        self.pat.write("Documents/new.txt", "new")
+        self.well(self.pat.ask("run"))
+        for piece in pieces:
+            spoil(piece)
+        self.assertEqual(self.pat.ask("check", "all")["error"], "damaged")
+        was = self.pat.ask("status")["last"]
+        said = self.pat.ask("run")
+        if "done" not in said:
+            self.assertEqual(said["error"], "damaged")
+            now = self.pat.ask("status")
+            self.assertGreater(now["last"]["time"], was["time"])
+            self.assertEqual([one["path"] for one in now["lost"]], ["Videos/0.mp4"])
+        # What is here is whole again at once, and the next one is quiet.
+        self.comes_back(backup, "latest", picture(self.pat.home, dot=False), "between")
+        self.well(self.pat.ask("run"))
+        self.assertTrue(self.pat.ask("check", "all")["sound"])
+        self.assertEqual(len(self.pat.ask("dates", backup)["dates"]), 4)
+        self.assertNotIn(first, [row["date"] for row in self.pat.ask("dates", backup)["dates"]])
+        self.assertEqual(self.pat.ask("status")["lost"], [])
+
     def test_something_else_called_backups(self):
         usb = self.drive()
         (usb / "Backups").symlink_to(self.base)
@@ -802,6 +878,25 @@ class EveryDay(Case):
         self.assertEqual(self.pat.ask("daily"), {"skipped": "away"})
         self.plug()
         self.well(self.pat.ask("daily"))
+
+    def test_a_part_is_read_through_every_week(self):
+        """All of it in sixteen weeks, and what it finds is put in again."""
+        long_ago = {"time": "2026-01-02T08:00:00+00:00"}
+        self.pat.write("Videos/long.mp4", self.noise(MB))
+        self.well(self.pat.ask("daily"))
+        for piece in Path(self.backup, "files", "data").rglob("*"):
+            if piece.is_file() and piece.stat().st_size > MB // 2:
+                spoil(piece)
+        for week in range(16):
+            self.later(looked=0, last=long_ago)
+            said = self.pat.ask("daily")
+            if "error" in said:
+                break
+        self.assertEqual(said["error"], "damaged")
+        self.assertIs(self.pat.ask("status")["sound"], False)
+        self.later(last=long_ago, tried=long_ago["time"])
+        self.well(self.pat.ask("daily"))
+        self.assertTrue(self.pat.ask("check", "all")["sound"])
 
     def test_nothing_set_up(self):
         self.assertEqual(Computer(self.base / "new", "someone").ask("daily"), {"skipped": "none"})
