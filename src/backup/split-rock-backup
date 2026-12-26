@@ -488,18 +488,38 @@ def all_down(backup):
 def sweep(files):
     """What the power going leaves of a file that had just got its name on a
     FAT drive: the name, with nothing in it. restic then opens no date at all,
-    though every finished one is whole."""
+    though every finished one is whole. The same goes for one date or one key
+    with a bad spot in it: it opens nothing itself any more, and is set aside
+    so that the others do. Whether there was any."""
     found = False
-    for kind in ("snapshots", "index", "locks", "keys"):
+    for kind in ("snapshots", "keys", "index", "locks"):
         try:
-            for one in os.scandir(os.path.join(files, kind)):
-                if one.is_file(follow_symlinks=False) and one.stat(follow_symlinks=False).st_size == 0:
+            for one in list(os.scandir(os.path.join(files, kind))):
+                if not one.is_file(follow_symlinks=False) or not re.fullmatch("[0-9a-f]{64}", one.name):
+                    continue
+                if one.stat(follow_symlinks=False).st_size == 0:
                     os.unlink(one.path)
+                    found = True
+                elif kind in ("snapshots", "keys") and not is_itself(one.path):
+                    aside = os.path.join(os.path.dirname(files), "broken", kind)
+                    os.makedirs(aside, exist_ok=True)
+                    os.replace(one.path, os.path.join(aside, one.name))
                     found = True
         except OSError:
             # A drive that can only be read, say. What there is to say comes next.
             pass
     return found
+
+
+def is_itself(path):
+    """Whether one of restic's files holds what its name says: that is the
+    checksum of what is in it."""
+    try:
+        with open(path, "rb") as file:
+            return hashlib.sha256(file.read(1 << 24)).hexdigest() == os.path.basename(path)
+    except OSError as error:
+        # A bad spot, while the drive itself still answers.
+        return error.errno != errno.EIO or not answers(os.path.dirname(os.path.dirname(os.path.dirname(path))))
 
 
 def answers(backup):

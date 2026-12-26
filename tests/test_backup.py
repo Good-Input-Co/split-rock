@@ -506,6 +506,23 @@ class PulledOut(Case):
         self.assertTrue(self.pat.ask("check", "all")["sound"])
         self.comes_back(self.backup, "latest", picture(self.pat.home, dot=False), "after")
 
+    def test_one_bad_date_or_key_does_not_cost_the_others(self):
+        self.pat.write("Documents/new.txt", "new")
+        second = self.well(self.pat.ask("run"))["date"]
+        path = Path(self.backup, "files", "snapshots", second)
+        whole = path.read_bytes()
+        path.chmod(0o600)
+        path.write_bytes(whole[:50] + b"\0" * 9 + whole[59:])
+        self.comes_back(self.backup, self.first, self.was, "between")
+        # The person's password still opens it when this computer's key is bad.
+        listed = subprocess.run(["restic", "--repo", Path(self.backup, "files"), "--no-cache", "--json", "key", "list"],
+                                env=dict(os.environ, RESTIC_PASSWORD=PASSWORD), capture_output=True, text=True)
+        [other] = [key["id"] for key in json.loads(listed.stdout) if key["userName"] != "password"]
+        [path] = Path(self.backup, "files", "keys").glob(other + "*")
+        path.chmod(0o600)
+        path.write_bytes(path.read_bytes()[:-9] + b"012345678")
+        self.comes_back(self.backup, "latest", self.was, "after")
+
     def test_what_was_half_written_does_not_stay(self):
         half = Path(self.backup, "files", "data", "ab", "ab" * 32 + "-tmp-123456")
         trying = Path(self.backup, ".trying-0123abcd")
