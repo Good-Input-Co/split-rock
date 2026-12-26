@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -20 360 340">
 <!-- Protector: the yard and the dog -->
 <g id="hill">
-<path d="M-2000 236Q-700 214-200 232T300 226 900 236 3000 226V1000H-2000z" fill="var(--gn)"/>
+<path d="M-2000 236Q-700 214-200 232T300 226 900 226 3000 226V1000H-2000z" fill="var(--gn)"/>
 </g>
 <g id="yard">
 <path d="M-2000 272Q-300 256 150 268T3000 262V1000H-2000z" fill="var(--g2)"/>
