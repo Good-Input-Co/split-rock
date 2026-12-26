@@ -1,296 +1,345 @@
 # The register and Protector
 
-The register is `split-rock-register`, a program of its own beside Core, Ask
-and the broker. It is a system service: it starts before anyone signs in and
-stays running, so the Helpers' jobs, the one record of what changed and
-Protector's watch keep going whoever is signed in, and before anyone is.
+The register is a system service, `split-rock-register`. It runs the Helpers' jobs
+that change the system, keeps one record of what changed, and holds Protector, the
+security watch. This page covers its safety rules, its jobs and D-Bus interface,
+and what Protector watches.
 
-It holds no password and no standing permission. It runs only the named jobs
-`split-rock-admin` already holds, and Protector's own, and asks the system's
-password prompt (polkit) for every one, on behalf of whoever asked, at the
-moment they ask. The prompt is the same one each job had before: the register
-asks for the job's own action, `io.github.carlsonjm.splitrock.admin.<job>`,
-or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
+- [Safety rules](#safety-rules)
+- [The jobs](#the-jobs), and their D-Bus calls
+- [Moving the Helpers' jobs](#moving-the-helpers-jobs), the `register.conf` file
+- [Bringing a file back](#bringing-a-file-back)
+- [Upkeep](#upkeep)
+- [Where apps come from](#where-apps-come-from)
+- [The record](#the-record)
+- [Protector](#protector)
+- [Files](#files)
 
-## What holds
+The register starts before anyone signs in and stays running, so its jobs and
+Protector don't stop when someone signs out. `install.sh` installs it without
+switching it on. inputOS, a system image that includes Split Rock, switches it on.
 
-- **Named jobs only.** A job outside the table is refused before anything
-  runs. Arguments are checked by `split-rock-admin` itself, as before.
-- **Every change asks.** Each job asks polkit for the caller, every time. A
-  closed or refused prompt runs nothing; it goes to the system journal, not
-  the record, so an ask with no password costs the record nothing. The
-  prompt names what will change: the package, the restore points, the
-  service or the app ("Your password is needed to: Put back what changed
-  between restore points 12 and 13"). The words are built only from
-  arguments that pass `split-rock-admin`'s own checks; anything else gets
-  the job's plain title, and `split-rock-admin` refuses it anyway.
-- **Bounded asks.** At most 200 arguments, 512 characters each and 16 KB in
-  all, and two prompts waiting per account; anything more is refused before
-  anything is written. No job takes a `$`, so an argument holding one is
-  refused: the prompt, the record and the job always see the same words. A caller whose account can't be told is refused.
-- **One change at a time.** A second change while one runs is refused with
-  the same words the package manager uses for a held lock, so the Helpers
-  say what they already say.
-- **Recorded before it runs.** Every allowed change is written to the record
-  as asked and started before it runs, and done or failed after, with
-  its restore points before and after and how to put it back. Jobs that only
-  read are not recorded. A job still running after three hours is stopped.
-- **A change outlives the register.** Each change runs on its own, as a
-  systemd unit of its own (`split-rock-job-ID`), with shutdown and sleep held
-  off while it runs, and keeps its output and its exit code in
-  `/run/split-rock/jobs/ID`. Stopping, restarting or updating the register
-  never stops an update halfway: when the register starts again it finds the
-  change still running and follows it to its end, or finds the end it left
-  and records it. Only a change whose process is gone without an end, as at
-  a power cut, is closed as interrupted. A Helper whose wait ends first,
-  because its card stopped waiting or the register restarted, says the
-  change is still running, not that it failed.
+## Who may ask
+
+Any program a person runs can ask for a job. The register then asks polkit, the
+system's password prompt, whether that person may run it.
+
+- It asks for every change, every time, on behalf of whoever asked.
+- The prompt is the one each job had before the register existed. A Helper's job
+  uses the action `io.github.carlsonjm.splitrock.admin.<job>`, and Protector's jobs
+  use `io.github.carlsonjm.splitrock.protector.<job>`.
+- The register never sees a password, and keeps no administrator rights for the
+  person between jobs.
+- If it can't tell which account is asking, it refuses.
+
+## Safety rules
+
+- **Named jobs only.** The register runs the jobs `split-rock-admin` has, and
+  Protector's. It refuses any other before anything runs. `split-rock-admin` checks
+  the arguments itself.
+- **Every change asks.** A closed or refused prompt runs nothing. It's noted in the
+  system journal, not in the record.
+- **The prompt says what will change:** the package, the restore points, the
+  service or the app, such as "Your password is needed to: Put back what changed
+  between restore points 12 and 13". It uses only arguments that pass
+  `split-rock-admin`'s checks. With any others it shows the job's plain title, and
+  `split-rock-admin` refuses the job.
+- **Limits on a request.** At most 200 arguments, 512 characters each and 16 KB in
+  all, and two prompts waiting for each account. An argument with a `$` is refused,
+  so the prompt, the record and the job always see the same words.
+- **One change at a time.** A second change is refused with the words the package
+  manager uses for a held lock.
+- **Recorded before it runs.** Each allowed change is written to the record as
+  asked and started before it runs, and as done or failed after, with its restore
+  points and how to put it back. Jobs that only read aren't recorded.
+- **A time limit.** A job still running after three hours is stopped.
 - **Rules, not a model.** Protector raises alarms by rules and known-malware
   lists. A model may later raise an alarm of its own, never lower one.
 - **Nothing leaves this computer.** No lookups, no reports, no telemetry.
+
+### A change outlives the register
+
+Restarting, stopping or updating the register never stops a running change.
+
+- Each change runs as a systemd unit of its own, `split-rock-job-ID`. Shutdown and
+  sleep are held off while it runs. Its output and exit code are kept in
+  `/run/split-rock/jobs/ID`.
+- When the register starts again, it finds the change and follows it to its end, or
+  records the end it already reached.
+- Only a change whose process is gone with no end, as after a power cut, is
+  recorded as interrupted.
+- If a Helper stops waiting before the change ends, it says the change is still
+  running, not that it failed.
 
 ## The jobs
 
 | Job | What it does | Asks |
 | --- | --- | --- |
 | `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `restore-repair`, `start-service`, `clear-lock`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
-| `restore-list` | Read only | Not recorded |
-| `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
+| `restore-list` | Lists the restore points | No, at the computer; not recorded |
+| `remote-login on\|off` | Turns the SSH server on or off (below) | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
 | `tightening on\|off` | System tightening: the kernel settings and rarely used modules below | Each time |
-| `quarantine-restore ID` | Puts a set-aside file back where it was, exactly; the prompt and What changed name the file ("Put back “eicar.com”") | Each time |
+| `quarantine-restore ID` | Puts a set-aside file back exactly where it was. The prompt and What changed name the file ("Put back “eicar.com”") | Each time |
 | `quarantine-delete ID` | Deletes a set-aside file for good ("Deleted “eicar.com” for good") | Each time |
 | `startup-off ID` | Sets aside something that starts by itself | Each time |
 | `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Each time |
-| `protector-seen ID` | Closes a warning about a file already set aside (Got it); the file stays set aside | No; not recorded |
+| `protector-seen ID` | Got it: closes a warning about a file already set aside, or about a downloaded installer. It changes nothing else | No; not recorded |
 | `protector-set downloads\|startup\|secrets on\|off` | Turns one of Protector's senses on or off | Each time |
 | `weekly-check` | Runs the weekly security check now | No |
-| `home-copies`, `home-look N FOLDER` | The hourly copies of the caller's own home, and what of theirs is in one folder of one | No; not recorded |
+| `home-copies`, `home-look N FOLDER` | Lists the hourly copies of the caller's own home, and what is in one folder of copy N | No; not recorded |
 | `home-bring N FILE` | Brings one of the caller's own files back from copy N, beside the one they have now ("Brought back “report.odt” from an hourly copy") | No; recorded for them |
 
-On the bus the register is `io.github.carlsonjm.splitrock.Register` on the
-system bus, path `/Register`, interface `io.github.carlsonjm.splitrock.Register1`:
+**Remote login.** On allows keys only: no passwords and no root. The job first
+checks with `sshd -T` that the server will really refuse passwords, and refuses to
+go on if a Match block would change that. It then reloads a server already running
+and limits port 22 in the firewall. Off stops the server and its socket, and
+removes the firewall rule only if the job added it.
+
+On the system bus the register is:
+
+- **Name:** `io.github.carlsonjm.splitrock.Register`
+- **Object:** `/Register`
+- **Interface:** `io.github.carlsonjm.splitrock.Register1`
 
 | Call | Answer |
 | --- | --- |
 | `ProtocolVersion()` | `1` |
-| `Start(job, arguments)` | A ticket; the job's lines come as `Line(ticket, line)` and its end as `Finished(ticket, exit)`, only to the caller. A refused prompt ends with 126, no prompt at all with 127 |
+| `Start(job, arguments)` | A ticket. The job's lines come as `Line(ticket, line)` and its end as `Finished(ticket, exit)`, only to the caller. A refused prompt ends with 126, and no prompt at all with 127 |
 | `Carries()` | Which of the Helpers' jobs the register runs on this computer |
-| `Entries(days)` | The record, folded by change, newest first, as JSON; each person sees their own and the system's, the administrator sees all |
-| `State()` | Its version, what it carries and Protector's state, as JSON |
+| `Entries(days)` | The record as JSON, one entry a change, newest first. Each person sees their own and the system's; the administrator sees all |
+| `State()` | Its version, the Helper jobs it runs and Protector's state, as JSON |
 | `Alerts()` | Protector's open warnings for the caller |
-| `Watch()` | Asks for `Alert(json)` signals; Core calls it at sign-in |
+| `Watch()` | Asks for `Alert(json)` signals. Core calls it at sign-in |
 
-`split-rock-register call JOB ARGUMENTS` runs one job through the register
-from a command line, for tests and for the person setting a computer up.
+From a command line, for tests and for setting a computer up:
+
+| Command | What it does |
+| --- | --- |
+| `split-rock-register call JOB ARGUMENTS` | Runs one job through the register |
+| `split-rock-register carries` | Prints which Helper jobs the register runs |
+
+`serve`, `job` and `bring` are for the register's own use.
 
 ## Moving the Helpers' jobs
 
-The Helpers keep their old path, the password prompt straight to
-`split-rock-admin`, until each job passes on the tablet. `Carries()` reads
-`/etc/split-rock/register.conf`:
+A Helper's job can run in two ways: through the register, or by the password prompt
+starting `split-rock-admin` directly. The direct way is the default.
+`/etc/split-rock/register.conf` lists the jobs that go through the register:
 
 ```ini
 [Register]
 Jobs=update,install,remove
 ```
 
-The section is `[Register]`, not the `[Helpers]` of earlier builds: a
-register from before changes ran apart from it would run an update as its
-own child, which a restart of the register stops halfway. Such a register
-reads only `[Helpers]`, so a computer that still has one keeps the old path
-whatever the file lists.
+- `Jobs=all` moves every one.
+- A job that isn't listed takes the direct way, and so does every job when the
+  register isn't running.
+- The file belongs to the computer, not to a person. A package or a system image
+  sets it.
+- The section must be `[Register]`. Earlier builds read `[Helpers]`, and one of
+  those would stop an update halfway if it restarted. Such a build finds nothing
+  under `[Helpers]`, so its jobs stay on the direct way.
+- What changed's Undo of an old system change (`restore-undo`) follows the file too.
+- `unused` and `kept` only read. The Helpers run them as the person, so the register
+  doesn't offer them.
 
-A job listed there goes through the register; any other job, or any job
-when the register isn't running, takes the old path. `Jobs=all` moves every
-one. The file is the computer's, not the person's, so a job moves on a
-computer when its package says so.
+Until every job is listed, a job started directly and one in the register can run
+at the same time. pacman's own lock keeps package jobs apart. Restore point jobs
+have no such lock.
 
-Every place that asks for one of these jobs follows the file, What changed's
-Undo of an old system change (`restore-undo`) included. `unused` and `kept`
-only read, and the Helpers run them as the person, so the register doesn't
-offer them.
+A job that only reads waits for no change, and each account can have two running.
 
-A job that only reads asks no password on the person's own seat and waits
-for no change, so each account has at most two running at once. If the
-register stops mid-job, `split-rock-register call` ends with 125, as when it
-isn't running; for a change, which runs on by itself, it ends with 124 and
-says it is still running. Protector's switches in `State()` are read at most every half
-minute, and again after any change.
+If the register stops while a job runs, `split-rock-register call` ends with one of
+these:
 
-The order they move in: `restore-list` first, as it
-only reads; then `restore-delete`, `restore-undo` and `restore-repair`; then `update` and
-`update-rest`; then `install`, `remove`, `appstore` and `flatpak-back`; then
-`free-space` and `start-service`. Each moves on inputOS, in
-`inputos-defaults`' `register.conf`, only once it has passed on the tablet.
+| Exit code | When |
+| --- | --- |
+| 125 | The job only read something, or the register wasn't running |
+| 124 | It was a change, which is still running |
 
-While some jobs still take the old path, one change at a time holds only
-inside the register: a job through the password prompt and one through the
-register can run together. pacman's own lock keeps package jobs apart;
-restore point jobs have none. That lasts only while the jobs move.
+`State()` reads Protector's switches at most every half minute, and again after any
+change.
 
-The job runs with the administrator's own `HOME`, `USER` and `LOGNAME`, as
-under the password prompt, for pacman's hooks, gpg and Flatpak's helper.
+A job runs with the administrator's `HOME`, `USER` and `LOGNAME`, as under the
+password prompt, because pacman's hooks, gpg and Flatpak need them.
 
 ## Bringing a file back
 
-inputOS's installer keeps an hourly read-only copy of `/home` (snapper's
-`home` config: 24 hourly and 7 daily). Protector's page lists them by time;
-the person picks one, opens folders in it and brings a file back.
+inputOS keeps hourly read-only copies of `/home` with snapper's `home` settings: 24
+hourly and 7 daily. Protector's page lists them by time. The person picks one, opens
+folders in it and brings a file back. No password is needed at the computer, because
+the files are the person's own.
 
-- **Only their own.** The register opens the copy itself, one folder at a
-  time, following no link; every folder from the person's home down, and
-  the file, must be theirs. `..`, `.` and absolute paths are refused.
-- **Written as them, never over anything.** The file is read in a process
-  of its own, which then becomes the person for good before it writes. The
-  file goes into the same folder of their home today, made again if it went,
-  under its own name if nothing has it now, else as
+- **Only their own.** The register opens the copy one folder at a time and follows
+  no link. Every folder from the person's home down, and the file, must belong to
+  them. It refuses `..`, `.` and absolute paths.
+- **Never over anything.** The file goes into the same folder of their home today,
+  made again if it's gone. If the name is taken, it becomes
   `report (copy from 22 Dec 10:00).odt`. Today's file is never touched.
-- **No password, but recorded.** Looking and bringing back need no password
-  at the person's own seat, as they are the person's own files; each file
-  brought back is a row in What changed, for them alone. At most sixty an
-  hour, one at a time for each person.
-- **Never in the way of a change.** Once it is the person, anything of
-  theirs could stop it or keep it waiting, so it neither waits for nor holds
-  the system's one change at a time, and it is ended after two minutes.
-- **Not saved passwords or keys.** A copy of one would be a file
-  Protector doesn't watch, so those (`~/.ssh`, `~/.gnupg`, the password
-  keepers and the browsers' password files, with their journals) aren't
-  brought back here. They are known by their folders and names, not by what
-  is in the home today, so an old browser profile's are refused too.
+- **Written as them.** A process of its own reads the file, then becomes the person
+  for good before it writes.
+- **Recorded.** Each file brought back is a row in What changed, for them alone. At
+  most sixty an hour, one at a time for each person.
+- **It never blocks a system change.** It runs beside the one change at a time, and
+  is stopped after two minutes.
+- **Not saved passwords or keys.** Protector doesn't watch a copy, so it refuses to
+  bring back `~/.ssh`, `~/.gnupg`, the password keepers, and browsers' password files
+  with their journals. It knows them by folder and name, so an old browser profile's
+  are refused too.
 
 ## Upkeep
 
-Health check looks the computer over while someone is signed in. The register
-also looks once an hour, starting a few minutes after the system starts and
-whether or not anyone is signed in. It says only what a person's own session
-can't see or can't mend without the administrator. Each warning comes as a
-Protector warning for every account, so it waits for whoever signs in next.
+Health check looks the computer over while someone is signed in. The register also
+looks once an hour, from a few minutes after the system starts, whether or not
+anyone is signed in. It reports only what a person's own session can't see, or can't
+fix without the administrator. Each warning is for every account, so it waits for
+whoever signs in next.
 
-| What it watches | Said as | Do it |
+| What it watches | The warning | Do it |
 | --- | --- | --- |
 | A system service listed as failed | "“CUPS Scheduler” stopped working", a notification | Start it again (`start-service`, with the password prompt) |
-| The hourly copies of the homes, where the installer set them up: none newer than three hours once the register has run that long, or their service failed | "The hourly copies of your files stopped", the island | Start it again, when their service failed |
-| Read, write or corruption errors that btrfs counts on the system's drive, more than were already said | "The drive is reporting errors", the island | None: copy your files, then Health check |
-| pacman's lock left behind for ten minutes with no package manager running, and not one that came with the restore point the computer was started from | "An update was cut off", the island | None: Update offers to put it right, or the restore point from before it when a package was left half changed |
-| `no-restore-point` in `/var/lib/split-rock`, or in `/run/split-rock-points` where the drive had no room for it, ten minutes old: a change stopped because no restore point could be taken, and none has been since | "Restore points have stopped", the island | Repair restore points (`restore-repair`, with the password prompt); none when the drive is full, which no repair mends |
+| The hourly copies of the homes, if they're set up: none newer than three hours once the register has run that long, or their service failed | "The hourly copies of your files stopped", the island | Start it again, if their service failed |
+| New read, write or corruption errors that Btrfs counts on the system's drive | "The drive is reporting errors", the island | None. Copy your files, then run Health check |
+| pacman's lock left for ten minutes with no package manager running. A lock that came with a restore point the computer was started from doesn't count | "An update was cut off", the island | None. Update offers to put it right, or offers the restore point from before it if a package was left half changed |
+| A file named `no-restore-point`, ten minutes old. It means a change stopped because no restore point could be taken, and none has been since. It's in `/var/lib/split-rock`, or in `/run/split-rock-points` if the drive had no room | "Restore points have stopped", the island | Repair restore points (`restore-repair`, with the password prompt). None if the drive is full, because a repair can't fix that |
 
-- **Do it** is a button on the warning in Protector. It runs only the one job
-  the warning names, and the register checks that job again and asks for the
-  password as it does for any other. `start-service` and
-  `restore-repair` are offered so far.
-- **Said once.** A warning stays until what it is about clears, then comes
-  down by itself; it is said again only if it comes back. Got it keeps it
-  quiet until it clears; for the drive, until more errors are counted.
-  Starting a service again is followed by a fresh look five seconds later.
-  What it already said lasts a restart.
+- **Do it** is a button on the warning in Protector. It runs only the job the warning
+  names. The register checks the job again and asks for the password. Only
+  `start-service` and `restore-repair` can be offered.
+- **Each warning is said once.** It goes when the problem clears, and is said again
+  only if the problem comes back. Got it keeps it quiet until then. For the drive,
+  Got it keeps it quiet until there are more errors.
+- After a service is started again, the register looks again five seconds later.
+- The register remembers what it has said across a restart.
 
 ## Where apps come from
 
-The source rule: the Helpers install only from sources the system names,
-so an app reaches a person through a store that looked at it first.
+The Helpers install only from the software sources the system names.
 
-- **The system's shelf.** Install an app's `install` job asks pacman what it
-  would bring, the package and everything it needs, and refuses when any of
-  it comes from a source not named. `register.conf`'s `[Sources]` `Repos=`
-  names them; on inputOS, without that line, they are inputOS's own
-  (`inputos`, `core`, `extra`); elsewhere there is no rule. The refusal names
-  each package and its source, and the card says it in those words.
-- **Flatpak.** An app installs only from a source whose address
-  `[Sources]` `Flatpak=` names; on inputOS, Flathub's.
-- **Downloads.** An installer or script for Linux (`.sh`, `.run`,
-  `.AppImage`, `.deb`, `.rpm`, pacman's packages) that Protector checks and
-  finds nothing known in is said once, as a notification: no store looked at
-  it, so run it only if you trust where it came from. Got it needs no
-  password, as for a file already set aside.
-- **Each line on its own.** `Repos=` and `Flatpak=` each fall back to
-  inputOS's own when that line is missing; a line left empty turns that
-  half of the rule off.
-- **Not a lock.** pacman, flatpak and Discover in the person's own hands are
-  theirs to use: the rule is what the Helpers do, not what the computer
-  allows.
+| Source | The rule | Set in `register.conf`, under `[Sources]` |
+| --- | --- | --- |
+| The system's packages | The `install` job asks pacman what it would bring, the package and everything it needs. It refuses if any of it comes from a source not named. The Helper says which package and which source | `Repos=` |
+| Flatpak | An app installs only from a source whose address is named | `Flatpak=` |
+
+- On inputOS, a missing `Repos=` line means `inputos`, `core` and `extra`, and a
+  missing `Flatpak=` line means Flathub's address. On any other system a missing line
+  means no rule.
+- An empty line switches that rule off.
+- pacman, Flatpak and Discover aren't restricted when the person uses them directly.
+
+**Downloads.** If Protector checks a Linux installer or script (`.sh`, `.run`,
+`.AppImage`, `.deb`, `.rpm` or a pacman package) and finds nothing known in it, one
+notification says so. It says no store looked at the file, so run it only if you
+trust where it came from. Got it needs no password.
 
 ## The record
 
-The record is `record.jsonl` in the register's folder, one line per step,
-never rewritten, readable only by the administrator: each person reads their
-own entries through `Entries()`. At 16 MB it moves aside whole as
-`record.1.jsonl`, which is still read, so the record can't fill its folder
-and reading it stays bounded. The folder is `/var/lib/split-rock`, or what
-`SPLIT_ROCK_STATE` says; inputOS sets it to `/var/lib/inputos`, its own
-compartment that restore points never roll back, so the record of a restore
+The record is `record.jsonl` in the register's folder, one line a step. Lines are
+never rewritten. Only the administrator can read the file, and each person reads
+their own entries through `Entries()`. At 16 MB it's renamed `record.1.jsonl`, which
+is still read, and a new one starts.
+
+The folder is `/var/lib/split-rock`, or what `SPLIT_ROCK_STATE` says. inputOS sets it
+to `/var/lib/inputos`, which restore points never roll back, so the record of a
+restore
 survives the restore. What changed reads it for what no other log shows:
 Protector's changes and the warnings it raised.
 
 ## Protector
 
-Protector is the register's watch. Its Helper sits after Health check, and is
-listed only where the register is switched on to start with the system or is
-running: Shuffle installs the register without switching it on, so a Shuffle
-computer has no Protector tile, while inputOS switches it on. What it
-finds comes to Core, which says it as an ordinary notification under
-Protector's own name, on any desktop, and, for what matters at once, opens
-Search's island as well, unless Do Not Disturb is on. A warning closed in
-Protector (kept, seen, or its file put back or deleted) takes its island
-down and refreshes an open Protector window. Putting a file back or deleting
-it closes the warnings about it.
+Protector's Helper comes after Health check in Search. It's listed only if the
+register is switched on to start with the system, or is running. Shuffle doesn't
+switch it on.
+
+Core shows what Protector finds as an ordinary notification under Protector's name.
+For what matters at once it also uses the island, the notice beside Search, unless Do
+Not Disturb is on (`CORE.md` § Protector). When a warning is closed in Protector, or
+its file is put back or deleted, its island goes and an open Protector window
+refreshes.
 
 | Sense | What it watches | When it speaks |
 | --- | --- | --- |
 | Downloads | New and changed files in each person's Downloads folder, once they stop growing, checked by ClamAV (`clamd` when running, else `clamscan`). What a folder holds at the register's first look is taken as already there; a folder that appears later, as Downloads does at a fresh install's first sign-in, is found within half a minute and all of it is checked. A put-back download has a watch of its own, so one written over in place is checked too | A known-malware match is set aside at once, then the island. A file it can't check is only recorded |
 | Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. A sign-in script that only sets harmless variables, as Shuffle's own do, is only recorded. Its first look takes what is there as known |
 | Passwords and keys | Who opens saved browser passwords and cookies, SSH and GnuPG keys and the keyring, through audit watches. Only a read of a watched file counts: any name that leads to it (checked with the file itself, so links and odd spellings count), or, when the name no longer leads anywhere, its own name relative to an open folder with its inode. On btrfs the kernel can tag another compartment's file that shares an inode number, and those are not reads. A link made, read through and removed within the three-second look can't be told from that, and is missed. Looking at a file's labels, details or link without opening it (`ls -l`, `stat`) isn't a read. The watch leaves out the register's own process by its number, so its own checks never feed it; `tests/real-audit.sh` proves that on a real kernel | A program that isn't the browser, the key's own tools, the sign-in screen's helper opening the wallet, or an installed app: the island, once a day per program |
-| Accounts | The list of accounts | A new administrator account: the island. A new person: a notification |
+| Accounts | The list of accounts | A new account with the administrator's number, 0: the island. A new person, numbered 1000 to 59999: a notification |
 | Preloading | `/etc/ld.so.preload` | Anything in it: the island |
 
-**Set aside** is Protector's quarantine. A file set aside is copied into the
-register's folder with no permissions, then removed from where it was only if
-it is still the same file. Put back restores it with its owner, permissions
-and name, beside a new file if the name was taken. A download put back isn't
-checked again while its contents stay the same; anything else at that path
-is a new download. Nothing is ever deleted on
-its own: only Delete for good, by the person, deletes. No link is followed,
-anywhere along a path. Only the very file that was checked is set aside, by
-its device and inode. Something set to start by a link in a `.wants` folder
-is set aside as the link: Protector never reads or touches what a link
-points to outside its own units folder. At most 200 items are kept; past
-that, Protector asks the person to delete some.
+- Protector gives at most twenty warnings of one kind to one person in an hour, then
+  one that says more came. This stops a program from flooding the record to hide
+  something.
+- It checks downloads one at a time, for at most five minutes each. At most 500 wait;
+  any more are recorded as not checked.
 
-Protector says at most twenty warnings of one kind for one person in an
-hour, then one saying more came, so nothing planted can wash the record
-away.
+What Protector can miss is in `LIMITATIONS.md`.
 
-Downloads are checked one at a time, each for at most five minutes, with at
-most 500 waiting; more than that are noted as not checked.
+### Set aside
 
-**System tightening** is kernel settings (`sysctl.d`) that hide kernel
-addresses and logs from apps, stop one app reading another's memory, refuse
-loading a new kernel in place, and refuse network redirects, and a block on
-rarely used network protocols and old file systems (`modprobe.d`). It keeps
-every file system a person plugs in: exFAT, NTFS, UDF, HFS+. Its two files
-ship inactive under `share/split-rock/protector`. On links each from
-`/etc/sysctl.d` and `/etc/modprobe.d`; off links them to `/dev/null`, so the
-choice stays made, and the modules come back at the next start. On inputOS
-(`ID=inputos` in `/etc/os-release`) the register switches it on the first
-time it starts, and records that; anywhere else it waits for the person. Once
-either link exists, the register never touches it again. It sets
-`kernel.kptr_restrict`, `kernel.dmesg_restrict` and `kernel.yama.ptrace_scope`
-(1), so nothing else should set them.
+Protector sets a file aside instead of deleting it. It copies the file into the
+register's folder with no permissions. Then it removes the file from where it was,
+only if it's still the same file.
 
-**Audit watches** record changes to accounts, `sudo` and polkit rules, login
-settings, the SSH server's settings, autostart folders and preloading, so a
-change is in the system's audit log even when nothing asked.
+- **Put back** returns it with its owner, permissions and name. If the name is taken,
+  it goes beside the new file.
+- **Delete for good** is the only thing that deletes it, and only the person can.
+- A download that was put back isn't checked again while its contents stay the same.
+  Anything else at that path is a new download.
+- Protector follows no link anywhere along a path. It sets aside only the very file it
+  checked, known by its device and inode.
+- Something set to start by a link in a `.wants` folder is set aside as the link.
+  Protector never reads or touches what a link points to outside its own units folder.
+- At most 200 items are kept. After that, Protector asks the person to delete some.
 
-**The weekly check** runs Lynis once a week and keeps its hardening index and
-warnings. The Health check's Security check row shows it: good, warnings to
-copy for help, or worth a look when the check stopped running.
+### System tightening
+
+System tightening is two files of settings that make the system harder to attack.
+They ship switched off in `share/split-rock/protector`:
+
+| File | What it does |
+| --- | --- |
+| `sysctl.conf` | Kernel settings. They hide kernel addresses and logs from apps, stop one app reading another's memory, and refuse loading a new kernel in place. They also limit BPF, unsafe use of links in shared folders, and network redirects |
+| `modprobe.conf` | Blocks rarely used network protocols and old file systems. It keeps every file system a person is likely to plug in: exFAT, NTFS, UDF and HFS+ |
+
+- **On** links each from `/etc/sysctl.d` and `/etc/modprobe.d`, as
+  `60-split-rock-protector.conf`.
+- **Off** links them to `/dev/null`, so the choice is remembered. The system's own
+  values come back at the next start.
+- On inputOS (`ID=inputos` in `/etc/os-release`) the register switches it on the first
+  time it starts, and records that. On any other system it waits for the person. Once
+  either link exists, the register never changes it again.
+- It sets `kernel.kptr_restrict`, `kernel.dmesg_restrict` and
+  `kernel.yama.ptrace_scope` (1), so nothing else should set them.
+
+### Audit watches
+
+The audit watches put a line in the system's audit log when something changes
+accounts, `sudo` and polkit rules, sign-in settings, the SSH server's settings,
+autostart folders or preloading. They also log each use of `sudo`, `pkexec` and `su`.
+The rules are in `data/protector/60-split-rock-protector.rules`.
+
+### The weekly check
+
+Once a week the register runs Lynis, a security checker, and keeps its score and
+warnings. Health check's Security check row shows the result: good, warnings to copy
+for help, or worth a look if the check stopped running.
 
 ## Files
 
-| Where | What |
+In the register's folder:
+
+| File | What it holds |
 | --- | --- |
-| `record.jsonl` | The record |
+| `record.jsonl`, `record.1.jsonl` | The record, and the older part of it |
 | `protector/settings.json` | Which senses are on, and the programs allowed to read each kind of secret |
-| `protector/known.json` | What starts by itself and the accounts, as last seen; the last weekly check |
+| `protector/known.json` | What starts by itself and the accounts, as last seen; the last weekly check; what upkeep has said; downloads that were put back |
 | `protector/alerts.json` | Open warnings, at most 200 |
 | `protector/set-aside/` | What is set aside, each with its own description |
+| `protector/weekly-check.dat`, `protector/weekly-check.log` | Lynis's last report and log |
+
+Elsewhere:
+
+| Path | What it holds |
+| --- | --- |
+| `/etc/split-rock/register.conf` | Which jobs the register runs, and the software sources |
+| `/run/split-rock/jobs/` | Each running change's output and exit code |

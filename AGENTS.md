@@ -1,81 +1,89 @@
-# Repository context and startup
+# Working on Split Rock
 
-For every task, read only this startup set, in order:
+The rules for anyone who changes this repository, person or assistant.
 
-1. `AGENTS.md`
-2. `docs/CONCEPT.md`
-3. `docs/LIMITATIONS.md`
-4. The suite record, kept privately in the Shuffle repository and read from its
-   checkout beside this one: `../shuffle/docs/suite/CURRENT_STATE.md` and
-   `../shuffle/docs/suite/SWARM.md`. The maintained roadmap is the Shuffle Desk
-   board linked from `../shuffle/AGENTS.md`; the frozen `ROADMAP-CC.md` is not
-   part of startup. When neither can be reached, say that the suite plan was
-   unavailable rather than inventing an order.
-5. For anything a person sees, read the suite's visual language, Itasca, first:
-   `../kadunce/docs/ITASCA-VISUAL-LANGUAGE.md` in the Kadunce checkout beside this one.
+## Before you start
 
-Then open only the documents the work touches; `docs/README.md` routes each
-subject to its document. Before proposing an approach, check
-`docs/DECISIONS.md` for one that was already rejected.
+1. Read this page, `docs/CONCEPT.md` and `docs/LIMITATIONS.md`.
+2. Open only the other pages your change touches. `docs/README.md` lists them.
+3. Look in `docs/DECISIONS.md` before you propose an approach. It may have been
+   turned down already.
+4. For anything a person sees, read the shared visual language first:
+   [Itasca](https://github.com/Good-Input-Co/kadunce/blob/main/docs/ITASCA-VISUAL-LANGUAGE.md),
+   in the Kadunce repository.
 
-Claude Code loads `CLAUDE.md` automatically. It routes into this same startup set
-and adds no separate protocol.
+If you have the private Shuffle checkout beside this one, also read
+`../shuffle/docs/suite/CURRENT_STATE.md` and `../shuffle/docs/suite/SWARM.md`
+for the order of work. `ROADMAP-CC.md` beside them is an old record; the current
+plan is linked from `../shuffle/AGENTS.md`. Without that checkout, say that the
+plan wasn't available. Don't invent an order.
 
-## Holds
+## Rules for every Good Input repository
 
-These hold in every Shuffle repository.
+- Get the maintainer's agreement on behavior and looks before you build. Open an
+  issue with your evidence, limits and alternatives. Don't build a proposal that
+  hasn't been agreed.
+- One person or assistant changes the code in a repository at a time. Anyone
+  else only reviews, or works on different files.
+- Reproduce a bug before you fix it, and measure what causes it.
+- Never depend on Shuffle's private features. Split Rock must work on any KDE
+  Plasma desktop. Anything that Shuffle adds turns on only when it's present.
 
-- The product owner approves product behavior and visual direction before
-  implementation begins. Engineering may present evidence, constraints and
-  alternatives; an unapproved proposal does not become a candidate.
-- One implementation owner per repository. A second worker is read-only review or
-  a disjoint file set.
-- Reproduce a defect and measure the property controlling it before changing it.
-- Components never depend on private Shuffle features. Split Rock works on any
-  KDE Plasma desktop; what Shuffle adds switches on only when Shuffle is present.
+## Rules for Split Rock
 
-These hold here, because this program acts on a person's computer.
+This program changes people's computers, so:
 
-- Nothing on the computer changes without a card the person approved.
+- Nothing on the computer changes without a card the person approved. A card is
+  the page a Helper shows. Protector, the security watch, has a few exceptions,
+  such as setting a harmful download aside at once. They are in
+  `docs/REGISTER.md`.
 - Every change to the system is recorded with how to undo it before it is made.
 - Split Rock never holds, stores or asks for a password. Administrator rights come
   only through the system's own prompt, one action at a time.
 - Split Rock never offers an assistant's sign-in itself. Each agent signs the
-  person in through its own window and owns its own billing.
+  person in through its own window and handles its own billing.
 - The person never sees a terminal unless they ask to.
 - Tests never act on a real person's settings, files or session.
 
-## Writing here
+## Building and trying it
 
-- The plan for this repository is kept privately; suite order lives in the
-  suite's maintained roadmap. What Split Rock does not do yet, and will not do,
-  is in `docs/LIMITATIONS.md`.
-- A ruling goes in `docs/DECISIONS.md` as its rule, why it holds, and what was
-  rejected.
-- Public text stays fit to publish: no attribution by initial, and no paths into
-  a real home folder. `tests/verify-public.py` checks it.
-- Code comments explain code behavior and reasoning only.
+The packages you need are in the README, under Install.
+
+```bash
+tests/verify.sh
+tools/run.sh space
+```
+
+- `tests/verify.sh` runs every check: the text, the build and the tests.
+- `tools/run.sh` builds Split Rock and opens one Helper without installing
+  anything. The Helper is real: its button changes your computer.
+
+## Writing
+
+- Put a decision in `docs/DECISIONS.md`: the rule, why, and what was turned
+  down.
+- `docs/LIMITATIONS.md` says only what Split Rock doesn't do yet and won't do.
+  Plans are kept privately.
+- Keep public text fit to publish: no one named by an initial, and no path into
+  a real home folder. `tests/verify-public.py` checks this.
+- Code comments explain what the code does and why, and nothing else.
 
 ## Git history
 
-Commits carry no AI-assistant author, committer or credit lines; the
-`Commit credit` check enforces it.
+- Commits carry no AI assistant as author or committer, and no credit lines for
+  one. The `Commit credit` check enforces it.
+- Work freely on your own branch, and commit as you go.
+- Before you open or merge a pull request, clean up the branch. Its history
+  should show product or engineering changes, not your debugging.
+- Keep commits that stand for separate behavior, architecture, migration or
+  design decisions. Squash failed attempts, test repairs, typo fixes, CI retries
+  and forgotten files into the commit they belong to.
+- Aim for one to three meaningful commits per pull request. Don't combine
+  unrelated changes to get there.
+- Clean up the branch before anyone installs or tests it, so that what they test
+  is what gets merged. Don't rewrite it after that.
+- Never rewrite history that is already on `main`.
 
-Work freely on task branches and commit as needed during implementation. Before
-opening or merging a pull request, clean the branch so its history reflects
-meaningful product or engineering changes, not the debugging process.
-
-- Keep commits that represent distinct behavior, architecture, migration or
-  design decisions. Squash failed attempts, test-only repair churn, typo fixes,
-  CI retries, forgotten-file follow-ups and other mechanical corrections into
-  the commit they belong to.
-- Prefer one to three meaningful commits per pull request. Do not combine
-  unrelated changes merely to reduce the count.
-- Clean the branch before its head is handed over for an install or a hands-on
-  check, so the head tested there is the head that merges. Rewriting a head
-  after hand-over breaks the hand-over.
-- Never rewrite history already merged to `main`.
-
-## Verification
+## Checks
 
 Run `tests/verify.sh` for every change.

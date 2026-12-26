@@ -1,37 +1,76 @@
-# The desktop
+# Command line and desktop files
 
-How Split Rock meets the desktop it runs on. Split Rock is the Helpers: each
-opens on its own, in an ordinary window, when Core or Search asks for it. What
-Shuffle adds switches on only where Shuffle is installed. On any other Plasma
-desktop, a Helper's window is placed like any other window.
+How to start Split Rock's windows from a command line or a script, what
+`install.sh` puts on the computer, and how the windows behave. The Helpers work
+on any Plasma desktop. What Shuffle adds turns on only when Shuffle is
+installed.
 
-## The entry
+## Commands
 
-The desktop file id is `io.github.carlsonjm.SplitRock`, and it is every window's
-application id, so a window tool such as Kadunce knows a Helper's window as
-Split Rock's.
-The desktop file is `data/io.github.carlsonjm.SplitRock.desktop.in`. It names
-the program and its icon for the windows and Core's notices. It is hidden from
-the launcher, because without a Helper there is nothing to open. `install.sh`
-installs it, with the program, its icon, Core, the guide and the tour, for
-every account; `uninstall.sh` removes them. That is a developer install, not a
-package.
+The program is `split-rock`.
 
-| Start | What opens |
+| Option | What it does |
 | --- | --- |
-| `--card NAME` | One Helper in a window of its own: `update`, `space`, `tidy`, `install`, `uninstall`, `apps` (Your apps), `health`, `changes` or `restore`. `--query` gives Install an app what to look for, or Remove an app the desktop file id of the app to remove |
-| `--notebook DIR` | With `--card`: the notebook folder, `~/Documents/Notebook` by default (`MEMORY.md`) |
-| `--health-report` | No window: it looks the computer over as Health check does, prints what it finds, and ends. It needs no desktop and changes nothing, not even the last look Health check keeps. It ends with 1 only when the look could not run to its end. Shuffle's install checks run it on a freshly installed system |
-| `--health-facts` | The same look for Core, one line per item: its state (`good`, `look` or `problem`), id, title and detail, separated by tabs |
-| `--look update`, `--look space` | No window: the Update or Free up space card's own look, with the cards' code, printed as one line of JSON (`{"look": ..., "version": 1, "found": {...}}`, `found` as the card's plan or list) for a script, such as inputOS's terminal screens. No password and nothing changes; updating or clearing is the card's. It ends with 1 when the look didn't finish or couldn't fetch the lists of updates, 2 for another name |
-| No `--card` | Nothing: it says how to start a Helper, and ends |
+| `--card NAME` | Opens one Helper in a window: `update`, `space`, `tidy`, `install`, `uninstall`, `apps` (Your apps), `health`, `protector`, `changes`, `restore` or `appstore` |
+| `--query TEXT` | With `--card install`, what to look for. With `--card uninstall`, the desktop file id of the app to remove |
+| `--notebook DIR` | The notebook folder, `~/Documents/Notebook` by default (`MEMORY.md`) |
+| `--codex` | Opens Ask Codex. Add `--question TEXT` to ask it something; without it, the window only signs in |
+| `--settings` | Opens Split Rock Settings |
+| `--health-report` | Prints what Health check finds, for a person to read |
+| `--health-facts` | Prints the same for a program: one line an item, with its state (`good`, `look` or `problem`), id, title and detail, separated by tabs. Core uses it |
+| `--look update`, `--look space` | Prints what Check for updates or Free up space finds, as one line of JSON |
+| `--set-shortcut COMPONENT ACTION KEYS [NAME]` | Sets a KDE shortcut. Split Rock uses it to put a changed shortcut back |
 
-Only one Split Rock runs at a time. A second start hands its arguments to the
+With no option, `split-rock` says how to open a Helper and ends with code 2.
+
+**Health report and facts.** They need no desktop and change nothing, not even
+the time Health check keeps for its last look. They end with 1 only when the
+look couldn't finish. The Security check row isn't in them.
+
+**`--look`.** It asks for no password and changes nothing. The line is
+`{"look": ..., "version": 1, "found": {...}}`, where `found` is the Helper's own
+plan or list.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | It printed the line |
+| 1 | The look didn't finish, or the lists of updates couldn't be fetched |
+| 2 | The name isn't `update` or `space` |
+
+## Desktop files
+
+| File, in `data/` | What it is for |
+| --- | --- |
+| `io.github.carlsonjm.SplitRock.desktop.in` | Gives the Helpers' windows and Core's notices their name and icon. It's hidden from the app launcher, because a Helper has to be named to open |
+| `io.github.carlsonjm.SplitRock.Settings.desktop.in` | Split Rock Settings, which is in the app launcher |
+
+`io.github.carlsonjm.SplitRock` is every window's application id. A window tool
+such as Kadunce, the card workspace, knows a Helper by it.
+
+## What is installed
+
+`install.sh` builds from this checkout and installs for every account:
+
+- `split-rock`, its desktop files and its icon
+- Core, Ask, the broker, the register and `split-rock-tools-mcp`, with their
+  D-Bus and systemd files
+- `split-rock-admin` and the password prompts' words (polkit)
+- the settings skills, the guide, the tour, the model list and Protector's
+  settings files
+
+`uninstall.sh` removes them, using the list the build kept in
+`build/install/install_manifest.txt`. If that list is gone, a few files are left
+behind (`LIMITATIONS.md`).
+
+## One window at a time
+
+Only one Split Rock runs at a time. A second start hands its options to the
 one running and ends, so a second Helper asked for opens in the same window,
 closing the first; a Helper that is busy is never closed for another. Split Rock
 ends a moment after the Helper's window closes, so one Helper handing over to
-another, as Health check does to Free up space, keeps the window. To receive a
-second start's arguments, it holds `io.github.carlsonjm.splitrock` on the
-session bus while it runs, with `/Application` and
-`io.github.carlsonjm.SplitRock.Application`'s `CommandLine(as)`. That name is
-internal to Split Rock and starts nothing.
+another, as Health check does to Free up space, keeps the window.
+
+To receive those options it holds `io.github.carlsonjm.splitrock` on the session
+bus while it runs, with the object `/Application` and the call
+`CommandLine(as)` on `io.github.carlsonjm.SplitRock.Application`. That name is
+internal, and nothing starts it.

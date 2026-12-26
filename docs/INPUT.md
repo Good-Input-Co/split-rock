@@ -1,7 +1,8 @@
 # Input
 
-Every tap and key a Helper answers, and what you see happen. Each Helper opens
-on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
+Every tap and key a Helper takes, and what you see happen. Each Helper opens in
+an ordinary window, from Search or from one of Core's notices. Search is
+Tettegouche, a separate app. The command line is in `DESKTOP.md`.
 
 | Task | Touch | Keyboard |
 | --- | --- | --- |
@@ -18,11 +19,14 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | --- | --- |
 | Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first: Check for updates, Health check, What changed, Restore points, Your apps, Install an app, Remove an app, Free up space, Tidy up Downloads, or Add the app store where the computer has none. It changes nothing until you tap its own button, and asks for a password only in the system's own prompt, where one is needed. |
 
+Pressing Enter on a Helper in Search opens it too.
+
 ## Act on a Helper
 
 | Input | What happens |
 | --- | --- |
-| Tap or click its button | The Helper does its one job, as it said it would. It first writes what it will change in the notebook, with how to undo it, and shows its progress until it is done. |
+| Tap or click its button | The Helper does what it said it would. It first writes in the notebook what it will change, with how to undo it. It shows its progress until it's done. |
+| `Tab` to a button or a row you can tap, then `Enter` or `Space` | The same as a tap. A ring shows which button the keys are on. |
 
 ## Scroll
 
@@ -35,20 +39,31 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 
 | Input | What happens |
 | --- | --- |
-| Tap or click Close or Not now, or close the window | The Helper closes, and its window with it. A Helper changing something can't be closed until it is done. |
+| Tap or click Close or Not now, or close the window | The Helper's window closes. While a Helper is changing something, it can't be closed. |
 
 ## Undo a past change
 
 | Input | What happens |
 | --- | --- |
-| Tap or click Undo beside a change, or Undo it, on What changed | Split Rock puts that change back, as its card promised, and marks its line in This computer.md as undone. If a file has changed since, Split Rock leaves it as it is and puts nothing back. Before Undo replaces or removes a file, it keeps a copy in the change's own folder. Undo is offered only while nothing else is being changed. |
+| Tap or click Undo beside a change, or Undo it, on What changed | Split Rock puts that change back and marks it as undone in `This computer.md`, the notebook's record. |
+
+- If a file has changed since, Split Rock leaves it as it is and puts nothing
+  back.
+- Before Undo replaces or removes a file, it keeps a copy in the change's own
+  folder.
+- Undo is there only while nothing else is being changed.
 
 ## Put a change back
 
+These are on What changed. Which one a row has depends on what changed.
+
 | Input | What happens |
 | --- | --- |
-| Tap or click Put back on a settings row | The card asks first: what goes back, that What changed keeps it with Undo, and Show details with the exact values. Do it sets the values from before and tells the desktop; Show me how instead opens KDE's page for it; Not now goes back to the list. |
-| Tap or click Start it again on a stopped service | The card asks first, with what the service said last. Do it starts it again, with the system's password prompt for one of the system's own, and says whether it is running. |
-| Tap or click Go back on a Flathub app | The card asks first. Do it takes the app back to the version it had before that update, with the system's password prompt for an app installed for everyone. |
+| Tap or click Put back on a settings row | The Helper says what goes back and that you can undo it. Show details has the exact values. |
+| Then tap Do it | It sets the values from before and tells the desktop. |
+| Or tap Show me how | KDE's page for that setting opens. |
+| Or tap Not now | You go back to the list. |
+| Tap or click Start it again on a stopped service | The Helper asks first and shows what the service said last. Do it starts it and says whether it's running. A system service needs your password. |
+| Tap or click Go back on a Flathub app | The Helper asks first. Do it takes the app back to the version before that update. An app installed for everyone needs your password. |
 | Tap or click Open in Settings | KDE's page for that setting opens. |
-| Tap or click Copy for help | What changed, exactly, with what the computer is, is copied to paste where you ask. The button says Copied for a moment. |
+| Tap or click Copy for help | It copies what changed and what the computer is, to paste where you ask for help. The button says Copied for a moment. |
