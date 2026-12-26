@@ -199,7 +199,9 @@ A PC installed from the inputOS stick without a Shuffle key has Shuffle for
 `docs/SHUFFLE.md`) in `/var/lib/inputos/shuffle/status`: `state=` (`trial`,
 `ended`, `returned` or `keyed`), `ends=` and `seen=`, the latest day the PC
 has seen. Core reads it with each look and counts the days itself, from the
-later of today and `seen`, so a clock set back gains nothing. Without that
+later of today and `seen`, so a clock set back gains nothing; until the
+network has set the clock, only `seen` counts, so a wrong clock never says the
+trial is over. Without that
 file, or with a key, the topic says nothing. `[Trial] Enabled=false` switches
 it off.
 

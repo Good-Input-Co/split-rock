@@ -6,7 +6,7 @@
 
 namespace splitrock::core {
 
-TrialLook readTrial(const QString &statusFile, const QDate &today)
+TrialLook readTrial(const QString &statusFile, const QDate &today, bool clockSet)
 {
     TrialLook look;
     QFile file(statusFile);
@@ -27,13 +27,18 @@ TrialLook readTrial(const QString &statusFile, const QDate &today)
         return look;
     QDate now = today;
     const QDate seen = QDate::fromString(values.value(QStringLiteral("seen")), Qt::ISODate);
-    if (seen.isValid() && seen > now)
+    if (seen.isValid() && (!clockSet || seen > now))
         now = seen;
     look.known = true;
     look.ends = ends;
     look.daysLeft = int(qMax<qint64>(0, now.daysTo(ends)));
     look.state = state == QLatin1String("ended") || look.daysLeft == 0 ? QStringLiteral("ended") : QStringLiteral("trial");
     return look;
+}
+
+bool clockSetByNetwork(const QString &mark)
+{
+    return QFile::exists(mark);
 }
 
 int trialStep(const TrialLook &look)

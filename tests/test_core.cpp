@@ -1254,9 +1254,9 @@ private Q_SLOTS:
         QCOMPARE(fact.value(QStringLiteral("actionText")).toString(), QStringLiteral("Add key"));
         QCOMPARE(fact.value(QStringLiteral("dismissText")).toString(), QStringLiteral("Not now"));
         QCOMPARE(fact.value(QStringLiteral("icon")).toString(), QStringLiteral("co.goodinput.Shuffle"));
-        const QVariantList choices = fact.value(QStringLiteral("choices")).toList();
+        const auto choices = fact.value(QStringLiteral("choices")).value<QList<QVariantMap>>();
         QCOMPARE(choices.size(), 1);
-        QCOMPARE(choices.first().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Buy Shuffle"));
+        QCOMPARE(choices.first().value(QStringLiteral("text")).toString(), QStringLiteral("Buy Shuffle"));
         QVERIFY(d.ticker.isEmpty());
         // Not now: quiet the next days, until 3 are left.
         QVERIFY(d.core->act(QStringLiteral("trial"), QStringLiteral("not-now")));
@@ -1445,27 +1445,31 @@ private Q_SLOTS:
             QVERIFY(out.open(QIODevice::WriteOnly));
             out.write(text);
         };
-        QVERIFY(!readTrial(file, QDate(2027, 3, 1)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 1), true).known);
         write("state=trial\nstarted=2026-12-18\nends=2027-03-18\nseen=2027-03-01\n");
-        TrialLook look = readTrial(file, QDate(2027, 3, 4));
+        TrialLook look = readTrial(file, QDate(2027, 3, 4), true);
         QVERIFY(look.known);
         QCOMPARE(look.daysLeft, 14);
         QCOMPARE(trialStep(look), 1);
         // A clock set back counts from the latest day seen.
-        QCOMPARE(readTrial(file, QDate(2026, 12, 25)).daysLeft, 17);
-        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 15))), 2);
-        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 17))), 3);
+        QCOMPARE(readTrial(file, QDate(2026, 12, 25), true).daysLeft, 17);
+        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 15), true)), 2);
+        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 17), true)), 3);
+        // A clock the network hasn't set, wrongly far ahead, ends nothing.
+        look = readTrial(file, QDate(2030, 1, 1), false);
+        QCOMPARE(look.state, QStringLiteral("trial"));
+        QCOMPARE(look.daysLeft, 17);
         // The last day is the day it ends.
-        look = readTrial(file, QDate(2027, 3, 18));
+        look = readTrial(file, QDate(2027, 3, 18), true);
         QCOMPARE(look.state, QStringLiteral("ended"));
         QCOMPARE(trialStep(look), 4);
         write("state=keyed\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 18)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 18), true).known);
         // Once returned to plain Plasma, Core isn't there to read it, and says nothing.
         write("state=returned\nends=2027-03-18\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 20)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20), true).known);
         write("state=trial\nends=soon\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 20)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20), true).known);
     }
 
     void toldNotToTellAgainItStopsForGood()
