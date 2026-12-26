@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -60 360 380">
 <path d="M22 150l128 82 128-82v136H22z" fill="#E8755A"/>
-<path d="M278 150v136h-64l-32-75z" fill="#C2553D" opacity=".55"/>
+<path d="M278 150v136L174 218v-1.400z" fill="#C2553D" opacity=".55"/>
 <path d="M22 286l104-68q24-15 48 0l104 68z" fill="#F39A83"/>
 <path d="M174 218l104 68h-42l-76-70q8 0 14 2z" fill="#E8755A" opacity=".5"/>
 </svg>
