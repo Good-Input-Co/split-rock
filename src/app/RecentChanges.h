@@ -58,6 +58,9 @@ class RecentChanges : public Chore
     Q_PROPERTY(QString notice READ notice NOTIFY changed)
     // The look got to its end.
     Q_PROPERTY(bool whole READ whole NOTIFY changed)
+    // The change the card was opened at, by its id; empty when it was
+    // opened as a whole, and once the card has shown it.
+    Q_PROPERTY(QString openedAt READ openedAt NOTIFY changed)
 
 public:
     static constexpr int Days = 14;
@@ -81,6 +84,14 @@ public:
         QString confirmSub;
         QStringList confirmLines;
         bool password = false;
+        // Each part an update, an install or a removal brought, whole: its
+        // name in words, the version before and the version after, between
+        // tabs, those a person knows first.
+        QStringList parts;
+        // Each setting in the row: id, title, name, was, now, show, wasValue and
+        // nowValue (SettingRows::Sides), putBack, whether it goes back on
+        // its own, and back, whether it is as it was already.
+        QVariantList settings;
         // What the way back acts on: the setting's change, the service and
         // whether it is the system's, the Flatpak app, its installation and
         // the commit it came from.
@@ -91,6 +102,9 @@ public:
         QString installation;
         QString commit;
         QVariantMap toMap(const QDate &today) const;
+        // The way back in a few words, for a place that shows the change but
+        // leaves the taking back to this Helper; empty when it has none.
+        QString way() const;
     };
 
     struct Look {
@@ -112,9 +126,20 @@ public:
     bool whole() const { return m_look.whole; }
 
     Q_INVOKABLE void check();
+    // The same, opened at one change.
+    void checkAt(const QString &id);
+    QString openedAt() const { return m_openedAt; }
+    Q_INVOKABLE void shownOpenedAt() { m_openedAt.clear(); }
+    // Only reads: the settings are said from the copies as Core left them,
+    // and none is taken.
+    void setOnlyReads(bool only) { m_onlyReads = only; }
     // The change that puts a setting's row back, for the Changes list to
     // make; empty when the row has none.
     std::optional<ChangeProposal> putBack(const QString &id) const;
+    // The change that puts these settings back, one, several, or one inside a
+    // row (SettingRows::partId), read afresh from the settings as they are
+    // now; empty, with why, when it can't be. It needs no look first.
+    std::optional<ChangeProposal> putBackAll(const QStringList &ids, QString *why = nullptr);
     // A Put back being made, from the Changes list, and how it went.
     void puttingBack(const QString &id);
     void putBackDone(const ChangeRunner::Record &record);
@@ -175,6 +200,8 @@ private:
     // Ends a job: what it came to, then a fresh look.
     void finishJob(const QString &said);
 
+    QString m_openedAt;
+    bool m_onlyReads = false;
     Look m_look;
     QList<SettingRow> m_settings;
     QDateTime m_keptSince;

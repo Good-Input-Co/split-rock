@@ -1777,6 +1777,24 @@ Rejected: always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
 
+## Core says when it looks, and can be told to stop
+
+Core tells the desktop when a look begins and ends, everything it can see and
+can't, today's looks, and what changed lately, so a surface can show it as it
+is. One switch closes its eyes: every look stops, and Protector stays on guard,
+since it is the register's and has its own.
+
+Why: a program that watches in the background is trusted when a person can see
+it watch, see what it holds, and stop it. The product owner approved the corner
+that shows this on 26 December.
+
+What a desktop's own set-up writes is not listed as a change, since one tap on
+Put back would leave half of that desktop.
+
+Rejected: a sign that moves to look alive, which says nothing true; stopping
+Protector with the same switch, which would leave a person open to harm without
+meaning it; and calling Core an AI, which it isn't.
+
 ## What inputOS installs itself starts without a word
 
 A system autostart file that one of inputOS's own packages put there (a name

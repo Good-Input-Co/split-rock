@@ -52,7 +52,8 @@ person's saved layouts and opens them (Layouts, below).
   neither watches nor offers a topic that is switched off. Core writes to
   this file only what the person chose on one of its islands:
   `[WorkspaceMemory] Always=true`, each automation they said yes to, and
-  each layout they saved.
+  each layout they saved, and `[General] Enabled` when they close or open its
+  eyes (What Core sees, below).
 - Core starts at sign-in, from `io.github.carlsonjm.splitrock.Core.desktop` in
   the system's autostart folder, so it keeps its schedule whether or not
   anything has asked for it yet. A second start ends at once.
@@ -411,6 +412,14 @@ one is written, five seconds after the last write, and on its usual schedule.
   values, window sizes and places, recent lists, a shortcut's name written
   again, and a panel's every size and place. For panels, adding or removing a
   widget or a panel, and the wallpaper, are changes.
+- A desktop that sets itself up on this account, as Shuffle does, says so
+  before and after with `DesktopSetUp`. What the settings became in between,
+  in the minute after, and in the first minute of the next sign-in, is copied
+  and is no change: it is that desktop's look, not a choice of the person's,
+  and putting part of it back would leave half a desktop. What the person
+  changed before is kept. A set-up that never says it is over ends after 15
+  minutes, however often it says it begins, and only the first four in a day
+  are quiet: after those, changes are kept as always and the logbook says so. The desktop's own way off is the way back.
 - It reads the settings and writes only its own folder. With Core off as a
   whole, it keeps no copies.
 
@@ -497,6 +506,19 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `LayoutsChanged()` | A layout was saved, removed or switched |
 | `ActionsChanged()` | The Helpers `Actions` lists changed, as when the app store came or went; a surface asks again |
 | `LayoutOpened(s id, i placed, i missed, as missedNames)` | A layout's run is over: how many apps went to their place, how many didn't, and their names |
+| `Awake() → b`, `SetAwake(b)`, `AwakeChanged(b)` | Whether Core looks at all, as `[General] Enabled` says; switching it writes that key (What Core sees, below) |
+| `Looking(s topic, b begun)` | A look began or ended |
+| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look) |
+| `Looks() → aa{sv}` | Today's looks, the latest first: `topic`, `title`, `found` and `at` |
+| `History() → aa{sv}` | What changed in the last two weeks, newest first: `id`, `at`, `day`, `kind`, `title`, `detail`, `exact` (`as`), `action`, `actionLabel`, `password` (`b`), `way`, the way back in words, `parts` (`as`) and `settings` (`aa{sv}`). `parts` is everything an update, an install or a removal brought, each its name, the version before and the one after with tabs between, those a person knows first. `settings` is each setting in a change: `id`, `title`, its `name` alone, `was` and `now` in words, `putBack` (`b`), `back` (`b`, it is as it was already), and, where the two can be drawn, `show` (`wallpaper`, `scale`, `color` or `keys`) with `wasValue` and `nowValue`. It answers what Core has, and reads an old list again |
+| `HistoryChanged()` | What `History` answers changed; a surface asks again |
+| `OpenChange(s id) → b` | Opens What changed at that change, where the person decides. False for one not in the list |
+| `PutBack(as ids) → b` | The person puts settings back as they were: a change whose `action` is `putback`, a setting inside one, or several at once, by their `id`. It takes nothing the history doesn't list so, and no command. False then, and while another is under way |
+| `UndoChange(s id) → b` | Takes back a change made here, by its `id`, where `action` is `undo` and no password is needed |
+| `ChangeEnded(as ids, b ok, s said, s undo)` | A put back or an Undo is over: `said` is why it didn't work, and `undo` the `id` that `UndoChange` takes to bring back what was put back |
+| `DesktopSetUp(b begins)` | A desktop's own set-up is about to write its settings, or has. It hides nothing that is already in the history, and changes no setting (Settings copies, above) |
+| `SetSending(b on, s what)` | Ask Codex alone calls it: the person's words are on their way to OpenAI, and `what` goes with them; false once the answer is in. Only the caller that said true ends it, by saying false or by ending |
+| `Sending() → a{sv}`, `SendingChanged(b on, s what)` | Whether words are leaving now: `on` and `what` |
 
 `Act("devices", "open")` opens the settings page for the kind of device Core
 spoke of last, as a tap on its ticker line does.
@@ -523,6 +545,39 @@ Each fact is a dictionary of strings to variants:
 | `icon` | `s` | An icon name from the icon theme |
 | `actionText` | `s` | What the Helper is called: `Free up space`, `Check for updates`, `Health check` |
 | `keywords` | `as` | The words Search finds it by |
+
+## What Core sees
+
+A surface can show Core itself: when it looks, what it can see, and what
+changed on the computer. Shuffle's bottom-left corner does, as two eyes. Core
+works the same with nothing showing it.
+
+- `Looking` is said only when Core really looks: at the drive, for updates, at
+  the size of Downloads and the Desktop, at the desktop's settings, over the
+  computer's health, and when a device it hasn't seen comes in. It is never
+  said for show. Judging an old look again is not a look, and neither is finding
+  the desktop's settings as they were: programs write beside them all day.
+- `Sees` lists everything Core can see, with what it can't tell. Nothing it
+  sees is a window, the screen, a key pressed, a web page or a message. A topic
+  switched off says "Not looking". Protector is listed only where the register
+  is set up.
+- `Looks` is today's, in memory only; the logbook keeps what mattered. The same
+  thing found again moves its line up.
+- `History` is What changed's own list, read by `split-rock --look changes`,
+  which only reads: 45 seconds after Core starts, when a setting changes, when
+  the package log settles, and when someone asks and the list is over a minute
+  old. It can't say which app changed a setting, since the files don't.
+- `PutBack` runs `split-rock --put-back` with the names alone, and it is the same
+  change as Put back on What changed's card: written down first, guarded, kept
+  with its Undo, and a line of its own in History. What Undo brings back is
+  what each setting was a moment before, so a change made since is not lost. A
+  setting that changed more than once among those named goes back to the oldest
+  value. Every one is tried, and one that fails is said.
+- Closing Core's eyes, `SetAwake(false)`, stops every look and takes its
+  islands down. History is then read only when a person asks for it. Protector carries on: it is the register's, with its own switch.
+  Opening them looks again at once.
+- Ask Codex says when the person's words leave the computer, and only while
+  Codex answers something they asked.
 
 ## Actions from Search
 

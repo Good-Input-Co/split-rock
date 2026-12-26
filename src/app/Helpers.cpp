@@ -147,7 +147,7 @@ bool Helpers::openChore(const QString &asked, const QString &query)
     else if (name == QLatin1String("report"))
         m_report->check();
     else if (name == QLatin1String("changes"))
-        m_recent->check();
+        m_recent->checkAt(query);
     else if (name == QLatin1String("tidy"))
         m_tidy->check();
     else if (name == QLatin1String("bring"))
@@ -170,7 +170,10 @@ bool Helpers::putBack(const QString &id)
 {
     if (choreBusy() || m_runner->busy())
         return false;
-    const std::optional<ChangeProposal> change = m_recent->putBack(id);
+    if (!m_recent->putBack(id))
+        return false;
+    // Read afresh, so Undo brings back what the setting is now.
+    const std::optional<ChangeProposal> change = m_recent->putBackAll({id});
     if (!change)
         return false;
     const QString made = m_runner->make(*change, [this](const ChangeRunner::Record &record) {

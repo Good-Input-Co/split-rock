@@ -1782,6 +1782,22 @@ private Q_SLOTS:
         QVERIFY(copied.contains(QStringLiteral("plugin: not set to org.kde.plasma.digitalclock")));
         QVERIFY(copied.contains(QStringLiteral("About my computer:")));
         shows(QStringLiteral("changesCard"), QStringLiteral("42c-changes-copied"));
+        // Opened at one change, as from Core's History: its question is asked
+        // at once, and Not now leaves the list with its row marked, once.
+        QVERIFY(c.openChore(QStringLiteral("changes"), QStringLiteral("setting-kwinoutputconfig.json-%1-eDP-1").arg(secs)));
+        QTRY_COMPARE(recent->stage(), QStringLiteral("ready"));
+        changes = find(full, QStringLiteral("changesCard"));
+        QTRY_VERIFY(changes->property("asking").toBool());
+        QMetaObject::invokeMethod(find(full, QStringLiteral("changesNotNow")), "clicked");
+        QTRY_VERIFY(!changes->property("asking").toBool());
+        QCOMPARE(changes->property("marked").toString(), QStringLiteral("setting-kwinoutputconfig.json-%1-eDP-1").arg(secs));
+        QVERIFY(recent->openedAt().isEmpty());
+        shows(QStringLiteral("changesCard"), QStringLiteral("42d-changes-opened-at"));
+        // One with nothing to ask is only marked.
+        QVERIFY(c.openChore(QStringLiteral("changes"), QStringLiteral("own-c1")));
+        QTRY_COMPARE(changes->property("marked").toString(), QStringLiteral("own-c1"));
+        QVERIFY(!changes->property("asking").toBool());
+        changes->setProperty("all", true);
         // The whole card at once, for the screens.
         full->setGeometry(0, 0, 560, 1500);
         shows(QStringLiteral("changesCard"), QStringLiteral("45-changes-whole"));
