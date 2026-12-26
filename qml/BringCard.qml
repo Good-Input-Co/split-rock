@@ -208,6 +208,10 @@ HelperPage {
         visible: card.job.problem !== "" && ["drives", "unlock", "files"].indexOf(card.stage) >= 0
         tone: theme.bad
         text: card.job.problem
+        // Said as it appears: a reader stays in the box.
+        function say() { if (visible) Accessible.announce(text, Accessible.Assertive) }
+        onVisibleChanged: say()
+        onTextChanged: say()
     }
     NoteTile {
         objectName: "bringOutside"
@@ -281,11 +285,14 @@ HelperPage {
             objectName: "bringSecret"
             anchors.fill: parent
             anchors.leftMargin: 22
-            anchors.rightMargin: 22
+            anchors.rightMargin: secretShow.visible ? secretShow.width + 16 : 22
             verticalAlignment: TextInput.AlignVCenter
             clip: true
-            // The recovery key is read off a phone, so it shows.
-            echoMode: card.job.recoveryKey ? TextInput.Normal : TextInput.Password
+            // The recovery key is read off a phone, so it shows; a screen
+            // reader would say it aloud, so there it waits for Show.
+            property bool shown: false
+            readonly property bool asksToShow: card.job.recoveryKey && reader.on
+            echoMode: card.job.recoveryKey && (shown || !asksToShow) ? TextInput.Normal : TextInput.Password
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                               | (card.job.recoveryKey ? Qt.ImhPreferNumbers : Qt.ImhNoAutoUppercase)
             color: theme.text
@@ -295,14 +302,35 @@ HelperPage {
             selectByMouse: true
             Accessible.role: Accessible.EditableText
             Accessible.name: card.job.recoveryKey ? "Recovery key" : "Drive password"
-            Accessible.passwordEdit: !card.job.recoveryKey
+            Accessible.passwordEdit: echoMode === TextInput.Password
             function send() {
                 const secret = text
                 clear()
                 card.job.unlock(secret)
             }
             onAccepted: send()
-            onVisibleChanged: visible ? forceActiveFocus() : clear()
+            onVisibleChanged: {
+                shown = false;
+                visible ? forceActiveFocus() : clear();
+            }
+            // A reader that has just started learns that the box is hidden
+            // from the next move only: the keys leave it and come back.
+            readonly property bool readAloud: reader.on
+            onReadAloudChanged: {
+                shown = false;
+                if (readAloud && activeFocus)
+                    tellReader.restart();
+            }
+            Timer {
+                id: tellReader
+                interval: 700
+                onTriggered: {
+                    if (!secretField.activeFocus)
+                        return;
+                    secretField.parent.forceActiveFocus();
+                    secretField.forceActiveFocus();
+                }
+            }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
@@ -313,6 +341,17 @@ HelperPage {
                 color: theme.quiet
                 font: secretField.font
             }
+        }
+        Pill {
+            id: secretShow
+            objectName: "bringShow"
+            visible: secretField.asksToShow
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            text: secretField.shown ? "Hide" : "Show"
+            Accessible.description: "Recovery key"
+            onClicked: secretField.shown = !secretField.shown
         }
     }
     CardRow {

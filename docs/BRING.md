@@ -45,7 +45,9 @@ under it. A drive already open in Files is used as it is.
 
 The card asks for a locked drive's own password, or Windows' recovery key, and
 writes it to `split-rock-bring`'s input, which hands it to UDisks the same way.
-It is on no command line, in no log and in no file.
+It is on no command line, in no log and in no file. The recovery key shows as it
+is typed, except while a screen reader is on, which would say it aloud: then it
+is hidden, with Show beside it.
 
 ## Files
 
