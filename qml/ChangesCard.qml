@@ -72,7 +72,33 @@ CardFrame {
             card.job.goBack(item.id)
     }
 
-    onStageChanged: if (card.stage !== "ready") card.confirming = null
+    onStageChanged: {
+        if (card.stage !== "ready")
+            card.confirming = null
+        else
+            card.showOpenedAt()
+    }
+
+    // The change the card was opened at, as from Core's History: its question
+    // is asked at once where it has one, and its row stands out in the list.
+    property string marked: ""
+    // Its row is there: the window brings this place into view.
+    signal reveal(real y)
+    function showOpenedAt() {
+        const id = card.job.openedAt
+        if (id === "")
+            return
+        card.job.shownOpenedAt()
+        const at = card.job.items.findIndex(item => item.id === id)
+        if (at < 0)
+            return
+        card.marked = id
+        if (at >= 8)
+            card.all = true
+        if (["putback", "start", "goback"].includes(card.job.items[at].action))
+            card.act(card.job.items[at])
+    }
+    Component.onCompleted: if (card.stage === "ready") card.showOpenedAt()
 
     // The clipboard, through an edit nobody sees.
     TextEdit {
@@ -224,6 +250,12 @@ CardFrame {
                 }
                 CardRow {
                     objectName: "change-" + modelData.id
+                    border.width: card.marked === modelData.id ? 2 : 0
+                    border.color: card.tone
+                    Component.onCompleted: {
+                        if (border.width > 0)
+                            Qt.callLater(row => card.reveal(row.mapToItem(card, 0, 0).y), this)
+                    }
                     // A change with no way back is copied, to ask someone about.
                     readonly property bool asks: modelData.action === "ask" && modelData.help !== ""
                     readonly property bool opensOther: modelData.action === "restore"

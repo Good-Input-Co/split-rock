@@ -252,6 +252,8 @@ QString errorsAfter(const QStringList &lines, const QDateTime &from)
 QVariantMap RecentChanges::Item::toMap(const QDate &today) const
 {
     return {{QStringLiteral("id"), id},
+            {QStringLiteral("at"), when.isValid() ? when.toUTC().toString(Qt::ISODate) : QString()},
+            {QStringLiteral("way"), way()},
             {QStringLiteral("day"), dayWords(day, today)},
             {QStringLiteral("kind"), kind},
             {QStringLiteral("title"), title},
@@ -267,6 +269,22 @@ QVariantMap RecentChanges::Item::toMap(const QDate &today) const
             {QStringLiteral("confirmSub"), confirmSub},
             {QStringLiteral("confirmLines"), confirmLines},
             {QStringLiteral("password"), password}};
+}
+
+QString RecentChanges::Item::way() const
+{
+    static const QHash<QString, QString> ways{
+        {QStringLiteral("undo"), QStringLiteral("You made it from a card, and Undo puts it back.")},
+        {QStringLiteral("putback"), QStringLiteral("The value from before is kept.")},
+        {QStringLiteral("goback"), QStringLiteral("It can go back to the version before.")},
+        {QStringLiteral("restore"), QStringLiteral("A restore point can take the computer back.")},
+        {QStringLiteral("settings"), QStringLiteral("You can change it back in Settings.")},
+        {QStringLiteral("start"), QStringLiteral("It can be started again.")},
+        {QStringLiteral("restart"), QStringLiteral("A restart finishes it.")},
+        {QStringLiteral("protector"), QStringLiteral("Protector has the rest.")},
+        {QStringLiteral("ask"), QStringLiteral("There is no automatic way back for this one.")},
+    };
+    return ways.value(action);
 }
 
 RecentChanges::RecentChanges(QObject *parent)
@@ -976,7 +994,8 @@ void RecentChanges::readSettings()
     SettingsHistory history(m_historyFolder.isEmpty() ? SettingsHistory::defaultFolder() : m_historyFolder, configHome);
     // A look of its own too, for what changed since Core's last; the first
     // ever only takes the copies.
-    history.look(QDateTime::currentDateTime());
+    if (!m_onlyReads)
+        history.look(QDateTime::currentDateTime());
     m_keptSince = history.keptSince();
     const QString program = m_program.isEmpty() ? QCoreApplication::applicationFilePath() : m_program;
     // The value each setting has now, for a row put back already.
@@ -1009,6 +1028,12 @@ void RecentChanges::check()
                           m_settings, m_keptSince);
         settle();
     });
+}
+
+void RecentChanges::checkAt(const QString &id)
+{
+    m_openedAt = id;
+    check();
 }
 
 QString RecentChanges::registerLook() const

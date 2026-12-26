@@ -18,8 +18,14 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <optional>
 
 namespace splitrock::core {
+
+// What `split-rock --look changes` prints, as the list History answers: id,
+// at, day, kind, title, detail, exact, action, actionLabel and way for each.
+// Nothing when it isn't that.
+std::optional<QList<QVariantMap>> readHistoryLook(const QByteArray &printed);
 
 // Core, the front desk (docs/CORE.md): it looks at the computer on a schedule,
 // writes what it saw in a logbook the person can read, and tells the desktop's
@@ -103,6 +109,9 @@ public:
         std::function<void(const QString &url)> openUrl;
         // Whether Shuffle is the desktop, for the notice's words.
         std::function<bool()> shuffle = [] { return false; };
+        // Reads what changed on this computer lately, as the What changed
+        // Helper lists it; nothing when it couldn't be read.
+        std::function<void(std::function<void(const std::optional<QList<QVariantMap>> &)> answered)> readHistory;
         // What the app menu calls an app, by its desktop file id.
         std::function<QString(const QString &desktopId)> appName = [](const QString &id) { return core::appName(id); };
     };
@@ -241,6 +250,46 @@ public:
     StorageLimits storageLimits() const;
     UpdatesLimits updatesLimits() const;
 
+    // Core seen from outside (docs/CORE.md § What Core sees).
+    //
+    // Core is awake unless the person switched it off as a whole, [General]
+    // Enabled in the settings file. Closing its eyes stops every look and
+    // takes its facts off the island; Protector, which the register runs,
+    // carries on.
+    bool awake() const;
+    void setAwake(bool on);
+    // The settings file was written by someone else: says so when Core was
+    // switched on or off in it.
+    void noticeAwake();
+    // A look starting and ending: "storage", "updates", "downloads",
+    // "settings" or "health". found is what it saw, for today's list; empty
+    // when there was nothing to write down.
+    void beginLook(const QString &topic);
+    void endLook(const QString &topic, const QString &found);
+    // Today's looks, the latest first: topic, title, found and at. Kept in
+    // memory only; the logbook keeps what mattered.
+    QList<QVariantMap> looks() const;
+    // The desktop's settings were compared with Core's copies: how many
+    // changed now, and how many changes are kept.
+    void seeSettings(int changed, int kept);
+    // Everything Core can see, one entry each, with its value now, what it
+    // is and isn't, and when Core looks.
+    QList<QVariantMap> sees() const;
+    // What changed on this computer in the last two weeks, newest first, as
+    // What changed lists it. Answers what it has; an old list is read again,
+    // and historyChanged follows when it differs.
+    QList<QVariantMap> history();
+    void refreshHistory();
+    static constexpr int HistoryFreshSeconds = 60;
+    // Opens What changed at that change, where the person decides. False for
+    // one not in the list.
+    bool openChange(const QString &id);
+    // Ask Codex says the person's words are on their way out of the
+    // computer, and what goes with them; and that the answer came.
+    void setSending(bool on, const QString &what);
+    bool sending() const { return m_sending; }
+    QString sendingWhat() const { return m_sendingWhat; }
+
     // Every fact Core has, for the surfaces; none for a topic switched off.
     QList<QVariantMap> facts() const;
     // The person answered a fact: "open", "not-now" or "dismiss". `screen`
@@ -276,6 +325,10 @@ public:
     static constexpr int KeepDays = 90;
 
 Q_SIGNALS:
+    void awakeChanged(bool on);
+    void looking(const QString &topic, bool begun);
+    void historyChanged();
+    void sendingChanged(bool on, const QString &what);
     void factChanged(const QVariantMap &fact);
     // The upkeep cards offered changed, as when the app store came or went.
     void actionsChanged();
@@ -414,6 +467,31 @@ private:
     QList<LayoutGroup> m_deskRead;
     QStringList m_layoutsWaiting;
     QString m_layoutsRanIn;
+
+    // What Core shows of itself: whether it was awake when last asked, the
+    // looks under way and today's, when each kind was last looked at, and
+    // the last count of what has no fact of its own (-1 before a look).
+    struct Seen {
+        QString topic;
+        QString found;
+        QDateTime at;
+    };
+    void noteLook(const QString &topic, const QString &found);
+    bool m_awake = true;
+    QStringList m_looking;
+    QList<Seen> m_looks;
+    QHash<QString, QDateTime> m_lookedAt;
+    qint64 m_tidyKb = -1;
+    int m_settingsKept = -1;
+    QHash<QString, int> m_devicesHere;
+    // The facts on the island now, by topic, to take off when its eyes close.
+    QHash<QString, QVariantMap> m_shown;
+    QList<QVariantMap> m_history;
+    QDateTime m_historyAt;
+    bool m_historyReading = false;
+    bool m_historyAgain = false;
+    bool m_sending = false;
+    QString m_sendingWhat;
 };
 
 } // namespace splitrock::core

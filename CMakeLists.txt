@@ -128,6 +128,7 @@ add_library(splitrock_core_watch STATIC
     src/core/Attention.cpp
     src/core/Automations.cpp
     src/core/Core.cpp
+    src/core/CoreEyes.cpp
     src/core/CoreLayouts.cpp
     src/core/CoreService.cpp
     src/core/Devices.cpp

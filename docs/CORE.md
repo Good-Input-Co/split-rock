@@ -51,7 +51,8 @@ person's saved layouts and opens them (Layouts, below).
   neither watches nor offers a topic that is switched off. Core writes to
   this file only what the person chose on one of its islands:
   `[WorkspaceMemory] Always=true`, each automation they said yes to, and
-  each layout they saved.
+  each layout they saved, and `[General] Enabled` when they close or open its
+  eyes (What Core sees, below).
 - Core starts at sign-in, from `io.github.carlsonjm.splitrock.Core.desktop` in
   the system's autostart folder, so it keeps its schedule whether or not
   anything has asked for it yet. A second start ends at once.
@@ -460,6 +461,15 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `LayoutsChanged()` | A layout was saved, removed or switched |
 | `ActionsChanged()` | The Helpers `Actions` lists changed, as when the app store came or went; a surface asks again |
 | `LayoutOpened(s id, i placed, i missed, as missedNames)` | A layout's run is over: how many apps went to their place, how many didn't, and their names |
+| `Awake() → b`, `SetAwake(b)`, `AwakeChanged(b)` | Whether Core looks at all, as `[General] Enabled` says; switching it writes that key (What Core sees, below) |
+| `Looking(s topic, b begun)` | A look began or ended |
+| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look) |
+| `Looks() → aa{sv}` | Today's looks, the latest first: `topic`, `title`, `found` and `at` |
+| `History() → aa{sv}` | What changed in the last two weeks, newest first: `id`, `at`, `day`, `kind`, `title`, `detail`, `exact` (`as`), `action`, `actionLabel` and `way`, the way back in words. It answers what Core has, and reads an old list again |
+| `HistoryChanged()` | What `History` answers changed; a surface asks again |
+| `OpenChange(s id) → b` | Opens What changed at that change, where the person decides. False for one not in the list |
+| `SetSending(b on, s what)` | Ask Codex alone calls it: the person's words are on their way to OpenAI, and `what` goes with them; false once the answer is in. A caller that ends is let go |
+| `Sending() → a{sv}`, `SendingChanged(b on, s what)` | Whether words are leaving now: `on` and `what` |
 
 `Act("devices", "open")` opens the settings page for the kind of device Core
 spoke of last, as a tap on its ticker line does.
@@ -486,6 +496,32 @@ Each fact is a dictionary of strings to variants:
 | `icon` | `s` | An icon name from the icon theme |
 | `actionText` | `s` | What the Helper is called: `Free up space`, `Check for updates`, `Health check` |
 | `keywords` | `as` | The words Search finds it by |
+
+## What Core sees
+
+A surface can show Core itself: when it looks, what it can see, and what
+changed on the computer. Shuffle's bottom-left corner does, as two eyes. Core
+works the same with nothing showing it.
+
+- `Looking` is said only when Core really looks: at the drive, for updates, at
+  the size of Downloads and the Desktop, at the desktop's settings, over the
+  computer's health, and when a device it hasn't seen comes in. It is never
+  said for show. Judging an old look again is not a look.
+- `Sees` lists everything Core can see, with what it can't tell. Nothing it
+  sees is a window, the screen, a key pressed, a web page or a message. A topic
+  switched off says "Not looking". Protector is listed only where the register
+  is set up.
+- `Looks` is today's, in memory only; the logbook keeps what mattered. The same
+  thing found again moves its line up.
+- `History` is What changed's own list, read by `split-rock --look changes`,
+  which only reads: 45 seconds after Core starts, when a setting changes, when
+  the package log settles, and when someone asks and the list is over a minute
+  old. It can't say which app changed a setting, since the files don't.
+- Closing Core's eyes, `SetAwake(false)`, stops every look and takes its
+  islands down. Protector carries on: it is the register's, with its own switch.
+  Opening them looks again at once.
+- Ask Codex says when the person's words leave the computer, and only while
+  Codex answers something they asked.
 
 ## Actions from Search
 

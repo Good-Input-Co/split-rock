@@ -135,6 +135,12 @@ Window {
     Component { id: restoreCard; RestoreCard {} }
     Component { id: healthCard; HealthCard {} }
     Component { id: protectorCard; ProtectorCard {} }
-    Component { id: changesCard; ChangesCard {} }
+    Component {
+        id: changesCard
+        ChangesCard {
+            onReveal: y => scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height,
+                                                                    body.y + y - scroller.height / 3))
+        }
+    }
     Component { id: tidyCard; TidyCard {} }
 }

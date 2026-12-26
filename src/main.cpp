@@ -35,8 +35,10 @@
 // Free up space cards do, with the cards' own code, and print what they found
 // as one JSON object, for a script such as inputOS's terminal screens. No
 // window and no password, and nothing changes: what clearing or updating needs
-// is the card's (split-rock --card update|space). It ends with 1 when the look
-// couldn't finish or fetch the lists of updates, 2 for anything but update or space.
+// is the card's (split-rock --card update|space). --look changes prints the
+// last two weeks as What changed lists them, for Core's History. It ends with
+// 1 when the look couldn't finish or fetch the lists of updates, 2 for
+// anything but these three.
 //
 // --set-shortcut sets one of the desktop's keyboard shortcuts, as What changed
 // puts one back: COMPONENT and ACTION as the shortcuts file names them, KEYS
@@ -51,6 +53,7 @@
 #include "app/Helpers.h"
 #include "app/Notebook.h"
 #include "app/QmlContext.h"
+#include "app/RecentChanges.h"
 #include "codex/Chat.h"
 #include "settings/AskSettings.h"
 #include "desktop/AppIcons.h"
@@ -90,7 +93,7 @@
 namespace {
 
 const QCommandLineOption queryOption(QStringLiteral("query"),
-                                     QStringLiteral("With --card install: what to look for, or to remove."),
+                                     QStringLiteral("With --card install: what to look for, or to remove. With --card changes: the change to open at."),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
@@ -169,6 +172,8 @@ int lookReport(int argc, char **argv, const char *which)
     };
     splitrock::SystemUpdate update;
     splitrock::SpaceCleanup space;
+    splitrock::ChangeRunner runner;
+    splitrock::RecentChanges recent;
     if (kind == QLatin1String("update")) {
         update.lookOnce([&](const splitrock::SystemUpdate::Plan &plan) {
             if (!plan.unfetched)
@@ -189,8 +194,16 @@ int lookReport(int argc, char **argv, const char *which)
                     {QStringLiteral("needsPassword"), space.needsPassword()}});
         });
         space.check();
+    } else if (kind == QLatin1String("changes")) {
+        recent.setOnlyReads(true);
+        recent.setRecords([&runner] { return runner.records(); });
+        QObject::connect(&recent, &splitrock::Chore::changed, &app, [&] {
+            if (recent.stage() == QLatin1String("ready") || recent.stage() == QLatin1String("nothing"))
+                finish({{QStringLiteral("whole"), recent.whole()}, {QStringLiteral("items"), recent.itemList()}});
+        });
+        recent.check();
     } else {
-        std::fputs("split-rock --look update|space\n", stderr);
+        std::fputs("split-rock --look update|space|changes\n", stderr);
         return 2;
     }
     // The cards' own limits are longer; past these the look has stalled.
@@ -478,6 +491,26 @@ int main(int argc, char **argv)
                    [](const QString &token, const std::function<void(const QVariantMap &)> &reply) {
                        askBroker(QStringLiteral("Run"), {token}, reply);
                    }});
+    // While the person's words are with OpenAI, Core's eyes say so. Core is
+    // told only where it runs already.
+    bool toldCore = false;
+    const auto tellCore = [&chat, &toldCore] {
+        const bool sending = chat.phase() == QLatin1String("working");
+        if (!sending && !toldCore)
+            return;
+        toldCore = sending;
+        const qsizetype read = chat.read().size();
+        QDBusMessage say = QDBusMessage::createMethodCall(
+            QStringLiteral("io.github.carlsonjm.splitrock.Core"), QStringLiteral("/Core"),
+            QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("SetSending"));
+        say.setAutoStartService(false);
+        say.setArguments({sending, read == 0   ? QStringLiteral("Your question")
+                                   : read == 1 ? QStringLiteral("Your question and 1 thing it read")
+                                               : QStringLiteral("Your question and %1 things it read").arg(read)});
+        QDBusConnection::sessionBus().send(say);
+    };
+    QObject::connect(&chat, &splitrock::codex::Chat::phaseChanged, &app, tellCore);
+    QObject::connect(&chat, &splitrock::codex::Chat::readChanged, &app, tellCore);
     QObject::connect(&chat, &splitrock::codex::Chat::openPage, &app,
                      [](const QString &page) { QDesktopServices::openUrl(QUrl(page)); });
     // Split Rock ends once its windows have closed, after a moment's grace:

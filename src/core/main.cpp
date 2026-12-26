@@ -245,8 +245,10 @@ private:
 class UpdatesLooker : public QObject
 {
 public:
-    explicit UpdatesLooker(std::function<void(const UpdatesLook &)> seen)
-        : m_seen(std::move(seen))
+    // begun: a look really started; seen always follows it.
+    UpdatesLooker(std::function<void()> begun, std::function<void(const UpdatesLook &)> seen)
+        : m_begun(std::move(begun))
+        , m_seen(std::move(seen))
     {
     }
 
@@ -258,6 +260,7 @@ public:
         if (checker.isEmpty())
             return; // Not an Arch computer: Core has nothing to say about updates.
         m_busy = true;
+        m_begun();
         m_look = UpdatesLook();
         m_look.at = QDateTime::currentDateTimeUtc();
         run(checker, {}, [this](int code, const QString &output) {
@@ -318,6 +321,7 @@ private:
         m_seen(m_look);
     }
 
+    std::function<void()> m_begun;
     std::function<void(const UpdatesLook &)> m_seen;
     UpdatesLook m_look;
     bool m_busy = false;
@@ -328,8 +332,10 @@ private:
 class HealthLooker : public QObject
 {
 public:
-    explicit HealthLooker(std::function<void(const HealthLook &)> seen)
-        : m_seen(std::move(seen))
+    // begun: a look really started; seen always follows it.
+    HealthLooker(std::function<void()> begun, std::function<void(const HealthLook &)> seen)
+        : m_begun(std::move(begun))
+        , m_seen(std::move(seen))
     {
     }
 
@@ -337,6 +343,7 @@ public:
     {
         if (m_process)
             return;
+        m_begun();
         m_process = new QProcess(this);
         m_process->setProcessChannelMode(QProcess::SeparateChannels);
         auto *limit = new QTimer(m_process);
@@ -363,9 +370,33 @@ public:
     }
 
 private:
+    std::function<void()> m_begun;
     std::function<void(const HealthLook &)> m_seen;
     QProcess *m_process = nullptr;
 };
+
+// Reads what changed lately with Split Rock's own program, as the What
+// changed Helper would list it. It only reads; Core asks for one at a time.
+void readHistory(std::function<void(const std::optional<QList<QVariantMap>> &)> answered)
+{
+    auto *process = new QProcess(QCoreApplication::instance());
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    QObject::connect(limit, &QTimer::timeout, process, &QProcess::kill);
+    QObject::connect(process, &QProcess::finished, process, [process, answered](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        answered(status == QProcess::NormalExit && code == 0 ? readHistoryLook(process->readAllStandardOutput()) : std::nullopt);
+    });
+    QObject::connect(process, &QProcess::errorOccurred, process, [process, answered](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        process->deleteLater();
+        answered(std::nullopt);
+    });
+    limit->start(std::chrono::minutes(1));
+    process->start(splitRockProgram(), {QStringLiteral("--look"), QStringLiteral("changes")});
+}
 
 // What the folders hold, folders inside them too, in kilobytes; links are not
 // followed. It stops counting at a hundred thousand files, which is enough to
@@ -670,6 +701,7 @@ int main(int argc, char **argv)
                                             std::function<void(const LayoutRun &)> done) {
         kadunceLayouts.arrange(groups, std::move(armed), std::move(done));
     };
+    hooks.readHistory = readHistory;
     Core desk(parser.isSet(folderOption) ? parser.value(folderOption) : Core::defaultFolder(),
               parser.isSet(settingsOption) ? parser.value(settingsOption) : Core::defaultSettings(), hooks);
     core = &desk;
@@ -698,7 +730,7 @@ int main(int argc, char **argv)
 
     // Updates: a first look once the network has had time to come up, then on
     // the schedule, and again a little after an update ends.
-    UpdatesLooker updates([&desk](const UpdatesLook &look) { desk.seeUpdates(look); });
+    UpdatesLooker updates([&desk] { desk.beginLook(QStringLiteral("updates")); }, [&desk](const UpdatesLook &look) { desk.seeUpdates(look); });
     const auto lookForUpdates = [&desk, &updates] {
         if (desk.watchesUpdates())
             updates.look();
@@ -737,7 +769,7 @@ int main(int argc, char **argv)
     // Health: once a week, counted from the last look, so a computer that was
     // off or asleep looks soon after it is back. Asking each hour costs
     // nothing until the week is up.
-    HealthLooker health([&desk](const HealthLook &look) { desk.seeHealth(look); });
+    HealthLooker health([&desk] { desk.beginLook(QStringLiteral("health")); }, [&desk](const HealthLook &look) { desk.seeHealth(look); });
     const auto lookAtHealth = [&desk, &health] {
         if (desk.healthDue())
             health.look();
@@ -790,8 +822,10 @@ int main(int argc, char **argv)
             tidied.append(folder);
     }
     const auto measureTidy = [&desk, tidied] {
-        if (desk.watchesTidy() && !tidied.isEmpty())
-            desk.seeTidy(heldKb(tidied));
+        if (!desk.watchesTidy() || tidied.isEmpty())
+            return;
+        desk.beginLook(QStringLiteral("downloads"));
+        desk.seeTidy(heldKb(tidied));
     };
     QTimer::singleShot(std::chrono::minutes(5), &desk, measureTidy);
     QObject::connect(&every, &QTimer::timeout, &desk, measureTidy);
@@ -819,13 +853,17 @@ int main(int argc, char **argv)
                 desktopWatcher.addPath(path);
         }
     };
-    const auto compareSettings = [&settingsHistory, &watchSettings, coreSettings] {
+    const auto compareSettings = [&desk, &settingsHistory, &watchSettings, coreSettings] {
         // Core switched off as a whole keeps no copies either.
         if (!QSettings(coreSettings, QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
             return;
+        desk.beginLook(QStringLiteral("settings"));
         const auto changed = settingsHistory.look(QDateTime::currentDateTime());
-        if (!changed.isEmpty())
+        desk.seeSettings(int(changed.size()), int(settingsHistory.changes().size()));
+        if (!changed.isEmpty()) {
             qInfo().noquote() << QStringLiteral("Core: %1 settings changed").arg(changed.size());
+            desk.refreshHistory();
+        }
         watchSettings();
     };
     QObject::connect(&desktopWatcher, &QFileSystemWatcher::directoryChanged, &desk, [&settingsSettled] { settingsSettled.start(); });
@@ -892,6 +930,23 @@ int main(int argc, char **argv)
                          settingsSaved = saved;
                          desk.reconsider();
                      });
+    // The person opened Core's eyes again: everything that waits for a
+    // schedule is looked at now.
+    QObject::connect(&desk, &Core::awakeChanged, &desk, [&devices, &desk, compareSettings, lookForUpdates, measureTidy, listLocal](bool on) {
+        if (!on)
+            return;
+        compareSettings();
+        measureTidy();
+        lookForUpdates();
+        if (desk.watchesDevices()) {
+            devices.start();
+            listLocal();
+        }
+    });
+    // What changed lately, ready before anyone asks for it, and read again
+    // when the package log says something was installed or updated.
+    QTimer::singleShot(std::chrono::seconds(45), &desk, [&desk] { desk.refreshHistory(); });
+    QObject::connect(&settled, &QTimer::timeout, &desk, [&desk] { desk.refreshHistory(); });
     // An update ending is seen two minutes after the last change.
     const auto changed = [&settled, watchMarks] {
         watchMarks();
