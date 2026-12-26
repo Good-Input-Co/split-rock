@@ -189,7 +189,7 @@ QString LocalModel::why() const
         return QStringLiteral("This computer has %1 GB of memory. A model of its own needs 8 GB or more, so there is none for it. "
                               "The Helpers, and putting changes back, work without one.").arg(qRound(m_memory));
     if (m_choice.graphicsMiB > 0)
-        return QStringLiteral("This computer has the memory and the graphics chip for the larger model, which makes fewer mistakes.");
+        return QStringLiteral("This computer has the memory and the graphics chip for a larger model, which makes fewer mistakes.");
     return QStringLiteral("It is the model that fits this computer and leaves room for your apps.");
 }
 

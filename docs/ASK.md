@@ -116,12 +116,12 @@ and A question about this computer is answered, not refused):
 ## The model and its download
 
 - `data/models.json` lists the models, each with its exact size and SHA-256:
-  Gemma 4 12B where the computer has the memory and the graphics chip for it,
+  Gemma 4 26B or 12B where the computer has the memory and the graphics chip,
   and Qwen3.5 4B on any other with 8 GB of memory (`AGENT.md`, The model a
   computer gets). One without them is never downloaded, and a download that
   doesn't match is deleted. Each address names one exact version, so a newer
   file from the same people doesn't break the check. Their licence, Apache 2.0, installs beside the list.
-- A computer too small for either is told so, once, with nothing to download.
+- A computer too small for any is told so, once, with nothing to download.
 - Qwen3 4B, which earlier versions fetched, goes on answering until the new one
   is here, and is then deleted.
 - Until it is downloaded, an ask ends with `needsModel`, and its words name

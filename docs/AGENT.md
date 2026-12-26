@@ -99,6 +99,7 @@ told of that one alone.
 
 | Model | Needs | Download |
 | --- | --- | --- |
+| Gemma 4 26B | 48 GB of memory or more, and a graphics chip that can use 18 GB | 14.2 GB |
 | Gemma 4 12B | 24 GB of memory or more, and a graphics chip that can use 10 GB | 6.7 GB |
 | Qwen3.5 4B | 8 GB of memory | 2.7 GB |
 

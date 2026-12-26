@@ -16,7 +16,7 @@ class QNetworkReply;
 namespace splitrock {
 
 // The model Ask runs on this computer, and its one-time download
-// (docs/DECISIONS.md, Two models, by what the computer can run). Only the first
+// (docs/DECISIONS.md, A model by what the computer can run). Only the first
 // model in the list that fits the computer is offered, and it is downloaded
 // only once the person has said yes.
 class LocalModel : public QObject

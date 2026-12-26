@@ -309,10 +309,17 @@ private Q_SLOTS:
     {
         QTemporaryDir dir;
         LocalModel model(QString(), QStringLiteral(PROJECT_DIR "/data/models.json"), dir.filePath(QStringLiteral("models")));
-        // Which computer gets which (docs/DECISIONS.md, Two models).
-        model.surveyAs(31, 65536);
-        QCOMPARE(model.choice().id, QStringLiteral("gemma-4-12b"));
-        QCOMPARE(model.layers(), QStringLiteral("99"));
+        // Which computer gets which (docs/DECISIONS.md, A model by what the computer can run).
+        for (const auto &[memory, graphics] : {std::pair(61.3, 31000), std::pair(46.5, 23800)}) {
+            model.surveyAs(memory, graphics);
+            QCOMPARE(model.choice().id, QStringLiteral("gemma-4-26b-a4b"));
+            QCOMPARE(model.layers(), QStringLiteral("99"));
+        }
+        for (const auto &[memory, graphics] : {std::pair(31.0, 65536), std::pair(61.3, 12000)}) {
+            model.surveyAs(memory, graphics);
+            QCOMPARE(model.choice().id, QStringLiteral("gemma-4-12b"));
+            QCOMPARE(model.layers(), QStringLiteral("99"));
+        }
         for (const auto &[memory, graphics] : {std::pair(31.0, 0), std::pair(31.0, 8188), std::pair(14.9, 16000), std::pair(7.5, 0)}) {
             model.surveyAs(memory, graphics);
             QCOMPARE(model.choice().id, QStringLiteral("qwen3.5-4b"));

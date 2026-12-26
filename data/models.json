@@ -3,6 +3,17 @@
   "about": "The models this computer can run for Ask and for Core's jobs, larger first. Only the first one a computer meets the needs of is offered, and it is downloaded only after the person's yes. A model is downloaded only with its exact size and SHA-256, which are taken from the file itself before a release. One marked earlier is no longer offered: Ask answers with it until the new one is here.",
   "models": [
     {
+      "id": "gemma-4-26b-a4b",
+      "name": "Gemma 4 26B",
+      "file": "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
+      "bytes": 14249047104,
+      "sha256": "a7c5bc715f5ff8e99a3e8901ce7d2b42b402c669bf24f7c5250747633d0f5891",
+      "licence": "Apache-2.0",
+      "credit": "Gemma 4 26B by Google, an open model under the Apache 2.0 licence",
+      "needs": { "memoryGiB": 44, "graphicsMiB": 18000 },
+      "urls": ["https://huggingface.co/unsloth/gemma-4-26B-A4B-it-qat-GGUF/resolve/7b92b5b28818151e8669af2e45e88d6086f490dd/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf"]
+    },
+    {
       "id": "gemma-4-12b",
       "name": "Gemma 4 12B",
       "file": "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
