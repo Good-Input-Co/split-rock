@@ -857,8 +857,11 @@ int main(int argc, char **argv)
         // Core switched off as a whole keeps no copies either.
         if (!QSettings(coreSettings, QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
             return;
-        desk.beginLook(QStringLiteral("settings"));
         const auto changed = settingsHistory.look(QDateTime::currentDateTime());
+        // Programs save beside the settings all day long. Only a look that
+        // found something is said, or the eyes would never be still.
+        if (!changed.isEmpty())
+            desk.beginLook(QStringLiteral("settings"));
         desk.seeSettings(int(changed.size()), int(settingsHistory.changes().size()));
         if (!changed.isEmpty()) {
             qInfo().noquote() << QStringLiteral("Core: %1 settings changed").arg(changed.size());

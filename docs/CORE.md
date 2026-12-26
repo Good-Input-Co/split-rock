@@ -506,7 +506,8 @@ works the same with nothing showing it.
 - `Looking` is said only when Core really looks: at the drive, for updates, at
   the size of Downloads and the Desktop, at the desktop's settings, over the
   computer's health, and when a device it hasn't seen comes in. It is never
-  said for show. Judging an old look again is not a look.
+  said for show. Judging an old look again is not a look, and neither is finding
+  the desktop's settings as they were: programs write beside them all day.
 - `Sees` lists everything Core can see, with what it can't tell. Nothing it
   sees is a window, the screen, a key pressed, a web page or a message. A topic
   switched off says "Not looking". Protector is listed only where the register
