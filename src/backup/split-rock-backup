@@ -863,7 +863,9 @@ def kept_out():
 
 def pattern(path):
     """A path as one of restic's patterns, matching nothing but itself."""
-    return re.sub(r"([\\*?\[])", r"\\\1", path)
+    # restic shows what isn't proper text in a name as \ufffd, so there any
+    # letter fits.
+    return re.sub(r"([\\*?\[])", r"\\\1", path).replace("\ufffd", "?")
 
 
 def measure(since=float("inf")):
