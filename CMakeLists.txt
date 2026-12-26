@@ -21,6 +21,7 @@ target_link_libraries(splitrock_settings PUBLIC Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_settings PRIVATE -Wall -Wextra)
 
 add_library(splitrock_core STATIC
+    src/core/Backups.cpp
     src/app/Admin.cpp
     src/app/Appearance.cpp
     src/app/AnswerText.cpp
@@ -184,6 +185,7 @@ install(DIRECTORY tour/plasma DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/to
 add_library(splitrock_core_watch STATIC
     src/core/Attention.cpp
     src/core/Automations.cpp
+    src/core/Backups.cpp
     src/core/Core.cpp
     src/core/CoreLayouts.cpp
     src/core/CoreService.cpp

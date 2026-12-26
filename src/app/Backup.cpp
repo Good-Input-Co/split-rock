@@ -370,8 +370,15 @@ void Backup::settle()
         moveOn(QStringLiteral("damaged"));
     else if (halfway || first())
         moveOn(QStringLiteral("cut"));
-    else
+    else {
         moveOn(QStringLiteral("home"));
+        // What stops the daily backup and has no screen of its own, such as a
+        // drive that can only be read.
+        if (!failed.isEmpty() && failed != QLatin1String("stopped") && failed != QLatin1String("busy")) {
+            m_why = QStringLiteral("The last try didn't finish. ") + text(m_status, "why");
+            Q_EMIT changed();
+        }
+    }
     loadDates();
 }
 

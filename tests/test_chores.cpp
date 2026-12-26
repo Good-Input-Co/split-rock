@@ -2201,6 +2201,30 @@ private Q_SLOTS:
         QCOMPARE(crash(QStringLiteral("/opt/a/build/output-browser")), QStringLiteral("1 this week: Output Browser."));
     }
 
+    void theHealthCheckTellsHowTheBackupIs()
+    {
+        // The row for the backup to another drive, where one is set up.
+        const auto row = [](const core::BackupFact &fact) {
+            for (const HealthCheck::Item &item : HealthCheck::readLook(HealthCheck::backupSection(fact) + QStringLiteral("@@ end\n"))) {
+                if (item.id == QLatin1String("backup"))
+                    return QStringList{item.state, item.detail, item.action, HealthCheck::tile(item)};
+            }
+            return QStringList();
+        };
+        QVERIFY(row({}).isEmpty());
+        core::BackupLook look;
+        look.known = true;
+        look.drive = QStringLiteral("Samsung T7");
+        look.last = QDateTime(QDate(2026, 10, 15), QTime(9, 0));
+        QCOMPARE(row(core::judge(look, look.last)),
+                 (QStringList{QStringLiteral("good"), QStringLiteral("Backed up today, to Samsung T7."), QString(), QString()}));
+        QCOMPARE(row(core::judge(look, look.last.addDays(9))),
+                 (QStringList{QStringLiteral("warn"), QStringLiteral("9 days since the last one. Plug in Samsung T7 and it catches up by itself."),
+                              QStringLiteral("backup"), QStringLiteral("The backup needs a look")}));
+        look.damaged = true;
+        QCOMPARE(row(core::judge(look, look.last)).value(0), QStringLiteral("bad"));
+    }
+
     void theHealthCheckRunsQuietlyOnceAWeek()
     {
         QSettings(QStringLiteral("split-rock"), QStringLiteral("upkeep")).remove(QStringLiteral("health"));

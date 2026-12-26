@@ -1041,6 +1041,8 @@ def status():
     backup = here(note)
     answer = {key: note.get(key) for key in ("id", "drive", "label", "made", "last", "tried", "failed", "missed",
                                              "checked", "sound", "lost", "unclean", "reached")}
+    if note.get("failed"):
+        answer["why"] = WORDS.get(note["failed"], WORDS["failed"])
     if backup:
         use = shutil.disk_usage(backup)
         answer.update(free=use.free, size=use.total, device=mount_of(backup)[1])

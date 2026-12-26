@@ -75,9 +75,10 @@ What Split Rock does not do yet, and what it will not do.
   set before Protector turned it on.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- Backups on another drive (`BACKUP.md`) have no card yet, and nothing says when
-  one is overdue or didn't finish. The daily run needs systemd. They have been tested on made-up homes, on ext4, btrfs and NTFS drive
-  images, not on a real USB drive, nor on FAT or exFAT.
+- Backups on another drive (`BACKUP.md`) have been tested on made-up homes, on
+  ext4, btrfs and NTFS drive images, not on a real USB drive, nor on FAT or
+  exFAT. The daily run needs systemd and hasn't run in a real session, and
+  files haven't been brought back on a second real computer.
 - A file an app is writing while it is backed up, such as a mail program's
   database, goes in as it was read and may be half changed.
 - On a drive that keeps Linux's owners (ext4, btrfs), a backup opens only for
@@ -103,8 +104,8 @@ What Split Rock does not do yet, and what it will not do.
   it up to date yet. The order of the taskbar isn't kept.
 - A home folder that belongs to another account number can't be brought over:
   it would need the administrator to read it.
-- Off-computer backups (restic) and putting a file back from the hourly
-  snapshots of home folders are not built.
+- Backups to anywhere but a drive, such as a server or an online account, are
+  not built.
 - Search's Helpers row places its own Layouts after Health check; with
   Protector there, Search decides whether Layouts comes before or after it.
 - Report a problem saves or copies a report; there is nowhere to send one yet.

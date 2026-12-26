@@ -1821,6 +1821,21 @@ the backups.
 Rejected: Core starting it, for those reasons; and a rule that fires when a
 drive is plugged in, which would miss a drive that stays in.
 
+## A backup that is missing is said; one that was never set up is not
+
+Core speaks after a week without a backup, or the same day about something only
+the person can put right, and the Health check has a Backup row once one is set
+up. With none set up, both say nothing. Health check finds damage to a backup a
+problem and an overdue one worth a look.
+
+Why: the daily backup waits for its drive in silence, so somebody has to say
+when it has waited too long. A backup lives in a drawer between times, and a
+day or two without it is how it is used.
+
+Rejected: a row that asks for a backup until there is one, since a computer
+with nothing wrong would never be all good; and a notice each time a drive is
+pulled out halfway, when the next one carries on.
+
 ## Files that come back never replace what is there
 
 A file from a backup goes where it was only if nothing is there. The same file

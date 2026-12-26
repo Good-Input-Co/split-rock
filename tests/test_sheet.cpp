@@ -601,6 +601,29 @@ private Q_SLOTS:
         QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
         QVERIFY(asked().contains(QStringLiteral("[\"remove\", \"26aaaaaaa\", \"56aaaaaaa\"]")));
 
+        // What stops the daily one and has no screen of its own is said, as it
+        // is by the notice that opens the card. Health check's row opens it too.
+        status({{QStringLiteral("failed"), QStringLiteral("read-only")}, {QStringLiteral("why"), QStringLiteral("The drive can only be read, not written to.")},
+                {QStringLiteral("last"), QJsonObject{{QStringLiteral("time"), ago(2)}, {QStringLiteral("size"), 212 * GB}}}});
+        backup->close();
+        h.healthCheck()->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/chores/health-look.txt'"));
+        core::BackupLook kept;
+        kept.known = true;
+        kept.drive = QStringLiteral("Samsung T7");
+        kept.last = QDateTime::currentDateTime().addDays(-2);
+        kept.failed = QStringLiteral("read-only");
+        h.healthCheck()->setBackupLook([kept] { return HealthCheck::backupSection(core::judge(kept, QDateTime::currentDateTime())); });
+        QVERIFY(h.openChore(QStringLiteral("health")));
+        window->show();
+        QTRY_VERIFY(find(full, QStringLiteral("health-backup")));
+        QTest::qWait(300);
+        shoot(full, QStringLiteral("61-backup-in-health"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("health-backup")), "clicked");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        QCOMPARE(find(full, QStringLiteral("backupNote"))->property("title").toString(),
+                 QStringLiteral("The last try didn't finish. The drive can only be read, not written to."));
+        look(QStringLiteral("10b-read-only"), QStringLiteral("backupNow"));
+
         // Damaged: which files, and another drive in place of it.
         QJsonArray lost;
         for (int i = 1; i < 12; ++i)

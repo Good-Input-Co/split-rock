@@ -3,7 +3,12 @@
 `split-rock-backup` backs a person's files up to another drive and gets them
 back, on this computer or a new, empty one. It is a program with no window, run
 as the person and never as the administrator. It answers in JSON, one line at a
-time, and lists its commands when run with none. No card shows it yet.
+time, and lists its commands when run with none.
+
+The Backup card runs it: Search finds it, and `split-rock --card backup` opens
+it. The card sets a backup up, shows how the last one went and what the drive
+holds, brings files back, and puts right a full or damaged drive. Core says
+when a backup is overdue or needs the person (`CORE.md` § Backup).
 
 restic does the copying, the locking and the reading back. The rulings are in
 `docs/DECISIONS.md`, and what it does not do is in `docs/LIMITATIONS.md`.
@@ -22,7 +27,11 @@ touched. The drive keeps what it had and is never formatted.
 Two keys open it: the password the person picked, on any computer, and this
 computer's own, in `~/.local/share/split-rock/backup/`, for its account alone to
 read. Passwords go to restic through pipes, never on a command line, in a file
-or in a variable.
+or in a variable. On a new computer the card holds the password in memory from
+when it is typed until the files are back or the card closes.
+
+Moving to another drive, from the card, starts a new backup there. The old one
+is left as it is and still opens, with this computer's key for it kept.
 
 ## What goes in
 
@@ -44,7 +53,7 @@ again after, so it can be unplugged. It waits while a battery is under 30%.
 
 A backup cut short by the drive coming out is tried again when the drive is
 back. One that needs the person, such as a full drive, is tried once a day.
-`status` tells how the last one went, for the card. Until a backup is set up
+`status` tells how the last one went, and why it stopped, for the card. Until a backup is set up
 the timer starts nothing.
 
 ## What holds

@@ -455,6 +455,7 @@ class Trouble(Case):
         free = shutil.disk_usage(self.usb).free
         self.assertEqual(self.pat.ask("run")["error"], "full")
         self.assertEqual(self.pat.ask("status")["failed"], "full")
+        self.assertEqual(self.pat.ask("status")["why"], "The drive is full.")
         # What it had copied is gone again, and both dates are whole.
         self.assertGreater(shutil.disk_usage(self.usb).free, free - 2 * MB)
         self.comes_back(backup, first["date"], was, "first")
