@@ -8,7 +8,8 @@ with nothing to answer, which gives the model's memory back. Search shows
 what it says; the Helpers and the Do it card still do the work, after the
 person's yes.
 
-Core never calls a model (`CORE.md`). Ask is where the model lives.
+Core never calls a model (`CORE.md`). Ask is where the model lives, for its own
+answers and for Core's jobs (`AGENT.md`).
 
 ## What holds
 
@@ -114,10 +115,14 @@ and A question about this computer is answered, not refused):
 
 ## The model and its download
 
-- `data/models.json` lists the model: Qwen3 4B, about 2.5 GB, the same for
-  every computer, with its exact size and SHA-256. A model without them is
-  never downloaded, and a download that doesn't match is deleted. Its licence,
-  Apache 2.0, installs beside the list.
+- `data/models.json` lists the models, each with its exact size and SHA-256:
+  Gemma 4 12B where the computer has the memory and the graphics chip for it,
+  and Qwen3.5 4B on any other with 8 GB of memory (`AGENT.md`, The model a
+  computer gets). One without them is never downloaded, and a download that
+  doesn't match is deleted. Their licence, Apache 2.0, installs beside the list.
+- A computer too small for either is told so, once, with nothing to download.
+- Qwen3 4B, which earlier versions fetched, goes on answering until the new one
+  is here, and is then deleted.
 - Until it is downloaded, an ask ends with `needsModel`, and its words name
   the model, say it runs on this computer and that nothing asked leaves it,
   and give its size; never a time, which depends on the connection. Where
@@ -206,7 +211,7 @@ Name `io.github.carlsonjm.splitrock.Ask`, object `/Ask`, interface
 | `Enabled() → b` | Whether Ask is switched on |
 | `Ask(s question) → u` | Starts answering and returns the question's id. A new question stops the one before it |
 | `Cancel(u id)` | Stops a question |
-| `Model() → a{sv}` | `state` (missing, downloading, verifying, ready, failed), `progress` from 0 to 1, the model's `name`, `size` and `credit` in words, `problem`, and `engine`, whether `llama-server` is found |
+| `Model() → a{sv}` | `state` (missing, downloading, verifying, ready, failed), `progress` from 0 to 1, the model's `name`, `size`, `credit` and `why` this computer gets it in words, `problem`, `tooSmall`, and `engine`, whether `llama-server` is found |
 | `DownloadModel()` | Downloads the model, after the person's tap |
 | `CancelDownload()` | Stops the download; it carries on from there next time |
 | `RemoveModel()` | Deletes the model from this computer |

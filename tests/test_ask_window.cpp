@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Ask Core's window, shown off screen against Ask's program on a bus of the
+// test's own: a scripted engine for the model, and a pretend computer that
+// notes what was made. With SPLIT_ROCK_SCREENSHOTS set to a folder, each step
+// is saved there.
+#include "agent/Agent.h"
+#include "agent/AgentService.h"
+#include "agent/Client.h"
+#include "agent/Computer.h"
+#include "ask/Ask.h"
+#include "ask/AskService.h"
+#include "ask/LocalModel.h"
+
+#include "ScriptedEngine.h"
+
+#include <QCryptographicHash>
+#include <QDBusConnection>
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QPalette>
+#include <QPointer>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace splitrock;
+
+namespace {
+
+QQuickItem *find(QQuickItem *item, const QString &name)
+{
+    if (item->objectName() == name && item->isVisible())
+        return item;
+    for (QQuickItem *child : item->childItems()) {
+        if (QQuickItem *found = find(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
+// Every word the window shows now.
+QString shown(QQuickItem *item)
+{
+    if (!item->isVisible())
+        return {};
+    QString all = item->property("text").toString() + QLatin1Char('\n');
+    for (QQuickItem *child : item->childItems())
+        all += shown(child);
+    return all;
+}
+
+// The computer in the window's story.
+class Pretend : public agent::Sight, public agent::Hands
+{
+public:
+    QStringList made, back;
+    QString fails;
+
+    QStringList offers() const override
+    {
+        return {QStringLiteral("core_overview"), QStringLiteral("settings_look"), QStringLiteral("files_list"),
+                QStringLiteral("settings_change"), QStringLiteral("files_move")};
+    }
+    void look(const QString &, const QVariantMap &, const std::function<void(const QJsonValue &)> &done) override { done(QJsonObject{}); }
+    static QString words(const QString &tool, const QVariantMap &args)
+    {
+        if (tool == QLatin1String("files_move"))
+            return QStringLiteral("Move 14 files: lease-2026.pdf, invoice-april.pdf, invoice-march.pdf and 11 more, from Downloads to Documents/Papers, a new folder");
+        return args.value(QStringLiteral("area")) == QLatin1String("look") ? QStringLiteral("Colours: BreezeLight to BreezeDark") : QStringLiteral("Pointer size: 24 to 32");
+    }
+    void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override
+    {
+        done({{}, {}, {tool, args, words(tool, args), {}}});
+    }
+    void make(const agent::Step &step, const QString &, const std::function<void(const agent::Made &)> &done) override
+    {
+        made.append(step.words);
+        if (!fails.isEmpty() && step.words.startsWith(fails))
+            done({QStringLiteral("failed"), QStringLiteral("It was tried, and it did not take."), {}});
+        else
+            done({QStringLiteral("done"), step.tool == QLatin1String("files_move") ? QStringLiteral("Checked: 14 of 14 are there.") : QStringLiteral("Checked: 32."), step.words});
+    }
+    void putBack(const QString &change, const std::function<void(const QString &)> &done) override
+    {
+        back.append(change);
+        done({});
+    }
+};
+
+Call setting(const char *area, const char *name, const char *value)
+{
+    return {QStringLiteral("settings_change"), {{QStringLiteral("area"), QLatin1String(area)}, {QStringLiteral("name"), QLatin1String(name)}, {QStringLiteral("value"), QLatin1String(value)}}};
+}
+
+// Serves the model's file.
+class FileServer : public QObject
+{
+public:
+    QByteArray data;
+    int asked = 0;
+    // Half of it, until let go.
+    bool hold = false;
+    QPointer<QTcpSocket> held;
+
+    FileServer()
+    {
+        m_server.listen(QHostAddress::LocalHost, 0);
+        connect(&m_server, &QTcpServer::newConnection, this, [this] {
+            QTcpSocket *socket = m_server.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                if (!socket->readAll().contains("\r\n\r\n"))
+                    return;
+                ++asked;
+                socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + QByteArray::number(data.size()) + "\r\n\r\n" + data.left(data.size() / 3));
+                held = socket;
+                if (!hold)
+                    letGo();
+            });
+        });
+    }
+    void letGo()
+    {
+        held->write(data.mid(data.size() / 3));
+        held->disconnectFromHost();
+    }
+    QString url() const { return QStringLiteral("http://127.0.0.1:%1/m").arg(m_server.serverPort()); }
+
+private:
+    QTcpServer m_server;
+};
+
+QString catalogue(const QString &folder, const QByteArray &data, const QString &url, double memory = 0)
+{
+    const QString path = QDir(folder).filePath(QStringLiteral("models.json"));
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly))
+        file.write(QJsonDocument(QJsonObject{{QStringLiteral("models"), QJsonArray{QJsonObject{
+                       {QStringLiteral("id"), QStringLiteral("small")}, {QStringLiteral("name"), QStringLiteral("Qwen3.5 4B")},
+                       {QStringLiteral("credit"), QStringLiteral("Qwen3.5 4B by the Qwen team, an open model under the Apache 2.0 licence")},
+                       {QStringLiteral("file"), QStringLiteral("small.gguf")}, {QStringLiteral("bytes"), double(data.size())},
+                       {QStringLiteral("sha256"), QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())},
+                       {QStringLiteral("needs"), QJsonObject{{QStringLiteral("memoryGiB"), memory}}},
+                       {QStringLiteral("urls"), QJsonArray{url}}}}}}).toJson());
+    return path;
+}
+
+} // namespace
+
+class TestAskWindow : public QObject
+{
+    Q_OBJECT
+
+    // Ask's program and the window, each on its own connection, as they are.
+    struct Desk {
+        QTemporaryDir dir;
+        ScriptedEngine engine;
+        FileServer files;
+        Pretend computer;
+        std::unique_ptr<LocalModel> model;
+        std::unique_ptr<ask::Ask> asking;
+        std::unique_ptr<agent::Agent> agent;
+        std::unique_ptr<agent::AgentService> service;
+        std::unique_ptr<ask::AskService> askService;
+        std::unique_ptr<agent::Client> job;
+        std::unique_ptr<QQmlApplicationEngine> qml;
+        std::unique_ptr<QQuickWindow> window;
+
+        explicit Desk(bool served = true, double memory = 0)
+        {
+            files.data = QByteArray(300000, 'm');
+            model = std::make_unique<LocalModel>(QStringLiteral("/bin/true"), catalogue(dir.path(), files.data, files.url(), memory), dir.filePath(QStringLiteral("models")));
+            model->surveyAs(8, 0);
+            ask::Ask::Setup setup;
+            setup.engine = QStringLiteral("/bin/true");
+            setup.server = served ? engine.url() : QString();
+            setup.settings = dir.filePath(QStringLiteral("rc"));
+            asking = std::make_unique<ask::Ask>(model.get(), setup);
+            agent = std::make_unique<agent::Agent>(asking.get(), model.get(), &computer, &computer);
+            QDBusConnection program = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("program"));
+            service = std::make_unique<agent::AgentService>(agent.get());
+            askService = std::make_unique<ask::AskService>(asking.get(), model.get(), codex::Agent{}, QString());
+            const bool up = service->publish(program) && askService->publish(program)
+                && program.registerService(QLatin1String(ask::AskService::Service));
+            job = std::make_unique<agent::Client>(QDBusConnection::sessionBus());
+            qml = std::make_unique<QQmlApplicationEngine>();
+            qml->rootContext()->setContextProperty(QStringLiteral("job"), job.get());
+            QQmlComponent component(qml.get(), QUrl(QStringLiteral("qrc:/qml/AskWindow.qml")));
+            window.reset(qobject_cast<QQuickWindow *>(component.create(qml->rootContext())));
+            if (!window || !up) {
+                qWarning().noquote() << component.errorString() << up;
+                return;
+            }
+            window->show();
+            if (!QTest::qWaitForWindowExposed(window.get()))
+                qWarning("The window didn't show.");
+        }
+        ~Desk()
+        {
+            window.reset();
+            qml.reset();
+            QDBusConnection program(QStringLiteral("program"));
+            program.unregisterService(QLatin1String(ask::AskService::Service));
+            program.unregisterObject(QLatin1String(agent::AgentService::Path));
+            program.unregisterObject(QLatin1String(ask::AskService::Path));
+        }
+        QString words() const { return shown(window->contentItem()); }
+        QString phase() const { return job->phase(); }
+        bool tap(const char *name)
+        {
+            // Once the buttons that came with this step are laid out.
+            QTest::qWait(50);
+            QQuickItem *item = find(window->contentItem(), QLatin1String(name));
+            if (!item)
+                return false;
+            const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            QTest::mouseClick(window.get(), Qt::LeftButton, Qt::NoModifier, centre.toPoint());
+            return true;
+        }
+        void type(const QString &text)
+        {
+            if (QQuickItem *field = find(window->contentItem(), QStringLiteral("ask-field")))
+                field->setProperty("text", text);
+            tap("ask-send");
+        }
+        void shoot(const QString &name)
+        {
+            const QString folder = qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS");
+            if (folder.isEmpty())
+                return;
+            QTest::qWait(400);
+            QDir().mkpath(folder);
+            window->grabWindow().save(folder + QLatin1Char('/') + name + QStringLiteral(".png"));
+        }
+    };
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        if (qEnvironmentVariable("SPLIT_ROCK_LOOK") == QLatin1String("dark")) {
+            QPalette dark;
+            dark.setColor(QPalette::Window, QColor(0x14, 0x14, 0x14));
+            dark.setColor(QPalette::WindowText, QColor(0xf4, 0xf4, 0xf4));
+            QGuiApplication::setPalette(dark);
+        }
+    }
+
+    // From the words to put back, with nothing made before Do it.
+    void fromTheWordsToPutBack()
+    {
+        Desk d;
+        QVERIFY(d.window);
+        QVERIFY(d.words().contains(QStringLiteral("nothing you ask leaves it")));
+        d.shoot(QStringLiteral("1-ask"));
+        d.engine.turns = {called({{QStringLiteral("files_list"), {{QStringLiteral("folder"), QStringLiteral("Downloads")}}}, {QStringLiteral("settings_look"), {{QStringLiteral("area"), QStringLiteral("pointer")}}}}),
+                          called({move("*.pdf", "Downloads", "Documents/Papers"), setting("pointer", "size", "32")}), showPlan(), finish("done", QStringLiteral("I did everything!"))};
+        d.type(QStringLiteral("Put the PDFs in Downloads into a folder called Papers, and make the pointer bigger"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("2 steps, if you say yes")));
+        QVERIFY(d.words().contains(QStringLiteral("Nothing has changed yet.")));
+        QVERIFY(d.words().contains(QStringLiteral("Move 14 files")));
+        QVERIFY(d.words().contains(QStringLiteral("Can be put back")));
+        QVERIFY(d.words().contains(QStringLiteral("The names of the files in Downloads")));
+        QVERIFY(d.computer.made.isEmpty());
+        d.shoot(QStringLiteral("5-plan"));
+        QVERIFY(d.tap("ask-yes"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QCOMPARE(d.computer.made.size(), 2);
+        // Core's account of it, and none of the model's.
+        QVERIFY(!d.words().contains(QStringLiteral("I did everything")));
+        QVERIFY(d.words().contains(QStringLiteral("14 of 14 are there")));
+        d.shoot(QStringLiteral("6-done"));
+        QVERIFY(d.tap("ask-put-back"));
+        QTRY_VERIFY(d.words().contains(QStringLiteral("Put back as it was")));
+        QCOMPARE(d.computer.back.size(), 2);
+        QVERIFY(!find(d.window->contentItem(), QStringLiteral("ask-put-back")));
+        d.shoot(QStringLiteral("7-back"));
+    }
+
+    void notNowChangesNothing()
+    {
+        Desk d;
+        d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan(), finish("cannot", QStringLiteral("No."))};
+        d.type(QStringLiteral("dark mode"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.tap("ask-no"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.computer.made.isEmpty());
+        QVERIFY(d.words().contains(QStringLiteral("You said no. Nothing was changed.")));
+        QVERIFY(!find(d.window->contentItem(), QStringLiteral("ask-yes")));
+
+        // Closing the window with a plan open is a no too.
+        d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan()};
+        d.type(QStringLiteral("dark mode, then"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        d.window->close();
+        QTRY_VERIFY(!d.agent->busy());
+        QVERIFY(d.computer.made.isEmpty());
+    }
+
+    void saysWhatDidNotTake()
+    {
+        Desk d;
+        d.computer.fails = QStringLiteral("Pointer");
+        d.engine.turns = {called({setting("look", "colours", "BreezeDark"), setting("pointer", "size", "32")}), showPlan(), finish("done", QStringLiteral("Both are done."))};
+        d.type(QStringLiteral("Turn on dark mode and make the pointer bigger"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.tap("ask-yes"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("Part of it is done")));
+        QVERIFY(d.words().contains(QStringLiteral("It was tried, and it did not take.")));
+        QVERIFY(!d.words().contains(QStringLiteral("Both are done")));
+        d.shoot(QStringLiteral("8-part"));
+    }
+
+    void answersAQuestion()
+    {
+        Desk d;
+        d.engine.turns = {finish("answered", QStringLiteral("Tap to click was turned off this morning, and the built-in screen went from 175% to 150% yesterday. Twelve updates are waiting."))};
+        d.type(QStringLiteral("What changed on this computer this week?"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("Tap to click was turned off")));
+        d.shoot(QStringLiteral("9-answer"));
+    }
+
+    // The model: asked for, fetched only after the tap, checked, and then the
+    // words that waited are taken up.
+    void asksBeforeTheDownload()
+    {
+        Desk d(false);
+        d.files.hold = true;
+        d.type(QStringLiteral("Turn on dark mode and make the pointer bigger"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("needsModel"), 5000);
+        QTRY_VERIFY(d.words().contains(QStringLiteral("one-time download")));
+        QTRY_VERIFY(d.words().contains(QStringLiteral("Apache 2.0")));
+        QCOMPARE(d.files.asked, 0);
+        d.shoot(QStringLiteral("2-first-time"));
+        QVERIFY(d.tap("ask-no"));
+        QCOMPARE(d.phase(), QStringLiteral("asking"));
+        QTest::qWait(100);
+        QCOMPARE(d.files.asked, 0);
+
+        d.type(QStringLiteral("Turn on dark mode and make the pointer bigger"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("needsModel"), 5000);
+        QVERIFY(d.tap("ask-download"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.files.asked, 1, 5000);
+        QTRY_VERIFY(d.words().contains(QStringLiteral("33% of")));
+        d.shoot(QStringLiteral("3-downloading"));
+        d.files.letGo();
+        QTRY_COMPARE_WITH_TIMEOUT(d.model->state(), QStringLiteral("ready"), 5000);
+        // The engine here is no engine, so it ends there, having changed
+        // nothing; the words were taken up without being typed again.
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 10000);
+        QVERIFY(d.words().contains(QStringLiteral("Turn on dark mode and make the pointer bigger")));
+        QVERIFY(d.words().contains(QStringLiteral("Nothing was changed.")));
+        QVERIFY(d.computer.made.isEmpty());
+    }
+
+    void saysWhenTheComputerIsTooSmall()
+    {
+        Desk d(false, 16);
+        d.type(QStringLiteral("Turn on dark mode"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("needs 8 GB or more")));
+        QVERIFY(!find(d.window->contentItem(), QStringLiteral("ask-download")));
+        d.shoot(QStringLiteral("4-too-small"));
+    }
+
+    void saysWhenItsProgramGoes()
+    {
+        Desk d;
+        d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan()};
+        d.type(QStringLiteral("dark mode"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QDBusConnection(QStringLiteral("program")).unregisterService(QLatin1String(ask::AskService::Service));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("It stopped. Nothing was changed.")));
+    }
+};
+
+QTEST_MAIN(TestAskWindow)
+#include "test_ask_window.moc"

@@ -85,12 +85,13 @@ qt_add_resources(split-rock "sheet"
         qml/ProtectorCard.qml
         qml/ChangesCard.qml
         qml/ActionWindow.qml
+        qml/AskWindow.qml
         qml/CodexWindow.qml
         qml/SettingsWindow.qml
         qml/WheelScroll.qml
         qml/WindowBar.qml
 )
-target_link_libraries(split-rock PRIVATE splitrock_core splitrock_codex Qt6::DBus Qt6::Gui Qt6::Quick)
+target_link_libraries(split-rock PRIVATE splitrock_core splitrock_codex splitrock_asking Qt6::DBus Qt6::Gui Qt6::Quick)
 # The windows' own bar, the same folder in every Good Input app
 # (topbar/README.md), and the icon it shows.
 include(topbar/topbar.cmake)
@@ -198,6 +199,11 @@ target_include_directories(splitrock_agent PUBLIC src)
 target_link_libraries(splitrock_agent PUBLIC splitrock_ask splitrock_core splitrock_tools Qt6::Core Qt6::DBus Qt6::Network)
 target_compile_options(splitrock_agent PRIVATE -Wall -Wextra)
 qt_add_resources(splitrock_agent agent_tools PREFIX /agent BASE src/agent FILES src/agent/tools.json)
+# The window's side of a job, over the bus: it holds no model and no hands.
+add_library(splitrock_asking STATIC src/agent/Client.cpp)
+target_include_directories(splitrock_asking PUBLIC src)
+target_link_libraries(splitrock_asking PUBLIC splitrock_tools Qt6::Core Qt6::DBus)
+target_compile_options(splitrock_asking PRIVATE -Wall -Wextra)
 qt_add_executable(split-rock-ask src/ask/main.cpp src/agent/Trial.cpp)
 target_link_libraries(split-rock-ask PRIVATE splitrock_ask splitrock_agent)
 target_compile_definitions(split-rock-ask PRIVATE

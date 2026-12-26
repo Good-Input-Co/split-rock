@@ -157,9 +157,10 @@ names are `update`, `space`, `install`, `uninstall`, `apps`, `changes` and
 Ask answers questions about the computer in plain words, from Search's **Ask**
 tab where Tettegouche is installed. It runs a language model on this computer,
 so nothing you ask leaves it. The model is not part of the download above. The
-first time you use Ask it offers to fetch it: **Qwen3 4B**, an open model under
-the Apache 2.0 licence, one file of about 2.5 GB. Tap **Download** and it comes
-once, is checked against its known fingerprint, and is kept in
+first time you use Ask it offers to fetch the one that fits your computer:
+**Qwen3.5 4B**, about 2.7 GB, or **Gemma 4 12B**, about 6.7 GB, where there is
+the memory and the graphics chip for it. Both are open models under the Apache
+2.0 licence. Tap **Download** and it comes once, is checked against its known fingerprint, and is kept in
 `~/.local/share/split-rock/models`. A download that stops carries on where it
 left off. Until it is there, Ask still points you to the Helper that fits.
 

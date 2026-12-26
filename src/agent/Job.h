@@ -46,14 +46,16 @@ public:
 
 Q_SIGNALS:
     void looked(uint id, const QString &what);
-    // plan: token, and steps, each a map with words and kind: change, or
-    // open for a window that opens.
+    // plan: token, and steps, each a map with words and kind: change, which
+    // can be put back from here, back for one that goes back, note, open for
+    // apps, or window for a Helper the person finishes in.
     void planned(uint id, const QVariantMap &plan);
     // A step of the plan is being made, counted from 0.
     void making(uint id, int step);
     // step: went (done, failed or skipped) and says.
     void made(uint id, int step, const QVariantMap &result);
-    // outcome (Loop.h), text, and canPutBack.
+    // outcome and text (Loop.h), changes and besides, the same text apart
+    // for a window that lists them, and canPutBack.
     void ended(uint id, const QVariantMap &result);
     // How putting back went: ok, and text.
     void putBackEnded(uint id, const QVariantMap &result);

@@ -3,6 +3,7 @@
 // Split Rock's Helpers: one at a time, each in a window of its own.
 //
 //   split-rock --card NAME [--query TEXT] [--notebook DIR]
+//   split-rock --ask [--question TEXT]
 //   split-rock --codex [--question TEXT]
 //   split-rock --settings
 //   split-rock --health-report
@@ -14,6 +15,10 @@
 // Search open Free up space and the others this way (docs/CORE.md). Split Rock
 // runs once: a second start hands its arguments to the one running and ends.
 // It ends once the last Helper's window has closed.
+//
+// --ask opens Ask Core, the window for a job: what the person wants done, the
+// plan, and their yes (docs/AGENT.md), with the words already asked when
+// --question gives them.
 //
 // --codex opens Ask Codex, the window for the bigger questions Ask hands on
 // (docs/ASK.md, Codex), with the question; with none, it only signs in, as
@@ -46,6 +51,7 @@
 // desktop holds the shortcuts and writes their file itself, so it is asked on
 // the bus. It ends with 1 when the desktop didn't take it.
 
+#include "agent/Client.h"
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
 #include "app/SpaceCleanup.h"
@@ -101,8 +107,9 @@ const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("name"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));
+const QCommandLineOption askOption(QStringLiteral("ask"), QStringLiteral("Open Ask Core, with --question, or to type one."));
 const QCommandLineOption questionOption(QStringLiteral("question"),
-                                        QStringLiteral("With --codex: the question Codex takes."),
+                                        QStringLiteral("With --ask or --codex: what is asked."),
                                         QStringLiteral("text"));
 const QCommandLineOption settingsOption(QStringLiteral("settings"), QStringLiteral("Open Split Rock Settings."));
 const QCommandLineOption notebookOption(QStringLiteral("notebook"),
@@ -408,9 +415,9 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Split Rock's Helpers, one at a time."));
     parser.addHelpOption();
-    parser.addOptions({cardOption, queryOption, codexOption, questionOption, settingsOption, notebookOption});
+    parser.addOptions({cardOption, queryOption, askOption, codexOption, questionOption, settingsOption, notebookOption});
     parser.process(app);
-    if (!parser.isSet(cardOption) && !parser.isSet(codexOption) && !parser.isSet(settingsOption)) {
+    if (!parser.isSet(cardOption) && !parser.isSet(askOption) && !parser.isSet(codexOption) && !parser.isSet(settingsOption)) {
         qWarning("Split Rock opens one Helper at a time: split-rock --card NAME. See --help.");
         return 2;
     }
@@ -437,6 +444,8 @@ int main(int argc, char **argv)
 
     splitrock::codex::Chat chat(splitrock::codex::codex(), helpers.changeRunner(), &notebook, {});
 
+    splitrock::agent::Client job(bus);
+
     splitrock::AskSettings askSettings(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                                        + QStringLiteral("/split-rock-corerc"));
 
@@ -445,15 +454,18 @@ int main(int argc, char **argv)
     engine.rootContext()->setContextProperty(QStringLiteral("askSettings"), &askSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("helpers"), &helpers);
     engine.rootContext()->setContextProperty(QStringLiteral("chat"), &chat);
+    engine.rootContext()->setContextProperty(QStringLiteral("job"), &job);
     splitrock::exposeProduct(engine.rootContext());
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qml/ActionWindow.qml")));
     auto *window = qobject_cast<QQuickWindow *>(component.create(engine.rootContext()));
     QQmlComponent codexComponent(&engine, QUrl(QStringLiteral("qrc:/qml/CodexWindow.qml")));
     auto *codexWindow = qobject_cast<QQuickWindow *>(codexComponent.create(engine.rootContext()));
+    QQmlComponent askComponent(&engine, QUrl(QStringLiteral("qrc:/qml/AskWindow.qml")));
+    auto *askWindow = qobject_cast<QQuickWindow *>(askComponent.create(engine.rootContext()));
     QQmlComponent settingsComponent(&engine, QUrl(QStringLiteral("qrc:/qml/SettingsWindow.qml")));
     auto *settingsWindow = qobject_cast<QQuickWindow *>(settingsComponent.create(engine.rootContext()));
-    if (!window || !codexWindow || !settingsWindow) {
-        qWarning().noquote() << component.errorString() << codexComponent.errorString()
+    if (!window || !askWindow || !codexWindow || !settingsWindow) {
+        qWarning().noquote() << component.errorString() << askComponent.errorString() << codexComponent.errorString()
                              << settingsComponent.errorString();
         return 1;
     }
@@ -462,6 +474,11 @@ int main(int argc, char **argv)
         shown->raise();
         shown->requestActivate();
     };
+    // A change too old for Ask Core to put back itself is in What changed.
+    QObject::connect(&job, &splitrock::agent::Client::openChanges, &app, [&] {
+        if (helpers.openChore(QStringLiteral("changes"), {}))
+            showWindow(window);
+    });
     // What Codex hands on: a Helper opens in its own window, and Keep keeps
     // the conversation as a note.
     chat.setHands({[&](const QString &card, const QString &query) {
@@ -517,7 +534,7 @@ int main(int argc, char **argv)
     // one Helper handing over to another closes the window and opens it
     // again. The session bus's next start brings it back.
     const auto done = [&] {
-        return !window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
+        return !window->isVisible() && !askWindow->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
             && !(helpers.changeRunner() && helpers.changeRunner()->busy());
     };
     const auto quitWhenDone = [&] {
@@ -533,7 +550,7 @@ int main(int argc, char **argv)
                 Entry::claim(bus);
         });
     };
-    for (QQuickWindow *each : {window, codexWindow, settingsWindow}) {
+    for (QQuickWindow *each : {window, askWindow, codexWindow, settingsWindow}) {
         QObject::connect(each, &QWindow::visibleChanged, &app, [quitWhenDone](bool visible) {
             if (!visible)
                 quitWhenDone();
@@ -542,8 +559,16 @@ int main(int argc, char **argv)
 
     const auto handle = [&](const QStringList &arguments) {
         QCommandLineParser request;
-        request.addOptions({cardOption, queryOption, codexOption, questionOption, settingsOption, notebookOption});
+        request.addOptions({cardOption, queryOption, askOption, codexOption, questionOption, settingsOption, notebookOption});
         request.parse(arguments);
+        if (request.isSet(askOption)) {
+            // Words that come with it are asked at once; a job under way is
+            // only brought forward.
+            if (request.isSet(questionOption))
+                job.ask(request.value(questionOption));
+            showWindow(askWindow);
+            return;
+        }
         if (request.isSet(codexOption)) {
             chat.begin(request.value(questionOption));
             showWindow(codexWindow);
@@ -576,12 +601,13 @@ int main(int argc, char **argv)
     quitOnSignals(app);
 
     handle(app.arguments());
-    if (!window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible())
+    if (!window->isVisible() && !askWindow->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible())
         return 1; // Nothing opened: an unknown Helper, or one already busy.
     const int code = app.exec();
     // The windows go first, while everything they show is still there.
     delete settingsWindow;
     delete codexWindow;
+    delete askWindow;
     delete window;
     return code;
 }

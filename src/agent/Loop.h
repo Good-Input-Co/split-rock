@@ -65,6 +65,10 @@ public:
     int turns() const { return m_turns; }
     QJsonArray messages() const { return m_messages; }
     QStringList faults() const { return m_faultWords; }
+    // How each change went, once it has ended, a map each: went (done, failed,
+    // skipped or refused), words and says. And what is left to say beside them.
+    QVariantList changes() const { return m_changes; }
+    QString besides() const { return m_besides; }
 
     // A step as a line for the person.
     static QString inWords(const Step &step);
@@ -101,7 +105,7 @@ private:
     void end(const QString &outcome, const QString &words);
     // What the person is told of changes is Core's account, never the
     // model's: a small model will say it did what Core refused.
-    std::pair<QString, QString> account(const QString &outcome, const QString &words) const;
+    std::pair<QString, QString> account(const QString &outcome, const QString &words);
     // Said once: the model is sent back for giving up, or for asking the
     // person, before it had looked at anything.
     bool unlooked(const QString &words);
@@ -129,6 +133,8 @@ private:
     QString m_shownFor;
     // Every step made so far, the last try of each, in the order first tried.
     QList<std::pair<Step, Made>> m_made;
+    QVariantList m_changes;
+    QString m_besides;
     bool m_saidNo = false;
     bool m_planned = false;
     // Changes Core turned down and the model never made good, by what they

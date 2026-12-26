@@ -461,7 +461,7 @@ void ThisComputersHands::run(const ChangeProposal &change, const std::function<v
         const QString checked = record.checked.trimmed().left(200);
         const QString change = record.canUndo() ? record.id : QString();
         if (record.status == QLatin1String("done")) {
-            done({QStringLiteral("done"), checked.isEmpty() ? QStringLiteral("Made.") : QStringLiteral("Read back: %1.").arg(checked), change});
+            done({QStringLiteral("done"), checked.isEmpty() ? QStringLiteral("Made.") : QStringLiteral("Checked: %1.").arg(checked), change});
             return;
         }
         const QString why = record.output.trimmed().section(QLatin1Char('\n'), -1).left(300);

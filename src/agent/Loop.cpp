@@ -186,6 +186,8 @@ void Loop::start(const QString &ask)
     m_shown.clear();
     m_waiting = false;
     m_made.clear();
+    m_changes.clear();
+    m_besides.clear();
     m_saidNo = m_planned = m_warned = m_doubted = m_sentBack = m_looked = false;
     m_leftOut.clear();
     m_seen.clear();
@@ -516,7 +518,7 @@ QString Loop::unsettled()
         + QStringLiteral(" Call each again with a value it can have. If it can't be done, go on, and say so in your words.");
 }
 
-std::pair<QString, QString> Loop::account(const QString &outcome, const QString &words) const
+std::pair<QString, QString> Loop::account(const QString &outcome, const QString &words)
 {
     const QString nothing = QStringLiteral("Nothing was changed.");
     if (m_made.isEmpty()) {
@@ -532,30 +534,46 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
         if (m_leftOut.isEmpty() || (outcome == QLatin1String("answered") && !claims && !words.isEmpty()))
             return {outcome, claims ? words + QStringLiteral("\nNothing was changed just now.") : words};
     }
-    QStringList lines, wrong;
-    bool some = false;
-    for (const auto &[step, went] : m_made) {
-        const QString line = inWords(step) + QStringLiteral(". ") + went.says;
+    static const QHash<QString, QString> marks{{QStringLiteral("done"), QStringLiteral("Done: ")},
+                                               {QStringLiteral("failed"), QStringLiteral("Not done: ")},
+                                               {QStringLiteral("skipped"), QStringLiteral("Not tried: ")},
+                                               {QStringLiteral("refused"), QStringLiteral("Not done: ")}};
+    const auto line = [this](const QString &went, const QString &what, const QString &says) {
+        m_changes.append(QVariantMap{{QStringLiteral("went"), went}, {QStringLiteral("words"), what}, {QStringLiteral("says"), says}});
+    };
+    bool done = false, some = false, whole = m_leftOut.isEmpty();
+    for (const auto &[step, went] : std::as_const(m_made)) {
         if (went.went == QLatin1String("done")) {
-            lines.append(QStringLiteral("Done: ") + line);
-            continue;
+            line(went.went, inWords(step), went.says);
+            done = true;
         }
+    }
+    for (const auto &[step, went] : std::as_const(m_made)) {
+        if (went.went == QLatin1String("done"))
+            continue;
+        line(went.went, inWords(step), went.says);
+        whole = false;
         // One that stopped halfway still changed something.
         some = some || !went.change.isEmpty();
-        wrong.append((went.went == QLatin1String("failed") ? QStringLiteral("Not done: ") : QStringLiteral("Not tried: ")) + line);
     }
-    const bool done = !lines.isEmpty();
-    lines += wrong;
-    for (const auto &[what, undone] : m_leftOut)
-        lines.append(QStringLiteral("Not done: %1. %2").arg(undone.what, undone.why));
+    for (const auto &[what, undone] : std::as_const(m_leftOut))
+        line(QStringLiteral("refused"), undone.what, undone.why);
+    QStringList rest;
     if (m_saidNo)
-        lines.append(QStringLiteral("You said no to the rest."));
+        rest.append(QStringLiteral("You said no to the rest."));
     if (!done && !some)
-        lines.append(nothing);
+        rest.append(nothing);
+    m_besides = rest.join(QLatin1Char('\n'));
+    QStringList lines;
+    for (const QVariant &value : std::as_const(m_changes)) {
+        const QVariantMap change = value.toMap();
+        lines.append(marks.value(change.value(QStringLiteral("went")).toString()) + change.value(QStringLiteral("words")).toString() + QStringLiteral(". ")
+                     + change.value(QStringLiteral("says")).toString());
+    }
+    lines += rest;
     if (outcome == QLatin1String("stopped"))
         return {outcome, lines.join(QLatin1Char('\n'))};
-    const bool whole = done && wrong.isEmpty() && m_leftOut.isEmpty() && !m_saidNo && outcome != QLatin1String("gave_up");
-    return {whole ? QStringLiteral("done") : done || some ? QStringLiteral("partly_done") : QStringLiteral("cannot"), lines.join(QLatin1Char('\n'))};
+    return {done && whole && !m_saidNo && outcome != QLatin1String("gave_up") ? QStringLiteral("done") : done || some ? QStringLiteral("partly_done") : QStringLiteral("cannot"), lines.join(QLatin1Char('\n'))};
 }
 
 void Loop::end(const QString &outcome, const QString &words)

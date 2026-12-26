@@ -228,3 +228,30 @@ target_link_libraries(test_agent PRIVATE splitrock_agent Qt6::Test)
 target_compile_definitions(test_agent PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}")
 add_test(NAME test_agent COMMAND test_agent)
 set_tests_properties(test_agent PROPERTIES ENVIRONMENT "${TEST_ENVIRONMENT}" TIMEOUT 120)
+
+# Ask Core's window, off screen, against Ask's program on a bus of the test's
+# own with a scripted engine and a pretend computer.
+add_executable(test_ask_window test_ask_window.cpp)
+target_link_libraries(test_ask_window PRIVATE splitrock_agent splitrock_asking Qt6::Gui Qt6::Quick Qt6::Test)
+splitrock_topbar(test_ask_window)
+qt_add_resources(test_ask_window "ask_window_for_test"
+    PREFIX "/"
+    BASE "${PROJECT_SOURCE_DIR}"
+    FILES
+        ${PROJECT_SOURCE_DIR}/qml/AskWindow.qml
+        ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/Icon.qml
+        ${PROJECT_SOURCE_DIR}/qml/Icons.js
+        ${PROJECT_SOURCE_DIR}/qml/Pill.qml
+        ${PROJECT_SOURCE_DIR}/qml/Fold.qml
+        ${PROJECT_SOURCE_DIR}/qml/CardFrame.qml
+        ${PROJECT_SOURCE_DIR}/qml/CardHead.qml
+        ${PROJECT_SOURCE_DIR}/qml/CardNote.qml
+        ${PROJECT_SOURCE_DIR}/qml/CardProgress.qml
+        ${PROJECT_SOURCE_DIR}/qml/CardRow.qml
+        ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
+)
+add_test(NAME test_ask_window COMMAND ${DBUS_RUN_SESSION}
+    --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_ask_window>)
+set_tests_properties(test_ask_window PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 60)

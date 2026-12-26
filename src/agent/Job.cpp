@@ -17,6 +17,17 @@ QString newToken()
     return QString::fromLatin1(bytes.toHex());
 }
 
+QString kindOf(const QString &tool)
+{
+    static const QHash<QString, QString> kinds{{QStringLiteral("settings_change"), QStringLiteral("change")},
+                                               {QStringLiteral("files_move"), QStringLiteral("change")},
+                                               {QStringLiteral("history_put_back"), QStringLiteral("back")},
+                                               {QStringLiteral("notes_create"), QStringLiteral("note")},
+                                               {QStringLiteral("layouts_open"), QStringLiteral("open")},
+                                               {QStringLiteral("helper_open"), QStringLiteral("window")}};
+    return kinds.value(tool);
+}
+
 } // namespace
 
 Job::Job(Mind *mind, Sight *sight, Hands *hands, QObject *parent)
@@ -37,6 +48,8 @@ Job::Job(Mind *mind, Sight *sight, Hands *hands, QObject *parent)
         m_limit.stop();
         Q_EMIT ended(id, {{QStringLiteral("outcome"), outcome},
                           {QStringLiteral("text"), words},
+                          {QStringLiteral("changes"), m_loop.changes()},
+                          {QStringLiteral("besides"), m_loop.besides()},
                           {QStringLiteral("canPutBack"), !m_changes.value(id).isEmpty()}});
     });
 }
@@ -59,11 +72,8 @@ void Job::show(const QList<Step> &steps)
     m_token = newToken();
     m_limit.start();
     QVariantList shown;
-    for (const Step &step : steps) {
-        const bool opens = step.tool == QLatin1String("helper_open") || step.tool == QLatin1String("layouts_open");
-        shown.append(QVariantMap{{QStringLiteral("words"), Loop::inWords(step)},
-                                 {QStringLiteral("kind"), opens ? QStringLiteral("open") : QStringLiteral("change")}});
-    }
+    for (const Step &step : steps)
+        shown.append(QVariantMap{{QStringLiteral("words"), Loop::inWords(step)}, {QStringLiteral("kind"), kindOf(step.tool)}});
     Q_EMIT planned(m_current, {{QStringLiteral("token"), m_token}, {QStringLiteral("steps"), shown}});
 }
 

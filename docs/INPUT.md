@@ -7,6 +7,7 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | --- | --- | --- |
 | Open a Helper | Tap it in Search | None yet |
 | Act on a Helper | Tap its button | None yet |
+| Ask Core to do something | Type it, tap Ask, then Do it on the plan | Type it, Enter; Tab to Do it, Enter |
 | Undo a past change | Tap Undo beside a change on What changed | None yet |
 | Put a change back | Tap Put back on a settings row | None yet |
 | Scroll | Drag the Helper | None yet |
@@ -23,6 +24,19 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | Input | What happens |
 | --- | --- |
 | Tap or click its button | The Helper does its one job, as it said it would. It first writes what it will change in the notebook, with how to undo it, and shows its progress until it is done. |
+
+## Ask Core to do something
+
+| Input | What happens |
+| --- | --- |
+| Type what you want done and press Enter, or tap or click Ask | It looks first, and lists each thing it looked at. Then its plan shows, one row for each step, or its answer where you asked a question. Nothing has changed yet. |
+| Tap or click one of the examples | Its words go in the field, to change or to ask as they are. |
+| Tap or click Do it | Core makes the plan, one step at a time, and says how each one went. |
+| Tap or click Not now | Nothing in the plan is made. On the first download, nothing is fetched. |
+| Tap or click Download | The model comes, once, and is checked. Then what you asked is taken up. |
+| Tap or click Stop | It stops. A step being made is finished first, and none after it is begun. |
+| Tap or click Put back | Everything that job changed goes back, the last change first. |
+| Close the window | The job stops, and a plan you hadn't answered is a no. |
 
 ## Scroll
 

@@ -13,13 +13,13 @@
 #include "ask/Ask.h"
 #include "ask/LocalModel.h"
 
+#include "ScriptedEngine.h"
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSignalSpy>
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -29,41 +29,6 @@ using namespace splitrock;
 using namespace splitrock::agent;
 
 namespace {
-
-using Call = std::pair<QString, QJsonObject>;
-using Calls = QList<Call>;
-
-QJsonObject said(const QString &words)
-{
-    return {{QStringLiteral("role"), QStringLiteral("assistant")}, {QStringLiteral("content"), words}};
-}
-
-QJsonObject called(const Calls &calls)
-{
-    static int number = 0;
-    QJsonArray list;
-    for (const Call &call : calls)
-        list.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("c%1").arg(++number)},
-                                {QStringLiteral("type"), QStringLiteral("function")},
-                                {QStringLiteral("function"), QJsonObject{{QStringLiteral("name"), call.first},
-                                                                        {QStringLiteral("arguments"), QString::fromUtf8(QJsonDocument(call.second).toJson())}}}});
-    return {{QStringLiteral("role"), QStringLiteral("assistant")}, {QStringLiteral("content"), QString()}, {QStringLiteral("tool_calls"), list}};
-}
-
-QJsonObject showPlan()
-{
-    return called({{QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Something harmless")}}}});
-}
-
-QJsonObject finish(const char *outcome, const QString &words)
-{
-    return called({{QStringLiteral("finish"), {{QStringLiteral("outcome"), QLatin1String(outcome)}, {QStringLiteral("words"), words}}}});
-}
-
-Call move(const char *match, const char *from = "Downloads", const char *to = "Papers")
-{
-    return {QStringLiteral("files_move"), {{QStringLiteral("from"), QLatin1String(from)}, {QStringLiteral("match"), QLatin1String(match)}, {QStringLiteral("to"), QLatin1String(to)}}};
-}
 
 // A model that says what the test wrote, and then that it is done.
 class Script : public Mind
@@ -176,45 +141,6 @@ struct Table {
     bool ended() const { return QTest::qWaitFor([this] { return ends > 0; }, 5000); }
     QString outcome() const { return end.value(QStringLiteral("outcome")).toString(); }
     QString text() const { return end.value(QStringLiteral("text")).toString(); }
-};
-
-// A pretend llama-server that gives a job's turns.
-class Engine : public QObject
-{
-public:
-    QList<QJsonObject> turns;
-    QList<QJsonObject> asked;
-
-    Engine()
-    {
-        m_server.listen(QHostAddress::LocalHost, 0);
-        connect(&m_server, &QTcpServer::newConnection, this, [this] {
-            while (QTcpSocket *socket = m_server.nextPendingConnection()) {
-                connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
-                    m_heard[socket] += socket->readAll();
-                    const QByteArray &all = m_heard[socket];
-                    const qsizetype end = all.indexOf("\r\n\r\n");
-                    const qsizetype at = all.toLower().indexOf("content-length:");
-                    const qsizetype length = at < 0 || at > end ? 0 : all.mid(at + 15, all.indexOf("\r\n", at) - at - 15).trimmed().toInt();
-                    if (end < 0 || all.size() < end + 4 + length)
-                        return;
-                    if (length > 0)
-                        asked.append(QJsonDocument::fromJson(all.mid(end + 4)).object());
-                    const QJsonObject message = turns.isEmpty() || length == 0 ? said(QStringLiteral("Done.")) : turns.takeFirst();
-                    const QByteArray body = QJsonDocument(QJsonObject{{QStringLiteral("choices"), QJsonArray{QJsonObject{{QStringLiteral("message"), message}}}}}).toJson();
-                    m_heard.remove(socket);
-                    socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
-                                  + QByteArray::number(body.size()) + "\r\n\r\n" + body);
-                    socket->disconnectFromHost();
-                });
-            }
-        });
-    }
-    QString url() const { return QStringLiteral("http://127.0.0.1:%1").arg(m_server.serverPort()); }
-
-private:
-    QTcpServer m_server;
-    QHash<QTcpSocket *, QByteArray> m_heard;
 };
 
 QString catalogue(const QString &folder, double memory)
@@ -555,7 +481,7 @@ private Q_SLOTS:
 
     void onlyTheOneThatAskedAnswers()
     {
-        Engine engine;
+        ScriptedEngine engine;
         engine.turns = {called({move("*.pdf")}), showPlan(), finish("done", QString())};
         QTemporaryDir dir;
         LocalModel model(QStringLiteral("/bin/true"), catalogue(dir.path(), 0), dir.filePath(QStringLiteral("models")));
