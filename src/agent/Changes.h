@@ -35,6 +35,11 @@ public:
         // Stands for exactly what was seen as it was worked out: the setting's
         // value, or the very files the words named.
         QString seen;
+        // Every file a move would take, though its words name only the first
+        // few, and the two folders.
+        QStringList names;
+        QString from;
+        QString to;
     };
 
     explicit Changes(const Setup &setup);
@@ -51,6 +56,7 @@ public:
     Worked move(const QString &from, const QString &match, const QString &to) const;
 
     static constexpr int MostFiles = 100;
+    static constexpr int NamesInWords = 6;
 
 private:
     // The folder a person's words name, inside their home and never hidden or

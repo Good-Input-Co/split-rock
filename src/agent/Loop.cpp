@@ -73,7 +73,9 @@ QString tidy(const QString &words)
 {
     static const QRegularExpression call(QStringLiteral("\\n*\\b(?:finish|show_plan)\\(.*\\z"), QRegularExpression::DotMatchesEverythingOption);
     QString clean = desk::withoutThinking(words);
-    return clean.remove(call).trimmed();
+    // The window shows plain text, so the marks for bold go.
+    static const QRegularExpression bold(QStringLiteral("\\*\\*([^*\\n]+)\\*\\*"));
+    return clean.remove(call).replace(bold, QStringLiteral("\\1")).trimmed();
 }
 
 // Words that say something was done here: the front desk's own test, and what a
@@ -188,7 +190,7 @@ void Loop::start(const QString &ask)
     m_made.clear();
     m_changes.clear();
     m_besides.clear();
-    m_saidNo = m_planned = m_warned = m_doubted = m_sentBack = m_looked = false;
+    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_sentBack = m_looked = false;
     m_leftOut.clear();
     m_seen.clear();
     m_calls = {};
@@ -531,8 +533,14 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
         const bool claims = outcome == QLatin1String("done") || outcome == QLatin1String("partly_done") || saysDone(words);
         // A question's answer stands, though a change was tried and refused on
         // the way to it, unless it says something was done.
-        if (m_leftOut.isEmpty() || (outcome == QLatin1String("answered") && !claims && !words.isEmpty()))
-            return {outcome, claims ? words + QStringLiteral("\nNothing was changed just now.") : words};
+        if (m_leftOut.isEmpty() || (outcome == QLatin1String("answered") && !claims && !words.isEmpty())) {
+            if (!claims)
+                return {outcome, words};
+            // Never "done" where nothing was: its words are an answer at most.
+            if (words.isEmpty())
+                return {QStringLiteral("cannot"), nothing};
+            return {outcome == QLatin1String("cannot") ? outcome : QStringLiteral("answered"), words + QStringLiteral("\nNothing was changed just now.")};
+        }
     }
     static const QHash<QString, QString> marks{{QStringLiteral("done"), QStringLiteral("Done: ")},
                                                {QStringLiteral("failed"), QStringLiteral("Not done: ")},
@@ -558,6 +566,7 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
     }
     for (const auto &[what, undone] : std::as_const(m_leftOut))
         line(QStringLiteral("refused"), undone.what, undone.why);
+    m_changed = done || some;
     QStringList rest;
     if (m_saidNo)
         rest.append(QStringLiteral("You said no to the rest."));

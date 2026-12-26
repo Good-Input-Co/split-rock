@@ -71,12 +71,18 @@ public:
     static QString words(const QString &tool, const QVariantMap &args)
     {
         if (tool == QLatin1String("files_move"))
-            return QStringLiteral("Move 14 files: lease-2026.pdf, invoice-april.pdf, invoice-march.pdf and 11 more, from Downloads to Documents/Papers, a new folder");
+            return QStringLiteral("Move 14 files: invoice-april.pdf, invoice-march.pdf, lease-2026.pdf, scan-01.pdf, scan-02.pdf, scan-03.pdf and 8 more, from Downloads to Documents/Papers, a new folder");
         return args.value(QStringLiteral("area")) == QLatin1String("look") ? QStringLiteral("Colours: Breeze Light to Breeze Dark") : QStringLiteral("Pointer size: 24 to 32");
     }
     void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override
     {
-        done({{}, {}, {tool, args, words(tool, args), {}}});
+        QStringList names;
+        if (tool == QLatin1String("files_move")) {
+            names = {QStringLiteral("invoice-april.pdf"), QStringLiteral("invoice-march.pdf"), QStringLiteral("lease-2026.pdf")};
+            for (int i = 1; i <= 11; ++i)
+                names.append(QStringLiteral("scan-%1.pdf").arg(i, 2, 10, QLatin1Char('0')));
+        }
+        done({{}, {}, {tool, args, words(tool, args), {{QStringLiteral("names"), names}}}});
     }
     void make(const agent::Step &step, const QString &, const std::function<void(const agent::Made &)> &done) override
     {
@@ -185,7 +191,7 @@ class TestAskWindow : public QObject
             asking = std::make_unique<ask::Ask>(model.get(), setup);
             agent = std::make_unique<agent::Agent>(asking.get(), model.get(), &computer, &computer);
             QDBusConnection program = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("program"));
-            service = std::make_unique<agent::AgentService>(agent.get());
+            service = std::make_unique<agent::AgentService>(agent.get(), QCoreApplication::applicationFilePath());
             askService = std::make_unique<ask::AskService>(asking.get(), model.get(), codex::Agent{}, QString());
             const bool up = service->publish(program) && askService->publish(program)
                 && program.registerService(QLatin1String(ask::AskService::Service));
@@ -267,6 +273,7 @@ private Q_SLOTS:
         QVERIFY(d.words().contains(QStringLiteral("Nothing has changed yet.")));
         QVERIFY(d.words().contains(QStringLiteral("Move 14 files")));
         QVERIFY(d.words().contains(QStringLiteral("Can be put back")));
+        QVERIFY(d.words().contains(QStringLiteral("See all 14 files")));
         QVERIFY(d.words().contains(QStringLiteral("The names of the files in Downloads")));
         QVERIFY(d.computer.made.isEmpty());
         d.shoot(QStringLiteral("5-plan"));
@@ -327,6 +334,7 @@ private Q_SLOTS:
         d.type(QStringLiteral("What changed on this computer this week?"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QVERIFY(d.words().contains(QStringLiteral("Tap to click was turned off")));
+        QVERIFY(d.words().contains(QStringLiteral("Nothing was changed.")));
         d.shoot(QStringLiteral("9-answer"));
     }
 

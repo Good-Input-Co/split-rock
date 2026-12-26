@@ -49,7 +49,8 @@ public:
 
     // Starts a job on the person's words and gives its number, or 0 while
     // another is under way. by is who asked, and only they can answer it.
-    uint start(const QString &words, const QString &by);
+    // through is the program that asked, where it isn't Ask Core's own window.
+    uint start(const QString &words, const QString &by, const QString &through = {});
     bool yes(uint id, const QString &plan, const QString &by);
     bool no(uint id, const QString &plan, const QString &by);
     bool stop(uint id, const QString &by);
@@ -87,6 +88,7 @@ private:
     // The job that waits for the engine, and its words.
     uint m_waiting = 0;
     QString m_words;
+    QString m_through;
     QHash<uint, QString> m_by;
 };
 

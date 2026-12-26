@@ -276,6 +276,11 @@ void LocalModel::tryUrl(int index)
         if (!m_part || !isTheModel())
             return;
         m_part->write(reply->readAll());
+        // More than the model is not the model, and could fill the drive.
+        if (m_choice.bytes > 0 && m_part->size() > m_choice.bytes) {
+            reply->abort();
+            return;
+        }
         if (m_choice.bytes > 0) {
             const double now = double(m_part->size()) / double(m_choice.bytes);
             if (now - m_progress >= 0.002 || now >= 1) {
@@ -295,7 +300,8 @@ void LocalModel::tryUrl(int index)
         m_part->close();
         if (reply->property("cancelled").toBool())
             return;
-        if (reply->error() != QNetworkReply::NoError) {
+        // Too much of it: the check refuses it, and deletes it.
+        if (reply->error() != QNetworkReply::NoError && !(m_choice.bytes > 0 && m_part->size() > m_choice.bytes)) {
             tryUrl(index + 1);
             return;
         }

@@ -74,6 +74,8 @@ Window {
         case "plan": return "Nothing has changed yet."
         case "making": return "One step at a time, each one checked."
         }
+        // Core's own word on it, above whatever the model answered.
+        if (phase === "ended" && job.result.outcome === "answered" && !job.result.changed) return "Nothing was changed."
         return ""
     }
 
@@ -212,6 +214,8 @@ Window {
                         title: modelData.words
                         detail: modelData.says ? modelData.says : modelData.went === "making" ? "Now" : askWindow.phase === "making" ? "Next"
                             : askWindow.kinds[modelData.kind] ? askWindow.kinds[modelData.kind].says : ""
+                        list: (modelData.names || []).join("\n")
+                        listTitle: "See all " + (modelData.names || []).length + " files"
                     }
                 }
             }

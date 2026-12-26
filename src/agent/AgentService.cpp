@@ -3,13 +3,17 @@
 
 #include "agent/Agent.h"
 
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusReply>
+#include <QFileInfo>
 
 namespace splitrock::agent {
 
-AgentService::AgentService(Agent *agent, QObject *parent)
+AgentService::AgentService(Agent *agent, const QString &window, QObject *parent)
     : QObject(parent)
     , m_agent(agent)
+    , m_window(QFileInfo(window).canonicalFilePath())
 {
     m_watch.setWatchMode(QDBusServiceWatcher::WatchForUnregistration);
     connect(&m_watch, &QDBusServiceWatcher::serviceUnregistered, this, [this](const QString &name) {
@@ -38,6 +42,15 @@ QString AgentService::caller() const
     return calledFromDBus() ? message().service() : QString();
 }
 
+QString AgentService::through(const QString &caller) const
+{
+    const QDBusReply<uint> pid = m_bus.interface()->servicePid(caller);
+    const QString program = pid.isValid() ? QFileInfo(QStringLiteral("/proc/%1/exe").arg(pid.value())).canonicalFilePath() : QString();
+    if (!program.isEmpty() && program == m_window)
+        return {};
+    return program.isEmpty() ? QStringLiteral("another program") : QFileInfo(program).fileName().left(60);
+}
+
 void AgentService::send(const char *signal, uint id, const QVariantList &arguments)
 {
     // To the one that asked alone: the plan's token, and what a job found, are
@@ -54,7 +67,7 @@ void AgentService::send(const char *signal, uint id, const QVariantList &argumen
 uint AgentService::Start(const QString &words)
 {
     const QString by = caller();
-    const uint id = m_agent->start(words, by);
+    const uint id = m_agent->start(words, by, through(by));
     if (id != 0) {
         m_callers.insert(id, by);
         if (!m_watch.watchedServices().contains(by))

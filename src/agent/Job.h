@@ -26,7 +26,8 @@ public:
 
     // Starts on the person's words, under a number of the caller's own. False
     // while another job is under way.
-    bool start(uint id, const QString &ask);
+    // through is the program that asked, where it isn't Ask Core's own window.
+    bool start(uint id, const QString &ask, const QString &through = {});
     // The yes or no to the plan with that token. False, and nothing happens,
     // for any other, or for one already answered.
     bool yes(uint id, const QString &plan);
@@ -73,6 +74,7 @@ private:
     QTimer m_limit;
     uint m_current = 0;
     QString m_ask;
+    QString m_through;
     QString m_token;
     QList<Step> m_plan;
     QList<Made> m_made;

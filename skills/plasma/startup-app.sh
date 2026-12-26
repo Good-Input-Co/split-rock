@@ -48,9 +48,9 @@ case $mode in
         if [ -f "$mine" ]; then
             if ! grep -qi '^Hidden[[:space:]]*=' "$mine"; then
                 # The key goes in the entry's own group, under its header.
-                sed -i '/^\[Desktop Entry\]/a Hidden=true' "$mine"
+                sed -i --follow-symlinks '/^\[Desktop Entry\]/a Hidden=true' "$mine"
             else
-                sed -i 's/^Hidden[[:space:]]*=.*/Hidden=true/I' "$mine"
+                sed -i --follow-symlinks 's/^Hidden[[:space:]]*=.*/Hidden=true/I' "$mine"
             fi
         elif [ -n "$system" ]; then
             mkdir -p "$own"
@@ -68,7 +68,7 @@ case $mode in
         if grep -qs '^X-SplitRock-Hid=true' "$mine"; then
             rm -f -- "$mine"
         else
-            sed -i '/^Hidden[[:space:]]*=/Id' "$mine"
+            sed -i --follow-symlinks '/^Hidden[[:space:]]*=/Id' "$mine"
         fi
         [ ! -f "$mine" ] || ! hidden "$mine" ;;
     *)

@@ -253,7 +253,7 @@ int main(int argc, char **argv)
     agent::Eyes eyes(sees, &runner);
     agent::ThisComputersHands hands(&eyes, &runner, bus);
     agent::Agent agent(&asking, &model, &eyes, &hands);
-    agent::AgentService jobs(&agent);
+    agent::AgentService jobs(&agent, sees.program);
     ask::AskService service(&asking, &model, setup.codex,
                             beside(QStringLiteral("split-rock"), QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM)));
     if (!bus.isConnected() || !service.publish(bus) || !jobs.publish(bus)

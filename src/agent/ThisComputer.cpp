@@ -356,19 +356,23 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
             done({worked.refused, worked.already, {}});
             return;
         }
-        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}}}});
+        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
         return;
     }
     if (tool == QLatin1String("history_put_back")) {
         const QString id = arg("id");
-        history([id, args, tool, done](const QVariantList &changes) {
+        history([this, id, args, tool, done](const QVariantList &changes) {
             for (const QVariant &value : changes) {
                 const QVariantMap change = value.toMap();
                 if (change.value(QStringLiteral("id")).toString() != id)
                     continue;
                 const QString action = change.value(QStringLiteral("action")).toString();
                 const QString title = change.value(QStringLiteral("title")).toString();
-                if (action == QLatin1String("undo") && !own(id).isEmpty()) {
+                // One from before changes stopped being made as the
+                // administrator needs the administrator to go back.
+                const std::optional<ChangeRunner::Record> record = m_runner ? m_runner->record(own(id)) : std::nullopt;
+                const bool asThePerson = record && record->pre <= 0 && record->proposal.elevation().isEmpty();
+                if (action == QLatin1String("undo") && asThePerson) {
                     done({{}, {}, {tool, args, QStringLiteral("Put back: ") + title, {{QStringLiteral("own"), own(id)}}}});
                 } else if (!action.isEmpty()) {
                     done(refuse(QStringLiteral("That one goes back from What changed, on the person's own tap: open it with helper_open, changes.")));
@@ -497,9 +501,24 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
         // The person's own words, for What changed, unless they hold what is
         // never written down.
         const QString words = asked.simplified().left(160);
-        if (!words.isEmpty() && neverWrittenReason(words).isEmpty())
+        const bool shown = !words.isEmpty() && neverWrittenReason(words).isEmpty();
+        if (const QString through = held("through"); !through.isEmpty())
+            change.why = QStringLiteral("Asked through %1").arg(through) + (shown ? QStringLiteral(": “%1”").arg(words) : QStringLiteral("."));
+        else if (shown)
             change.why = QStringLiteral("You asked: “%1”").arg(words);
-        run(change, done);
+        run(change, [done, worked, setting](Made made) {
+            if (made.went == QLatin1String("failed") && !setting && !made.change.isEmpty()) {
+                // Some may have moved before the one that didn't.
+                const qsizetype there = std::count_if(worked.names.cbegin(), worked.names.cend(), [&worked](const QString &name) {
+                    return QFileInfo::exists(worked.to + QLatin1Char('/') + name) && !QFileInfo::exists(worked.from + QLatin1Char('/') + name);
+                });
+                const QString why = made.says.section(QStringLiteral(" The computer said: "), 1);
+                made.says = (there == 0 ? QStringLiteral("It was tried, and nothing was moved.")
+                                        : QStringLiteral("It stopped partway: %1 of %2 were moved.").arg(there).arg(worked.names.size()))
+                    + (why.isEmpty() ? QString() : QStringLiteral(" The computer said: ") + why);
+            }
+            done(made);
+        });
         return;
     }
     if (step.tool == QLatin1String("history_put_back")) {

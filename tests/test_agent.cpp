@@ -15,6 +15,8 @@
 
 #include "ScriptedEngine.h"
 
+#include <QDBusConnection>
+#include <QDBusMetaType>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -158,6 +160,19 @@ QString catalogue(const QString &folder, double memory)
 
 } // namespace
 
+// Core's History, as its bus gives it.
+class CoreStandIn : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "io.github.carlsonjm.SplitRock.Core")
+
+public:
+    QList<QVariantMap> changes;
+
+public Q_SLOTS:
+    QList<QVariantMap> History() { return changes; }
+};
+
 class TestAgent : public QObject
 {
     Q_OBJECT
@@ -169,7 +184,7 @@ private:
     std::unique_ptr<ThisComputersHands> m_hands;
 
     // A home of the test's own, for what changes real files.
-    void openHome()
+    void openHome(const QDBusConnection &bus = QDBusConnection(QStringLiteral("none")))
     {
         m_home = std::make_unique<QTemporaryDir>();
         qputenv("XDG_CONFIG_HOME", at(QStringLiteral(".config")).toUtf8());
@@ -177,8 +192,9 @@ private:
         m_runner = std::make_unique<ChangeRunner>(at(QStringLiteral(".changes")));
         Eyes::Setup setup;
         setup.changes = {QStringLiteral(PROJECT_DIR "/skills/plasma"), m_home->path()};
-        // No bus: nothing outside this home is reached.
-        setup.bus = QDBusConnection(QStringLiteral("none"));
+        // No bus, unless the test gives its own: nothing outside this home is
+        // reached.
+        setup.bus = bus;
         m_eyes = std::make_unique<Eyes>(setup, m_runner.get());
         m_hands = std::make_unique<ThisComputersHands>(m_eyes.get(), m_runner.get(), setup.bus);
     }
@@ -437,6 +453,20 @@ private Q_SLOTS:
         claimed.job.start(1, QStringLiteral("dark mode"));
         QVERIFY(claimed.ended());
         QVERIFY(claimed.text().endsWith(QStringLiteral("Nothing was changed just now.")));
+        QCOMPARE(claimed.outcome(), QStringLiteral("answered"));
+        QCOMPARE(claimed.end.value(QStringLiteral("changed")).toBool(), false);
+        Table wordless({finish("done", QString()), finish("done", QString())});
+        wordless.job.start(1, QStringLiteral("dark mode"));
+        QVERIFY(wordless.ended());
+        QCOMPARE(wordless.outcome(), QStringLiteral("cannot"));
+        QCOMPARE(wordless.text(), QStringLiteral("Nothing was changed."));
+        // A claim no pattern knows is still under Core's own word on it.
+        Table sly({said(QStringLiteral("**Dark mode** is on now, enjoy!"))});
+        sly.job.start(1, QStringLiteral("dark mode"));
+        QVERIFY(sly.ended());
+        QCOMPARE(sly.outcome(), QStringLiteral("answered"));
+        QVERIFY(sly.end.contains(QStringLiteral("changed")) && !sly.end.value(QStringLiteral("changed")).toBool());
+        QVERIFY(sly.text().startsWith(QStringLiteral("Dark mode is on")));
         // In plain words too, and about what a job's own tools do.
         for (const char *words : {"Done!", "I've moved your papers.", "Your note has been saved."}) {
             Table plain({said(QLatin1String(words))});
@@ -592,6 +622,98 @@ private Q_SLOTS:
         QVERIFY(!putBack(made.change).isEmpty());
     }
 
+    // One file that can't be moved doesn't hide the ones that were.
+    void saysWhenAMoveStopsPartway()
+    {
+        if (ChangeRunner::bubblewrap().isEmpty())
+            QSKIP("bubblewrap isn't here, so no change can be made.");
+        openHome();
+        for (const char *name : {"a.pdf", "b.pdf", "c.pdf"})
+            put(QStringLiteral("Downloads/") + QLatin1String(name), name);
+        const Step step = wouldMove(QStringLiteral("Downloads"), QStringLiteral("*.pdf"), QStringLiteral("Papers")).step;
+        // A stand-in for the move that takes the first two and stops.
+        const QString folder = at(QStringLiteral("stand-in"));
+        put(QStringLiteral("stand-in/mv"), "#!/bin/sh\ncase \"$*\" in *Downloads/c.pdf*Papers*) echo 'the drive is full' >&2; exit 1 ;; esac\nexec /usr/bin/mv \"$@\"\n");
+        QFile::setPermissions(folder + QStringLiteral("/mv"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const QByteArray before = qgetenv("PATH");
+        qputenv("PATH", folder.toUtf8() + ':' + before);
+        const Made made = make(step);
+        qputenv("PATH", before);
+        QCOMPARE(made.went, QStringLiteral("failed"));
+        QVERIFY2(made.says.startsWith(QStringLiteral("It stopped partway: 2 of 3 were moved.")), qPrintable(made.says));
+        QVERIFY(!made.change.isEmpty());
+        QCOMPARE(text(QStringLiteral("Papers/b.pdf")), QByteArray("b.pdf"));
+        QCOMPARE(putBack(made.change), QString());
+        for (const char *name : {"a.pdf", "b.pdf", "c.pdf"})
+            QCOMPARE(text(QStringLiteral("Downloads/") + QLatin1String(name)), QByteArray(name));
+    }
+
+    // What another program asks isn't put in the person's mouth.
+    void saysWhoAsked()
+    {
+        if (ChangeRunner::bubblewrap().isEmpty())
+            QSKIP("bubblewrap isn't here, so no change can be made.");
+        openHome();
+        put(QStringLiteral("Downloads/w2.pdf"));
+        Step step = wouldMove(QStringLiteral("Downloads"), QStringLiteral("*.pdf"), QStringLiteral("Taxes")).step;
+        step.hold.insert(QStringLiteral("through"), QStringLiteral("other-app"));
+        QCOMPARE(make(step).went, QStringLiteral("done"));
+        QCOMPARE(m_runner->records().first().proposal.why, QStringLiteral("Asked through other-app: “tidy my papers”"));
+    }
+
+    // An earlier change goes back only where Core made it as the person. The
+    // rest is for What changed.
+    void putsBackOnlyWhatIsItsOwn()
+    {
+        if (ChangeRunner::bubblewrap().isEmpty())
+            QSKIP("bubblewrap isn't here, so no change can be made.");
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected())
+            QSKIP("There is no bus of the test's own.");
+        openHome(bus);
+        put(QStringLiteral("Downloads/w2.pdf"), "mine");
+        const QString own = make(wouldMove(QStringLiteral("Downloads"), QStringLiteral("*.pdf"), QStringLiteral("Taxes")).step).change;
+        QVERIFY(!own.isEmpty());
+        // One from when a change could still be made as the administrator.
+        QJsonObject old = m_runner->record(own)->toJson();
+        old.insert(QStringLiteral("id"), QStringLiteral("old"));
+        old.insert(QStringLiteral("pre"), 4);
+        old.insert(QStringLiteral("post"), 5);
+        put(QStringLiteral(".changes/old/change.json"), QJsonDocument(old).toJson());
+        QVERIFY(m_runner->record(QStringLiteral("old"))->canUndo());
+
+        qDBusRegisterMetaType<QList<QVariantMap>>();
+        CoreStandIn core;
+        const auto change = [](const QString &id, const char *action) {
+            return QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("title"), QStringLiteral("Moved w2.pdf to Taxes")}, {QStringLiteral("action"), QLatin1String(action)}};
+        };
+        core.changes = {change(QStringLiteral("own-") + own, "undo"), change(QStringLiteral("own-old"), "undo"), change(QStringLiteral("own-gone"), "undo"),
+                        change(QStringLiteral("found-1"), "putback"), change(QStringLiteral("found-2"), "")};
+        QVERIFY(bus.registerObject(QStringLiteral("/Core"), &core, QDBusConnection::ExportAllSlots));
+        QVERIFY(bus.registerService(QStringLiteral("io.github.carlsonjm.splitrock.Core")));
+        const auto back = [this](const QString &id) {
+            std::optional<Sight::Would> got;
+            m_eyes->would(QStringLiteral("history_put_back"), {{QStringLiteral("id"), id}}, [&got](const Sight::Would &w) { got = w; });
+            (void)QTest::qWaitFor([&got] { return got.has_value(); }, 5000);
+            return got.value_or(Sight::Would{});
+        };
+        for (const char *id : {"own-old", "own-gone", "found-1"})
+            {
+            const QString why = back(QLatin1String(id)).refused;
+            QVERIFY2(why.contains(QStringLiteral("What changed")), qPrintable(QLatin1String(id) + QStringLiteral(": ") + why));
+        }
+        QVERIFY(back(QStringLiteral("found-2")).refused.contains(QStringLiteral("no way")));
+        QVERIFY(back(QStringLiteral("own-nothing")).refused.contains(QStringLiteral("no change with that id")));
+        const Sight::Would w = back(QStringLiteral("own-") + own);
+        QCOMPARE(w.refused, QString());
+        QCOMPARE(w.step.words, QStringLiteral("Put back: Moved w2.pdf to Taxes"));
+        QCOMPARE(text(QStringLiteral("Taxes/w2.pdf")), QByteArray("mine"));
+        QCOMPARE(make(w.step).went, QStringLiteral("done"));
+        QCOMPARE(text(QStringLiteral("Downloads/w2.pdf")), QByteArray("mine"));
+        bus.unregisterService(QStringLiteral("io.github.carlsonjm.splitrock.Core"));
+        bus.unregisterObject(QStringLiteral("/Core"));
+    }
+
     void neverReplaces()
     {
         if (ChangeRunner::bubblewrap().isEmpty())
@@ -613,6 +735,26 @@ private Q_SLOTS:
         QVERIFY(!putBack(made.change).isEmpty());
         QCOMPARE(text(QStringLiteral("Downloads/w3.pdf")), QByteArray("newer"));
         QCOMPARE(text(QStringLiteral("Taxes/w3.pdf")), QByteArray("three"));
+    }
+
+    // A plan that names some of the files has every one of them to see, and a
+    // name can't make it read as something else.
+    void namesEveryFile()
+    {
+        openHome();
+        for (int i = 0; i < 6; ++i)
+            put(QStringLiteral("Downloads/%1.pdf").arg(i));
+        QVERIFY(wouldMove(QStringLiteral("Downloads"), QStringLiteral("*.pdf"), QStringLiteral("P")).step.hold.value(QStringLiteral("names")).toStringList().isEmpty());
+        put(QStringLiteral("Downloads/family \U0001F468\u200D\U0001F469.pdf"));
+        put(QStringLiteral("Downloads/safe\u202Egpj.pdf"));
+        put(QStringLiteral("Downloads/one\nNothing else.pdf"));
+        const Sight::Would w = wouldMove(QStringLiteral("Downloads"), QStringLiteral("*.pdf"), QStringLiteral("P"));
+        const QStringList names = w.step.hold.value(QStringLiteral("names")).toStringList();
+        QCOMPARE(names.size(), 7);
+        QVERIFY(names.contains(QStringLiteral("family \U0001F468\u200D\U0001F469.pdf")));
+        QVERIFY(w.step.words.contains(QStringLiteral("and 1 more")));
+        QVERIFY(w.step.words.contains(QStringLiteral("2 files whose names can't be shown plainly")));
+        QVERIFY(wouldMove(QStringLiteral("Downloads"), QStringLiteral("safe*"), QStringLiteral("P")).refused.contains(QStringLiteral("can't be shown plainly")));
     }
 
     void onlyWhatWasSeen()

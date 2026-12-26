@@ -258,6 +258,27 @@ private Q_SLOTS:
         QCOMPARE(kept.readAll(), server.data);
     }
 
+    // A server that sends more than the model is cut off, not left to fill the
+    // drive.
+    void stopsAtTheModelsSize()
+    {
+        QTemporaryDir dir;
+        FileServer server;
+        const QByteArray data = someModel();
+        server.data = data + QByteArray(60000000, 'x');
+        LocalModel model(QString(), writeCatalogue(dir.path(), data, server.url()), dir.filePath(QStringLiteral("models")));
+        model.surveyAs(8, 0);
+        qint64 most = 0;
+        const QString part = dir.filePath(QStringLiteral("models/small.gguf.part"));
+        connect(&model, &LocalModel::changed, &model, [&] { most = std::max(most, QFileInfo(part).size()); });
+        model.download();
+        QTRY_COMPARE_WITH_TIMEOUT(model.state(), QStringLiteral("failed"), 10000);
+        QVERIFY(model.problem().contains(QStringLiteral("wrong size")));
+        QVERIFY2(most < 30000000, qPrintable(QString::number(most)));
+        QVERIFY(!QFile::exists(part));
+        QVERIFY(!model.isReady());
+    }
+
     void neverKeepsAFileThatDoesntMatch()
     {
         QTemporaryDir dir;

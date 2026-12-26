@@ -24,7 +24,9 @@ public:
     static constexpr uint Version = 0;
     static constexpr char Path[] = "/Agent";
 
-    explicit AgentService(Agent *agent, QObject *parent = nullptr);
+    // window is Split Rock's own program, whose words are the person's. What
+    // any other program asks says so in What changed.
+    explicit AgentService(Agent *agent, const QString &window, QObject *parent = nullptr);
     bool publish(QDBusConnection bus);
 
 public Q_SLOTS:
@@ -49,9 +51,11 @@ Q_SIGNALS:
 
 private:
     QString caller() const;
+    QString through(const QString &caller) const;
     void send(const char *signal, uint id, const QVariantList &arguments);
 
     Agent *m_agent;
+    QString m_window;
     QDBusConnection m_bus{QString()};
     QDBusServiceWatcher m_watch;
     QHash<uint, QString> m_callers;

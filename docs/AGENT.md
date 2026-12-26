@@ -22,14 +22,21 @@ model (`ASK.md`). Core itself still never calls a model (`CORE.md`).
   started it, by its own address on the bus. Another program's yes is refused,
   and only the one that asked is told anything. When it closes, an open plan
   is a no.
-- **What was shown is what is made.** Each step is worked out again as it is
+- **What another program asks says so.** A program the person runs can start a
+  job of its own and answer its own plan. That gives it nothing it couldn't do
+  itself, but it isn't the person asking, so What changed says "Asked through"
+  and the program's name, and "You asked" only for Ask Core's own window.
+- **What was shown is what is made.** A step that moves more than six files
+  names the first six, and See all names every one. A file whose name can't be
+  shown plainly, since it breaks the line or turns it round, is never moved.
+  Each step is worked out again as it is
   made. If the files or the setting moved since the plan was shown, that step
   is left alone and says so.
 - **Every word about a change is Core's.** Small models say they did what was
   refused. So the plan, how each step went and how it ended are Core's own
-  words. The model's words are shown only where it answered a question, and if
-  they claim something was done, "Nothing was changed just now" goes under
-  them.
+  words. The model's words are shown only where it answered a question, under
+  Core's own "Nothing was changed.", and never with the outcome `done`. If they
+  read like a claim that something was done, the text itself says otherwise too.
 - **Every change goes through the change record** (`app/ChangeRunner.h`), as
   the person and never as the administrator. It is written down with its way
   back before it is made, and What changed has it, with the words the person
@@ -66,13 +73,14 @@ them, before the model is asked anything.
 | A setting | Light or dark, the pointer's look and size, what opens at sign-in, the power profile | From the window, or What changed |
 | Moving files | By name or pattern, up to 100, between the person's own folders. Never replaces a file | The same |
 | A new note | Shown whole in the plan | In Notes |
-| Putting back an earlier change | One Core made | |
+| Putting back an earlier change | One Core made, as the person | |
 | Opening a layout, or a Helper | Installing, removing, updating and clearing space stay with the Helpers, each with its own yes | |
 
 The list is `src/agent/tools.json`, built into the program, so no file on the
 computer can add to it. A name or a value that isn't on it, or that this
 computer didn't give, is refused.
 
+A move that stops partway says how many files were moved, and can be put back.
 A step that fails doesn't stop the others, unless they count on it, as moving
 files on from a folder the failed step was to fill.
 
@@ -94,7 +102,8 @@ things back work as ever. Ask answers with the same model.
   Nothing is fetched, and no folder made, until the person taps Download. The
   words they typed wait, and are taken up once it is here.
 - **It is checked.** The download must have the exact size and SHA-256 in the
-  list. One that doesn't is deleted and never run.
+  list. One that doesn't is deleted and never run, and one that runs past its
+  size is cut off there.
 - **It is removed** in Settings, with any part of a download.
 - A model from an earlier version stays, and Ask goes on answering with it,
   until the one this computer gets is here. Then it goes.
@@ -127,9 +136,9 @@ Each signal goes only to the program that asked.
 | --- | --- |
 | `Starting(u id)` | The model is being loaded |
 | `Looked(u id, s what)` | A look, in words for the person |
-| `Planned(u id, a{sv} plan)` | `token`, and `steps`, each with `words` and `kind` (`change`, `back`, `note`, `open`, `window`) |
+| `Planned(u id, a{sv} plan)` | `token`, and `steps`, each with `words`, `names` (every file, where the words name only the first six) and `kind` (`change`, `back`, `note`, `open`, `window`) |
 | `Making(u id, i step)`, `Made(u id, i step, a{sv} result)` | A step begins; how it went: `went` (`done`, `failed`, `skipped`) and `says` |
-| `Ended(u id, a{sv} result)` | `outcome` (`answered`, `done`, `partly_done`, `cannot`, `gave_up`, `stopped`), `text`, the same apart as `changes` and `besides`, `canPutBack`; and `needsModel`, `needsEngine`, `tooSmall` or `off` where there is nothing to do it with |
+| `Ended(u id, a{sv} result)` | `outcome` (`answered`, `done`, `partly_done`, `cannot`, `gave_up`, `stopped`), `changed`, `text`, the same apart as `changes` and `besides`, `canPutBack`; and `needsModel`, `needsEngine`, `tooSmall` or `off` where there is nothing to do it with |
 | `PutBackEnded(u id, a{sv} result)` | `ok` and `text` |
 
 ## The trial

@@ -38,13 +38,22 @@ QStringList ids(const QStringList &listed)
     return found;
 }
 
+// A name reads as what it is. One with characters that break a line, or turn
+// the words after it round, could make a plan say what it doesn't do. The
+// joiners that Persian, Hindi and many emoji are written with are fine.
+bool readsPlainly(const QString &name)
+{
+    const QList<uint> letters = name.toUcs4();
+    return std::all_of(letters.cbegin(), letters.cend(), [](uint c) { return QChar::isPrint(c) || c == 0x200c || c == 0x200d; });
+}
+
 // The name people know it by, from "BreezeDark (Breeze Dark)".
 QString called(const QStringList &listed, const QString &id)
 {
     for (const QString &entry : listed) {
         if (entry.section(QLatin1Char(' '), 0, 0) == id) {
             const QString name = entry.section(QLatin1Char('('), 1).section(QLatin1Char(')'), 0, -2).trimmed();
-            return name.isEmpty() ? id : name;
+            return name.isEmpty() || !readsPlainly(name) ? id : name.left(60);
         }
     }
     return id;
@@ -92,10 +101,9 @@ const QStringList PointerSizes{QStringLiteral("24"), QStringLiteral("32"), QStri
 
 QString listed(const QStringList &names)
 {
-    constexpr int shown = 6;
-    if (names.size() <= shown)
+    if (names.size() <= Changes::NamesInWords)
         return names.join(QStringLiteral(", "));
-    return names.mid(0, shown).join(QStringLiteral(", ")) + QStringLiteral(" and %1 more").arg(names.size() - shown);
+    return names.mid(0, Changes::NamesInWords).join(QStringLiteral(", ")) + QStringLiteral(" and %1 more").arg(names.size() - Changes::NamesInWords);
 }
 
 } // namespace
@@ -200,7 +208,7 @@ QString Changes::folderFor(const QString &words, bool missing, QString *problem)
     for (const QString &step : path.mid(m_setup.home.size()).split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
         if (step.startsWith(QLatin1Char('.')))
             return fail(QStringLiteral("Hidden folders are left alone."));
-        if (std::any_of(step.cbegin(), step.cend(), [](QChar c) { return !c.isPrint(); }))
+        if (!readsPlainly(step))
             return fail(QStringLiteral("That isn't a folder's name."));
         at += QLatin1Char('/') + step;
         const QFileInfo info(at);
@@ -238,7 +246,7 @@ QVariantMap Changes::files(const QString &folder) const
 
 Changes::Worked Changes::setting(const QString &area, const QString &name, const QString &value) const
 {
-    const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}}; };
+    const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}, {}, {}, {}}; };
     const QVariantMap now = look(area);
     if (now.contains(QStringLiteral("problem")))
         return refuse(now.value(QStringLiteral("problem")).toString());
@@ -251,7 +259,7 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
     if (!can.contains(value))
         return refuse(QStringLiteral("%1 can be: %2.").arg(name, can.join(QStringLiteral(", "))));
     if (was == value)
-        return {{}, {}, QStringLiteral("%1 is already %2.").arg(name, value), {}};
+        return {{}, {}, QStringLiteral("%1 is already %2.").arg(name, value), {}, {}, {}, {}};
 
     ChangeProposal p;
     p.why = QStringLiteral("You asked for it.");
@@ -287,7 +295,8 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
         p.check = QStringLiteral("powerprofilesctl get");
     } else {
         const QString script = QStringLiteral("sh %1 ").arg(quoted(m_setup.skills + QStringLiteral("/startup-app.sh")));
-        const QString app = setting.value(QStringLiteral("is")).toString();
+        const QString is = setting.value(QStringLiteral("is")).toString();
+        const QString app = readsPlainly(is) ? is.left(60) : name;
         p.title = value == QLatin1String("off") ? QStringLiteral("%1 no longer opens at sign-in").arg(app)
                                                 : QStringLiteral("%1 opens at sign-in").arg(app);
         p.command = script + value + QLatin1Char(' ') + quoted(name);
@@ -295,12 +304,12 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
         p.check = script + QStringLiteral("state ") + quoted(name);
     }
     p.what = p.title;
-    return {p, {}, {}, was};
+    return {p, {}, {}, was, {}, {}, {}};
 }
 
 Changes::Worked Changes::move(const QString &fromWords, const QString &match, const QString &toWords) const
 {
-    const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}}; };
+    const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}, {}, {}, {}}; };
     QString problem;
     const QString from = folderFor(fromWords, false, &problem);
     if (from.isEmpty())
@@ -309,23 +318,27 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
     if (to.isEmpty())
         return refuse(problem);
     if (from == to)
-        return {{}, {}, QStringLiteral("What is in %1 is already there.").arg(said(to)), {}};
+        return {{}, {}, QStringLiteral("What is in %1 is already there.").arg(said(to)), {}, {}, {}, {}};
     const QRegularExpression fits(QRegularExpression::wildcardToRegularExpression(match),
                                   QRegularExpression::CaseInsensitiveOption);
     // A download still coming in is left to finish.
     static const QStringList unfinished{QStringLiteral("part"), QStringLiteral("crdownload"), QStringLiteral("tmp")};
     QStringList names, taken;
+    int unreadable = 0;
     for (const QString &name : QDir(from).entryList(QDir::Files | QDir::NoSymLinks, QDir::Name)) {
         if (!fits.match(name).hasMatch() || unfinished.contains(QFileInfo(name).suffix().toLower()))
             continue;
-        if (std::any_of(name.cbegin(), name.cend(), [](QChar c) { return c.category() == QChar::Other_Control; }))
+        if (!readsPlainly(name)) {
+            ++unreadable;
             continue;
+        }
         const QFileInfo there(to + QLatin1Char('/') + name);
         (there.exists() || there.isSymLink() ? taken : names).append(name);
     }
     if (names.isEmpty())
         return refuse(taken.isEmpty()
-            ? QStringLiteral("Nothing in %1 fits %2.").arg(said(from), match.left(80))
+            ? unreadable > 0 ? QStringLiteral("What fits %1 has a name that can't be shown plainly, so it is left alone.").arg(match.left(80))
+                             : QStringLiteral("Nothing in %1 fits %2.").arg(said(from), match.left(80))
             : QStringLiteral("%1 already has a file by that name: %2. Nothing is replaced.").arg(said(to), listed(taken)));
     if (names.size() > MostFiles)
         return refuse(QStringLiteral("That is %1 files, more than the %2 moved at once.").arg(names.size()).arg(MostFiles));
@@ -345,6 +358,9 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
         p.what += QStringLiteral(", a new folder");
     if (!taken.isEmpty())
         p.what += QStringLiteral(". Left where they are, since ") + said(to) + QStringLiteral(" has files by those names: ") + listed(taken);
+    if (unreadable > 0)
+        p.what += unreadable == 1 ? QStringLiteral(". Left where it is: a file whose name can't be shown plainly")
+                                  : QStringLiteral(". Left where they are: %1 files whose names can't be shown plainly").arg(unreadable);
     QStringList go;
     if (!makes.isEmpty())
         go << QStringLiteral("mkdir -p -- %1").arg(quoted(to));
@@ -367,7 +383,8 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
     p.check = QStringLiteral("n=0; for f in ") + all.join(QLatin1Char(' ')) + QStringLiteral("; do [ -f ") + quoted(to)
         + QStringLiteral("/\"$f\" ] && n=$((n+1)); done; echo \"$n of %1 are there\"").arg(names.size());
     const QString stood = from + QLatin1Char('\0') + to + QLatin1Char('\0') + names.join(QLatin1Char('\0'));
-    return {p, {}, {}, QString::fromLatin1(QCryptographicHash::hash(stood.toUtf8(), QCryptographicHash::Sha256).toHex())};
+    return {p, {}, {}, QString::fromLatin1(QCryptographicHash::hash(stood.toUtf8(), QCryptographicHash::Sha256).toHex()),
+            names, from, to};
 }
 
 } // namespace splitrock::agent

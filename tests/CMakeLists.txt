@@ -226,8 +226,9 @@ set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)
 add_executable(test_agent test_agent.cpp)
 target_link_libraries(test_agent PRIVATE splitrock_agent Qt6::Test)
 target_compile_definitions(test_agent PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}")
-add_test(NAME test_agent COMMAND test_agent)
-set_tests_properties(test_agent PROPERTIES ENVIRONMENT "${TEST_ENVIRONMENT}" TIMEOUT 120)
+add_test(NAME test_agent COMMAND ${DBUS_RUN_SESSION}
+    --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_agent>)
+set_tests_properties(test_agent PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 120)
 
 # Ask Core's window, off screen, against Ask's program on a bus of the test's
 # own with a scripted engine and a pretend computer.

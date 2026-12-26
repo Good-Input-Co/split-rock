@@ -77,17 +77,19 @@ void Agent::finish(uint id, const QString &outcome, const QString &text, QVarian
 {
     more.insert(QStringLiteral("outcome"), outcome);
     more.insert(QStringLiteral("text"), text);
+    more.insert(QStringLiteral("changed"), false);
     more.insert(QStringLiteral("canPutBack"), false);
     Q_EMIT ended(id, more);
 }
 
-uint Agent::start(const QString &words, const QString &by)
+uint Agent::start(const QString &words, const QString &by, const QString &through)
 {
     if (busy() || by.isEmpty())
         return 0;
     const uint id = ++m_next;
     m_by.insert(id, by);
     m_words = words.trimmed().left(2000);
+    m_through = through;
     m_waiting = id;
     // Said once the caller has the number.
     QMetaObject::invokeMethod(this, [this, id] {
@@ -150,7 +152,7 @@ uint Agent::start(const QString &words, const QString &by)
 void Agent::begin(uint id)
 {
     m_mind.use(std::make_unique<desk::Model>(m_ask->engine()->url(), m_ask->engine()->key()));
-    m_job.start(id, m_words);
+    m_job.start(id, m_words, m_through);
 }
 
 bool Agent::yes(uint id, const QString &plan, const QString &by)

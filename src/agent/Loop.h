@@ -69,6 +69,8 @@ public:
     // skipped or refused), words and says. And what is left to say beside them.
     QVariantList changes() const { return m_changes; }
     QString besides() const { return m_besides; }
+    // Whether anything was made, as Core knows it, whatever the model says.
+    bool changed() const { return m_changed; }
 
     // A step as a line for the person.
     static QString inWords(const Step &step);
@@ -135,6 +137,7 @@ private:
     QList<std::pair<Step, Made>> m_made;
     QVariantList m_changes;
     QString m_besides;
+    bool m_changed = false;
     bool m_saidNo = false;
     bool m_planned = false;
     // Changes Core turned down and the model never made good, by what they

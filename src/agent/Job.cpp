@@ -50,16 +50,19 @@ Job::Job(Mind *mind, Sight *sight, Hands *hands, QObject *parent)
                           {QStringLiteral("text"), words},
                           {QStringLiteral("changes"), m_loop.changes()},
                           {QStringLiteral("besides"), m_loop.besides()},
+                          // Core's own word on it, whatever the text says.
+                          {QStringLiteral("changed"), m_loop.changed()},
                           {QStringLiteral("canPutBack"), !m_changes.value(id).isEmpty()}});
     });
 }
 
-bool Job::start(uint id, const QString &ask)
+bool Job::start(uint id, const QString &ask, const QString &through)
 {
     if (busy() || id == 0)
         return false;
     m_current = id;
     m_ask = ask;
+    m_through = through;
     m_stopping = false;
     m_loop.start(ask);
     return true;
@@ -72,8 +75,12 @@ void Job::show(const QList<Step> &steps)
     m_token = newToken();
     m_limit.start();
     QVariantList shown;
-    for (const Step &step : steps)
-        shown.append(QVariantMap{{QStringLiteral("words"), Loop::inWords(step)}, {QStringLiteral("kind"), kindOf(step.tool)}});
+    for (const Step &step : steps) {
+        QVariantMap row{{QStringLiteral("words"), Loop::inWords(step)}, {QStringLiteral("kind"), kindOf(step.tool)}};
+        if (const QStringList names = step.hold.value(QStringLiteral("names")).toStringList(); !names.isEmpty())
+            row.insert(QStringLiteral("names"), names);
+        shown.append(row);
+    }
     Q_EMIT planned(m_current, {{QStringLiteral("token"), m_token}, {QStringLiteral("steps"), shown}});
 }
 
@@ -134,7 +141,9 @@ void Job::makeNext()
         Q_EMIT made(m_current, at, {{QStringLiteral("went"), how.went}, {QStringLiteral("says"), how.says}});
         QMetaObject::invokeMethod(this, &Job::makeNext, Qt::QueuedConnection);
     };
-    const Step &step = m_plan.at(at);
+    Step step = m_plan.at(at);
+    if (!m_through.isEmpty())
+        step.hold.insert(QStringLiteral("through"), m_through);
     if (m_stopping) {
         went({QStringLiteral("skipped"), QStringLiteral("You stopped it first."), {}});
         return;

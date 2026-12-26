@@ -31,6 +31,7 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | --- | --- |
 | Type what you want done and press Enter, or tap or click Ask | It looks first, and lists each thing it looked at. Then its plan shows, one row for each step, or its answer where you asked a question. Nothing has changed yet. |
 | Tap or click one of the examples | Its words go in the field, to change or to ask as they are. |
+| Tap or click See all, under a step that moves more than six files | Every file it would move is named. |
 | Tap or click Do it | Core makes the plan, one step at a time, and says how each one went. |
 | Tap or click Not now | Nothing in the plan is made. On the first download, nothing is fetched. |
 | Tap or click Download | The model comes, once, and is checked. Then what you asked is taken up. |
