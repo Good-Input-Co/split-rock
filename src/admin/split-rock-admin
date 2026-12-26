@@ -422,11 +422,14 @@ transaction() {
     fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     : > "$log"
+    # What the guard asked of the start-up menu heads the change's own log,
+    # so a check after a cut can compare it with what the menu started.
+    [ -n "$guarded" ] && [ -n "$said" ] && printf '%s\n' "$said" >> "$log"
     command -v stdbuf >/dev/null 2>&1 && set -- stdbuf -oL "$@"
     if systemd-inhibit --list >/dev/null 2>&1; then
-        systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --who="$desc" --why="$desc" "$@" >"$log" 2>&1 &
+        systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --who="$desc" --why="$desc" "$@" >>"$log" 2>&1 &
     else
-        "$@" >"$log" 2>&1 &
+        "$@" >>"$log" 2>&1 &
     fi
     pid=$!
     tail -n +1 --pid="$pid" -f "$log" 2>/dev/null

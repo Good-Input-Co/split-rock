@@ -886,12 +886,15 @@ private Q_SLOTS:
         const QString guard = dir.filePath(QStringLiteral("update-guard"));
         const QString menuFull = dir.filePath(QStringLiteral("menu-full"));
         QVERIFY(write(guard, QStringLiteral("#!/bin/sh\necho \"guard $*\" >> '%1'\n"
-                                            "[ \"$1\" != open ] || [ ! -e '%2' ] || { echo 'no entry for restore point 7'; exit 1; }\n")
+                                            "[ \"$1\" != open ] || [ ! -e '%2' ] || { echo 'no entry for restore point 7'; exit 1; }\n"
+                                            "[ \"$1\" != open ] || echo 'update-guard: a start before this update ends starts restore point 7 (x)'\n")
                                  .arg(ran, menuFull)));
         QVERIFY(QFile::setPermissions(guard, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
         qputenv("SPLIT_ROCK_ADMIN_GUARD", guard.toUtf8());
         QCOMPARE(job(update), 0);
         QCOMPARE(did(), QStringLiteral("snapper create pre\nguard open 7\npacman -Syu alone\nguard close\nsnapper create post\nsnapper status \n"));
+        // What it asked of the menu heads the update's own log.
+        QVERIFY2(said.contains(QStringLiteral("update-guard: a start before this update ends starts restore point 7 (x)")), qPrintable(said));
         QVERIFY(write(menuFull, QString()));
         QCOMPARE(job(update), 2);
         QCOMPARE(did(), QStringLiteral("snapper create pre\nguard open 7\nsnapper delete \n"));
