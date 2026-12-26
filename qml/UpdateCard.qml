@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
+import QtQuick.Window
+import co.goodinput.scene
+import "qrc:/goodinput/scene"
 import "Icons.js" as Icons
 
 // The Update card: what is waiting, then the update itself with its
@@ -29,6 +32,29 @@ CardFrame {
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
     hue: card.carrying ? "blue" : card.pointless ? "amber" : card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
+
+    // The picture moves only while this window is the one in use.
+    SceneClock {
+        id: sceneClock
+        objectName: "sceneClock"
+        inUse: card.visible && card.Window.active
+        still: SceneHost.still
+        south: SceneHost.south
+        onInUseChanged: if (inUse) SceneHost.refresh()
+    }
+    onViewBottomChanged: sceneClock.touched()
+    HoverHandler { onPointChanged: sceneClock.touched() }
+
+    // What is waiting, on the porch.
+    Porch {
+        objectName: "updatePorch"
+        width: card.innerWidth
+        height: Math.min(360, width * 0.62)
+        clock: sceneClock
+        parcels: card.stage === "ready" || card.stage === "confirming" || card.stage === "updating" || card.stage === "failed" ? card.plan.parcels || [] : []
+        arrived: card.stage === "updating" || card.stage === "failed" ? card.job.done : 0
+        working: card.stage === "updating"
+    }
 
     // The heading: what the card is, and where it has got to.
     CardHead {

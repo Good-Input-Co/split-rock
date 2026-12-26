@@ -122,6 +122,7 @@ split_rock_test(test_sheet)
 target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp ${PROJECT_SOURCE_DIR}/src/desktop/Scenes.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
 splitrock_topbar(test_sheet)
+goodinput_scene(test_sheet)
 qt_add_resources(test_sheet "sheet_for_test"
     PREFIX "/"
     BASE "${PROJECT_SOURCE_DIR}"
@@ -168,6 +169,9 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/PartRow.qml
         ${PROJECT_SOURCE_DIR}/qml/ChangesCard.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/Amounts.js
+        ${PROJECT_SOURCE_DIR}/qml/Porch.qml
+        ${PROJECT_SOURCE_DIR}/qml/PorchArt.js
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
 )
 
@@ -241,3 +245,17 @@ set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)
 # Marking a network as home (inputOS): the list and NetworkManager's script.
 add_test(NAME test_home_network COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_home_network.sh)
 set_tests_properties(test_home_network PROPERTIES TIMEOUT 60)
+
+# The Helpers' pictures: amounts to scale, the day outside, and what they cost.
+split_rock_test(test_scene)
+target_link_libraries(test_scene PRIVATE Qt6::Gui Qt6::Quick)
+goodinput_scene(test_scene)
+target_include_directories(test_scene PRIVATE ${PROJECT_SOURCE_DIR}/scene)
+qt_add_resources(test_scene "scene_for_test"
+    PREFIX "/"
+    BASE "${PROJECT_SOURCE_DIR}"
+    FILES
+        ${PROJECT_SOURCE_DIR}/qml/Amounts.js
+        ${PROJECT_SOURCE_DIR}/qml/Porch.qml
+        ${PROJECT_SOURCE_DIR}/qml/PorchArt.js
+)
