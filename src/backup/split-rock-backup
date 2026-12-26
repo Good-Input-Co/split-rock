@@ -590,7 +590,10 @@ class Restic:
 
     def dates(self):
         rows = self.answer("snapshots", "--no-lock") or []
-        return sorted(rows, key=lambda s: when(s["time"]))
+        # One made while the clock ran ahead would be taken for the newest for
+        # years. A date still to come goes before all that are past.
+        soon = datetime.datetime.now().astimezone() + datetime.timedelta(hours=1)
+        return sorted(rows, key=lambda s: (when(s["time"]) <= soon, when(s["time"])))
 
     def tidy_locks(self):
         """A job cut short leaves its lock behind. restic takes one for live
@@ -1068,7 +1071,8 @@ def thin_out(note, ours):
     two years; the room the others took is given back once a week."""
     ours.run("forget", "--tag", TAG, "--keep-last", "3", "--keep-daily", "30", "--keep-weekly", "13",
              "--keep-monthly", "24")
-    if time.time() - note.get("thinned", 0) > 7 * 86400:
+    # A clock set back can't put it off for ever.
+    if not 0 <= time.time() - note.get("thinned", 0) <= 7 * 86400:
         code, _ = ours.run("prune", "--max-unused", "10%")
         if code == 0:
             remember(note, thinned=int(time.time()))
