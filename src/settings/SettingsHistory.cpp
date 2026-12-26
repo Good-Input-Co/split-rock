@@ -11,6 +11,8 @@
 #include <QSet>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 namespace splitrock {
 
 namespace {
@@ -295,6 +297,7 @@ bool SettingsHistory::beginSetUp(const QDateTime &now)
     if (today.size() >= SetUpsInADay)
         return false;
     m_heard = true;
+    m_since.start();
     today.append(now.toUTC().toString(Qt::ISODate).toUtf8());
     QSaveFile counted(setUpsNote());
     if (!counted.open(QIODevice::WriteOnly) || counted.write(today.join('\n') + '\n') < 0 || !counted.commit())
@@ -310,8 +313,10 @@ bool SettingsHistory::beginSetUp(const QDateTime &now)
 void SettingsHistory::endSetUp(const QDateTime &now)
 {
     bool open = false;
-    const QByteArray begun = readFile(setUpNote(), &open).split('\n').constFirst();
-    if (!open)
+    const QList<QByteArray> lines = readFile(setUpNote(), &open).split('\n');
+    const QByteArray begun = lines.constFirst();
+    // It ends once: said again, the end would move on, and the quiet with it.
+    if (!open || !lines.value(1).isEmpty())
         return;
     look(now);
     QSaveFile note(setUpNote());
@@ -331,7 +336,12 @@ bool SettingsHistory::settingUp(const QDateTime &now)
     const QDateTime begun = at(0);
     const QDateTime ended = at(1);
     const QDateTime until = ended.isValid() ? ended.addSecs(SetUpTail) : begun.addSecs(SetUpLongest);
-    if (begun.isValid() && now >= begun && now <= until)
+    const QDateTime from = ended.isValid() ? std::min(begun, ended) : begun;
+    if (begun.isValid() && now >= from && now <= until)
+        return true;
+    // The clock was set back while it runs, as when a new computer first
+    // learns the time: then how long it has really been says it.
+    if (m_heard && !ended.isValid() && now < begun && !m_since.hasExpired(SetUpLongest * 1000))
         return true;
     // Another Core heard of it, so this is a later start: the desktop finished
     // what the set-up began. Told by that and not by the times, which a clock

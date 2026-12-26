@@ -3055,6 +3055,27 @@ private Q_SLOTS:
         QVERIFY(!often.beginSetUp(after(day + 23 * 3600)));
         QVERIFY(often.beginSetUp(after(day + 25 * 3600)));
 
+        // It is over once, however often that is said.
+        SettingsHistory ends(folder.path(), config.path());
+        const int late = 2000000;
+        QVERIFY(ends.beginSetUp(after(late)));
+        ends.endSetUp(after(late + 10));
+        ends.endSetUp(after(late + 60));
+        write("Often3");
+        ends.endSetUp(after(late + 100));
+        QCOMPARE(ends.look(after(late + 100)).size(), 1);
+
+        // The clock is set back an hour while it runs.
+        QVERIFY(ends.beginSetUp(after(late + 7200)));
+        write("Desk8");
+        QVERIFY(ends.look(after(late + 3600)).isEmpty());
+        write("Desk9");
+        ends.endSetUp(after(late + 3610));
+        write("Desk10");
+        QVERIFY(ends.look(after(late + 3650)).isEmpty());
+        write("BreezeDark");
+        QCOMPARE(ends.look(after(late + 3700)).size(), 1);
+
         // The end of none is nothing.
         SettingsHistory none(folder.path() + QStringLiteral("/none"), config.path());
         none.endSetUp(start);

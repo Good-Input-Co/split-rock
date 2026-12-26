@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QList>
 #include <QMap>
@@ -106,6 +107,7 @@ private:
     bool m_looked = false;
     // The set-up noted last began while this one was looking.
     bool m_heard = false;
+    QElapsedTimer m_since;
 };
 
 } // namespace splitrock
