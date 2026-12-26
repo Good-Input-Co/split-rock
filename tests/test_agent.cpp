@@ -767,6 +767,8 @@ private Q_SLOTS:
         Table again({called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), said(QStringLiteral("All moved.\n\nfinish, outcome done"))});
         again.job.start(1, QStringLiteral("move my papers"));
         QTRY_COMPARE(again.plans, 1);
+        // The files are gone from there by then, so it would be refused.
+        connect(&again.job, &Job::made, &again.job, [&again] { again.computer.refuses = {{QStringLiteral("*.pdf"), QStringLiteral("Nothing in Downloads fits *.pdf.")}}; });
         QVERIFY(again.job.yes(1, again.token()));
         QVERIFY(again.ended());
         QCOMPARE(again.plans, 1);

@@ -507,6 +507,13 @@ QString Loop::twice(const Step &step) const
 
 void Loop::addChange(const QString &tool, const QVariantMap &args)
 {
+    const QString made = keyOf(tool, args);
+    // Done already in this job, and said yes to once: a second note, or a
+    // change put back twice, was never asked for.
+    if (std::any_of(m_made.cbegin(), m_made.cend(), [&made](const auto &m) { return m.second.went == QLatin1String("done") && keyOf(m.first.tool, m.first.args) == made; })) {
+        result(tool, QJsonObject{{QStringLiteral("note"), QStringLiteral("That was done just now, and checked. Finish, or do what is left.")}});
+        return;
+    }
     const int generation = m_generation;
     m_sight->would(tool, args, [this, tool, args, generation](Sight::Would would) {
         if (generation != m_generation)
@@ -532,12 +539,6 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
             return;
         }
         const QString key = keyOf(tool, args);
-        // Done already in this job, and said yes to once: a second note, or a
-        // change put back twice, was never asked for.
-        if (std::any_of(m_made.cbegin(), m_made.cend(), [&key](const auto &m) { return m.second.went == QLatin1String("done") && keyOf(m.first.tool, m.first.args) == key; })) {
-            result(tool, QJsonObject{{QStringLiteral("note"), QStringLiteral("That was done just now, and checked. Finish, or do what is left.")}});
-            return;
-        }
         // Trying a third time is only more waiting.
         if (m_failed.value(key) >= 2) {
             result(tool, refused(QStringLiteral("This was tried twice just now and failed both times. Don't try it again: finish, and say it wasn't done.")));
