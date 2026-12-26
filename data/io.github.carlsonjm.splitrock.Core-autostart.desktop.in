@@ -2,6 +2,10 @@
 Type=Application
 Name=Split Rock Core
 Comment=Looks after the computer and says when something needs attention
+Comment[de]=Kümmert sich um den Computer und meldet, wenn etwas Aufmerksamkeit braucht
+Comment[es]=Cuida del ordenador y avisa cuando algo necesita atención
+Comment[fr]=Prend soin de l'ordinateur et prévient quand quelque chose demande votre attention
+Comment[pt_BR]=Cuida do computador e avisa quando algo precisa de atenção
 Exec=@SPLIT_ROCK_CORE_PROGRAM@
 Icon=io.github.carlsonjm.SplitRock
 NoDisplay=true

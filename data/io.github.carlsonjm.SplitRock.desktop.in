@@ -2,7 +2,15 @@
 Type=Application
 Name=Split Rock
 GenericName=Helpers
+GenericName[de]=Helfer
+GenericName[es]=Ayudantes
+GenericName[fr]=Assistants
+GenericName[pt_BR]=Ajudantes
 Comment=Look after this computer, one Helper at a time
+Comment[de]=Kümmern Sie sich um diesen Computer, ein Helfer nach dem anderen
+Comment[es]=Cuida de este ordenador, con un Ayudante para cada cosa
+Comment[fr]=Prendre soin de cet ordinateur, un Assistant à la fois
+Comment[pt_BR]=Cuidar deste computador, um Ajudante de cada vez
 Exec=@SPLIT_ROCK_PROGRAM@ --card health
 Icon=io.github.carlsonjm.SplitRock
 Categories=Utility;System;
