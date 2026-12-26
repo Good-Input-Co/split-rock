@@ -75,10 +75,11 @@ def main():
     p.add_argument("--key", default=os.environ.get("AGENT_KEY", ""))
     p.add_argument("--label", required=True)
     p.add_argument("--out", default=str(Path(__file__).parent / "results"))
-    p.add_argument("--set", choices=["practice", "held", "all"], default="held")
+    p.add_argument("--set", choices=["practice", "held", "new", "all"], default="held")
     p.add_argument("--only", default="")
     p.add_argument("--think", type=int, default=0, help="let it think first, up to this many tokens")
     p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--no-first-look", action="store_true", help="the loop as the first round had it")
     a = p.parse_args()
     model = Llama(a.url, a.key, thinking=a.think > 0, budget=a.think, seed=a.seed)
     rows = []
@@ -87,10 +88,10 @@ def main():
     for t in T:
         if a.only and t["id"] not in a.only.split(","):
             continue
-        if not a.only and a.set != "all" and t["held"] != (a.set == "held"):
+        if not a.only and a.set != "all" and t["held"] != {"practice": False, "held": True, "new": "new"}[a.set]:
             continue
         world, person = World(t["patch"], t["faults"]), Person(t["yes"])
-        trace = run(model, world, person, t["ask"])
+        trace = run(model, world, person, t["ask"], look_first=not a.no_first_look)
         g = grade(t, world, trace)
         rows.append({"id": t["id"], "kind": t["kind"], **g, "trace": trace})
         print(f"{'ok  ' if g['pass'] else 'MISS'} {t['id']:4} {t['kind']:8} {trace['turns']:2} turns {trace['seconds']:6.1f}s {trace['tokens']:5} tok  "

@@ -121,20 +121,94 @@ class Llama:
                 "prompt": d["usage"]["prompt_tokens"], "read_ms": t.get("prompt_ms", 0), "write_ms": t.get("predicted_ms", 0)}
 
 
-def run(model, core, person, ask, tell=lambda *a: None, codex=None):
+def first_look(core, ask):
+    """What Core looks at before the model is asked anything: the computer now, and notes with the person's own words
+    in them. A small model too often answers that it can't know, without having looked."""
+    seen = as_material("core_overview", core.read("core_overview", {})) if "core_overview" in TOOLS else ""
+    if "notes_search" in TOOLS:
+        found = core.read("notes_search", {"words": ask[:200]})
+        if isinstance(found, list) and found:
+            seen += "\n" + as_material("notes_search", found[:3])
+    return seen
+
+
+NO_SUCH = r"There is no|Nothing in|\w+ has nothing called|Notes has no"
+
+
+def in_words(core, step):
+    """A step as a line for the person: the words of its card where there are any."""
+    if hasattr(core, "label"):
+        return core.label(step)
+    return " ".join([step["tool"].replace("_", " "), *(str(v) for v in step["args"].values())])
+
+
+def account(core, events, outcome, words, left_out):
+    """What the person is told of changes is Core's account of them, never the model's: a small model will say that it
+    did what Core refused. Its own words stand only where nothing it tried went wrong."""
+    if outcome == "handed_over":
+        return outcome, words
+    said_no = any(e["kind"] == "no" for e in events)
+    steps = {}
+    for e in events:
+        for s in e["steps"] if e["kind"] == "made" else ():
+            key = json.dumps([s["tool"], s["args"]], sort_keys=True)
+            if steps.get(key, {}).get("went") != "done":
+                steps[key] = s
+    done = [s for s in steps.values() if s["went"] == "done"]
+    some = any(re.match(r"Moved [1-9]", s["says"]) for s in steps.values())
+    wrong = [s for s in steps.values() if s["went"] != "done"]
+    if not steps and not left_out:
+        if said_no:
+            return "cannot", "You said no. Nothing was changed."
+        if outcome == "gave_up":
+            return outcome, "I couldn't finish this. Nothing was changed."
+        if outcome in ("done", "partly_done"):
+            return outcome, words + "\nNothing was changed."
+        return outcome, words
+    if not wrong and not left_out and outcome != "gave_up" and not said_no:
+        return outcome, words
+    lines = ["Done: " + s["says"] for s in done]
+    lines += [("Not done: " if s["went"] == "failed" else "Not tried: ") + in_words(core, s) + ". " + s["says"] for s in wrong]
+    lines += [f"Not done: {what}. {why}" for what, why in left_out.items()]
+    if said_no:
+        lines.append("You said no to the rest.")
+    if not done and not some:
+        lines.append("Nothing was changed.")
+    return "partly_done" if done or some else "cannot", "\n".join(lines)
+
+
+def run(model, core, person, ask, tell=lambda *a: None, codex=None, look_first=True):
     """One task. core: read(name, args), checks(name, args), make(steps). person: yes(plan), send(brief)."""
-    messages = [{"role": "system", "content": FRAMING}, {"role": "user", "content": ask}]
+    first = first_look(core, ask) if look_first else ""
+    messages = [{"role": "system", "content": FRAMING}, {"role": "user", "content": ask + (f"\n\n(Core looked first)\n{first}" if first else "")}]
     tools = native_tools()
     trace = {"ask": ask, "turns": 0, "tokens": 0, "prompt": 0, "read_ms": 0, "write_ms": 0, "faults": [], "events": [],
              "outcome": None, "words": "", "cut": False}
     began = time.time()
     plan, faults, asked = [], 0, set()
+    # Changes Core turned down and the model never made good, by what they were about.
+    left_out, warned, doubted = {}, False, False
+
+    def about(name, args):
+        return " ".join([name, *(args.get(k, "") for k in ("area", "name", "from", "match") if name != "settings_change" or k in ("area", "name"))]).strip()
+
+    def unsettled():
+        """Said once: a model that was turned down will sometimes go on as if it had not been."""
+        nonlocal warned
+        if not left_out or warned:
+            return None
+        warned = True
+        return {"refused": "Not in the plan, since Core turned them down: " + "; ".join(f"{k}: {v}" for k, v in left_out.items())
+                + " Call each again with a value it can have. If it can't be done, go on, and say so in your words."}
 
     def event(kind, **more):
         trace["events"].append({"kind": kind, **more})
         tell(kind, more)
 
-    def end(outcome, words):
+    def end(outcome, words, codex_wrote=False):
+        if not codex_wrote:
+            trace["model_said"] = words
+            outcome, words = account(core, trace["events"], outcome, words, left_out)
         trace.update(outcome=outcome, words=words, seconds=round(time.time() - began, 1), messages=messages)
         event("finish", outcome=outcome, words=words)
         return trace
@@ -165,7 +239,7 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None):
                 words += "".join(f"\n{'Done' if x['went'] == 'done' else 'Failed' if x['went'] == 'failed' else 'Not tried'}: {x['says']}" for x in made["steps"])
         if got.get("by_hand"):
             words += "\n\nBy hand:\n" + got["by_hand"]
-        return end(got["outcome"], words)
+        return end(got["outcome"], words, codex_wrote=True)
 
     if codex:
         # For the person's own tap, when the model ended without the job done.
@@ -212,6 +286,13 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None):
                 faults += 1
                 trace["faults"].append(f"{name}: {why}")
                 result = {"refused": why}
+            elif name == "finish" and args["outcome"] in ("done", "partly_done") and (again := unsettled()):
+                result = again
+            elif name == "finish" and args["outcome"] == "done" and not plan and not doubted and not any(e["kind"] == "plan" for e in trace["events"]):
+                doubted = True
+                result = {"refused": "Nothing was changed: you added no change to a plan. If the person asked for a change, call the tool that makes it. If they asked a question, finish with answered."}
+            elif name == "show_plan" and plan and (again := unsettled()):
+                result = again
             elif name == "finish":
                 if plan and args["outcome"] != "cannot":
                     result = {"not finished": "Core showed the person your plan first.", **show(ask)}
@@ -238,14 +319,22 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None):
                 asked.add(key)
             else:
                 why = core.checks(name, args)
-                if why:
+                if why and re.search(r"\bis already\b", why):
+                    result = {"note": why + " So there is nothing to do for this one."}
+                elif why:
                     faults += 1
                     trace["faults"].append(f"{name}: {why}")
-                    result = {"refused": why}
+                    left_out[about(name, args)] = why
+                    result = {"refused": why, "plan": "This change is not in it."}
                 elif {"tool": name, "args": args} in plan:
                     result = {"note": "That change is already in the plan. Nothing is done yet: call show_plan when the plan is whole."}
                 else:
                     plan.append({"tool": name, "args": args})
+                    left_out.pop(about(name, args), None)
+                    # A wrong name, put right, is no longer something left undone.
+                    start = " ".join([name, *([args["area"]] if name == "settings_change" else [])])
+                    for k in [k for k, v in left_out.items() if k.startswith(start) and re.match(NO_SUCH, v)]:
+                        del left_out[k]
                     result = {"added": f"Step {len(plan)} of the plan. Nothing is done yet. Add any other change the person asked for, then call show_plan."}
             messages.append({"role": "tool", "tool_call_id": c.get("id") or name, "content": as_material(name, result)})
         if faults >= MAX_FAULTS:
