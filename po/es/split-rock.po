@@ -1488,6 +1488,18 @@ msgstr "¿Va mal otra cosa?"
 msgid "Report a problem writes down what this computer knows, for you to read and send."
 msgstr "«Informar de un problema» anota lo que sabe este ordenador, para que lo leas y lo envíes."
 
+#: qml/HelperMenu.qml
+msgid "%1, all Helpers"
+msgstr "%1, todos los Ayudantes"
+
+#: qml/HelperMenu.qml
+msgid "All Helpers"
+msgstr "Todos los Ayudantes"
+
+#: qml/HelperMenu.qml
+msgid "%1 is changing something. The others open when it's done."
+msgstr "%1 está cambiando algo. Los demás se abren cuando termine."
+
 #: qml/InstallCard.qml
 msgid "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."
 msgstr "Antes se crea un punto de restauración. Solo se elimina esta app, con sus ajustes para todo el ordenador; los tuyos se quedan."
@@ -7098,6 +7110,16 @@ msgstr "La clave de este ordenador no abre la copia de %1."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Your password no longer opens it."
+msgstr "Tu contraseña ya no la abre."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Change it in Backup, and it does again."
+msgstr "Cámbiala en Copia de seguridad y volverá a abrirla."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "It can't run."
 msgstr "No se puede hacer."
 
@@ -8307,6 +8329,11 @@ msgid "Something in this can't be kept."
 msgstr "Algo de esto no se puede guardar."
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What came back went to the Trash, as one folder. %1 stayed, since you've changed it here."
+msgstr "Lo recuperado se fue a la papelera, como una sola carpeta. Se queda aquí, porque lo has cambiado: %1."
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "the drive"
 msgstr "la unidad"
@@ -8550,6 +8577,11 @@ msgstr "La unidad solo se puede leer; no se puede escribir en ella."
 msgctxt "said by a Helper"
 msgid "That password doesn't open this backup."
 msgstr "Esa contraseña no abre esta copia."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only this computer can open the backup: your password doesn't any more. Change it here, and it does again."
+msgstr "Solo este ordenador puede abrir la copia: tu contraseña ya no la abre. Cámbiala aquí y volverá a abrirla."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
