@@ -273,7 +273,7 @@ void Loop::start(const QString &ask)
     m_doubts.clear();
     m_failed.clear();
     m_calls = {};
-    m_call = m_turns = m_faults = m_faultTurn = 0;
+    m_call = m_turns = m_faults = m_faultTurn = m_repeatTurn = 0;
     m_faultWords.clear();
     // What this computer has is asked afresh: Notes may have come or gone.
     m_list = ToolList::builtIn().only(m_sight->offers());
@@ -462,6 +462,11 @@ void Loop::nextCall()
         return;
     }
     if (name == QLatin1String("show_plan")) {
+        // It asked for nothing but what is already made, so the job is over.
+        if (m_plan.isEmpty() && m_repeatTurn > 0 && m_repeatTurn >= m_turns - 1 && m_leftOut.isEmpty()) {
+            end(QStringLiteral("done"), {});
+            return;
+        }
         if (m_plan.isEmpty()) {
             fault(QStringLiteral("empty plan shown"));
             result(name, refused(QStringLiteral("The plan is empty. Call the tools that change things first.")));
@@ -515,6 +520,7 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
     // Done already in this job, and said yes to once: a second note, or a
     // change put back twice, was never asked for.
     if (std::any_of(m_made.cbegin(), m_made.cend(), [&made](const auto &m) { return m.second.went == QLatin1String("done") && keyOf(m.first.tool, m.first.args) == made; })) {
+        m_repeatTurn = m_turns;
         result(tool, QJsonObject{{QStringLiteral("note"), QStringLiteral("That was done just now, and checked. Finish, or do what is left.")}});
         return;
     }

@@ -785,6 +785,17 @@ private Q_SLOTS:
         QCOMPARE(again.plans, 1);
         QCOMPARE(again.computer.made.size(), 1);
         QCOMPARE(again.outcome(), QStringLiteral("done"));
+        // Asked for nothing but what is made, twice over: the job is done.
+        const Call show{QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Again")}}};
+        for (const QList<QJsonObject> &again : {QList<QJsonObject>{called({move("*.pdf"), show})}, QList<QJsonObject>{called({move("*.pdf")}), called({show})}}) {
+            Table whole(QList<QJsonObject>{called({move("*.pdf")}), showPlan()} + again + QList<QJsonObject>{said(QStringLiteral("Never asked."))});
+            whole.job.start(1, QStringLiteral("file my papers"));
+            QVERIFY(whole.job.yes(1, whole.token()));
+            QVERIFY(whole.ended());
+            QCOMPARE(whole.outcome(), QStringLiteral("done"));
+            QCOMPARE(whole.computer.made.size(), 1);
+            QCOMPARE(whole.model.turns.size(), 1);
+        }
         Table wordy({said(QStringLiteral("Your drive is 91% full.\n\nfinish, outcome answered"))});
         wordy.job.start(1, QStringLiteral("how full is my drive"));
         QVERIFY(wordy.ended());
@@ -1022,7 +1033,9 @@ private Q_SLOTS:
         };
         QCOMPARE(now(), QStringLiteral("on"));
         QVERIFY(!turn("startup", "chat", "on").already.isEmpty());
-        QVERIFY(!turn("startup", "nothing", "off").refused.isEmpty());
+        QVERIFY(turn("startup", "nothing", "off").refused.startsWith(QStringLiteral("startup has nothing called nothing.")));
+        QVERIFY(!turn("startup", "nothing", "off").refused.contains(QStringLiteral("call again")));
+        QVERIFY(turn("pointer", "48", "48").refused.endsWith(QStringLiteral("48 is a value for size: call again with the name size.")));
         QVERIFY(!turn("startup", "chat", "off; touch x").refused.isEmpty());
         QVERIFY(!turn("services", "sshd", "off").refused.isEmpty());
         const Sight::Would w = turn("startup", "chat", "off");

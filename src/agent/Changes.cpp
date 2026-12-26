@@ -250,8 +250,18 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
     const QVariantMap now = look(area);
     if (now.contains(QStringLiteral("problem")))
         return refuse(now.value(QStringLiteral("problem")).toString());
-    if (!now.contains(name))
-        return refuse(QStringLiteral("%1 has nothing called %2. It has: %3.").arg(area, name.left(80), QStringList(now.keys()).join(QStringLiteral(", "))));
+    if (!now.contains(name)) {
+        // A value given where its setting's name belongs: which setting it is.
+        // On and off say nothing about which app or service was meant.
+        const bool telling = value != QLatin1String("on") && value != QLatin1String("off");
+        QStringList owners;
+        for (auto it = now.cbegin(); it != now.cend(); ++it) {
+            if (it->toMap().value(QStringLiteral("can be")).toStringList().contains(value))
+                owners.append(it.key());
+        }
+        return refuse(QStringLiteral("%1 has nothing called %2. It has: %3.").arg(area, name.left(80), QStringList(now.keys()).join(QStringLiteral(", ")))
+                      + (telling && owners.size() == 1 ? QStringLiteral(" %1 is a value for %2: call again with the name %2.").arg(value, owners.first()) : QString()));
+    }
     const QVariantMap setting = now.value(name).toMap();
     const QStringList can = setting.value(QStringLiteral("can be")).toStringList();
     const QString was = setting.value(QStringLiteral("now")).toString();

@@ -162,6 +162,7 @@ private:
     int m_turns = 0;
     int m_faults = 0;
     int m_faultTurn = 0;
+    int m_repeatTurn = 0;
     QStringList m_faultWords;
 };
 

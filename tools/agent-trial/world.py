@@ -155,7 +155,10 @@ class World:
         if name == "settings_change":
             s = w["settings"][a["area"]]
             if a["name"] not in s:
-                return f"{a['area']} has nothing called {a['name']}. It has: {', '.join(s)}."
+                can = w["choices"].get(a["area"], {})
+                owns = [n for n in s if a["value"] in can.get(n, [])]
+                return f"{a['area']} has nothing called {a['name']}. It has: {', '.join(s)}." + (
+                    f" {a['value']} is a value for {owns[0]}: call again with the name {owns[0]}." if len(owns) == 1 else "")
             ok = w["choices"].get(a["area"], {}).get(a["name"], ["on", "off"])
             if a["value"] not in ok:
                 return f"{a['name']} can be: {', '.join(ok)}."
