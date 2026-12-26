@@ -200,6 +200,32 @@ private Q_SLOTS:
         // None found: one pixel, and the row keeps its glyph.
         QCOMPARE(icons.requestPixmap(QStringLiteral("no-such-icon-anywhere"), &size, QSize(32, 32)).size(), QSize(1, 1));
         QCOMPARE(size, QSize(1, 1));
+
+        // The theme's, by its whole name and by a shorter one, but not before
+        // a picture under a whole name.
+        QTemporaryDir themes;
+        const QString theme = themes.filePath(QStringLiteral("small"));
+        QVERIFY(QDir().mkpath(theme + QStringLiteral("/apps")));
+        QFile index(theme + QStringLiteral("/index.theme"));
+        QVERIFY(index.open(QIODevice::WriteOnly));
+        index.write("[Icon Theme]\nName=small\nDirectories=apps\n[apps]\nSize=64\nType=Scalable\nMinSize=8\nMaxSize=256\n");
+        index.close();
+        picture.fill(Qt::blue);
+        QVERIFY(picture.save(theme + QStringLiteral("/apps/claude.png")));
+        QVERIFY(picture.save(theme + QStringLiteral("/apps/kwrite.png")));
+        QVERIFY(picture.save(theme + QStringLiteral("/apps/org.png")));
+        const QStringList paths = QIcon::themeSearchPaths();
+        const QString before = QIcon::themeName();
+        QIcon::setThemeSearchPaths({themes.path()});
+        QIcon::setThemeName(QStringLiteral("small"));
+        const auto putBack = qScopeGuard([&] {
+            QIcon::setThemeName(before);
+            QIcon::setThemeSearchPaths(paths);
+        });
+        const auto colour = [&](const QString &id) { return icons.requestPixmap(id, &size, QSize(32, 32)).toImage().pixelColor(0, 0); };
+        QCOMPARE(colour(QStringLiteral("org.kde.kwrite|kwrite")), QColor(Qt::blue));
+        QCOMPARE(colour(QStringLiteral("claude-desktop")), QColor(Qt::blue));
+        QCOMPARE(colour(QStringLiteral("claude-desktop|org.example.Viewer")), QColor(Qt::red));
     }
 
     void checkThisPcAsksThenShowsWhatItSends()
@@ -1225,6 +1251,81 @@ private Q_SLOTS:
         QTRY_COMPARE(window->title(), attention > 0 ? QStringLiteral("Health check · %1 to look at").arg(attention) : QStringLiteral("Health check"));
     }
 
+    // A look can take minutes and changes nothing, so the window's own close
+    // button works through it, at once, and the Helper opens again after.
+    void aHelperClosesWhileItOnlyLooks()
+    {
+        QTemporaryDir store;
+        Helpers c(store.path());
+        // What a look starts ends with it too.
+        const QString left = store.filePath(QStringLiteral("left"));
+        const QString slow = QStringLiteral("(sleep 2; touch '%1') & sleep 30").arg(left);
+        c.systemUpdate()->setElevate({});
+        c.systemUpdate()->setLookScript(slow);
+        c.spaceCleanup()->setElevate({});
+        c.spaceCleanup()->setLookScript(slow);
+        c.appInstall()->setElevate({});
+        c.appInstall()->setSearchScript(slow);
+        c.appInstall()->setYoursScript(slow);
+        c.restorePoints()->setElevate({});
+        c.restorePoints()->setLookScript(slow);
+        c.healthCheck()->setLookScript(slow);
+        c.pcCheck()->setLookScript(slow);
+        c.recentChanges()->setLookScript(slow);
+        c.tidyUp()->setLookScript(slow);
+        QFile finder(store.filePath(QStringLiteral("finder")));
+        QVERIFY(finder.open(QIODevice::WriteOnly));
+        finder.write("#!/bin/sh\nsleep 3\n");
+        finder.close();
+        QVERIFY(finder.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        c.bringOver()->setProgram({finder.fileName()});
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        const struct { const char *name, *query; } each[] = {{"changes", ""}, {"update", ""}, {"space", ""}, {"install", "pdf"}, {"apps", ""},
+                                                            {"restore", ""}, {"health", ""}, {"pc", ""}, {"tidy", ""}, {"bring", ""}};
+        for (int round = 0; round < 2; ++round) {
+            for (const auto &it : each) {
+                QVERIFY2(c.openChore(QString::fromUtf8(it.name), QString::fromUtf8(it.query)), it.name);
+                window->show();
+                QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+                QVERIFY2(c.choreBusy(), it.name);
+                QTest::qWait(60);
+                QElapsedTimer taken;
+                taken.start();
+                window->close();
+                QTRY_VERIFY2(!window->isVisible(), it.name);
+                QVERIFY2(taken.elapsed() < 1000, it.name);
+                QVERIFY2(!c.choreBusy() && c.chore().isEmpty(), it.name);
+            }
+        }
+        // One Helper asked for while another only looks takes its place.
+        QVERIFY(c.openChore(QStringLiteral("health")));
+        QVERIFY(c.openChore(QStringLiteral("space")));
+        QCOMPARE(c.chore(), QStringLiteral("space"));
+        c.spaceCleanup()->close();
+        QTest::qWait(2300);
+        QVERIFY(!QFile::exists(left));
+
+        // A change isn't cut off by it.
+        SystemUpdate *update = c.systemUpdate();
+        update->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update->setAdmin(adminStandIn(QStringLiteral("echo 'upgrading firefox...'; sleep 1")));
+        update->setAppsScript(QStringLiteral("true"));
+        update->setAfterScript(QStringLiteral("printf '@@ end\\n'"));
+        QVERIFY(c.openChore(QStringLiteral("update")));
+        window->show();
+        QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
+        update->start();
+        update->confirm();
+        QTRY_COMPARE(update->stage(), QStringLiteral("updating"));
+        window->close();
+        QVERIFY(window->isVisible());
+        QVERIFY(!c.openChore(QStringLiteral("health")));
+        QCOMPARE(update->stage(), QStringLiteral("updating"));
+        QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("done"), 10000);
+    }
+
     void theHelpersShowEachStep()
     {
         QTemporaryDir store;
@@ -1765,6 +1866,13 @@ private Q_SLOTS:
         QVERIFY(opens(QStringLiteral("changes")));
         QTRY_COMPARE(recent->stage(), QStringLiteral("ready"));
         shows(QStringLiteral("changesCard"), QStringLiteral("42-changes-ready"));
+        // Today's own tile, the last of its week, stands clear of the page's
+        // shaded edge and its turned corner.
+        {
+            QQuickItem *today = find(full, QStringLiteral("day-") + QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")));
+            QVERIFY(today);
+            QVERIFY(today->x() + today->width() <= 274 && today->y() + today->height() <= 256);
+        }
         QQuickItem *changes = find(full, QStringLiteral("changesCard"));
         QVERIFY(changes);
         changes->setProperty("all", true);

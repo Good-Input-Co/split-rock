@@ -484,6 +484,8 @@ QVariantMap SystemUpdate::Plan::toMap() const
                 ++parts;
             continue;
         }
+        if (!p.icon.isEmpty())
+            packagesOf[p.known].append(p.icon);
         packagesOf[p.known].append(p.name);
         if (auto it = std::find_if(named.begin(), named.end(), [&p](const auto &n) { return n.first == p.known; });
                    it != named.end()) {
@@ -604,6 +606,22 @@ bool SystemUpdate::busy() const
 {
     return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
         || stage() == QLatin1String("updating") || stage() == QLatin1String("clearing");
+}
+
+bool SystemUpdate::onlyLooking() const
+{
+    return Chore::onlyLooking() || (stage() == QLatin1String("rechecking") && !repairing());
+}
+
+void SystemUpdate::close()
+{
+    if (!canClose())
+        return;
+    Chore::close();
+    // The fresh look behind the list ended with it.
+    m_refreshing = false;
+    m_peeking = false;
+    m_recheckRead.reset();
 }
 
 void SystemUpdate::clearCutOff()
@@ -764,8 +782,11 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     }
     // Each by the name people know it by, where it has one.
     const QMap<QString, QString> launchers = readLauncherNames(sections.value(QStringLiteral("launchers")));
-    for (Package &p : plan.list)
+    const QMap<QString, QString> icons = readLauncherIcons(sections.value(QStringLiteral("launchers")));
+    for (Package &p : plan.list) {
         p.known = packageName(p.name, launchers);
+        p.icon = icons.value(p.name);
+    }
 
     // The big pieces first, then by name.
     const auto order = [](const Package &p) {
@@ -1328,7 +1349,9 @@ void SystemUpdate::update()
     clearProgress();
     m_arrived.clear();
     m_arriving.clear();
-    setProgress(0, std::max(0, system));
+    m_fetching = false;
+    m_count = std::max(0, system);
+    setProgress(0, m_count);
     m_output.clear();
     m_result.heldBack = m_mode == Mode::Everything ? 0 : m_mode == Mode::Rest ? int(m_plan.held.size()) : m_plan.system;
     m_result.heldFor = m_result.heldBack > 0 ? m_plan.heldFor : QString();
@@ -1354,14 +1377,20 @@ void SystemUpdate::update()
     run(program, -1, [this](int exitCode, const QString &output) { afterSystem(exitCode, output); },
         [this](const QString &line) {
             appendLog(line);
-            const Step step = pacmanStep(line, done(), total());
+            const Step step = pacmanStep(line, done(), m_count);
             // pacman names a package as it begins it, so one is in once the
             // next begins, or once pacman goes on to finish up.
             if (step.counts)
                 nextArrives(step.name);
             else if (line.trimmed().startsWith(QLatin1String(":: Running post-transaction hooks")))
                 nextArrives(QString());
-            setProgress(done() + (step.counts ? 1 : 0), step.total > 0 ? step.total : total());
+            if (step.total > 0)
+                m_count = step.total;
+            if (line.startsWith(QLatin1String(":: Retrieving packages")))
+                m_fetching = true;
+            else if (step.counts)
+                m_fetching = false;
+            setProgress(done() + (step.counts ? 1 : 0), m_fetching ? 0 : m_count);
             if (!step.now.isEmpty())
                 setNow(step.now);
         });
@@ -1383,6 +1412,9 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
         m_result.pre = m.captured(1).toInt();
     if (const QRegularExpressionMatch m = post.match(output); m.hasMatch())
         m_result.post = m.captured(1).toInt();
+    // Nothing changed, so its restore points are gone again.
+    if (output.contains(QLatin1String("split-rock-dropped=")))
+        m_result.pre = m_result.post = -1;
     m_result.installed = done();
     if (exitCode == 0)
         nextArrives(QString());
@@ -1398,7 +1430,11 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
         run(asPerson(m_afterScript), 30000, [this](int, const QString &afterOutput) {
             readAfter(afterOutput, m_result);
             m_result.restart = m_result.restart || (m_plan.restartLikely && m_result.installed > 0);
-            m_result.ok = true;
+            // pacman ends well when its lists show nothing to do.
+            m_result.ok = m_result.installed > 0 || !m_output.contains(QLatin1String("there is nothing to do"));
+            if (!m_result.ok)
+                m_result.why = QStringLiteral("The system found nothing to install, so nothing was changed. Its lists of "
+                                              "updates may be behind. Try again in a few hours.");
             finish(m_output);
         });
     };

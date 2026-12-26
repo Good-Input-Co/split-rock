@@ -48,8 +48,8 @@ ScenePicture {
         model: 7
         Text {
             required property int index
-            x: 17 + index * 38; y: 109
-            width: 38
+            x: 20 + index * 36; y: 109
+            width: 36
             horizontalAlignment: Text.AlignHCenter
             textFormat: Text.PlainText
             text: scene.days[index].toLocaleDateString(Qt.locale(), "ddd").charAt(0).toUpperCase()
@@ -68,10 +68,11 @@ ScenePicture {
             readonly property var dots: scene.marks[name] || []
             readonly property bool on: scene.picked === name
             objectName: "day-" + name
-            x: 19 + index % 7 * 38
-            y: 134 + Math.floor(index / 7) * 68
-            width: 34
-            height: 60
+            // Clear of the page's edge at 278 and of its turned corner.
+            x: 22 + index % 7 * 36
+            y: 134 + Math.floor(index / 7) * 64
+            width: 32
+            height: 56
             radius: 7
             color: on ? "#141414" : dots.length === 0 ? "transparent" : over.containsMouse ? "#D5D5E2" : "#E4E4EE"
             Accessible.role: Accessible.Button
@@ -92,13 +93,13 @@ ScenePicture {
                 visible: cell.index === 13
                 day: scene.day
                 zoom: scene.unit
-                box: Qt.rect(0, 0, 34, 34)
+                box: Qt.rect(-1, 0, 34, 34)
                 drawing: '<path d="M3 17q2-15 15-14 15 2 14 15-2 14-16 13-14-1-13-14" fill="none" stroke="#E8755A" stroke-width="2.5" stroke-linecap="round"/>'
             }
             // One for each change, as far as eight have room.
             Grid {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: cell.dots.length > 3 ? 37 : 42
+                y: cell.dots.length > 3 ? 36 : 41
                 columns: cell.dots.length > 6 ? 4 : 3
                 spacing: 2
                 Repeater {

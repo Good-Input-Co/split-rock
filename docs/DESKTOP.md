@@ -28,7 +28,7 @@ package.
 
 Only one Split Rock runs at a time. A second start hands its arguments to the
 one running and ends, so a second Helper asked for opens in the same window,
-closing the first; a Helper that is busy is never closed for another. Split Rock
+closing the first; a Helper that is changing something is never closed for another, and one that only looks closes at once. Split Rock
 ends a moment after the Helper's window closes, so one Helper handing over to
 another, as Health check does to Free up space, keeps the window. To receive a
 second start's arguments, it holds `io.github.carlsonjm.splitrock` on the

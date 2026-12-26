@@ -17,6 +17,9 @@
 
 #include <memory>
 
+#include <signal.h>
+#include <unistd.h>
+
 namespace splitrock {
 
 namespace {
@@ -140,10 +143,17 @@ QString Chore::toShare(QString text, const QString &home, const QString &key)
 
 void Chore::close()
 {
-    if (busy())
+    if (!canClose())
         return;
-    stopRunning();
+    // Whatever still runs only looks. All it started ends with it: a look for
+    // updates left going would hold the list from the next one.
+    stopRunning(true);
     setStage(QString());
+}
+
+bool Chore::onlyLooking() const
+{
+    return stage() == QLatin1String("looking") && !repairing();
 }
 
 bool Chore::takesPoints() const
@@ -209,11 +219,15 @@ void Chore::tryAgain()
     again();
 }
 
-void Chore::stopRunning()
+void Chore::stopRunning(bool all)
 {
+    ++m_runs;
     if (!m_process)
         return;
     m_process->disconnect(this);
+    // Each program is started as the head of a group of its own.
+    if (all && m_process->processId() > 0)
+        ::kill(-pid_t(m_process->processId()), SIGTERM);
     m_process->kill();
     m_process->waitForFinished(1000);
     m_process->deleteLater();
@@ -455,7 +469,10 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     // trusted: told as a program that couldn't start would be, once the
     // caller has set the card's stage.
     if (program.isEmpty()) {
-        QTimer::singleShot(0, this, [done] { done(-2, QStringLiteral("Nothing could be started.")); });
+        QTimer::singleShot(0, this, [this, done, mine = ++m_runs] {
+            if (mine == m_runs)
+                done(-2, QStringLiteral("Nothing could be started."));
+        });
         return;
     }
     auto *process = new QProcess(this);
@@ -463,6 +480,7 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     process->setProcessChannelMode(QProcess::MergedChannels);
     process->setProgram(program.first());
     process->setArguments(program.mid(1));
+    process->setChildProcessModifier([] { ::setpgid(0, 0); });
     auto output = std::make_shared<QString>();
     auto partial = std::make_shared<QString>();
     connect(process, &QProcess::readyRead, this, [process, output, partial, eachLine] {

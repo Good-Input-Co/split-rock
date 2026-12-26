@@ -88,6 +88,7 @@ public:
     static bool madeForGnome(const App &app);
 
     bool busy() const override;
+    bool onlyLooking() const override;
     QString query() const { return m_query; }
     QList<App> results() const { return m_results; }
     QVariantList resultList() const;

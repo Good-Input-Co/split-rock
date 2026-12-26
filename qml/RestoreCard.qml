@@ -30,7 +30,8 @@ HelperPage {
         case "looking": return "Looking at restore points"
         case "nothing": return card.job.configured ? "No restore points yet" : "This computer doesn't take restore points"
         case "denied": return "Seeing them needs your password"
-        case "chosen": return "Going back to " + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
+        case "chosen": return (card.job.steps.length > 0 || card.job.keepTool !== "" ? "Going back to " : "Restore point from ")
+                              + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
         case "booted": return "You're running restore point " + card.job.bootedFrom
         case "confirmClear": return "Clear " + card.job.deletingCount + " older restore points?"
         case "confirmDelete": return "Delete this restore point?"
@@ -53,7 +54,9 @@ HelperPage {
                                      + ". You can't go back to it afterwards."
         case "deleting": return "The space comes back as it goes. You can keep working."
         }
-        return (card.job.note !== "" ? card.job.note + " " : "") + "Each is how the system was just before a change. Pick one to go back to it."
+        return (card.job.note !== "" ? card.job.note + " " : "") + (card.points.length === 1
+            ? "It's how the system was just before a change. Pick it to go back to it."
+            : "Each is how the system was just before a change. Pick one to go back to it.")
     }
     working: card.stage === "looking" || card.stage === "deleting" || card.job.pointsState === "repairing"
     buttons: {
@@ -121,7 +124,11 @@ HelperPage {
         title: "Newest first"
         TileGrid {
             least: 176
+            // One or two don't stretch to fill the row, which would cut the
+            // photograph to a strip.
+            width: Math.min(parent.width, 348 * photos.count - 8)
             Repeater {
+                id: photos
                 model: card.stage === "ready" ? (card.all ? card.points : card.points.slice(0, 6)) : []
                 PhotoTile {
                     required property var modelData
@@ -150,7 +157,7 @@ HelperPage {
         steps: card.stage === "chosen" ? card.job.steps : []
     }
     Tile {
-        visible: card.stage === "chosen" || card.stage === "confirmDelete"
+        visible: card.stage === "chosen" || card.stage === "confirmDelete" || (card.stage === "deleting" && card.chosen.number > 0)
         title: "This one"
         CardRow {
             objectName: "restoreDelete"
@@ -195,12 +202,21 @@ HelperPage {
             onClicked: card.job.askClearOlder()
         }
     }
+    Tile {
+        visible: card.stage === "deleting" && !(card.chosen.number > 0)
+        title: "Clearing out"
+        CardRow {
+            icon: Icons.trash
+            title: card.job.deletingCount + " older ones"
+            detail: "The newest " + card.kept + " stay."
+        }
+    }
     // Whose they are, and that nobody needs to tidy them away.
     NoteTile {
         visible: card.stage === "ready"
         text: {
             const own = card.job.ownCount
-            const whose = own === card.points.length ? productName + " took each one before a change it made."
+            const whose = own === card.points.length ? productName + " took " + (own === 1 ? "it" : "each one") + " before a change it made."
                         : own === 0 ? "The system takes one by itself before every install, removal and update."
                         : productName + " took " + own + ", before changes it made; the system takes the rest by itself before every install, removal and update."
             return whose + (card.job.keeping !== "" ? " " + card.job.keeping : "")

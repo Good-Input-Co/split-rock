@@ -88,6 +88,7 @@ public:
     ~BringOver() override;
 
     bool busy() const override;
+    bool onlyLooking() const override;
     void close() override;
 
     QVariantList drives() const { return m_drives; }

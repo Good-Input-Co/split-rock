@@ -5,7 +5,7 @@ import QtQuick.Window
 // One upkeep card on its own, as Core opens it (docs/CORE.md): an ordinary
 // window, so a card workspace places it like any other, with the card inside
 // and no helpers. It closes itself when the card does, and the card
-// can't be closed while it is busy.
+// can't be closed while it makes a change; a look stops.
 Window {
     id: actionWindow
     objectName: "actionWindow"
@@ -95,7 +95,7 @@ Window {
     }
 
     onClosing: close => {
-        if (helpers.choreBusy) {
+        if (actionWindow.job && !actionWindow.job.canClose()) {
             close.accepted = false
             return
         }

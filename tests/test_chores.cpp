@@ -1448,7 +1448,7 @@ private Q_SLOTS:
         const QString mine = data.filePath(QStringLiteral("home"));
         const QString system = data.filePath(QStringLiteral("system"));
         QVERIFY(write(system + QStringLiteral("/applications/vlc.desktop"),
-                      QStringLiteral("[Desktop Entry]\nName=VLC media player\nName[de]=VLC\nExec=vlc\n")));
+                      QStringLiteral("[Desktop Entry]\nName=VLC media player\nName[de]=VLC\nIcon=vlc-cone\nExec=vlc\n")));
         QVERIFY(write(system + QStringLiteral("/applications/org.kde.plasmashell.desktop"),
                       QStringLiteral("[Desktop Entry]\nName=Plasma\n")));
         QVERIFY(write(system + QStringLiteral("/applications/org.kde.konsole.desktop"),
@@ -1495,6 +1495,8 @@ private Q_SLOTS:
         QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
         QCOMPARE(install.pickedMap().value(QStringLiteral("package")).toString(), QStringLiteral("vlc"));
         QCOMPARE(install.pickedMap().value(QStringLiteral("name")).toString(), QStringLiteral("VLC media player"));
+        // Its launcher's icon, as the menu shows it.
+        QCOMPARE(install.pickedMap().value(QStringLiteral("icon")).toString(), QStringLiteral("image://appicon/vlc-cone%7Cvlc"));
         install.confirmRemove();
         QTRY_COMPARE(install.stage(), QStringLiteral("removed"));
         QVERIFY(install.log().contains(QStringLiteral("pacman -Rn --noconfirm --noprogressbar --color never -- vlc")));
@@ -3211,9 +3213,11 @@ private Q_SLOTS:
         QVERIFY(h.openChore(QStringLiteral("space")));
         QCOMPARE(h.chore(), QStringLiteral("space"));
         QVERIFY(h.choreBusy());
-        // Never two at once.
-        QVERIFY(!h.openChore(QStringLiteral("health")));
         QTRY_COMPARE(h.spaceCleanup()->stage(), QStringLiteral("ready"));
+        // Never two at once: one that changes nothing gives way, even while
+        // it still looks.
+        h.spaceCleanup()->check();
+        QVERIFY(h.choreBusy());
         QVERIFY(h.openChore(QStringLiteral("health")));
         QCOMPARE(h.chore(), QStringLiteral("health"));
         QCOMPARE(h.spaceCleanup()->stage(), QString());
