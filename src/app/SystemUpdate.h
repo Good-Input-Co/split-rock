@@ -7,6 +7,7 @@
 #include "app/Chore.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QStringList>
 #include <QVariantMap>
 
@@ -44,6 +45,8 @@ class SystemUpdate : public Chore
     // Why a cut-off update couldn't be put right, when it couldn't.
     Q_PROPERTY(QString cutOffNote READ cutOffNote NOTIFY changed)
     Q_PROPERTY(QVariantMap result READ resultMap NOTIFY changed)
+    // The system's packages that are in, by name, while it installs.
+    Q_PROPERTY(QStringList arrived READ arrived NOTIFY progressChanged)
     // Updates waiting, system and apps together, from the last look; -1 when
     // not looked yet or they can't be listed on this computer.
     Q_PROPERTY(int waiting READ waiting NOTIFY waitingChanged)
@@ -68,6 +71,8 @@ public:
         // The name people know it by, from its launcher or a well-known
         // part's; empty for one of the system's own parts.
         QString known;
+        // Its launcher's icon, where it has one.
+        QString icon;
     };
 
     struct News {
@@ -90,6 +95,8 @@ public:
         // It left a package half changed: pacman refuses to update or
         // reinstall that one, so only a restore point puts it right.
         bool halfway = false;
+        // The day the last whole update began, in words; empty when not known.
+        QString lastUpdate;
         // Started from a restore point to look around: an update would change
         // the real /boot, and the rest would be gone at the next start.
         bool inside = false;
@@ -160,6 +167,8 @@ public:
         // Updates left waiting, and for what, when part was held back.
         int heldBack = 0;
         QString heldFor;
+        // It stopped at a wrong password: nothing changed.
+        bool passwordWrong = false;
         QVariantMap toMap() const;
     };
 
@@ -167,9 +176,12 @@ public:
 
     Plan plan() const { return m_plan; }
     QVariantMap planMap() const { return m_plan.toMap(); }
+    QStringList arrived() const { return m_arrived; }
     Result result() const { return m_result; }
     QVariantMap resultMap() const { return m_result.toMap(); }
     bool busy() const override;
+    bool onlyLooking() const override;
+    void close() override;
 
     int waiting() const { return m_waiting; }
 
@@ -191,6 +203,8 @@ public:
     QString cutOffNote() const { return m_cutOffNote; }
     // The person read the desktop warning and updates anyway.
     Q_INVOKABLE void confirm();
+    // After a wrong password: the password window again, at once.
+    Q_INVOKABLE void passwordAgain();
     // With part of the update held back: the rest of the system and the apps,
     // when pacman's own look agreed; or the apps alone.
     Q_INVOKABLE void startRest();
@@ -254,6 +268,7 @@ private:
     void recheck();
     void again() override;
     void update();
+    void nextArrives(const QString &name);
     void afterSystem(int exitCode, const QString &output);
     void finish(const QString &output);
     void setWaiting(const Plan &plan);
@@ -270,10 +285,19 @@ private:
     QString m_restScript;
     Mode m_mode = Mode::Everything;
     int m_waiting = -1;
+    QStringList m_arrived;
+    QString m_arriving;
+    // Between the start of the download and the first package going in, when
+    // nothing says how far it has got.
+    bool m_fetching = false;
+    // How many packages the update brings.
+    int m_count = 0;
     bool m_peeking = false;
     // The fresh look after the quick one is under way; a recheck asked for
     // meanwhile is answered by it, against the list read then.
     bool m_refreshing = false;
+    // When the list last passed its look before an update.
+    QElapsedTimer m_checkedAt;
     std::optional<QStringList> m_recheckRead;
     QString m_cutOffNote;
 };

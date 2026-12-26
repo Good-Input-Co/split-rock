@@ -1,0 +1,9 @@
+# Lets an old drive be opened without finishing its unfinished log, which the
+# system would otherwise write to it even when it is opened only for reading.
+# Each line is what udisks allows for that kind of drive anyway, and one more
+# word. That word works only together with "ro".
+SUBSYSTEM!="block", GOTO="split_rock_bring_end"
+ENV{ID_FS_TYPE}=="btrfs", ENV{UDISKS_MOUNT_OPTIONS_BTRFS_ALLOW}=="", ENV{UDISKS_MOUNT_OPTIONS_BTRFS_ALLOW}="compress,compress-force,datacow,nodatacow,datasum,nodatasum,autodefrag,noautodefrag,degraded,device,discard,nodiscard,subvol,subvolid,space_cache,rescue=nologreplay"
+ENV{ID_FS_TYPE}=="xfs", ENV{UDISKS_MOUNT_OPTIONS_XFS_ALLOW}=="", ENV{UDISKS_MOUNT_OPTIONS_XFS_ALLOW}="discard,nodiscard,inode32,largeio,wsync,norecovery"
+ENV{ID_FS_TYPE}=="f2fs", ENV{UDISKS_MOUNT_OPTIONS_F2FS_ALLOW}=="", ENV{UDISKS_MOUNT_OPTIONS_F2FS_ALLOW}="discard,nodiscard,compress_algorithm,compress_log_size,compress_extension,compress_chksum,alloc_mode,atgc,gc_merge,nogc_merge,norecovery"
+LABEL="split_rock_bring_end"

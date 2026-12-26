@@ -7,6 +7,8 @@
 
 #include <QDateTime>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
 #include <QMap>
 #include <QProcess>
 #include <QRegularExpression>
@@ -14,6 +16,10 @@
 #include <QUrl>
 
 #include <memory>
+
+#include <errno.h>
+#include <signal.h>
+#include <unistd.h>
 
 namespace splitrock {
 
@@ -89,16 +95,66 @@ void Chore::appendLog(const QString &line)
 {
     m_log += line + QLatin1Char('\n');
     // The fold holds the end of it.
-    if (m_log.size() > 20000)
-        m_log = m_log.right(16000);
+    if (m_log.size() > 20000) {
+        // From a whole line on: half an address isn't known for one.
+        const qsizetype next = m_log.indexOf(QLatin1Char('\n'), m_log.size() - 16000);
+        m_log = m_log.mid(next + 1);
+    }
+}
+
+QString Chore::logToShare() const
+{
+    return toShare(m_log, QDir::homePath(), updateKey(QStringLiteral("/etc/pacman.d/shuffle-source")));
+}
+
+QString Chore::updateKey(const QString &source)
+{
+    QFile file(source);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    static const QRegularExpression server(QStringLiteral(R"(^Server *= *[^\s:]+://[^/\s]*/([A-Za-z0-9-]{8,64})/)"),
+                                           QRegularExpression::MultilineOption);
+    return server.match(QString::fromUtf8(file.readAll())).captured(1);
+}
+
+QString Chore::toShare(QString text, const QString &home, const QString &key)
+{
+    if (!key.isEmpty())
+        text.replace(key, QStringLiteral("[key]"), Qt::CaseInsensitive);
+    // Shuffle's updates come from an address that holds the person's key and
+    // their PC's number, and any other server's may hold a password.
+    static const QRegularExpression address(QStringLiteral(R"(\b([a-z][a-z0-9+.-]*://)(?:[^\s/'"<>]*@)?([^\s/'"<>?#@]+)[^\s'"<>]*)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression numbered(QStringLiteral(R"([^\s'"<>]*\bpc-[0-9a-f]{8,}[^\s'"<>]*)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression homes(QStringLiteral(R"(/home/[^\s/'":]+)"));
+    text.replace(address, QStringLiteral("\\1\\2/[left out]"));
+    text.replace(numbered, QStringLiteral("[address left out]"));
+    if (home.size() > 1) {
+        text.replace(QRegularExpression(QRegularExpression::escape(home) + QStringLiteral(R"((?![\w.-]))")), QStringLiteral("~"));
+        // "root" is on every computer, and says nothing about the person.
+        const QString name = home.section(QLatin1Char('/'), -1);
+        if (name.size() > 1 && name != QLatin1String("root"))
+            text.replace(QRegularExpression(QStringLiteral(R"((?<![\w-])%1(?![\w-]))").arg(QRegularExpression::escape(name))),
+                         QStringLiteral("[name]"));
+    }
+    text.replace(homes, QStringLiteral("/home/[name]"));
+    return text;
 }
 
 void Chore::close()
 {
-    if (busy())
+    if (!canClose())
         return;
-    stopRunning();
+    // Whatever still runs only looks. All it started ends with it: a look for
+    // updates left going would hold the list from the next one.
+    stopRunning(true);
     setStage(QString());
+}
+
+bool Chore::onlyLooking() const
+{
+    return stage() == QLatin1String("looking") && !repairing();
 }
 
 bool Chore::takesPoints() const
@@ -164,23 +220,36 @@ void Chore::tryAgain()
     again();
 }
 
-void Chore::stopRunning()
+void Chore::stopRunning(bool all)
 {
+    ++m_runs;
     if (!m_process)
         return;
     m_process->disconnect(this);
+    // Each program is started as the head of a group of its own.
+    if (all && m_process->processId() > 0)
+        ::kill(-pid_t(m_process->processId()), SIGTERM);
     m_process->kill();
-    m_process->waitForFinished(1000);
-    m_process->deleteLater();
+    // One behind the password prompt is the administrator's, which can't be
+    // stopped from here: it is left to end by itself rather than waited for.
+    if (m_process->processId() > 0 && ::kill(pid_t(m_process->processId()), 0) != 0 && errno == EPERM) {
+        connect(m_process, &QProcess::finished, m_process, &QObject::deleteLater);
+        m_process->setParent(nullptr);
+    } else {
+        m_process->waitForFinished(1000);
+        m_process->deleteLater();
+    }
     m_process = nullptr;
 }
 
 void Chore::restart()
 {
-    // The desktop's own prompt, which counts down and can be cancelled.
-    QProcess::startDetached(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.LogoutPrompt"),
-                                                       QStringLiteral("/LogoutPrompt"),
-                                                       QStringLiteral("promptReboot")});
+    // The person pressed Restart now: no second question (0.2.test4). The
+    // desktop still asks each app to close, and one with unsaved work asks
+    // the person itself.
+    QProcess::startDetached(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.Shutdown"),
+                                                       QStringLiteral("/Shutdown"),
+                                                       QStringLiteral("org.kde.Shutdown.logoutAndReboot")});
 }
 
 void Chore::openLink(const QString &link)
@@ -244,6 +313,7 @@ Chore::Step Chore::pacmanStep(const QString &line, int done, int total)
     m = working.match(trimmed);
     if (m.hasMatch()) {
         step.counts = true;
+        step.name = m.captured(2);
         const QString verb = m.captured(1) == QLatin1String("removing") ? QStringLiteral("Removing")
                                                                           : QStringLiteral("Installing");
         step.now = total > 0 ? QStringLiteral("%1 %2 of %3: %4").arg(verb).arg(done + 1).arg(total).arg(m.captured(2))
@@ -276,6 +346,9 @@ QString Chore::heldForName(const QString &holder, bool shuffle)
 
 QString Chore::whyFailed(const QString &output, int exitCode, const QString &what)
 {
+    // The register's line tells a wrong password from a closed window.
+    if (exitCode == 126 && output.contains(QLatin1String("Not allowed: the password wasn't right.")))
+        return QStringLiteral("The password wasn't right, so nothing was changed.");
     // pkexec's own: the prompt was dismissed, or not allowed.
     if (exitCode == 126 || exitCode == 127)
         return QStringLiteral("The password prompt was closed, so nothing was changed.");
@@ -403,13 +476,16 @@ QMap<QString, QStringList> Chore::sections(const QString &output)
 }
 
 void Chore::run(const QStringList &program, int timeLimit, std::function<void(int, const QString &)> done,
-                std::function<void(const QString &)> eachLine)
+                std::function<void(const QString &)> eachLine, AtTimeLimit atLimit)
 {
     // Nothing to start, as when the administrator's program can't be
     // trusted: told as a program that couldn't start would be, once the
     // caller has set the card's stage.
     if (program.isEmpty()) {
-        QTimer::singleShot(0, this, [done] { done(-2, QStringLiteral("Nothing could be started.")); });
+        QTimer::singleShot(0, this, [this, done, mine = ++m_runs] {
+            if (mine == m_runs)
+                done(-2, QStringLiteral("Nothing could be started."));
+        });
         return;
     }
     auto *process = new QProcess(this);
@@ -417,6 +493,7 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     process->setProcessChannelMode(QProcess::MergedChannels);
     process->setProgram(program.first());
     process->setArguments(program.mid(1));
+    process->setChildProcessModifier([] { ::setpgid(0, 0); });
     auto output = std::make_shared<QString>();
     auto partial = std::make_shared<QString>();
     connect(process, &QProcess::readyRead, this, [process, output, partial, eachLine] {
@@ -470,8 +547,14 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     if (timeLimit > 0) {
         auto *limit = new QTimer(process);
         limit->setSingleShot(true);
-        connect(limit, &QTimer::timeout, process, [process] {
+        connect(limit, &QTimer::timeout, process, [process, atLimit] {
             process->setProperty("timedOut", true);
+            // The whole group it started (setpgid above): a look's pipeline
+            // went on running beside the next look otherwise (0.2.test4 W1).
+            // Never for one that fetches: stopped dead, a fetch leaves its
+            // lock behind and, on a slow line, would never finish.
+            if (const qint64 pid = process->processId(); atLimit == AtTimeLimit::WholeGroup && pid > 0)
+                ::kill(-pid_t(pid), SIGKILL);
             process->kill();
         });
         connect(process, &QProcess::started, limit, [limit, timeLimit] { limit->start(timeLimit); });

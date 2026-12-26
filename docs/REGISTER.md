@@ -55,7 +55,8 @@ system's password prompt, whether that person may run it.
 - **A time limit.** A job still running after three hours is stopped.
 - **Rules, not a model.** Protector raises alarms by rules and known-malware
   lists. A model may later raise an alarm of its own, never lower one.
-- **Nothing leaves this computer.** No lookups, no reports, no telemetry.
+- **Nothing leaves this computer.** No lookups, no reports, no telemetry. A Check this PC
+  report is sent by the person's own Helper. The register only notes that it went.
 
 ### A change outlives the register
 
@@ -79,6 +80,7 @@ Restarting, stopping or updating the register never stops a running change.
 | `restore-list` | Lists the restore points | No, at the computer; not recorded |
 | `remote-login on\|off` | Turns the SSH server on or off (below) | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
+| `home-network on\|off UUID NAME` | inputOS only: adds the connected, saved Wi-Fi network to `/etc/inputos/home-networks`, or takes it off (Home networks, below) | Each time |
 | `tightening on\|off` | System tightening: the kernel settings and rarely used modules below | Each time |
 | `quarantine-restore ID` | Puts a set-aside file back exactly where it was. The prompt and What changed name the file ("Put back “eicar.com”") | Each time |
 | `quarantine-delete ID` | Deletes a set-aside file for good ("Deleted “eicar.com” for good") | Each time |
@@ -86,6 +88,7 @@ Restarting, stopping or updating the register never stops a running change.
 | `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Each time |
 | `protector-seen ID` | Got it: closes a warning about a file already set aside, or about a downloaded installer. It changes nothing else | No; not recorded |
 | `protector-set downloads\|startup\|secrets on\|off` | Turns one of Protector's senses on or off | Each time |
+| `pc-report sent\|taken-back` | Notes that a Check this PC report was sent or taken back, with nothing from the report. It changes nothing, and takes at most 20 a day for each account. The register can't check it: any program the person runs could write one | No; only the person at the computer |
 | `weekly-check` | Runs the weekly security check now | No |
 | `home-copies`, `home-look N FOLDER` | Lists the hourly copies of the caller's own home, and what is in one folder of copy N | No; not recorded |
 | `home-bring N FILE` | Brings one of the caller's own files back from copy N, beside the one they have now ("Brought back “report.odt” from an hourly copy") | No; recorded for them |
@@ -95,6 +98,18 @@ checks with `sshd -T` that the server will really refuse passwords, and refuses 
 go on if a Match block would change that. It then reloads a server already running
 and limits port 22 in the firewall. Off stops the server and its socket, and
 removes the firewall rule only if the job added it.
+
+**Home networks.** On inputOS, KDE Connect's ports are open only on networks the person has
+marked as home.
+
+- NAME must be the Wi-Fi network's own name. The prompt shows it, and it is kept with the
+  entry.
+- The network must be connected and protected by a WPA password. Wired, VPN, open Wi-Fi and
+  every other kind are refused.
+- The router it is connected behind is kept too. A café network with the same name, and a
+  password typed there, opens nothing.
+- If the network is connected, the job runs inputOS's NetworkManager script at once. The
+  script opens the ports to the network's own private range, or closes them.
 
 On the system bus the register is:
 
@@ -244,7 +259,8 @@ The folder is `/var/lib/split-rock`, or what `SPLIT_ROCK_STATE` says. inputOS se
 to `/var/lib/inputos`, which restore points never roll back, so the record of a
 restore
 survives the restore. What changed reads it for what no other log shows:
-Protector's changes and the warnings it raised.
+Protector's changes, the warnings it raised, and Check this PC reports sent
+or taken back.
 
 ## Protector
 
@@ -261,7 +277,7 @@ refreshes.
 | Sense | What it watches | When it speaks |
 | --- | --- | --- |
 | Downloads | New and changed files in each person's Downloads folder, once they stop growing, checked by ClamAV (`clamd` when running, else `clamscan`). What a folder holds at the register's first look is taken as already there; a folder that appears later, as Downloads does at a fresh install's first sign-in, is found within half a minute and all of it is checked. A put-back download has a watch of its own, so one written over in place is checked too | A known-malware match is set aside at once, then the island. A file it can't check is only recorded |
-| Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. A sign-in script that only sets harmless variables, as Shuffle's own do, is only recorded. Its first look takes what is there as known |
+| Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. A sign-in script that only sets harmless variables, as Shuffle's own do, is only recorded. So is the one-time script from Bring your things, if it matches word for word. The first look takes what is there as known |
 | Passwords and keys | Who opens saved browser passwords and cookies, SSH and GnuPG keys and the keyring, through audit watches. Only a read of a watched file counts: any name that leads to it (checked with the file itself, so links and odd spellings count), or, when the name no longer leads anywhere, its own name relative to an open folder with its inode. On btrfs the kernel can tag another compartment's file that shares an inode number, and those are not reads. A link made, read through and removed within the three-second look can't be told from that, and is missed. Looking at a file's labels, details or link without opening it (`ls -l`, `stat`) isn't a read. The watch leaves out the register's own process by its number, so its own checks never feed it; `tests/real-audit.sh` proves that on a real kernel | A program that isn't the browser, the key's own tools, the sign-in screen's helper opening the wallet, or an installed app: the island, once a day per program |
 | Accounts | The list of accounts | A new account with the administrator's number, 0: the island. A new person, numbered 1000 to 59999: a notification |
 | Preloading | `/etc/ld.so.preload` | Anything in it: the island |

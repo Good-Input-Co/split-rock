@@ -49,12 +49,19 @@ are plain files in `Documents/Notebook`.
 
 - Ask you to use a terminal while a Helper is doing its job.
 - Change the computer from a Helper before you tap its button.
-- Hold your password. Anything that needs one uses the system's own prompt.
+- Keep your password. The system's own prompt asks for it. The only one you type into
+  a Helper opens an old system's locked drive, and it isn't kept.
 - Ask for money or card details to fix your computer.
 
 <details>
 <summary>What else is included</summary>
 
+- **Bring your things:** copies your files, and what it can of your setup, from Windows
+  or another Linux on the same computer. It never changes the old system.
+- **Check this PC:** says which parts of your computer work. You can share the result,
+  and nothing is sent until you've read it and tapped Send.
+- **Report a problem:** on inputOS, puts what went wrong and what the computer knows in
+  one file for you to read and pass on.
 - **Restore points:** see them, go back to one or delete old ones.
 - **Add the app store:** adds Discover, Flatpak and Flathub if any of them is
   missing.
@@ -78,15 +85,15 @@ There are three ways to open a Helper:
   (recommended): press `Meta` and type what you need, such as "updates" or
   "Disk Cleanup". `Meta` is the Windows key.
 - **From a notice:** when Core notices something, tap the notice.
-- **On its own:** run `split-rock --card health` in Konsole, Plasma's terminal.
-  The Helpers aren't in the app launcher yet.
+- **From the app launcher:** open **Helpers**. It starts with Health check. The
+  Helper's name in the window lists all the others.
 
 <table>
   <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
   <tr><td><b>Open a Helper</b></td><td>Tap it in Search</td><td>Enter on it in Search</td></tr>
   <tr><td><b>Act on a Helper</b></td><td>Tap its button</td><td>Tab to it, then Enter</td></tr>
   <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed</td><td>Tab to it, then Enter</td></tr>
-  <tr><td><b>Scroll</b></td><td>Drag the Helper</td><td>None yet</td></tr>
+  <tr><td><b>Scroll</b></td><td>Drag the Helper</td><td>Up and Down</td></tr>
   <tr><td><b>Close</b></td><td>Tap Close or Not now, or close the window</td><td>Your own shortcut for closing a window</td></tr>
 </table>
 
@@ -137,7 +144,7 @@ Then install what the build needs. Type your password when asked, and answer
 `Y`:
 
 ```bash
-sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative llama-cpp
+sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative qt6-svg llama-cpp
 ```
 
 If pacman says a package **is up to date -- skipping**, or **there is nothing
@@ -185,8 +192,8 @@ starts at each sign-in from then on. It has no window.
 ### 5. Check it worked
 
 With [Tettegouche](https://github.com/Good-Input-Co/tettegouche) installed,
-press `Meta`, type **Health check** and press Enter. Without it, run this in
-Konsole:
+press `Meta`, type **Health check** and press Enter. Without it, open
+**Helpers** from the app launcher, or run this in Konsole:
 
 ```bash
 split-rock --card health
@@ -195,7 +202,7 @@ split-rock --card health
 Health check opens in a window, looks the computer over and tells you what is
 fine and what needs attention. It changes nothing. The other names you can use
 after `--card` are `update`, `space`, `tidy`, `install`, `uninstall`, `apps`,
-`changes`, `restore`, `protector` and `appstore`.
+`changes`, `restore`, `bring`, `pc`, `report`, `protector` and `appstore`.
 
 ### 6. Update
 
@@ -273,6 +280,7 @@ the code. Any other name from step 5 works in place of `space`.
 | `skills/` | The settings changes Ask can offer |
 | `tests/` | The automated checks |
 | `tools/` | Trials of the model, and the script that runs one Helper |
+| `scene/` | The lake in the Helpers' pictures, shared with other Good Input apps |
 | `topbar/` | The bar along the top of each window, shared with other Good Input apps |
 
 </details>

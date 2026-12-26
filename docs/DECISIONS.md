@@ -16,10 +16,12 @@ Shuffle for Plasma is the desktop that bundles them all.
 | Space, apps and health | [The upkeep Helpers](#upkeep-has-cards-of-its-own) · [Removing packages](#a-package-is-removed-only-by-name-after-the-person-saw-it) · [Removing apps](#apps-are-removed-from-the-app-card) · [Your apps](#your-apps-lists-only-what-the-person-added-and-removes-one-at-a-time) · [Downloads](#tidy-up-downloads-moves-to-the-trash-and-ticks-only-the-plainly-safe) · [Health](#health-looks-once-a-week-and-a-problem-is-copied-for-help) · [Battery](#the-batterys-wear-is-a-health-row) |
 | What changed | [One place to start](#recovery-starts-from-what-changed) · [Putting back](#what-changed-says-each-change-and-puts-it-back-right-there) · [Names](#what-changed-names-apps-and-counts-the-rest) |
 | Core | [A program of its own](#core-lives-in-split-rock-as-a-program-of-its-own) · [Windows installers](#a-windows-installer-gets-one-island-and-the-helpers-know-windowss-words) · [New devices](#a-new-device-gets-one-ticker-line-that-opens-its-settings) · [Do Not Disturb](#when-do-not-disturb-ends-focus-says-once-what-came-in) · [Reopening apps](#plasma-reopens-your-apps-at-sign-in) · [Order in Search](#the-helpers-stand-in-the-order-they-are-used) · [Add the app store](#add-the-app-store-is-offered-while-its-missing) |
-| Look and windows | [Look](#the-helpers-follow-itasca) · [Windows](#a-helper-stays-an-ordinary-window) · [Placing windows](#window-arrangement-is-requested-never-done-directly) · [App icon](#the-app-icon-keeps-an-icon-themes-margin) · [Names on screen](#the-names-on-screen) |
+| Look and windows | [Look](#the-helpers-follow-itasca) · [Windows](#a-helper-stays-an-ordinary-window) · [Placing windows](#window-arrangement-is-requested-never-done-directly) · [App icon](#the-app-icon-keeps-an-icon-themes-margin) · [Names on screen](#the-names-on-screen) · [Pictures](#a-helpers-picture-shows-only-what-is-true) · [Page layout](#a-helpers-picture-stands-across-the-top-in-every-shape) · [One launcher entry](#one-entry-in-the-launcher-and-every-helper-under-its-name) |
 | The notebook and the guide | [The notebook](#the-notebook-is-a-plain-folder) · [Local](#split-rock-is-local-each-computer-learns-its-own-device) · [The guide](#the-guides-entries-plain-files-in-shared-folders-one-per-problem) · [The tour](#the-tour-is-written-like-the-guide) · [The chat](#genies-chat-is-gone) |
 | Ask, Codex and the broker | [Ask](#ask-on-this-computer) · [The first answer](#asks-first-card-says-what-it-downloads-and-offers-codex-only) · [What it refuses](#a-question-about-this-computer-is-answered-not-refused) · [Settings skills](#the-assistant-opens-settings-skills-from-a-shelf) · [Codex](#codex-comes-back-in-a-window-of-its-own-in-a-tighter-fence) · [Accounts](#each-agent-owns-its-sign-in-and-billing) · [The broker](#the-broker-is-a-program-of-its-own-and-apps-do-their-own-actions) · [Apps' tools](#apps-describe-their-tools-in-a-file-the-broker-checks-every-call) |
-| The register and Protector | [The register](#the-register-runs-the-named-jobs-before-sign-in-asking-for-each) · [Protector](#protector-speaks-by-rules-and-a-model-may-only-raise-an-alarm) · [Harmful downloads](#a-harmful-download-is-set-aside-never-deleted) · [Weekly check](#the-weekly-security-check-is-a-health-row) |
+| The register and Protector | [The register](#the-register-runs-the-named-jobs-before-sign-in-asking-for-each) · [Protector](#protector-speaks-by-rules-and-a-model-may-only-raise-an-alarm) · [Harmful downloads](#a-harmful-download-is-set-aside-never-deleted) · [Weekly check](#the-weekly-security-check-is-a-health-row) · [Our sign-in script](#protector-knows-one-sign-in-script-word-for-word) · [What inputOS installs](#what-inputos-installs-itself-starts-without-a-word) |
+| Bringing things over | [A drive's password](#bring-your-things-asks-for-a-drives-own-password) · [Browser profiles](#a-browsers-whole-profile-comes-only-when-ticked) · [What stays behind](#what-stays-behind-is-said-before-copying) · [USB drives](#things-saved-to-a-usb-drive-arent-locked) · [Old drives](#an-old-drive-isnt-written-to-even-to-finish-what-a-crash-left) |
+| What is shared | [Problem reports](#a-problem-report-is-the-text-that-was-read) · [Check this PC](#check-this-pc-sends-only-what-was-read-first) |
 
 ## The person is leaving decades of Windows
 
@@ -77,7 +79,8 @@ alone.
 ## Administrator rights only through the system's prompt
 
 Split Rock asks through KDE's password prompt for each action that needs an
-administrator. It never sees the password.
+administrator. It never sees the person's or the administrator's password. A locked old
+drive's password is the one exception ([below](#bring-your-things-asks-for-a-drives-own-password)).
 
 **We decided against** storing a password to avoid repeated prompts.
 
@@ -290,14 +293,18 @@ its commands; a model can only open one.
 - **Free up space** offers the package cache, the system journal, old crash
   reports, the person's cache and leftover app builds, Flatpak runtimes nothing
   uses, the Trash and packages nothing needs, each with its size. Packages
-  nothing needs and the Trash start unticked, and removing packages takes a
-  restore point first. Old copies of packages never include the copy of the
-  version installed now, which paccache alone would take where a newer one was
-  fetched and not yet installed. Show which names each by its launcher or a short
-  list of well-known parts, and folds the rest into System parts. Older restore
-  points are a row too, unticked, if they can be counted without a password. The
-  newest 3 stay. How much they held shows only once they're gone, because counting it
-  first is slow.
+  nothing needs and the Trash start unticked, and removing packages takes a restore
+  point first.
+  - It looks at the Trash again when you tap, and once more after a password. If there's
+    anything in it that wasn't on the list, on any drive, it leaves the Trash alone and
+    shows the new list.
+  - Old copies of packages never include the version installed now. `paccache` alone would
+    take it if a newer one was downloaded and not yet installed.
+  - Show which names each part by its launcher or a short list of well-known parts, and
+    folds the rest into System parts.
+  - Older restore points are a row too, unticked, if they can be counted without a
+    password. The newest 3 stay. How much they held shows only once they're gone, because
+    counting it first is slow.
 - **Install an app** searches the system's packages and Flathub. The best match comes
   first, and the system's package comes first on a tie. Apps made for GNOME come last
   unless the person asks for GNOME. It never offers community (AUR) packages.
@@ -553,8 +560,8 @@ automation is for good.
 ## The Helpers stand in the order they are used
 
 Search shows the everyday Helpers first: Check for updates, Install an app, Your apps, Free
-up space and Tidy up Downloads. Then come Health check, Protector, What changed and Restore
-points. Search shows as many as fit and puts the rest behind More, which adds rows of the
+up space and Tidy up Downloads. Then come Health check, Protector, What changed, Restore
+points, Report a problem, Bring your things and Check this PC. Search shows as many as fit and puts the rest behind More, which adds rows of the
 same tiles.
 
 **Why:** the Helpers people use most are quickest to reach.
@@ -579,7 +586,7 @@ fetching every package list first, which would make the install a partial update
 ## The Helpers follow Itasca
 
 Every Helper draws to Itasca, the visual language all our projects share. The window is the
-card. Nothing is boxed inside it but its rows. Color is only for state: green for good, amber
+card, with a picture across the top and its rows in tiles below. In rows and buttons, color is only for state: green for good, amber
 for worth a look, red for a problem. The details are in `LOOK.md`.
 
 **Why:** a Helper should look like every other Good Input app.
@@ -886,6 +893,92 @@ Protector, and allows keys only.
 **We decided against** a row for each Lynis warning, which fills Health check with words most
 people can't act on.
 
+## Bring your things asks for a drive's own password
+
+The card has a field for the password of an old system's locked drive, or Windows'
+recovery key. What the person types goes straight to the program that opens the drive
+read-only, and is cleared from the field at once. The person's own password and the
+administrator's stay with the system's prompt.
+
+**Why:** the system's prompt asks who the person is, and has no way to ask what opens a
+drive. The recovery key is 48 digits, often read off a phone, so the card says beside
+the field where to find it.
+
+**We decided against:**
+
+- Sending the person to Files to open the drive first. That opens it for writing and
+  leaves it open.
+- Keeping the password so a second try is quicker.
+
+## A browser's whole profile comes only when ticked
+
+The person's own folders start ticked. The profile of a browser or mail program, keys and
+Flathub apps' settings start unticked, with the browser they used first. If that program
+was already used here, the old profile comes in beside the one here, and is the one that
+opens.
+
+**Why:** a profile holds saved passwords and sign-ins, so bringing it is a separate choice.
+Two profiles can't be mixed. Someone who tried the browser here for a minute first
+would otherwise never get their old one.
+
+## What stays behind is said before copying
+
+The files step names what won't come, only if the old drive has it, and says what to do
+about it there.
+
+**Why:** if it were said afterwards, the person might find out a week later, when the old
+system is gone. A list of everything that could ever be missing would teach people to
+skip it.
+
+## Things saved to a USB drive aren't locked
+
+Before an install that erases the old system, a person can save their things to a USB
+drive. They are plain files in a folder with the person's name on it, and each is read back
+before the save counts.
+
+**Why:** Windows and any other computer can open the drive, so the person can check it
+before anything is erased. They don't need this program to get their files back.
+
+**We decided against:**
+
+- A locked container, which only inputOS could open, and which a forgotten password would
+  lose.
+- Trusting the copy without reading it back, because the originals are erased next.
+
+## Protector knows one sign-in script word for word
+
+Protector warns about any sign-in script it can't show to be harmless. Bring your things
+leaves one script, once, to put a desktop setup in place. Protector only records that one,
+if it matches to the letter. The script runs only the installed program, and that step can
+write only the settings files a setup is made of.
+
+**Why:** without this, the first sign-in after bringing a setup over showed a warning about
+Split Rock itself. Tapping Stop would have kept the setup from arriving, and a false warning
+teaches people to ignore a real one.
+
+**We decided against:**
+
+- Going by the script's name or folder, which any program can use.
+- Allowing any script that runs installed programs, because a shell or an interpreter is
+  one.
+
+## An old drive isn't written to, even to finish what a crash left
+
+Bring your things opens an old Btrfs, XFS or F2FS drive without finishing its log. UDisks
+doesn't normally allow those mount options, so a rule allows them for such drives, exactly
+as they are used.
+
+**Why:** the card says that nothing on the old drive changes, and that drive is often the
+only copy of a person's things. Opened read-only, Linux still wrote to a drive that had
+crashed, and couldn't open a locked one at all. A system that hibernates to a swap file looks
+the same as one that was shut down, and writing under it could harm it.
+
+**We decided against:**
+
+- A file in `/etc/udisks2`, which belongs to the person.
+- Refusing every drive that wasn't shut down cleanly, because the old system may no longer
+  start. Instead, a file saved in the last half minute before a crash may not show.
+
 ## A change stops when its restore point can't be taken
 
 Where the computer takes restore points and one can't be taken, a Helper's
@@ -912,3 +1005,99 @@ restore point, and Health check said one is taken before each change.
 **We decided against** always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
+
+## What inputOS installs itself starts without a word
+
+Protector only records a system autostart file, without telling the person, if both are true:
+
+- One of inputOS's own packages put it there. Their names are in `/usr/share/inputos/offered`.
+- It still holds exactly what that package's record says.
+
+It tells the person about anything else in that folder, including a file of our own that has
+changed, and every file on a system without that list.
+
+**Why:** updates bring inputOS's own apps to older computers. Clock's background part then
+showed up as "A new background service was added", a warning about our own update that most
+people can't judge.
+
+**We decided against:**
+
+- Staying quiet about any package's file, because a downloaded package is a package too.
+- Going by name, which any file can use.
+
+## A problem report is the text that was read
+
+Report a problem saves exactly the text it showed, without the parts the person unticked, as
+a new file in their Home folder. It sends nothing.
+
+**Why:** a report is safe to post in public only if the person has read all of it. If a
+second look wrote the file, it could hold a line that wasn't there when they read it.
+
+**We decided against:**
+
+- Letting `inputos-report` write the file itself, for that reason.
+- Opening an email or a web page with the report in it before there's a place that takes
+  reports.
+
+## Check this PC sends only what was read first
+
+Check this PC is one Helper for inputOS and for Shuffle on any other system. Its result leaves
+the computer only after two taps, the second on a page that shows everything that goes. A
+random number stands for the computer, so a report can be replaced or taken back.
+
+**Why:** people can say which computers work without any tracking. One Helper means one set of
+checks, so reports from both systems can be compared.
+
+**We decided against:**
+
+- A separate inputOS app, which people with Shuffle would never get.
+- An account to send with.
+- A number made from the hardware, which would identify the computer to anyone who has it.
+
+## A Helper's picture shows only what is true
+
+Every Helper has a picture of one house by a lake, and the picture shows that Helper's own
+state. Updates shows parcels for what will download, Free up space shows layers in a jar for
+what can go, and Health check shows a dog that looks around while the check runs. Amounts are
+drawn on one scale, in every state and while they move.
+
+**Why:** people see the Helpers every day, and they were our plainest windows. A picture that
+rounds an amount up, or makes one part grow when another leaves, says something false in the
+first place people look.
+
+**We decided against:**
+
+- A picture that is the same whatever the Helper found.
+- A smallest size for small amounts, which made them look bigger than they are.
+- Rescaling to what is left, which made one layer grow when another was unticked.
+
+## A Helper's picture stands across the top, in every shape
+
+A Helper's window has one layout: picture, headline, tiles. On a monitor the page is 1156
+wide, like a web page, in the middle, with a shorter picture. Nothing changes sides while a
+window is resized.
+
+**Why:** cards in Shuffle can be a quarter, a half or all of a monitor, and people resize them
+all day. A picture beside the tiles left both too narrow in a half, and pulled them apart
+across a monitor.
+
+**We decided against:**
+
+- Moving the picture beside the tiles at a certain width, which makes it jump while a card is
+  resized.
+- A page as wide as the monitor, with rows too long to read across.
+- A page of 1500 with tiles in two columns, where the picture took half the screen.
+
+## One entry in the launcher, and every Helper under its name
+
+The launcher has one entry, Helpers, which opens Health check. The name in any Helper's window
+opens a menu of all of them, and choosing one changes the window to it.
+
+**Why:** without Tettegouche's Search there was no way to find the Helpers, and going from one
+to another meant going back to Search.
+
+**We decided against:**
+
+- An entry for each Helper, a dozen in a list of the person's own apps.
+- The Helpers' own words on the entry, such as update. Search would then list the entry beside
+  the Helper itself.

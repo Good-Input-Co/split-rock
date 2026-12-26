@@ -18,6 +18,8 @@ Paths are from the repository root.
 | `docs/DECISIONS.md` | Why it works the way it does, and what we decided against |
 | `docs/LOOK.md` | How its windows look |
 | `docs/MEMORY.md` | The notebook: what Split Rock writes there, and what is never written down |
+| `assets/scenes/` | The Helpers' pictures, one file for each room (`docs/LOOK.md`) |
+| `scene/` | The lake the pictures look out on, shared with other Good Input apps. Its files are sealed by checksum, so follow `scene/README.md` to change them |
 | `assets/mark.svg` | Split Rock's mark, a lighthouse, drawn inside Split Rock |
 | `data/io.github.carlsonjm.SplitRock.svg` | Its app icon: an i with two glints |
 
@@ -32,17 +34,36 @@ Paths are from the repository root.
 | `tools/capability-trial/README.md` | A trial of whether the model can use an app's tools, on made-up notes and mail |
 | `skills/plasma/` | The settings changes Ask can offer. Each page tells the model how to look, change, undo and check |
 | `tools/desk-trial/` | The trial: the front desk's 144 questions against the real model, on a computer that has it |
+| `docs/BRING.md` | Bring your things: what comes over from another system, what never does, and how it's kept safe |
+| `docs/PC-CHECK.md` | Check this PC: what it checks, what it sends and where, and how to take a report back |
+| `docs/REPORT.md` | Report a problem: what it asks, what it saves, and its rules |
 | `docs/DESKTOP.md` | The desktop file, the command line, and how a Helper opens in a window of its own |
 | `data/` | The desktop file, Core's, Ask's and the broker's bus services, Core's systemd unit and autostart entry, filled in at build time; the model list and its licence |
-| `src/` | The Helpers, the change record and the notebook (`app/`); the guide reader (`guide/`); how a second start hands over (`desktop/`); `split-rock-admin`, the administrator's jobs (`admin/`); Core, the front desk (`core/`); Ask, its model and fence (`ask/`), and the front desk in front of the model (`desk/`); the broker (`broker/`); the register and Protector (`register/`); Codex's protocol client (`acp/`) and its window's conversation (`codex/`); the pretend assistant the tests use (`pretend/`) |
+| `src/` | The code, one folder for each part ([below](#folders-in-src)) |
 | `qml/` | The Helpers' window and each Helper's card |
-| `src/tools/`, `src/mcp/`, `src/settings/` | The apps' tools (`docs/BROKER.md`); the program that passes Codex's tool calls out of its sandbox; the Split Rock Settings page and Core's copies of the desktop's settings |
 | `guide/plasma/` | Help pages for common Plasma problems. They're installed, but no Helper shows them now |
 | `tour/plasma/` | The tour's general Plasma steps; installed, though no Helper shows it now |
 | `tests/verify-guide.py` | Checks that the guide and the tour use the format Split Rock reads and show no terminal commands; a desktop runs the same script on its own entries |
 | `tests/verify-public.py` | Checks that public text is fit to publish and the controls table matches its sections. The other Good Input repositories use the same script |
 | `tests/verify-plain-text.py` | Checks that on-screen text can't be read as formatting |
 | `tests/verify-directions.py` | Checks that every place Ask sends someone to exists on screen |
+
+#### Folders in `src/`
+
+| Folder | What it holds |
+| --- | --- |
+| `app/` | The Helpers, the change record and the notebook |
+| `guide/` | The guide reader |
+| `desktop/` | How a second start hands over to the first |
+| `admin/` | `split-rock-admin`, the administrator's jobs |
+| `bring/` | `split-rock-bring`, which brings things over from another system |
+| `core/` | Core |
+| `ask/`, `desk/` | Ask, its model and the fence it runs in; and the front desk that answers before the model |
+| `broker/`, `tools/` | The broker and the apps' tools (`docs/BROKER.md`) |
+| `register/` | The register and Protector |
+| `acp/`, `codex/`, `mcp/` | The client for Codex's protocol, its window's conversation, and the program that passes its tool calls out of its sandbox |
+| `settings/` | The Split Rock Settings page and Core's copies of the desktop's settings |
+| `pretend/` | The pretend assistant the tests use |
 
 **Working on it**
 

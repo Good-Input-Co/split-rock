@@ -6,18 +6,29 @@ Tettegouche, a separate app. The command line is in `DESKTOP.md`.
 
 | Task | Touch | Keyboard |
 | --- | --- | --- |
-| Open a Helper | Tap it in Search | None yet |
-| Act on a Helper | Tap its button | None yet |
-| Undo a past change | Tap Undo beside a change on What changed | None yet |
-| Put a change back | Tap Put back on a settings row | None yet |
-| Scroll | Drag the Helper | None yet |
+| Open a Helper | Tap it in Search | Enter on it in Search |
+| Act on a Helper | Tap its button | Tab to it, then Enter |
+| Undo a past change | Tap Undo beside a change on What changed | Tab to it, then Enter |
+| Put a change back | Tap Put back on a settings row | Tab to it, then Enter |
+| Scroll | Drag the Helper | Up and Down |
 | Close | Tap Close or Not now, or close the window | The window's own |
+
+Up and Down go through everything a Helper lists, with a line around the item the keys are
+on. `Tab` stops only at things you can press. With a screen reader on, a Helper reads its
+headline when it opens and each time it changes.
 
 ## Open a Helper
 
 | Input | What happens |
 | --- | --- |
-| Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first: Check for updates, Health check, What changed, Restore points, Your apps, Install an app, Remove an app, Free up space, Tidy up Downloads, or Add the app store where the computer has none. It changes nothing until you tap its own button, and asks for a password only in the system's own prompt, where one is needed. |
+| Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first. It changes nothing until you tap its own button. If it needs a password, the system's own prompt asks for it, except the password of an old locked drive in Bring your things. |
+| Tap or click Helpers in the app launcher | Health check opens. |
+| Tap or click the Helper's name in its window | A menu of all the Helpers opens. Choosing one changes the window to it. While a Helper is changing something, the others can't be chosen. |
+
+The Helpers are Check for updates, Install an app, Remove an app, Your apps, Free up space,
+Tidy up Downloads, Health check, What changed, Restore points, Bring your things and Check
+this PC. Add the app store, Protector, and Report a problem on inputOS show only where
+they're needed or set up.
 
 Pressing Enter on a Helper in Search opens it too.
 
@@ -28,12 +39,22 @@ Pressing Enter on a Helper in Search opens it too.
 | Tap or click its button | The Helper does what it said it would. It first writes in the notebook what it will change, with how to undo it. It shows its progress until it's done. |
 | `Tab` to a button or a row you can tap, then `Enter` or `Space` | The same as a tap. A ring shows which button the keys are on. |
 
+## Report a problem
+
+| Input | What happens |
+| --- | --- |
+| Type in What happened | Your words go in the report as you typed them. `Tab` moves on to the buttons. |
+| Tap or click a part | It opens to its exact words, which you can select and copy. Tap again to close it. |
+| Tap or click a part's tick | The part is left out of what you save or copy. Tap again to put it back. |
+| Tap or click Copy it | It copies the whole report. The button says Copied for a moment. |
+| Tap or click Save the report | It saves the report as a new text file in Home. Show it in Files opens Home with the file chosen. |
+
 ## Scroll
 
 | Input | What happens |
 | --- | --- |
 | Drag the Helper with a finger or on a touchpad | It moves with the finger and carries on as usual. |
-| Turn the mouse wheel | Each notch moves it a steady 80 pixels, eased, at Plasma's usual three lines a notch, however the mouse reports a notch. |
+| Turn the mouse wheel | Each notch moves it a steady 80 pixels at Plasma's usual three lines a notch. If the pointer is on a list that scrolls, the list moves first. |
 
 ## Close
 

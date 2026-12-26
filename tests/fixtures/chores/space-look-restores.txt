@@ -31,8 +31,7 @@ Archived and active journals take up 1.4G in the file system.
 @@ builds
 524288 .cache/paru/clone
 @@ trash
-204800
-3
+204800 3
 @@ trashfiles
 200000	.local/share/Trash/files/Holiday photos
 4000	.local/share/Trash/files/notes.txt

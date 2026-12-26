@@ -22,6 +22,9 @@ namespace splitrock {
 class ProtectorHelper : public Chore
 {
     Q_OBJECT
+    // Whether it is set up on this computer; the menu of every Helper lists it
+    // only then, as Search does.
+    Q_PROPERTY(bool here READ here NOTIFY changed)
     // What Protector watches: downloads, startup, secrets ({on, available,
     // why}); firewall, remoteLogin, tightening ({on, available}); weekly
     // ({time, index, warnings}); checkedToday; checking.
@@ -56,6 +59,8 @@ public:
     explicit ProtectorHelper(QObject *parent = nullptr);
 
     bool busy() const override;
+    bool here() const { return m_here(); }
+    void setHere(std::function<bool()> here) { m_here = std::move(here); }
     QVariantMap protection() const { return m_protection; }
     QVariantList alerts() const { return m_alerts; }
     QVariantList setAside() const { return m_setAside; }
@@ -104,6 +109,7 @@ private Q_SLOTS:
     void registerSpoke(const QString &json);
 
 private:
+    std::function<bool()> m_here;
     void job(const QString &doing, const QString &name, const QStringList &arguments);
     // A job whose answer is a line of JSON, given to done; empty on failure,
     // with the problem said.

@@ -38,8 +38,10 @@ This program changes people's computers, so:
   such as setting a harmful download aside at once. They are in
   `docs/REGISTER.md`.
 - Every change to the system is recorded with how to undo it before it is made.
-- Split Rock never holds, stores or asks for a password. Administrator rights come
-  only through the system's own prompt, one action at a time.
+- Split Rock never holds, stores or asks for a password. The one exception is the
+  password of an old system's locked drive, which it passes straight on
+  (`docs/DECISIONS.md`). Administrator rights come only through the system's own
+  prompt, one action at a time.
 - Split Rock never offers an assistant's sign-in itself. Each agent signs the
   person in through its own window and handles its own billing.
 - The person never sees a terminal unless they ask to.

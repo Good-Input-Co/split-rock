@@ -15,6 +15,8 @@ Rectangle {
     // own.
     property color tone: theme.accent
     property color toneInk: theme.accentInk
+    // Just changed into something else: a tap now was meant for that.
+    property bool settling: false
     signal clicked()
 
     implicitHeight: 40
@@ -56,8 +58,8 @@ Rectangle {
     Accessible.role: Accessible.Button
     Accessible.name: text
     Accessible.onPressAction: if (enabled) clicked()
-    Keys.onReturnPressed: if (enabled) clicked()
-    Keys.onSpacePressed: if (enabled) clicked()
+    Keys.onReturnPressed: if (enabled && !settling) clicked()
+    Keys.onSpacePressed: if (enabled && !settling) clicked()
 
     Row {
         id: row
@@ -103,6 +105,6 @@ Rectangle {
         hoverEnabled: true
         enabled: pill.enabled
         cursorShape: Qt.PointingHandCursor
-        onClicked: pill.clicked()
+        onClicked: if (!pill.settling) pill.clicked()
     }
 }

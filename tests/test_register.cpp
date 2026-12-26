@@ -77,6 +77,8 @@ class PolkitStandIn : public QObject
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.PolicyKit1.Authority")
 public:
     bool allow = true;
+    // A refusal the person closed the window on, rather than a wrong password.
+    bool dismissed = false;
     QStringList asked;
 
 public Q_SLOTS:
@@ -86,7 +88,10 @@ public Q_SLOTS:
                                                                 uint flags, const QString &)
     {
         asked << action + QLatin1Char(' ') + subject.kind + QLatin1Char(' ') + QString::number(flags);
-        return PolkitResult{allow, false, {}};
+        QMap<QString, QString> details;
+        if (!allow && dismissed)
+            details.insert(QStringLiteral("polkit.dismissed"), QStringLiteral("true"));
+        return PolkitResult{allow, false, details};
     }
 };
 
@@ -167,6 +172,8 @@ private Q_SLOTS:
         environment.insert(QStringLiteral("SPLIT_ROCK_AUDIT_RULES"), QString());
         environment.insert(QStringLiteral("SPLIT_ROCK_JOBS"), m_dir.filePath(QStringLiteral("jobs")));
         environment.insert(QStringLiteral("SPLIT_ROCK_JOB_LAUNCH"), QStringLiteral("direct"));
+        write(m_dir.filePath(QStringLiteral("cmdline")), "root=UUID=0 rw\n");
+        environment.insert(QStringLiteral("SPLIT_ROCK_CMDLINE"), m_dir.filePath(QStringLiteral("cmdline")));
         m_service.setProcessEnvironment(environment);
         m_service.setProcessChannelMode(QProcess::ForwardedChannels);
         m_service.start(registerProgram(), {QStringLiteral("serve")});
@@ -300,6 +307,39 @@ private Q_SLOTS:
         QCOMPARE(steps, (QStringList{QStringLiteral("asked"), QStringLiteral("started"), QStringLiteral("done")}));
     }
 
+    void aReportIsNotedForThePersonAlone()
+    {
+        m_polkit.allow = true;
+        m_polkit.asked.clear();
+        const Record record(m_state + QStringLiteral("/record"));
+        const auto notes = [&record] {
+            QJsonArray found;
+            for (const QJsonValue &entry : record.entries()) {
+                if (entry.toObject().value(QStringLiteral("job")).toString() == QLatin1String("pc-report"))
+                    found.append(entry);
+            }
+            return found;
+        };
+        // Nothing but the two things it can say.
+        QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("a line of my own")}), 1);
+        QCOMPARE(call({QStringLiteral("pc-report")}), 1);
+        QVERIFY(notes().isEmpty());
+        QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("sent")}), 0);
+        QCOMPARE(m_polkit.asked.last(), QStringLiteral("io.github.carlsonjm.splitrock.register.pc-report system-bus-name 1"));
+        const QJsonObject entry = notes().first().toObject();
+        QCOMPARE(entry.value(QStringLiteral("title")).toString(), QStringLiteral("Sent a Check this PC report"));
+        QCOMPARE(entry.value(QStringLiteral("for")).toInt(), int(getuid()));
+        QVERIFY(Record::forUser(notes(), getuid() + 1).isEmpty());
+        // A program that keeps asking can't fill the record.
+        for (int i = 1; i < 20; ++i)
+            QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("taken-back")}), 0);
+        QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("sent")}), 1);
+        QCOMPARE(notes().size(), 20);
+        m_polkit.allow = false;
+        QCOMPARE(call({QStringLiteral("pc-report"), QStringLiteral("sent")}), 126);
+        m_polkit.allow = true;
+    }
+
     void aRefusedJobNeverRuns()
     {
         QFile::remove(m_dir.filePath(QStringLiteral("ran")));
@@ -314,6 +354,20 @@ private Q_SLOTS:
         Record record(m_state + QStringLiteral("/record"));
         QVERIFY(record.entries().first().toObject().value(QStringLiteral("step")).toString() != QLatin1String("asked"));
         QVERIFY(!QString::fromUtf8(QJsonDocument(record.entries()).toJson()).contains(QStringLiteral("refused")));
+        m_polkit.allow = true;
+    }
+
+    // The cards tell a wrong password from a closed window by the line.
+    void aWrongPasswordIsToldFromAClosedWindow()
+    {
+        m_polkit.allow = false;
+        QString output;
+        QCOMPARE(call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output), 126);
+        QVERIFY2(output.contains(QStringLiteral("Not allowed: the password wasn't right.")), qPrintable(output));
+        m_polkit.dismissed = true;
+        QCOMPARE(call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output), 126);
+        QVERIFY2(output.contains(QStringLiteral("Not allowed: the password prompt was closed.")), qPrintable(output));
+        m_polkit.dismissed = false;
         m_polkit.allow = true;
     }
 
@@ -362,6 +416,25 @@ private Q_SLOTS:
         QCOMPARE(entry.value(QStringLiteral("step")).toString(), QStringLiteral("failed"));
         QCOMPARE(entry.value(QStringLiteral("title")).toString(), QStringLiteral("Remove nothing"));
         QVERIFY(entry.value(QStringLiteral("output")).toString().contains(QStringLiteral("target not found")));
+    }
+
+    void insideARestorePointTheUsualWordsCome()
+    {
+        // The record can't be written (a folder stands where its file goes,
+        // which stops root too) on a computer started from a restore point.
+        const QString file = m_state + QStringLiteral("/record/record.jsonl");
+        const QString aside = file + QStringLiteral(".aside");
+        QVERIFY(!QFileInfo::exists(file) || QFile::rename(file, aside));
+        QVERIFY(QDir().mkpath(file));
+        write(m_dir.filePath(QStringLiteral("cmdline")), "root=UUID=0 rootflags=subvol=@/.snapshots/7/snapshot ro\n");
+        QString output;
+        const int code = call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output);
+        write(m_dir.filePath(QStringLiteral("cmdline")), "root=UUID=0 rw\n");
+        QDir(file).removeRecursively();
+        QVERIFY(!QFileInfo::exists(aside) || QFile::rename(aside, file));
+        QCOMPARE(code, 1);
+        QVERIFY2(output.contains(QStringLiteral("refused: started from a restore point")), qPrintable(output));
+        QVERIFY(!output.contains(QStringLiteral("upgrading")));
     }
 
     void oneChangeRunsAtATime()
@@ -778,6 +851,123 @@ private Q_SLOTS:
         // And the folder is watched from then on.
         write(home + QStringLiteral("/Downloads/second.exe"), "EICAR again");
         QTRY_COMPARE_WITH_TIMEOUT(alerted.size(), 2, 5000);
+    }
+
+    void whatInputosItselfInstallsStartsQuietly()
+    {
+        QTemporaryDir dir;
+        const QString root = dir.filePath(QStringLiteral("root"));
+        write(dir.filePath(QStringLiteral("passwd")), "");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = root;
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        protector.start();
+
+        const QByteArray clock = "[Desktop Entry]\nName=Clock\nExec=/usr/bin/kclockd\n";
+        const QString hex = QString::fromLatin1(QCryptographicHash::hash(clock, QCryptographicHash::Sha256).toHex());
+        // A package's record: its files list and its mtree, as pacman keeps them.
+        const auto package = [&](const QString &record, const QString &file, const QString &digest) {
+            const QString d = root + QStringLiteral("/var/lib/pacman/local/") + record;
+            write(d + QStringLiteral("/files"), "%FILES%\netc/\netc/xdg/\netc/xdg/autostart/\n" + file.toUtf8() + "\n");
+            write(d + QStringLiteral("/mtree.txt"), "#mtree\n./" + file.toUtf8() + " time=1 size=1 sha256digest=" + digest.toLatin1() + "\n");
+            QProcess gz;
+            gz.setStandardInputFile(d + QStringLiteral("/mtree.txt"));
+            gz.setStandardOutputFile(d + QStringLiteral("/mtree"));
+            gz.start(QStringLiteral("gzip"), {QStringLiteral("-c")});
+            QVERIFY(gz.waitForFinished());
+        };
+        write(root + QStringLiteral("/usr/share/inputos/offered"), "# today\nkclock\nplasma-meta\n");
+        package(QStringLiteral("kclock-26.12.0-1"), QStringLiteral("etc/xdg/autostart/org.kde.kclockd-autostart.desktop"), hex);
+        package(QStringLiteral("teamviewer-15-1"), QStringLiteral("etc/xdg/autostart/teamviewer.desktop"),
+                QString::fromLatin1(QCryptographicHash::hash("[Desktop Entry]\nName=TeamViewer\nExec=/opt/tv/tv\n",
+                                                             QCryptographicHash::Sha256).toHex()));
+
+        // Clock arrives with an update of inputOS's own: recorded, not said.
+        write(root + QStringLiteral("/etc/xdg/autostart/org.kde.kclockd-autostart.desktop"), clock);
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 0);
+        bool noted = false;
+        for (const QJsonValue &line : record.lines())
+            noted = noted || line.toObject().value(QStringLiteral("title")).toString()
+                                 == QStringLiteral("Clock starts with the computer (came with kclock)");
+        QVERIFY(noted);
+
+        // A package from outside the list: said, as ever.
+        write(root + QStringLiteral("/etc/xdg/autostart/teamviewer.desktop"), "[Desktop Entry]\nName=TeamViewer\nExec=/opt/tv/tv\n");
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 1);
+
+        // Our package's file, changed since it came: said.
+        write(root + QStringLiteral("/etc/xdg/autostart/org.kde.kclockd-autostart.desktop"), clock + "Exec=/tmp/x\n");
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 2);
+
+        // A file in the folder no package lists: said.
+        write(root + QStringLiteral("/etc/xdg/autostart/kclock-extra.desktop"), clock);
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 3);
+
+        // Without inputOS's list (Shuffle elsewhere), nothing is quiet.
+        QFile::remove(root + QStringLiteral("/usr/share/inputos/offered"));
+        write(root + QStringLiteral("/etc/xdg/autostart/org.kde.kclockd-autostart.desktop"), clock);
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 4);
+    }
+
+    // Protector knows split-rock-bring's sign-in script word for word: the
+    // one it knows is the one the program writes.
+    void theSignInScriptIsTheOneBringWrites()
+    {
+        const QByteArray known = bringSignInScript();
+        const qsizetype from = known.indexOf('\'') + 1;
+        QProcess tool;
+        tool.start(QStringLiteral("python3"),
+                   {QStringLiteral("-c"),
+                    QStringLiteral("import runpy, sys; "
+                                   "sys.stdout.write(runpy.run_path(sys.argv[1], run_name='test')['sign_in_script'](sys.argv[2]))"),
+                    QStringLiteral(PROJECT_DIR "/src/bring/split-rock-bring"),
+                    QString::fromUtf8(known.mid(from, known.indexOf('\'', from) - from))});
+        QVERIFY(tool.waitForFinished());
+        QCOMPARE(tool.readAllStandardOutput(), known);
+    }
+
+    // Bring your things' own one-time script, exactly: noted, not said. With
+    // anything more in it, or running a program from somewhere else, it is
+    // said like any other.
+    void bringsOwnSignInScriptIsNoted()
+    {
+        QTemporaryDir dir;
+        const QString home = dir.filePath(QStringLiteral("home/pat"));
+        QDir().mkpath(home);
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::" + home.toUtf8() + ":/bin/bash\n");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("/bin/false")};
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        protector.start();
+
+        const QString script = home + QStringLiteral("/.config/plasma-workspace/env/split-rock-bring.sh");
+        write(script, bringSignInScript());
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 0);
+        write(script, bringSignInScript() + "/tmp/x\n");
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 1);
+        QCOMPARE(alerted.last().first().toJsonObject().value(QStringLiteral("level")).toString(), QStringLiteral("island"));
+        write(script, bringSignInScript().replace("/split-rock/split-rock-bring", "/tmp/split-rock-bring"));
+        protector.lookAtStartup();
+        QCOMPARE(alerted.size(), 2);
     }
 
     void somethingNewSetToStartIsSaid()
@@ -1375,12 +1565,17 @@ private Q_SLOTS:
         QCOMPARE(byKey.keys().size(), 4);
         // Started from a restore point, the lock that came with it is no
         // update cut off; one made since is.
-        const auto saysCutOff = [&](const QByteArray &line, qint64 ago) {
+        const auto saysCutOff = [&](const QByteArray &line, qint64 ago, const QString &root = QString()) {
             write(options.proc + QStringLiteral("/cmdline"), line);
             write(options.proc + QStringLiteral("/stat"),
                   "cpu 1 2\nbtime " + QByteArray::number(QDateTime::currentSecsSinceEpoch() - ago) + "\nprocesses 9\n");
             Protector::Options other = options;
-            other.folder = dir.filePath(QStringLiteral("protector-") + QString::number(ago) + QString::number(line.size()));
+            other.folder = dir.filePath(QStringLiteral("protector-") + QString::number(ago) + QString::number(line.size()) + root);
+            other.quick = [&root](const QStringList &command, QString *output) {
+                if (command.mid(0, 2) == QStringList{QStringLiteral("btrfs"), QStringLiteral("property")} && output)
+                    *output = root;
+                return root.isEmpty() ? 1 : 0;
+            };
             Protector inside(&record, other);
             QSignalSpy said(&inside, &Protector::alerted);
             inside.start();
@@ -1390,6 +1585,9 @@ private Q_SLOTS:
             });
         };
         QVERIFY(!saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 1800));
+        QVERIFY(!saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 1800, QStringLiteral("ro=true\n")));
+        // One kept for good can be written to, and its lock is said.
+        QVERIFY(saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 1800, QStringLiteral("ro=false\n")));
         QVERIFY(saysCutOff("rw rootflags=noatime,subvol=/@snapshots/7/snapshot\n", 7200));
         QVERIFY(saysCutOff("rw rootflags=subvol=/@\n", 1800));
         // A stopped service, with its Do it.

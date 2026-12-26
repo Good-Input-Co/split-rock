@@ -57,6 +57,13 @@ QString registerProgram()
     return QStringLiteral(SPLIT_ROCK_REGISTER_PROGRAM);
 }
 
+bool registerRunning()
+{
+    QDBusConnection bus = QDBusConnection::systemBus();
+    return bus.isConnected() && bus.interface()
+        && bus.interface()->isServiceRegistered(QStringLiteral("io.github.carlsonjm.splitrock.Register")).value();
+}
+
 QStringList registerCarries()
 {
     const QString service = QStringLiteral("io.github.carlsonjm.splitrock.Register");

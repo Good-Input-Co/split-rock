@@ -16,18 +16,24 @@ Core tells the person in two ways:
   which provides Search, reads it from Core over the session bus. Without
   Tettegouche the person sees only the ticker.
 
-Core has ten topics, each switched on and off on its own: Storage, Updates,
-Health, Windows programs (an installer arriving in Downloads), Tidy up
-Downloads (how much has piled up there), Devices, Focus (what came in during
-Do Not Disturb), Workspace Memory (bringing back the apps from the last
-sign-in), Automations (opening the apps the person always starts with) and,
-on inputOS, Shuffle trial (the days left of Shuffle's trial). Each section below gives what Core watches, the
-Helper it can open and the words it uses. Beside the topics, Core keeps the
-person's saved layouts and opens them (Layouts, below).
+Core has nine topics, and each can be switched off on its own:
 
-Workspace Memory and Automations are listed there but no longer do
-anything. Core also passes on Protector's warnings, and says when a restart
-or a sign-out is needed. Those aren't in the count.
+| Topic | What it's about |
+| --- | --- |
+| [Storage](#storage) | The drive filling up |
+| [Updates](#updates) | Updates that have waited too long |
+| [Health](#health) | Problems the Health check finds |
+| [Windows programs](#windows-programs) | A Windows installer arriving in Downloads |
+| [Tidy up Downloads](#tidy-up-downloads) | How much has piled up there |
+| [Devices](#devices) | A new printer, drive, controller or screen |
+| [Saved things](#saved-things) | A USB drive that an install saved things to |
+| [Focus](#focus) | What came in during Do Not Disturb |
+| [Shuffle trial](#shuffle-trial) | On inputOS, the days left of Shuffle's trial |
+
+Core also passes on [Protector](#protector)'s warnings, says when a
+[restart or a sign-out](#restart-after-an-update) is needed, and keeps and opens the
+person's [saved layouts](#layouts). Two older topics, Workspace Memory and Automations,
+are still in the code and no longer do anything.
 
 ## Rules
 
@@ -53,10 +59,8 @@ or a sign-out is needed. Those aren't in the count.
   `[Windows] Enabled=false`, `[Tidy] Enabled=false`,
   `[Devices] Enabled=false`, `[Focus] Enabled=false`,
   `[WorkspaceMemory] Enabled=false`, `[Automations] Enabled=false`). Core
-  neither watches nor offers a topic that is switched off. Core writes to
-  this file only what the person chose on one of its islands:
-  `[WorkspaceMemory] Always=true`, each automation they said yes to, and
-  each layout they saved.
+  neither watches nor offers a topic that is switched off. Core writes only the
+  person's saved layouts to this file.
 - Core starts at sign-in, from `io.github.carlsonjm.splitrock.Core.desktop` in
   the system's autostart folder, so it keeps its schedule whether or not
   anything has asked for it yet. A second start ends at once.
@@ -269,6 +273,35 @@ speaks during Do Not Disturb too.
 - It remembers the last 200 of each kind.
 - If a kind's settings page isn't installed, only the logbook records the device.
 
+## Saved things
+
+An install can save someone's things to a USB drive before it erases the old system, and
+it notes which drive (`BRING.md` § Kept on a USB drive). Core opens Bring your things by
+itself if that drive is there half a minute after sign-in, or a few seconds after it's
+plugged in later.
+
+- **It waits for a welcome to finish.** While Shuffle's Set up, the start page after it or
+  Plasma's own welcome is open, Core waits. It opens the card about ten seconds after the
+  last of them closes. The ticker says "Your things are here · Bring them in" meanwhile:
+
+  | When | The ticker speaks |
+  | --- | --- |
+  | The drive was just plugged in, or the start page is open | Right away |
+  | The drive was there at sign-in and Set up is running | After ten minutes |
+
+  Set up becomes the start page in the same window. When it does, it leaves
+  `shuffle/start-page-reached` in the person's state folder.
+- **If the desktop restarts,** the card's window goes with it. The card opens again, twice
+  at most. What was copied is kept, and starting again carries on.
+- **Once someone's things have come over,** even in part, Core never opens the card for that
+  drive again in their account. If the drive has someone else's things too, Core asks in
+  their account when they sign in.
+- **Not now** stops Core from asking at sign-in while the drive stays in. Plugging the drive
+  in again opens the card again. Closing the window doesn't count as an answer.
+- Core recognizes the drive by its file system's ID, which UDisks2 gives. Core doesn't open
+  the drive.
+- `[Bring] Enabled=false` switches this off. The card always opens from Search.
+
 ## Focus
 
 When Do Not Disturb ends, the island says once what came in: "While you were
@@ -330,6 +363,17 @@ Cards. Layouts have no notices.
 
   Qt writes the group's space as `%20` on disk, as it does for
   `[Automation 1]`. The layout's id is its group's number.
+- **Quotes in a name.** KDE's tools, such as Settings, write the whole file again for one
+  change. They can write a `"` inside a value in a way that makes Qt read on over the next
+  lines.
+  - So no value Core keeps there has a plain `"`. `Groups` puts a backslash before each, and
+    straight quotes in a name become curly.
+  - A line that has one, from an older version or typed by hand, is repaired before the file
+    is read. Only that line is affected (`src/settings/SettingsFile.h`).
+  - Layouts that versions up to 1.2 read as part of a name come back beside those saved
+    since. The old file is kept as `split-rock-corerc.before-mending`.
+  - If a file can't be repaired whole, Core saves nothing to it.
+  - Split Rock Settings changes only its own line.
 - A group also keeps its place as Cards read it: its `display`, a pane's
   shape (`pane`, `x`, `y`, `width`, `height`), the view it's in (`run`), where it
   was drawn (`pictureX` and on), whether it was the one seen there (`shown`), and
@@ -480,7 +524,7 @@ too, with the topic `protector` and Protector's own words.
 
 | Key | Type | What it is |
 | --- | --- | --- |
-| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations` or `trial` (`tidy` speaks only on the ticker and has no fact) |
+| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations`, `trial` or `protector` (`tidy` speaks only on the ticker and has no fact) |
 | `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs` |
 | `line` | `s` | `91% full`, `12 waiting`, `Up to date`, `1 problem`, `All good` |
 | `detail` | `s` | `45 GB free · filling about 2 GB a day` (the rate only from 100 MB a day), `Last updated 9 days ago` |
@@ -502,14 +546,17 @@ too, with the topic `protector` and Protector's own words.
 
 ## Actions from Search
 
-Every Helper opens from Search. Core lists them with the words each is found by, in
-the order Search shows them, and Search matches what is typed without asking Core.
-The everyday ones come first:
-Check for updates, Install an app, Your apps, Free up space and Tidy up
-Downloads, then the now and then, Health check, Protector, What changed and
-Restore points. None is marked for later: the row holds as many as fit, and the
-rest wait behind its More, with Search's own Layouts after Health check
-and Settings last.
+Every Helper opens from Search. Core lists them with the words each is found by, and Search
+matches what is typed without asking Core. They come in this order:
+
+1. The everyday ones: Check for updates, Install an app, Your apps, Free up space and Tidy up
+   Downloads.
+2. Health check, Protector if it's set up, What changed and Restore points.
+3. Report a problem, only if `/usr/bin/inputos-report` is installed.
+4. Bring your things, then Check this PC.
+
+Search shows as many as fit and puts the rest behind its More. It places its own Layouts after
+Health check, and Settings last.
 
 **Add the app store.** If Discover, Flatpak or Flathub is missing, Core lists Add
 the app store just before Install an app. Core looks for their files each time it

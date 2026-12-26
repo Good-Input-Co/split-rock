@@ -3,6 +3,7 @@
 // The Update card's routine, read from what the computer's own programs print
 // and run with scripts of the test's own: nothing here looks at or changes
 // this computer.
+#include "app/PackageNames.h"
 #include "app/SystemUpdate.h"
 
 #include <QDir>
@@ -29,6 +30,14 @@ QString fixture(const QString &name)
 }
 
 const QDateTime Now = QDateTime(QDate(2026, 10, 9), QTime(21, 0), QTimeZone::utc());
+
+// A Chore whose programs the test can run itself.
+class OpenChore : public Chore
+{
+public:
+    using Chore::AtTimeLimit;
+    using Chore::run;
+};
 
 } // namespace
 
@@ -323,9 +332,45 @@ private Q_SLOTS:
         QCOMPARE(now, QStringLiteral("Finishing up"));
     }
 
+    // What is copied for someone else holds neither the key and PC number in
+    // Shuffle's update address, nor a password, nor whose computer it is.
+    void whatIsSharedLeavesThePersonOut()
+    {
+        const QString home = QStringLiteral("/home/test");
+        const QString said = SystemUpdate::toShare(
+            QStringLiteral("error: failed retrieving file 'shuffle.db' from updates.example.com : 404\n"
+                           "Server = https://updates.example.com/AAAA-BBBB/pc-0123456789abcdef01234567/x86_64/shuffle.db\n"
+                           "error: 'HTTPS://sam:hunter2@mirror.example.org:8080/repo?token=zzz' failed\n"
+                           "AAAA-BBBB/pc-0123456789abcdef01234567/x86_64\n"
+                           "warning: /home/test/.cache/x and /home/test, /home/test-2/y, /home/user/z\n"
+                           "hook ran for test@desk (test)\n"
+                           "upgrading testdisk-icons..."), home);
+        for (const char *secret : {"AAAA", "pc-0", "hunter2", "sam", "zzz", "test/", "test@", "(test)", "test-2", "/user"})
+            QVERIFY2(!said.contains(QLatin1String(secret)), qPrintable(QLatin1String(secret) + QStringLiteral(" in ") + said));
+        QVERIFY(said.contains(QStringLiteral("error: failed retrieving file 'shuffle.db' from updates.example.com : 404")));
+        QVERIFY(said.contains(QStringLiteral("https://updates.example.com/[left out]\n")));
+        QVERIFY(said.contains(QStringLiteral("mirror.example.org:8080/[left out]' failed")));
+        QVERIFY(said.contains(QStringLiteral("~/.cache/x and ~, /home/[name]/y, /home/[name]/z")));
+        QVERIFY(said.contains(QStringLiteral("testdisk-icons")));
+
+        // The key itself, wherever it shows, as this PC's own list has it.
+        QTemporaryDir store;
+        QFile source(store.filePath(QStringLiteral("shuffle-source")));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        source.write("# Shuffle\nServer = https://updates.example.com/AAAA-BBBB/pc-0123456789abcdef01234567/$arch\n");
+        source.close();
+        const QString key = Chore::updateKey(source.fileName());
+        QCOMPARE(key, QStringLiteral("AAAA-BBBB"));
+        QVERIFY(Chore::updateKey(store.filePath(QStringLiteral("none"))).isEmpty());
+        QCOMPARE(Chore::toShare(QStringLiteral("updates.example.com/AAAA-BBBB/x86_64 aaaa-bbbb PC-0123456789ABCDEF01234567"), home, key),
+                 QStringLiteral("updates.example.com/[key]/x86_64 [key] [address left out]"));
+    }
+
     void aFailureIsSaidPlainly()
     {
         QVERIFY(SystemUpdate::whyFailed(QString(), 126).contains(QStringLiteral("password prompt was closed")));
+        QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Not allowed: the password wasn't right."), 126)
+                    .contains(QStringLiteral("The password wasn't right, so nothing was changed")));
         // A change the register runs carries on when the card stops waiting.
         QVERIFY(SystemUpdate::whyFailed(QStringLiteral("Still running: it carries on by itself."), 124)
                     .contains(QStringLiteral("still running. It carries on by itself")));
@@ -365,12 +410,83 @@ private Q_SLOTS:
         QVERIFY(!SystemUpdate::whyFailed(QStringLiteral("something new"), 1).isEmpty());
     }
 
+    // A wrong password changed nothing: Try again asks for it at once,
+    // without looking over the list again (0.2.test4 W1).
+    void aWrongPasswordIsAskedAgainAtOnce()
+    {
+        QTemporaryDir dir;
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("echo x >> '%1/looks'; cat '" FIXTURES_DIR "/update/look.txt'").arg(dir.path()));
+        update.setAdmin(adminStandIn(QStringLiteral("if [ -e '%1/asked' ]; then cat '" FIXTURES_DIR "/update/update.out'; "
+                                                    "else touch '%1/asked'; echo \"Not allowed: the password wasn't right.\"; exit 126; fi")
+                                         .arg(dir.path())));
+        update.setAppsScript(QStringLiteral("true"));
+        update.setAfterScript(QStringLiteral("echo '@@ end'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QVERIFY2(update.result().why.contains(QStringLiteral("The password wasn't right")), qPrintable(update.result().why));
+        const auto looks = [&dir] {
+            QFile f(dir.filePath(QStringLiteral("looks")));
+            return f.open(QIODevice::ReadOnly) ? f.readAll().count('x') : 0;
+        };
+        QVERIFY(update.resultMap().value(QStringLiteral("passwordWrong")).toBool());
+        const int before = looks();
+        update.passwordAgain();
+        QTRY_COMPARE(update.stage(), QStringLiteral("done"));
+        QCOMPARE(looks(), before);
+    }
+
+    // A look stopped at its time limit takes everything it started with it:
+    // its pipeline once ran on beside the next look (0.2.test4 W1).
+    void aStoppedLookLeavesNothingRunning()
+    {
+        QTemporaryDir dir;
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setQuickLookScript(QStringLiteral("echo '@@ system'; (sleep 18; touch '%1/late') | cat").arg(dir.path()));
+        update.check();
+        QTRY_COMPARE_WITH_TIMEOUT(update.stage(), QStringLiteral("ready"), 20000);
+        QTest::qWait(4000);
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("late"))));
+    }
+
+    // A look that fetches is stopped at its limit, but its fetch finishes by
+    // itself and clears its own lock, as checkupdates does on a slow line
+    // (Fable A1 on 2e123b6).
+    void aStoppedFetchFinishesByItself()
+    {
+        QTemporaryDir dir;
+        OpenChore chore;
+        const QString fetch = QStringLiteral("(touch '%1/db.lck'; sleep 3; rm '%1/db.lck'; touch '%1/fetched') | cat").arg(dir.path());
+        int code = 0;
+        bool done = false;
+        chore.run({QStringLiteral("sh"), QStringLiteral("-c"), fetch}, 1000, [&](int c, const QString &) { code = c; done = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 3000);
+        QCOMPARE(code, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath(QStringLiteral("fetched"))), 6000);
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("db.lck"))));
+
+        // Stopped with everything it started, it leaves nothing running.
+        QTemporaryDir other;
+        done = false;
+        chore.run({QStringLiteral("sh"), QStringLiteral("-c"), QStringLiteral("(sleep 3; touch '%1/late') | cat").arg(other.path())}, 1000,
+                  [&](int, const QString &) { done = true; }, {}, OpenChore::AtTimeLimit::WholeGroup);
+        QTRY_VERIFY_WITH_TIMEOUT(done, 3000);
+        QTest::qWait(4000);
+        QVERIFY(!QFile::exists(other.filePath(QStringLiteral("late"))));
+    }
+
     void theWholeUpdateRuns()
     {
         SystemUpdate update;
         update.setElevate({});
         update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
-        update.setAdmin(adminStandIn(QStringLiteral("cat '" FIXTURES_DIR "/update/update.out'; echo split-rock-pre=41; echo split-rock-post=42")));
+        update.setAdmin(adminStandIn(QStringLiteral("cat '" FIXTURES_DIR "/update/update.out'; echo split-rock-pre=41; echo split-rock-post=42; sleep 0.5")));
         update.setAppsScript(QStringLiteral("echo Updating apps"));
         update.setAfterScript(QStringLiteral("printf '@@ kernel\\nrestart\\n@@ settings\\n/etc/pacman.conf.pacnew\\n@@ failed\\n@@ end\\n'"));
 
@@ -386,9 +502,12 @@ private Q_SLOTS:
         update.confirm();
         // Then the list is looked at again before anything changes.
         QCOMPARE(update.stage(), QStringLiteral("rechecking"));
+        // Looking again changes nothing, so it can still be closed.
+        QVERIFY(update.canClose());
+        QTRY_COMPARE(update.stage(), QStringLiteral("updating"));
         // Never closed while it runs.
         update.close();
-        QCOMPARE(update.stage(), QStringLiteral("rechecking"));
+        QCOMPARE(update.stage(), QStringLiteral("updating"));
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(update.stage(), QStringLiteral("done"));
         const SystemUpdate::Result result = update.result();
@@ -400,6 +519,7 @@ private Q_SLOTS:
         QVERIFY(result.appsUpdated);
         QCOMPARE(result.settingsFiles, QStringList{QStringLiteral("/etc/pacman.conf.pacnew")});
         QVERIFY(update.log().contains(QStringLiteral("upgrading python...")));
+        QCOMPARE(update.arrived().size(), 6);
         update.close();
         QCOMPARE(update.stage(), QString());
     }
@@ -417,6 +537,72 @@ private Q_SLOTS:
         QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
         QVERIFY(!update.result().ok);
         QVERIFY(update.result().why.contains(QStringLiteral("Something else was installing")));
+    }
+
+    // pacman names a package as it begins it: the one it stopped in isn't in.
+    void aPackageIsInOnceTheNextBegins()
+    {
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setAdmin(adminStandIn(QStringLiteral("echo 'upgrading firefox...'; echo 'upgrading kwin...'; exit 1")));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QCOMPARE(update.arrived(), QStringList{QStringLiteral("firefox")});
+    }
+
+    // Nothing says how far a download has got, so the bar only moves; it
+    // counts once packages go in.
+    void theBarCountsOnlyWhatGoesIn()
+    {
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setAdmin(adminStandIn(QStringLiteral(
+            "echo 'Packages (6) firefox-1-1'; echo ':: Retrieving packages...'; echo ' firefox-1-1-x86_64 downloading...'; sleep 0.5; "
+            "echo 'upgrading firefox...'; sleep 0.5; exit 1")));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.now(), QStringLiteral("Downloading"));
+        QCOMPARE(update.total(), 0);
+        QTRY_VERIFY(update.now().startsWith(QStringLiteral("Installing 1 of 6")));
+        QCOMPARE(update.total(), 6);
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+    }
+
+    // pacman ends well when its own lists show nothing to do: that is no
+    // finished update, and its empty restore point is gone again.
+    void anUpdateThatFoundNothingSaysSo()
+    {
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setAdmin(adminStandIn(QStringLiteral("echo split-rock-pre=5; echo ' there is nothing to do'; echo split-rock-dropped=5")));
+        update.setAppsScript(QStringLiteral("echo Updating apps"));
+        update.setAfterScript(QStringLiteral("printf '@@ kernel\\nrestart\\n@@ settings\\n@@ failed\\n@@ end\\n'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QVERIFY(update.result().why.contains(QStringLiteral("nothing to install")));
+        QCOMPARE(update.result().pre, -1);
+        QVERIFY(update.arrived().isEmpty());
+    }
+
+    // An app goes by the name and icon its launcher gives.
+    void anAppsRowCarriesItsLaunchersIcon()
+    {
+        const QStringList lines{QStringLiteral("cmake\tCMake\tCMakeSetup"), QStringLiteral("firefox\tFirefox\t")};
+        QCOMPARE(readLauncherNames(lines).value(QStringLiteral("cmake")), QStringLiteral("CMake"));
+        QCOMPARE(readLauncherIcons(lines).value(QStringLiteral("cmake")), QStringLiteral("CMakeSetup"));
+        QCOMPARE(readLauncherNames(lines).value(QStringLiteral("firefox")), QStringLiteral("Firefox"));
+        QVERIFY(!readLauncherIcons(lines).contains(QStringLiteral("firefox")));
     }
 
     void anUpdateThatChangedSinceItWasReadIsShownAgain()
@@ -486,6 +672,12 @@ private Q_SLOTS:
             file.close();
             QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
         }
+        // Room enough, however full this computer's own drive is.
+        QFile df(home.filePath(QStringLiteral("df")));
+        QVERIFY(df.open(QIODevice::WriteOnly));
+        df.write("#!/bin/sh\necho Filesystem\necho '/dev/x 90000000 10000000 80000000 12% /'\n");
+        df.close();
+        QVERIFY(df.setPermissions(df.permissions() | QFileDevice::ExeOwner));
         const QString setUp = QStringLiteral("PATH='%1':\"$PATH\"; XDG_CACHE_HOME='%1/cache'; export PATH XDG_CACHE_HOME\n").arg(home.path());
         SystemUpdate update;
         update.setElevate({});
@@ -544,6 +736,21 @@ private Q_SLOTS:
         update.check();
         QTRY_COMPARE(update.stage(), QStringLiteral("nothing"));
         QTRY_COMPARE(update.stage(), QStringLiteral("unfetched"));
+    }
+
+    // Closed while the fresh look still runs behind the list, it looks again
+    // the next time it is asked for.
+    void closedEarlyItOpensAgain()
+    {
+        SystemUpdate update;
+        update.setLookScript(QStringLiteral("sleep 30"));
+        update.setQuickLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        for (int i = 0; i < 2; ++i) {
+            update.check();
+            QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+            update.close();
+            QCOMPARE(update.stage(), QString());
+        }
     }
 
     // pacman prints what holds an update back beside its list, not with its
@@ -696,7 +903,7 @@ private Q_SLOTS:
         QVERIFY2(versions.contains(QStringLiteral("Linux kernel:7.3.6 → 7.3.7")), qPrintable(all));
         QVERIFY2(versions.contains(QStringLiteral("Linux kernel (LTS):6.18.65 → 6.18.66")), qPrintable(all));
         QVERIFY2(versions.contains(QStringLiteral("Shuffle:Small update")), qPrintable(all));
-        QVERIFY2(versions.contains(QStringLiteral("KWin, which draws the windows:6.8.3 → 6.9.0 · new version")), qPrintable(all));
+        QVERIFY2(versions.contains(QStringLiteral("KWin, which draws the windows:6.8.3 → 6.9.0")), qPrintable(all));
         QVERIFY(!all.contains(QLatin1String("2026")));
     }
 

@@ -8,8 +8,8 @@ What Split Rock doesn't do yet, and what it won't do.
 
 - It works only on Arch-based systems with KDE Plasma 6.
 - There's no package. `install.sh` builds it from source and installs it.
-- The Helpers aren't in the app launcher. Without Tettegouche, the search app,
-  they open from Core's notices or a command (`DESKTOP.md`).
+- The app launcher has one entry for all the Helpers. It opens Health check, and the name
+  in that window lists the others.
 - If the build folder's list of files is gone, `uninstall.sh` leaves some behind:
   the Split Rock Settings launcher entry, the register's system files, the
   password prompts' files and `/usr/share/split-rock/protector`. It also doesn't
@@ -45,6 +45,12 @@ These parts work in the tests, which use a pretend version of what they talk to.
 | The broker | The real model and the real Codex |
 | The apps' tools | The real model and the real Notes |
 | The register and Protector | A real computer. No Helper job goes through the register unless `register.conf` lists it |
+| Bring your things | A real old drive or a real Windows. The tests use made-up systems, opened by the real UDisks in a virtual computer |
+| Bringing browser profiles | Thunderbird, LibreWolf and a Windows Firefox. Firefox 162's profiles, and Output Browser's for Firefox, were opened in Flathub's own Firefox on one computer, outside Flatpak |
+| Saving to a USB drive | A real USB drive, or one pulled out halfway. The tests use FAT32 and exFAT drive images |
+| Report a problem | A real inputOS. The tests use a recorded report |
+| Check this PC | A real computer. The tests use recorded results and a stand-in for the website. Bluetooth and the fingerprint reader count as working once found, and nothing is paired or enrolled |
+| The Helpers' pictures | How much work they are for a tablet. They were measured without a real graphics chip |
 | Remote login | `sshd -T` and the firewall rules, with a real SSH server |
 
 **What Protector can miss**
@@ -72,12 +78,22 @@ These parts work in the tests, which use a pretend version of what they talk to.
 
 - The notice beside Search may read Protector's words as markup. Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- Off-computer backups (restic) and putting a file back from the hourly
-  snapshots of home folders are not built.
-- Search's Helpers row places its own Layouts after Health check; with
-  Protector there, Search decides whether Layouts comes before or after it.
+- Backups to another computer or drive (restic) aren't built.
+- Report a problem saves or copies a report. There's nowhere to send one yet.
+- Updates sizes each parcel in its picture by the download. It doesn't know what a Flathub
+  app will download, so those join the last parcel without a size.
+
+**Bring your things** (`BRING.md`)
+
+- A browser profile brings what it trusted on the old drive: its extensions, its proxy and
+  its certificate authorities. A Flathub app's data and the servers SSH knew do the same.
+- A home folder that belongs to another account number can't be brought over, because reading
+  it would need the administrator.
+- `windows-apps.json` is copied from the catalogue by hand, so it can be out of date.
+- The order of the taskbar isn't kept.
 
 ## Not planned
 
-- Handling anyone's account, payment or password.
+- Handling anyone's account, payment or password, except the password of an old drive that
+  the person asks to open.
 - Changing the computer without the person's yes on a Helper.

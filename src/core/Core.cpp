@@ -3,6 +3,7 @@
 
 #include "core/Windows.h"
 #include "core/Notice.h"
+#include "settings/SettingsFile.h"
 
 #include <QDir>
 #include <QLocale>
@@ -26,6 +27,7 @@ const QString Health = QStringLiteral("health");
 const QString Windows = QStringLiteral("windows");
 const QString Tidy = QStringLiteral("tidy");
 const QString Devices = QStringLiteral("devices");
+const QString Bring = QStringLiteral("bring");
 const QString Focus = QStringLiteral("focus");
 const QString Memory = QStringLiteral("memory");
 const QString Automations = QStringLiteral("automations");
@@ -71,7 +73,7 @@ Core::Core(const QString &folder, const QString &settings, Hooks hooks, QObject 
 
 bool Core::enabled(const QString &topic) const
 {
-    QSettings settings(m_settings, QSettings::IniFormat);
+    QSettings settings(soundSettings(m_settings), QSettings::IniFormat);
     // A topic's own switch, under the switch for all of Core. Workspace
     // Memory's group says its whole name.
     const QString group = topic == Memory ? QStringLiteral("WorkspaceMemory") : topic.left(1).toUpper() + topic.mid(1);
@@ -440,6 +442,79 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
         saveAttention(Devices);
 }
 
+bool Core::awaitsSavedThings() const
+{
+    return enabled(Bring) && !m_hooks.savedThings().drive.isEmpty();
+}
+
+void Core::seeFilesystems(const QStringList &present)
+{
+    const bool atSignIn = !m_filesystemsSeen;
+    const bool before = m_savedHere;
+    const SavedThings saved = m_hooks.savedThings();
+    m_filesystemsSeen = true;
+    m_savedHere = saved.amongst(present);
+    if (!m_savedHere)
+        m_bringWaits = false;
+    if (!enabled(Bring) || !m_savedHere || before)
+        return;
+    // Not now is for a drive left in: plugging it in again asks again.
+    if (atSignIn && saved.later)
+        return;
+    m_bringFell = 0;
+    waitToBring(atSignIn);
+}
+
+void Core::waitToBring(bool atSignIn)
+{
+    m_bringWaits = true;
+    m_bringAtSignIn = atSignIn;
+    m_bringSaid = false;
+    m_bringClear = 0;
+    m_bringSince = m_hooks.now();
+    openWaiting();
+}
+
+void Core::openWaiting()
+{
+    if (!m_bringWaits)
+        return;
+    // Answered meanwhile, on a card the person opened, or switched off.
+    if (!awaitsSavedThings()) {
+        m_bringWaits = false;
+        return;
+    }
+    if (const Welcome welcome = m_hooks.welcome(); welcome != Welcome::None) {
+        m_bringClear = 0;
+        // Someone who just plugged the drive in, or has the start page or a
+        // long Set up before them, still hears of it.
+        if (!m_bringSaid && (!m_bringAtSignIn || welcome == Welcome::StartPage || m_bringSince.secsTo(m_hooks.now()) >= 600)) {
+            m_bringSaid = true;
+            write(QStringLiteral("Bring  The USB drive your things were saved to is here; said so, as the welcome is open."));
+            if (m_hooks.notify)
+                m_hooks.notify(Bring, QStringLiteral("Your things are here · Bring them in"),
+                               QStringLiteral("The USB drive they were saved to is plugged in"));
+        }
+        return;
+    }
+    // Set up may hand over from one of its programs to the next.
+    if (++m_bringClear < 2)
+        return;
+    m_bringWaits = false;
+    write(QStringLiteral("Bring  The USB drive your things were saved to is here; opened Bring your things."));
+    if (m_hooks.openCard)
+        m_hooks.openCard(Bring, QString());
+}
+
+void Core::savedCardFell()
+{
+    if (!m_savedHere || !awaitsSavedThings() || m_hooks.savedThings().later || m_bringFell >= 2)
+        return;
+    ++m_bringFell;
+    write(QStringLiteral("Bring  Bring your things ended by itself; it opens again."));
+    waitToBring(true);
+}
+
 QVariantMap Core::windowsFact() const
 {
     const QString find = m_program.isEmpty() ? QStringLiteral("Find a Linux app") : QStringLiteral("Find %1").arg(m_program);
@@ -727,6 +802,15 @@ bool Core::actOn(const QString &topic, const QString &action)
             Q_EMIT factChanged(healthFact());
         return true;
     }
+    if (topic == Bring) {
+        if (!enabled(Bring) || action != QLatin1String("open"))
+            return false;
+        m_bringWaits = false;
+        write(QStringLiteral("Bring  You opened Bring your things."));
+        if (m_hooks.openCard)
+            m_hooks.openCard(Bring, QString());
+        return true;
+    }
     if (topic == Devices) {
         if (!watchesDevices() || m_deviceSpoken.isEmpty() || action != QLatin1String("open"))
             return false;
@@ -887,7 +971,7 @@ bool Core::actOn(const QString &topic, const QString &action)
     return true;
 }
 
-QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints)
+QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints, bool reportHere)
 {
     const auto action = [](const char *id, const char *title, const char *sub, const char *icon, bool more,
                            std::initializer_list<const char *> words) {
@@ -903,7 +987,8 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
     };
     // The order the product owner set, by how often each is used: the
     // everyday ones first, Check for updates to Tidy up Downloads, then the
-    // now and then, Health check to Restore points. Search's Helpers row
+    // now and then, Health check to Restore points, and Check this PC, most
+    // often used once, last. Search's Helpers row
     // shows them so, its own Layouts after Health check and Settings last.
     // A computer without an app store is offered one just before Install an
     // app.
@@ -941,12 +1026,26 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
                {"restore", "restore point", "restore points", "snapshot", "go back", "system restore"}),
     };
+    // Only where the program that writes one is, as on inputOS.
+    if (reportHere)
+        listed.append(action("report", "Report a problem", "What this computer knows, for you to read and send", "document-edit", false,
+                             {"report a problem", "report", "problem", "bug", "report a bug", "feedback", "get help",
+                              "something is wrong", "not working", "problem report", "error report"}));
+    listed += QList<QVariantMap>{
+        action("bring", "Bring your things", "Files and setup from another system", "folder-download", false,
+               {"bring your things", "bring", "move files", "import", "migrate", "migration", "transfer", "old computer",
+                "from windows", "copy from windows", "from cachyos", "move from another system", "old files"}),
+        action("pc", "Check this PC", "See what works, and share it if you like", "computer-laptop", false,
+               {"check this pc", "compatible", "compatibility", "is my pc supported", "hardware", "test my hardware",
+                "test speakers", "test camera", "certified", "device manager", "pc health check"}),
+    };
     return listed;
 }
 
 QList<QVariantMap> Core::offeredActions() const
 {
-    return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints());
+    return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints(),
+                   m_hooks.reportHere && m_hooks.reportHere());
 }
 
 void Core::lookAtProtector()
@@ -1041,7 +1140,7 @@ bool Core::openAction(const QString &id, const QString &query)
 {
     // Add the app store opens even where it isn't listed: its card says the
     // computer has one already.
-    for (const QVariantMap &action : actions(true, m_protectorHere)) {
+    for (const QVariantMap &action : actions(true, m_protectorHere, true, m_hooks.reportHere && m_hooks.reportHere())) {
         if (action.value(QStringLiteral("id")).toString() != id)
             continue;
         write(QStringLiteral("Search  You opened %1.").arg(action.value(QStringLiteral("title")).toString()));

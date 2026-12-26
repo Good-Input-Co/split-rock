@@ -11,7 +11,7 @@ The program is `split-rock`.
 
 | Option | What it does |
 | --- | --- |
-| `--card NAME` | Opens one Helper in a window: `update`, `space`, `tidy`, `install`, `uninstall`, `apps` (Your apps), `health`, `protector`, `changes`, `restore` or `appstore` |
+| `--card NAME` | Opens one Helper in a window: `update`, `space`, `tidy`, `install`, `uninstall`, `apps` (Your apps), `health`, `protector`, `changes`, `restore`, `bring` (Bring your things), `pc` (Check this PC), `report` (Report a problem) or `appstore` |
 | `--query TEXT` | With `--card install`, what to look for. With `--card uninstall`, the desktop file id of the app to remove |
 | `--notebook DIR` | The notebook folder, `~/Documents/Notebook` by default (`MEMORY.md`) |
 | `--codex` | Opens Ask Codex. Add `--question TEXT` to ask it something; without it, the window only signs in |
@@ -41,7 +41,7 @@ plan or list.
 
 | File, in `data/` | What it is for |
 | --- | --- |
-| `io.github.carlsonjm.SplitRock.desktop.in` | Gives the Helpers' windows and Core's notices their name and icon. It's hidden from the app launcher, because a Helper has to be named to open |
+| `io.github.carlsonjm.SplitRock.desktop.in` | Gives the Helpers' windows and Core's notices their name and icon. It's also the one launcher entry, Helpers, for desktops without Search. It opens Health check, and the name in that window opens the menu of all the Helpers. It leaves out words such as update, because Search already lists each Helper by those |
 | `io.github.carlsonjm.SplitRock.Settings.desktop.in` | Split Rock Settings, which is in the app launcher |
 
 `io.github.carlsonjm.SplitRock` is every window's application id. A window tool
@@ -64,11 +64,13 @@ behind (`LIMITATIONS.md`).
 
 ## One window at a time
 
-Only one Split Rock runs at a time. A second start hands its options to the
-one running and ends, so a second Helper asked for opens in the same window,
-closing the first; a Helper that is busy is never closed for another. Split Rock
-ends a moment after the Helper's window closes, so one Helper handing over to
-another, as Health check does to Free up space, keeps the window.
+Only one Split Rock runs at a time. A second start hands its options to the one running and
+ends. So a second Helper opens in the same window and closes the first:
+
+- A Helper that is changing something is never closed for another. One that is only looking
+  closes at once.
+- Split Rock ends a moment after the window closes. That way one Helper can hand over to
+  another in the same window, as Health check does to Free up space.
 
 To receive those options it holds `io.github.carlsonjm.splitrock` on the session
 bus while it runs, with the object `/Application` and the call

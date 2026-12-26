@@ -18,9 +18,10 @@ someone who already understands Linux isn't a Split Rock feature.
 The three main parts are the Helpers, Core and the register:
 
 - **The Helpers.** Small windows that each do one upkeep job: Check for
-  updates, Health check, Protector, What changed, Restore points, Your apps, Install an
-  app (or remove one), Free up space and Tidy up Downloads, and Add the app
-  store on a computer that has none.
+  updates, Health check, Protector, What changed, Restore points, Your apps, Install an app
+  (or remove one), Free up space, Tidy up Downloads, Bring your things and Check this PC.
+  There's also Report a problem on inputOS, and Add the app store on a computer that has
+  none.
   A Helper looks first, says in plain words what it found and what it would
   change, and changes nothing until Pat taps its button. Its window closes
   when it is done.
@@ -47,7 +48,8 @@ Three more parts answer questions:
 A Helper opens from Search, by its name or by the Windows words Pat already
 knows: Add or remove programs, Disk Cleanup, Windows Update, System Restore. It
 also opens from one of Core's notices. Search is Tettegouche, a separate
-project. The command line is in `DESKTOP.md`.
+project. Without it, the app launcher has one entry, Helpers. The command line is in
+`DESKTOP.md`.
 
 Linux already has nearly every tool a person needs to keep a computer healthy.
 What it lacks is a way in for someone who has never used them.
@@ -66,7 +68,8 @@ What it lacks is a way in for someone who has never used them.
   computer is set up for them. A personal settings file is copied aside. What
   changed lists the last two weeks, with the way back beside each change.
 - **Never hold a password.** Anything that needs administrator rights uses the
-  system's own password prompt, one action at a time.
+  system's own password prompt, one action at a time. The one password Pat types into a
+  Helper opens an old system's locked drive. It's passed straight on and never kept.
 - **Never ask for money or card details to fix the computer.** On Windows, a
   window asking to be paid was often how a scam arrived. A Helper never does
   this.
@@ -85,7 +88,8 @@ software hid that.
 Split Rock writes what the hardware reports into the notebook the first time a
 Helper opens. When something is wrong, the Health check's "Copy for
 help" hands that description, with the problem, to whoever Pat asks for help.
-Nothing is sent anywhere by Split Rock itself.
+Split Rock itself sends nothing anywhere, except a Check this PC result that Pat has read
+and chosen to send (`PC-CHECK.md`).
 
 ## What Split Rock relies on
 
