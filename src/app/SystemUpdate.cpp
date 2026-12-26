@@ -579,7 +579,8 @@ QVariantMap SystemUpdate::Result::toMap() const
             {QStringLiteral("settingsFiles"), settingsFiles},
             {QStringLiteral("failedServices"), failedServices},
             {QStringLiteral("heldBack"), heldBack},
-            {QStringLiteral("heldFor"), heldFor}};
+            {QStringLiteral("heldFor"), heldFor},
+            {QStringLiteral("passwordWrong"), passwordWrong}};
 }
 
 SystemUpdate::SystemUpdate(QObject *parent)
@@ -1129,7 +1130,7 @@ void SystemUpdate::check()
             if (!m_plan.cutOff && !m_plan.inside)
                 refresh();
         });
-    });
+    }, {}, AtTimeLimit::WholeGroup);
 }
 
 void SystemUpdate::refresh()
@@ -1290,6 +1291,19 @@ void SystemUpdate::again()
         recheck();
 }
 
+void SystemUpdate::passwordAgain()
+{
+    if (stage() != QLatin1String("failed") || !m_result.passwordWrong)
+        return;
+    // A wrong password changed nothing, and the list was checked a moment
+    // ago: the password is asked again at once (0.2.test4 W1: a minute's
+    // look before each try). Later than that, the list is looked at first.
+    if (m_checkedAt.isValid() && m_checkedAt.elapsed() < 120000)
+        update();
+    else
+        recheck();
+}
+
 void SystemUpdate::recheck()
 {
     // The update installs what is newest when it runs, so the list the person
@@ -1309,6 +1323,7 @@ void SystemUpdate::afterRecheck(const QStringList &read, Plan now)
 {
     if (!now.unfetched && now.fingerprint() == read && now.blockers.isEmpty() && (m_mode != Mode::Rest || now.restOk)) {
         m_plan = now;
+        m_checkedAt.start();
         update();
         return;
     }
@@ -1418,6 +1433,7 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
     m_result.installed = done();
     if (exitCode == 0)
         nextArrives(QString());
+    m_result.passwordWrong = exitCode == 126 && output.contains(QLatin1String("Not allowed: the password wasn't right."));
     if (exitCode != 0) {
         m_result.ok = false;
         m_result.why = whyFailed(output, exitCode);

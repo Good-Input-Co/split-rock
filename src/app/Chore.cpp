@@ -236,10 +236,12 @@ void Chore::stopRunning(bool all)
 
 void Chore::restart()
 {
-    // The desktop's own prompt, which counts down and can be cancelled.
-    QProcess::startDetached(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.LogoutPrompt"),
-                                                       QStringLiteral("/LogoutPrompt"),
-                                                       QStringLiteral("promptReboot")});
+    // The person pressed Restart now: no second question (0.2.test4). The
+    // desktop still asks each app to close, and one with unsaved work asks
+    // the person itself.
+    QProcess::startDetached(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.Shutdown"),
+                                                       QStringLiteral("/Shutdown"),
+                                                       QStringLiteral("org.kde.Shutdown.logoutAndReboot")});
 }
 
 void Chore::openLink(const QString &link)
@@ -336,6 +338,9 @@ QString Chore::heldForName(const QString &holder, bool shuffle)
 
 QString Chore::whyFailed(const QString &output, int exitCode, const QString &what)
 {
+    // The register's line tells a wrong password from a closed window.
+    if (exitCode == 126 && output.contains(QLatin1String("Not allowed: the password wasn't right.")))
+        return QStringLiteral("The password wasn't right, so nothing was changed.");
     // pkexec's own: the prompt was dismissed, or not allowed.
     if (exitCode == 126 || exitCode == 127)
         return QStringLiteral("The password prompt was closed, so nothing was changed.");
@@ -463,7 +468,7 @@ QMap<QString, QStringList> Chore::sections(const QString &output)
 }
 
 void Chore::run(const QStringList &program, int timeLimit, std::function<void(int, const QString &)> done,
-                std::function<void(const QString &)> eachLine)
+                std::function<void(const QString &)> eachLine, AtTimeLimit atLimit)
 {
     // Nothing to start, as when the administrator's program can't be
     // trusted: told as a program that couldn't start would be, once the
@@ -534,8 +539,14 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     if (timeLimit > 0) {
         auto *limit = new QTimer(process);
         limit->setSingleShot(true);
-        connect(limit, &QTimer::timeout, process, [process] {
+        connect(limit, &QTimer::timeout, process, [process, atLimit] {
             process->setProperty("timedOut", true);
+            // The whole group it started (setpgid above): a look's pipeline
+            // went on running beside the next look otherwise (0.2.test4 W1).
+            // Never for one that fetches: stopped dead, a fetch leaves its
+            // lock behind and, on a slow line, would never finish.
+            if (const qint64 pid = process->processId(); atLimit == AtTimeLimit::WholeGroup && pid > 0)
+                ::kill(-pid_t(pid), SIGKILL);
             process->kill();
         });
         connect(process, &QProcess::started, limit, [limit, timeLimit] { limit->start(timeLimit); });

@@ -30,6 +30,13 @@ const QString LookScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 since=$(date -d "-14 days" +%Y-%m-%d 2>/dev/null)
 echo "@@ snapper"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
+# The restore points, for a change of ours that never reached its "after"
+# one: cut off, as by the power going, though pacman's log may not have kept
+# a line of it (0.2.test4 D4). The start, to tell one still running.
+echo "@@ points"
+command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && snapper -c root --jsonout list 2>/dev/null
+echo "@@ boot"
+awk '/^btime / { print $2 }' /proc/stat 2>/dev/null
 # pacman's changes since, less the system's own setting up: the installer
 # runs pacman from outside on the new system's folder (pacstrap's
 # "pacman -r /mnt"), and that is no change the person made (0.2.test3 R1b).
@@ -195,20 +202,41 @@ QString flatpakName(const QString &id)
 // named after the package says it best: elisa's org.kde.elisa.desktop.
 QHash<QString, QString> appNames(const QStringList &lines)
 {
+    // The launcher named as the package is its name; else, where it brings
+    // several, the words they all begin with: LibreOffice's Writer, Calc and
+    // Base are "LibreOffice", never the first of them (0.2.test4 D4).
     QHash<QString, QString> names;
+    QHash<QString, QStringList> all;
     QSet<QString> matched;
     for (const QString &line : lines) {
         const QStringList parts = line.split(QLatin1Char('|'));
         if (parts.size() < 3 || parts.at(0).isEmpty() || parts.at(2).trimmed().isEmpty())
             continue;
         const QString &package = parts.at(0);
+        const QString name = parts.mid(2).join(QLatin1Char('|')).trimmed();
         const QString launcher = parts.at(1).section(QLatin1Char('.'), 0, -2).toLower();
         const bool own = launcher == package || launcher.endsWith(QLatin1Char('.') + package);
-        if (matched.contains(package) || (names.contains(package) && !own))
+        if (matched.contains(package))
             continue;
-        names.insert(package, parts.mid(2).join(QLatin1Char('|')).trimmed());
-        if (own)
+        if (own) {
+            names.insert(package, name);
             matched.insert(package);
+        } else if (!all.value(package).contains(name)) {
+            all[package].append(name);
+        }
+    }
+    for (auto it = all.cbegin(); it != all.cend(); ++it) {
+        if (matched.contains(it.key()))
+            continue;
+        QStringList shared = it.value().first().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (const QString &name : it.value()) {
+            const QStringList words = name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            qsizetype n = 0;
+            while (n < shared.size() && n < words.size() && shared.at(n) == words.at(n))
+                ++n;
+            shared = shared.mid(0, n);
+        }
+        names.insert(it.key(), shared.isEmpty() ? it.value().first() : shared.join(QLatin1Char(' ')));
     }
     return names;
 }
@@ -884,6 +912,63 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             item.detail = QStringLiteral("A new Linux kernel is installed; until a restart, some devices and apps may not work");
             item.action = QStringLiteral("restart");
             item.actionLabel = QStringLiteral("Restart");
+            look.items.append(item);
+        }
+    }
+
+    // A change of ours whose restore point before it has none after it, taken
+    // before this start: it was cut off, as when the power went. pacman's log
+    // may hold nothing of it, as the cut can come before its lines reach the
+    // drive (0.2.test4 D4). One taken since this start may still be running.
+    {
+        bool known = false;
+        const qint64 boot = found.value(QStringLiteral("boot")).value(0).toLongLong(&known);
+        const QJsonDocument doc = QJsonDocument::fromJson(found.value(QStringLiteral("points")).join(QLatin1Char('\n')).toUtf8());
+        QJsonArray rows;
+        if (doc.isObject() && !doc.object().isEmpty())
+            rows = doc.object().contains(QStringLiteral("root")) ? doc.object().value(QStringLiteral("root")).toArray()
+                                                                  : doc.object().begin().value().toArray();
+        QSet<int> paired;
+        for (const QJsonValue &value : rows) {
+            const QJsonObject row = value.toObject();
+            if (row.value(QStringLiteral("type")).toString() == QLatin1String("post"))
+                paired.insert(row.value(QStringLiteral("pre-number")).toInt());
+        }
+        static const QRegularExpression ours(QStringLiteral(R"(^(Split Rock|Shuffle Core|Genie): (.+)$)"));
+        for (const QJsonValue &value : rows) {
+            const QJsonObject row = value.toObject();
+            const int number = row.value(QStringLiteral("number")).toInt();
+            const QRegularExpressionMatch m = ours.match(row.value(QStringLiteral("description")).toString().simplified());
+            // One whose change ended with no restore point after it, as on a
+            // full drive, says so.
+            const bool ended = row.value(QStringLiteral("userdata")).toObject().value(QStringLiteral("split-rock-ended")).toString()
+                == QLatin1String("yes");
+            if (!known || number == 0 || row.value(QStringLiteral("type")).toString() != QLatin1String("pre") || paired.contains(number)
+                || ended || !m.hasMatch())
+                continue;
+            QDateTime at = QDateTime::fromString(row.value(QStringLiteral("date")).toString(), QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+            if (!at.isValid() || at.toSecsSinceEpoch() >= boot || at.date() < since)
+                continue;
+            const QString job = m.captured(2);
+            const QString what = job.startsWith(QLatin1String("Install ")) ? QStringLiteral("installing %1").arg(job.mid(8))
+                : job.startsWith(QLatin1String("Remove ")) ? QStringLiteral("removing %1").arg(job.mid(7))
+                : job == QLatin1String("Update") ? QStringLiteral("updating the computer")
+                                                  : lowerFirst(job);
+            Item item;
+            item.id = QStringLiteral("cut-%1").arg(number);
+            item.day = at.date();
+            item.when = at;
+            item.kind = QStringLiteral("cut");
+            item.title = QStringLiteral("Cut off: %1").arg(what);
+            item.detail = QStringLiteral("It started at %1, and the computer stopped before it finished, as when the power goes")
+                              .arg(SettingRows::timeWords(at));
+            item.action = QStringLiteral("ask");
+            item.actionLabel = QStringLiteral("Ask about it");
+            item.question = QStringLiteral("My computer stopped while %1 %2. Is everything all right now?").arg(what, onDay(item.day, today));
+            item.help = QStringLiteral("My computer stopped while %1 %2 at %3, before it finished (restore point %4 was taken just before it).\n\n"
+                                       "Is everything all right now, and should I do it again?")
+                            .arg(what, onDay(item.day, today), SettingRows::timeWords(at))
+                            .arg(number);
             look.items.append(item);
         }
     }
