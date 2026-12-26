@@ -541,6 +541,10 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
         limit->setSingleShot(true);
         connect(limit, &QTimer::timeout, process, [process] {
             process->setProperty("timedOut", true);
+            // The whole group it started (setpgid above): a look's pipeline
+            // went on running beside the next look otherwise (0.2.test4 W1).
+            if (const qint64 pid = process->processId(); pid > 0)
+                ::kill(-pid_t(pid), SIGKILL);
             process->kill();
         });
         connect(process, &QProcess::started, limit, [limit, timeLimit] { limit->start(timeLimit); });

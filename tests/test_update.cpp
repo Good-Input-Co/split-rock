@@ -432,6 +432,21 @@ private Q_SLOTS:
         QCOMPARE(looks(), before);
     }
 
+    // A look stopped at its time limit takes everything it started with it:
+    // its pipeline once ran on beside the next look (0.2.test4 W1).
+    void aStoppedLookLeavesNothingRunning()
+    {
+        QTemporaryDir dir;
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setQuickLookScript(QStringLiteral("echo '@@ system'; (sleep 18; touch '%1/late') | cat").arg(dir.path()));
+        update.check();
+        QTRY_COMPARE_WITH_TIMEOUT(update.stage(), QStringLiteral("ready"), 20000);
+        QTest::qWait(4000);
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("late"))));
+    }
+
     void theWholeUpdateRuns()
     {
         SystemUpdate update;
