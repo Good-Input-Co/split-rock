@@ -2460,6 +2460,12 @@ private Q_SLOTS:
         const QString day = QStringLiteral("@@ pacman\n[2026-10-09T08:00:00-0500] [ALPM] upgraded kcalc (26.11-1 -> 26.12-1)\n%1"
                                            "@@ apps\nkcalc|org.kde.kcalc.desktop|KCalc\n@@ end\n");
         QCOMPARE(RecentChanges::readLook(day.arg(QString()), {}, Now).items.value(0).title, QStringLiteral("Updated KCalc"));
+        // One package with several launchers is named by the words they share.
+        const QString office = QStringLiteral("@@ pacman\n[2026-10-09T08:00:00-0500] [ALPM] installed libreoffice-fresh (26.2.0-1)\n"
+                                              "@@ apps\nlibreoffice-fresh|libreoffice-base.desktop|LibreOffice Base\n"
+                                              "libreoffice-fresh|libreoffice-writer.desktop|LibreOffice Writer\n"
+                                              "libreoffice-fresh|libreoffice-calc.desktop|LibreOffice Calc\n@@ end\n");
+        QCOMPARE(RecentChanges::readLook(office, {}, Now).items.value(0).title, QStringLiteral("Installed LibreOffice"));
         const RecentChanges::Look mixed = RecentChanges::readLook(
             day.arg(QStringLiteral("[2026-10-09T08:00:01-0500] [ALPM] upgraded libfoo (1-1 -> 2-1)\n"
                                    "[2026-10-09T09:00:00-0500] [ALPM] removed nano (9-1)\n"
