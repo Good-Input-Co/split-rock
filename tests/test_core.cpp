@@ -570,7 +570,9 @@ private Q_SLOTS:
             {"id":"set-1","at":"2026-12-26T10:00:00Z","kind":"settings","title":"Colors changed","detail":"Displays","action":"putback",
              "actionLabel":"Put back","exact":["kdeglobals [General] ColorScheme"],"parts":["Mesa\t1\t2"],
              "settings":[{"id":"set-1#a","title":"Colors changed","name":"Colors","was":"On","now":"Off","wasValue":"true","nowValue":"false"}]}]}})";
-        const auto list = readHistoryLook(printed);
+        // A value of any length can stand in a settings file.
+        const QByteArray endless(2001, 'x');
+        const auto list = readHistoryLook(QByteArray(printed).replace("\"Off\"", '"' + endless + '"'));
         QVERIFY(list);
         Desk d;
         d.wire = [&](Core::Hooks &hooks) {
@@ -590,6 +592,7 @@ private Q_SLOTS:
         const QVariantMap setting = change.value(QStringLiteral("settings")).value<QList<QVariantMap>>().constFirst();
         QCOMPARE(setting.value(QStringLiteral("name")).toString(), QStringLiteral("<Colors>"));
         QCOMPARE(setting.value(QStringLiteral("was")).toString(), QStringLiteral("<On>"));
+        QCOMPARE(setting.value(QStringLiteral("now")).toString(), QString::fromLatin1(endless));
         QCOMPARE(setting.value(QStringLiteral("wasValue")).toString(), QStringLiteral("true"));
         QCOMPARE(setting.value(QStringLiteral("id")).toString(), QStringLiteral("set-1#a"));
         QCOMPARE(d.core->history(), *list);

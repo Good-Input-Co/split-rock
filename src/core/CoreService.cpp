@@ -51,7 +51,10 @@ void CoreService::setSay(std::function<QString(const QString &)> say)
 
 QString CoreService::said(const QString &text) const
 {
-    return m_say && !text.isEmpty() ? m_say(text) : text;
+    // Core writes a line or two. Anything this long came from a settings file,
+    // and would hold Core up while it is looked through.
+    constexpr qsizetype Longest = 2000;
+    return m_say && !text.isEmpty() && text.size() <= Longest ? m_say(text) : text;
 }
 
 QVariantMap CoreService::saidFact(QVariantMap fact) const
