@@ -24,6 +24,7 @@ public:
         // It goes with the screens it tells.
         QObject::connect(m_reader, &QObject::destroyed, [this] { delete this; });
     }
+    ~ReaderWatch() override { QAccessible::removeActivationObserver(this); }
     void accessibilityActiveChanged(bool on) override { m_reader->insert(QStringLiteral("on"), on); }
 
 private:
