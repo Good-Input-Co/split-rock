@@ -4494,6 +4494,91 @@ msgid "Open Check this PC"
 msgstr "Ouvrir « Vérifier ce PC »"
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You made it from a card, and Undo puts it back."
+msgstr "Vous l'avez fait depuis une carte, et Annuler remet tout comme avant."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The value from before is kept."
+msgstr "La valeur d'avant est conservée."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can go back to the version before."
+msgstr "On peut revenir à la version d'avant."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restore point can take the computer back."
+msgstr "Un point de restauration peut ramener l'ordinateur en arrière."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You can change it back in Settings."
+msgstr "Vous pouvez le rechanger dans les Paramètres."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can be started again."
+msgstr "On peut le relancer."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restart finishes it."
+msgstr "Un redémarrage le termine."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Protector has the rest."
+msgstr "La suite est dans Protector."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There is no automatic way back for this one."
+msgstr "Pas de retour automatique pour celui-ci."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undone %1"
+msgstr "Annulé : %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You put it back"
+msgstr "Réinitialisé par vous"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That change isn't in the list any more."
+msgstr "Ce changement n'est plus dans la liste."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undoing this one needs your password. Open What changed for it."
+msgstr "L'annuler demande votre mot de passe. Ouvrez pour cela « Ce qui a changé »."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be undone. What changed has the details."
+msgstr "Impossible de l'annuler. Les détails sont dans « Ce qui a changé »."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The setting didn't take its old value."
+msgstr "Le réglage n'a pas repris son ancienne valeur."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not every setting took its old value."
+msgstr "Certains réglages n'ont pas repris leur ancienne valeur."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be written down first, so nothing was changed."
+msgstr "Impossible de le noter d'abord, donc rien n'a été changé."
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "Windows and effects"
 msgstr "Fenêtres et effets"
@@ -5047,6 +5132,196 @@ msgstr "Appli par défaut modifiée pour %1"
 msgctxt "said by a Helper"
 msgid "%1 and %2 more"
 msgstr "%1 et %2 autres"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "on"
+msgstr "activé"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "off"
+msgstr "désactivé"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Black"
+msgstr "Noir"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "White"
+msgstr "Blanc"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Gray"
+msgstr "Gris"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Red"
+msgstr "Rouge"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Orange"
+msgstr "Orange"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Yellow"
+msgstr "Jaune"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Green"
+msgstr "Vert"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Teal"
+msgstr "Sarcelle"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Blue"
+msgstr "Bleu"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Purple"
+msgstr "Violet"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pink"
+msgstr "Rose vif"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 scale"
+msgstr "%1 : échelle"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 resolution"
+msgstr "%1 : résolution"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 rotation"
+msgstr "%1 : rotation"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 position"
+msgstr "%1 : position"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Font"
+msgstr "Police"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Fixed width font"
+msgstr "Police à chasse fixe"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Small font"
+msgstr "Petite police"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 effect"
+msgstr "Effet %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Night Light"
+msgstr "Lumière nocturne"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Shortcut for %1"
+msgstr "Raccourci de %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Accent color"
+msgstr "Couleur d'accent"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pointer"
+msgstr "Pointeur"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Pointer size"
+msgstr "Taille du pointeur"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Keyboard layouts"
+msgstr "Dispositions du clavier"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Locking by itself"
+msgstr "Verrouillage automatique"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Locking after sleep"
+msgstr "Verrouillage après la veille"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Screen locks"
+msgstr "Verrouillage de l'écran"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Default app for %1"
+msgstr "Appli par défaut pour %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1, the %2"
+msgstr "%1 : %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 can't be put back from here."
+msgstr "Impossible à réinitialiser d'ici : %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The wallpaper from before, %1, isn't on this computer any more."
+msgstr "Le fond d'écran d'avant, %1, n'est plus sur cet ordinateur."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It is as it was already."
+msgstr "C'est déjà comme avant."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back: %1"
+msgstr "Réinitialisé : %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back %1 settings"
+msgstr "Réglages réinitialisés : %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You asked for it back as it was before %1."
+msgstr "Vous vouliez le retrouver tel qu'avant %1."
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
@@ -7032,6 +7307,651 @@ msgstr "Gardée en note."
 msgctxt "said by a Helper"
 msgid "Notes didn't open. The note is in its Ask folder."
 msgstr "Notes ne s'est pas ouvert. La note est dans son dossier Ask."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Storage"
+msgstr "Stockage"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Focus"
+msgstr "Ne pas déranger"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs"
+msgstr "Programmes Windows"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shuffle trial"
+msgstr "Essai de Shuffle"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing needs a look"
+msgstr "Rien à regarder"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Checked just now"
+msgstr "Vérifié à l'instant"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting since today"
+msgstr "En attente depuis aujourd'hui"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting since yesterday"
+msgstr "En attente depuis hier"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting for %1 days"
+msgstr "En attente depuis %1 jours"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated today"
+msgstr "Dernière mise à jour aujourd'hui"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated yesterday"
+msgstr "Dernière mise à jour hier"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated %1 days ago"
+msgstr "Dernière mise à jour il y a %1 jours"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "filling about %1 a day"
+msgstr "se remplit d'environ %1 par jour"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up today"
+msgstr "Sauvegardé aujourd'hui"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up yesterday"
+msgstr "Sauvegardé hier"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backed up %1 days ago"
+msgstr "Sauvegardé il y a %1 jours"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "To %1"
+msgstr "Vers %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is for Windows"
+msgstr "%1 est pour Windows"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs don't run here. Find a Linux app that does the same"
+msgstr "Les programmes Windows ne fonctionnent pas ici. Trouvez une appli Linux qui fait la même chose"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows programs don't run here. Find the Linux version of %1"
+msgstr "Les programmes Windows ne fonctionnent pas ici. Trouvez la version Linux de %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Find a Linux app"
+msgstr "Trouver une appli Linux"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Find %1"
+msgstr "Trouver %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 notification"
+msgstr "1 notification"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 notifications"
+msgstr "%1 notifications"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "While you were sharing"
+msgstr "Pendant votre partage"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "While you were focused"
+msgstr "Pendant Ne pas déranger"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not now"
+msgstr "Pas maintenant"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open"
+msgstr "Ouvrir"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your trial has ended"
+msgstr "Votre essai est terminé"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 day left"
+msgstr "Plus que 1 jour"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 days left"
+msgstr "Plus que %1 jours"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files. Add a key any time to bring Shuffle back."
+msgstr "Shuffle reste actif jusqu'à votre déconnexion. Ensuite, ce PC ouvre KDE Plasma tel quel, avec toutes vos applis et tous vos fichiers. Ajoutez une clé à tout moment pour retrouver Shuffle."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps every app and file."
+msgstr "Votre essai se termine le %1. Sans clé, ce PC passe à KDE Plasma tel quel et garde toutes les applis et tous les fichiers."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Add key"
+msgstr "Ajouter une clé"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Buy Shuffle"
+msgstr "Acheter Shuffle"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Switch now"
+msgstr "Changer maintenant"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Everything, with a restore point first"
+msgstr "Tout, avec d'abord un point de restauration"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The system and your apps"
+msgstr "Le système et vos applis"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Add the app store"
+msgstr "Ajouter la Logithèque"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Discover, with Flathub's apps"
+msgstr "Discover, avec les applis de Flathub"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Install an app"
+msgstr "Installer une appli"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Say what you need, or remove one"
+msgstr "Dites ce qu'il vous faut, ou supprimez-en une"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your apps"
+msgstr "Vos applis"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The apps you added, biggest first"
+msgstr "Les applis que vous avez ajoutées, les plus grosses d'abord"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old copies and leftovers"
+msgstr "Anciennes copies et restes"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Tidy up Downloads"
+msgstr "Ranger Téléchargements"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old downloads and copies, to the Trash"
+msgstr "Anciens téléchargements et copies, à la corbeille"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Health check"
+msgstr "Bilan de santé"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A look over the computer"
+msgstr "Un tour d'horizon de l'ordinateur"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Downloads checked, and what starts by itself"
+msgstr "Les téléchargements vérifiés, et ce qui démarre tout seul"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What changed"
+msgstr "Ce qui a changé"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undo, or go back to before"
+msgstr "Annuler, ou revenir à l'état d'avant"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Go back to an earlier state"
+msgstr "Revenir à un état antérieur"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your files on another drive, and back again"
+msgstr "Vos fichiers sur un autre disque, et retour"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Report a problem"
+msgstr "Signaler un problème"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What this computer knows, for you to read and send"
+msgstr "Ce que cet ordinateur sait, à lire et à envoyer"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring your things"
+msgstr "Transférer vos affaires"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Files and setup from another system"
+msgstr "Fichiers et réglages d'un autre système"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Check this PC"
+msgstr "Vérifier ce PC"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "See what works, and share it if you like"
+msgstr "Voyez ce qui fonctionne, et partagez-le si vous voulez"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Automations"
+msgstr "Automatisations"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from earlier today?"
+msgstr "Rouvrir 1 appli de tout à l'heure ?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from yesterday?"
+msgstr "Rouvrir 1 appli d'hier ?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back 1 app from %1?"
+msgstr "Rouvrir 1 appli du %1 ?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from earlier today?"
+msgstr "Rouvrir %1 applis de tout à l'heure ?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from yesterday?"
+msgstr "Rouvrir %1 applis d'hier ?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back %1 apps from %2?"
+msgstr "Rouvrir %1 applis du %2 ?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Each one goes back to its place"
+msgstr "Chacune reprend sa place"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Bring back"
+msgstr "Rouvrir"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open %1 when you sign in?"
+msgstr "Ouvrir %1 à votre connexion ?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You've started with these %1 times"
+msgstr "Vous avez commencé avec elles %1 fois"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Yes, each time"
+msgstr "Oui, à chaque fois"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "three"
+msgstr "trois"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "four"
+msgstr "quatre"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "five"
+msgstr "cinq"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "six"
+msgstr "six"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "seven"
+msgstr "sept"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "eight"
+msgstr "huit"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "nine"
+msgstr "neuf"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Home drive"
+msgstr "Disque de vos fichiers"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Downloads and Desktop"
+msgstr "Téléchargements et Bureau"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Devices"
+msgstr "Appareils"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Desktop settings"
+msgstr "Réglages du bureau"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Health"
+msgstr "Santé"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Notifications"
+msgstr "Notifications"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not looking"
+msgstr "Ne regarde pas"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not looked yet"
+msgstr "Pas encore regardé"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How full it is, out of %1. Not what fills it."
+msgstr "S'il est plein, sur %1. Pas ce qui le remplit."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How full it is. Not what fills it."
+msgstr "S'il est plein. Pas ce qui le remplit."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Every 30 minutes"
+msgstr "Toutes les 30 minutes"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How many wait, for the computer and your apps."
+msgstr "Combien attendent, pour l'ordinateur et vos applis."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Every 6 hours"
+msgstr "Toutes les 6 heures"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Their size. It reads names only to spot Windows installers."
+msgstr "Leur taille. Il ne lit les noms que pour repérer les installateurs Windows."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When files arrive, and every 30 minutes"
+msgstr "Quand des fichiers arrivent, et toutes les 30 minutes"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 connected"
+msgstr "Connectés : %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The names of printers, drives, controllers, screens and paired Bluetooth."
+msgstr "Les noms des imprimantes, disques, manettes, écrans et appareils Bluetooth associés."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When you connect one"
+msgstr "Quand vous en connectez un"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 change kept"
+msgstr "1 changement conservé"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 changes kept"
+msgstr "%1 changements conservés"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The value before and after. It can’t tell which app did it."
+msgstr "La valeur avant et après. Il ne peut pas dire quelle appli l'a fait."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When one changes"
+msgstr "Quand l'un d'eux change"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only how many"
+msgstr "Seulement leur nombre"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "How many wait during Do Not Disturb. Never what they say."
+msgstr "Combien attendent pendant Ne pas déranger. Jamais ce qu'elles disent."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "During Do Not Disturb"
+msgstr "Pendant Ne pas déranger"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Services that stopped, the battery, and the rest of what Health check lists."
+msgstr "Les services arrêtés, la batterie, et le reste de ce que liste le Bilan de santé."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Once a week"
+msgstr "Une fois par semaine"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "On guard"
+msgstr "Monte la garde"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New downloads, what starts by itself, and who opens saved passwords."
+msgstr "Les nouveaux téléchargements, ce qui démarre tout seul, et qui ouvre les mots de passe enregistrés."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Always"
+msgstr "Toujours"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 setting changed"
+msgstr "1 réglage modifié"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 settings changed"
+msgstr "%1 réglages modifiés"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1% full"
+msgstr "Plein à %1 %"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "They hold %1"
+msgstr "Ils occupent %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Couldn’t check, will try again"
+msgstr "Vérification impossible, nouvel essai plus tard"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Couldn’t look, will try again"
+msgstr "Impossible de regarder, nouvel essai plus tard"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Up to date"
+msgstr "À jour"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 waiting"
+msgstr "%1 en attente"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "All good"
+msgstr "Tout va bien"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 problem"
+msgstr "1 problème"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 problems"
+msgstr "%1 problèmes"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New printer, %1"
+msgstr "Nouvelle imprimante, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New Bluetooth device, %1"
+msgstr "Nouvel appareil Bluetooth, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New game controller, %1"
+msgstr "Nouvelle manette, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New screen, %1"
+msgstr "Nouvel écran, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New drive, %1"
+msgstr "Nouveau disque, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question"
+msgstr "Votre question"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question and 1 thing it read"
+msgstr "Votre question et 1 chose qu'il a lue"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your question and %1 things it read"
+msgstr "Votre question et %1 choses qu'il a lues"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be done from here."
+msgstr "Impossible de le faire d'ici."
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
