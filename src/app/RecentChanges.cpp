@@ -19,6 +19,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <memory>
 
 namespace splitrock {
 
@@ -268,7 +269,9 @@ QVariantMap RecentChanges::Item::toMap(const QDate &today) const
             {QStringLiteral("confirmTitle"), confirmTitle},
             {QStringLiteral("confirmSub"), confirmSub},
             {QStringLiteral("confirmLines"), confirmLines},
-            {QStringLiteral("password"), password}};
+            {QStringLiteral("password"), password},
+            {QStringLiteral("parts"), parts},
+            {QStringLiteral("settings"), settings}};
 }
 
 QString RecentChanges::Item::way() const
@@ -410,7 +413,14 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         item.kind = QStringLiteral("own");
         item.title = record.proposal.title;
         item.change = record.id;
-        if (record.status == QLatin1String("undone")) {
+        // The person's own Put back, from here or from Core's corner, says so.
+        const bool back = record.proposal.title.startsWith(QLatin1String("Put back"));
+        item.password = record.pre > 0 && record.post > record.pre;
+        if (record.status == QLatin1String("undone") && back) {
+            item.detail = QStringLiteral("Undone %1").arg(lowerFirst(dayWords(record.undone.date(), today)));
+        } else if (record.status == QLatin1String("done") && back) {
+            item.detail = QStringLiteral("You put it back, at %1").arg(SettingRows::timeWords(record.made));
+        } else if (record.status == QLatin1String("undone")) {
             item.detail = QStringLiteral("Put back %1").arg(lowerFirst(dayWords(record.undone.date(), today)));
         } else if (record.status == QLatin1String("failed")) {
             item.detail = QStringLiteral("Tried from a card, and it didn't work");
@@ -506,6 +516,39 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             }
             return lines.join(QLatin1Char('\n'));
         };
+        // The same for a place that shows and searches them all: known parts
+        // by their names, first, and versions without the packager's number
+        // where that isn't what changed.
+        const auto partList = [&apps](const Day &day, const QStringList &names) {
+            QStringList known;
+            QStringList rest;
+            const auto shortened = [](const QString &version) {
+                static const QRegularExpression packaging(QStringLiteral(R"(^(\d+:)?(.+?)-[\d.]+$)"));
+                const QRegularExpressionMatch m = packaging.match(version);
+                return m.hasMatch() ? m.captured(2) : version;
+            };
+            for (const QString &name : names) {
+                QString said = apps.value(name);
+                if (said.isEmpty())
+                    said = noticeable({{name, QString()}}).value(0);
+                if (said.startsWith(QLatin1String("the ")))
+                    said.remove(0, 4);
+                if (!said.isEmpty())
+                    said[0] = said.at(0).toUpper();
+                const QString versions = day.versions.value(name);
+                const bool both = versions.contains(QLatin1String(" -> "));
+                QString before = both ? versions.section(QStringLiteral(" -> "), 0, 0) : day.removed.contains(name) ? versions : QString();
+                QString after = both ? versions.section(QStringLiteral(" -> "), 1) : day.removed.contains(name) ? QString() : versions;
+                if (shortened(before) != shortened(after)) {
+                    before = shortened(before);
+                    after = shortened(after);
+                }
+                const QString full = said.isEmpty() || said.compare(name, Qt::CaseInsensitive) == 0 ? (said.isEmpty() ? name : said)
+                                                                                                 : QStringLiteral("%1 (%2)").arg(said, name);
+                (said.isEmpty() ? rest : known).append(QStringList{full, before, after}.join(QLatin1Char('\t')));
+            }
+            return known + rest;
+        };
         // How many of the versions from before are still in pacman's cache.
         const auto inCache = [&cache](const QString &name, const QString &version) {
             const QString prefix = name + QLatin1Char('-') + version + QLatin1Char('-');
@@ -553,6 +596,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                             : (noticed.isEmpty() ? QStringLiteral("Nothing a person would notice by name")
                                                  : QStringLiteral("Including %1").arg(listed(noticed, QStringLiteral("others"))))
                                   + QStringLiteral(" · ") + at;
+                item.parts = partList(day, day.updated.keys());
                 item.action = backAction;
                 item.actionLabel = backLabel;
                 item.question = QStringLiteral("My computer updated %1 parts of the system %2%3. Could that be why "
@@ -584,6 +628,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 item.detail = names.isEmpty() || day.parts.isEmpty() ? at
                             : day.parts.size() == 1 ? QStringLiteral("And 1 part of the system · ") + at
                                                     : QStringLiteral("And %1 parts of the system · %2").arg(day.parts.size()).arg(at);
+                item.parts = partList(day, day.installed + day.parts);
                 item.action = backAction;
                 item.actionLabel = backLabel;
                 item.question = QStringLiteral("I installed %1 %2. Could that be why something stopped working?")
@@ -613,6 +658,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 item.detail = names.isEmpty() || parts == 0 ? at
                             : parts == 1 ? QStringLiteral("And 1 part of the system · ") + at
                                          : QStringLiteral("And %1 parts of the system · %2").arg(parts).arg(at);
+                item.parts = partList(day, day.removed);
                 item.action = backAction;
                 item.actionLabel = backLabel;
                 item.question = QStringLiteral("These were removed from my computer %1: %2. Could that be why something "
@@ -804,6 +850,17 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         item.detail = row.detail;
         item.page = row.page;
         item.exact = row.exact;
+        for (const SettingsChange &change : row.changes) {
+            const SettingRows::Sides sides = SettingRows::sides(change);
+            item.settings.append(QVariantMap{{QStringLiteral("id"), SettingRows::partId(row.id, change)},
+                                             {QStringLiteral("title"), SettingRows::words(change).title},
+                                             {QStringLiteral("was"), sides.was},
+                                             {QStringLiteral("now"), sides.now},
+                                             {QStringLiteral("show"), sides.show},
+                                             {QStringLiteral("wasValue"), sides.wasValue},
+                                             {QStringLiteral("nowValue"), sides.nowValue},
+                                             {QStringLiteral("putBack"), SettingRows::canPutBack(change, QStringLiteral("split-rock"))}});
+        }
         item.question = row.question;
         item.help = row.question + QStringLiteral("\n\nExactly, in ~/.config:\n- ") + row.exact.join(QStringLiteral("\n- "));
         if (row.alreadyBack) {
@@ -987,6 +1044,53 @@ QString RecentChanges::question() const
                           "weeks, newest first:\n%1Which of these could be the cause, and what should I do?").arg(list);
 }
 
+// The value each setting has now, each file read once.
+static SettingRows::Current currentValues(const SettingsHistory &history)
+{
+    auto read = std::make_shared<QHash<QString, QMap<QString, QMap<QString, QString>>>>();
+    return [history, read](const SettingsChange &change, bool *set) {
+        if (!read->contains(change.file)) {
+            QFile file(history.pathOf(change.file));
+            const QByteArray text = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+            read->insert(change.file, change.file == QLatin1String("kwinoutputconfig.json") ? SettingsHistory::readOutputs(text)
+                                                                                           : SettingsHistory::readIni(text));
+        }
+        const QMap<QString, QString> keys = read->value(change.file).value(change.group);
+        *set = keys.contains(change.key);
+        return keys.value(change.key);
+    };
+}
+
+std::optional<ChangeProposal> RecentChanges::putBackAll(const QStringList &ids, QString *why)
+{
+    readSettings();
+    QList<SettingsChange> chosen;
+    for (const QString &id : ids) {
+        const qsizetype before = chosen.size();
+        for (const SettingRow &row : std::as_const(m_settings)) {
+            for (const SettingsChange &change : row.changes) {
+                if ((id == row.id || id == SettingRows::partId(row.id, change)) && !chosen.contains(change))
+                    chosen.append(change);
+            }
+        }
+        const bool known = chosen.size() > before || std::any_of(m_settings.cbegin(), m_settings.cend(), [&id](const SettingRow &row) {
+            return id == row.id || id.startsWith(row.id + QLatin1Char('#'));
+        });
+        if (!known) {
+            if (why)
+                *why = QStringLiteral("That change isn't in the list any more.");
+            return std::nullopt;
+        }
+    }
+    if (chosen.isEmpty())
+        return std::nullopt;
+    const QString configHome = m_configHome.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                                                      : m_configHome;
+    const SettingsHistory history(m_historyFolder.isEmpty() ? SettingsHistory::defaultFolder() : m_historyFolder, configHome);
+    return SettingRows::putBack(chosen, m_program.isEmpty() ? QCoreApplication::applicationFilePath() : m_program,
+                                currentValues(history), why);
+}
+
 void RecentChanges::readSettings()
 {
     const QString configHome = m_configHome.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
@@ -998,20 +1102,7 @@ void RecentChanges::readSettings()
         history.look(QDateTime::currentDateTime());
     m_keptSince = history.keptSince();
     const QString program = m_program.isEmpty() ? QCoreApplication::applicationFilePath() : m_program;
-    // The value each setting has now, for a row put back already.
-    QHash<QString, QMap<QString, QMap<QString, QString>>> read;
-    const auto current = [&history, &read](const SettingsChange &change, bool *set) {
-        if (!read.contains(change.file)) {
-            QFile file(history.pathOf(change.file));
-            const QByteArray text = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-            read.insert(change.file, change.file == QLatin1String("kwinoutputconfig.json") ? SettingsHistory::readOutputs(text)
-                                                                                          : SettingsHistory::readIni(text));
-        }
-        const QMap<QString, QString> keys = read.value(change.file).value(change.group);
-        *set = keys.contains(change.key);
-        return keys.value(change.key);
-    };
-    m_settings = SettingRows::rows(history.changes(QDateTime::currentDateTime().addDays(-Days)), program, current);
+    m_settings = SettingRows::rows(history.changes(QDateTime::currentDateTime().addDays(-Days)), program, currentValues(history));
 }
 
 void RecentChanges::check()

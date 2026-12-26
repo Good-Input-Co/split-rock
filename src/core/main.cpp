@@ -398,6 +398,30 @@ void readHistory(std::function<void(const std::optional<QList<QVariantMap>> &)> 
     process->start(splitRockProgram(), {QStringLiteral("--look"), QStringLiteral("changes")});
 }
 
+// Runs Split Rock's own program to put settings back, or to undo a change,
+// and hands on how it went.
+void changeWith(const QStringList &arguments, std::function<void(const ChangeEnd &)> ended)
+{
+    auto *process = new QProcess(QCoreApplication::instance());
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    // The change is stopped by its own limit, two minutes, long before this.
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    QObject::connect(limit, &QTimer::timeout, process, &QProcess::kill);
+    QObject::connect(process, &QProcess::finished, process, [process, ended] {
+        process->deleteLater();
+        ended(readChangeEnd(process->readAllStandardOutput()));
+    });
+    QObject::connect(process, &QProcess::errorOccurred, process, [process, ended](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        process->deleteLater();
+        ended(readChangeEnd({}));
+    });
+    limit->start(std::chrono::minutes(4));
+    process->start(splitRockProgram(), arguments);
+}
+
 // What the folders hold, folders inside them too, in kilobytes; links are not
 // followed. It stops counting at a hundred thousand files, which is enough to
 // say a folder is big.
@@ -702,6 +726,12 @@ int main(int argc, char **argv)
         kadunceLayouts.arrange(groups, std::move(armed), std::move(done));
     };
     hooks.readHistory = readHistory;
+    hooks.putBack = [](const QStringList &ids, std::function<void(const ChangeEnd &)> ended) {
+        changeWith(QStringList{QStringLiteral("--put-back")} + ids, std::move(ended));
+    };
+    hooks.undoChange = [](const QString &record, std::function<void(const ChangeEnd &)> ended) {
+        changeWith({QStringLiteral("--undo-change"), record}, std::move(ended));
+    };
     Core desk(parser.isSet(folderOption) ? parser.value(folderOption) : Core::defaultFolder(),
               parser.isSet(settingsOption) ? parser.value(settingsOption) : Core::defaultSettings(), hooks);
     core = &desk;

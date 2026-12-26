@@ -450,7 +450,9 @@ private Q_SLOTS:
         const QByteArray printed = R"({"look":"changes","version":1,"found":{"whole":true,"items":[
             {"id":"set-1","at":"2026-10-14T21:40:00Z","day":"Yesterday","kind":"settings","title":"Built-in screen: scale 175% to 200%",
              "detail":"Displays · 9:40 pm · Back as it was","action":"putback","actionLabel":"Put back","way":"The value from before is kept.",
-             "exact":["kwinoutputconfig.json [eDP-1] scale: 1.75 to 2"],"password":false},
+             "exact":["kwinoutputconfig.json [eDP-1] scale: 1.75 to 2"],"password":false,
+             "parts":["Mesa\t1\t2"],"settings":[{"id":"set-1#eDP-1/scale","title":"Scale","was":"175%","now":"200%","putBack":true},
+                                               {"id":"set-1#eDP-1/hdr","title":"HDR","was":"Off","now":"On","putBack":false}]},
             {"title":"No id"}]}})";
         const auto list = readHistoryLook(printed);
         QVERIFY(list);
@@ -464,7 +466,18 @@ private Q_SLOTS:
         Desk d;
         int reads = 0;
         std::function<void(const std::optional<QList<QVariantMap>> &)> answer;
+        QStringList put;
+        QStringList undone;
+        std::function<void(const ChangeEnd &)> over;
         d.wire = [&](Core::Hooks &hooks) {
+            hooks.putBack = [&](const QStringList &ids, std::function<void(const ChangeEnd &)> ended) {
+                put += ids;
+                over = std::move(ended);
+            };
+            hooks.undoChange = [&](const QString &record, std::function<void(const ChangeEnd &)> ended) {
+                undone.append(record);
+                over = std::move(ended);
+            };
             hooks.readHistory = [&](std::function<void(const std::optional<QList<QVariantMap>> &)> answered) {
                 ++reads;
                 answer = std::move(answered);
@@ -510,6 +523,34 @@ private Q_SLOTS:
         QCOMPARE(d.opened, QStringList{QStringLiteral("changes: set-1")});
         QVERIFY(!d.core->openChange(QStringLiteral("set-2; rm")));
         QCOMPARE(d.opened.size(), 1);
+
+        // Put back takes only what the history lists as able to go back, one
+        // at a time, and Undo only what was made here.
+        QCOMPARE(d.core->history().constFirst().value(QStringLiteral("parts")).toStringList().size(), 1);
+        QSignalSpy ended(d.core.get(), &Core::changeEnded);
+        QVERIFY(!d.core->putBack({}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1"), QStringLiteral("set-2; rm")}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1#eDP-1/hdr")}));
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c1")));
+        QVERIFY(put.isEmpty());
+        QVERIFY(d.core->putBack({QStringLiteral("set-1#eDP-1/scale")}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1")}));
+        QCOMPARE(put, QStringList{QStringLiteral("set-1#eDP-1/scale")});
+        std::exchange(over, nullptr)({true, {}, QStringLiteral("own-c1")});
+        QCOMPARE(ended.size(), 1);
+        QCOMPARE(ended.constFirst().at(3).toString(), QStringLiteral("own-c1"));
+        // The history is read again, and Undo works before it is in.
+        QCOMPARE(reads, 7);
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c2")));
+        QVERIFY(d.core->undoChange(QStringLiteral("own-c1")));
+        QCOMPARE(undone, QStringList{QStringLiteral("c1")});
+        std::exchange(over, nullptr)({true, {}, {}});
+        QCOMPARE(ended.size(), 2);
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c1")));
+
+        const ChangeEnd end = readChangeEnd(R"({"version":1,"ok":true,"said":"","id":"own-c1"})");
+        QVERIFY(end.ok && end.id == QLatin1String("own-c1"));
+        QVERIFY(!readChangeEnd("killed").ok && !readChangeEnd("killed").said.isEmpty());
     }
 
     // The person's words on their way to Codex, until the answer is in or

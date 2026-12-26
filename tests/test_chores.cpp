@@ -2405,11 +2405,11 @@ private Q_SLOTS:
         QCOMPARE(effects.page, QStringLiteral("kcm_kwin_effects"));
         QCOMPARE(effects.putBack.files.size(), 1);
 
-        // The look opens its own page in Settings, until putting it back live
-        // is proven; its help says exactly what changed.
+        // A colour scheme goes back with Plasma's own tool; its help says
+        // exactly what changed.
         const SettingRow look = byArea.value(QStringLiteral("Look, colors and fonts"));
         QCOMPARE(look.title, QStringLiteral("Colors changed from Breeze Dark to Breeze Light"));
-        QCOMPARE(look.way, QStringLiteral("settings"));
+        QCOMPARE(look.way, QStringLiteral("putback"));
         QCOMPARE(look.page, QStringLiteral("kcm_colors"));
         QVERIFY(look.question.contains(QLatin1String("Colors changed from Breeze Dark to Breeze Light")));
 
@@ -2507,7 +2507,141 @@ private Q_SLOTS:
         QCOMPARE(scaleItem.confirmTitle, QStringLiteral("Put it back as it was?"));
         QVERIFY(scaleItem.confirmSub.contains(QLatin1String("No password needed")));
         QVERIFY(scaleItem.help.contains(QLatin1String("kwinoutputconfig.json [eDP-1] scale: 1.75 to 1.5")));
-        QCOMPARE(items.value(QStringLiteral("Colors changed from Breeze Dark to Breeze Light")).action, QStringLiteral("settings"));
+        QCOMPARE(items.value(QStringLiteral("Colors changed from Breeze Dark to Breeze Light")).action, QStringLiteral("putback"));
+        const QVariantMap scale = scaleItem.settings.value(0).toMap();
+        QCOMPARE(scale.value(QStringLiteral("was")).toString(), QStringLiteral("175%"));
+        QCOMPARE(scale.value(QStringLiteral("now")).toString(), QStringLiteral("150%"));
+        QCOMPARE(scale.value(QStringLiteral("show")).toString(), QStringLiteral("scale"));
+        QCOMPARE(scale.value(QStringLiteral("wasValue")).toString(), QStringLiteral("1.75"));
+        QVERIFY(scale.value(QStringLiteral("putBack")).toBool());
+    }
+
+    // Put back from the place that shows Core's history: one setting or
+    // several, and Undo brings back what each was a moment before.
+    void settingsGoBackTogetherAndKeepWhatTheyWere()
+    {
+        const QString program = QStringLiteral("/usr/bin/split-rock");
+        const QDateTime at(QDate(2026, 10, 21), QTime(9, 14));
+        const auto setting = [&at](const char *file, const char *group, const char *key, const char *before, const char *after, int later) {
+            return SettingsChange{at.addSecs(later), QLatin1String(file), QLatin1String(group), QLatin1String(key),
+                                  QLatin1String(before), QLatin1String(after), true, true};
+        };
+        const SettingsChange first = setting("kscreenlockerrc", "Daemon", "Timeout", "5", "10", 0);
+        const SettingsChange second = setting("kscreenlockerrc", "Daemon", "Timeout", "10", "15", 4000);
+        const SettingsChange blur = setting("kwinrc", "Plugins", "blurEnabled", "true", "false", 60);
+        const SettingsChange accent = setting("kdeglobals", "General", "AccentColor", "61,174,233", "224,85,154", 90);
+        QMap<QString, QString> now{{QStringLiteral("Timeout"), QStringLiteral("30")}, {QStringLiteral("blurEnabled"), QStringLiteral("false")},
+                                   {QStringLiteral("AccentColor"), QStringLiteral("224,85,154")}};
+        const auto current = [&now](const SettingsChange &change, bool *set) {
+            *set = now.contains(change.key);
+            return now.value(change.key);
+        };
+        QString why;
+        // The same setting twice goes back to the oldest value, and Undo is
+        // to the value it has now, which neither change knew.
+        const auto lock = SettingRows::putBack({second, first}, program, current, &why);
+        QVERIFY2(lock, qPrintable(why));
+        QVERIFY(lock->command.contains(QLatin1String("-- '5'")));
+        QVERIFY(!lock->command.contains(QLatin1String("-- '10'")));
+        QVERIFY(lock->undo.contains(QLatin1String("-- '30'")));
+        QVERIFY(lock->title.startsWith(QLatin1String("Put back: ")));
+
+        const auto three = SettingRows::putBack({first, blur, accent}, program, current, &why);
+        QVERIFY2(three, qPrintable(why));
+        QCOMPARE(three->title, QStringLiteral("Put back 3 settings"));
+        QVERIFY(three->command.contains(QLatin1String("plasma-apply-colorscheme --accent-color '#3daee9'")));
+        QVERIFY(three->undo.contains(QLatin1String("'#e0559a'")));
+        QCOMPARE(three->files.size(), 3);
+        QVERIFY2(three->elevation().isEmpty(), qPrintable(three->elevation()));
+
+        // Whatever fails, the rest is tried, and the whole says it failed.
+        // Here one of KDE's tools always fails.
+        QTemporaryDir home;
+        for (const auto &[tool, body] : std::initializer_list<std::pair<const char *, const char *>>{
+                 {"kwriteconfig6", "echo wrote >>trace; false"}, {"plasma-apply-colorscheme", "echo colored >>trace"}, {"qdbus6", "true"}}) {
+            QFile file(home.filePath(QLatin1String(tool)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QByteArray("#!/bin/sh\n") + body + "\n");
+            file.close();
+            QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        }
+        QProcess shell;
+        shell.setWorkingDirectory(home.path());
+        shell.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("PATH=%1:$PATH; ").arg(home.path()) + three->command});
+        QVERIFY(shell.waitForFinished());
+        QCOMPARE(shell.exitCode(), 1);
+        QFile traced(home.filePath(QStringLiteral("trace")));
+        QVERIFY(traced.open(QIODevice::ReadOnly));
+        QCOMPARE(traced.readAll(), QByteArray("wrote\nwrote\nwrote\n"));
+
+        // As it was already, not able to go back, or a wallpaper that is
+        // gone: nothing, and why.
+        now[QStringLiteral("Timeout")] = QStringLiteral("5");
+        QVERIFY(!SettingRows::putBack({first}, program, current, &why));
+        QCOMPARE(why, QStringLiteral("It is as it was already."));
+        QVERIFY(!SettingRows::putBack({blur, setting("kcminputrc", "Mouse", "cursorTheme", "breeze", "Bibata", 0)}, program, {}, &why));
+        QVERIFY2(why.endsWith(QLatin1String("can't be put back from here.")), qPrintable(why));
+        const SettingsChange wallpaper = setting("plasma-org.kde.plasma.desktop-appletsrc", "Containments][1][Wallpaper][org.kde.image][General",
+                                                 "Image", "file:///nowhere/lake.jpg", "file:///nowhere/hills.jpg", 0);
+        QVERIFY(!SettingRows::putBack({wallpaper}, program, {}, &why));
+        QCOMPARE(why, QStringLiteral("The wallpaper from before, lake.jpg, isn't on this computer any more."));
+
+        // Each side in words.
+        QCOMPARE(SettingRows::sides(accent).was, QStringLiteral("Blue"));
+        QCOMPARE(SettingRows::sides(accent).now, QStringLiteral("Pink"));
+        QCOMPARE(SettingRows::sides(blur).was, QStringLiteral("On"));
+        QCOMPARE(SettingRows::sides(first).now, QStringLiteral("10 minutes"));
+        QCOMPARE(SettingRows::sides(wallpaper).wasValue, QStringLiteral("/nowhere/lake.jpg"));
+        // A scheme writes every colour out; only its name is a change.
+        QVERIFY(!SettingRows::words(setting("kdeglobals", "Colors:Button", "BackgroundNormal", "1,2,3", "4,5,6", 0)).meaningful);
+    }
+
+    // The ids alone say what goes back, read from Core's copies.
+    void aSettingGoesBackByItsName()
+    {
+        QTemporaryDir folder;
+        QTemporaryDir config;
+        const auto write = [&config](const QByteArray &text) {
+            QFile file(config.filePath(QStringLiteral("kwinrc")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        write("[Plugins]\nblurEnabled=true\nzoomEnabled=true\n");
+        SettingsHistory history(folder.path(), config.path());
+        const QDateTime now = QDateTime::currentDateTime();
+        history.look(now.addSecs(-600));
+        write("[Plugins]\nblurEnabled=false\nzoomEnabled=false\n");
+        QCOMPARE(history.look(now.addSecs(-300)).size(), 2);
+
+        RecentChanges recent;
+        recent.setSettingsHistory(folder.path(), config.path());
+        recent.setOnlyReads(true);
+        recent.setProgram(QStringLiteral("/usr/bin/split-rock"));
+        const QString row = SettingRows::rows(history.changes(), QStringLiteral("split-rock")).constFirst().id;
+        const auto both = recent.putBackAll({row});
+        QVERIFY(both);
+        QCOMPARE(both->title, QStringLiteral("Put back 2 settings"));
+        const auto one = recent.putBackAll({row + QStringLiteral("#Plugins/zoomEnabled")});
+        QVERIFY(one);
+        QVERIFY(one->command.contains(QLatin1String("zoomEnabled")) && !one->command.contains(QLatin1String("blurEnabled")));
+        QString why;
+        QVERIFY(!recent.putBackAll({row, QStringLiteral("setting-kwinrc-1; rm -r ~")}, &why));
+        QCOMPARE(why, QStringLiteral("That change isn't in the list any more."));
+    }
+
+    // Everything an update brought is there to search, known parts first.
+    void anUpdateSaysEveryPart()
+    {
+        const QDateTime now(QDate(2026, 10, 21), QTime(12, 0));
+        const QString look = QStringLiteral("@@ pacman\n"
+                                            "[2026-10-21T09:00:00+0000] [ALPM] upgraded bluez (5.84-1 -> 5.85-1)\n"
+                                            "[2026-10-21T09:00:00+0000] [ALPM] upgraded aalib (1.4rc5-18 -> 1.4rc5-19)\n"
+                                            "[2026-10-21T09:00:00+0000] [ALPM] upgraded mesa (1:26.3.1-1 -> 1:26.3.2-1)\n@@ end\n");
+        const RecentChanges::Look read = RecentChanges::readLook(look, {}, now);
+        QCOMPARE(read.items.size(), 1);
+        QCOMPARE(read.items.constFirst().parts,
+                 (QStringList{QStringLiteral("Bluetooth (bluez)\t5.84\t5.85"), QStringLiteral("Graphics drivers (mesa)\t26.3.1\t26.3.2"),
+                              QStringLiteral("aalib\t1.4rc5-18\t1.4rc5-19")}));
     }
 
     void whatChangedOpensByNameAndUndoesFromTheCard()

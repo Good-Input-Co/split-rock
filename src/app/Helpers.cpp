@@ -158,7 +158,10 @@ bool Helpers::putBack(const QString &id)
 {
     if (choreBusy() || m_runner->busy())
         return false;
-    const std::optional<ChangeProposal> change = m_recent->putBack(id);
+    if (!m_recent->putBack(id))
+        return false;
+    // Read afresh, so Undo brings back what the setting is now.
+    const std::optional<ChangeProposal> change = m_recent->putBackAll({id});
     if (!change)
         return false;
     const QString made = m_runner->make(*change, [this](const ChangeRunner::Record &record) {

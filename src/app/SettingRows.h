@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <functional>
+#include <optional>
 
 namespace splitrock {
 
@@ -19,7 +20,8 @@ namespace splitrock {
 // tells the running desktop, as a change from a card with its own Undo, where
 // that is known to take effect live: screens' scale, mode and turn, keyboard
 // shortcuts, windows and effects, window rules, keyboard layouts, power,
-// screen lock, notifications, default apps and the wallpaper. "settings" opens
+// screen lock, notifications, default apps, the color scheme, the accent color
+// and the wallpaper. "settings" opens
 // KDE's own page for it, where the old value is shown on the row. "help"
 // copies the change, exactly, to ask someone, as for a panel's widgets.
 struct SettingRow {
@@ -68,6 +70,29 @@ public:
         bool meaningful = true;
     };
     static Words words(const SettingsChange &change);
+    // What one change was and is, a side each, in words, and as the value
+    // itself where it can be drawn. show says how: "wallpaper", its picture's
+    // path; "scale", 1.25; "color", "61,174,233"; "keys"; or empty.
+    struct Sides {
+        QString was;
+        QString now;
+        QString show;
+        QString wasValue;
+        QString nowValue;
+    };
+    static Sides sides(const SettingsChange &change);
+    // One change's own name inside its row, which stays its own however many
+    // changes join the row.
+    static QString partId(const QString &rowId, const SettingsChange &change);
+    // Its old value can be written again, live, and so can the one after it.
+    static bool canPutBack(const SettingsChange &change, const QString &program);
+    // One change that puts all these back as they were before the first of
+    // them. A setting changed more than once goes back to its oldest value
+    // here. What each is now, from current, is what Undo brings again, so a
+    // change made since is never lost. Empty, with why, when one of them
+    // can't be put back, or when all are back already.
+    static std::optional<ChangeProposal> putBack(const QList<SettingsChange> &changes, const QString &program,
+                                                 const Current &current, QString *why = nullptr);
     // The settings area of a file, as What changed says it.
     static QString area(const QString &file);
     // The command that sets one change to its value before, or after; empty

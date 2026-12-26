@@ -84,6 +84,14 @@ public:
         QString confirmSub;
         QStringList confirmLines;
         bool password = false;
+        // Each part an update, an install or a removal brought, whole: its
+        // name in words, the version before and the version after, between
+        // tabs, those a person knows first.
+        QStringList parts;
+        // Each setting in the row: id, title, was, now, show, wasValue and
+        // nowValue (SettingRows::Sides), and putBack, whether it goes back
+        // on its own.
+        QVariantList settings;
         // What the way back acts on: the setting's change, the service and
         // whether it is the system's, the Flatpak app, its installation and
         // the commit it came from.
@@ -128,6 +136,10 @@ public:
     // The change that puts a setting's row back, for the Changes list to
     // make; empty when the row has none.
     std::optional<ChangeProposal> putBack(const QString &id) const;
+    // The change that puts these settings back, one, several, or one inside a
+    // row (SettingRows::partId), read afresh from the settings as they are
+    // now; empty, with why, when it can't be. It needs no look first.
+    std::optional<ChangeProposal> putBackAll(const QStringList &ids, QString *why = nullptr);
     // A Put back being made, from the Changes list, and how it went.
     void puttingBack(const QString &id);
     void putBackDone(const ChangeRunner::Record &record);

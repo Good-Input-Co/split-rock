@@ -26,6 +26,15 @@ namespace splitrock::core {
 // at, day, kind, title, detail, exact, action, actionLabel and way for each.
 // Nothing when it isn't that.
 std::optional<QList<QVariantMap>> readHistoryLook(const QByteArray &printed);
+// How a put back or an Undo ended: what to say when it didn't work, and the
+// change's name in History, for its Undo; empty when nothing was changed.
+struct ChangeEnd {
+    bool ok = false;
+    QString said;
+    QString id;
+};
+// Reads what `split-rock --put-back` or `--undo-change` printed.
+ChangeEnd readChangeEnd(const QByteArray &printed);
 
 // Core, the front desk (docs/CORE.md): it looks at the computer on a schedule,
 // writes what it saw in a logbook the person can read, and tells the desktop's
@@ -112,6 +121,10 @@ public:
         // Reads what changed on this computer lately, as the What changed
         // Helper lists it; nothing when it couldn't be read.
         std::function<void(std::function<void(const std::optional<QList<QVariantMap>> &)> answered)> readHistory;
+        // Puts settings back as they were, by their names in the history, or
+        // undoes a change made here, by its record's name.
+        std::function<void(const QStringList &ids, std::function<void(const ChangeEnd &)> ended)> putBack;
+        std::function<void(const QString &record, std::function<void(const ChangeEnd &)> ended)> undoChange;
         // What the app menu calls an app, by its desktop file id.
         std::function<QString(const QString &desktopId)> appName = [](const QString &id) { return core::appName(id); };
     };
@@ -287,6 +300,14 @@ public:
     // Opens What changed at that change, where the person decides. False for
     // one not in the list.
     bool openChange(const QString &id);
+    // The person puts settings back from where they read the history: one
+    // change, one setting in it, or several at once. Only what the history
+    // lists as able to go back is taken, by its name there; changeEnded
+    // follows. False for anything else, and while another is under way.
+    bool putBack(const QStringList &ids);
+    // The same for a change made here that Undo takes back without a
+    // password.
+    bool undoChange(const QString &id);
     // Ask Codex says the person's words are on their way out of the
     // computer, and what goes with them; and that the answer came.
     void setSending(bool on, const QString &what);
@@ -331,6 +352,9 @@ Q_SIGNALS:
     void awakeChanged(bool on);
     void looking(const QString &topic, bool begun);
     void historyChanged();
+    // A put back or an Undo is over: what was asked, how it went, and the
+    // name in the history its own Undo takes, empty where there is none.
+    void changeEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo);
     void sendingChanged(bool on, const QString &what);
     void factChanged(const QVariantMap &fact);
     // The upkeep cards offered changed, as when the app store came or went.
@@ -493,6 +517,10 @@ private:
     QDateTime m_historyAt;
     bool m_historyReading = false;
     bool m_historyAgain = false;
+    // A put back or an Undo is under way.
+    bool m_changing = false;
+    // The last put back's name, before the history has it.
+    QString m_madeHere;
     bool m_sending = false;
     QString m_sendingWhat;
 };
