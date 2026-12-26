@@ -815,6 +815,17 @@ private Q_SLOTS:
         press("backupNewPassword");
         QCOMPARE(backup->stage(), QStringLiteral("change"));
         look(QStringLiteral("21-change"), QStringLiteral("backupChange"));
+
+        // A look at a slow drive never holds the window.
+        backup->back();
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        put(QStringLiteral("status.hold"), "");
+        backup->close();
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QCOMPARE(backup->stage(), QStringLiteral("looking"));
+        QVERIFY(backup->canClose());
+        backup->close();
+        QCOMPARE(backup->stage(), QString());
     }
 
     void reportAProblemSaysWhenItCouldNotBeWritten()

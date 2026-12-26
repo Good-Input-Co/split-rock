@@ -151,7 +151,8 @@ bool Backup::busy() const
 
 void Backup::close()
 {
-    if (busy())
+    // A look is dropped where it is.
+    if (!canClose())
         return;
     dropLooks();
     m_waiting.stop();
@@ -333,11 +334,12 @@ void Backup::readStatus()
                 const QString device = text(one, "device");
                 if (text(one, "id").isEmpty() || text(one, "id") != text(m_status, "drive") || !text(one, "folder").isEmpty())
                     continue;
+                m_opened.append(device);
                 ask({QStringLiteral("open"), device}, [this, device](const QJsonObject &opened) {
                     if (opened.contains(QStringLiteral("folder"))) {
-                        m_opened.append(device);
                         readStatus();
                     } else {
+                        m_opened.removeAll(device);
                         settle();
                     }
                 }, {}, true);
@@ -578,9 +580,10 @@ void Backup::findDrives(bool quietly)
         m_tried.intersect(in);
         if (!closed.isEmpty()) {
             m_tried.insert(closed);
+            m_opened.append(closed);
             ask({QStringLiteral("open"), closed}, [this, closed, quietly](const QJsonObject &opened) {
-                if (opened.contains(QStringLiteral("folder")))
-                    m_opened.append(closed);
+                if (!opened.contains(QStringLiteral("folder")))
+                    m_opened.removeAll(closed);
                 findDrives(quietly);
             }, {}, true);
             return;
