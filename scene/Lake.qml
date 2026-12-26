@@ -69,24 +69,24 @@ Item {
         }
         Part {
             drawing: Shore.HIGH
-            box: lake.strip(24, 72, 70)
+            box: lake.strip(18, 72, 70)
             transform: Translate { x: -50 + 120 * lake.clock.sway(90, 34) }
         }
         Part {
             drawing: Shore.LOW
-            box: lake.strip(66, 106, 70)
+            box: lake.strip(60, 106, 70)
             transform: Translate { x: 70 - 120 * lake.clock.sway(130, 50) }
         }
         Part {
             drawing: Shore.COVER
-            box: lake.strip(-84, 48, 70)
+            box: lake.strip(-90, 48, 70)
             opacity: lake.day.ov
             visible: opacity > 0.01
             transform: Translate { x: -50 + 120 * lake.clock.sway(70, 20) }
         }
         Part {
             drawing: Shore.GULLS
-            box: lake.strip(60, 90, 90)
+            box: lake.strip(52, 90, 90)
             visible: !lake.winter
             opacity: lake.day.dy
             transform: Translate { x: -40 + 130 * lake.clock.sway(26, 8); y: 8 - 14 * lake.clock.sway(17, 8) }

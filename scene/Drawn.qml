@@ -37,6 +37,8 @@ Item {
     // The one that shows, and the one being drawn.
     property Sheet front: first
     property Sheet back: second
+    // One that couldn't be drawn: the last one stays, and it isn't tried again.
+    property string failed
 
     // One drawing at a time: what is asked for meanwhile waits for it, and
     // only the last of it is drawn.
@@ -46,7 +48,7 @@ Item {
             second.clear()
             return
         }
-        if (back.busy || (front.asked === wanted && front.sourceSize === wantedSize))
+        if (back.busy || failed === wanted || (front.asked === wanted && front.sourceSize === wantedSize))
             return
         back.asked = wanted
         back.area = box
@@ -74,6 +76,12 @@ Item {
         onStatusChanged: {
             if (this !== part.back || (status !== Image.Ready && status !== Image.Error))
                 return
+            if (status === Image.Error) {
+                part.failed = asked
+                clear()
+                Qt.callLater(part.draw)
+                return
+            }
             const old = part.front
             part.front = this
             part.back = old

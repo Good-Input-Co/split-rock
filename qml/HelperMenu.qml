@@ -94,7 +94,7 @@ Item {
         width: root.width + 8
         height: 30
         radius: 15
-        color: root.open || press.pressed || finger.pressed ? theme.keyPressed : press.containsMouse ? theme.keyHover : "transparent"
+        color: root.open || ((press.pressed || finger.pressed) && !press.gone) ? theme.keyPressed : press.containsMouse ? theme.keyHover : "transparent"
         border.width: root.activeFocus && !root.open ? 2 : 0
         border.color: theme.accent
     }
