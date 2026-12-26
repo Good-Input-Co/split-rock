@@ -257,11 +257,11 @@ QString SettingRows::quoted(const QString &word)
     return QLatin1Char('\'') + inner + QLatin1Char('\'');
 }
 
-QString SettingRows::appName(const QString &desktopId)
+namespace
 {
-    QString id = desktopId;
-    if (!id.endsWith(QLatin1String(".desktop")))
-        id += QStringLiteral(".desktop");
+// The name an installed app's launcher shows, by its desktop file, or empty.
+QString launcherName(const QString &id)
+{
     const QString path = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, id);
     QFile file(path);
     if (!path.isEmpty() && file.open(QIODevice::ReadOnly)) {
@@ -270,7 +270,29 @@ QString SettingRows::appName(const QString &desktopId)
                 return QString::fromUtf8(line.mid(5)).trimmed();
         }
     }
-    QString name = id.chopped(8).section(QLatin1Char('.'), -1);
+    return {};
+}
+}
+
+QString SettingRows::appName(const QString &desktopId)
+{
+    QString id = desktopId;
+    if (!id.endsWith(QLatin1String(".desktop")))
+        id += QStringLiteral(".desktop");
+    const QString shown = launcherName(id);
+    return shown.isEmpty() ? capitalised(id.chopped(8).section(QLatin1Char('.'), -1)) : shown;
+}
+
+QString SettingRows::flatpakName(const QString &id)
+{
+    if (const QString shown = launcherName(id + QStringLiteral(".desktop")); !shown.isEmpty())
+        return shown;
+    // The last part names the app, unless it only says what kind of thing it is.
+    static const QStringList generic{QStringLiteral("Client"), QStringLiteral("App"), QStringLiteral("app"),
+                                     QStringLiteral("Desktop"), QStringLiteral("desktop"), QStringLiteral("Launcher")};
+    QString name = id.section(QLatin1Char('.'), -1);
+    if (generic.contains(name) && id.count(QLatin1Char('.')) >= 2)
+        name = id.section(QLatin1Char('.'), -2, -2);
     return capitalised(name);
 }
 

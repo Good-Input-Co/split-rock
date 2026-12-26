@@ -278,7 +278,7 @@ QString ourPackageOf(const QString &path, const QString &systemRoot, const QStri
         QString escaped;
         for (const QChar c : rel)
             escaped += (c.unicode() <= 32 || c == QLatin1Char('\\') || c == QLatin1Char('#'))
-                           ? QStringLiteral("\\%1").arg(c.unicode(), 3, 8, QLatin1Char('0'))
+                           ? QStringLiteral("\\%1").arg(uint(c.unicode()), 3, 8, QLatin1Char('0'))
                            : QString(c);
         const QByteArray start = "./" + escaped.toUtf8() + ' ';
         for (const QByteArray &line : unzip.readAllStandardOutput().split('\n')) {

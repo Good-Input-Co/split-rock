@@ -64,6 +64,7 @@ qt_add_resources(split-rock "sheet"
     FILES
         assets/mark.svg
         qml/Theme.qml
+        qml/FocusRing.qml
         qml/Icon.qml
         qml/Icons.js
         qml/Pill.qml

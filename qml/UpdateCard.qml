@@ -253,6 +253,7 @@ CardFrame {
                     font.pixelSize: 13
                     font.weight: Font.Medium
                 }
+                FocusRing { anchors.leftMargin: -6; reach: 0 }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
@@ -402,6 +403,7 @@ CardFrame {
                             font.pixelSize: 13
                             font.weight: Font.Medium
                         }
+                        FocusRing { anchors.leftMargin: -6; reach: 0 }
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
