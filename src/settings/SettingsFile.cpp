@@ -201,26 +201,39 @@ void putBack(QList<Section> &sections, Section hidden)
     }
     if (!kind.isEmpty()) {
         const QString what = kind == QLatin1String("[Layout%20") ? QStringLiteral("Groups") : QStringLiteral("Apps");
-        const QString name = lineOf(hidden, QStringLiteral("Name"));
+        const QString line = lineOf(hidden, QStringLiteral("Name"));
+        // As it reads, since one name can be written with quotes round it or not.
+        const auto nameOf = [](const Section &section) {
+            const QString line = lineOf(section, QStringLiteral("Name"));
+            return readValue(line.mid(line.indexOf(QLatin1Char('=')) + 1)).replace(Between, QStringLiteral(", ")).trimmed();
+        };
+        const auto bare = [&what](const Section &section) {
+            return lineOf(section, what).remove(QLatin1Char(' ')).remove(Slash).remove(Quote);
+        };
+        const QString name = nameOf(hidden);
         int highest = 0;
-        int alike = 1;
+        QStringList taken;
         for (const Section &each : std::as_const(sections)) {
             int n = 0;
             if (numbered(each.header, &n) != kind)
                 continue;
             highest = std::max(highest, n);
-            const bool named = !name.isEmpty() && lineOf(each, QStringLiteral("Name")).compare(name, Qt::CaseInsensitive) == 0;
-            // Saved again since, just as it was.
-            if ((named || name.isEmpty()) && lineOf(each, what) == lineOf(hidden, what))
+            const QString other = nameOf(each);
+            // Saved again since, just as it was. Versions spell a quote in
+            // there differently, and what was hidden can have more spaces.
+            if (other.compare(name, Qt::CaseInsensitive) == 0 && bare(each) == bare(hidden))
                 return;
-            alike += named ? 1 : 0;
+            taken.append(other);
         }
         if (there != sections.end())
             hidden.header = kind + QString::number(highest + 1) + QLatin1Char(']');
         // Two of one name are told apart, as saving by name goes to the first.
-        if (alike > 1) {
-            const QString words = readValue(name.mid(name.indexOf(QLatin1Char('=')) + 1)).replace(Between, QStringLiteral(", "));
-            hidden.lines.replaceInStrings(name, keptLine(QStringLiteral("Name"), words + QStringLiteral(" (%1)").arg(alike)));
+        if (!name.isEmpty() && taken.contains(name, Qt::CaseInsensitive)) {
+            int n = 2;
+            const auto apart = [&name, &n] { return name + QStringLiteral(" (%1)").arg(n); };
+            while (taken.contains(apart(), Qt::CaseInsensitive))
+                ++n;
+            hidden.lines.replaceInStrings(line, keptLine(QStringLiteral("Name"), apart()));
         }
     }
     if (!sections.constLast().lines.isEmpty() && !sections.constLast().lines.constLast().isEmpty())
@@ -283,6 +296,13 @@ QString broughtBack(const QString &text)
     return lines.join(QLatin1Char('\n'));
 }
 
+// Whether a value in TEXT hides the lines after it.
+bool hides(const QByteArray &text)
+{
+    const QList<QByteArray> lines = text.split('\n');
+    return std::any_of(lines.cbegin(), lines.cend(), [](const QByteArray &line) { return ranOn(QString::fromUtf8(line)); });
+}
+
 QByteArray contents(const QString &path)
 {
     QFile file(path);
@@ -296,7 +316,7 @@ QByteArray mendedSettings(const QByteArray &text)
     if (!text.contains('"') && !text.contains('\\'))
         return text;
     QList<QByteArray> lines = text.split('\n');
-    if (std::any_of(lines.cbegin(), lines.cend(), [](const QByteArray &line) { return ranOn(QString::fromUtf8(line)); }))
+    if (hides(text))
         lines = broughtBack(QString::fromUtf8(text)).toUtf8().split('\n');
     for (QByteArray &line : lines) {
         if (line.contains('"') || line.contains('\\')) {
@@ -323,10 +343,13 @@ QString soundSettings(const QString &path)
     QSaveFile file(path);
     if (mended == now)
         return path;
-    // As it was, beside it, in case a mend reads something wrong.
+    // As it was, beside it, in case a mend reads something wrong. A smaller
+    // mend leaves the copy that still holds what was hidden.
     const QString before = path + QStringLiteral(".before-mending");
-    QFile::remove(before);
-    QFile::copy(path, before);
+    if (hides(now) || !hides(contents(before))) {
+        QFile::remove(before);
+        QFile::copy(path, before);
+    }
     if (file.open(QIODevice::WriteOnly) && file.write(mended) == mended.size())
         file.commit();
     return path;
@@ -335,7 +358,10 @@ QString soundSettings(const QString &path)
 bool settingsKeep(const QString &path)
 {
     const QByteArray now = contents(soundSettings(path));
-    return !(now.isEmpty() && QFileInfo(path).size() > 0) && mendedSettings(now) == now;
+    const bool whole = !(now.isEmpty() && QFileInfo(path).size() > 0) && mendedSettings(now) == now;
+    if (!whole)
+        qWarning("Split Rock: the settings file can't be made whole just now, so nothing was saved to it");
+    return whole;
 }
 
 QString keptWords(const QString &words)

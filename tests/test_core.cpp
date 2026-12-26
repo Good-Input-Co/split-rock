@@ -2159,6 +2159,22 @@ private Q_SLOTS:
         QVERIFY(setLayoutOpened(path, QStringLiteral("5"), QDateTime::currentDateTime()));
         QCOMPARE(readLayouts(path).size(), 6);
 
+        // One saved again since, just as it was, comes back once; a name told
+        // apart takes a number that is free.
+        QByteArray again = left;
+        again.replace("[Layout%203]\n" + kept + "Name=New one\n", "[Layout%203]\n" + QByteArray(kept).replace("\\\\", "\\\"") + "Name=\"Work, home\"\n\n"
+                      "[Layout%208]\nGroups=\"[{\\\\apps\\\\:[\\\\gimp\\\\],\\\\stack\\\\:false}]\"\nName=Film (2)\n");
+        QVERIFY(write(again));
+        names.clear();
+        for (const Layout &layout : readLayouts(path))
+            names.append(layout.name);
+        QCOMPARE(names, (QStringList{QStringLiteral("Daily"), QStringLiteral("27\u201D desk"), QStringLiteral("Work, home"),
+                                     QStringLiteral("Film"), QStringLiteral("Film (2)"), QStringLiteral("Film (3)")}));
+        // A smaller mend later keeps the copy that held them.
+        QVERIFY(write("[Layout%201]\n" + kept + "Name=27\\\" desk\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+        QCOMPARE(read(path + QStringLiteral(".before-mending")), again);
+
         // A name with a comma whose quotes were lost is still a name.
         QVERIFY(write("[Layout%201]\n" + kept + "Name=a \\\\b, c\\\\ d\n"));
         QCOMPARE(readLayouts(path).size(), 1);
