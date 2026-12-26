@@ -1433,7 +1433,7 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
             // pacman ends well when its lists show nothing to do.
             m_result.ok = m_result.installed > 0 || !m_output.contains(QLatin1String("there is nothing to do"));
             if (!m_result.ok)
-                m_result.why = QStringLiteral("The system found nothing to install, so nothing was changed. Its lists of "
+                m_result.why = QStringLiteral("The system found nothing to install for itself. Its lists of "
                                               "updates may be behind. Try again in a few hours.");
             finish(m_output);
         });
