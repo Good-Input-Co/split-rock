@@ -419,7 +419,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         if (record.status == QLatin1String("undone") && back) {
             item.detail = QStringLiteral("Undone %1").arg(lowerFirst(dayWords(record.undone.date(), today)));
         } else if (record.status == QLatin1String("done") && back) {
-            item.detail = QStringLiteral("You put it back, at %1").arg(SettingRows::timeWords(record.made));
+            item.detail = QStringLiteral("You put it back");
         } else if (record.status == QLatin1String("undone")) {
             item.detail = QStringLiteral("Put back %1").arg(lowerFirst(dayWords(record.undone.date(), today)));
         } else if (record.status == QLatin1String("failed")) {
@@ -855,6 +855,8 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             const SettingRows::Sides sides = SettingRows::sides(change);
             item.settings.append(QVariantMap{{QStringLiteral("id"), SettingRows::partId(row.id, change)},
                                              {QStringLiteral("title"), SettingRows::words(change).title},
+                                             {QStringLiteral("name"), SettingRows::name(change)},
+                                             {QStringLiteral("back"), row.back.contains(SettingRows::partId(row.id, change))},
                                              {QStringLiteral("was"), sides.was},
                                              {QStringLiteral("now"), sides.now},
                                              {QStringLiteral("show"), sides.show},

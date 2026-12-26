@@ -88,9 +88,9 @@ public:
         // name in words, the version before and the version after, between
         // tabs, those a person knows first.
         QStringList parts;
-        // Each setting in the row: id, title, was, now, show, wasValue and
-        // nowValue (SettingRows::Sides), and putBack, whether it goes back
-        // on its own.
+        // Each setting in the row: id, title, name, was, now, show, wasValue and
+        // nowValue (SettingRows::Sides), putBack, whether it goes back on
+        // its own, and back, whether it is as it was already.
         QVariantList settings;
         // What the way back acts on: the setting's change, the service and
         // whether it is the system's, the Flatpak app, its installation and

@@ -46,6 +46,8 @@ struct SettingRow {
     // The values are as they were before already.
     bool alreadyBack = false;
     QList<SettingsChange> changes;
+    // Those of its changes whose own value is back already, by partId().
+    QStringList back;
 };
 
 class SettingRows
@@ -81,6 +83,9 @@ public:
         QString nowValue;
     };
     static Sides sides(const SettingsChange &change);
+    // The setting by its name alone, "Wallpaper" or "Built-in screen scale",
+    // for a list that shows its two sides beside it.
+    static QString name(const SettingsChange &change);
     // One change's own name inside its row, which stays its own however many
     // changes join the row.
     static QString partId(const QString &rowId, const SettingsChange &change);

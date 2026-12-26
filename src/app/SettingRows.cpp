@@ -441,6 +441,12 @@ SettingRows::Words SettingRows::words(const SettingsChange &c)
             return {QStringLiteral("Night Light turned %1").arg(onOff(c.after)), {}};
         if (c.group == QLatin1String("NightColor"))
             return {QStringLiteral("Night Light: %1").arg(keyWords(c.key)), genericWasNow};
+        // Shuffle tells its title bars here which windows wear its colors.
+        // Those are its own notes, and nobody's to put back.
+        if (c.group == QLatin1String("ShuffleTitleBar")
+            && (c.key == QLatin1String("LookWindows") || c.key == QLatin1String("SurfaceWindows")
+                || c.key == QLatin1String("SurfaceColors") || c.key == QLatin1String("PlainWindows")))
+            return {{}, {}, false};
     }
 
     if (c.file == QLatin1String("kdeglobals")) {
@@ -580,6 +586,33 @@ SettingRows::Sides SettingRows::sides(const SettingsChange &c)
     if (QStringList{QStringLiteral("true"), QStringLiteral("false")}.contains(c.isSet ? c.after : c.before))
         return each(switched, theDefault);
     return each([](const QString &value) { return value.isEmpty() ? QStringLiteral("Empty") : value; }, off);
+}
+
+QString SettingRows::name(const SettingsChange &c)
+{
+    if (c.file == Outputs) {
+        const QString screen = screenName(c.group);
+        return c.key == QLatin1String("scale") ? QStringLiteral("%1 scale").arg(screen)
+             : c.key == QLatin1String("mode") ? QStringLiteral("%1 resolution").arg(screen)
+             : c.key == QLatin1String("transform") ? QStringLiteral("%1 rotation").arg(screen)
+             : c.key.startsWith(QLatin1String("position in ")) ? QStringLiteral("%1 position").arg(screen)
+             : c.key.startsWith(QLatin1String("enabled in ")) ? screen
+                                                              : QStringLiteral("%1 %2").arg(screen, keyWords(c.key));
+    }
+    // Each font of the desktop changes with a title of its own kind only.
+    if (c.file == QLatin1String("kdeglobals") && words(c).title == QLatin1String("Font changed"))
+        return c.key == QLatin1String("font") ? QStringLiteral("Font")
+             : c.key == QLatin1String("fixed") ? QStringLiteral("Fixed width font")
+             : c.key == QLatin1String("smallestReadableFont") ? QStringLiteral("Small font")
+                                                              : capitalised(keyWords(c.key));
+    // What the title says happened, taken off its end.
+    static const QRegularExpression happened(
+        QStringLiteral(R"(( changed( from .*| to .*)?| turned (on|off)| removed| set to .*| back to the default.*| after .*|: .* to .*)$)"));
+    QString title = words(c).title;
+    title.remove(happened);
+    if (c.file == Shortcuts && title.startsWith(QLatin1String("Shortcut added for ")))
+        title.replace(0, 19, QStringLiteral("Shortcut for "));
+    return title;
 }
 
 QString SettingRows::partId(const QString &rowId, const SettingsChange &change)
@@ -953,6 +986,8 @@ QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const 
                 const QString now = current(c, &set);
                 if (set != c.wasSet || (set && now != c.before))
                     alreadyBack = false;
+                else
+                    row.back.append(partId(row.id, c));
             }
         }
         row.alreadyBack = alreadyBack;

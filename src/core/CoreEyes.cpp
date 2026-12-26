@@ -72,8 +72,9 @@ std::optional<QList<QVariantMap>> readHistoryLook(const QByteArray &printed)
         QList<QVariantMap> settings;
         for (const QJsonValue &setting : item.value(QStringLiteral("settings")).toArray()) {
             const QJsonObject one = setting.toObject();
-            QVariantMap said{{QStringLiteral("putBack"), one.value(QStringLiteral("putBack")).toBool()}};
-            for (const char *key : {"id", "title", "was", "now", "show", "wasValue", "nowValue"})
+            QVariantMap said{{QStringLiteral("putBack"), one.value(QStringLiteral("putBack")).toBool()},
+                             {QStringLiteral("back"), one.value(QStringLiteral("back")).toBool()}};
+            for (const char *key : {"id", "title", "name", "was", "now", "show", "wasValue", "nowValue"})
                 said.insert(QLatin1String(key), one.value(QLatin1String(key)).toString());
             settings.append(said);
         }

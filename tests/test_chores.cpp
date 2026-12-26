@@ -2514,6 +2514,8 @@ private Q_SLOTS:
         QCOMPARE(scale.value(QStringLiteral("show")).toString(), QStringLiteral("scale"));
         QCOMPARE(scale.value(QStringLiteral("wasValue")).toString(), QStringLiteral("1.75"));
         QVERIFY(scale.value(QStringLiteral("putBack")).toBool());
+        QVERIFY(!scale.value(QStringLiteral("back")).toBool());
+        QCOMPARE(scale.value(QStringLiteral("name")).toString(), QStringLiteral("Built-in screen scale"));
     }
 
     // Put back from the place that shows Core's history: one setting or
@@ -2586,7 +2588,11 @@ private Q_SLOTS:
         QVERIFY(!SettingRows::putBack({wallpaper}, program, {}, &why));
         QCOMPARE(why, QStringLiteral("The wallpaper from before, lake.jpg, isn't on this computer any more."));
 
-        // Each side in words.
+        // By name alone, and each side in words.
+        QCOMPARE(SettingRows::name(accent), QStringLiteral("Accent color"));
+        QCOMPARE(SettingRows::name(wallpaper), QStringLiteral("Wallpaper"));
+        QCOMPARE(SettingRows::name(first), QStringLiteral("Screen locks"));
+        QCOMPARE(SettingRows::name(blur), QStringLiteral("Blur effect"));
         QCOMPARE(SettingRows::sides(accent).was, QStringLiteral("Blue"));
         QCOMPARE(SettingRows::sides(accent).now, QStringLiteral("Pink"));
         QCOMPARE(SettingRows::sides(blur).was, QStringLiteral("On"));
