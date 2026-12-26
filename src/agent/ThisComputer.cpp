@@ -277,7 +277,7 @@ QString Eyes::backInWords(const QVariantMap &change)
         const QString name = setting.value(QStringLiteral("name")).toString().simplified();
         const QString was = setting.value(QStringLiteral("was")).toString().simplified();
         if (setting.value(QStringLiteral("putBack")).toBool() && !name.isEmpty() && !was.isEmpty())
-            back.append(QStringLiteral("%1 goes back to %2").arg(name, was));
+            back.append(QStringLiteral("%1 goes back to %2").arg(name.left(80), was.left(80)));
     }
     QString way = back.isEmpty() ? change.value(QStringLiteral("way")).toString().simplified() : back.join(QStringLiteral(", "));
     if (way.endsWith(QLatin1Char('.')))
