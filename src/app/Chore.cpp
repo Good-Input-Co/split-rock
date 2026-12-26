@@ -236,10 +236,12 @@ void Chore::stopRunning(bool all)
 
 void Chore::restart()
 {
-    // The desktop's own prompt, which counts down and can be cancelled.
-    QProcess::startDetached(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.LogoutPrompt"),
-                                                       QStringLiteral("/LogoutPrompt"),
-                                                       QStringLiteral("promptReboot")});
+    // The person pressed Restart now: no second question (0.2.test4). The
+    // desktop still asks each app to close, and one with unsaved work asks
+    // the person itself.
+    QProcess::startDetached(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.Shutdown"),
+                                                       QStringLiteral("/Shutdown"),
+                                                       QStringLiteral("org.kde.Shutdown.logoutAndReboot")});
 }
 
 void Chore::openLink(const QString &link)
