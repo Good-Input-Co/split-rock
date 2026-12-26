@@ -1085,7 +1085,8 @@ private Q_SLOTS:
         shoot(window.get(), QStringLiteral("62-menu-waits"));
         QTest::mouseClick(window.get(), Qt::LeftButton, {}, middle(QStringLiteral("menu-health")));
         QCOMPARE(c.chore(), QStringLiteral("space"));
-        // The clearing and the look after it take about five seconds.
+        // The stand-in's wait is taken at each of its steps, so longer than
+        // the usual five seconds.
         QTRY_VERIFY_WITH_TIMEOUT(space->canClose(), 20000);
         QTRY_VERIFY(!isShown(window.get(), QStringLiteral("helperMenuNote")));
     }
