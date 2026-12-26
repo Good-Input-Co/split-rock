@@ -298,6 +298,7 @@ Rectangle {
     }
     // Where the keyboard is.
     Rectangle {
+        objectName: "focusRing"
         anchors.fill: parent
         radius: row.radius
         color: "transparent"
@@ -316,6 +317,4 @@ Rectangle {
         path: Icons.chevron
         color: theme.quiet
     }
-
-    FocusRing { objectName: "focusRing"; reach: 0; radius: row.radius }
 }

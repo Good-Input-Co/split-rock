@@ -89,7 +89,15 @@ Rectangle {
         }
     }
 
-    FocusRing { objectName: "focusRing" }
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -3
+        radius: height / 2
+        color: "transparent"
+        border.width: 2
+        border.color: theme.text
+        visible: pill.activeFocus
+    }
 
     MouseArea {
         id: area
