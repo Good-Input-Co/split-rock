@@ -360,7 +360,15 @@ def about(backup):
     keep = {key: found.get(key) for key in ("id", "person", "computer", "made", "last")}
     ok = isinstance(keep["id"], str) and re.fullmatch(r"[0-9a-f]{64}", keep["id"]) \
         and os.path.isdir(os.path.join(backup, "files"))
-    return keep if ok else {}
+    if ok:
+        return keep
+    # about.json is written again with every backup, so it is what a bad drive
+    # loses first. The files are all there without it: the folder's name tells
+    # whose they are, and the password whether it is the right one.
+    if all(os.path.exists(os.path.join(backup, "files", one)) for one in ("config", "keys", "snapshots")):
+        person, _, computer = os.path.basename(backup.rstrip("/")).partition(" on ")
+        return {"id": "", "person": person, "computer": computer, "made": None, "last": None}
+    return {}
 
 
 def refuse_shut(backup):
@@ -403,7 +411,7 @@ def here(note):
     if note.get("drive"):
         places = [os.path.join(where, note["folder"]) for disk in block_devices() for part in inside_of(disk)
                   if part.get("uuid") == note["drive"] for where in mounts(part)]
-    return next((p for p in places if about(p).get("id") == note["id"]), "")
+    return next((p for one in (note["id"], "") for p in places if about(p).get("id") == one), "")
 
 
 GUIDE = """These are {person}'s files from {computer}, kept by Split Rock.
@@ -691,7 +699,12 @@ def mine():
     if not key:
         raise Refused("password", KEY_GONE)
     refuse_unwritable(backup)
-    return note, Restic(backup, key)
+    ours = Restic(backup, key)
+    if not about(backup)["id"] and ours.answer("cat", "config")["id"] == note["id"]:
+        write_about(backup, {"format": 1, "id": note["id"], "person": os.path.basename(HOME),
+                             "computer": socket.gethostname(), "made": note.get("made"),
+                             "last": (note.get("last") or {}).get("time")})
+    return note, ours
 
 
 def opened(backup):
@@ -701,6 +714,9 @@ def opened(backup):
     if not known:
         raise Refused("no-backup", "There's no backup there.")
     refuse_shut(backup)
+    note = remembered()
+    if not known["id"] and note and here(note) == backup:
+        known["id"] = note["id"]
     return known, Restic(backup, own_key(known["id"]) or asked_password())
 
 
@@ -807,7 +823,7 @@ def carry_on(backup, how=""):
     refuse_own_drive(backup)
     refuse_shut(backup)
     theirs = Restic(backup, asked_password())
-    theirs.answer("cat", "config", "--no-lock")
+    known["id"] = theirs.answer("cat", "config", "--no-lock")["id"]
     theirs.tidy_locks()
     key = secrets.token_urlsafe(32)
     code, _ = theirs.run("key", "add", "--user", "computer", "--host", socket.gethostname(), new_secret=key)
