@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
+import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Protector Helper, the Security page: what Protector asks the person to
 // decide, what it watches, and what it set aside (src/app/ProtectorHelper.h).
 // Every change goes through the register and the system's password prompt.
-CardFrame {
+HelperPage {
     id: card
     objectName: "protectorCard"
     readonly property var job: helpers.protector
@@ -13,12 +14,46 @@ CardFrame {
     readonly property var p: card.job.protection
     readonly property var alerts: card.job.alerts
     readonly property var aside: card.job.setAside
-    readonly property bool working: card.job.doing !== ""
+    readonly property bool busy: card.job.doing !== ""
     readonly property var rows: card.watchRows()
     readonly property int bad: card.rows.filter(r => r.state === "bad").length
-    readonly property int warn: card.rows.filter(r => r.state === "warn").length
-    hue: card.stage === "missing" || card.alerts.some(a => a.level === "island") || card.bad > 0 ? "coral"
-       : card.alerts.length > 0 || card.warn > 0 ? "amber" : "green"
+    
+    // What it guards with a switch each, then what it does by itself.
+    readonly property var guards: card.rows.filter(r => r.id !== "weekly" && r.id !== "copies")
+    readonly property var chores: card.rows.filter(r => r.id === "weekly" || r.id === "copies")
+    // Off and able to be on; remote login is better off.
+    readonly property var off: card.guards.filter(r => r.name !== "remoteLogin" && !r.on && r.action !== "")
+    readonly property bool quiet: card.stage === "done" && !card.files && card.alerts.length === 0
+    readonly property bool checking: card.stage === "done" && card.p.checking === true
+
+    // Turn everything on, one after another, each with its own password.
+    property var waiting: []
+    function next() {
+        if (card.busy || card.waiting.length === 0)
+            return
+        if (card.job.problem !== "") {
+            card.waiting = []
+            return
+        }
+        const name = card.waiting[0]
+        card.waiting = card.waiting.slice(1)
+        card.job.setSwitch(name, true)
+    }
+    onBusyChanged: if (!card.busy) Qt.callLater(card.next)
+
+    // Pleased for a moment, once a look around ends well.
+    property bool pleased: false
+    onCheckingChanged: {
+        if (!card.checking && card.quiet) {
+            card.pleased = true
+            pleasedFor.restart()
+        }
+    }
+    Timer {
+        id: pleasedFor
+        interval: 5000
+        onTriggered: card.pleased = false
+    }
 
     function sense(name) { return card.p[name] || ({}) }
 
@@ -42,7 +77,7 @@ CardFrame {
     function watchRows() {
         const rows = []
         const d = card.sense("downloads")
-        rows.push({ id: "downloads", title: "Downloads",
+        rows.push({ id: "downloads", icon: Icons.download, title: "Downloads",
                     state: !d.available ? "warn" : d.on ? "good" : "bad",
                     detail: !d.available ? d.why + " Downloads aren't checked."
                           : d.on ? "Checked for known malware as they arrive"
@@ -50,13 +85,13 @@ CardFrame {
                           : "Off: downloads aren't checked.",
                     action: d.available ? (d.on ? "Turn off" : "Turn on") : "", name: "downloads", on: !!d.on })
         const s = card.sense("startup")
-        rows.push({ id: "startup", title: "Starting by itself",
+        rows.push({ id: "startup", icon: Icons.power, title: "Starting by itself",
                     state: s.on ? "good" : "bad",
                     detail: s.on ? "Anything new set to start is shown here first."
                                  : "Off: a program could set itself to start without a word.",
                     action: s.on ? "Turn off" : "Turn on", name: "startup", on: !!s.on })
         const k = card.sense("secrets")
-        rows.push({ id: "secrets", title: "Passwords and keys",
+        rows.push({ id: "secrets", icon: Icons.key, title: "Passwords and keys",
                     state: !k.available ? "warn" : k.on ? "good" : "bad",
                     detail: !k.available ? k.why
                           : k.on ? "A program reading saved browser passwords, SSH keys or the password keeper is noticed."
@@ -64,28 +99,29 @@ CardFrame {
                     action: k.available ? (k.on ? "Turn off" : "Turn on") : "", name: "secrets", on: !!k.on })
         const f = card.sense("firewall")
         if (f.available)
-            rows.push({ id: "firewall", title: "Firewall",
+            rows.push({ id: "firewall", icon: Icons.shield, title: "Firewall",
                         state: f.on ? "good" : "bad",
                         detail: f.on ? "Nothing on the network can connect in. Apps connect out as usual."
                                      : "Off: anything on the network can try to connect in.",
                         action: f.on ? "Turn off" : "Turn on", name: "firewall", on: !!f.on })
         const t = card.sense("tightening")
         if (t.available)
-            rows.push({ id: "tightening", title: "System tightening",
+            rows.push({ id: "tightening", icon: Icons.lock, title: "System tightening",
                         state: t.on ? "good" : "warn",
                         detail: t.on ? "Kernel settings and parts a desktop never needs are locked down."
                                      : "Off: the system's looser settings apply from the next start.",
                         action: t.on ? "Turn off" : "Turn on", name: "tightening", on: !!t.on })
         const r = card.sense("remoteLogin")
         if (r.available)
-            rows.push({ id: "remoteLogin", title: "Remote login",
+            rows.push({ id: "remoteLogin", icon: Icons.monitor, title: "Remote login",
                         state: r.on ? "warn" : "good",
-                        detail: r.on ? "On, with keys only: someone holding your key can sign in from another computer."
-                                     : "Off: no one can sign in from another computer.",
+                        detail: !r.on ? "Off: no one can sign in from another computer."
+                              : r.keysOnly === false ? "On, and it may let anyone with a password sign in from another computer. Turn it off."
+                              : "On, with keys only: someone holding your key can sign in from another computer.",
                         action: r.on ? "Turn off" : "Turn on", name: "remoteLogin", on: !!r.on })
         const w = card.p.weekly || ({})
         const warnings = (w.warnings || []).length
-        rows.push({ id: "weekly", title: "Security check",
+        rows.push({ id: "weekly", icon: Icons.pulse, title: "Security check",
                     state: !w.time ? "warn" : warnings > 0 ? "warn" : "good",
                     detail: card.p.checking ? "Checking now; it takes a minute or two."
                           : !w.time ? "Not run yet. It runs by itself once a week."
@@ -97,9 +133,9 @@ CardFrame {
         // The hourly copies of the person's own files, where inputOS keeps them.
         const c = card.p.copies || ({})
         if (c.count > 0)
-            rows.push({ id: "copies", title: "Hourly copies of your files",
+            rows.push({ id: "copies", icon: Icons.history, title: "Hourly copies of your files",
                         state: "good",
-                        detail: "The newest is from " + card.clock(c.newest)
+                        detail: "The newest is from " + card.at(c.newest)
                                 + ". Bring back a file as it was, beside the one you have now.",
                         action: "Bring a file back", name: "copies", on: false })
         return rows
@@ -109,7 +145,7 @@ CardFrame {
 
     // A copy's time, as a person says it: "10:00 today", "yesterday 16:00",
     // "18 Dec 09:00".
-    function clock(iso) {
+    function at(iso) {
         if (!iso)
             return ""
         const then = new Date(iso)
@@ -142,178 +178,113 @@ CardFrame {
         }
     }
 
-    CardHead {
-        headingObjectName: "protectorHeading"
-        tone: card.tone
-        icon: Icons.shield
-        spinning: card.working
-        heading: card.files && card.stage === "done" ? "Bring a file back"
-               : card.stage === "looking" ? "Looking at Protector"
-               : card.stage === "missing" ? "Protector isn't running"
-               : card.alerts.length === 1 ? "1 thing to decide"
-               : card.alerts.length > 1 ? card.alerts.length + " things to decide"
-               : card.bad > 0 ? "Protection is partly off"
-               : "Protected"
-        sub: card.stage === "missing" ? "It runs underneath the desktop, as part of the system. Restarting the computer starts it again."
-           : card.working ? card.job.doing + "…"
-           : card.files ? "From the hourly copies of your home. A file comes back beside the one you have now, never over it."
-           : "Rules and known-malware lists, no AI. Nothing it sees leaves this computer."
+    headingName: "protectorHeading"
+    heading: card.files && card.stage === "done" ? "Bring a file back"
+           : card.stage === "looking" ? "Looking at Protector"
+           : card.stage === "missing" ? "Protector isn't running"
+           : card.alerts.length === 1 ? "1 thing to decide"
+           : card.alerts.length > 1 ? card.alerts.length + " things to decide"
+           : card.checking ? "Having a look around"
+           : card.bad > 0 ? "Protection is partly off"
+           : "Protected"
+    sub: card.stage === "missing" ? "It runs underneath the desktop, as part of the system. Restarting the computer starts it again."
+       : card.busy ? card.job.doing + "…"
+       : card.files ? "From the hourly copies of your home. A file comes back beside the one you have now, never over it."
+       : card.quiet && card.off.length > 0 ? (card.off.length === 1 ? "1 thing is" : card.off.length + " things are") + " turned off. Nothing it sees leaves this computer."
+       : "Rules and known-malware lists, no AI. Nothing it sees leaves this computer."
+    working: card.stage === "looking" || card.job.doing !== "" || card.checking
+    buttons: {
+        if (card.stage === "looking")
+            return []
+        const close = { name: "protectorClose", text: "Close", off: card.busy }
+        if (card.stage === "missing")
+            return [{ name: "protectorAgain", text: "Look again", main: true }, close]
+        if (card.files)
+            return [{ name: "filesDone", text: "Done", main: true, off: card.busy }]
+                .concat(card.job.copy > 0 ? [{ name: "filesUp", text: card.job.folder ? "Up a folder" : "Other times", off: card.busy }] : [])
+        if (card.alerts.length > 0)
+            return [close]
+        if (card.off.length > 0)
+            return [{ name: "protectorAllOn", text: card.off.length === 1 ? "Turn it on" : "Turn everything on", main: true, off: card.busy }, close]
+        return [{ name: "protectorCheck", text: "Check now", off: card.busy || card.checking }, close]
+    }
+    onActed: name => {
+        switch (name) {
+        case "protectorAgain": return card.job.check()
+        case "filesDone": return card.job.closeFiles()
+        case "filesUp": return card.job.up()
+        case "protectorAllOn":
+            card.waiting = card.off.slice(1).map(r => r.name)
+            return card.job.setSwitch(card.off[0].name, true)
+        case "protectorCheck": return card.job.runCheck()
+        case "protectorClose": return card.job.close()
+        }
     }
 
-    CardNote {
+    // The dog in the yard, which dozes off as things are turned off.
+    picture: ProtectorPicture {
+        clock: card.clock
+        off: card.stage === "missing" ? 2 : card.stage === "done" ? card.off.length : 0
+        looking: card.stage === "looking" || card.checking
+        pleased: card.pleased
+    }
+
+    NoteTile {
         visible: card.job.problem !== ""
         text: card.job.problem
         tone: theme.bad
     }
-
-    // How it stands, in colour, as Health check says it.
-    Flow {
-        visible: card.stage === "done" && !card.files
-        width: card.innerWidth
-        spacing: 16
-        Repeater {
-            model: [{ n: card.alerts.length, words: "to decide",
-                      color: card.alerts.some(a => a.level === "island") ? theme.bad : theme.warn },
-                    { n: card.aside.length, words: "set aside", color: theme.bad },
-                    { n: card.rows.filter(r => r.state === "good").length, words: "on guard", color: theme.good }].filter(c => c.n > 0)
-            Item {
-                height: 20
-                width: tally.implicitWidth
-                Row {
-                    id: tally
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 8; height: 8; radius: 4
-                        color: modelData.color
-                    }
-                    Text {
-                        textFormat: Text.PlainText
-                        text: modelData.n + " " + modelData.words
-                        color: theme.quiet
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
-                }
-            }
-        }
+    LookingTile {
+        visible: card.stage === "looking"
+        rows: 6
     }
 
-    Column {
-        visible: card.stage === "looking"
-        width: card.innerWidth
-        spacing: 8
-        Repeater {
-            model: 4
-            Rectangle {
-                width: card.innerWidth
-                height: 56; radius: theme.cardRadius
-                color: theme.inset
-                SequentialAnimation on opacity {
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 0.5; to: 1; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1; to: 0.5; duration: 700; easing.type: Easing.InOutSine }
-                }
-            }
-        }
+    StepTile {
+        visible: card.stage === "missing"
+        title: "What to try"
+        steps: ["Look again. It may only just be starting.", "Still not there? Save your work and restart the computer.", "Nothing is watching until it runs, so take care with new downloads."]
     }
 
     // To decide: each alert in Protector's own words, with its choices.
     Column {
         objectName: "protectorAlerts"
         visible: card.stage === "done" && !card.files && card.alerts.length > 0
-        width: card.innerWidth
-        spacing: 8
+        width: parent.width
+        spacing: card.gap
         Repeater {
             model: card.stage === "done" ? card.alerts : []
-            Rectangle {
+            Said {
+                required property var modelData
+                required property int index
                 objectName: "alert-" + modelData.rule
-                width: card.innerWidth
-                height: alertColumn.implicitHeight + 24
-                radius: theme.cardRadius
-                color: theme.inset
-                Column {
-                    id: alertColumn
-                    x: 12
-                    y: 12
-                    width: parent.width - 24
-                    spacing: 12
-                    Row {
-                        width: parent.width
-                        spacing: 0
-                        Item {
-                            width: 32; height: 24
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 10; height: 10; radius: 5
-                                color: modelData.level === "island" ? theme.bad : theme.warn
-                            }
-                        }
-                        Column {
-                            width: parent.width - 44
-                            x: 12
-                            spacing: 4
-                            Text {
-                                width: parent.width
-                                text: modelData.title
-                                textFormat: Text.PlainText
-                                color: theme.text
-                                font.pixelSize: 16
-                                font.weight: Font.Medium
-                                wrapMode: Text.WordWrap
-                            }
-                            Text {
-                                width: parent.width
-                                text: modelData.body
-                                textFormat: Text.PlainText
-                                color: theme.quiet
-                                font.pixelSize: 14
-                                lineHeight: 1.3
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-                    }
-                    Flow {
-                        x: 44
-                        width: parent.width - 44
-                        spacing: 10
-                        Pill {
-                            objectName: "alertStop"
-                            visible: (modelData.actions || []).indexOf("stop") >= 0
-                            enabled: !card.working
-                            implicitHeight: 40
-                            padding: 16
-                            fontSize: 15
-                            filled: true
-                            tone: card.tone
-                            toneInk: theme.hueInk
-                            text: "Stop it"
-                            onClicked: card.job.stop(modelData.id)
-                        }
-                        Pill {
-                            objectName: "alertFix"
-                            visible: !!modelData.fix && !!modelData.fix.text
-                            enabled: !card.working
-                            implicitHeight: 40
-                            padding: 16
-                            fontSize: 15
-                            filled: true
-                            tone: card.tone
-                            toneInk: theme.hueInk
-                            text: modelData.fix ? modelData.fix.text : ""
-                            onClicked: card.job.fix(modelData.id)
-                        }
-                        Pill {
-                            objectName: "alertKeep"
-                            enabled: !card.working
-                            implicitHeight: 40
-                            padding: 16
-                            fontSize: 15
-                            text: card.keepWords(modelData)
-                            onClicked: card.job.keep(modelData.id)
-                        }
-                    }
+                tone: modelData.level === "island" ? theme.bad : theme.warn
+                icon: modelData.rule === "startup" ? Icons.power : modelData.rule === "secrets" ? Icons.key : modelData.rule === "malware" ? Icons.bug : Icons.alert
+                title: modelData.title
+                detail: modelData.body
+                Pill {
+                    objectName: "alertStop"
+                    visible: (modelData.actions || []).indexOf("stop") >= 0
+                    enabled: !card.busy
+                    implicitHeight: 40
+                    filled: index === 0
+                    text: "Stop it"
+                    onClicked: card.job.stop(modelData.id)
+                }
+                Pill {
+                    objectName: "alertFix"
+                    visible: !!modelData.fix && !!modelData.fix.text
+                    enabled: !card.busy
+                    implicitHeight: 40
+                    filled: index === 0
+                    text: modelData.fix ? modelData.fix.text : ""
+                    onClicked: card.job.fix(modelData.id)
+                }
+                Pill {
+                    objectName: "alertKeep"
+                    enabled: !card.busy
+                    implicitHeight: 40
+                    text: card.keepWords(modelData)
+                    onClicked: card.job.keep(modelData.id)
                 }
             }
         }
@@ -323,179 +294,124 @@ CardFrame {
     Column {
         objectName: "protectorAside"
         visible: card.stage === "done" && !card.files && card.aside.length > 0
-        width: card.innerWidth
-        spacing: 8
-        Text {
-            text: "Set aside"
-            color: theme.quiet
-            font.pixelSize: 13
-            font.weight: Font.Medium
-        }
+        width: parent.width
+        spacing: card.gap
         Repeater {
             model: card.stage === "done" ? card.aside : []
-            Rectangle {
-                width: card.innerWidth
-                height: asideColumn.implicitHeight + 24
-                radius: theme.cardRadius
-                color: theme.inset
-                Column {
-                    id: asideColumn
-                    x: 12
-                    y: 12
-                    width: parent.width - 24
-                    spacing: 12
-                    Row {
-                        width: parent.width
-                        Item {
-                            width: 32; height: 24
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 10; height: 10; radius: 5
-                                color: modelData.kind === "download" ? theme.bad : theme.warn
-                            }
-                        }
-                        Column {
-                            x: 12
-                            width: parent.width - 44
-                            spacing: 4
-                            Text {
-                                width: parent.width
-                                text: modelData.name
-                                textFormat: Text.PlainText
-                                color: theme.text
-                                font.pixelSize: 16
-                                font.weight: Font.Medium
-                                elide: Text.ElideMiddle
-                            }
-                            Text {
-                                width: parent.width
-                                textFormat: Text.PlainText
-                                text: (modelData.kind === "download"
-                                       ? "Matched " + (modelData.signature || "a known harmful program")
-                                       : "Stopped from starting by itself")
-                                      + " · " + card.when(modelData.when)
-                                color: theme.quiet
-                                font.pixelSize: 14
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-                    }
-                    Flow {
-                        x: 44
-                        width: parent.width - 44
-                        spacing: 10
-                        Pill {
-                            enabled: !card.working
-                            implicitHeight: 40
-                            padding: 16
-                            fontSize: 15
-                            text: "Put back"
-                            onClicked: card.job.putBack(modelData.id)
-                        }
-                        Pill {
-                            enabled: !card.working
-                            implicitHeight: 40
-                            padding: 16
-                            fontSize: 15
-                            text: "Delete for good"
-                            onClicked: card.job.remove(modelData.id)
-                        }
-                    }
+            Said {
+                required property var modelData
+                tone: modelData.kind === "download" ? theme.bad : theme.warn
+                icon: Icons.box
+                title: modelData.name
+                detail: "Set aside " + card.when(modelData.when) + ". "
+                        + (modelData.kind === "download" ? "Matched " + (modelData.signature || "a known harmful program") + "." : "Stopped from starting by itself.")
+                Pill {
+                    enabled: !card.busy
+                    implicitHeight: 40
+                    text: "Put back"
+                    onClicked: card.job.putBack(modelData.id)
+                }
+                Pill {
+                    enabled: !card.busy
+                    implicitHeight: 40
+                    text: "Delete for good"
+                    onClicked: card.job.remove(modelData.id)
                 }
             }
         }
     }
 
     // What it watches.
-    Column {
+    Tile {
         objectName: "protectorWatching"
         visible: card.stage === "done" && !card.files
-        width: card.innerWidth
-        spacing: 8
-        Text {
-            visible: card.alerts.length > 0 || card.aside.length > 0
-            text: "Watching"
-            color: theme.quiet
-            font.pixelSize: 13
-            font.weight: Font.Medium
+        title: "Watching"
+        TileGrid {
+            least: 200
+            Repeater {
+                model: card.stage === "done" ? card.guards : []
+                GuardTile {
+                    required property var modelData
+                    objectName: "protector-" + modelData.id
+                    icon: modelData.icon
+                    standing: modelData.state
+                    title: modelData.title
+                    detail: modelData.detail
+                    switches: modelData.action !== ""
+                    checked: modelData.on
+                    enabled: !card.busy
+                    onClicked: card.job.setSwitch(modelData.name, !modelData.on)
+                }
+            }
         }
+    }
+    Tile {
+        visible: card.stage === "done" && !card.files
+        title: card.chores.length > 1 ? "Checks and copies" : "Checks"
         Repeater {
-            model: card.stage === "done" ? card.rows : []
+            model: card.stage === "done" ? card.chores : []
             CardRow {
+                required property var modelData
                 objectName: "protector-" + modelData.id
+                icon: modelData.icon
                 standing: modelData.state
-                tone: modelData.state === "bad" ? theme.bad : modelData.state === "warn" ? theme.warn : theme.good
                 title: modelData.title
                 detail: modelData.detail
-                trailing: card.working ? "" : modelData.action
-                acts: !card.working && modelData.action !== ""
-                onClicked: modelData.id === "weekly" ? card.job.runCheck()
-                         : modelData.id === "copies" ? card.job.openFiles()
-                         : card.job.setSwitch(modelData.name, !modelData.on)
+                button: card.busy ? "" : modelData.action
+                onClicked: modelData.id === "weekly" ? card.job.runCheck() : card.job.openFiles()
             }
         }
     }
 
     // Bringing a file back: first the time, then the folders of that copy.
-    Column {
+    NoteTile {
+        objectName: "protectorBrought"
+        visible: card.stage === "done" && card.files && card.job.brought !== ""
+        text: "Brought back as “" + card.shortName(card.job.brought) + "”"
+              + (card.job.folder ? " in " + card.shortName(card.job.folder) : " in your home folder")
+              + ". The file you have now wasn't touched."
+        tone: theme.good
+    }
+    Tile {
         objectName: "protectorFiles"
         visible: card.stage === "done" && card.files
-        width: card.innerWidth
-        spacing: 8
-        Text {
-            width: parent.width
-            text: card.job.copy > 0
-                  ? "Your files at " + card.clock(card.job.copyTime) + (card.job.folder ? "  ·  " + card.job.folder.split("/").join(" › ") : "")
-                  : "Pick a time to look back to"
-            textFormat: Text.PlainText
-            color: theme.quiet
-            font.pixelSize: 13
-            font.weight: Font.Medium
-            elide: Text.ElideMiddle
+        title: card.job.copy > 0
+               ? "Your files at " + card.at(card.job.copyTime) + (card.job.folder ? "  ·  " + card.job.folder.split("/").join(" › ") : "")
+               : "Pick a time to look back to"
+        CardRow {
+            visible: card.job.copy === 0 && card.job.copies.length === 0 && !card.busy
+            icon: Icons.history
+            title: "No hourly copies yet"
+            detail: "The first is made within the hour."
         }
-        CardNote {
-            objectName: "protectorBrought"
-            visible: card.job.brought !== ""
-            text: "Brought back as “" + card.shortName(card.job.brought) + "”"
-                  + (card.job.folder ? " in " + card.shortName(card.job.folder) : " in your home folder")
-                  + ". The file you have now wasn't touched."
-            tone: theme.good
-        }
-        Text {
-            visible: card.job.copy === 0 && card.job.copies.length === 0 && !card.working
-            width: parent.width
-            text: "No hourly copies yet. The first is made within the hour."
-            color: theme.quiet
-            font.pixelSize: 14
-            wrapMode: Text.WordWrap
+        CardRow {
+            visible: card.job.copy > 0 && card.job.entries.length === 0 && !card.busy
+            icon: Icons.folder
+            title: "Nothing of yours in this folder at that time"
         }
         Repeater {
             model: card.job.copy === 0 ? card.job.copies : []
             CardRow {
+                required property var modelData
+                required property int index
                 objectName: "copy-" + modelData.number
-                title: card.clock(modelData.time)
+                icon: Icons.history
+                title: card.at(modelData.time)
                 detail: index === 0 ? "The newest copy" : ""
-                trailing: "Look"
-                acts: !card.working
+                opens: !card.busy
                 onClicked: card.job.lookIn(modelData.number, "")
             }
-        }
-        Text {
-            visible: card.job.copy > 0 && card.job.entries.length === 0 && !card.working
-            width: parent.width
-            text: "Nothing of yours in this folder at that time."
-            color: theme.quiet
-            font.pixelSize: 14
-            wrapMode: Text.WordWrap
         }
         Repeater {
             model: card.job.copy > 0 ? card.job.entries : []
             CardRow {
+                required property var modelData
                 objectName: "entry-" + modelData.name
+                icon: modelData.folder ? Icons.folder : Icons.file
                 title: modelData.name
-                detail: modelData.folder ? "Folder" : card.bytes(modelData.size) + " · changed " + card.clock(modelData.time)
-                trailing: card.working ? "" : modelData.folder ? "Open" : "Bring back"
-                acts: !card.working
+                detail: modelData.folder ? "Folder" : card.bytes(modelData.size) + " · changed " + card.at(modelData.time)
+                button: card.busy || modelData.folder ? "" : "Bring back"
+                opens: !card.busy && modelData.folder
                 onClicked: modelData.folder
                            ? card.job.lookIn(card.job.copy, card.job.folder ? card.job.folder + "/" + modelData.name : modelData.name)
                            : card.job.bringBack(modelData.name)
@@ -503,53 +419,58 @@ CardFrame {
         }
     }
 
-    Flow {
-        width: card.innerWidth
-        spacing: 10
-        visible: card.stage === "done" && card.files
-        Pill {
-            objectName: "filesUp"
-            visible: card.job.copy > 0
-            enabled: !card.working
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: card.job.folder ? "Up a folder" : "Other times"
-            onClicked: card.job.up()
+    // Something said, on a tile of its own, with what can be done about it.
+    component Said: Rectangle {
+        id: said
+        property color tone
+        property string icon
+        property string title
+        property string detail
+        default property alias ways: way.data
+        width: parent ? parent.width : 0
+        height: saying.implicitHeight + 32
+        radius: theme.cardRadius
+        color: theme.inset
+        Rectangle {
+            x: 16; y: 16
+            width: 36; height: 36; radius: 18
+            color: theme.soft(said.tone, 0.18)
+            Icon {
+                anchors.centerIn: parent
+                width: 18; height: 18
+                stroke: 1.9
+                path: said.icon
+                color: said.tone
+            }
         }
-        Pill {
-            objectName: "filesDone"
-            enabled: !card.working
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Done"
-            onClicked: card.job.closeFiles()
-        }
-    }
-
-    Flow {
-        width: card.innerWidth
-        spacing: 10
-        visible: (card.stage === "done" && !card.files) || card.stage === "missing"
-        Pill {
-            visible: card.stage === "done"
-            enabled: !card.working
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            iconPath: Icons.refresh
-            text: "Look again"
-            onClicked: card.job.check()
-        }
-        Pill {
-            objectName: "protectorClose"
-            enabled: !card.working
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Close"
-            onClicked: card.job.close()
+        Column {
+            id: saying
+            x: 66; y: 16
+            width: parent.width - x - 16
+            spacing: 4
+            Text {
+                width: parent.width
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: said.title
+                color: theme.text
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+            Text {
+                width: parent.width
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: said.detail
+                color: theme.quiet
+                font.pixelSize: 15
+            }
+            Flow {
+                id: way
+                width: parent.width
+                topPadding: 8
+                spacing: 8
+            }
         }
     }
 }

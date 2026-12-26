@@ -11,7 +11,7 @@ import "qrc:/goodinput/topbar"
 Item {
     id: root
     required property var window
-    required property Flickable page
+    property Flickable page: null
     // Where the page's own first line starts, under the bar.
     readonly property int tall: bar.tall
     anchors.fill: parent
@@ -19,7 +19,7 @@ Item {
 
     TopBarFade {
         darkPaper: theme.dark
-        paper: Qt.rect(8, root.page.originY + 16 - root.page.contentY, root.width - 16, root.page.contentHeight)
+        paper: !root.page ? Qt.rect(0, 0, 0, 0) : Qt.rect(8, root.page.originY + 16 - root.page.contentY, root.width - 16, root.page.contentHeight)
     }
     TopBar {
         id: bar

@@ -30,7 +30,7 @@ For Arch-based KDE Plasma 6, tested on CachyOS with Plasma 6.8.3. Free and open 
     <td width="50%" valign="top"><img src="assets/readme/features/health-1225.jpg" alt="Health check results: services, space, updates and restore points all fine"><br><b>Health check</b><br>Looks the computer over and says what is fine and what needs a look.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/changed-1225.jpg" alt="What changed listing recent changes, each with Go back"><br><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/changed-1225.jpg" alt="What changed listing recent changes, each with Go back"><br><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too, and Backup keeps your files on another drive.</td>
     <td width="50%" valign="top"><b>Core</b><br>A background program with no window. It notices when space runs low, updates have waited too long, a problem turns up, a Windows program lands in Downloads or a new device is plugged in, and says so without nagging.</td>
   </tr>
 </table>
@@ -101,7 +101,7 @@ Then install what the build needs. Type your password when asked, and answer
 `Y`:
 
 ```bash
-sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative llama-cpp
+sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative qt6-svg llama-cpp
 ```
 
 `llama-cpp` is the engine that runs Ask's model on this computer. Without it,

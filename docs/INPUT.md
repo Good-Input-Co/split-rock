@@ -16,7 +16,7 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 
 | Input | What happens |
 | --- | --- |
-| Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first: Check for updates, Health check, What changed, Restore points, Your apps, Install an app, Remove an app, Free up space, Tidy up Downloads, or Add the app store where the computer has none. It changes nothing until you tap its own button, and asks for a password only in the system's own prompt, where one is needed. |
+| Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first: Check for updates, Health check, What changed, Restore points, Your apps, Install an app, Remove an app, Free up space, Tidy up Downloads, Check this PC, Report a problem on inputOS, or Add the app store where the computer has none. It changes nothing until you tap its own button, and asks for a password only in the system's own prompt, where one is needed. |
 
 ## Act on a Helper
 
@@ -24,12 +24,22 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | --- | --- |
 | Tap or click its button | The Helper does its one job, as it said it would. It first writes what it will change in the notebook, with how to undo it, and shows its progress until it is done. |
 
+## Report a problem
+
+| Input | What happens |
+| --- | --- |
+| Type in What happened | The words go in the report as they are. Tab moves on to the buttons. |
+| Tap or click a part | It opens to its exact words, to read, select and copy; again, it closes. |
+| Tap or click a part's tick | The part is left out of what is saved or copied; again, it is back in. |
+| Tap or click Copy it | The whole report is copied. The button says Copied for a moment. |
+| Tap or click Save the report | It is saved as a new text file in Home. Show it in Files picks it out there. |
+
 ## Scroll
 
 | Input | What happens |
 | --- | --- |
 | Drag the Helper with a finger or on a touchpad | It moves with the finger and carries on as usual. |
-| Turn the mouse wheel | Each notch moves it a steady 80 pixels, eased, at Plasma's usual three lines a notch, however the mouse reports a notch. |
+| Turn the mouse wheel | Each notch moves it a steady 80 pixels, eased, at Plasma's usual three lines a notch, however the mouse reports a notch. A list inside a card has the wheel first; one that shows everything leaves it to the card. |
 
 ## Close
 

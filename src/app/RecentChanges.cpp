@@ -30,9 +30,20 @@ const QString LookScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 since=$(date -d "-14 days" +%Y-%m-%d 2>/dev/null)
 echo "@@ snapper"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo yes
+# pacman's changes since, less the system's own setting up: the installer
+# runs pacman from outside on the new system's folder (pacstrap's
+# "pacman -r /mnt"), and that is no change the person made (0.2.test3 R1b).
+ours() {
+    # Each transaction ends its own: a tool that logs no Running line
+    # (PackageKit, pamac) right after the installer still counts.
+    grep -a -e '\[PACMAN\] Running ' -e '\[ALPM\] transaction completed' \
+            -e '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' /var/log/pacman.log \
+        | awk -v s="[$since" '/\[PACMAN\] Running / { outside = ($0 ~ / (-r|--root|--sysroot)[ =]/); next }
+            /\[ALPM\] transaction completed/ { outside = 0; next }
+            !outside && $1 >= s'
+}
 echo "@@ pacman"
-[ -r /var/log/pacman.log ] && grep -a '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' /var/log/pacman.log \
-    | awk -v s="[$since" '$1 >= s' | tail -n 4000
+[ -r /var/log/pacman.log ] && ours | grep -a '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' | tail -n 4000
 echo "@@ flatpak"
 command -v flatpak >/dev/null 2>&1 && flatpak history --since="$since 00:00:00" --columns=time,change,application 2>/dev/null \
     | tail -n 400
@@ -80,16 +91,16 @@ launcher() {
         END { if (name != "" && !hidden) print name }'
 }
 if [ -r /var/log/pacman.log ]; then
-    added=$(grep -a '\[ALPM\] \(installed\|upgraded\|downgraded\|reinstalled\) ' /var/log/pacman.log \
-        | awk -v s="[$since" '$1 >= s { print $4 }' | sort -u | head -n 4000)
+    added=$(ours | grep -a '\[ALPM\] \(installed\|upgraded\|downgraded\|reinstalled\) ' \
+        | awk '{ print $4 }' | sort -u | head -n 4000)
     # Sieved before the shell reads them: a full update lists a file on each
     # of some hundred thousand lines.
     [ -n "$added" ] && pacman -Ql $added 2>/dev/null | grep ' /usr/share/applications/[^/]*\.desktop$' | while read -r pkg path; do
         name=$(launcher < "$path")
         [ -n "$name" ] && echo "$pkg|${path##*/}|$name"
     done
-    command -v bsdtar >/dev/null 2>&1 && grep -a '\[ALPM\] removed ' /var/log/pacman.log \
-        | awk -v s="[$since" '$1 >= s { v = $5; gsub(/[()]/, "", v); print $4, v }' | sort -u | head -n 40 \
+    command -v bsdtar >/dev/null 2>&1 && ours | grep -a '\[ALPM\] removed ' \
+        | awk '{ v = $5; gsub(/[()]/, "", v); print $4, v }' | sort -u | head -n 40 \
         | while read -r pkg version; do
             for file in /var/cache/pacman/pkg/"$pkg-$version"-*.pkg.tar.*; do
                 case "$file" in *.sig) continue ;; esac
@@ -253,6 +264,7 @@ QVariantMap RecentChanges::Item::toMap(const QDate &today) const
 {
     return {{QStringLiteral("id"), id},
             {QStringLiteral("day"), dayWords(day, today)},
+            {QStringLiteral("date"), day.toString(Qt::ISODate)},
             {QStringLiteral("kind"), kind},
             {QStringLiteral("title"), title},
             {QStringLiteral("detail"), detail},
@@ -906,6 +918,13 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                     item.detail = QStringLiteral("Tried through Protector, and it didn't work");
                 else
                     continue;
+            } else if (kind == QLatin1String("note") && entry.value(QStringLiteral("job")).toString() == QLatin1String("pc-report")) {
+                item.kind = QStringLiteral("pc");
+                item.detail = QStringLiteral("To Good Input, at %1").arg(SettingRows::timeWords(when));
+                if (entry.value(QStringLiteral("arguments")).toArray().first().toString() == QLatin1String("taken-back"))
+                    item.detail = QStringLiteral("Good Input deleted it, at %1").arg(SettingRows::timeWords(when));
+                item.action = QStringLiteral("pc");
+                item.actionLabel = QStringLiteral("Open Check this PC");
             } else if (kind == QLatin1String("protector") && step == QLatin1String("alert")
                        && entry.value(QStringLiteral("level")).toString() == QLatin1String("island")) {
                 item.detail = entry.value(QStringLiteral("body")).toString();

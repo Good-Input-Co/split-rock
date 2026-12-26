@@ -7,6 +7,8 @@
 
 #include <QDateTime>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
 #include <QMap>
 #include <QProcess>
 #include <QRegularExpression>
@@ -14,6 +16,9 @@
 #include <QUrl>
 
 #include <memory>
+
+#include <signal.h>
+#include <unistd.h>
 
 namespace splitrock {
 
@@ -89,16 +94,66 @@ void Chore::appendLog(const QString &line)
 {
     m_log += line + QLatin1Char('\n');
     // The fold holds the end of it.
-    if (m_log.size() > 20000)
-        m_log = m_log.right(16000);
+    if (m_log.size() > 20000) {
+        // From a whole line on: half an address isn't known for one.
+        const qsizetype next = m_log.indexOf(QLatin1Char('\n'), m_log.size() - 16000);
+        m_log = m_log.mid(next + 1);
+    }
+}
+
+QString Chore::logToShare() const
+{
+    return toShare(m_log, QDir::homePath(), updateKey(QStringLiteral("/etc/pacman.d/shuffle-source")));
+}
+
+QString Chore::updateKey(const QString &source)
+{
+    QFile file(source);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    static const QRegularExpression server(QStringLiteral(R"(^Server *= *[^\s:]+://[^/\s]*/([A-Za-z0-9-]{8,64})/)"),
+                                           QRegularExpression::MultilineOption);
+    return server.match(QString::fromUtf8(file.readAll())).captured(1);
+}
+
+QString Chore::toShare(QString text, const QString &home, const QString &key)
+{
+    if (!key.isEmpty())
+        text.replace(key, QStringLiteral("[key]"), Qt::CaseInsensitive);
+    // Shuffle's updates come from an address that holds the person's key and
+    // their PC's number, and any other server's may hold a password.
+    static const QRegularExpression address(QStringLiteral(R"(\b([a-z][a-z0-9+.-]*://)(?:[^\s/'"<>]*@)?([^\s/'"<>?#@]+)[^\s'"<>]*)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression numbered(QStringLiteral(R"([^\s'"<>]*\bpc-[0-9a-f]{8,}[^\s'"<>]*)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression homes(QStringLiteral(R"(/home/[^\s/'":]+)"));
+    text.replace(address, QStringLiteral("\\1\\2/[left out]"));
+    text.replace(numbered, QStringLiteral("[address left out]"));
+    if (home.size() > 1) {
+        text.replace(QRegularExpression(QRegularExpression::escape(home) + QStringLiteral(R"((?![\w.-]))")), QStringLiteral("~"));
+        // "root" is on every computer, and says nothing about the person.
+        const QString name = home.section(QLatin1Char('/'), -1);
+        if (name.size() > 1 && name != QLatin1String("root"))
+            text.replace(QRegularExpression(QStringLiteral(R"((?<![\w-])%1(?![\w-]))").arg(QRegularExpression::escape(name))),
+                         QStringLiteral("[name]"));
+    }
+    text.replace(homes, QStringLiteral("/home/[name]"));
+    return text;
 }
 
 void Chore::close()
 {
-    if (busy())
+    if (!canClose())
         return;
-    stopRunning();
+    // Whatever still runs only looks. All it started ends with it: a look for
+    // updates left going would hold the list from the next one.
+    stopRunning(true);
     setStage(QString());
+}
+
+bool Chore::onlyLooking() const
+{
+    return stage() == QLatin1String("looking") && !repairing();
 }
 
 bool Chore::takesPoints() const
@@ -164,11 +219,15 @@ void Chore::tryAgain()
     again();
 }
 
-void Chore::stopRunning()
+void Chore::stopRunning(bool all)
 {
+    ++m_runs;
     if (!m_process)
         return;
     m_process->disconnect(this);
+    // Each program is started as the head of a group of its own.
+    if (all && m_process->processId() > 0)
+        ::kill(-pid_t(m_process->processId()), SIGTERM);
     m_process->kill();
     m_process->waitForFinished(1000);
     m_process->deleteLater();
@@ -244,6 +303,7 @@ Chore::Step Chore::pacmanStep(const QString &line, int done, int total)
     m = working.match(trimmed);
     if (m.hasMatch()) {
         step.counts = true;
+        step.name = m.captured(2);
         const QString verb = m.captured(1) == QLatin1String("removing") ? QStringLiteral("Removing")
                                                                           : QStringLiteral("Installing");
         step.now = total > 0 ? QStringLiteral("%1 %2 of %3: %4").arg(verb).arg(done + 1).arg(total).arg(m.captured(2))
@@ -409,7 +469,10 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     // trusted: told as a program that couldn't start would be, once the
     // caller has set the card's stage.
     if (program.isEmpty()) {
-        QTimer::singleShot(0, this, [done] { done(-2, QStringLiteral("Nothing could be started.")); });
+        QTimer::singleShot(0, this, [this, done, mine = ++m_runs] {
+            if (mine == m_runs)
+                done(-2, QStringLiteral("Nothing could be started."));
+        });
         return;
     }
     auto *process = new QProcess(this);
@@ -417,6 +480,7 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     process->setProcessChannelMode(QProcess::MergedChannels);
     process->setProgram(program.first());
     process->setArguments(program.mid(1));
+    process->setChildProcessModifier([] { ::setpgid(0, 0); });
     auto output = std::make_shared<QString>();
     auto partial = std::make_shared<QString>();
     connect(process, &QProcess::readyRead, this, [process, output, partial, eachLine] {

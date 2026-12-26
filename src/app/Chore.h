@@ -63,15 +63,26 @@ public:
     int total() const { return m_total; }
     QString now() const { return m_now; }
     QString log() const { return m_log; }
+    // What was printed, fit to be shown to someone else: the person's own
+    // folder and name, and all of an address after its host, are left out.
+    Q_INVOKABLE QString logToShare() const;
+    static QString toShare(QString text, const QString &home, const QString &key = QString());
+    // The person's key in Shuffle's update address, from pacman's own list of
+    // it; empty where there is none.
+    static QString updateKey(const QString &source);
     bool carryingOn() const { return m_carryingOn; }
     bool takesPoints() const;
     QString pointsState() const { return m_points; }
     QString pointsNote() const { return m_pointsNote; }
-    // Looking, or making a change: the card can't be closed, and no other
-    // change starts.
+    // Looking, or making a change: no other change starts.
     virtual bool busy() const;
 
-    // Closes the card; never while it is busy.
+    // Busy only looking: nothing changes, so it can stop at any moment.
+    virtual bool onlyLooking() const;
+    // What the window's own close button asks.
+    Q_INVOKABLE bool canClose() const { return !busy() || onlyLooking(); }
+
+    // Closes the card, stopping a look; never while it makes a change.
     Q_INVOKABLE virtual void close();
     // Asks the desktop's own restart prompt.
     Q_INVOKABLE void restart();
@@ -110,6 +121,8 @@ public:
     // count it changes, or nothing when the line says neither.
     struct Step {
         QString now;
+        // The package it is about, where the line names one.
+        QString name;
         int total = -1;
         bool counts = false;
     };
@@ -157,7 +170,8 @@ protected:
     QStringList asAdmin(const QString &job, const QStringList &arguments = {}) const;
     bool writeDown(const QString &id, const QString &title, const QString &undo, QString *error);
     void report(const QString &id, bool ok, const QString &shown, const QString &report);
-    void stopRunning();
+    // all: with everything it started, as for a look.
+    void stopRunning(bool all = false);
     // Makes the change that stopped again, from the start.
     virtual void again() {}
     // 1 to take a restore point first, 0 when the person said to go on
@@ -183,6 +197,8 @@ private:
     QString m_now;
     QString m_log;
     QProcess *m_process = nullptr;
+    // Counts what was started and stopped, so nothing late answers.
+    int m_runs = 0;
     WriteDown m_writeDown;
     Report m_report;
     bool m_carryingOn = false;

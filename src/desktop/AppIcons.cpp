@@ -82,21 +82,32 @@ QPixmap AppIconProvider::requestPixmap(const QString &id, QSize *size, const QSi
 {
     const QSize want = requestedSize.isValid() && !requestedSize.isEmpty() ? requestedSize : QSize(64, 64);
     QPixmap picture;
-    for (const QString &name : QUrl::fromPercentEncoding(id.toUtf8()).split(QLatin1Char('|'), Qt::SkipEmptyParts)) {
+    const QStringList names = QUrl::fromPercentEncoding(id.toUtf8()).split(QLatin1Char('|'), Qt::SkipEmptyParts);
+    const auto themed = [](QString name) {
+        if (name.endsWith(QLatin1String(".png")) || name.endsWith(QLatin1String(".svg")))
+            name.chop(4);
+        return name;
+    };
+    for (const QString &name : names) {
         if (name.startsWith(QLatin1Char('/'))) {
             if (QFileInfo(name).isFile())
                 picture = QIcon(name).pixmap(want);
         } else if (!name.contains(QLatin1Char('/'))) {
-            QString themed = name;
-            if (themed.endsWith(QLatin1String(".png")) || themed.endsWith(QLatin1String(".svg")))
-                themed.chop(4);
-            if (QIcon::hasThemeIcon(themed))
-                picture = QIcon::fromTheme(themed).pixmap(want);
+            if (QIcon::hasThemeIcon(themed(name)))
+                picture = QIcon::fromTheme(themed(name)).pixmap(want);
             else if (const QString file = cataloguePicture(name); !file.isEmpty())
                 picture = QIcon(file).pixmap(want);
         }
         if (!picture.isNull())
             break;
+    }
+    // None by its whole name: the theme's by a shorter one, as the menu shows
+    // it ("claude" for claude-desktop).
+    for (const QString &name : names) {
+        if (!picture.isNull())
+            break;
+        if (!name.contains(QLatin1Char('/')))
+            picture = QIcon::fromTheme(themed(name)).pixmap(want);
     }
     if (picture.isNull()) {
         picture = QPixmap(1, 1);

@@ -15,6 +15,7 @@
 #include "core/Updates.h"
 #include "core/Windows.h"
 #include "core/WorkspaceMemory.h"
+#include "settings/SettingsFile.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -88,7 +89,11 @@ struct Desk {
     bool shuffle = false;
     // Shuffle's trial as inputOS keeps it, and pages opened in the browser.
     TrialLook trial;
+    // The backup to another drive, as its program left word of it.
+    BackupLook backup;
     QStringList urlsOpened;
+    SavedThings savedThings;
+    Welcome welcome = Welcome::None;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -124,7 +129,10 @@ struct Desk {
         hooks.promptSignOut = [this] { ++signOutsAsked; };
         hooks.shuffle = [this] { return shuffle; };
         hooks.trial = [this](const QDate &) { return trial; };
+        hooks.backup = [this] { return backup; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
+        hooks.savedThings = [this] { return savedThings; };
+        hooks.welcome = [this] { return welcome; };
         hooks.appName = [](const QString &id) {
             return id == QLatin1String("org.mozilla.firefox") ? QStringLiteral("Firefox") : appName(id);
         };
@@ -583,7 +591,8 @@ private Q_SLOTS:
         // The everyday ones first, then the now and then.
         QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("install"), QStringLiteral("apps"),
                                    QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("health"),
-                                   QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore")}));
+                                   QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore"),
+                                   QStringLiteral("backup"), QStringLiteral("bring"), QStringLiteral("pc")}));
         for (const QVariantMap &action : Core::actions())
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
         // Without an app store, Add the app store comes just before Install
@@ -601,6 +610,13 @@ private Q_SLOTS:
             without.append(action.value(QStringLiteral("id")).toString());
         QVERIFY(!without.contains(QStringLiteral("protector")));
         QCOMPARE(without.size(), ids.size() - 1);
+        // Report a problem only where the program that writes one is.
+        QStringList reports;
+        for (const QVariantMap &action : Core::actions(false, true, true, true))
+            reports.append(action.value(QStringLiteral("id")).toString());
+        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("backup")) + 1);
+        QCOMPARE(reports.size(), ids.size() + 1);
+        QVERIFY(!d.core->openAction(QStringLiteral("report"), QString()));
         // As this computer has it: gone from the row and not opened by its
         // words, back once the register is switched on.
         d.protectorHere = false;
@@ -1103,6 +1119,113 @@ private Q_SLOTS:
         QVERIFY(d.ticker.first().startsWith(QStringLiteral("Shuffle trial · 14 days left | ")));
     }
 
+    void aBackupLeftTooLongIsSaidOnceAtAWeekAndAgainAtTwo()
+    {
+        Desk d;
+        const auto after = [&d](int days) {
+            d.now = d.backup.last.addDays(days).addSecs(3600);
+            d.core->check();
+        };
+        const QString topic = QStringLiteral("backup");
+        // None set up: nothing, ever.
+        d.core->check();
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(!d.core->act(topic, QStringLiteral("open")));
+        d.backup.known = true;
+        d.backup.drive = QStringLiteral("Samsung T7");
+        d.backup.made = d.backup.last = Start;
+        after(6);
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(d.ticker.isEmpty());
+        after(7);
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Backup · 7 days since the last one | Plug in Samsung T7 and it catches up by itself")});
+        QCOMPARE(d.topics, QStringList{topic});
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        after(9);
+        QCOMPARE(d.ticker.size(), 1);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("line")).toString(), QStringLiteral("9 days since the last one"));
+        after(14);
+        QCOMPARE(d.ticker.size(), 1);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
+        QVERIFY(d.core->act(topic, QStringLiteral("not-now")));
+        after(20);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        // Kept across a restart: not said again.
+        d.make();
+        d.core->check();
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        after(28);
+        QCOMPARE(d.fact(topic).value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
+        QVERIFY(d.core->act(topic, QStringLiteral("open")));
+        QCOMPARE(d.opened, QStringList{topic});
+        // The drive came back: settled, and the next time starts over.
+        d.backup.last = d.now;
+        d.core->check();
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(d.logbook().contains(QStringLiteral("Backup  Settled at Backed up today, To Samsung T7.")));
+        after(8);
+        QCOMPARE(d.ticker.size(), 2);
+    }
+
+    void aBackupThatNeedsThePersonIsSaidTheSameDay()
+    {
+        const auto said = [](const QString &failed, int days, bool damaged = false) {
+            BackupLook look;
+            look.known = true;
+            look.drive = QStringLiteral("Samsung T7");
+            look.last = Start;
+            look.failed = failed;
+            look.damaged = damaged;
+            const BackupFact fact = judge(look, Start.addDays(days));
+            return QStringLiteral("%1 %2").arg(fact.step).arg(fact.words);
+        };
+        QCOMPARE(said({}, 0), QStringLiteral("0 Backed up today, to Samsung T7."));
+        QCOMPARE(said({}, 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("full"), 1), QStringLiteral("1 The drive is full. The last backup didn't fit on Samsung T7."));
+        QCOMPARE(said(QStringLiteral("read-only"), 1), QStringLiteral("1 The drive can't be written to. Samsung T7 can only be read."));
+        // One pulled out halfway carries on by itself, and an unknown reason
+        // gets a second try.
+        QCOMPARE(said(QStringLiteral("unplugged"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("failed"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("failed"), 2), QStringLiteral("1 2 days since the last one. The last try stopped partway."));
+        QCOMPARE(said({}, 0, true), QStringLiteral("2 Part of it is damaged. Your files on this computer are fine."));
+        // Before the first has finished, from the day it was set up, and a
+        // drive without a name.
+        BackupLook look;
+        look.known = true;
+        look.made = Start;
+        QCOMPARE(judge(look, Start).words, QStringLiteral("The first backup to the backup drive hasn't finished yet."));
+        QCOMPARE(judge(look, Start.addDays(8)).words,
+                 QStringLiteral("The first one hasn't finished. Plug in the backup drive and it catches up by itself."));
+        // More notices, sooner; fewer, later.
+        QCOMPARE(backupLimits(100).ticker, 3);
+        QCOMPARE(backupLimits(0).ticker, 14);
+    }
+
+    void theBackupsNoteIsRead()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("backup.json"));
+        QVERIFY(!readBackup(path).known);
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        write("{\"id\": \"a1\", \"label\": \"Samsung T7\", \"made\": \"2026-10-01T08:00:00+02:00\",\n"
+              " \"last\": {\"time\": \"2026-10-14T21:05:09+02:00\", \"files\": 12}, \"failed\": \"full\", \"sound\": true}");
+        BackupLook look = readBackup(path);
+        QVERIFY(look.known && !look.damaged);
+        QCOMPARE(look.drive, QStringLiteral("Samsung T7"));
+        QCOMPARE(look.failed, QStringLiteral("full"));
+        QCOMPARE(look.last, QDateTime(QDate(2026, 10, 14), QTime(19, 5, 9), QTimeZone::utc()));
+        write("{\"id\": \"a1\", \"made\": \"2026-10-01T08:00:00+02:00\", \"last\": null, \"failed\": null, \"sound\": false}");
+        look = readBackup(path);
+        QVERIFY(look.known && look.damaged && !look.last.isValid());
+        write("half a fi");
+        QVERIFY(!readBackup(path).known);
+    }
+
     void inputOSsTrialStatusIsReadForToday()
     {
         QTemporaryDir dir;
@@ -1360,6 +1483,173 @@ private Q_SLOTS:
         QCOMPARE(printerFrom(QStringLiteral("LaserJet_M110we"))->name, QStringLiteral("LaserJet M110we"));
         QVERIFY(!printerFrom(QStringLiteral("  ")));
         QCOMPARE(deviceSettingsPage(DeviceKind::Bluetooth), QStringLiteral("kcm_bluetooth"));
+    }
+
+    void theDriveWithSavedThingsOpensTheirCard()
+    {
+        const QString own = QStringLiteral("1111-AAAA");
+        const QString saved = QStringLiteral("2222-BBBB");
+        const QStringList bring{QStringLiteral("bring")};
+        {
+            // In at the first sign-in; said once while it stays in.
+            Desk d;
+            d.savedThings = {saved, false};
+            QVERIFY(d.core->awaitsSavedThings());
+            d.core->seeFilesystems({own, saved.toLower()});
+            d.core->openWaiting();
+            QCOMPARE(d.opened, bring);
+            d.core->seeFilesystems({own, saved, QStringLiteral("3333-CCCC")});
+            d.core->openWaiting();
+            QCOMPARE(d.opened, bring);
+        }
+        Desk d;
+        d.savedThings = {saved, false};
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Plugged in later, and again after Not now.
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring);
+        d.savedThings.later = true;
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring + bring);
+        // Left in after Not now, the next sign-in says nothing.
+        d.opened.clear();
+        d.make();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Brought over, or nothing saved: nothing waits.
+        d.savedThings = {};
+        QVERIFY(!d.core->awaitsSavedThings());
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved, QString()});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Switched off.
+        d.savedThings = {saved, false};
+        QSettings(d.dir.filePath(QStringLiteral("corerc")), QSettings::IniFormat).setValue(QStringLiteral("Bring/Enabled"), false);
+        d.core->seeFilesystems({own});
+        d.core->openWaiting();
+        d.core->seeFilesystems({own, saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && !d.core->awaitsSavedThings());
+    }
+
+    void theCardOfSavedThingsWaitsForTheWelcome()
+    {
+        const QString saved = QStringLiteral("2222-BBBB");
+        const QStringList bring{QStringLiteral("bring")};
+        Desk d;
+        d.savedThings = {saved, false};
+        d.welcome = Welcome::SettingUp;
+        d.core->seeFilesystems({saved});
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && d.ticker.isEmpty() && d.core->openWaits());
+        // A moment between Set up's programs is not its end.
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.welcome = Welcome::SettingUp;
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty());
+        // Left open for long, the ticker says it, once.
+        d.now = d.now.addSecs(700);
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Your things are here · Bring them in | The USB drive they were saved to is plugged in")});
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QCOMPARE(d.opened, bring);
+        QVERIFY(!d.core->openWaits());
+        // The desktop restarted under the card: again, but not without end.
+        for (int fell = 0; fell < 4; ++fell) {
+            d.core->savedCardFell();
+            d.core->openWaiting();
+        }
+        QCOMPARE(d.opened, bring + bring + bring);
+        // Plugged in over the welcome: said at once, and opened from there.
+        d.opened.clear();
+        d.ticker.clear();
+        d.welcome = Welcome::SettingUp;
+        d.core->seeFilesystems({});
+        d.core->seeFilesystems({saved});
+        QCOMPARE(d.ticker.size(), 1);
+        QVERIFY(d.core->act(QStringLiteral("bring"), QStringLiteral("open")));
+        QCOMPARE(d.opened, bring);
+        // Taken out, or answered, while it waited.
+        d.opened.clear();
+        d.core->seeFilesystems({});
+        d.core->seeFilesystems({saved});
+        QVERIFY(d.core->openWaits());
+        d.core->seeFilesystems({});
+        QVERIFY(!d.core->openWaits());
+        d.core->seeFilesystems({saved});
+        d.savedThings = {};
+        d.welcome = Welcome::None;
+        d.core->openWaiting();
+        d.core->openWaiting();
+        QVERIFY(d.opened.isEmpty() && !d.core->openWaits());
+
+        // The start page may stay open for days: the ticker says it at once.
+        Desk later;
+        later.savedThings = {saved, false};
+        later.welcome = Welcome::StartPage;
+        later.core->seeFilesystems({saved});
+        QCOMPARE(later.ticker.size(), 1);
+        QVERIFY(later.opened.isEmpty());
+
+        const auto is = [](const QString &line, bool reached = false) { return welcomeOf(line.split(QLatin1Char(' ')), reached); };
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --first-run")), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --first-run"), true), Welcome::StartPage);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --start")), Welcome::StartPage);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings --welcome setup"), true), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/bin/bash /usr/bin/shuffle-setup on"), true), Welcome::SettingUp);
+        QCOMPARE(is(QStringLiteral("/usr/bin/shuffle-settings")), Welcome::None);
+        QCOMPARE(is(QString()), Welcome::None);
+    }
+
+    void theInstallersNoteAndTheAnswerToItAreRead()
+    {
+        QTemporaryDir dir;
+        const QString note = dir.filePath(QStringLiteral("note"));
+        const QString answer = dir.filePath(QStringLiteral("answer"));
+        const auto put = [](const QString &path, const QByteArray &words) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(words) == words.size());
+        };
+        const QString pat = QStringLiteral("pat");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat"})");
+        QCOMPARE(readSavedThings(note, answer, pat).drive, QStringLiteral("2222-BBBB"));
+        QVERIFY(readSavedThings(note, answer, QStringLiteral("ann")).drive.isEmpty());
+        put(answer, R"({"came": [], "later": {"folder": "Pat", "saved": 9}})");
+        QVERIFY(readSavedThings(note, answer, pat).later);
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 8}], "later": {"folder": "Pat", "saved": 8}})");
+        QVERIFY(!readSavedThings(note, answer, pat).drive.isEmpty() && !readSavedThings(note, answer, pat).later);
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 9}]})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        // Two people's: each account is asked until something came over there.
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Pat", "saved": 9, "person": "pat", "others": [{"folder": "Ann", "saved": 10}]})");
+        const QString ann = QStringLiteral("ann");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), ann).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Ann", "saved": 10}]})");
+        QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
+        // Ann's was saved first, though the new account is Pat's.
+        put(note, R"({"version": 1, "uuid": "2222-BBBB", "folder": "Ann", "saved": 9, "person": "pat", "others": [{"folder": "Pat", "saved": 10}]})");
+        QVERIFY(!readSavedThings(note, dir.filePath(QStringLiteral("none")), pat).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Pat", "saved": 10}], "later": null})");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
+        put(answer, R"({"came": [{"folder": "Ann", "saved": 9}], "later": null})");
+        QVERIFY(readSavedThings(note, answer, ann).drive.isEmpty());
+        put(note, "not json");
+        QVERIFY(readSavedThings(note, answer, pat).drive.isEmpty());
     }
 
     void aNewDeviceSpeaksOnceAtTheTickerAndOpensItsSettings()
@@ -2049,6 +2339,64 @@ private Q_SLOTS:
         QCOMPARE(groups.last().value(QStringLiteral("names")).toStringList(), QStringList{QStringLiteral("Firefox")});
     }
 
+    // Settings writes the file through KDE, which hands a quote inside a value
+    // back so Qt reads on over the lines after it: none is kept there, one from
+    // before is mended, and a line past mending costs only itself.
+    void aQuoteInTheSettingsFileCostsNothingAfterIt()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("split-rock-corerc"));
+        const auto read = [&path] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+        };
+        const QDateTime added = QDateTime::currentDateTime();
+        const QList<LayoutGroup> groups{{{QStringLiteral("firefox"), QStringLiteral("org.kde.dolphin")}, true}};
+        saveLayout(path, QStringLiteral("27\" desk"), groups, false, added);
+        saveLayout(path, QStringLiteral("Tom's \"big\" one, at home"), groups, false, added);
+        addAutomation(path, {QStringLiteral("a"), QStringLiteral("b")}, {QStringLiteral("Calc \"pro\""), QStringLiteral("Mail, too")}, added);
+        QVERIFY2(!read().contains("\\\""), read().constData());
+        QList<Layout> kept = readLayouts(path);
+        QCOMPARE(kept.size(), 2);
+        QCOMPARE(kept.first().name, QStringLiteral("27\u201D desk"));
+        QCOMPARE(kept.last().name, QStringLiteral("Tom's \u201Cbig\u201D one, at home"));
+        QCOMPARE(kept.first().groups, groups);
+        QCOMPARE(readAutomations(path).first().names, (QStringList{QStringLiteral("Calc \u201Cpro\u201D"), QStringLiteral("Mail, too")}));
+        // The same name, typed as before, still replaces that layout.
+        QCOMPARE(saveLayout(path, QStringLiteral("27\" DESK"), groups, false, added).id, kept.first().id);
+
+        // As it was written before, and then as KDE leaves that.
+        const QByteArray before =
+            "[Layout%201]\nGroups=\"[{\\\"apps\\\":[\\\"firefox\\\",\\\"org.kde.dolphin\\\"],\\\"stack\\\":true}]\"\nName=27\\\" desk\n\n"
+            "[Layout%202]\nGroups=\"[{\\\"apps\\\":[\\\"firefox\\\",\\\"org.kde.dolphin\\\"],\\\"stack\\\":true}]\"\n"
+            "Name=\"Tom's \\\"big\\\" one, at home\"\n\n[WorkspaceMemory]\nAlways=true\n";
+        for (const QByteArray &text : {before, QByteArray(before).replace("\\\"", "\\\\\"")}) {
+            QVERIFY(write(text));
+            QCOMPARE(readLayouts(path).size(), 2);
+            QCOMPARE(readLayouts(path).first().groups, groups);
+            QCOMPARE(readLayouts(path).first().name, QStringLiteral("27\u201D desk"));
+            QCOMPARE(readLayouts(path).last().name, QStringLiteral("Tom's \u201Cbig\u201D one, at home"));
+            QVERIFY(QSettings(path, QSettings::IniFormat).value(QStringLiteral("WorkspaceMemory/Always")).toBool());
+            QVERIFY(!read().contains("\\\""));
+        }
+
+        // By hand: a quote with no partner, a line that says nothing, and one
+        // that ends in a backslash.
+        QVERIFY(write("[Layout%201]\nName=\"Desk\nnonsense\nGroups=\"[{\\\\apps\\\\:[\\\\vlc\\\\],\\\\stack\\\\:false}]\"\nAdded=x\\\n"
+                      "AtSignIn=true\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+        QCOMPARE(readLayouts(path).first().name, QStringLiteral("Desk"));
+        QVERIFY(readLayouts(path).first().atSignIn);
+
+        // What needs nothing is left byte for byte.
+        for (const QByteArray &whole : {QByteArray("A=\"a, b\\\\\"\nB=c:\\\\d\\\\e\n; \"it's\nC=\"x,\\\\\", y\n"), QByteArray(), QByteArray("[A]\nx=1")})
+            QCOMPARE(splitrock::mendedSettings(whole), whole);
+    }
+
     void aLayoutKeepsWhereEachGroupStood()
     {
         // Only a place's own keys are kept, each as its type.
@@ -2105,7 +2453,7 @@ private Q_SLOTS:
                      .groups,
                  (QList<LayoutGroup>{{{QStringLiteral("mail")}, false}}));
 
-        // An early Split Rock wrote each quote as a backslash; read as meant.
+        // Each quote kept as a backslash; read as meant.
         QCOMPARE(groupsFromJson(QStringLiteral("[{\\apps\\:[\\zen\\],\\stack\\:false},"
                                                "{\\apps\\:[\\mail\\,\\ghostty\\],\\stack\\:true}]")),
                  (QList<LayoutGroup>{{{QStringLiteral("zen")}, false}, {{QStringLiteral("mail"), QStringLiteral("ghostty")}, true}}));
@@ -2694,7 +3042,7 @@ private Q_SLOTS:
             = bus.call(QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                       QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("Actions")));
         QVERIFY2(actions.isValid(), qPrintable(actions.error().message()));
-        QCOMPARE(actions.value().size(), 9);
+        QCOMPARE(actions.value().size(), 12);
         // Do Not Disturb ended, as the notifications tell it.
         QDBusMessage ended = QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                             QStringLiteral("io.github.carlsonjm.SplitRock.Core"),

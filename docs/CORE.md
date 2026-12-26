@@ -13,12 +13,14 @@ Core speaks in two ways:
   reads Core's facts over the session bus. It is for what should not wait.
   Without that launcher, only the ticker is seen.
 
-Core has ten topics, each switched on and off on its own: Storage, Updates,
+Core has twelve topics, each switched on and off on its own: Storage, Updates,
 Health, Windows programs (an installer arriving in Downloads), Tidy up
 Downloads (how much has piled up there), Devices, Focus (what came in during
 Do Not Disturb), Workspace Memory (bringing back the apps from the last
-sign-in), Automations (opening the apps the person always starts with) and,
-on inputOS, Shuffle trial (the days left of Shuffle's trial). Each section below gives what Core watches, the
+sign-in), Automations (opening the apps the person always starts with), Saved
+things (what an install saved to a USB drive), Backup (a backup to another
+drive that is overdue or needs the person) and, on inputOS, Shuffle trial (the
+days left of Shuffle's trial). Each section below gives what Core watches, the
 Helper it can open and the words it uses. Beside the topics, Core keeps the
 person's saved layouts and opens them (Layouts, below).
 
@@ -47,7 +49,8 @@ person's saved layouts and opens them (Layouts, below).
   `[Updates] Enabled=false`, `[Health] Enabled=false`,
   `[Windows] Enabled=false`, `[Tidy] Enabled=false`,
   `[Devices] Enabled=false`, `[Focus] Enabled=false`,
-  `[WorkspaceMemory] Enabled=false`, `[Automations] Enabled=false`). Core
+  `[WorkspaceMemory] Enabled=false`, `[Automations] Enabled=false`,
+  `[Backup] Enabled=false`). Core
   neither watches nor offers a topic that is switched off. Core writes to
   this file only what the person chose on one of its islands:
   `[WorkspaceMemory] Always=true`, each automation they said yes to, and
@@ -108,8 +111,8 @@ Core looks over the computer once a week, counted from its last look, so a
 computer that was off or asleep looks ten minutes after Core starts. It runs
 `split-rock --health-facts`, the Health check's own look, which only reads and
 changes nothing, not even the last look the Health check keeps. Of what it
-finds, Core keeps only the problems; space, updates and old copies of updates are left to
-Storage and Updates. A look that fails leaves the last fact standing.
+finds, Core keeps only the problems; space, updates, old copies of updates and
+backups are left to Storage, Updates and Backup. A look that fails leaves the last fact standing.
 
 | Level | When | Where it shows |
 | --- | --- | --- |
@@ -130,10 +133,31 @@ as overheating, the row is a problem with Copy for help, and Core's weekly
 look speaks of it once on the ticker like any other problem; never the
 island. A computer with no battery has no row.
 
+Once a backup to another drive is set up, a Backup row says how it is, in the
+words Core's Backup topic uses, and opens Backup when something is wrong.
+
 A problem no Helper fixes says "Copy for help" on the Health check. A tap
 copies the problem, written as a question, with the computer's maker and
 model, its system, its Linux kernel and Plasma's version, to paste in a forum
 or send to someone. Nothing is sent anywhere.
+
+## Backup
+
+With each look, Core reads the note `split-rock-backup` keeps
+(`BACKUP.md`). The daily backup runs without Core, and Core starts none: it
+speaks when one hasn't happened. Without a backup set up it says nothing, and
+never suggests one.
+
+| Level | When | Where it shows |
+| --- | --- | --- |
+| Quiet | Backed up within the week | Nowhere |
+| Ticker | 7 days without a backup; or, the same day, a drive that is full or can only be read, a key that no longer fits, or restic missing | "Backup · 9 days since the last one", "Plug in Samsung T7 and it catches up by itself". Tapping it opens Backup |
+| Island | 14 days without a backup, and again at 28; or a check that found damage | Search's island. Tapping it opens Backup |
+
+A drive pulled out halfway is no news, since the next backup carries on, and a
+backup that stopped for no known reason gets a second day's try first. A
+finished backup settles it. The Notice setting moves the days: 14 and 30 at
+Less, 3 and 7 at More.
 
 ## Protector
 
@@ -262,6 +286,32 @@ a word.
 Where a kind's settings page isn't installed, as on a desktop without Plasma's
 printer settings, the logbook alone records the new device.
 
+## Saved things
+
+When an install saved someone's things to a USB drive before it erased the old
+system, it notes which drive (`BRING.md` § Kept on a USB drive). Core opens
+Bring your things by itself when that drive is there half a minute after
+sign-in, and whenever it is plugged in later, a few seconds after it goes in.
+
+- It never opens over a welcome. While Shuffle's Set up, the start page it
+  leads to or Plasma's own welcome is open, Core waits, and opens the card about
+  ten seconds after the last of them closes. Meanwhile the ticker says "Your
+  things are here · Bring them in": at once for a drive just plugged in or with
+  the start page open, after ten minutes for one that was there at sign-in while
+  Set up runs. Set up becomes the start page in the same window, and leaves
+  `shuffle/start-page-reached` in the person's state folder when it does.
+- A desktop that restarts takes its windows with it. A card that ends that way
+  opens again, twice at most. What was copied so far is kept, and starting
+  again carries on.
+- Once a person's things have come over from it, even in part, Core never opens
+  the card for it again in their account. Where it holds someone else's too,
+  their own account is asked at its own sign-in.
+- Not now quiets the sign-ins while the drive stays in. Plugging it in again
+  opens the card again. Closing the window is no answer.
+- Core knows the drive by its file system's number, which UDisks2 gives on the
+  bus. It opens no drive for this, and no other drive counts.
+- `[Bring] Enabled=false` switches it off. The card always opens from Search.
+
 ## Focus
 
 When Do Not Disturb ends, Core says once on Search's island what came in
@@ -329,6 +379,12 @@ own, and Search shows what it says.
   `Opened`.
   Qt writes the group's space as `%20` on disk, as it does for
   `[Automation 1]`. The layout's id is its group's number.
+- KDE's tools, Settings among them, write the whole file again for one switch,
+  and hand a `"` inside a value back so that Qt reads on over the lines after
+  it. No value kept there holds one: `Groups` keeps a backslash for each, and
+  a name's straight quotes are curly. A line that has one, from an older
+  version or by hand, is mended before the file is read, and costs only
+  itself (`src/settings/SettingsFile.h`).
 - A group also keeps its place as Cards read it: its `display`, a pane's
   shape (`pane`, `x`, `y`, `width`, `height`) and the view it stands in
   (`run`), where it was drawn
@@ -468,8 +524,8 @@ Each fact is a dictionary of strings to variants:
 
 | Key | Type | What it is |
 | --- | --- | --- |
-| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations` or `trial` (`tidy` speaks only on the ticker and has no fact) |
-| `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs` |
+| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations`, `backup` or `trial` (`tidy` speaks only on the ticker and has no fact) |
+| `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs`, `Backup` |
 | `line` | `s` | `91% full`, `12 waiting`, `Up to date`, `1 problem`, `All good` |
 | `detail` | `s` | `45 GB free · filling about 2 GB a day` (the rate only when it is at least 100 MB a day), `Last updated 9 days ago` |
 | `percent` | `i` | Storage only: how full, in whole points |
@@ -495,7 +551,8 @@ matches what is typed against them without asking Core anything. The order
 is the product owner's, by how often each is used: the everyday ones,
 Check for updates, Install an app, Your apps, Free up space and Tidy up
 Downloads, then the now and then, Health check, Protector, What changed and
-Restore points. None is marked for later: the row holds as many as fit, and the
+Restore points, then Backup and Bring your things, with Check this PC last.
+Report a problem comes after Backup, only where `/usr/bin/inputos-report` is. None is marked for later: the row holds as many as fit, and the
 rest wait behind its More, with Search's own Layouts after Health check
 and Settings last.
 
@@ -509,7 +566,7 @@ an app's results offer it too while the store is missing, since only the
 shelf is searched then.
 Windows's own words find them too: Add or remove programs opens Install an
 app, Disk Cleanup Free up space, Windows Update Check for updates and System
-Restore Restore points.
+Restore Restore points, File History Backup.
 Enter on one asks Core to open it. Install an app searches for what was
 typed; a Windows installer's name typed in full, such as ZoomInstaller.exe,
 searches for its program, Zoom. Each Helper looks first and changes nothing

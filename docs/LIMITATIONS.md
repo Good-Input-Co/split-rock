@@ -75,10 +75,53 @@ What Split Rock does not do yet, and what it will not do.
   set before Protector turned it on.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- Off-computer backups (restic) and putting a file back from the hourly
-  snapshots of home folders are not built.
+- Backups on another drive (`BACKUP.md`) have been tested on made-up homes: on
+  ext4, btrfs and NTFS drive images, and on FAT and exFAT sticks in virtual
+  computers, the daily run and a restore on a second one included. No real USB
+  drive or second real computer has been tried.
+- The daily backup lets go of a drive it opened, even if the person has begun
+  looking at it in Files since. Files goes back to the start; nothing is lost.
+- A home on a drive that can't give one file two names, such as FAT, gets files
+  back by a check and then a move: a file made under the same name in that
+  instant would be replaced.
+- A file an app is writing while it is backed up, such as a mail program's
+  database, goes in as it was read and may be half changed.
+- On a drive that keeps Linux's owners (ext4, btrfs), a backup opens only for
+  an account with the same number as the one that made it. The first account
+  on every computer has the same number, so this is for a second one.
+- A forgotten backup password can be changed only from a computer that already
+  uses the backup. Without one, nothing opens it.
+- Whoever holds the backup drive can delete the backup, though not read it.
+- Putting a file back from the hourly snapshots of home folders is not built.
+- Bring your things (`BRING.md`) has been tested on
+  made-up systems, opened by the real UDisks in a virtual computer, not yet
+  with a real old drive or a real Windows.
+- Firefox 162's profiles, and Output's opened by it, have been brought to
+  Flathub's own Firefox and read back there, on one computer and without
+  Flatpak around it. Thunderbird's, LibreWolf's and a Windows Firefox's
+  haven't.
+- A browser brought whole trusts the old drive: its extensions, its proxy and
+  the certificate authorities it was told to trust come with it. So does a
+  Flathub app's own data, and the servers SSH knew there.
+- Saving to a USB drive has been tested on FAT32 and exFAT drive images, not
+  on a real USB drive, nor one pulled out half way.
+- `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings
+  it up to date yet. The order of the taskbar isn't kept.
+- A home folder that belongs to another account number can't be brought over:
+  it would need the administrator to read it.
+- Backups to anywhere but a drive, such as a server or an online account, are
+  not built.
 - Search's Helpers row places its own Layouts after Health check; with
   Protector there, Search decides whether Layouts comes before or after it.
+- Report a problem saves or copies a report; there is nowhere to send one yet.
+  It has been run against a recorded report, not yet on a real inputOS.
+- Check this PC has been run against recorded looks and a stand-in service,
+  not yet on a real computer. Bluetooth and the fingerprint reader count as
+  working once found; nothing is paired or enrolled.
+- The Updates picture sizes a parcel by its download. What a Flathub app will
+  download isn't read yet, so those join the last parcel, uncounted.
+- What a Helper's picture costs has been measured without a real graphics chip,
+  not yet on a tablet.
 
 ## Not planned
 

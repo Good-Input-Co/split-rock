@@ -14,9 +14,6 @@ Item {
     default property alias content: body.data
     property alias spacing: body.spacing
     readonly property real innerWidth: body.width
-    // Where the window's bottom edge falls on the card as it scrolls, for
-    // what stays in reach there (CardButtons); below zero, nowhere.
-    property real viewBottom: -1
 
     implicitHeight: body.implicitHeight + 32
 

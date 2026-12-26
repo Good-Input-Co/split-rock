@@ -6,8 +6,10 @@
 #include "core/Devices.h"
 #include "core/Health.h"
 #include "core/Layouts.h"
+#include "core/SavedThings.h"
 #include "core/Storage.h"
 #include "core/Trial.h"
+#include "core/Backups.h"
 #include "core/Updates.h"
 #include "core/WorkspaceMemory.h"
 
@@ -50,6 +52,10 @@ public:
         // Opens an upkeep card by its name, such as "space", with what the
         // person typed for the cards that take it.
         std::function<void(const QString &card, const QString &query)> openCard;
+        // Things an install saved to a USB drive, not brought over yet.
+        std::function<SavedThings()> savedThings = [] { return SavedThings(); };
+        // Whether the desktop is being set up, or welcoming the person.
+        std::function<Welcome()> welcome = [] { return Welcome::None; };
         // Whether KDE's settings page by that name, such as kcm_bluetooth,
         // is installed, and opening it.
         std::function<bool(const QString &page)> hasSettings = [](const QString &) { return true; };
@@ -84,6 +90,8 @@ public:
         // switched on to start with the system, or is running now. The
         // Helpers row lists Protector only then (docs/REGISTER.md).
         std::function<bool()> protectorHere = [] { return true; };
+        // Whether this computer has the program that writes a problem report.
+        std::function<bool()> reportHere;
         // Whether this computer takes restore points.
         std::function<bool()> takesPoints = [] { return true; };
         // The running kernel, when an update removed its modules so new
@@ -99,6 +107,9 @@ public:
         std::function<void()> promptSignOut;
         // Shuffle's trial, where inputOS keeps one, read for today (core/Trial.h).
         std::function<TrialLook(const QDate &today)> trial;
+        // The backup to another drive, as its program left word of it
+        // (core/Backups.h).
+        std::function<BackupLook()> backup;
         // Opens a web page in the person's browser, such as where to buy Shuffle.
         std::function<void(const QString &url)> openUrl;
         // Whether Shuffle is the desktop, for the notice's words.
@@ -157,12 +168,29 @@ public:
     // on the island; Not now quiets it until the next. Looked at with each
     // check.
     void lookAtTrial();
+    // The backup to another drive (docs/CORE.md § Backup): a week without one,
+    // or something only the person can put right, goes to the ticker; two
+    // weeks, or damage, to the island. Looked at with each check.
+    void lookAtBackup();
     void lookAtSignOut();
 
     // Every device of one kind there is now. One Core has not seen before is
     // news once, at the ticker; the first time Core looks at a kind, what is
     // already there is known without a word.
     void seeDevices(DeviceKind kind, const QList<Device> &present);
+    // The file systems on the drives here now, by their own numbers: opens
+    // Bring your things when the drive an install saved things to is there at
+    // sign-in, or goes in later.
+    void seeFilesystems(const QStringList &present);
+    // Asked every few seconds while openWaits(): opens the card once nothing
+    // is in its way.
+    void openWaiting();
+    bool openWaits() const { return m_bringWaits; }
+    // The card ended by itself, as when the desktop restarted under it,
+    // before the person was done: it opens again, twice at most.
+    void savedCardFell();
+    // Whether something saved still waits for its drive.
+    bool awaitsSavedThings() const;
     // Whether the Devices topic is switched on.
     bool watchesDevices() const;
 
@@ -253,7 +281,8 @@ public:
     // in the order the row shows them. They act only after the person's
     // yes, on the card. Add the app store leads them where the computer
     // has no app store. Protector is left out where it isn't set up.
-    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true, bool takesPoints = true);
+    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true, bool takesPoints = true,
+                                      bool reportHere = false);
     // The cards as this computer has them now.
     QList<QVariantMap> offeredActions() const;
     // Looks again whether the computer has an app store, and says so when
@@ -300,6 +329,7 @@ private:
     QVariantMap memoryFact() const;
     QVariantMap automationsFact() const;
     QVariantMap trialFact() const;
+    QVariantMap backupFact() const;
     bool actAutomations(const QString &action);
     bool actMemory(const QString &action);
     // Asks Cards to bring back the saved session, and keeps layouts waiting
@@ -370,10 +400,28 @@ private:
     TrialLook m_trial;
     Attention m_trialAttention;
 
+    // The backup to another drive as last read, and what was said about it.
+    BackupFact m_backup;
+    Attention m_backupAttention;
+
     // The devices of each kind Core knows, by id, and the kinds it has
     // looked at; the kind it spoke of last, which a tap on the ticker opens.
     QHash<QString, QStringList> m_devicesKnown;
     QString m_deviceSpoken;
+    // The drive with saved things: whether the drives were listed yet, and
+    // whether it was among them.
+    bool m_filesystemsSeen = false;
+    bool m_savedHere = false;
+    // The card is to open once nothing is in its way: since when, whether at
+    // sign-in, how many looks found the way clear, and whether the ticker
+    // has said it meanwhile.
+    bool m_bringWaits = false;
+    bool m_bringAtSignIn = false;
+    bool m_bringSaid = false;
+    int m_bringClear = 0;
+    int m_bringFell = 0;
+    QDateTime m_bringSince;
+    void waitToBring(bool atSignIn);
 
     // What Do Not Disturb kept from the island, and since when; what came in
     // the last time it ended, and how often Focus has spoken.

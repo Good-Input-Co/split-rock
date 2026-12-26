@@ -47,26 +47,46 @@ QString knownPackageName(const QString &package)
     return QString();
 }
 
+namespace {
+// One column of the lines, by the package in the first.
+QMap<QString, QString> column(const QStringList &lines, int which)
+{
+    QMap<QString, QString> found;
+    for (const QString &text : lines) {
+        const QStringList columns = text.split(QLatin1Char('\t'));
+        const QString value = columns.value(which).trimmed();
+        if (!columns.constFirst().isEmpty() && !value.isEmpty())
+            found.insert(columns.constFirst(), value);
+    }
+    return found;
+}
+} // namespace
+
 QMap<QString, QString> readLauncherNames(const QStringList &lines)
 {
-    QMap<QString, QString> names;
-    for (const QString &text : lines) {
-        const qsizetype tab = text.indexOf(QLatin1Char('\t'));
-        const QString name = tab > 0 ? text.mid(tab + 1).trimmed() : QString();
-        if (!name.isEmpty())
-            names.insert(text.left(tab), name);
-    }
-    return names;
+    return column(lines, 1);
+}
+
+QMap<QString, QString> readLauncherIcons(const QStringList &lines)
+{
+    return column(lines, 2);
 }
 
 QString launcherNamesScript()
 {
-    return QStringLiteral(R"SH(sort -u | while IFS= read -r p; do
-    case $p in ''|-*|*[!a-z0-9@._+-]*) continue ;; esac
-    d=$(pacman -Qlq "$p" 2>/dev/null | grep -m 1 -E '^/usr/share/applications/[^/]+\.desktop$')
-    [ -n "$d" ] || continue
+    // One pacman call for every package: one call per package took about a second
+    // each, which with 213 updates waiting kept the card listing for minutes
+    // (0.2.test4 W1).
+    return QStringLiteral(R"SH(sort -u | grep -E '^[a-z0-9@._+][a-z0-9@._+-]*$' | LC_ALL=C xargs -r pacman -Ql 2>/dev/null \
+    | awk '{ p = $1; d = substr($0, length(p) + 2) }
+        d ~ /^\/usr\/share\/applications\/[^\/]+\.desktop$/ { print p " " d }' \
+    | while read -r p d; do
+    [ "$p" = "$named" ] && continue
+    grep -qiE '^(NoDisplay|Hidden)=true' "$d" 2>/dev/null && continue
     n=$(sed -n 's/^Name=//p' "$d" 2>/dev/null | head -n 1)
-    [ -n "$n" ] && printf '%s\t%s\n' "$p" "$n"
+    [ -n "$n" ] || continue
+    named=$p
+    printf '%s\t%s\t%s\n' "$p" "$n" "$(sed -n 's/^Icon=//p' "$d" | head -n 1)"
 done)SH");
 }
 
