@@ -167,6 +167,23 @@ def write_private(path, text):
         file.flush()
         os.fsync(file.fileno())
     os.replace(part, path)
+    keep_name(path)
+
+
+def keep_name(path):
+    """A file's new place is kept only once its folder is on the disk too:
+    until then a power cut brings the old one back. On a FAT drive the file
+    itself counts as empty until it is asked for again under its new name."""
+    for one in (path, os.path.dirname(path)):
+        file = os.open(one, os.O_RDONLY)
+        try:
+            os.fsync(file)
+        except OSError as error:
+            # Some drives' file systems have no such thing for a folder.
+            if error.errno not in (errno.EINVAL, errno.ENOTSUP):
+                raise
+        finally:
+            os.close(file)
 
 
 def read_json(path):
@@ -774,6 +791,7 @@ def write_about(backup, known):
     except OSError:
         pass
     os.replace(path + ".part", path)
+    keep_name(path)
 
 
 def carry_on(backup, how=""):
