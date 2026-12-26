@@ -43,7 +43,7 @@ struct StartupEntry {
     QString command;
     QString sha256;
     // A sign-in script that only sets harmless variables
-    // (onlySetsVariables): known without a word.
+    // (onlySetsVariables), or split-rock-bring's own: known without a word.
     bool quiet = false;
 };
 
@@ -54,11 +54,22 @@ struct StartupEntry {
 // name, or any other character, is not.
 bool onlySetsVariables(const QByteArray &script);
 
+// The sign-in script split-rock-bring leaves behind once, word for word, to
+// put a desktop setup in place. It runs only the installed program, and that
+// starts nothing else. A script that differs in one letter isn't it.
+QByteArray bringSignInScript();
+
 // Every entry set to start by itself: each person's autostart folder,
 // systemd user units and Plasma's sign-in scripts, and the system's own
 // autostart folder and the services set to start with the computer under
 // systemRoot's /etc. Entries switched off in their own file are left out.
 QList<StartupEntry> startupEntries(const QList<Home> &homes, const QString &systemRoot);
+// On inputOS, the package that put a system autostart file there, when it is
+// one inputOS installs itself (the stick's list, usr/share/inputos/offered
+// under systemRoot) and the file is still exactly as the package has it
+// (fileSha256, as startupEntries has it, against pacman's record). Empty otherwise, and always where there is
+// no list, so nothing is quieted on another system.
+QString ourPackageOf(const QString &path, const QString &systemRoot, const QString &fileSha256);
 // The program an entry's command runs, its first word without env and
 // quoting.
 QString programOf(const QString &command);

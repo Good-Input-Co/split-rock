@@ -32,6 +32,7 @@ split_rock_test(test_answer_text)
 split_rock_test(test_change)
 split_rock_test(test_update)
 split_rock_test(test_chores)
+split_rock_test(test_pc_check)
 split_rock_test(test_notebook)
 split_rock_test(test_guide)
 
@@ -71,16 +72,18 @@ qt_add_resources(test_codex_window "codex_window_for_test"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/CodexWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
-        ${PROJECT_SOURCE_DIR}/qml/CardButtons.qml
         ${PROJECT_SOURCE_DIR}/qml/CardFrame.qml
         ${PROJECT_SOURCE_DIR}/qml/CardHead.qml
         ${PROJECT_SOURCE_DIR}/qml/CardRow.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperMenu.qml
 )
 
 # Core, the front desk: its judgement, when it speaks, its files and its bus
@@ -118,39 +121,89 @@ set_tests_properties(test_battery PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMEN
 
 # The Helpers' window and its cards.
 split_rock_test(test_sheet)
+# Every Helper in every state, one after another.
+set_tests_properties(test_sheet PROPERTIES TIMEOUT 240)
 target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
 splitrock_topbar(test_sheet)
+goodinput_scene(test_sheet)
+target_include_directories(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/scene)
 qt_add_resources(test_sheet "sheet_for_test"
     PREFIX "/"
     BASE "${PROJECT_SOURCE_DIR}"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/ActionWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/assets/mark.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/bring.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/changes.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/health.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/install.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/pc.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/porch.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/protector.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/restore.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/space.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/tidy.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/yours.svg
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
         ${PROJECT_SOURCE_DIR}/qml/UpdateCard.qml
-        ${PROJECT_SOURCE_DIR}/qml/CardButtons.qml
         ${PROJECT_SOURCE_DIR}/qml/CardFrame.qml
         ${PROJECT_SOURCE_DIR}/qml/CardHead.qml
         ${PROJECT_SOURCE_DIR}/qml/CardNote.qml
-        ${PROJECT_SOURCE_DIR}/qml/CardFact.qml
         ${PROJECT_SOURCE_DIR}/qml/CardProgress.qml
-        ${PROJECT_SOURCE_DIR}/qml/CardLooking.qml
         ${PROJECT_SOURCE_DIR}/qml/CardRow.qml
         ${PROJECT_SOURCE_DIR}/qml/RestorePointChoice.qml
         ${PROJECT_SOURCE_DIR}/qml/SpaceCard.qml
         ${PROJECT_SOURCE_DIR}/qml/TidyCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/BringCard.qml
         ${PROJECT_SOURCE_DIR}/qml/InstallCard.qml
         ${PROJECT_SOURCE_DIR}/qml/RestoreCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ProtectorCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/PcCheckCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperPage.qml
+        ${PROJECT_SOURCE_DIR}/qml/ScenePicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/SceneLayer.qml
+        ${PROJECT_SOURCE_DIR}/qml/ReportPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/ReportCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/Tile.qml
+        ${PROJECT_SOURCE_DIR}/qml/PartRow.qml
         ${PROJECT_SOURCE_DIR}/qml/ChangesCard.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
+        ${PROJECT_SOURCE_DIR}/qml/Amounts.js
+        ${PROJECT_SOURCE_DIR}/qml/AppPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/AppsPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/BringPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/ChangesPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/FactTile.qml
+        ${PROJECT_SOURCE_DIR}/qml/Flies.qml
+        ${PROJECT_SOURCE_DIR}/qml/GridCell.qml
+        ${PROJECT_SOURCE_DIR}/qml/HealthPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/InstallPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/LogTile.qml
+        ${PROJECT_SOURCE_DIR}/qml/LookingTile.qml
+        ${PROJECT_SOURCE_DIR}/qml/NoteTile.qml
+        ${PROJECT_SOURCE_DIR}/qml/PcPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/ProtectorPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/RestorePicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/SpacePicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/StepTile.qml
+        ${PROJECT_SOURCE_DIR}/qml/TidyPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/TileGrid.qml
+        ${PROJECT_SOURCE_DIR}/qml/GuardTile.qml
+        ${PROJECT_SOURCE_DIR}/qml/PhotoTile.qml
+        ${PROJECT_SOURCE_DIR}/qml/Motion.js
+        ${PROJECT_SOURCE_DIR}/qml/Porch.qml
+        ${PROJECT_SOURCE_DIR}/qml/PorchArt.js
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperMenu.qml
 )
 
 # What changed's ways back on the real desktop: it changes the person's own
@@ -194,11 +247,13 @@ qt_add_resources(test_settings_window "settings_window_for_test"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/SettingsWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperMenu.qml
 )
 add_test(NAME test_settings_window COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_settings_window>)
@@ -220,3 +275,32 @@ set_tests_properties(test_register PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONME
 # firewall.
 add_test(NAME test_remote_login COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_remote_login.sh)
 set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)
+# Marking a network as home (inputOS): the list and NetworkManager's script.
+add_test(NAME test_home_network COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_home_network.sh)
+set_tests_properties(test_home_network PROPERTIES TIMEOUT 60)
+
+# The Helpers' pictures: amounts to scale, the day outside, and what they cost.
+split_rock_test(test_scene)
+target_link_libraries(test_scene PRIVATE Qt6::Gui Qt6::Quick)
+goodinput_scene(test_scene)
+target_include_directories(test_scene PRIVATE ${PROJECT_SOURCE_DIR}/scene)
+qt_add_resources(test_scene "scene_for_test"
+    PREFIX "/"
+    BASE "${PROJECT_SOURCE_DIR}"
+    FILES
+        ${PROJECT_SOURCE_DIR}/qml/Amounts.js
+        ${PROJECT_SOURCE_DIR}/assets/scenes/porch.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/space.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/yours.svg
+        ${PROJECT_SOURCE_DIR}/qml/AppPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/AppsPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/Icon.qml
+        ${PROJECT_SOURCE_DIR}/qml/Icons.js
+        ${PROJECT_SOURCE_DIR}/qml/ScenePicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/SceneLayer.qml
+        ${PROJECT_SOURCE_DIR}/qml/SpacePicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/Flies.qml
+        ${PROJECT_SOURCE_DIR}/qml/Motion.js
+        ${PROJECT_SOURCE_DIR}/qml/Porch.qml
+        ${PROJECT_SOURCE_DIR}/qml/PorchArt.js
+)

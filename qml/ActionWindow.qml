@@ -5,7 +5,7 @@ import QtQuick.Window
 // One upkeep card on its own, as Core opens it (docs/CORE.md): an ordinary
 // window, so a card workspace places it like any other, with the card inside
 // and no helpers. It closes itself when the card does, and the card
-// can't be closed while it is busy.
+// can't be closed while it makes a change; a look stops.
 Window {
     id: actionWindow
     objectName: "actionWindow"
@@ -23,8 +23,11 @@ Window {
         case "restore": return "Restore points"
         case "health": return "Health check"
         case "protector": return "Protector"
+        case "pc": return "Check this PC"
+        case "report": return "Report a problem"
         case "changes": return "What changed"
         case "tidy": return "Tidy up Downloads"
+        case "bring": return "Bring your things"
         }
         return productTitle
     }
@@ -33,6 +36,7 @@ Window {
         case "update": return helpers.update.waiting > 0 ? helpers.update.waiting + " waiting" : ""
         case "space": return helpers.space.diskKb > 0 ? size(helpers.space.freeKb) + " free" : ""
         case "health": return helpers.health.attention > 0 ? helpers.health.attention + " to look at" : ""
+        case "pc": return helpers.pc.failing > 0 && helpers.pc.stage === "done" ? helpers.pc.failing + " not working" : ""
         case "protector": return helpers.protector.alerts.length > 0 ? helpers.protector.alerts.length + " to decide" : ""
         }
         return ""
@@ -52,7 +56,7 @@ Window {
     visible: false
     flags: Qt.Window | Qt.FramelessWindowHint
 
-    Theme { id: theme }
+    Theme { id: theme; page: true }
 
     readonly property var job: {
         switch (helpers.chore) {
@@ -62,8 +66,11 @@ Window {
         case "restore": return helpers.restore
         case "health": return helpers.health
         case "protector": return helpers.protector
+        case "pc": return helpers.pc
+        case "report": return helpers.report
         case "changes": return helpers.recent
         case "tidy": return helpers.tidy
+        case "bring": return helpers.bring
         }
         return null
     }
@@ -86,7 +93,7 @@ Window {
     }
 
     onClosing: close => {
-        if (helpers.choreBusy) {
+        if (actionWindow.job && !actionWindow.job.canClose()) {
             close.accepted = false
             return
         }
@@ -94,47 +101,53 @@ Window {
             actionWindow.job.close()
     }
 
+    // Gives the keys to the page, as when the window opened.
+    function toPage() { pages.forceActiveFocus() }
+
     WindowBar {
         id: bar
         window: actionWindow
-        page: scroller
+        page: pages.item ? pages.item.scroller : null
     }
 
-    Flickable {
-        id: scroller
+    Loader {
+        id: pages
+        focus: true
         anchors.fill: parent
-        contentHeight: body.y + body.height
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-
-        WheelScroll { flickable: scroller }
-
-        Loader {
-            id: body
-            y: bar.tall - 8
-            width: scroller.width
-            sourceComponent: {
-                switch (helpers.chore) {
-                case "update": return updateCard
-                case "space": return spaceCard
-                case "install": return installCard
-                case "restore": return restoreCard
-                case "health": return healthCard
-                case "protector": return protectorCard
-                case "changes": return changesCard
-                case "tidy": return tidyCard
-                }
-                return null
+        sourceComponent: {
+            switch (helpers.chore) {
+            case "update": return updateCard
+            case "space": return spaceCard
+            case "install": return installCard
+            case "restore": return restoreCard
+            case "health": return healthCard
+            case "protector": return protectorCard
+            case "pc": return pcCard
+            case "report": return reportCard
+            case "changes": return changesCard
+            case "tidy": return tidyCard
+            case "bring": return bringCard
             }
+            return null
+        }
+    }
+    // Two panes need the room; a window already open keeps its size.
+    onVisibleChanged: {
+        if (visible && width < 760 && Screen.desktopAvailableWidth >= 1100) {
+            width = 1040
+            height = Math.min(720, Screen.desktopAvailableHeight - 80)
         }
     }
 
-    Component { id: updateCard; UpdateCard { viewBottom: scroller.contentY + scroller.height - body.y } }
-    Component { id: spaceCard; SpaceCard {} }
-    Component { id: installCard; InstallCard {} }
-    Component { id: restoreCard; RestoreCard {} }
-    Component { id: healthCard; HealthCard {} }
-    Component { id: protectorCard; ProtectorCard {} }
-    Component { id: changesCard; ChangesCard {} }
-    Component { id: tidyCard; TidyCard {} }
+    Component { id: updateCard; UpdateCard { barTall: bar.tall } }
+    Component { id: spaceCard; SpaceCard { barTall: bar.tall } }
+    Component { id: installCard; InstallCard { barTall: bar.tall } }
+    Component { id: restoreCard; RestoreCard { barTall: bar.tall } }
+    Component { id: healthCard; HealthCard { barTall: bar.tall } }
+    Component { id: protectorCard; ProtectorCard { barTall: bar.tall } }
+    Component { id: pcCard; PcCheckCard { barTall: bar.tall } }
+    Component { id: reportCard; ReportCard { barTall: bar.tall } }
+    Component { id: changesCard; ChangesCard { barTall: bar.tall } }
+    Component { id: tidyCard; TidyCard { barTall: bar.tall } }
+    Component { id: bringCard; BringCard { barTall: bar.tall } }
 }

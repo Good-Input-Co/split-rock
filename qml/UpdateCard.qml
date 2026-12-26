@@ -4,7 +4,7 @@ import "Icons.js" as Icons
 
 // The Update card: what is waiting, then the update itself with its
 // progress, then what needs the person afterwards (src/app/SystemUpdate.h).
-CardFrame {
+HelperPage {
     id: card
     objectName: "updateCard"
     readonly property var job: helpers.update
@@ -14,6 +14,10 @@ CardFrame {
     readonly property bool blocked: (plan.blockers || []).length > 0
     // The list is on the card while the person decides.
     readonly property bool reading: card.stage === "ready" || card.stage === "confirming"
+    // And stays there while it installs, so there is always what is coming.
+    readonly property bool listed: card.reading || card.stage === "updating" || (card.stage === "done" && !card.heldDone) || card.untouched
+    // It failed before any package went in: all of it still waits.
+    readonly property bool untouched: card.stage === "failed" && card.job.done === 0 && !card.carrying && !card.pointless
     // Only the system's own parts change: no app by name, no big piece.
     readonly property bool onlyParts: card.plan.system > 0 && (card.plan.named || []).length === 0
                                       && (card.plan.pieces || []).length === 0 && card.plan.apps === 0
@@ -28,148 +32,177 @@ CardFrame {
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
-    hue: card.carrying ? "blue" : card.pointless ? "amber" : card.stage === "failed" ? "coral" : card.stage === "done" ? "green" : "blue"
 
-    // The heading: what the card is, and where it has got to.
-    CardHead {
-        headingObjectName: "updateHeading"
-        tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "inside" ? Icons.history : card.stage === "unfetched" || card.stage === "cutoff" || (card.stage === "failed" && !card.carrying) ? Icons.alert : Icons.refresh
-        spinning: card.stage === "looking" || card.stage === "rechecking" || card.stage === "clearing" || card.stage === "updating"
-        heading: {
-            switch (card.stage) {
-            case "looking": return "Looking for updates"
-            case "rechecking": return "Checking the list once more"
-            case "confirming": return "Shuffle may need its own update first"
-            case "nothing": return "Everything is up to date"
-            case "unfetched": return "Couldn't check for updates"
-            case "cutoff": return "The last update was cut off"
-            case "inside": return "Updates wait in a restore point"
-            case "clearing": return "Putting it right"
-            case "updating": return "Updating this computer"
-            case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
-            case "failed": return card.carrying ? "The update carries on by itself" : card.pointless ? pointsAsk.heading : "The update didn't finish"
-            }
-            if (card.holding)
-                return card.held.heading
-            if (card.plan.system < 0)
-                return "Update this computer"
-            if (card.onlyParts)
-                return card.plan.system === 1 ? "1 system update is waiting" : card.plan.system + " system updates are waiting"
-            const count = card.plan.system + card.plan.apps
-            return count === 1 ? "1 update is waiting" : count + " updates are waiting"
+    readonly property var apps: card.listed ? (card.plan.named || []).concat(card.plan.appRows || []) : []
+    // What is in already: each package as the system says so, the Flathub apps
+    // once they all are. After a finished update, everything it installed.
+    function arrived(field, name) {
+        if (card.stage === "done")
+            return true
+        const mine = card.stage === "updating" ? (card.plan.list || []).filter(p => p[field] === name) : []
+        return mine.length > 0 && mine.every(p => card.job.arrived.indexOf(p.name) >= 0)
+    }
+    function signFor(piece) {
+        return ({ "Linux kernel": Icons.cpu, "KDE Plasma": Icons.appWindow, "KWin, which draws the windows": Icons.appWindow,
+                  "Graphics drivers": Icons.monitor, "NVIDIA graphics drivers": Icons.monitor, "Device firmware": Icons.microchip,
+                  "The core system library": Icons.library, "System services": Icons.sliders })[piece] || Icons.layers
+    }
+
+    headingName: "updateHeading"
+    heading: {
+        switch (card.stage) {
+        case "looking": return "Looking for updates"
+        case "rechecking": return "Checking the list once more"
+        case "confirming": return "Shuffle may need its own update first"
+        case "nothing": return "Everything is up to date"
+        case "unfetched": return "Couldn't check for updates"
+        case "cutoff": return "The last update was cut off"
+        case "inside": return "Updates wait in a restore point"
+        case "clearing": return "Putting it right"
+        case "updating": return "Updating this computer"
+        case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : card.result.restart ? "Restart to finish" : "This computer is up to date"
+        case "failed": return card.carrying ? "The update carries on by itself" : card.pointless ? pointsAsk.heading : "The update didn't finish"
         }
-        sub: {
-            switch (card.stage) {
-            case "looking": return "Checking what's new, the news from Arch, and that it's a good moment."
-            case "rechecking": return "Making sure nothing new arrived since you read it."
-            case "confirming": return "Read the note below. Updating anyway is your call."
-            case "unfetched": return "The list of what's new couldn't be fetched. Check that this computer is online, then try again."
-            case "nothing": return card.plan.community > 0
-                                   ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
-                                   : "Nothing needs doing."
-            case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
-                                  : card.job.cutOffNote !== "" ? card.job.cutOffNote
-                                  : "It stopped before it finished, so nothing can install. Put it right, then update again."
-            case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
-            case "clearing": return "Clearing what it left behind."
-            case "updating": return "You can keep working. The computer stays awake until it's done."
-            case "done": return card.result.installed === 1 ? "1 package was updated."
-                               : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
-            case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
-                                                : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why
-            }
-            if (card.holding)
-                return card.held.sub
-            if (card.onlyParts)
-                return (card.plan.download ? card.plan.download + " to download. " : "") + "No app you use changes."
-            const parts = []
-            if (card.plan.system > 0)
-                parts.push(card.plan.system + " for the system")
+        if (card.holding)
+            return card.held.heading
+        if (card.plan.system < 0)
+            return "Update this computer"
+        if (card.onlyParts)
+            return card.plan.system === 1 ? "1 system update is waiting" : card.plan.system + " system updates are waiting"
+        const count = card.plan.system + card.plan.apps
+        return count === 1 ? "1 update is waiting" : count + " updates are waiting"
+    }
+    sub: {
+        switch (card.stage) {
+        case "looking": return "Checking what's new, the news from Arch, and that it's a good moment."
+        case "rechecking": return "Making sure nothing new arrived since you read it."
+        case "confirming": return "Read what to know first. Updating anyway is your call."
+        case "unfetched": return "The list of what's new couldn't be fetched. Check that this computer is online, then try again."
+        case "nothing": return card.plan.community > 0
+                               ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
+                               : "Nothing needs doing."
+        case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+                              : card.job.cutOffNote !== "" ? card.job.cutOffNote
+                              : "It stopped before it finished, so nothing can install. Put it right, then update again."
+        case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
+        case "clearing": return "Clearing what it left behind."
+        case "updating": return "You can keep working. The computer stays awake until it's done."
+        case "done": return card.result.restart ? "The new parts start with the computer. Until then, some devices and apps may not work." : card.result.installed === 1 ? "1 package was updated."
+                           : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
+        case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
+                                            : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why.replace(/^The update didn't finish\. /, "")
+        }
+        if (card.holding)
+            return card.held.sub
+        if (card.onlyParts)
+            return (card.plan.download ? card.plan.download + " to download. " : "") + "No app you use changes."
+        const parts = []
+        if (card.plan.system > 0)
+            parts.push(card.plan.system + " for the system")
+        if (card.plan.apps > 0)
+            parts.push(card.plan.apps + (card.plan.apps === 1 ? " app" : " apps"))
+        const sub = parts.join(" and ")
+        return card.plan.download ? sub + " · " + card.plan.download + " to download" : sub
+    }
+    working: card.stage === "looking" || card.stage === "rechecking" || card.stage === "clearing" || card.job.pointsState === "repairing"
+    underShown: card.stage === "updating"
+    under: CardProgress {
+        topPadding: 8
+        barObjectName: "updateProgress"
+        done: card.job.done
+        total: card.job.total
+        now: card.job.now
+    }
+    buttons: {
+        if (card.pointless)
+            return pointsAsk.buttons
+        const close = { name: "updateClose", text: "Close" }, later = { name: "updateClose", text: "Not now" }
+        switch (card.stage) {
+        case "looking":
+        case "rechecking":
+        case "clearing":
+        case "updating": return []
+        case "cutoff": return [{ name: "updateCutOff", text: card.goBack ? "Restore points" : "Put it right", main: true }, later]
+        case "inside": return [{ name: "updateInside", text: "Restore points", main: true }, later]
+        case "confirming": return [{ name: "updateAnyway", text: "Update anyway", main: true }, later]
+        case "unfetched": return [{ name: "updateAgain", text: "Try again", main: true }, close]
+        case "nothing": return [{ name: "updateAgain", text: "Look again" }, close]
+        case "failed": return card.carrying ? [close]
+            : card.result.passwordWrong ? [{ name: "updatePassword", text: "Type the password again", main: true }, close]
+            : [{ name: "updateAgain", text: "Try again", main: true }, close]
+        case "done": return card.result.restart ? [{ name: "restartButton", text: "Restart now", main: true }, { name: "updateClose", text: "Later" }] : [close]
+        case "ready": {
+            if (!card.holding)
+                return [{ name: "updateButton", text: "Update", main: true, off: card.blocked }, later]
+            const rest = card.held.restOk === true, go = []
+            if (rest)
+                go.push({ name: "updateRest", text: "Update the rest", main: true, off: card.blocked })
             if (card.plan.apps > 0)
-                parts.push(card.plan.apps + (card.plan.apps === 1 ? " app" : " apps"))
-            const sub = parts.join(" and ")
-            return card.plan.download ? sub + " · " + card.plan.download + " to download" : sub
+                go.push({ name: "updateApps", text: rest ? "Update apps only" : "Update apps", main: !rest, off: card.blocked })
+            return go.concat([go.length > 0 ? later : close])
         }
-    }
-
-    // Looking: three soft bars where the plan will be.
-    CardLooking {
-        visible: card.stage === "looking"
-        width: card.innerWidth
-        bars: [0.9, 0.7, 0.45]
-    }
-
-    // Ready: the list changed under the person, then the big pieces of the
-    // desktop the update moves, then what to read first.
-    CardNote {
-        objectName: "updateChanged"
-        visible: card.reading && card.plan.changed === true
-        width: card.innerWidth
-        tone: theme.warn
-        text: "The list changed since you looked. Read it again before updating."
-    }
-
-    Column {
-        objectName: "updatePieces"
-        visible: card.reading && !card.holding && (card.plan.pieces || []).length > 0
-        width: card.innerWidth
-        spacing: 6
-        Text {
-            text: "Big pieces in this update"
-            color: theme.quiet
-            font.pixelSize: 13
-            font.weight: Font.Medium
         }
-        Repeater {
-            model: card.reading ? card.plan.pieces || [] : []
-            Rectangle {
-                width: card.innerWidth
-                height: 48
-                radius: theme.cardRadius
-                color: modelData.step ? theme.soft(theme.warn, 0.16) : theme.inset
-                Text {
-                    x: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - x - pieceVersion.implicitWidth - 28
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                    text: modelData.piece
-                    color: theme.text
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                }
-                Text {
-                    id: pieceVersion
-                    anchors.right: parent.right
-                    anchors.rightMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText
-                    text: modelData.version
-                    color: modelData.step ? theme.warn : theme.quiet
-                    font.pixelSize: 14
-                    font.weight: modelData.step ? Font.Bold : Font.Normal
-                }
-            }
+        return [close]
+    }
+    onActed: name => {
+        switch (name) {
+        case "updateCutOff": return card.goBack ? helpers.openChore("restore") : card.job.clearCutOff()
+        case "updateInside": return helpers.openChore("restore")
+        case "updateButton": return card.job.start()
+        case "updateRest": return card.job.startRest()
+        case "updateApps": return card.job.startApps()
+        case "updateAnyway": return card.job.confirm()
+        case "restartButton": return card.job.restart()
+        case "updateAgain": return card.job.check()
+        case "updatePassword": return card.job.passwordAgain()
+        case "updateClose": return card.job.close()
         }
+        pointsAsk.act(name)
     }
 
-    Column {
-        visible: card.reading
-                 && (card.plan.blockers || []).length + (card.plan.warnings || []).length + (card.plan.news || []).length > 0
-        width: card.innerWidth
-        spacing: 10
+    // What is waiting, on the porch.
+    picture: Porch {
+        objectName: "updatePorch"
+        clock: card.clock
+        parcels: card.reading || card.stage === "updating" || card.stage === "failed" || card.stage === "cutoff"
+                 ? (card.plan.parcels || []).concat((card.plan.parcels || []).length === 0 && card.plan.apps > 0 ? [{ name: "", bytes: 0, count: card.plan.apps }] : []) : []
+        arrived: card.stage === "updating" || card.stage === "failed" ? card.job.arrived.length : 0
+        working: card.stage === "updating"
+        quiet: card.stage === "nothing" || card.stage === "done"
+    }
+
+    RestorePointChoice {
+        id: pointsAsk
+        job: card.job
+        points: card.pointless ? card.job.pointsState : ""
+    }
+    LookingTile {
+        visible: card.stage === "looking" || card.stage === "rechecking"
+    }
+
+    // What to read first.
+    Tile {
+        objectName: "updateRead"
+        readonly property int lines: (card.plan.blockers || []).length + (card.plan.warnings || []).length + (card.plan.news || []).length
+        visible: card.reading && (card.plan.changed === true || lines > 0)
+        title: "Read first"
+        Reading {
+            objectName: "updateChanged"
+            visible: card.reading && card.plan.changed === true
+            text: "The list changed since you looked. Read it again before updating."
+        }
         Repeater {
             model: card.reading ? card.plan.blockers : []
-            CardNote { text: modelData; tone: theme.bad }
+            Reading { required property string modelData; text: modelData; tone: theme.bad }
         }
         Repeater {
             model: card.reading ? card.plan.warnings : []
-            CardNote { text: modelData; tone: card.stage === "confirming" ? theme.bad : theme.warn }
+            Reading { required property string modelData; text: modelData; tone: card.stage === "confirming" ? theme.bad : theme.warn }
         }
         Repeater {
             model: card.reading ? card.plan.news : []
-            CardNote {
+            Reading {
+                required property var modelData
                 text: modelData.date + ": " + modelData.title
                 tone: theme.accent
                 link: modelData.link
@@ -178,482 +211,367 @@ CardFrame {
         }
     }
 
-    // Held: what waits, then what can go ahead now, each opening to its
-    // packages.
-    Repeater {
-        model: card.holding ? [
-            { title: "Waiting for " + card.held["for"] + "'s build", waiting: true },
-            { title: "Ready now", waiting: false }
-        ].filter(g => g.waiting || card.plan.apps > 0 || card.held.restOk) : []
-        Column {
-            id: heldGroup
-            objectName: modelData.waiting ? "updateWaiting" : "updateReadyNow"
-            property bool open: false
-            readonly property bool waiting: modelData.waiting
-            readonly property var rows: modelData.waiting
-                ? (card.held.first || []).map(r => ({ name: r.name, value: (r.from ? r.from + " → " : "") + r.to }))
-                  .concat(card.held.more > 0 ? [{ name: card.held.moreLabel, value: card.held.moreCount }] : [])
-                : (card.plan.apps > 0 ? [{ name: card.held.apps, value: card.held.appsCount }] : [])
-                  .concat(card.held.restOk ? [{ name: card.held.rest, value: card.held.restCount }] : [])
-            readonly property var packages: modelData.waiting ? card.held.list || [] : card.held.restList || []
-            width: card.innerWidth
-            spacing: 6
-            Text {
-                textFormat: Text.PlainText
-                text: modelData.title
-                color: theme.quiet
-                font.pixelSize: 13
-                font.weight: Font.Medium
-            }
+    // The big pieces of the desktop it moves; one that takes a step up says so.
+    Tile {
+        objectName: "updatePieces"
+        visible: (card.reading || card.stage === "updating") && !card.holding && (card.plan.pieces || []).length > 0
+        title: "Big pieces in this update"
+        TileGrid {
             Repeater {
-                model: heldGroup.rows
-                Rectangle {
-                    width: card.innerWidth
-                    height: 48
-                    radius: theme.cardRadius
-                    color: heldGroup.waiting ? theme.soft(theme.warn, 0.16) : theme.inset
-                    Text {
-                        x: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - x - rowValue.implicitWidth - 28
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        text: modelData.name
-                        color: theme.text
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
-                    }
-                    Text {
-                        id: rowValue
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        textFormat: Text.PlainText
-                        text: modelData.value
-                        color: theme.quiet
-                        font.pixelSize: 14
-                    }
-                }
-            }
-            Item {
-                visible: heldGroup.packages.length > 0
-                width: groupToggle.implicitWidth + 12
-                height: 28
-                activeFocusOnTab: true
-                Accessible.role: Accessible.Button
-                Accessible.name: groupToggle.text
-                Keys.onReturnPressed: heldGroup.open = !heldGroup.open
-                Keys.onSpacePressed: heldGroup.open = !heldGroup.open
-                Text {
-                    id: groupToggle
-                    anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText
-                    text: (heldGroup.open ? "▾ " : "▸ ") + (heldGroup.waiting ? "Show what's waiting" : "Show what's included")
-                    color: theme.quiet
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: heldGroup.open = !heldGroup.open
-                }
-            }
-            Repeater {
-                model: heldGroup.open ? heldGroup.packages : []
-                Item {
-                    width: card.innerWidth
-                    height: 28
-                    Text {
-                        id: heldName
-                        x: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, parent.width * 0.5)
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        text: modelData.name
-                        color: theme.text
-                        font.family: theme.mono
-                        font.pixelSize: 13
-                    }
-                    Text {
-                        anchors.left: heldName.right
-                        anchors.leftMargin: 10
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        text: (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
-                        color: theme.quiet
-                        font.family: theme.mono
-                        font.pixelSize: 13
-                    }
+                model: card.listed ? card.plan.pieces || [] : []
+                GridCell {
+                    required property var modelData
+                    icon: card.signFor(modelData.piece)
+                    title: modelData.piece
+                    detail: modelData.version
+                    tag: modelData.step ? "New version" : ""
+                    ticked: card.arrived("piece", modelData.piece)
+                    tone: theme.warn
                 }
             }
         }
     }
 
-    CardNote {
+    // Held: what waits, then what can go ahead now.
+    Tile {
+        objectName: "updateWaiting"
+        visible: card.holding
+        title: "Waiting for " + card.held["for"] + "'s build"
+        TileGrid {
+            Repeater {
+                model: card.holding ? card.held.first || [] : []
+                GridCell {
+                    required property var modelData
+                    icon: card.signFor(modelData.piece)
+                    standing: "warn"
+                    title: modelData.name
+                    detail: (modelData.from ? modelData.from + " → " : "") + modelData.to
+                }
+            }
+        }
+        CardRow {
+            visible: card.held.more > 0
+            icon: Icons.box
+            title: card.held.moreLabel || ""
+            trailing: card.held.moreCount || ""
+        }
+        Packages { label: "Show what's waiting"; list: card.holding ? card.held.list || [] : [] }
+    }
+    Tile {
+        objectName: "updateReadyNow"
+        visible: card.holding && (card.plan.apps > 0 || card.held.restOk === true)
+        title: "Ready now"
+        CardRow {
+            visible: card.plan.apps > 0
+            icon: Icons.apps
+            title: card.held.apps || ""
+            trailing: card.held.appsCount || ""
+        }
+        CardRow {
+            visible: card.held.restOk === true
+            icon: Icons.box
+            title: card.held.rest || ""
+            trailing: card.held.restCount || ""
+        }
+        Packages { label: "Show what's included"; list: card.holding ? card.held.restList || [] : [] }
+    }
+    NoteTile {
         objectName: "updateHeldNote"
         visible: card.holding
-        width: card.innerWidth
         text: card.held.note || ""
     }
 
-    // Everything the update installs, in a box of its own so a long list
-    // scrolls and the buttons stay in reach.
-    Column {
-        visible: card.reading && !card.holding && ((card.plan.list || []).length + (card.plan.appIds || []).length) > 0
-        width: card.innerWidth
-        spacing: 6
-        Text {
-            text: "Everything this installs"
-            color: theme.quiet
-            font.pixelSize: 13
-            font.weight: Font.Medium
-        }
-        Rectangle {
-            objectName: "updateList"
-            width: card.innerWidth
-            height: Math.min(listColumn.implicitHeight, 300) + 16
-            radius: theme.cardRadius
-            color: theme.sheet
-            border.width: 1
-            border.color: theme.line
-            Flickable {
-                id: listScroller
-                x: 14; y: 8
-                width: parent.width - 28
-                height: parent.height - 16
-                contentWidth: width
-                contentHeight: listColumn.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                interactive: contentHeight > height
-                WheelScroll { flickable: listScroller }
-                Column {
-                    id: listColumn
-                    // Every package with its versions, once asked for.
-                    property bool partsOpen: false
-                    width: listScroller.width
-                    // The apps people know, by name, and the Flatpak apps.
-                    Repeater {
-                        model: card.reading ? (card.plan.named || []).concat((card.plan.appNames || []).map(name => ({ name: name, size: "app" }))) : []
-                        Item {
-                            width: listColumn.width
-                            height: 32
-                            Text {
-                                anchors.left: parent.left
-                                anchors.right: namedSize.left
-                                anchors.rightMargin: 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                                text: modelData.name
-                                color: theme.text
-                                font.pixelSize: 14
-                            }
-                            Text {
-                                id: namedSize
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                textFormat: Text.PlainText
-                                text: modelData.size || ""
-                                color: theme.quiet
-                                font.pixelSize: 13
-                            }
-                        }
-                    }
-                    // The system's own parts in one line, which opens to
-                    // every package with its versions.
-                    Item {
-                        objectName: "updateParts"
-                        visible: card.reading && (card.plan.list || []).length > 0
-                        width: listColumn.width
-                        height: 32
-                        Text {
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            textFormat: Text.StyledText
-                            text: ((card.plan.parts || 0) > 0
-                                   ? "System parts<font color=\"" + theme.quiet + "\"> · " + card.plan.parts
-                                     + (card.plan.parts === 1 ? " item" : " items") + "</font>"
-                                   : "Versions")
-                            color: theme.text
-                            font.pixelSize: 14
-                        }
-                    }
-                    Item {
-                        visible: card.reading && (card.plan.list || []).length > 0
-                        width: partsToggle.implicitWidth + 12
-                        height: 28
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.Button
-                        Accessible.name: partsToggle.text
-                        Keys.onReturnPressed: listColumn.partsOpen = !listColumn.partsOpen
-                        Keys.onSpacePressed: listColumn.partsOpen = !listColumn.partsOpen
-                        Text {
-                            id: partsToggle
-                            anchors.verticalCenter: parent.verticalCenter
-                            textFormat: Text.PlainText
-                            text: (listColumn.partsOpen ? "▾ " : "▸ ") + "Show what's included"
-                            color: theme.quiet
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: listColumn.partsOpen = !listColumn.partsOpen
-                        }
-                    }
-                    Repeater {
-                        model: card.reading && listColumn.partsOpen ? card.plan.list || [] : []
-                        Item {
-                            width: listColumn.width
-                            height: 28
-                            Text {
-                                id: packageName
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, parent.width * 0.5)
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                                text: modelData.name
-                                color: theme.text
-                                font.family: theme.mono
-                                font.pixelSize: 13
-                            }
-                            Text {
-                                anchors.left: packageName.right
-                                anchors.leftMargin: 10
-                                anchors.right: packageSize.left
-                                anchors.rightMargin: 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                                text: modelData.app ? "app" : (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
-                                color: modelData.step ? theme.warn : theme.quiet
-                                font.family: theme.mono
-                                font.pixelSize: 13
-                            }
-                            Text {
-                                id: packageSize
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                textFormat: Text.PlainText
-                                text: modelData.size || ""
-                                color: theme.quiet
-                                font.pixelSize: 13
-                            }
-                        }
-                    }
+    // Everything the update installs: the apps people know by name, then the
+    // system's own parts, which open to every package with its versions.
+    Tile {
+        objectName: "updateList"
+        visible: card.listed && !card.holding && ((card.plan.list || []).length + (card.plan.appIds || []).length) > 0
+        title: card.stage === "done" ? "Updated" : card.untouched ? "Still waiting" : "Everything this installs"
+        TileGrid {
+            least: 330
+            rowSpacing: 0
+            Repeater {
+                model: card.apps
+                GridCell {
+                    required property var modelData
+                    cell: false
+                    icon: Icons.box
+                    appIcon: modelData.icon || ""
+                    title: modelData.name
+                    detail: modelData.flathub ? "From Flathub" : ""
+                    ticked: modelData.flathub ? card.stage === "done" && card.result.appsUpdated === true : card.arrived("known", modelData.name)
+                    trailing: ticked ? "" : modelData.size || ""
+                    tone: theme.quiet
                 }
             }
         }
+        CardRow {
+            objectName: "updateParts"
+            visible: (card.plan.parts || 0) > 0
+            icon: Icons.layers
+            title: "System parts"
+            trailing: card.plan.parts + (card.plan.parts === 1 ? " item" : " items")
+            tone: theme.quiet
+            ticked: card.stage === "done"
+        }
+        Packages { label: "Show what's included"; list: card.listed ? card.plan.list || [] : [] }
     }
-
-    Flow {
+    TileGrid {
         visible: card.stage === "ready" && !card.holding
-        width: card.innerWidth
-        spacing: 18
-        CardFact {
+        least: 200
+        FactTile {
             icon: Icons.shield
-            label: card.plan.snapshots ? "Restore point first" : "No restore point"
+            title: card.plan.snapshots ? "Restore point first" : "No restore point"
+            detail: card.plan.snapshots ? "So you can go back" : "This computer doesn't take them"
             tone: card.plan.snapshots ? theme.good : theme.warn
         }
-        CardFact {
+        FactTile {
             visible: card.plan.system !== 0
             icon: Icons.lock
-            label: "Needs your password"
+            title: "Needs your password"
+            detail: "Once, at the start"
         }
-        CardFact {
-            visible: card.plan.restartLikely
+        FactTile {
+            visible: card.plan.restartLikely === true
             icon: Icons.power
-            label: "Restart after"
+            title: "Restart after"
+            detail: "The new parts start with the computer"
         }
     }
 
-    // Updating: the bar, and what it is doing now.
-    CardProgress {
-        visible: card.stage === "updating"
-        barObjectName: "updateProgress"
-        tone: card.tone
-        done: card.job.done
-        total: card.job.total
-        now: card.job.now
+    // Up to date: when it last was, with the ways back.
+    Tile {
+        objectName: "updateLast"
+        visible: card.stage === "nothing"
+        title: "The last update"
+        CardRow {
+            icon: Icons.refresh
+            title: card.plan.lastUpdate || "What changed"
+            detail: "What it brought, with its way back"
+            button: "What changed"
+            onClicked: helpers.openChore("changes")
+        }
+        CardRow {
+            visible: card.plan.snapshots === true
+            icon: Icons.history
+            title: "Restore points"
+            detail: "One is taken before each update"
+            button: "See them"
+            onClicked: helpers.openChore("restore")
+        }
+    }
+    StepTile {
+        visible: card.stage === "cutoff"
+        title: card.goBack ? "What to do" : "What putting it right does"
+        steps: card.goBack ? ["Open Restore points and pick the one from before that update.", "Restart into it, look around, then keep it.", "Come back here and update again."]
+                           : ["Clears the lock the stopped update left behind. It needs your password.", "Looks at what is still waiting.", "Then Update finishes the rest."]
+    }
+    // It didn't finish: the lines that say why, in the system's own words.
+    Tile {
+        id: said
+        objectName: "updateSaid"
+        readonly property var lines: card.stage === "failed" && !card.carrying && !card.pointless
+            ? card.job.logToShare().split("\n").filter(l => /^\s*(error|fatal)\b/i.test(l)).slice(-4) : []
+        visible: lines.length > 0
+        title: "What it said"
+        Text {
+            x: 8
+            width: parent.width - 16
+            bottomPadding: 8
+            readonly property bool reads: true
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            Accessible.focusable: true
+            KeyLine { }
+            wrapMode: Text.WrapAnywhere
+            textFormat: Text.PlainText
+            text: said.lines.join("\n")
+            color: theme.quiet
+            font.family: "monospace"
+            font.pixelSize: 13
+        }
+        CardRow {
+            icon: Icons.file
+            title: "Ask someone for help"
+            detail: "Copies what it printed, without your name or your update key"
+            button: copied.running ? "Copied" : "Copy for help"
+            onClicked: {
+                clipboard.text = card.job.logToShare()
+                clipboard.selectAll()
+                clipboard.copy()
+                clipboard.text = ""
+                copied.restart()
+            }
+        }
+    }
+    TextEdit {
+        id: clipboard
+        visible: false
+    }
+    Timer { id: copied; interval: 2500 }
+
+    // It couldn't look: what usually puts that right.
+    StepTile {
+        visible: card.stage === "unfetched"
+        title: "What to try"
+        steps: ["See whether a website opens. If none does, connect to the internet first.", "Try again. Nothing on this computer was changed.", "If websites open and this still fails, the servers may be busy. Come back in an hour."]
+    }
+    // No restore point: what each answer does.
+    TileGrid {
+        width: card.tileWidth
+        visible: card.stage === "failed" && card.pointless && card.job.pointsState === "failed" && !card.job.busy
+        least: 200
+        FactTile {
+            icon: Icons.shield
+            title: "Repair restore points"
+            detail: "Needs your password. Then you can update, with a way back"
+        }
+        FactTile {
+            icon: Icons.refresh
+            title: "Carry on without one"
+            detail: "This update only. The next one asks again"
+            tone: theme.warn
+        }
     }
 
     // Done: what needs the person now.
-    Column {
-        visible: card.stage === "done" || card.stage === "failed"
-        width: card.innerWidth
-        spacing: 10
-        CardNote {
-            objectName: "updateStillWaiting"
-            visible: card.heldDone
-            tone: theme.warn
-            text: (card.result.heldBack === 1 ? "1 update is" : card.result.heldBack + " updates are")
-                  + " still waiting for " + card.result.heldFor + "'s build. Open Update again once it's out."
+    NoteTile {
+        objectName: "updateStillWaiting"
+        visible: card.heldDone
+        text: (card.result.heldBack === 1 ? "1 update is" : card.result.heldBack + " updates are")
+              + " still waiting for " + card.result.heldFor + "'s build. Open Update again once it's out."
+    }
+    NoteTile {
+        objectName: "updateCarryOn"
+        visible: card.stage === "done" && !card.result.restart
+        tone: theme.good
+        text: "Nothing needs a restart: it's safe to carry on as you are."
+    }
+    NoteTile {
+        readonly property int count: (card.result.settingsFiles || []).length
+        visible: card.stage === "done" && count > 0
+        text: (count === 1 ? "1 settings file has" : count + " settings files have") + " a new version beside yours. Yours were kept."
+    }
+    NoteTile {
+        visible: card.stage === "done" && (card.result.failedServices || []).length > 0
+        tone: theme.bad
+        text: "Not running since: " + (card.result.failedServices || []).join(", ") + ". Health check shows what stopped."
+    }
+    Tile {
+        visible: (card.stage === "done" || card.stage === "failed") && card.result.restorePoint >= 0
+        title: "If anything seems wrong"
+        CardRow {
+            icon: Icons.history
+            title: "Restore point " + card.result.restorePoint + " was taken just before"
+            detail: "You can go back to how the computer was"
+            button: "Restore points"
+            onClicked: helpers.openChore("restore")
         }
-        CardNote {
-            visible: card.stage === "done" && card.result.restart
-            tone: theme.accent
-            text: "Restart to finish: the new parts start with the computer."
-        }
-        CardNote {
-            objectName: "updateCarryOn"
-            visible: card.stage === "done" && !card.result.restart
-            tone: theme.good
-            text: "Nothing needs a restart: it's safe to carry on as you are."
-        }
-        CardNote {
-            visible: card.stage === "done" && (card.result.settingsFiles || []).length > 0
-            text: {
-                const n = (card.result.settingsFiles || []).length
-                return (n === 1 ? "1 settings file has" : n + " settings files have")
-                    + " a new version beside yours. Yours were kept."
-            }
-        }
-        CardNote {
-            visible: card.stage === "done" && (card.result.failedServices || []).length > 0
-            tone: theme.bad
-            text: "Not running since: " + (card.result.failedServices || []).join(", ") + ". Health check shows what stopped."
-        }
-        CardNote {
-            visible: card.result.restorePoint >= 0
-            tone: theme.good
-            text: "Restore point " + card.result.restorePoint + " was taken just before, if anything seems wrong."
+        CardRow {
+            icon: Icons.undo
+            title: "What changed"
+            detail: "Every update and install, each with its way back"
+            button: "Show it"
+            onClicked: helpers.openChore("changes")
         }
     }
-
-    Fold {
-        width: card.innerWidth
-        title: "Show what it did"
+    LogTile {
+        label: card.stage === "updating" ? "Show what it's doing" : "Show what it did"
         body: card.stage === "updating" || card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 
-    RestorePointChoice {
-        id: pointsAsk
-        job: card.job
-        tone: card.tone
-        visible: card.pointless
+    component Reading: CardNote {
+        x: 8
+        width: parent ? parent.width - 16 : 0
+        topPadding: 6
+        bottomPadding: 6
     }
 
-    CardButtons {
-        frame: card
-        visible: card.stage !== "looking" && card.stage !== "rechecking" && card.stage !== "clearing" && card.stage !== "updating" && !card.pointless
-        Pill {
-            objectName: "updateCutOff"
-            visible: card.stage === "cutoff"
-            implicitHeight: 44
-            padding: 30
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            iconPath: card.goBack ? Icons.history : Icons.lock
-            text: card.goBack ? "Restore points" : "Put it right"
-            onClicked: card.goBack ? helpers.openChore("restore") : card.job.clearCutOff()
+    // Every package of a group with its versions, once asked for.
+    component Packages: Column {
+        id: packages
+        property string label
+        property var list: []
+        property bool open: false
+        visible: list.length > 0
+        width: parent ? parent.width : 0
+        Item {
+            x: 8
+            width: toggle.implicitWidth + 12
+            height: 36
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: packages.label
+            Accessible.description: packages.open ? "Open" : "Closed"
+            KeyLine { }
+            Accessible.onPressAction: packages.open = !packages.open
+            Keys.onReturnPressed: packages.open = !packages.open
+            Keys.onSpacePressed: packages.open = !packages.open
+            Text {
+                id: toggle
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: (packages.open ? "▾ " : "▸ ") + packages.label
+                color: theme.quiet
+                font.pixelSize: 14
+                font.weight: Font.Medium
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: packages.open = !packages.open
+            }
         }
-        Pill {
-            objectName: "updateInside"
-            visible: card.stage === "inside"
-            implicitHeight: 44
-            padding: 30
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            iconPath: Icons.history
-            text: "Restore points"
-            onClicked: helpers.openChore("restore")
-        }
-        Pill {
-            objectName: "updateButton"
-            visible: card.stage === "ready" && !card.holding
-            implicitHeight: 44
-            padding: 30
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            enabled: !card.blocked
-            iconPath: Icons.refresh
-            text: "Update"
-            onClicked: card.job.start()
-        }
-        Pill {
-            objectName: "updateRest"
-            visible: card.holding && card.held.restOk === true
-            implicitHeight: 44
-            padding: 30
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            enabled: !card.blocked
-            iconPath: Icons.refresh
-            text: "Update the rest"
-            onClicked: card.job.startRest()
-        }
-        Pill {
-            objectName: "updateApps"
-            visible: card.holding && card.plan.apps > 0
-            implicitHeight: 44
-            padding: card.held.restOk === true ? 16 : 30
-            fontSize: card.held.restOk === true ? 15 : 16
-            filled: card.held.restOk !== true
-            tone: filled ? card.tone : theme.accent
-            toneInk: theme.hueInk
-            enabled: !card.blocked
-            iconPath: card.held.restOk === true ? "" : Icons.refresh
-            text: card.held.restOk === true ? "Update apps only" : "Update apps"
-            onClicked: card.job.startApps()
-        }
-        Pill {
-            objectName: "updateAnyway"
-            visible: card.stage === "confirming"
-            implicitHeight: 44
-            padding: 30
-            fontSize: 16
-            filled: true
-            tone: theme.bad
-            toneInk: theme.hueInk
-            iconPath: Icons.refresh
-            text: "Update anyway"
-            onClicked: card.job.confirm()
-        }
-        Pill {
-            objectName: "restartButton"
-            visible: card.stage === "done" && card.result.restart
-            implicitHeight: 44
-            padding: 16
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            iconPath: Icons.power
-            text: "Restart now"
-            onClicked: card.job.restart()
-        }
-        Pill {
-            objectName: "updateAgain"
-            visible: card.stage === "unfetched" || (card.stage === "failed" && !card.carrying && !card.pointless)
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Try again"
-            onClicked: card.job.check()
-        }
-        Pill {
-            objectName: "updateClose"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: card.holding && card.plan.apps <= 0 && card.held.restOk !== true ? "Close"
-                  : card.reading || card.stage === "cutoff" || card.stage === "inside" ? "Not now" : card.stage === "done" && card.result.restart ? "Later" : "Close"
-            onClicked: card.job.close()
+        // A long list scrolls in a box of its own.
+        ListView {
+            id: view
+            visible: packages.open
+            x: 8
+            width: parent.width - 16
+            height: Math.min(contentHeight, 300)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            model: packages.open ? packages.list : []
+            WheelScroll { flickable: view }
+            delegate: Item {
+                required property var modelData
+                width: ListView.view.width
+                height: 28
+                Text {
+                    id: packageName
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, parent.width * 0.5)
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: modelData.name
+                    color: theme.text
+                    font.family: theme.mono
+                    font.pixelSize: 13
+                }
+                Text {
+                    anchors.left: packageName.right
+                    anchors.leftMargin: 10
+                    anchors.right: packageSize.left
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: modelData.app ? "app" : (modelData.from ? modelData.from + " → " : "new · ") + modelData.to
+                    color: modelData.step ? theme.warn : theme.quiet
+                    font.family: theme.mono
+                    font.pixelSize: 13
+                }
+                Text {
+                    id: packageSize
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
+                    text: modelData.size || ""
+                    color: theme.quiet
+                    font.pixelSize: 13
+                }
+            }
         }
     }
 }

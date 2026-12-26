@@ -84,7 +84,10 @@ void Authority::check(const QString &action, const QString &caller, std::functio
         }
         PolkitResult result;
         reply.arguments().first().value<QDBusArgument>() >> result;
-        answered(result.authorized ? Answer::Allowed : Answer::Refused);
+        // polkit marks an ask the person closed (its agent answered Cancelled).
+        answered(result.authorized ? Answer::Allowed
+                 : result.details.value(QStringLiteral("polkit.dismissed")) == QLatin1String("true") ? Answer::Dismissed
+                                                                                                    : Answer::Refused);
     });
 }
 

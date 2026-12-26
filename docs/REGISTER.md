@@ -47,7 +47,9 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
   change is still running, not that it failed.
 - **Rules, not a model.** Protector raises alarms by rules and known-malware
   lists. A model may later raise an alarm of its own, never lower one.
-- **Nothing leaves this computer.** No lookups, no reports, no telemetry.
+- **Nothing leaves this computer.** No lookups, no reports, no telemetry. A
+  Check this PC report is sent by the person's own Helper, never by the
+  register, which only notes that it went.
 
 ## The jobs
 
@@ -57,6 +59,7 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | `restore-list` | Read only | Not recorded |
 | `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
+| `home-network on\|off UUID NAME` | inputOS only: adds the saved Wi-Fi network (with a WPA password; NAME must be its Wi-Fi network name, which the prompt shows and which is kept with it; it must be connected, and the router it is connected behind is kept too, so a café network with the same name and a password typed there opens nothing) to `/etc/inputos/home-networks`, or takes it off, and where that network is up runs inputOS's NetworkManager script at once, which opens KDE Connect's ports on it from its own private range, or closes them. Wired, VPN, open Wi-Fi and every other kind are refused | Each time |
 | `tightening on\|off` | System tightening: the kernel settings and rarely used modules below | Each time |
 | `quarantine-restore ID` | Puts a set-aside file back where it was, exactly; the prompt and What changed name the file ("Put back “eicar.com”") | Each time |
 | `quarantine-delete ID` | Deletes a set-aside file for good ("Deleted “eicar.com” for good") | Each time |
@@ -64,6 +67,7 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | `protector-keep ID` | Closes a warning: keeps what it found, or allows the program | Each time |
 | `protector-seen ID` | Closes a warning about a file already set aside (Got it); the file stays set aside | No; not recorded |
 | `protector-set downloads\|startup\|secrets on\|off` | Turns one of Protector's senses on or off | Each time |
+| `pc-report sent\|taken-back` | Writes that a Check this PC report was sent or taken back: a line for that person, with nothing from the report in it. Changes nothing, and at most 20 a day for each account. It is the Helper's word: any program the person runs can write one without sending | No; only the person at the computer |
 | `weekly-check` | Runs the weekly security check now | No |
 | `home-copies`, `home-look N FOLDER` | The hourly copies of the caller's own home, and what of theirs is in one folder of one | No; not recorded |
 | `home-bring N FILE` | Brings one of the caller's own files back from copy N, beside the one they have now ("Brought back “report.odt” from an hourly copy") | No; recorded for them |
@@ -220,7 +224,8 @@ and reading it stays bounded. The folder is `/var/lib/split-rock`, or what
 `SPLIT_ROCK_STATE` says; inputOS sets it to `/var/lib/inputos`, its own
 compartment that restore points never roll back, so the record of a restore
 survives the restore. What changed reads it for what no other log shows:
-Protector's changes and the warnings it raised.
+Protector's changes, the warnings it raised, and Check this PC reports sent
+or taken back.
 
 ## Protector
 
@@ -238,7 +243,7 @@ it closes the warnings about it.
 | Sense | What it watches | When it speaks |
 | --- | --- | --- |
 | Downloads | New and changed files in each person's Downloads folder, once they stop growing, checked by ClamAV (`clamd` when running, else `clamscan`). What a folder holds at the register's first look is taken as already there; a folder that appears later, as Downloads does at a fresh install's first sign-in, is found within half a minute and all of it is checked. A put-back download has a watch of its own, so one written over in place is checked too | A known-malware match is set aside at once, then the island. A file it can't check is only recorded |
-| Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. A sign-in script that only sets harmless variables, as Shuffle's own do, is only recorded. Its first look takes what is there as known |
+| Starting by itself | Autostart entries, login scripts and systemd units, the person's and the system's | Something new from an installed app: a notification. A system one, or one whose program isn't installed: the island. A sign-in script that only sets harmless variables, as Shuffle's own do, is only recorded, and so is the one-time script Bring your things leaves, when it is that script word for word. Its first look takes what is there as known |
 | Passwords and keys | Who opens saved browser passwords and cookies, SSH and GnuPG keys and the keyring, through audit watches. Only a read of a watched file counts: any name that leads to it (checked with the file itself, so links and odd spellings count), or, when the name no longer leads anywhere, its own name relative to an open folder with its inode. On btrfs the kernel can tag another compartment's file that shares an inode number, and those are not reads. A link made, read through and removed within the three-second look can't be told from that, and is missed. Looking at a file's labels, details or link without opening it (`ls -l`, `stat`) isn't a read. The watch leaves out the register's own process by its number, so its own checks never feed it; `tests/real-audit.sh` proves that on a real kernel | A program that isn't the browser, the key's own tools, the sign-in screen's helper opening the wallet, or an installed app: the island, once a day per program |
 | Accounts | The list of accounts | A new administrator account: the island. A new person: a notification |
 | Preloading | `/etc/ld.so.preload` | Anything in it: the island |

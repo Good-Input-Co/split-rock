@@ -11,6 +11,7 @@
 #include <QMap>
 #include <QDebug>
 #include <QRegularExpression>
+#include <QSet>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -64,15 +65,7 @@ echo "@@ builds"
 for d in "$HOME/.cache/paru/clone" "$HOME/.cache/yay" "$HOME/.cache/split-rock/aur"; do
     [ -d "$d" ] && printf '%s %s\n' "$(du -sk "$d" 2>/dev/null | cut -f1)" "${d#"$HOME"/}"
 done
-echo "@@ trash"
-[ -d "$HOME/.local/share/Trash/files" ] && du -sk "$HOME/.local/share/Trash" 2>/dev/null | cut -f1 \
-    && ls -A "$HOME/.local/share/Trash/files" | wc -l
-echo "@@ trashfiles"
-for f in "$HOME/.local/share/Trash/files"/* "$HOME/.local/share/Trash/files"/.[!.]* \
-    "$HOME/.local/share/Trash/files"/..?*; do
-    [ -e "$f" ] || [ -L "$f" ] || continue
-    printf '%s\t%s\n' "$(du -sk -- "$f" 2>/dev/null | cut -f1)" "${f##*/}"
-done
+@TRASH@
 echo "@@ apps"
 command -v flatpak >/dev/null 2>&1 && printf 'n\n' | flatpak uninstall --unused 2>/dev/null
 echo "@@ restorefree"
@@ -85,6 +78,47 @@ echo "@@ root"
 findmnt -no OPTIONS / 2>/dev/null
 cat /proc/cmdline 2>/dev/null
 echo "@@ end"
+)SH");
+
+// What is in the trash, which the card looks at again before emptying it.
+const QString TrashScript = QStringLiteral(R"SH(# Emptying the trash empties every drive's, as the desktop shows them in one
+# list, so each drive's own is counted with the one at home and its things
+# named with the drive they are on. A drive that doesn't answer is passed over.
+uid=$(id -u)
+trashes() {
+    [ -d "$HOME/.local/share/Trash/files" ] && echo "$HOME/.local/share/Trash"
+    { if [ -n "$SPLIT_ROCK_DRIVES" ]; then echo "$SPLIT_ROCK_DRIVES"; else findmnt -nlo TARGET 2>/dev/null; fi; } \
+        | sort -u | while IFS= read -r drive; do
+        for t in "${drive%/}/.Trash-$uid" "${drive%/}/.Trash/$uid"; do
+            timeout -k 1 3 test -d "$t/files" && printf '%s\n' "$t"
+        done
+    done
+}
+found=$(trashes)
+# Every thing by its place, read before the sizes: one put in while they are
+# counted is then new to the look taken again before emptying.
+echo "@@ trashplaces"
+printf '%s\n' "$found" | while IFS= read -r t; do
+    [ -n "$t" ] && find "$t/files" -mindepth 1 -maxdepth 1 -print 2>/dev/null
+done
+echo "@@ trash"
+printf '%s\n' "$found" | while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    kb=$(du -sk -- "$t" 2>/dev/null | cut -f1)
+    printf '%s %s\n' "${kb:-0}" "$(ls -A -- "$t/files" | wc -l)"
+done
+echo "@@ trashfiles"
+printf '%s\n' "$found" | while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    drive=
+    case $t in "$HOME"/*) ;; *) drive=${t%/.Trash*}; drive=" on ${drive##*/}" ;; esac
+    [ "$drive" = " on " ] && drive=" on the system drive"
+    for f in "$t/files"/* "$t/files"/.[!.]* "$t/files"/..?*; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        printf '%s\t%s\n' "$(du -sk -- "$f" 2>/dev/null | cut -f1)" "${f##*/}$drive"
+    done
+done
+echo "@@ trashend"
 )SH");
 
 // Folders pacman left from downloads it never finished, as "partial KB NAME":
@@ -235,7 +269,9 @@ QString doing(const QString &id)
 SpaceCleanup::SpaceCleanup(QObject *parent)
     : Chore(parent)
     , m_lookScript(QString(LookScript).replace(QStringLiteral("@LAUNCHERS@"), launcherNamesScript())
-                       .replace(QStringLiteral("@UNFINISHED@"), UnfinishedScript))
+                       .replace(QStringLiteral("@UNFINISHED@"), UnfinishedScript)
+                       .replace(QStringLiteral("@TRASH@"), TrashScript))
+    , m_trashScript(QStringLiteral("export LANG=C LC_ALL=C\n") + TrashScript)
     , m_personScript(PersonScript)
     , m_freeScript(FreeScript)
     , m_yoursScript(AppInstall::yoursScript())
@@ -279,6 +315,8 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
         look.diskKb = disk.at(0).toLongLong();
         look.freeKb = disk.at(1).toLongLong();
     }
+
+    look.trash = found.value(QStringLiteral("trashplaces"));
 
     // paccache's dry runs: "==> finished dry run: 23 candidates (disk space saved: 1.2 GiB)".
     {
@@ -502,9 +540,19 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
     }
 
     {
-        const QStringList trash = found.value(QStringLiteral("trash"));
-        const qint64 kb = trash.value(0).toLongLong();
-        const int count = trash.value(1).toInt();
+        // "KB COUNT" for each drive's trash.
+        qint64 kb = 0;
+        int count = 0;
+        int drives = 0;
+        for (const QString &text : found.value(QStringLiteral("trash"))) {
+            const QString one = text.simplified();
+            const int things = one.section(QLatin1Char(' '), 1, 1).toInt();
+            if (things == 0)
+                continue;
+            kb += one.section(QLatin1Char(' '), 0, 0).toLongLong();
+            count += things;
+            ++drives;
+        }
         // "KB<tab>name", the size empty when it couldn't be read.
         QList<std::pair<QString, qint64>> things;
         for (const QString &text : found.value(QStringLiteral("trashfiles"))) {
@@ -522,8 +570,9 @@ SpaceCleanup::Look SpaceCleanup::readLook(const QString &output)
             list.append(line(name, thingKb));
         if (count > 0)
             look.items.append({QStringLiteral("trash"), QStringLiteral("Trash"),
-                               count == 1 ? QStringLiteral("1 thing you deleted. Emptied for good.")
-                                          : QStringLiteral("%1 things you deleted. Emptied for good.").arg(count),
+                               (count == 1 ? QStringLiteral("1 thing you deleted. Emptied for good")
+                                           : QStringLiteral("%1 things you deleted. Emptied for good").arg(count))
+                                   + (drives > 1 ? QStringLiteral(", on every drive.") : QStringLiteral(".")),
                                kb, count, false, false, capped(list), QStringLiteral("pink")});
     }
 
@@ -613,6 +662,7 @@ void SpaceCleanup::check()
     if (busy())
         return;
     m_look = Look();
+    m_changed.clear();
     m_yoursKb = 0;
     m_freed.clear();
     m_heldBack.clear();
@@ -665,7 +715,42 @@ void SpaceCleanup::choose(const QString &id, bool chosen)
         if (item.id == id)
             item.chosen = chosen;
     }
+    m_changed.clear();
     Q_EMIT changed();
+}
+
+SpaceCleanup::Item *SpaceCleanup::chosenTrash()
+{
+    const auto it = std::find_if(m_look.items.begin(), m_look.items.end(),
+                                 [](const Item &i) { return i.id == QLatin1String("trash") && i.chosen; });
+    return it == m_look.items.end() ? nullptr : &*it;
+}
+
+// Emptying takes whatever is in the trash by then, on every drive there is by
+// then. So it is looked at again first: with anything there that the list the
+// person ticked didn't have, the row shows the new list, no longer ticked, and
+// the trash is left alone.
+void SpaceCleanup::lookAtTrash(std::function<void(bool asListed)> done)
+{
+    run(asPerson(m_trashScript), 120000, [this, done](int, const QString &output) {
+        const Look now = readLook(output);
+        const QSet<QString> listed(m_look.trash.cbegin(), m_look.trash.cend());
+        const bool whole = sections(output).contains(QStringLiteral("trashend"));
+        const bool asListed = whole
+            && std::all_of(now.trash.cbegin(), now.trash.cend(), [&listed](const QString &place) { return listed.contains(place); });
+        if (Item *item = asListed ? nullptr : chosenTrash()) {
+            if (whole && !now.items.isEmpty())
+                *item = now.items.first();
+            item->chosen = false;
+            if (whole)
+                m_look.trash = now.trash;
+            m_changed = whole
+                ? QStringLiteral("The Trash holds something it didn't when you looked, so nothing was cleared. "
+                                 "See what is in it now, then tick it again.")
+                : QStringLiteral("What is in the Trash couldn't be checked again, so nothing was cleared. Try again in a moment.");
+        }
+        done(asListed);
+    });
 }
 
 void SpaceCleanup::again()
@@ -681,6 +766,27 @@ void SpaceCleanup::start()
 }
 
 void SpaceCleanup::clear()
+{
+    m_changed.clear();
+    if (!chosenTrash()) {
+        clearChosen();
+        return;
+    }
+    clearProgress();
+    setStage(QStringLiteral("clearing"));
+    setNow(QStringLiteral("Checking the trash"));
+    lookAtTrash([this](bool asListed) {
+        if (asListed) {
+            clearChosen();
+            return;
+        }
+        setNow(QString());
+        setStage(QStringLiteral("ready"));
+        Q_EMIT changed();
+    });
+}
+
+void SpaceCleanup::clearChosen()
 {
     QStringList adminJobs;
     QStringList personJobs;
@@ -718,20 +824,24 @@ void SpaceCleanup::clear()
     setProgress(0, adminJobs.size() + personJobs.size() + (orphans.isEmpty() ? 0 : 1));
     m_removed.clear();
     m_partsLeft = false;
+    m_trashLeft = false;
     m_pre = -1;
     setStage(QStringLiteral("clearing"));
 
-    const auto person = [this, personJobs](const QString &adminOutput) {
-        if (personJobs.isEmpty()) {
+    // The trash goes first, right after it was looked at.
+    if (personJobs.removeOne(QStringLiteral("trash")))
+        personJobs.prepend(QStringLiteral("trash"));
+    const auto person = [this](const QStringList &jobs, const QString &adminOutput) {
+        if (jobs.isEmpty()) {
             runPerson(adminOutput);
             return;
         }
-        run(asPerson(m_personScript, personJobs), 30 * 60000,
+        run(asPerson(m_personScript, jobs), 30 * 60000,
             [this, adminOutput](int, const QString &output) { runPerson(adminOutput + QLatin1Char('\n') + output); },
             [this](const QString &line) { eachLine(line); });
     };
     if (adminJobs.isEmpty() && orphans.isEmpty()) {
-        person(QString());
+        person(personJobs, QString());
         return;
     }
     setNow(QStringLiteral("Waiting for your password"));
@@ -739,7 +849,7 @@ void SpaceCleanup::clear()
     arguments << adminJobs << QStringLiteral("--") << orphans;
     // Never stopped by a timer: it may be removing packages.
     run(asAdmin(QStringLiteral("free-space"), arguments), -1,
-        [this, person](int exitCode, const QString &output) {
+        [this, person, personJobs](int exitCode, const QString &output) {
             if (exitCode != 0) {
                 m_why = output.contains(QLatin1String("refused: no restore point (full)"))
                     ? QStringLiteral("The drive is too full for a restore point, so nothing was changed. Clear something else "
@@ -748,7 +858,21 @@ void SpaceCleanup::clear()
                 finish(false, output);
                 return;
             }
-            person(output);
+            if (!personJobs.contains(QStringLiteral("trash"))) {
+                person(personJobs, output);
+                return;
+            }
+            // The password and what came after it took a while: once more.
+            lookAtTrash([this, person, personJobs, output](bool asListed) {
+                QStringList jobs = personJobs;
+                if (!asListed) {
+                    jobs.removeOne(QStringLiteral("trash"));
+                    m_chosenTitles.removeOne(QStringLiteral("trash"));
+                    m_trashLeft = true;
+                    setProgress(done(), total() - 1);
+                }
+                person(jobs, output);
+            });
         },
         [this](const QString &line) { eachLine(line); });
 }
@@ -791,6 +915,9 @@ void SpaceCleanup::runPerson(const QString &output)
             : QString();
         if (m_partsLeft)
             m_heldBack = QStringLiteral("The parts nothing uses were left: no restore point could be taken before removing them.")
+                + (m_heldBack.isEmpty() ? QString() : QLatin1Char(' ') + m_heldBack);
+        if (m_trashLeft)
+            m_heldBack = QStringLiteral("The Trash was left: something was put in it while the rest was cleared.")
                 + (m_heldBack.isEmpty() ? QString() : QLatin1Char(' ') + m_heldBack);
         if (ok)
             m_look.freeKb = after;

@@ -14,7 +14,8 @@ include(GNUInstallDirs)
 # all of it.
 # The copies Core keeps of the desktop's settings, and what changed in them,
 # which What changed reads (src/settings/SettingsHistory.h).
-add_library(splitrock_settings STATIC src/settings/SettingsHistory.cpp src/settings/AskSettings.cpp)
+add_library(splitrock_settings STATIC src/settings/SettingsHistory.cpp src/settings/AskSettings.cpp
+    src/settings/SettingsFile.cpp)
 target_include_directories(splitrock_settings PUBLIC src)
 target_link_libraries(splitrock_settings PUBLIC Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_settings PRIVATE -Wall -Wextra)
@@ -34,22 +35,36 @@ add_library(splitrock_core STATIC
     src/app/SpaceCleanup.cpp
     src/app/PackageNames.cpp
     src/app/TidyUp.cpp
+    src/app/BringOver.cpp
     src/app/AppInstall.cpp
     src/app/RestorePoints.cpp
     src/app/RecentChanges.cpp
     src/app/SettingRows.cpp
     src/app/HealthCheck.cpp
+    src/app/PcCheck.cpp
+    src/app/ProblemReport.cpp
     src/app/ProtectorHelper.cpp
     src/guide/GuideLibrary.cpp
     src/app/Product.cpp
 )
 target_include_directories(splitrock_core PUBLIC src)
-target_link_libraries(splitrock_core PUBLIC Qt6::Core splitrock_settings)
+target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings)
 target_compile_options(splitrock_core PRIVATE -Wall -Wextra)
 target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERSION}"
     # The only program Split Rock runs as the administrator.
-    SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin")
+    SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin"
+    # What the Bring your things card runs, as the person.
+    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring")
 install(PROGRAMS src/admin/split-rock-admin DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Brings a person's files and setup over from another system, as the person
+# (docs/BRING.md), for the Bring your things card.
+install(PROGRAMS src/bring/split-rock-bring DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# The Windows programs it knows, and what does their job here; from the
+# Windows apps catalogue (docs/BRING.md).
+install(FILES src/bring/windows-apps.json DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# Lets an old drive be opened without writing its unfinished log to it. Rules
+# are read from lib, wherever the libraries go.
+install(FILES data/bring/90-split-rock-bring.rules DESTINATION lib/udev/rules.d)
 # Its password prompt says what it is for, not the command line.
 set(SPLIT_ROCK_ADMIN_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin")
 configure_file(data/io.github.carlsonjm.splitrock.admin.policy.in
@@ -62,33 +77,78 @@ qt_add_resources(split-rock "sheet"
     PREFIX "/"
     FILES
         assets/mark.svg
+        assets/scenes/bring.svg
+        assets/scenes/changes.svg
+        assets/scenes/health.svg
+        assets/scenes/install.svg
+        assets/scenes/pc.svg
+        assets/scenes/porch.svg
+        assets/scenes/protector.svg
+        assets/scenes/report.svg
+        assets/scenes/restore.svg
+        assets/scenes/space.svg
+        assets/scenes/tidy.svg
+        assets/scenes/yours.svg
         qml/Theme.qml
         qml/Icon.qml
         qml/Icons.js
         qml/Pill.qml
+        qml/KeyLine.qml
         qml/Fold.qml
         qml/UpdateCard.qml
-        qml/CardButtons.qml
         qml/CardFrame.qml
         qml/CardHead.qml
         qml/CardNote.qml
-        qml/CardFact.qml
         qml/CardProgress.qml
-        qml/CardLooking.qml
         qml/CardRow.qml
         qml/RestorePointChoice.qml
         qml/SpaceCard.qml
         qml/TidyCard.qml
+        qml/BringCard.qml
         qml/InstallCard.qml
         qml/RestoreCard.qml
         qml/HealthCard.qml
         qml/ProtectorCard.qml
+        qml/PcCheckCard.qml
+        qml/HelperPage.qml
+        qml/ScenePicture.qml
+        qml/SceneLayer.qml
+        qml/ReportPicture.qml
+        qml/ReportCard.qml
+        qml/Tile.qml
+        qml/PartRow.qml
         qml/ChangesCard.qml
         qml/ActionWindow.qml
         qml/CodexWindow.qml
         qml/SettingsWindow.qml
         qml/WheelScroll.qml
         qml/WindowBar.qml
+        qml/HelperMenu.qml
+        qml/Amounts.js
+        qml/Porch.qml
+        qml/Motion.js
+        qml/AppPicture.qml
+        qml/AppsPicture.qml
+        qml/BringPicture.qml
+        qml/ChangesPicture.qml
+        qml/FactTile.qml
+        qml/Flies.qml
+        qml/GridCell.qml
+        qml/HealthPicture.qml
+        qml/InstallPicture.qml
+        qml/LogTile.qml
+        qml/LookingTile.qml
+        qml/NoteTile.qml
+        qml/PcPicture.qml
+        qml/ProtectorPicture.qml
+        qml/RestorePicture.qml
+        qml/SpacePicture.qml
+        qml/StepTile.qml
+        qml/TidyPicture.qml
+        qml/TileGrid.qml
+        qml/GuardTile.qml
+        qml/PhotoTile.qml
+        qml/PorchArt.js
 )
 target_link_libraries(split-rock PRIVATE splitrock_core splitrock_codex Qt6::DBus Qt6::Gui Qt6::Quick)
 # The windows' own bar, the same folder in every Good Input app
@@ -101,6 +161,9 @@ function(splitrock_topbar target)
         FILES ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/data/io.github.carlsonjm.SplitRock.svg)
 endfunction()
 splitrock_topbar(split-rock)
+# The lake shore the Helpers' pictures look out on (scene/README.md).
+include(scene/scene.cmake)
+goodinput_scene(split-rock)
 
 # The developer install (install.sh), for every account on this computer: the
 # program, its desktop file, its icon, and the guide and the tour. Milestone 3
@@ -138,6 +201,7 @@ add_library(splitrock_core_watch STATIC
     src/core/Storage.cpp
     src/core/Updates.cpp
     src/core/Windows.cpp
+    src/core/SavedThings.cpp
     src/core/Trial.cpp
     src/core/WorkspaceMemory.cpp
 )
@@ -278,6 +342,8 @@ add_library(splitrock_register STATIC
 target_include_directories(splitrock_register PUBLIC src)
 target_link_libraries(splitrock_register PUBLIC Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_register PRIVATE -Wall -Wextra)
+target_compile_definitions(splitrock_register PRIVATE
+    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring")
 qt_add_executable(split-rock-register src/register/main.cpp)
 target_link_libraries(split-rock-register PRIVATE splitrock_register)
 target_compile_definitions(split-rock-register PRIVATE

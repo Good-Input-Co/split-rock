@@ -39,6 +39,16 @@
       <allow_active>auth_admin</allow_active>
     </defaults>
   </action>
+  <action id="io.github.carlsonjm.splitrock.protector.home-network">
+    <description>Mark a network as home, where phones can reach this computer</description>
+    <message>Your password is needed to let phones reach this computer on a network</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
   <action id="io.github.carlsonjm.splitrock.protector.weekly-check">
     <description>Run the security check</description>
     <message>Your password is needed to run the security check</message>
@@ -137,6 +147,18 @@
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <!-- A line in the record, not a change: no password for the person at the
+       computer, and no one else may ask. -->
+  <action id="io.github.carlsonjm.splitrock.register.pc-report">
+    <description>Note a Check this PC report in the record</description>
+    <message>Only the person using this computer can note a report</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
     </defaults>
   </action>
 </policyconfig>
