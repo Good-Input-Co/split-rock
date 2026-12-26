@@ -4,11 +4,14 @@
 // by the front desk in front of a small model, for Search and the other
 // surfaces, on the session bus beside Core. The bus starts it on the first
 // call, and it ends on its own after a while with nothing to answer, which
-// gives the model's memory back. Core itself never calls a model.
+// gives the model's memory back. Core's own jobs, what the person asks to be
+// done, run here too, beside the one engine (docs/AGENT.md). Core itself never
+// calls a model.
 //
 //   split-rock-ask [--settings FILE] [--models DIR] [--server URL] [--idle MINUTES]
 //   split-rock-ask --framing
 //   split-rock-ask --trial --server URL
+//   split-rock-ask --agent-trial --server URL
 //
 // --settings  the settings file where Ask is switched off
 //             (default: split-rock-corerc in the person's settings folder)
@@ -22,9 +25,16 @@
 //             input, against --server, and prints how each went; the skills'
 //             look-around comes from the trial's pretend computer, and nothing
 //             is proposed anywhere (tools/desk-trial)
+// --agent-trial  runs Core's jobs against a pretend computer, which answers on
+//             standard input what it is asked on standard output
+//             (tools/agent-trial)
 //
 // Ask runs once: a second start ends at once.
 
+#include "agent/Agent.h"
+#include "agent/AgentService.h"
+#include "agent/ThisComputer.h"
+#include "agent/Trial.h"
 #include "ask/Ask.h"
 #include "ask/AskService.h"
 #include "ask/LocalModel.h"
@@ -190,7 +200,10 @@ int main(int argc, char **argv)
                                         QStringLiteral("MINUTES"), QStringLiteral("10"));
     const QCommandLineOption framingOption(QStringLiteral("framing"), QStringLiteral("Print the sorting's words and end."));
     const QCommandLineOption trialOption(QStringLiteral("trial"), QStringLiteral("Answer the trial's asks from standard input."));
-    parser.addOptions({settingsOption, modelsOption, serverOption, idleOption, framingOption, trialOption});
+    const QCommandLineOption agentTrialOption(QStringLiteral("agent-trial"),
+                                              QStringLiteral("Run Core's jobs against a pretend computer."));
+    parser.addOptions({settingsOption, modelsOption, serverOption, idleOption, framingOption, trialOption,
+                       agentTrialOption});
     parser.process(app);
 
     const QString models = parser.isSet(modelsOption)
@@ -213,19 +226,37 @@ int main(int argc, char **argv)
         std::fputs(QJsonDocument(asking.framing()).toJson().constData(), stdout);
         return 0;
     }
-    if (parser.isSet(trialOption)) {
+    if (parser.isSet(trialOption) || parser.isSet(agentTrialOption)) {
         if (setup.server.isEmpty()) {
-            std::fputs("split-rock-ask: --trial needs --server\n", stderr);
+            std::fputs("split-rock-ask: a trial needs --server\n", stderr);
             return 2;
         }
+        if (parser.isSet(agentTrialOption))
+            return agent::trial(QUrl(setup.server));
         return trial(asking, QUrl(setup.server));
     }
 
     model.survey();
     QDBusConnection bus = QDBusConnection::sessionBus();
+    ChangeRunner runner;
+    agent::Eyes::Setup sees;
+    const QStringList skills = skillRoots();
+    for (const QString &root : skills) {
+        if (const QString plasma = root + QStringLiteral("/skills/plasma"); QFileInfo(plasma).isDir()) {
+            sees.changes.skills = plasma;
+            break;
+        }
+    }
+    sees.changes.home = QDir::homePath();
+    sees.bus = bus;
+    sees.program = beside(QStringLiteral("split-rock"), QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM));
+    agent::Eyes eyes(sees, &runner);
+    agent::ThisComputersHands hands(&eyes, &runner, bus);
+    agent::Agent agent(&asking, &model, &eyes, &hands);
+    agent::AgentService jobs(&agent);
     ask::AskService service(&asking, &model, setup.codex,
                             beside(QStringLiteral("split-rock"), QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM)));
-    if (!bus.isConnected() || !service.publish(bus)
+    if (!bus.isConnected() || !service.publish(bus) || !jobs.publish(bus)
         || !bus.registerService(QLatin1String(ask::AskService::Service))) {
         // Another Ask already answers, or there is no bus to answer on.
         return 0;
@@ -239,9 +270,11 @@ int main(int argc, char **argv)
     QObject::connect(&asking, &ask::Ask::said, &idle, restart);
     QObject::connect(&asking, &ask::Ask::answered, &idle, restart);
     QObject::connect(&asking, &ask::Ask::modelChanged, &idle, restart);
+    QObject::connect(&agent, &agent::Agent::ended, &idle, restart);
+    QObject::connect(&agent, &agent::Agent::putBackEnded, &idle, restart);
     QObject::connect(&idle, &QTimer::timeout, &app, [&] {
         const QString state = model.state();
-        if (asking.busy() || state == QLatin1String("downloading") || state == QLatin1String("verifying")) {
+        if (asking.busy() || agent.busy() || state == QLatin1String("downloading") || state == QLatin1String("verifying")) {
             idle.start();
             return;
         }

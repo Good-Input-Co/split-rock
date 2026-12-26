@@ -130,12 +130,12 @@ QVariantMap Broker::codex() const
 
 void Broker::warm()
 {
-    if (m_client || m_engine.isStarting() || (m_setup.server.isEmpty() && !m_model->isReady()))
+    if (m_client || m_engine.isStarting() || (m_setup.server.isEmpty() && m_model->answersWith().isEmpty()))
         return;
     if (!m_setup.server.isEmpty())
         m_engine.use(QUrl(m_setup.server));
     else
-        m_engine.start(m_setup.engine, m_model->path(), m_model->layers());
+        m_engine.start(m_setup.engine, m_model->answersWith(), m_model->layers());
 }
 
 bool Broker::busy() const
@@ -299,7 +299,7 @@ void Broker::next()
         run(job);
         return;
     }
-    if (m_setup.server.isEmpty() && !m_model->isReady()) {
+    if (m_setup.server.isEmpty() && m_model->answersWith().isEmpty()) {
         // Nothing waits for a download the person hasn't asked for. Told once
         // the caller has the request's id.
         for (const Job &job : std::exchange(m_queue, {})) {

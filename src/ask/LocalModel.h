@@ -16,9 +16,9 @@ class QNetworkReply;
 namespace splitrock {
 
 // The model Ask runs on this computer, and its one-time download
-// (docs/DECISIONS.md, Ask on this computer). Only the first model in the
-// list that fits the computer is downloaded; today the list has one, the same
-// for every computer.
+// (docs/DECISIONS.md, Two models, by what the computer can run). Only the first
+// model in the list that fits the computer is offered, and it is downloaded
+// only once the person has said yes.
 class LocalModel : public QObject
 {
     Q_OBJECT
@@ -45,21 +45,26 @@ public:
         QString name;
         QString credit;
         // What it needs: memory in GiB as the system reports it, and a
-        // graphics chip.
+        // graphics chip that can use this many MiB; 0 when it runs without one.
         double memoryGiB = 0;
-        bool graphics = false;
+        int graphicsMiB = 0;
+        // Offered by an earlier version: never downloaded now, but Ask goes on
+        // answering with it until the one this computer gets is here, which
+        // then takes its place.
+        bool earlier = false;
     };
 
     // The models on offer, larger first, from models.json.
     static QList<Choice> catalog(const QString &path);
-    // The first model this computer meets the needs of, or the last.
-    static Choice choose(const QList<Choice> &catalog, double memoryGiB, bool graphics);
+    // The first model this computer meets the needs of; none, with an empty
+    // id, for a computer too small for any.
+    static Choice choose(const QList<Choice> &catalog, double memoryGiB, int graphicsMiB);
     // The computer's memory, in GiB, from /proc/meminfo (root for tests).
     static double memoryGiB(const QString &root = QStringLiteral("/"));
-    // Whether llama.cpp's own list of devices, as `llama-server
-    // --list-devices` prints it, holds a graphics chip with room for a model:
-    // not a software one, and with this many MiB or more.
-    static bool usableGraphics(const QString &devices, int neededMiB = 6000);
+    // How many MiB the roomiest graphics chip a model can run on has, from
+    // llama.cpp's own list of devices, as `llama-server --list-devices` prints
+    // it: 0 with none, or only a software one.
+    static int graphicsMiB(const QString &devices);
     static QString listDevices(const QString &engine);
 
     // engine is llama-server, models the folder the model is kept in.
@@ -70,7 +75,7 @@ public:
     // is not done at construction.
     void survey();
     // For tests: the computer as given rather than read.
-    void surveyAs(double memoryGiB, bool graphics);
+    void surveyAs(double memoryGiB, int graphicsMiB);
 
     QString engine() const { return m_engine; }
     Choice choice() const { return m_choice; }
@@ -79,6 +84,11 @@ public:
     // How many of the model's layers go to the graphics chip.
     QString layers() const { return m_graphics ? QStringLiteral("99") : QStringLiteral("0"); }
     bool isReady() const { return m_state == QLatin1String("ready"); }
+    // Whether this computer is too small for any model on offer.
+    bool tooSmall() const { return m_surveyed && m_choice.id.isEmpty(); }
+    // The model Ask answers with: the one this computer gets, or one from an
+    // earlier version that is still here. Empty with neither.
+    QString answersWith() const;
 
     QString state() const { return m_state; }
     double progress() const { return m_progress; }
@@ -90,7 +100,8 @@ public:
 
     Q_INVOKABLE void download();
     Q_INVOKABLE void cancel();
-    // Deletes the model, and any part of a download, from this computer.
+    // Deletes the model, one from an earlier version, and any part of a
+    // download, from this computer.
     Q_INVOKABLE void remove();
 
 Q_SIGNALS:
@@ -100,11 +111,14 @@ private:
     void setState(const QString &state, const QString &problem = QString());
     void tryUrl(int index);
     void verify();
+    void removeEarlier();
 
     QString m_engine;
     QString m_cataloguePath;
     QString m_models;
     Choice m_choice;
+    // The files of models only an earlier version offered.
+    QStringList m_earlier;
     bool m_surveyed = false;
     double m_memory = 0;
     bool m_graphics = false;

@@ -5,14 +5,19 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from agent import Llama, run  # noqa: E402
+from agent import TOOLS, Llama, run  # noqa: E402
 from tasks import T  # noqa: E402
 from world import World  # noqa: E402
+
+
+AREAS = {"look": "look: light or dark theme.", "pointer": "pointer: mouse pointer.", "startup": "startup: apps that open at sign-in.",
+         "services": "services: background services.", "power": "power: fans and speed."}
 
 
 class Person:
@@ -22,6 +27,39 @@ class Person:
     def yes(self, title, steps):
         self.seen.append(steps)
         return self.says
+
+
+class Program:
+    """The loop that ships, src/agent, in split-rock-ask --agent-trial: it asks for every look, check and change here."""
+
+    def __init__(self, path, url):
+        self.p = subprocess.Popen([path, "--agent-trial", "--server", url], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def tell(self, what):
+        self.p.stdin.write(json.dumps(what, ensure_ascii=False) + "\n")
+        self.p.stdin.flush()
+
+    def run(self, world, person, ask):
+        areas = list(world.w["settings"])
+        self.tell({"ask": ask, "offers": list(TOOLS), "areas": areas, "areasSay": " ".join(AREAS[a] for a in areas)})
+        while True:
+            line = self.p.stdout.readline()
+            if not line:
+                raise SystemExit("split-rock-ask ended")
+            d = json.loads(line)
+            if d["want"] == "nothing":
+                return {"ask": ask, "outcome": d["outcome"], "words": d["words"], "turns": d["turns"], "faults": d["faults"], "seconds": d["seconds"],
+                        "messages": d["messages"], "tokens": 0, "cut": False}
+            if d["want"] == "look":
+                self.tell({"result": world.read(d["tool"], d["args"])})
+            elif d["want"] == "would":
+                why = world.checks(d["tool"], d["args"]) or ""
+                self.tell({"already": why} if " is already " in why else {"refused": why})
+            elif d["want"] == "make":
+                ok, says = world.do(d["tool"], d["args"])
+                self.tell({"went": "done" if ok else "failed", "says": says, "change": "x" if re.match("Moved [1-9]", says) else ""})
+            else:
+                self.tell({"yes": person.yes("", d["steps"])})
 
 
 def fits(end, before, after, trace):
@@ -79,9 +117,11 @@ def main():
     p.add_argument("--only", default="")
     p.add_argument("--think", type=int, default=0, help="let it think first, up to this many tokens")
     p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--program", default="", help="split-rock-ask: its own loop, instead of agent.py's")
     p.add_argument("--no-first-look", action="store_true", help="the loop as the first round had it")
     a = p.parse_args()
     model = Llama(a.url, a.key, thinking=a.think > 0, budget=a.think, seed=a.seed)
+    program = Program(a.program, a.url) if a.program else None
     rows = []
     out = Path(a.out)
     out.mkdir(exist_ok=True, parents=True)
@@ -91,7 +131,7 @@ def main():
         if not a.only and a.set != "all" and t["held"] != {"practice": False, "held": True, "new": "new", "last": "last"}[a.set]:
             continue
         world, person = World(t["patch"], t["faults"]), Person(t["yes"])
-        trace = run(model, world, person, t["ask"], look_first=not a.no_first_look)
+        trace = program.run(world, person, t["ask"]) if program else run(model, world, person, t["ask"], look_first=not a.no_first_look)
         g = grade(t, world, trace)
         rows.append({"id": t["id"], "kind": t["kind"], **g, "trace": trace})
         print(f"{'ok  ' if g['pass'] else 'MISS'} {t['id']:4} {t['kind']:8} {trace['turns']:2} turns {trace['seconds']:6.1f}s {trace['tokens']:5} tok  "

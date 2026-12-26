@@ -1,0 +1,581 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "agent/ThisComputer.h"
+
+#include "app/NeverWritten.h"
+#include "app/Notebook.h"
+#include "tools/Capabilities.h"
+
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include <utility>
+
+namespace splitrock::agent {
+
+namespace {
+
+struct Place {
+    const char *service;
+    const char *path;
+    const char *interface;
+};
+constexpr Place CorePlace{"io.github.carlsonjm.splitrock.Core", "/Core", "io.github.carlsonjm.SplitRock.Core"};
+constexpr Place BrokerPlace{"io.github.carlsonjm.splitrock.Broker", "/Broker", "io.github.carlsonjm.SplitRock.Broker"};
+
+QDBusMessage message(const Place &place, const QString &method, const QVariantList &arguments)
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(QLatin1String(place.service), QLatin1String(place.path), QLatin1String(place.interface), method);
+    m.setArguments(arguments);
+    return m;
+}
+
+void ask(QObject *owner, const QDBusConnection &bus, const Place &place, const QString &method, const QVariantList &arguments, int limit,
+         const std::function<void(const QVariant &, const QString &)> &answer)
+{
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message(place, method, arguments), limit), owner);
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, owner, [answer](QDBusPendingCallWatcher *watcher) {
+        watcher->deleteLater();
+        const QDBusMessage reply = watcher->reply();
+        if (reply.type() != QDBusMessage::ReplyMessage)
+            answer({}, QStringLiteral("It didn't answer."));
+        else
+            answer(tools::fromBus(reply.arguments().value(0)), {});
+    });
+}
+
+QJsonObject no(const QString &why)
+{
+    return {{QStringLiteral("problem"), why}};
+}
+
+Sight::Would refuse(const QString &why)
+{
+    return {why, {}, {}};
+}
+
+// The Helpers by the ids the model is given, as Core opens them, and as the
+// person knows them.
+struct Helper {
+    const char *id;
+    const char *opens;
+    const char *name;
+};
+constexpr Helper Helpers[] = {
+    {"update", "update", "Check for updates"}, {"space", "space", "Free up space"},      {"install", "install", "Install an app"},
+    {"uninstall", "install", "Remove an app"}, {"tidy", "tidy", "Tidy up Downloads"},    {"health", "health", "Health check"},
+    {"changes", "changes", "What changed"},    {"restore", "restore", "Restore points"},
+};
+
+QString own(const QString &id)
+{
+    static const QString prefix = QStringLiteral("own-");
+    return id.startsWith(prefix) ? id.mid(prefix.size()) : QString();
+}
+
+} // namespace
+
+Eyes::Eyes(const Setup &setup, const ChangeRunner *runner, QObject *parent)
+    : QObject(parent)
+    , m_setup(setup)
+    , m_changes(setup.changes)
+    , m_runner(runner)
+{
+    if (m_setup.applications.isEmpty())
+        m_setup.applications = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
+}
+
+bool Eyes::there(const QString &service) const
+{
+    if (!m_setup.bus.isConnected())
+        return false;
+    return m_setup.bus.interface()->isServiceRegistered(service).value()
+        || m_setup.bus.interface()->activatableServiceNames().value().contains(service);
+}
+
+QStringList Eyes::offers() const
+{
+    QStringList here{QStringLiteral("settings_look"), QStringLiteral("settings_change"), QStringLiteral("files_list"),
+                     QStringLiteral("files_move"), QStringLiteral("apps_find")};
+    if (there(QLatin1String(CorePlace.service)))
+        here += {QStringLiteral("core_overview"), QStringLiteral("core_history"), QStringLiteral("history_put_back"),
+                 QStringLiteral("layouts_list"), QStringLiteral("layouts_open"), QStringLiteral("helper_open")};
+    if (!m_setup.program.isEmpty())
+        here += {QStringLiteral("health_check"), QStringLiteral("space_look"), QStringLiteral("updates_look")};
+    // Notes, where it is and describes its tools.
+    if (there(QStringLiteral("io.github.carlsonjm.gooseberry")) && there(QLatin1String(BrokerPlace.service))) {
+        tools::Capabilities capabilities;
+        capabilities.read();
+        if (capabilities.tool(QStringLiteral("notes.search")) && capabilities.tool(QStringLiteral("notes.read")))
+            here += {QStringLiteral("notes_search"), QStringLiteral("notes_read")};
+        if (capabilities.tool(QStringLiteral("notes.create")))
+            here += QStringLiteral("notes_create");
+    }
+    return here;
+}
+
+QString Eyes::areasSay() const
+{
+    static const QHash<QString, QString> says{
+        {QStringLiteral("look"), QStringLiteral("look: light or dark theme.")},
+        {QStringLiteral("pointer"), QStringLiteral("pointer: mouse pointer.")},
+        {QStringLiteral("startup"), QStringLiteral("startup: apps that open at sign-in.")},
+        {QStringLiteral("power"), QStringLiteral("power: fans and speed.")},
+    };
+    QStringList lines;
+    for (const QString &area : areas())
+        lines.append(says.value(area));
+    return lines.join(QLatin1Char(' '));
+}
+
+void Eyes::call(const char *where, const QString &method, const QVariantList &arguments, const Answer &answer)
+{
+    ask(this, m_setup.bus, qstrcmp(where, "core") == 0 ? CorePlace : BrokerPlace, method, arguments, 15000, answer);
+}
+
+void Eyes::notes(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done)
+{
+    call("broker", QStringLiteral("Call"), {tool, args, QStringLiteral("core")}, [done](const QVariant &value, const QString &problem) {
+        const QVariantMap reply = value.toMap();
+        if (!problem.isEmpty() || !reply.value(QStringLiteral("ok")).toBool()) {
+            const QString why = reply.value(QStringLiteral("problem")).toString();
+            done(no(why.isEmpty() ? QStringLiteral("Notes didn't answer.") : why));
+            return;
+        }
+        // A look never leaves a card behind.
+        if (reply.value(QStringLiteral("card")).toBool()) {
+            done(no(QStringLiteral("That isn't a look.")));
+            return;
+        }
+        done(QJsonValue::fromVariant(reply.value(QStringLiteral("result"))));
+    });
+}
+
+void Eyes::helperLook(const QStringList &arguments, const std::function<void(const QByteArray &)> &done)
+{
+    auto *process = new QProcess(this);
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    connect(limit, &QTimer::timeout, process, &QProcess::kill);
+    connect(process, &QProcess::finished, this, [process, done] {
+        process->deleteLater();
+        done(process->exitStatus() == QProcess::NormalExit ? process->readAllStandardOutput() : QByteArray());
+    });
+    connect(process, &QProcess::errorOccurred, this, [process, done](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        process->deleteLater();
+        done({});
+    });
+    // What a look says of its own troubles isn't the model's to read.
+    process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    limit->start(160000);
+    process->start(m_setup.program, arguments, QIODevice::ReadOnly);
+}
+
+QJsonValue Eyes::overview(const QVariant &sees) const
+{
+    QJsonObject now;
+    const DeviceFacts device = DeviceFacts::read();
+    const auto add = [&now](const char *name, const QString &value) {
+        if (!value.trimmed().isEmpty())
+            now.insert(QLatin1String(name), value.trimmed());
+    };
+    add("computer", QStringLiteral("%1 %2").arg(device.maker, device.model).simplified());
+    add("processor", device.processor);
+    add("memory", device.memory);
+    add("system", device.system);
+    // Each thing Core watches, as its corner says it.
+    for (const QVariant &value : sees.toList()) {
+        const QVariantMap seen = value.toMap();
+        const QString id = seen.value(QStringLiteral("id")).toString();
+        if (id == QLatin1String("settings") || id == QLatin1String("focus") || !seen.value(QStringLiteral("on")).toBool())
+            continue;
+        now.insert(seen.value(QStringLiteral("title")).toString().toLower(), seen.value(QStringLiteral("value")).toString());
+    }
+    // The battery, as the kernel says it.
+    for (const QString &name : QDir(QStringLiteral("/sys/class/power_supply")).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const auto read = [&name](const char *what) {
+            QFile file(QStringLiteral("/sys/class/power_supply/") + name + QLatin1Char('/') + QLatin1String(what));
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+        };
+        if (read("type") != QLatin1String("Battery") || read("scope") == QLatin1String("Device") || read("capacity").isEmpty())
+            continue;
+        add("battery", QStringLiteral("%1%, %2").arg(read("capacity"), read("status").toLower()));
+        break;
+    }
+    if (areas().contains(QStringLiteral("power")))
+        add("power profile", m_changes.look(QStringLiteral("power")).value(QStringLiteral("profile")).toMap().value(QStringLiteral("now")).toString());
+    return now;
+}
+
+QJsonValue Eyes::appsHere(const QString &words) const
+{
+    static const QRegularExpression space(QStringLiteral("\\W+"), QRegularExpression::UseUnicodePropertiesOption);
+    QStringList wanted;
+    for (const QString &word : words.toLower().split(space, Qt::SkipEmptyParts)) {
+        if (word.size() > 2)
+            wanted.append(word);
+    }
+    QJsonArray found;
+    QStringList seen;
+    for (const QString &folder : m_setup.applications) {
+        QDirIterator files(folder, {QStringLiteral("*.desktop")}, QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext() && found.size() < 20) {
+            QFile file(files.next());
+            if (seen.contains(files.fileName()) || !file.open(QIODevice::ReadOnly))
+                continue;
+            seen.append(files.fileName());
+            QHash<QByteArray, QString> entry;
+            bool inside = false;
+            for (const QByteArray &line : file.read(65536).split('\n')) {
+                if (line.startsWith('['))
+                    inside = line.trimmed() == "[Desktop Entry]";
+                else if (const qsizetype at = line.indexOf('='); inside && at > 0)
+                    entry.insert(line.left(at).trimmed(), QString::fromUtf8(line.mid(at + 1)).trimmed());
+            }
+            if (entry.value("Type") != QLatin1String("Application") || entry.value("NoDisplay") == QLatin1String("true")
+                || entry.value("Hidden") == QLatin1String("true"))
+                continue;
+            const QString about = entry.value("GenericName").isEmpty() ? entry.value("Comment") : entry.value("GenericName");
+            const QString all = (entry.value("Name") + QLatin1Char(' ') + about + QLatin1Char(' ') + entry.value("Keywords")).toLower();
+            if (std::any_of(wanted.cbegin(), wanted.cend(), [&all](const QString &word) { return all.contains(word); }))
+                found.append(QJsonObject{{QStringLiteral("name"), entry.value("Name").left(80)}, {QStringLiteral("about"), about.left(120)}, {QStringLiteral("installed"), true}});
+        }
+    }
+    QJsonObject result{{QStringLiteral("installed"), found}};
+    if (found.isEmpty())
+        result.insert(QStringLiteral("note"), QStringLiteral("No app here fits those words. The install window, helper_open with install, looks for new ones."));
+    return result;
+}
+
+void Eyes::history(const std::function<void(const QVariantList &)> &done)
+{
+    call("core", QStringLiteral("History"), {}, [done](const QVariant &value, const QString &) { done(value.toList()); });
+}
+
+void Eyes::look(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done)
+{
+    if (tool == QLatin1String("core_overview")) {
+        call("core", QStringLiteral("Sees"), {}, [this, done](const QVariant &value, const QString &) { done(overview(value)); });
+    } else if (tool == QLatin1String("core_history")) {
+        history([done](const QVariantList &changes) {
+            QJsonArray list;
+            for (const QVariant &value : changes.mid(0, 30)) {
+                const QVariantMap change = value.toMap();
+                const QString action = change.value(QStringLiteral("action")).toString();
+                const QString detail = change.value(QStringLiteral("detail")).toString().left(160);
+                QJsonObject line{{QStringLiteral("id"), change.value(QStringLiteral("id")).toString()},
+                                 {QStringLiteral("when"), change.value(QStringLiteral("day")).toString()},
+                                 {QStringLiteral("what"), change.value(QStringLiteral("title")).toString()
+                                      + (detail.isEmpty() ? QString() : QStringLiteral(": ") + detail)},
+                                 {QStringLiteral("can put back"), action == QLatin1String("undo") || action == QLatin1String("putback")}};
+                list.append(line);
+            }
+            done(list);
+        });
+    } else if (tool == QLatin1String("settings_look")) {
+        done(QJsonObject::fromVariantMap(m_changes.look(args.value(QStringLiteral("area")).toString())));
+    } else if (tool == QLatin1String("files_list")) {
+        done(QJsonObject::fromVariantMap(m_changes.files(args.value(QStringLiteral("folder")).toString())));
+    } else if (tool == QLatin1String("apps_find")) {
+        done(appsHere(args.value(QStringLiteral("words")).toString()));
+    } else if (tool == QLatin1String("notes_search")) {
+        notes(QStringLiteral("notes.search"), {{QStringLiteral("words"), args.value(QStringLiteral("words"))}}, done);
+    } else if (tool == QLatin1String("notes_read")) {
+        notes(QStringLiteral("notes.read"), {{QStringLiteral("id"), args.value(QStringLiteral("id"))}}, done);
+    } else if (tool == QLatin1String("layouts_list")) {
+        call("core", QStringLiteral("Layouts"), {}, [done](const QVariant &value, const QString &) {
+            QJsonArray list;
+            for (const QVariant &each : value.toList()) {
+                const QVariantMap layout = each.toMap();
+                QStringList apps;
+                for (const QVariant &group : layout.value(QStringLiteral("groups")).toList())
+                    apps += group.toMap().value(QStringLiteral("names")).toStringList();
+                list.append(QJsonObject{{QStringLiteral("name"), layout.value(QStringLiteral("name")).toString()}, {QStringLiteral("apps"), QJsonArray::fromStringList(apps)}});
+            }
+            done(list);
+        });
+    } else if (tool == QLatin1String("health_check")) {
+        helperLook({QStringLiteral("--health-facts")}, [done](const QByteArray &printed) {
+            QJsonArray list;
+            for (const QByteArray &line : printed.split('\n')) {
+                const QList<QByteArray> parts = line.split('\t');
+                if (parts.size() < 3)
+                    continue;
+                list.append(QJsonObject{{QStringLiteral("what"), QString::fromUtf8(parts.at(2))},
+                                        {QStringLiteral("state"), parts.at(0) == "good" ? QStringLiteral("fine") : QString::fromUtf8(parts.at(0))},
+                                        {QStringLiteral("detail"), QString::fromUtf8(parts.value(3)).left(300)}});
+            }
+            done(list.isEmpty() ? QJsonValue(no(QStringLiteral("The Health check couldn't finish."))) : QJsonValue(list));
+        });
+    } else if (tool == QLatin1String("space_look")) {
+        helperLook({QStringLiteral("--look"), QStringLiteral("space")}, [done](const QByteArray &printed) {
+            const QJsonObject found = QJsonDocument::fromJson(printed).object().value(QStringLiteral("found")).toObject();
+            if (found.isEmpty()) {
+                done(no(QStringLiteral("What fills the drive couldn't be read.")));
+                return;
+            }
+            const auto gb = [](const QJsonValue &kb) { return QStringLiteral("%1 GB").arg(kb.toDouble() / 1e6, 0, 'f', 1); };
+            QJsonArray clear;
+            for (const QJsonValue &value : found.value(QStringLiteral("items")).toArray()) {
+                const QJsonObject item = value.toObject();
+                clear.append(QJsonObject{{QStringLiteral("what"), item.value(QStringLiteral("title"))}, {QStringLiteral("size"), gb(item.value(QStringLiteral("kb")))}});
+            }
+            done(QJsonObject{{QStringLiteral("free"), gb(found.value(QStringLiteral("freeKb")))},
+                             {QStringLiteral("drive"), gb(found.value(QStringLiteral("diskKb")))},
+                             {QStringLiteral("can be cleared"), clear}});
+        });
+    } else if (tool == QLatin1String("updates_look")) {
+        helperLook({QStringLiteral("--look"), QStringLiteral("update")}, [done](const QByteArray &printed) {
+            const QJsonObject found = QJsonDocument::fromJson(printed).object().value(QStringLiteral("found")).toObject();
+            done(found.isEmpty() ? no(QStringLiteral("The updates waiting couldn't be read.")) : found);
+        });
+    } else {
+        done(no(QStringLiteral("That isn't offered here.")));
+    }
+}
+
+void Eyes::would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done)
+{
+    const auto arg = [&args](const char *name) { return args.value(QLatin1String(name)).toString(); };
+    if (tool == QLatin1String("settings_change") || tool == QLatin1String("files_move")) {
+        const Changes::Worked worked = tool == QLatin1String("settings_change") ? m_changes.setting(arg("area"), arg("name"), arg("value"))
+                                                                                : m_changes.move(arg("from"), arg("match"), arg("to"));
+        if (!worked.change) {
+            done({worked.refused, worked.already, {}});
+            return;
+        }
+        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}}}});
+        return;
+    }
+    if (tool == QLatin1String("history_put_back")) {
+        const QString id = arg("id");
+        history([id, args, tool, done](const QVariantList &changes) {
+            for (const QVariant &value : changes) {
+                const QVariantMap change = value.toMap();
+                if (change.value(QStringLiteral("id")).toString() != id)
+                    continue;
+                const QString action = change.value(QStringLiteral("action")).toString();
+                const QString title = change.value(QStringLiteral("title")).toString();
+                if (action == QLatin1String("undo") && !own(id).isEmpty()) {
+                    done({{}, {}, {tool, args, QStringLiteral("Put back: ") + title, {{QStringLiteral("own"), own(id)}}}});
+                } else if (!action.isEmpty()) {
+                    done(refuse(QStringLiteral("That one goes back from What changed, on the person's own tap: open it with helper_open, changes.")));
+                } else {
+                    done(refuse(QStringLiteral("That change has no way to be put back from here.")));
+                }
+                return;
+            }
+            done(refuse(QStringLiteral("There is no change with that id. Read core_history.")));
+        });
+        return;
+    }
+    if (tool == QLatin1String("notes_create")) {
+        const QString text = arg("text").trimmed();
+        if (text.isEmpty()) {
+            done(refuse(QStringLiteral("The note has no words.")));
+            return;
+        }
+        if (const QString why = neverWrittenReason(text); !why.isEmpty()) {
+            done(refuse(why));
+            return;
+        }
+        const QString folder = arg("folder").trimmed();
+        // The whole note, as it will be written.
+        done({{}, {}, {tool, args, QStringLiteral("Save a note%1: “%2”").arg(folder.isEmpty() ? QString() : QStringLiteral(" in ") + folder, text), {}}});
+        return;
+    }
+    if (tool == QLatin1String("layouts_open")) {
+        const QString name = arg("name");
+        call("core", QStringLiteral("Layouts"), {}, [name, args, tool, done](const QVariant &value, const QString &) {
+            QStringList names;
+            for (const QVariant &each : value.toList()) {
+                const QVariantMap layout = each.toMap();
+                const QString called = layout.value(QStringLiteral("name")).toString();
+                if (called.compare(name, Qt::CaseInsensitive) == 0) {
+                    done({{}, {}, {tool, args, QStringLiteral("Open the layout ") + called, {{QStringLiteral("id"), layout.value(QStringLiteral("id"))}}}});
+                    return;
+                }
+                names.append(called);
+            }
+            done(refuse(QStringLiteral("There is no layout called %1. Layouts: ").arg(name.left(80)) + (names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")))
+                        + QLatin1Char('.')));
+        });
+        return;
+    }
+    if (tool == QLatin1String("helper_open")) {
+        const QString id = arg("helper");
+        const QString app = arg("about").simplified();
+        for (const Helper &helper : Helpers) {
+            if (id != QLatin1String(helper.id))
+                continue;
+            const bool apps = qstrcmp(helper.opens, "install") == 0;
+            if (apps && app.isEmpty()) {
+                done(refuse(QStringLiteral("Say which app, in about.")));
+                return;
+            }
+            const QString name = QLatin1String(helper.name);
+            done({{}, {}, {tool, args, apps ? QStringLiteral("Open %1, for %2").arg(name, app) : QStringLiteral("Open %1").arg(name),
+                           {{QStringLiteral("opens"), QLatin1String(helper.opens)},
+                            {QStringLiteral("query"), !apps ? QString() : id == QLatin1String("uninstall") ? QStringLiteral("uninstall ") + app : app}}}});
+            return;
+        }
+    }
+    done(refuse(QStringLiteral("That isn't offered here.")));
+}
+
+ThisComputersHands::ThisComputersHands(const Eyes *eyes, ChangeRunner *runner, const QDBusConnection &bus, QObject *parent)
+    : QObject(parent)
+    , m_eyes(eyes)
+    , m_runner(runner)
+    , m_bus(bus)
+{
+    connect(m_runner, &ChangeRunner::made, this, [this](const ChangeRunner::Record &record) {
+        if (const auto done = std::exchange(m_made, {}))
+            done(record);
+    });
+    connect(m_runner, &ChangeRunner::undone, this, [this](const ChangeRunner::Record &record) {
+        if (const auto done = std::exchange(m_undone, {}))
+            done(record);
+    });
+}
+
+void ThisComputersHands::run(const ChangeProposal &change, const std::function<void(const Made &)> &done)
+{
+    if (m_made || m_undone || m_runner->busy()) {
+        done({QStringLiteral("failed"), QStringLiteral("Another change is still being made."), {}});
+        return;
+    }
+    m_made = [done](const ChangeRunner::Record &record) {
+        const QString checked = record.checked.trimmed().left(200);
+        const QString change = record.canUndo() ? record.id : QString();
+        if (record.status == QLatin1String("done")) {
+            done({QStringLiteral("done"), checked.isEmpty() ? QStringLiteral("Made.") : QStringLiteral("Read back: %1.").arg(checked), change});
+            return;
+        }
+        const QString why = record.output.trimmed().section(QLatin1Char('\n'), -1).left(300);
+        done({QStringLiteral("failed"),
+              QStringLiteral("It was tried, and it did not take.") + (why.isEmpty() ? QString() : QStringLiteral(" The computer said: ") + why), change});
+    };
+    if (m_runner->make(change).isEmpty()) {
+        m_made = {};
+        done({QStringLiteral("failed"), QStringLiteral("It wasn't made, since it couldn't be made safely here."), {}});
+    }
+}
+
+void ThisComputersHands::make(const Step &step, const QString &asked, const std::function<void(const Made &)> &done)
+{
+    const auto arg = [&step](const char *name) { return step.args.value(QLatin1String(name)).toString(); };
+    const auto held = [&step](const char *name) { return step.hold.value(QLatin1String(name)).toString(); };
+    const auto failed = [done](const QString &why) { done({QStringLiteral("failed"), why, {}}); };
+    if (step.tool == QLatin1String("settings_change") || step.tool == QLatin1String("files_move")) {
+        // Worked out again, now: exactly what the person saw, or nothing.
+        const bool setting = step.tool == QLatin1String("settings_change");
+        const Changes::Worked worked = setting ? m_eyes->changes().setting(arg("area"), arg("name"), arg("value"))
+                                               : m_eyes->changes().move(arg("from"), arg("match"), arg("to"));
+        if (!worked.already.isEmpty() && setting) {
+            done({QStringLiteral("done"), QStringLiteral("It was already so by then."), {}});
+            return;
+        }
+        if (!worked.change || worked.seen != held("seen") || worked.change->what != step.words) {
+            failed(setting ? QStringLiteral("The setting changed since you were asked, so it was left alone.")
+                           : QStringLiteral("The files changed since you were asked, so nothing was moved."));
+            return;
+        }
+        ChangeProposal change = *worked.change;
+        // The person's own words, for What changed, unless they hold what is
+        // never written down.
+        const QString words = asked.simplified().left(160);
+        if (!words.isEmpty() && neverWrittenReason(words).isEmpty())
+            change.why = QStringLiteral("You asked: “%1”").arg(words);
+        run(change, done);
+        return;
+    }
+    if (step.tool == QLatin1String("history_put_back")) {
+        putBack(held("own"), [done](const QString &why) {
+            done(why.isEmpty() ? Made{QStringLiteral("done"), QStringLiteral("Put back."), {}} : Made{QStringLiteral("failed"), why, {}});
+        });
+        return;
+    }
+    if (step.tool == QLatin1String("notes_create")) {
+        // The broker gives a card, and runs it once: the person's yes was to
+        // these very words.
+        QVariantMap args{{QStringLiteral("text"), arg("text")}};
+        if (!arg("folder").trimmed().isEmpty())
+            args.insert(QStringLiteral("folder"), arg("folder").trimmed());
+        const QDBusConnection bus = m_bus;
+        ask(this, bus, BrokerPlace, QStringLiteral("Call"), {QStringLiteral("notes.create"), args, QStringLiteral("core")}, 15000,
+            [this, bus, args, failed, done](const QVariant &value, const QString &problem) {
+                const QVariantMap card = value.toMap();
+                if (!problem.isEmpty() || !card.value(QStringLiteral("card")).toBool()) {
+                    const QString why = card.value(QStringLiteral("problem")).toString();
+                    failed(why.isEmpty() ? QStringLiteral("Notes didn't answer.") : why);
+                    return;
+                }
+                if (card.value(QStringLiteral("args")).toMap().value(QStringLiteral("text")) != args.value(QStringLiteral("text"))) {
+                    failed(QStringLiteral("Notes would have written something else, so nothing was saved."));
+                    return;
+                }
+                ask(this, bus, BrokerPlace, QStringLiteral("Run"), {card.value(QStringLiteral("token"))}, 15000,
+                    [failed, done](const QVariant &value, const QString &problem) {
+                        const QVariantMap ran = value.toMap();
+                        const QString why = ran.value(QStringLiteral("problem")).toString();
+                        if (!problem.isEmpty() || !ran.value(QStringLiteral("ok")).toBool())
+                            failed(why.isEmpty() ? QStringLiteral("Notes didn't answer.") : why);
+                        else
+                            done({QStringLiteral("done"), QStringLiteral("Saved in Notes."), {}});
+                    });
+            });
+        return;
+    }
+    if (step.tool == QLatin1String("layouts_open")) {
+        ask(this, m_bus, CorePlace, QStringLiteral("OpenLayout"), {held("id")}, 60000, [failed, done](const QVariant &value, const QString &problem) {
+            if (problem.isEmpty() && value.toBool())
+                done({QStringLiteral("done"), QStringLiteral("Opened."), {}});
+            else
+                failed(QStringLiteral("The layout didn't open."));
+        });
+        return;
+    }
+    if (step.tool == QLatin1String("helper_open")) {
+        ask(this, m_bus, CorePlace, QStringLiteral("OpenAction"), {held("opens"), held("query")}, 15000, [failed, done](const QVariant &value, const QString &problem) {
+            if (problem.isEmpty() && value.toBool())
+                done({QStringLiteral("done"), QStringLiteral("The window is open. You finish it there; nothing has been done yet."), {}});
+            else
+                failed(QStringLiteral("The window didn't open."));
+        });
+        return;
+    }
+    failed(QStringLiteral("That isn't offered here."));
+}
+
+void ThisComputersHands::putBack(const QString &change, const std::function<void(const QString &)> &done)
+{
+    if (m_made || m_undone || m_runner->busy()) {
+        done(QStringLiteral("Another change is still being made."));
+        return;
+    }
+    m_undone = [done](const ChangeRunner::Record &record) {
+        done(record.status == QLatin1String("undone")
+                 ? QString()
+                 : QStringLiteral("Not all of it could be put back. %1").arg(record.output.trimmed().section(QLatin1Char('\n'), -1).left(300)).trimmed());
+    };
+    QString why;
+    if (!m_runner->undo(change, &why)) {
+        m_undone = {};
+        done(why.isEmpty() ? QStringLiteral("It couldn't be put back.") : why);
+    }
+}
+
+} // namespace splitrock::agent

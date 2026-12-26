@@ -60,7 +60,7 @@ QString catalogue(const QString &folder)
         file.write(R"({"models": [{"id": "qwen3-4b", "name": "Qwen3 4B", "file": "small.gguf", "bytes": 2497281120,
                      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
                      "credit": "Qwen3 4B by the Qwen team",
-                     "needs": {"memoryGiB": 0, "graphics": false},
+                     "needs": {"memoryGiB": 0, "graphicsMiB": 0},
                      "urls": ["https://example.invalid/small.gguf"]}]})");
     }
     return path;
@@ -79,7 +79,7 @@ private Q_SLOTS:
         QVERIFY(bus.isConnected());
         QTemporaryDir dir;
         LocalModel model(QStringLiteral("/bin/true"), catalogue(dir.path()), dir.filePath(QStringLiteral("models")));
-        model.surveyAs(8, false);
+        model.surveyAs(8, 0);
         codex::Agent codex;
         codex.name = QStringLiteral("Codex");
         codex.home = dir.filePath(QStringLiteral("codex"));

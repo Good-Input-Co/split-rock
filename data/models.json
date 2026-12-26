@@ -1,17 +1,34 @@
 {
   "format": 1,
-  "about": "The models Ask on this computer can run, larger first; today one, the same for every computer. Only the first one a computer meets the needs of is downloaded. A model is downloaded only with its exact size and SHA-256, which are taken from the file itself before a release.",
+  "about": "The models this computer can run for Ask and for Core's jobs, larger first. Only the first one a computer meets the needs of is offered, and it is downloaded only after the person's yes. A model is downloaded only with its exact size and SHA-256, which are taken from the file itself before a release. One marked earlier is no longer offered: Ask answers with it until the new one is here.",
   "models": [
+    {
+      "id": "gemma-4-12b",
+      "name": "Gemma 4 12B",
+      "file": "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
+      "bytes": 6716356800,
+      "sha256": "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370",
+      "licence": "Apache-2.0",
+      "credit": "Gemma 4 12B by Google, an open model under the Apache 2.0 licence",
+      "needs": { "memoryGiB": 23, "graphicsMiB": 10000 },
+      "urls": ["https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf"]
+    },
+    {
+      "id": "qwen3.5-4b",
+      "name": "Qwen3.5 4B",
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "bytes": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "licence": "Apache-2.0",
+      "credit": "Qwen3.5 4B by the Qwen team, an open model under the Apache 2.0 licence",
+      "needs": { "memoryGiB": 7, "graphicsMiB": 0 },
+      "urls": ["https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"]
+    },
     {
       "id": "qwen3-4b",
       "name": "Qwen3 4B",
       "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-      "bytes": 2497281120,
-      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-      "licence": "Apache-2.0",
-      "credit": "Qwen3 4B by the Qwen team, an open model under the Apache 2.0 licence",
-      "needs": { "memoryGiB": 0, "graphics": false },
-      "urls": ["https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"]
+      "earlier": true
     }
   ]
 }

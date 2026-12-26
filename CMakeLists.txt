@@ -183,8 +183,23 @@ add_library(splitrock_ask STATIC
 target_include_directories(splitrock_ask PUBLIC src)
 target_link_libraries(splitrock_ask PUBLIC splitrock_core splitrock_codex Qt6::Core Qt6::DBus Qt6::Network)
 target_compile_options(splitrock_ask PRIVATE -Wall -Wextra)
-qt_add_executable(split-rock-ask src/ask/main.cpp)
-target_link_libraries(split-rock-ask PRIVATE splitrock_ask)
+# Core's jobs (docs/AGENT.md): what the person asks for, planned by the model,
+# and made only after their yes. In Ask's program, beside the one engine.
+add_library(splitrock_agent STATIC
+    src/agent/Agent.cpp
+    src/agent/AgentService.cpp
+    src/agent/Changes.cpp
+    src/agent/Job.cpp
+    src/agent/Loop.cpp
+    src/agent/ThisComputer.cpp
+    src/agent/ToolList.cpp
+)
+target_include_directories(splitrock_agent PUBLIC src)
+target_link_libraries(splitrock_agent PUBLIC splitrock_ask splitrock_core splitrock_tools Qt6::Core Qt6::DBus Qt6::Network)
+target_compile_options(splitrock_agent PRIVATE -Wall -Wextra)
+qt_add_resources(splitrock_agent agent_tools PREFIX /agent BASE src/agent FILES src/agent/tools.json)
+qt_add_executable(split-rock-ask src/ask/main.cpp src/agent/Trial.cpp)
+target_link_libraries(split-rock-ask PRIVATE splitrock_ask splitrock_agent)
 target_compile_definitions(split-rock-ask PRIVATE
     # Where Shuffle's own build of llama.cpp puts llama-server.
     SPLIT_ROCK_ENGINE_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/engine"
@@ -310,18 +325,6 @@ install(FILES data/protector/60-split-rock-protector.rules
     DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/protector)
 target_compile_definitions(splitrock_core PUBLIC
     SPLIT_ROCK_REGISTER_PROGRAM="${SPLIT_ROCK_REGISTER_PROGRAM}")
-
-# The agent's hands (tools/agent-trial): an experiment, built only when asked
-# for and installed nowhere.
-option(SPLIT_ROCK_HANDS "Build the agent experiment's hands" OFF)
-if(SPLIT_ROCK_HANDS)
-    add_library(splitrock_hands STATIC src/hands/Hands.cpp src/hands/HandsService.cpp)
-    target_include_directories(splitrock_hands PUBLIC src)
-    target_link_libraries(splitrock_hands PUBLIC splitrock_core Qt6::Core Qt6::DBus)
-    target_compile_options(splitrock_hands PRIVATE -Wall -Wextra)
-    qt_add_executable(split-rock-hands src/hands/main.cpp)
-    target_link_libraries(split-rock-hands PRIVATE splitrock_hands)
-endif()
 
 # A package build leaves the tests out.
 option(BUILD_TESTING "Build the tests" ON)

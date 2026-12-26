@@ -45,7 +45,7 @@ QString catalogue(const QString &folder, bool present)
     if (file.open(QIODevice::WriteOnly)) {
         file.write(R"({"models": [{"id": "small", "file": "small.gguf", "bytes": 2497281120,
                      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-                     "needs": {"memoryGiB": 0, "graphics": false},
+                     "needs": {"memoryGiB": 0, "graphicsMiB": 0},
                      "urls": ["https://example.invalid/small.gguf"]}]})");
     }
     return path;
@@ -63,7 +63,7 @@ struct Fixture {
     {
         model = std::make_unique<LocalModel>(QStringLiteral("/bin/true"), catalogue(dir.path(), present),
                                              dir.filePath(QStringLiteral("models")));
-        model->surveyAs(8, false);
+        model->surveyAs(8, 0);
         Ask::Setup setup;
         setup.engine = QStringLiteral("/bin/true");
         setup.server = server ? pretend.url().toString() : QString();
@@ -198,7 +198,7 @@ private Q_SLOTS:
     {
         QTemporaryDir dir;
         LocalModel model(QString(), catalogue(dir.path(), false), dir.filePath(QStringLiteral("models")));
-        model.surveyAs(8, false);
+        model.surveyAs(8, 0);
         Ask::Setup setup;
         setup.settings = dir.filePath(QStringLiteral("split-rock-corerc"));
         setup.skillRoots = {QStringLiteral(PROJECT_DIR)};
@@ -393,7 +393,7 @@ http.server.HTTPServer(("127.0.0.1", port), Reply).serve_forever()
 
         QTemporaryDir dir;
         LocalModel model(engine, catalogue(dir.path(), false), models);
-        model.surveyAs(8, false);
+        model.surveyAs(8, 0);
         QVERIFY(model.isReady());
         Ask::Setup setup;
         setup.engine = engine;

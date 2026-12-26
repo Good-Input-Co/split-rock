@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+
+#include "agent/Job.h"
+
+#include <QHash>
+#include <QObject>
+#include <QVariantMap>
+
+#include <memory>
+
+namespace splitrock {
+class LocalModel;
+}
+namespace splitrock::ask {
+class Ask;
+}
+namespace splitrock::desk {
+class Model;
+}
+
+namespace splitrock::agent {
+
+// The model on this computer, through the engine Ask runs.
+class LocalMind : public Mind
+{
+public:
+    LocalMind();
+    ~LocalMind() override;
+    // The engine that is up, or none.
+    void use(std::unique_ptr<desk::Model> model);
+    bool ready() const { return m_model != nullptr; }
+    void turn(const QJsonArray &messages, const QJsonArray &tools, const std::function<void(const Turn &)> &done) override;
+    void cancel() override;
+
+private:
+    std::unique_ptr<desk::Model> m_model;
+};
+
+// Core's jobs, as the desktop asks for them (docs/AGENT.md): the safety check,
+// the model this computer needs, and then the job. It lives in Ask's program,
+// beside the one engine; Core itself never calls a model.
+class Agent : public QObject
+{
+    Q_OBJECT
+
+public:
+    Agent(ask::Ask *ask, LocalModel *model, Sight *sight, Hands *hands, QObject *parent = nullptr);
+
+    // Starts a job on the person's words and gives its number, or 0 while
+    // another is under way. by is who asked, and only they can answer it.
+    uint start(const QString &words, const QString &by);
+    bool yes(uint id, const QString &plan, const QString &by);
+    bool no(uint id, const QString &plan, const QString &by);
+    bool stop(uint id, const QString &by);
+    bool putBack(uint id, const QString &by);
+    // Whoever asked is gone: what they asked for stops, and a plan they never
+    // answered is a no.
+    void gone(const QString &by);
+
+    // Whether something here still holds the program open.
+    bool busy() const { return m_waiting != 0 || m_job.busy(); }
+    const Job &job() const { return m_job; }
+
+Q_SIGNALS:
+    // The model is being loaded for the job.
+    void starting(uint id);
+    void looked(uint id, const QString &what);
+    void planned(uint id, const QVariantMap &plan);
+    void making(uint id, int step);
+    void made(uint id, int step, const QVariantMap &result);
+    // As Job::ended, with needsModel or needsEngine when there is no model yet
+    // to do it with.
+    void ended(uint id, const QVariantMap &result);
+    void putBackEnded(uint id, const QVariantMap &result);
+
+private:
+    void begin(uint id);
+    void finish(uint id, const QString &outcome, const QString &text, QVariantMap more = {});
+    bool mine(uint id, const QString &by) const { return id != 0 && !by.isEmpty() && m_by.value(id) == by; }
+
+    ask::Ask *m_ask;
+    LocalModel *m_model;
+    LocalMind m_mind;
+    Job m_job;
+    uint m_next = 0;
+    // The job that waits for the engine, and its words.
+    uint m_waiting = 0;
+    QString m_words;
+    QHash<uint, QString> m_by;
+};
+
+} // namespace splitrock::agent

@@ -3,11 +3,14 @@
 
 #include "ask/Fence.h"
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QTcpServer>
 
 #include <utility>
@@ -39,6 +42,16 @@ Engine::Engine(QObject *parent)
     });
 }
 
+qint64 Engine::freeNow(const QString &root)
+{
+    QFile file(QDir(root).filePath(QStringLiteral("proc/meminfo")));
+    if (!file.open(QIODevice::ReadOnly))
+        return -1;
+    static const QRegularExpression available(QStringLiteral("^MemAvailable:\\s+(\\d+)\\s+kB"), QRegularExpression::MultilineOption);
+    const QRegularExpressionMatch match = available.match(QString::fromUtf8(file.readAll()));
+    return match.hasMatch() ? match.captured(1).toLongLong() * 1024 : -1;
+}
+
 Engine::~Engine()
 {
     stop();
@@ -50,16 +63,22 @@ void Engine::start(const QString &engine, const QString &model, const QString &l
         return;
     m_problem.clear();
     if (engine.isEmpty() || !QFileInfo(engine).isExecutable()) {
-        fail(QStringLiteral("The engine Ask runs the model with, llama.cpp, isn't installed."));
+        fail(QStringLiteral("The engine that runs the model, llama.cpp, isn't installed."));
         return;
     }
     if (model.isEmpty() || !QFileInfo::exists(model)) {
-        fail(QStringLiteral("The model for Ask hasn't been downloaded."));
+        fail(QStringLiteral("The model hasn't been downloaded."));
+        return;
+    }
+    // Started without room, it would push the person's own apps out of memory.
+    if (const qint64 needed = needs(QFileInfo(model).size()), free = freeNow(); free >= 0 && free < needed) {
+        fail(QStringLiteral("The model needs about %1 GB of memory free, and there is %2 GB just now. Close an app or two, then ask again.")
+                 .arg(double(needed) / 1e9, 0, 'f', 1).arg(double(free) / 1e9, 0, 'f', 1));
         return;
     }
     const QString fence = fenceProgram();
     if (fence.isEmpty()) {
-        fail(QStringLiteral("Ask keeps the model in a sandbox, bubblewrap, which this computer doesn't have."));
+        fail(QStringLiteral("The model is kept in a sandbox, bubblewrap, which this computer doesn't have."));
         return;
     }
     QTcpServer probe;
@@ -69,6 +88,7 @@ void Engine::start(const QString &engine, const QString &model, const QString &l
     m_key = QString::number(QRandomGenerator::system()->generate64(), 36)
         + QString::number(QRandomGenerator::system()->generate64(), 36);
     m_url = QUrl(QStringLiteral("http://127.0.0.1:%1").arg(port));
+    m_model = model;
     m_output.clear();
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
@@ -96,6 +116,8 @@ void Engine::start(const QString &engine, const QString &model, const QString &l
     // starts.
     environment.insert(QStringLiteral("LLAMA_ARG_CACHE_RAM"), QStringLiteral("0"));
     environment.insert(QStringLiteral("LLAMA_ARG_CTX_CHECKPOINTS"), QStringLiteral("0"));
+    // The slots share one memory, so a job's longer conversation has room.
+    environment.insert(QStringLiteral("LLAMA_ARG_KV_UNIFIED"), QStringLiteral("1"));
     // Without a graphics chip Ask can use, the processor does all of it:
     // llama.cpp otherwise still hands some of the work to the chip.
     if (layers == QLatin1String("0")) {
@@ -108,9 +130,9 @@ void Engine::start(const QString &engine, const QString &model, const QString &l
                                     QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
                                     QStringLiteral("--port"), QString::number(port),
                                     QStringLiteral("--api-key"), m_key,
-                                    // Two slots of 8192 each: the sorting, and the answers.
-                                    QStringLiteral("--ctx-size"), QStringLiteral("16384"),
-                                    QStringLiteral("--parallel"), QStringLiteral("2"),
+                                    // Three slots: Ask's sorting, its answers, and Core's jobs.
+                                    QStringLiteral("--ctx-size"), QStringLiteral("24576"),
+                                    QStringLiteral("--parallel"), QStringLiteral("3"),
                                     QStringLiteral("--jinja"),
                                     QStringLiteral("--no-webui"),
                                     QStringLiteral("--n-gpu-layers"), layers},

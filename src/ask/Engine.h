@@ -33,6 +33,13 @@ public:
 
     bool isUp() const { return m_up; }
     bool isStarting() const { return m_starting; }
+    // The model file it is running or starting.
+    QString model() const { return m_model; }
+    // How much memory a model needs free to run, in bytes, beside its file's
+    // size; and how much the computer has free now (root for tests), or -1
+    // when it doesn't say.
+    static qint64 needs(qint64 fileBytes) { return fileBytes + fileBytes / 10; }
+    static qint64 freeNow(const QString &root = QStringLiteral("/"));
     QUrl url() const { return m_url; }
     QString key() const { return m_key; }
     QString problem() const { return m_problem; }
@@ -54,6 +61,7 @@ private:
     QElapsedTimer m_clock;
     QTimer m_poll;
     QUrl m_url;
+    QString m_model;
     QString m_key;
     QString m_problem;
     bool m_up = false;

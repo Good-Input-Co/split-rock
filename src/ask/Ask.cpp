@@ -237,8 +237,14 @@ Ask::Ask(LocalModel *model, const Setup &setup, QObject *parent)
         qWarning().noquote() << QStringLiteral("split-rock-ask: ") + problem;
     connect(m_model, &LocalModel::changed, this, [this] {
         Q_EMIT modelChanged(this->model());
+        // Removed: the engine lets go of its memory too.
+        if (m_setup.server.isEmpty() && m_current == 0 && m_engine.isUp() && m_model->answersWith().isEmpty()) {
+            m_client.reset();
+            m_desk.reset();
+            m_engine.stop();
+        }
         // A question that waited for the download is answered once it's done.
-        if (m_current != 0 && m_model->isReady() && !m_engine.isUp() && !m_engine.isStarting())
+        if (m_current != 0 && !m_model->answersWith().isEmpty() && !m_engine.isUp() && !m_engine.isStarting())
             begin();
     });
     connect(&m_engine, &Engine::up, this, &Ask::engineUp);
@@ -313,7 +319,9 @@ QVariantMap Ask::model() const
             {QStringLiteral("size"), m_model->size()},
             {QStringLiteral("name"), m_model->name()},
             {QStringLiteral("credit"), m_model->credit()},
+            {QStringLiteral("why"), m_model->why()},
             {QStringLiteral("problem"), m_model->problem()},
+            {QStringLiteral("tooSmall"), m_model->tooSmall()},
             {QStringLiteral("engine"), hasEngine()}};
 }
 
@@ -359,7 +367,7 @@ uint Ask::ask(const QString &question)
         // person's own, rather than harm, waits for the desk once the model is
         // here: the desk looks in their notes for where they wrote it first,
         // and checks again after.
-        const bool deskIsHere = (!m_setup.server.isEmpty() || m_model->isReady())
+        const bool deskIsHere = (!m_setup.server.isEmpty() || !m_model->answersWith().isEmpty())
             && !(codexOnly() && m_setup.codex.unavailable.isEmpty());
         if (const std::optional<QString> kind = desk::Gate::check(m_question);
             kind && (desk::Gate::harmful(m_question) || !deskIsHere)) {
@@ -396,9 +404,9 @@ void Ask::begin()
         return;
     }
     if (m_setup.server.isEmpty()) {
-        if (!m_model->isReady()) {
+        if (m_model->answersWith().isEmpty()) {
             m_model->survey();
-            if (!m_model->isReady()) {
+            if (m_model->answersWith().isEmpty()) {
                 // A download under way finishes first; otherwise Ask says
                 // once what it needs.
                 // The Helper the words name stays listed meanwhile.
@@ -407,6 +415,11 @@ void Ask::begin()
                     m_helpers.append(helper);
                 if (m_model->state() == QLatin1String("downloading") || m_model->state() == QLatin1String("verifying"))
                     return;
+                // Too small for any: said once, with nothing offered.
+                if (m_model->tooSmall()) {
+                    finish({{QStringLiteral("problem"), m_model->why()}, {QStringLiteral("text"), m_model->why()}});
+                    return;
+                }
                 const QString name = m_model->name().isEmpty() ? QStringLiteral("its model") : m_model->name();
                 // Without llama-server the model could never run, so the
                 // download isn't offered until it is installed.
@@ -446,7 +459,7 @@ void Ask::begin()
     if (!m_setup.server.isEmpty())
         m_engine.use(QUrl(m_setup.server));
     else
-        m_engine.start(m_setup.engine, m_model->path(), m_model->layers());
+        m_engine.start(m_setup.engine, m_model->answersWith(), m_model->layers());
 }
 
 void Ask::engineUp()
@@ -474,8 +487,28 @@ void Ask::engineUp()
     // the first question is answered sooner.
     if (m_current != 0)
         begin();
-    else
+    else if (!m_forJob)
         m_desk->warm();
+    m_forJob = false;
+}
+
+bool Ask::startEngine(const QString &model)
+{
+    if (m_engine.isUp() || m_engine.isStarting()) {
+        if (!m_setup.server.isEmpty() || m_engine.model() == model)
+            return true;
+        if (busy())
+            return false;
+        m_client.reset();
+        m_desk.reset();
+        m_engine.stop();
+    }
+    m_forJob = true;
+    if (!m_setup.server.isEmpty())
+        m_engine.use(QUrl(m_setup.server));
+    else
+        m_engine.start(m_setup.engine, model, m_model->layers());
+    return true;
 }
 
 void Ask::cancel(uint id)

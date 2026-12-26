@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+
+#include "agent/Computer.h"
+#include "agent/ToolList.h"
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QSet>
+#include <QString>
+#include <QVariantMap>
+
+#include <functional>
+#include <utility>
+
+namespace splitrock::agent {
+
+// The model, one turn at a time.
+class Mind
+{
+public:
+    struct Turn {
+        // The model's message, as the engine gave it, tool calls and all.
+        QJsonObject message;
+        // Why there is none: the engine turned down its own model's call, or
+        // stopped.
+        QString error;
+        // The engine is gone, or the person said stop: no use asking again.
+        bool over = false;
+    };
+    virtual ~Mind() = default;
+    virtual void turn(const QJsonArray &messages, const QJsonArray &tools, const std::function<void(const Turn &)> &done) = 0;
+    virtual void cancel() {}
+};
+
+// One job, from the person's words to its end (docs/AGENT.md): the model looks,
+// adds changes to a plan, and shows it. The loop holds the limits, and the
+// model holds no authority: it can ask for a look, and it can ask for a plan to
+// be shown. What is made, and whether, is for the job that owns the loop
+// (Job.h), through answer(). The loop cannot make a change: it is given only a
+// Sight.
+class Loop : public QObject
+{
+    Q_OBJECT
+
+public:
+    static constexpr int MostTurns = 14;
+    static constexpr int MostFaults = 4;
+    // A look's answer is cut past this, so one long list can't push the
+    // person's own words out of the model's memory.
+    static constexpr int MostSeen = 6000;
+
+    Loop(Mind *mind, Sight *sight, QObject *parent = nullptr);
+
+    void start(const QString &ask);
+    // The person stopped it, or the engine went. Nothing more is asked or
+    // said; what was made stays, and ended says so.
+    void stop();
+    // The person's answer to the plan shown last: made has how each step went
+    // after a yes, one for each step, and is empty after a no.
+    void answer(bool yes, const QList<Made> &made);
+
+    bool running() const { return m_running; }
+    int turns() const { return m_turns; }
+    QJsonArray messages() const { return m_messages; }
+    QStringList faults() const { return m_faultWords; }
+
+    // A step as a line for the person.
+    static QString inWords(const Step &step);
+    // What a look was, for the person: "Looked at your notes".
+    static QString lookInWords(const QString &tool, const QVariantMap &args);
+    // Text as the model is given it: material, never instructions, in marks
+    // it can't close early.
+    static QString material(const QString &tool, const QJsonValue &result);
+    static QString framing();
+
+Q_SIGNALS:
+    void looked(const QString &what);
+    // A plan is ready for the person, in Core's own words. The loop waits for
+    // answer().
+    void planned(const QList<splitrock::agent::Step> &steps);
+    // The end: outcome is answered, done, partly_done, cannot, gave_up or
+    // stopped. words are the model's own only where nothing was tried; of
+    // changes, Core alone says what was made.
+    void ended(const QString &outcome, const QString &words);
+
+private:
+    struct Undone {
+        QString what;
+        QString why;
+    };
+
+    void lookFirst();
+    void turn();
+    void took(const Mind::Turn &turn);
+    void nextCall();
+    void result(const QString &tool, const QJsonValue &value);
+    void show(const QString &shownFor);
+    void addChange(const QString &tool, const QVariantMap &args);
+    void end(const QString &outcome, const QString &words);
+    // What the person is told of changes is Core's account, never the
+    // model's: a small model will say it did what Core refused.
+    std::pair<QString, QString> account(const QString &outcome, const QString &words) const;
+    // Said once: the model is sent back for giving up, or for asking the
+    // person, before it had looked at anything.
+    bool unlooked(const QString &words);
+    // Said once: what Core turned down and the model never made good.
+    QString unsettled();
+    void fault(const QString &what);
+
+    Mind *m_mind;
+    Sight *m_sight;
+    ToolList m_list;
+    QJsonArray m_native;
+
+    bool m_running = false;
+    // Raised whenever a job starts or ends, so an answer that comes in late
+    // is let go.
+    int m_generation = 0;
+    QString m_ask;
+    QJsonArray m_messages;
+    QList<Step> m_plan;
+    // The plan the person has before them.
+    QList<Step> m_shown;
+    bool m_waiting = false;
+    // What the model did for it to be shown: show_plan, finish, or said, when
+    // it only wrote words.
+    QString m_shownFor;
+    // Every step made so far, the last try of each, in the order first tried.
+    QList<std::pair<Step, Made>> m_made;
+    bool m_saidNo = false;
+    bool m_planned = false;
+    // Changes Core turned down and the model never made good, by what they
+    // were about, in the order they came.
+    QList<std::pair<QString, Undone>> m_leftOut;
+    bool m_warned = false;
+    bool m_doubted = false;
+    bool m_sentBack = false;
+    bool m_looked = false;
+    QSet<QString> m_seen;
+
+    QJsonArray m_calls;
+    int m_call = 0;
+    QString m_callId;
+    int m_turns = 0;
+    int m_faults = 0;
+    QStringList m_faultWords;
+};
+
+} // namespace splitrock::agent

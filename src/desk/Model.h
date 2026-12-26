@@ -38,6 +38,12 @@ public:
     // milliseconds, is this reply's own; 0 keeps the model's.
     void complete(const QJsonArray &messages, const QJsonObject &schema, int slot, int maxTokens,
                   const Chunk &chunk, const Done &done, int timeLimit = 0);
+    // One turn of a job (docs/AGENT.md): messages and the tools the model may
+    // ask for, as the endpoint takes them. done gets the model's message
+    // whole, with the calls it made; or why there is none, and whether the
+    // engine itself answered so, as it does to its own model's broken call.
+    using Said = std::function<void(const QJsonObject &message, const QString &error, bool answered)>;
+    void turn(const QJsonArray &messages, const QJsonArray &tools, int slot, int maxTokens, const Said &done, int timeLimit = 0);
     void cancel();
     bool busy() const { return m_reply != nullptr; }
 
