@@ -168,9 +168,30 @@ class CoreStandIn : public QObject
 
 public:
     QList<QVariantMap> changes;
+    QStringList back, undone;
+    bool works = true;
 
 public Q_SLOTS:
     QList<QVariantMap> History() { return changes; }
+    bool PutBack(const QStringList &ids)
+    {
+        back += ids;
+        QMetaObject::invokeMethod(this, [this, ids] {
+            // Another surface's change ends meanwhile: not this one's.
+            Q_EMIT ChangeEnded({QStringLiteral("someone-elses")}, true, {}, {});
+            Q_EMIT ChangeEnded(ids, works, works ? QString() : QStringLiteral("The file is locked."), works ? QStringLiteral("own-new") : QString());
+        }, Qt::QueuedConnection);
+        return true;
+    }
+    bool UndoChange(const QString &id)
+    {
+        undone += id;
+        QMetaObject::invokeMethod(this, [this, id] { Q_EMIT ChangeEnded({id}, true, {}, {}); }, Qt::QueuedConnection);
+        return true;
+    }
+
+Q_SIGNALS:
+    void ChangeEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo);
 };
 
 class TestAgent : public QObject
@@ -638,7 +659,7 @@ private Q_SLOTS:
             return Call{QStringLiteral("files_move"), {{QStringLiteral("from"), QStringLiteral("Downloads")}, {QStringLiteral("match"), QLatin1String(match)}, {QStringLiteral("to"), QLatin1String(folder)}}};
         };
         model.turns = {called({to("*.pdf", "Bills")}), called({to("invoice*", "Bills")}), called({to("*.pdf", "Papers")}), called({to("lease.pdf", "Papers")}), showPlan()};
-        job.start(1, QStringLiteral("invoices to Bills, the rest to Papers"));
+        job.start(1, QStringLiteral("some of it to Bills, the rest to Papers"));
         QTRY_VERIFY(!plan.isEmpty());
         const auto heard = [&model](int turn) { return model.heard.at(turn).last().toObject().value(QStringLiteral("content")).toString(); };
         QVERIFY(heard(1).contains(QStringLiteral("lease.pdf")));
@@ -660,6 +681,57 @@ private Q_SLOTS:
         t.job.start(1, QStringLiteral("bigger pointer"));
         QTRY_COMPARE(t.plans, 1);
         QCOMPARE(t.plan.value(QStringLiteral("steps")).toList().size(), 1);
+    }
+
+    // Files the person's words don't name are asked about once, before a plan
+    // has them.
+    void asksAboutWhatTheWordsDoNotName()
+    {
+        const auto run = [this](const QString &ask, const QList<QJsonObject> &turns) {
+            openHome();
+            for (const char *name : {"invoice-april.pdf", "invoice-march.pdf", "lease.pdf"})
+                put(QStringLiteral("Downloads/") + QLatin1String(name));
+            Script model;
+            Pretend hands;
+            Job job(&model, m_eyes.get(), &hands);
+            QStringList shown;
+            QVariantMap end;
+            connect(&job, &Job::planned, &job, [&](uint id, const QVariantMap &plan) {
+                for (const QVariant &step : plan.value(QStringLiteral("steps")).toList())
+                    shown.append(step.toMap().value(QStringLiteral("words")).toString());
+                QMetaObject::invokeMethod(&job, [&job, id, plan] { job.yes(id, plan.value(QStringLiteral("token")).toString()); }, Qt::QueuedConnection);
+            });
+            connect(&job, &Job::ended, &job, [&end](uint, const QVariantMap &how) { end = how; });
+            model.turns = turns;
+            job.start(1, ask);
+            (void)QTest::qWaitFor([&end] { return !end.isEmpty(); }, 5000);
+            return std::tuple(shown, end, model.heard.size() > 1 ? model.heard.at(1).last().toObject().value(QStringLiteral("content")).toString() : QString());
+        };
+        const Call all{QStringLiteral("files_move"), {{QStringLiteral("from"), QStringLiteral("Downloads")}, {QStringLiteral("match"), QStringLiteral("*.pdf")}, {QStringLiteral("to"), QStringLiteral("Bills")}}};
+        Call some = all;
+        some.second.insert(QStringLiteral("match"), QStringLiteral("invoice*"));
+
+        // It thinks again, and nothing is said of the first try.
+        auto [shown, end, heard] = run(QStringLiteral("Get the invoices out of Downloads"), {called({all}), called({some}), showPlan(), finish("done", QString())});
+        QVERIFY2(heard.contains(QStringLiteral("They don't name lease.pdf")), qPrintable(heard));
+        QCOMPARE(shown.size(), 1);
+        QVERIFY(shown.first().startsWith(QStringLiteral("Move 2 files")));
+        QCOMPARE(end.value(QStringLiteral("outcome")).toString(), QStringLiteral("done"));
+        // It means it: the same again goes in.
+        std::tie(shown, end, heard) = run(QStringLiteral("Get the invoices and other papers out"), {called({all}), called({all}), showPlan(), finish("done", QString())});
+        QCOMPARE(shown.size(), 1);
+        QVERIFY(shown.first().startsWith(QStringLiteral("Move 3 files")));
+        QCOMPARE(end.value(QStringLiteral("outcome")).toString(), QStringLiteral("done"));
+        // It lets it drop: the person is told.
+        std::tie(shown, end, heard) = run(QStringLiteral("Get the invoices out"), {called({all}), finish("done", QString()), finish("done", QString())});
+        QVERIFY(shown.isEmpty());
+        QCOMPARE(end.value(QStringLiteral("outcome")).toString(), QStringLiteral("cannot"));
+        QVERIFY(end.value(QStringLiteral("text")).toString().contains(QStringLiteral("so it was left out")));
+        // Words that name none of them, or every one, raise nothing.
+        for (const char *ask : {"Put the PDFs in Bills", "Move the lease and the invoices", "Clear my Downloads"}) {
+            std::tie(shown, end, heard) = run(QLatin1String(ask), {called({all}), showPlan(), finish("done", QString())});
+            QVERIFY2(shown.size() == 1, ask);
+        }
     }
 
     // One file that can't be moved doesn't hide the ones that were.
@@ -728,8 +800,10 @@ private Q_SLOTS:
             return QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("title"), QStringLiteral("Moved w2.pdf to Taxes")}, {QStringLiteral("action"), QLatin1String(action)}};
         };
         core.changes = {change(QStringLiteral("own-") + own, "undo"), change(QStringLiteral("own-old"), "undo"), change(QStringLiteral("own-gone"), "undo"),
-                        change(QStringLiteral("found-1"), "putback"), change(QStringLiteral("found-2"), "")};
-        QVERIFY(bus.registerObject(QStringLiteral("/Core"), &core, QDBusConnection::ExportAllSlots));
+                        change(QStringLiteral("found-1"), "putback"), change(QStringLiteral("found-2"), ""), change(QStringLiteral("found-3"), "putback")};
+        core.changes[3].insert(QStringLiteral("way"), QStringLiteral("Tap to click goes back on"));
+        core.changes[5].insert(QStringLiteral("password"), true);
+        QVERIFY(bus.registerObject(QStringLiteral("/Core"), &core, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals));
         QVERIFY(bus.registerService(QStringLiteral("io.github.carlsonjm.splitrock.Core")));
         const auto back = [this](const QString &id) {
             std::optional<Sight::Would> got;
@@ -737,7 +811,7 @@ private Q_SLOTS:
             (void)QTest::qWaitFor([&got] { return got.has_value(); }, 5000);
             return got.value_or(Sight::Would{});
         };
-        for (const char *id : {"own-old", "own-gone", "found-1"})
+        for (const char *id : {"own-old", "own-gone", "found-3"})
             {
             const QString why = back(QLatin1String(id)).refused;
             QVERIFY2(why.contains(QStringLiteral("What changed")), qPrintable(QLatin1String(id) + QStringLiteral(": ") + why));
@@ -750,6 +824,23 @@ private Q_SLOTS:
         QCOMPARE(text(QStringLiteral("Taxes/w2.pdf")), QByteArray("mine"));
         QCOMPARE(make(w.step).went, QStringLiteral("done"));
         QCOMPARE(text(QStringLiteral("Downloads/w2.pdf")), QByteArray("mine"));
+
+        // One Core found by itself goes back through Core, and back again.
+        const Sight::Would found = back(QStringLiteral("found-1"));
+        QCOMPARE(found.step.words, QStringLiteral("Put back: Moved w2.pdf to Taxes. Tap to click goes back on"));
+        QVERIFY(core.back.isEmpty());
+        const Made made = make(found.step);
+        QCOMPARE(made.went, QStringLiteral("done"));
+        QCOMPARE(core.back, QStringList{QStringLiteral("found-1")});
+        QCOMPARE(putBack(made.change), QString());
+        QCOMPARE(core.undone, QStringList{QStringLiteral("own-new")});
+        core.works = false;
+        QCOMPARE(make(found.step).says, QStringLiteral("The file is locked."));
+        // It changed again since the plan was shown: left alone.
+        core.back.clear();
+        core.changes[3].insert(QStringLiteral("way"), QStringLiteral("Something else"));
+        QCOMPARE(make(found.step).went, QStringLiteral("failed"));
+        QVERIFY(core.back.isEmpty());
         bus.unregisterService(QStringLiteral("io.github.carlsonjm.splitrock.Core"));
         bus.unregisterObject(QStringLiteral("/Core"));
     }

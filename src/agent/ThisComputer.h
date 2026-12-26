@@ -6,6 +6,7 @@
 #include "app/ChangeRunner.h"
 
 #include <QDBusConnection>
+#include <QTimer>
 #include <QObject>
 
 #include <memory>
@@ -42,8 +43,8 @@ public:
     void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override;
 
     const Changes &changes() const { return m_changes; }
-    // The person's layouts, each with its id and name.
-    using Listed = std::function<void(const QVariantList &)>;
+    // A change Core found by itself, as its step in a plan says it.
+    static QString backInWords(const QVariantMap &change);
 
 private:
     using Answer = std::function<void(const QVariant &value, const QString &problem)>;
@@ -74,14 +75,23 @@ public:
     void make(const Step &step, const QString &asked, const std::function<void(const Made &)> &done) override;
     void putBack(const QString &change, const std::function<void(const QString &)> &done) override;
 
+private Q_SLOTS:
+    // How a change Core made ended.
+    void coreEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo);
+
 private:
     void run(const ChangeProposal &change, const std::function<void(const Made &)> &done);
+    // Core's own PutBack and UndoChange, for a change it found by itself.
+    void coreChange(const QString &method, const QVariant &what, const std::function<void(bool ok, const QString &said, const QString &undo)> &done);
 
     const Eyes *m_eyes;
     ChangeRunner *m_runner;
     QDBusConnection m_bus;
     std::function<void(const ChangeRunner::Record &)> m_made;
     std::function<void(const ChangeRunner::Record &)> m_undone;
+    std::function<void(bool, const QString &, const QString &)> m_coreDone;
+    QStringList m_coreIds;
+    QTimer m_coreLimit;
 };
 
 } // namespace splitrock::agent

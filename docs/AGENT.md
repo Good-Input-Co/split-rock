@@ -37,6 +37,11 @@ model (`ASK.md`). Core itself still never calls a model (`CORE.md`).
   words. The model's words are shown only where it answered a question, under
   Core's own "Nothing was changed.", and never with the outcome `done`. If they
   read like a claim that something was done, the text itself says otherwise too.
+- **What the words don't name is asked about.** When some of a move's files have
+  the person's own words in their names and others don't, or another pointer
+  fits those words better, Core sends the step back to the model once before it
+  joins the plan. The same again is taken as meant. If the model lets it drop,
+  the person is told.
 - **Every change goes through the change record** (`app/ChangeRunner.h`), as
   the person and never as the administrator. It is written down with its way
   back before it is made, and What changed has it, with the words the person
@@ -73,7 +78,7 @@ them, before the model is asked anything.
 | A setting | Light or dark, the pointer's look and size, what opens at sign-in, the power profile | From the window, or What changed |
 | Moving files | By name or pattern, up to 100, between the person's own folders. Never replaces a file | The same |
 | A new note | Shown whole in the plan | In Notes |
-| Putting back an earlier change | One Core made, as the person | |
+| Putting back an earlier change | One Core made, as the person, or a setting it found changed, through its own `PutBack` (`CORE.md`). One that needs a password goes back from What changed | The same |
 | Opening a layout, or a Helper | Installing, removing, updating and clearing space stay with the Helpers, each with its own yes | |
 
 The list is `src/agent/tools.json`, built into the program, so no file on the

@@ -145,6 +145,9 @@ private:
     // Changes Core turned down and the model never made good, by what they
     // were about, in the order they came.
     QList<std::pair<QString, Undone>> m_leftOut;
+    // Changes sent back once because the person's words fit something else
+    // better, by the call that made them.
+    QHash<QString, Step> m_doubts;
     bool m_warned = false;
     bool m_doubted = false;
     bool m_sentBack = false;

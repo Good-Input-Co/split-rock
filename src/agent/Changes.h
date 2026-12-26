@@ -40,6 +40,8 @@ public:
         QStringList names;
         QString from;
         QString to;
+        // A setting's choices, each with what it is where that is known.
+        QVariantMap choices;
     };
 
     explicit Changes(const Setup &setup);

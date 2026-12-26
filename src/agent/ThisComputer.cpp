@@ -77,6 +77,9 @@ constexpr Helper Helpers[] = {
     {"changes", "changes", "What changed"},    {"restore", "restore", "Restore points"},
 };
 
+// A change Core itself made, which goes back through it.
+constexpr char ByCore[] = "core:";
+
 QString own(const QString &id)
 {
     static const QString prefix = QStringLiteral("own-");
@@ -264,6 +267,12 @@ void Eyes::history(const std::function<void(const QVariantList &)> &done)
     call("core", QStringLiteral("History"), {}, [done](const QVariant &value, const QString &) { done(value.toList()); });
 }
 
+QString Eyes::backInWords(const QVariantMap &change)
+{
+    const QString way = change.value(QStringLiteral("way")).toString().simplified();
+    return QStringLiteral("Put back: ") + change.value(QStringLiteral("title")).toString() + (way.isEmpty() ? QString() : QStringLiteral(". ") + way);
+}
+
 void Eyes::look(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done)
 {
     if (tool == QLatin1String("core_overview")) {
@@ -359,7 +368,7 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
         QStringList takes;
         for (const QString &name : worked.names)
             takes.append(worked.from + QLatin1Char('/') + name);
-        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("takes"), takes}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
+        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("takes"), takes}, {QStringLiteral("choices"), worked.choices}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
         return;
     }
     if (tool == QLatin1String("history_put_back")) {
@@ -377,6 +386,10 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
                 const bool asThePerson = record && record->pre <= 0 && record->proposal.elevation().isEmpty();
                 if (action == QLatin1String("undo") && asThePerson) {
                     done({{}, {}, {tool, args, QStringLiteral("Put back: ") + title, {{QStringLiteral("own"), own(id)}}}});
+                } else if (action == QLatin1String("putback") && !change.value(QStringLiteral("password")).toBool()) {
+                    // A setting someone changed, which Core found and can put
+                    // back: its words for the way back, whole.
+                    done({{}, {}, {tool, args, Eyes::backInWords(change), {{QStringLiteral("core"), id}}}});
                 } else if (!action.isEmpty()) {
                     done(refuse(QStringLiteral("That one goes back from What changed, on the person's own tap: open it with helper_open, changes.")));
                 } else {
@@ -452,6 +465,11 @@ ThisComputersHands::ThisComputersHands(const Eyes *eyes, ChangeRunner *runner, c
         if (const auto done = std::exchange(m_made, {}))
             done(record);
     });
+    m_coreLimit.setSingleShot(true);
+    m_coreLimit.setInterval(120000);
+    connect(&m_coreLimit, &QTimer::timeout, this, [this] { coreEnded({}, false, QStringLiteral("Core didn't say how it went. What changed has it."), {}); });
+    m_bus.connect(QLatin1String(CorePlace.service), QLatin1String(CorePlace.path), QLatin1String(CorePlace.interface), QStringLiteral("ChangeEnded"), this,
+                  SLOT(coreEnded(QStringList, bool, QString, QString)));
     connect(m_runner, &ChangeRunner::undone, this, [this](const ChangeRunner::Record &record) {
         if (const auto done = std::exchange(m_undone, {}))
             done(record);
@@ -524,6 +542,26 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
         });
         return;
     }
+    if (const QString id = held("core"); step.tool == QLatin1String("history_put_back") && !id.isEmpty()) {
+        // The history is read again: the same change, with the same way back,
+        // or nothing.
+        ask(this, m_bus, CorePlace, QStringLiteral("History"), {}, 15000, [this, id, words = step.words, failed, done](const QVariant &value, const QString &) {
+            for (const QVariant &each : value.toList()) {
+                const QVariantMap change = each.toMap();
+                if (change.value(QStringLiteral("id")).toString() != id || Eyes::backInWords(change) != words)
+                    continue;
+                coreChange(QStringLiteral("PutBack"), QStringList{id}, [failed, done](bool ok, const QString &said, const QString &undo) {
+                    if (ok)
+                        done({QStringLiteral("done"), QStringLiteral("Put back."), undo.isEmpty() ? QString() : QLatin1String(ByCore) + undo});
+                    else
+                        failed(said.isEmpty() ? QStringLiteral("It couldn't be put back.") : said);
+                });
+                return;
+            }
+            failed(QStringLiteral("That changed again since you were asked, so it was left alone."));
+        });
+        return;
+    }
     if (step.tool == QLatin1String("history_put_back")) {
         putBack(held("own"), [done](const QString &why) {
             done(why.isEmpty() ? Made{QStringLiteral("done"), QStringLiteral("Put back."), {}} : Made{QStringLiteral("failed"), why, {}});
@@ -582,8 +620,38 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
     failed(QStringLiteral("That isn't offered here."));
 }
 
+void ThisComputersHands::coreChange(const QString &method, const QVariant &what, const std::function<void(bool, const QString &, const QString &)> &done)
+{
+    if (m_coreDone) {
+        done(false, QStringLiteral("Another change is still being made."), {});
+        return;
+    }
+    // ChangeEnded says how it went; the answer says only whether it was taken.
+    m_coreDone = done;
+    m_coreIds = what.toStringList();
+    m_coreLimit.start();
+    ask(this, m_bus, CorePlace, method, {what}, 15000, [this](const QVariant &value, const QString &problem) {
+        if (m_coreDone && (!problem.isEmpty() || !value.toBool()))
+            coreEnded(m_coreIds, false, QStringLiteral("Core couldn't take it. It goes back from What changed."), {});
+    });
+}
+
+void ThisComputersHands::coreEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo)
+{
+    if (!m_coreDone || (!ids.isEmpty() && ids != m_coreIds))
+        return;
+    m_coreLimit.stop();
+    std::exchange(m_coreDone, {})(ok, said, undo);
+}
+
 void ThisComputersHands::putBack(const QString &change, const std::function<void(const QString &)> &done)
 {
+    if (change.startsWith(QLatin1String(ByCore))) {
+        coreChange(QStringLiteral("UndoChange"), change.mid(qstrlen(ByCore)), [done](bool ok, const QString &said, const QString &) {
+            done(ok ? QString() : said.isEmpty() ? QStringLiteral("It couldn't be put back.") : said);
+        });
+        return;
+    }
     if (m_made || m_undone || m_runner->busy()) {
         done(QStringLiteral("Another change is still being made."));
         return;

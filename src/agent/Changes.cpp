@@ -246,7 +246,7 @@ QVariantMap Changes::files(const QString &folder) const
 
 Changes::Worked Changes::setting(const QString &area, const QString &name, const QString &value) const
 {
-    const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}, {}, {}, {}}; };
+    const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}, {}, {}, {}, {}}; };
     const QVariantMap now = look(area);
     if (now.contains(QStringLiteral("problem")))
         return refuse(now.value(QStringLiteral("problem")).toString());
@@ -259,7 +259,7 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
     if (!can.contains(value))
         return refuse(QStringLiteral("%1 can be: %2.").arg(name, can.join(QStringLiteral(", "))));
     if (was == value)
-        return {{}, {}, QStringLiteral("%1 is already %2.").arg(name, value), {}, {}, {}, {}};
+        return {{}, {}, QStringLiteral("%1 is already %2.").arg(name, value), {}, {}, {}, {}, {}};
 
     ChangeProposal p;
     p.why = QStringLiteral("You asked for it.");
@@ -304,12 +304,18 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
         p.check = script + QStringLiteral("state ") + quoted(name);
     }
     p.what = p.title;
-    return {p, {}, {}, was, {}, {}, {}};
+    // Where the makers say what each is, such as which pointer is the white one.
+    QVariantMap choices;
+    if (const QVariantMap says = setting.value(QStringLiteral("what they look like")).toMap(); !says.isEmpty()) {
+        for (const QString &each : can)
+            choices.insert(each, says.value(each));
+    }
+    return {p, {}, {}, was, {}, {}, {}, choices};
 }
 
 Changes::Worked Changes::move(const QString &fromWords, const QString &match, const QString &toWords) const
 {
-    const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}, {}, {}, {}}; };
+    const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}, {}, {}, {}, {}}; };
     QString problem;
     const QString from = folderFor(fromWords, false, &problem);
     if (from.isEmpty())
@@ -318,7 +324,7 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
     if (to.isEmpty())
         return refuse(problem);
     if (from == to)
-        return {{}, {}, QStringLiteral("What is in %1 is already there.").arg(said(to)), {}, {}, {}, {}};
+        return {{}, {}, QStringLiteral("What is in %1 is already there.").arg(said(to)), {}, {}, {}, {}, {}};
     const QRegularExpression fits(QRegularExpression::wildcardToRegularExpression(match),
                                   QRegularExpression::CaseInsensitiveOption);
     // A download still coming in is left to finish.
@@ -384,7 +390,7 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
         + QStringLiteral("/\"$f\" ] && n=$((n+1)); done; echo \"$n of %1 are there\"").arg(names.size());
     const QString stood = from + QLatin1Char('\0') + to + QLatin1Char('\0') + names.join(QLatin1Char('\0'));
     return {p, {}, {}, QString::fromLatin1(QCryptographicHash::hash(stood.toUtf8(), QCryptographicHash::Sha256).toHex()),
-            names, from, to};
+            names, from, to, {}};
 }
 
 } // namespace splitrock::agent

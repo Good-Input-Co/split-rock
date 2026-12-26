@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QSet>
 
 #include <algorithm>
 #include <utility>
@@ -122,6 +123,52 @@ QString bothTake(const Step &one, const Step &other)
     return {};
 }
 
+// The words of a text, without a plural's s, as people name a thing.
+QSet<QString> wordsOf(const QString &text)
+{
+    static const QRegularExpression apart(QStringLiteral("[^\\p{L}]+|(?<=\\p{Ll})(?=\\p{Lu})"));
+    static const QSet<QString> every{QStringLiteral("the"), QStringLiteral("and"), QStringLiteral("for"), QStringLiteral("with"), QStringLiteral("all"),
+                                     QStringLiteral("file"), QStringLiteral("from"), QStringLiteral("into")};
+    QSet<QString> words;
+    for (QString word : text.split(apart, Qt::SkipEmptyParts)) {
+        word = word.toLower();
+        if (word.size() > 3 && word.endsWith(QLatin1Char('s')) && !word.endsWith(QLatin1String("ss")))
+            word.chop(1);
+        if (word.size() > 2 && !every.contains(word))
+            words.insert(word);
+    }
+    return words;
+}
+
+// Where the person's own words fit something else better than what the model
+// chose: some of a move's files and not the rest, or another of a setting's
+// choices. A small model reaches for *.pdf when it was asked for the invoices,
+// and is no better at noticing it when asked to check. Empty when they don't.
+QString misfit(const QString &ask, const Step &step)
+{
+    const QSet<QString> asked = wordsOf(ask);
+    const auto fits = [&asked](const QString &text) { return (wordsOf(text) & asked).size(); };
+    if (step.tool == QLatin1String("files_move")) {
+        QStringList named, rest;
+        for (const QString &path : takenBy(step)) {
+            const QString name = path.section(QLatin1Char('/'), -1);
+            (fits(name) > 0 ? named : rest).append(name);
+        }
+        if (named.isEmpty() || rest.isEmpty())
+            return {};
+        return QStringLiteral("The person's words name %1. They don't name %2. If they asked for the first only, call files_move for just those, by name.")
+            .arg(named.mid(0, 10).join(QStringLiteral(", ")), rest.mid(0, 10).join(QStringLiteral(", ")));
+    }
+    const QString value = step.args.value(QStringLiteral("value")).toString();
+    const QVariantMap choices = step.hold.value(QStringLiteral("choices")).toMap();
+    const qsizetype chosen = fits(value + QLatin1Char(' ') + choices.value(value).toString());
+    for (auto it = choices.cbegin(); it != choices.cend(); ++it) {
+        if (it.key() != value && fits(it.key() + QLatin1Char(' ') + it.value().toString()) > chosen)
+            return QStringLiteral("The person's words fit %1 better: %2 %3 is: %4").arg(it.key(), it.value().toString(), value, choices.value(value).toString());
+    }
+    return {};
+}
+
 } // namespace
 
 QString Loop::framing()
@@ -212,6 +259,7 @@ void Loop::start(const QString &ask)
     m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_sentBack = m_looked = false;
     m_leftOut.clear();
     m_seen.clear();
+    m_doubts.clear();
     m_calls = {};
     m_call = m_turns = m_faults = 0;
     m_faultWords.clear();
@@ -472,6 +520,13 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
             return;
         }
         const QString key = keyOf(tool, args);
+        // Said once for each: the same call again is meant.
+        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, would.step); !doubt.isEmpty()) {
+            m_doubts.insert(key, would.step);
+            m_leftOut.append({key, Undone{inWords(would.step), QStringLiteral("It didn't fit what you asked, so it was left out.")}});
+            result(tool, QJsonObject{{QStringLiteral("not added yet"), doubt + QStringLiteral(" If this is right as it is, call it again just the same.")}});
+            return;
+        }
         if (std::any_of(m_plan.cbegin(), m_plan.cend(), [&key](const Step &s) { return keyOf(s.tool, s.args) == key; })) {
             result(tool, QJsonObject{{QStringLiteral("note"), QStringLiteral("That change is already in the plan. Nothing is done yet: call show_plan "
                                                                              "when the plan is whole.")}});
@@ -484,6 +539,8 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
         m_plan.append(step);
         if (left != m_leftOut.end())
             m_leftOut.erase(left);
+        // A doubt about the same thing is settled.
+        m_leftOut.removeIf([this, &step](const auto &l) { return m_doubts.contains(l.first) && !bothTake(m_doubts.value(l.first), step).isEmpty(); });
         const QString start = tool == QLatin1String("settings_change") ? tool + QLatin1Char(' ') + args.value(QStringLiteral("area")).toString() : tool;
         m_leftOut.removeIf([&start](const auto &l) { return l.first.startsWith(start) && noSuch().match(l.second.why).hasMatch(); });
         // It hears exactly what the step would do, while it can still put it

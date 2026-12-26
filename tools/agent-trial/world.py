@@ -182,7 +182,10 @@ class World:
         return None
 
     def would(self, name, a):
-        """What Core would show the person for a move, and the files it takes, as src/agent/Changes.cpp does."""
+        """What Core says of a change it could make, as src/agent/Changes.cpp does."""
+        if name == "settings_change" and (a["area"], a["name"]) == ("pointer", "theme"):
+            theme = self.read("settings_look", {"area": "pointer"})["theme"]
+            return {"choices": {c: theme["what they look like"].get(c, "") for c in theme["can be"]}}
         if name != "files_move":
             return {}
         d, to = self.folder(a["from"]), self.folder(a["to"])
