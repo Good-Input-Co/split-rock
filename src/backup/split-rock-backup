@@ -91,7 +91,7 @@ SHORTEST = 8
 # The number of one restore, by when it was made.
 RESTORE = r"[0-9]{8}-[0-9]{6}-[0-9a-f]{4}"
 # Loaded here: between a new process and its program is no place for it.
-LIBC = ctypes.CDLL(None)
+LIBC = ctypes.CDLL(None, use_errno=True)
 HOLDS = {"ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "vfat", "exfat", "ntfs", "ntfs3"}
 # What never goes in, from the home folder down: what is made again by itself,
 # or downloaded again. A * stands for one name.
@@ -243,6 +243,14 @@ def inside_of(device):
 
 def mounts(device):
     return [m for m in device.get("mountpoints") or [] if m]
+
+
+def kind_of(path):
+    """The kind of file system a path is on."""
+    try:
+        return subprocess.run(["findmnt", "-no", "FSTYPE", "-T", path], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ""
 
 
 def mount_of(path):
@@ -454,6 +462,38 @@ def gone(backup, was):
     return source.startswith("/dev/") and not os.path.exists(source)
 
 
+def all_down(backup):
+    """Everything written to the drive is on it before a job is said to be done
+    or the next one takes something away. A FAT drive needs it most: there a
+    file that has just got its name counts as empty until this is done."""
+    folder = os.open(backup, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        if LIBC.syncfs(folder):
+            number = ctypes.get_errno() or errno.EIO
+            raise OSError(number, os.strerror(number))
+        # FAT hands it to the drive so, and only this has the drive keep it.
+        os.fsync(folder)
+    except OSError as error:
+        if error.errno not in (errno.EINVAL, errno.ENOTSUP, errno.EROFS):
+            raise
+    finally:
+        os.close(folder)
+
+
+def sweep(files):
+    """What the power going leaves of a file that had just got its name on a
+    FAT drive: the name, with nothing in it. restic then opens no date at all,
+    though every finished one is whole."""
+    for kind in ("snapshots", "index", "locks", "keys"):
+        try:
+            for one in os.scandir(os.path.join(files, kind)):
+                if one.is_file(follow_symlinks=False) and one.stat(follow_symlinks=False).st_size == 0:
+                    os.unlink(one.path)
+        except OSError:
+            # A drive that can only be read, say. What there is to say comes next.
+            pass
+
+
 def answers(backup):
     """Whether the drive can still be read at all. One bad spot on it says the
     same to restic as a drive that is dying."""
@@ -495,6 +535,13 @@ class Restic:
     def __init__(self, backup, secret):
         self.backup, self.secret = backup, secret
         self.files = os.path.join(backup, "files")
+        sweep(self.files)
+
+    def max_unused(self, most):
+        """How much that no date needs may stay on the drive. Packing the rest
+        together again is only for a drive where the new copy is sure to be
+        whole before the old one goes, which FAT can't promise."""
+        return "unlimited" if kind_of(self.backup) in ("vfat", "msdos") else most
 
     def run(self, *arguments, each=None, whole=None, new_secret=None, watch_room=False):
         """Runs restic to its end. Its lines go to each as they come, or
@@ -593,6 +640,8 @@ class Restic:
                 why[0] = ""
         if why[0]:
             raise Refused(why[0])
+        if "--no-lock" not in arguments:
+            all_down(self.backup)
         return code, wrong
 
     def lines(self, *arguments):
@@ -1078,7 +1127,9 @@ def back_up(note, ours, unclean):
     if not found.get("snapshot_id"):
         raise Refused("failed", log=[w for _, w in wrong[-5:]])
     # Some files couldn't be read: the rest is backed up, and they are named.
-    missed = sorted({below_home(item) for item, _ in wrong if item}) if code == 3 else []
+    # What a cut left out of the last one is said too, though it goes in now.
+    missed = sorted({below_home(item) for item, words in wrong if item and "storing the file again" not in words}) \
+        if code == 3 else []
     if unclean and not ours.sound():
         raise Refused("damaged", "Part of this backup is damaged. What you have now is safe in it, but some older "
                                  "dates may not come back whole.")
@@ -1109,7 +1160,7 @@ def thin_out(note, ours):
              "--keep-monthly", "24")
     # A clock set back can't put it off for ever.
     if not 0 <= time.time() - note.get("thinned", 0) <= 7 * 86400:
-        code, _ = ours.run("prune", "--max-unused", "10%")
+        code, _ = ours.run("prune", "--max-unused", ours.max_unused("10%"))
         if code == 0:
             remember(note, thinned=int(time.time()))
 
@@ -1135,7 +1186,7 @@ def remove(dates):
         free = room_on(ours.backup)
         code, _ = ours.run("forget", *sorted(chosen))
         if code == 0:
-            code, _ = ours.run("prune", "--max-unused", "0")
+            code, _ = ours.run("prune", "--max-unused", ours.max_unused("0"))
         if code:
             raise Refused("failed")
     say(removed=len(chosen), freed=max(0, room_on(ours.backup) - free))
