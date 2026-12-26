@@ -24,6 +24,8 @@ Item {
         target: helpers
         function onChoreChanged() { ++root.told }
     }
+    // The ones Search lists: Protector and Report a problem only where they are
+    // set up, or already open here.
     readonly property var all: [
         { id: "update", name: "Update", icon: Icons.refresh },
         { id: "health", name: "Health check", icon: Icons.pulse },
@@ -35,9 +37,9 @@ Item {
         { id: "space", name: "Free up space", icon: Icons.drive },
         { id: "tidy", name: "Tidy up Downloads", icon: Icons.folder },
         { id: "bring", name: "Bring your things", icon: Icons.external },
-        { id: "protector", name: "Protector", icon: Icons.shield },
         { id: "pc", name: "Check this PC", icon: Icons.laptop }
-    ].concat(helpers.report.here ? [{ id: "report", name: "Report a problem", icon: Icons.chat }] : [])
+    ].concat(helpers.protector.here || helpers.chore === "protector" ? [{ id: "protector", name: "Protector", icon: Icons.shield }] : [])
+     .concat(helpers.report.here || helpers.chore === "report" ? [{ id: "report", name: "Report a problem", icon: Icons.chat }] : [])
     readonly property string current: helpers.chore === "install" && helpers.install.yours ? "apps" : helpers.chore
 
     height: 44

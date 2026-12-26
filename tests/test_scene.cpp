@@ -235,6 +235,41 @@ private Q_SLOTS:
         QTRY_COMPARE(colour(), QColor(0, 0, 255));
     }
 
+    // More apps than the shelf holds: the plant keeps the last place, says so
+    // and is pressed for the list; with twelve, every place is an app's.
+    void theShelfSaysWhereThereIsMore()
+    {
+        const auto made = make("Window { width: 700; height: 380; visible: true\n"
+                               "property int count: 14; property int asked: 0\n"
+                               "SceneClock { id: hours; still: true; day: Day.at(10, 'winter', true) }\n"
+                               "AppsPicture { objectName: 'shelf'; anchors.fill: parent; clock: hours; onMoreAsked: ++parent.Window.window.asked\n"
+                               "apps: Array.from({ length: parent.Window.window.count }, (x, i) => ({ key: 'app' + i, icon: '' })) } }");
+        auto *window = qobject_cast<QQuickWindow *>(made.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *plant = window->findChild<QQuickItem *>(QStringLiteral("shelfPlant"));
+        QVERIFY(plant);
+        QVERIFY(plant->isVisible());
+        const QRectF place = plant->mapRectToScene(QRectF(0, 0, plant->width(), plant->height()));
+        const auto covered = [&] {
+            const auto items = plant->parentItem()->childItems();
+            return std::any_of(items.cbegin(), items.cend(), [&](QQuickItem *item) {
+                return item->inherits("QQuickItem") && item->property("modelData").isValid()
+                    && item->mapRectToScene(QRectF(0, 0, item->width(), item->height())).intersects(place);
+            });
+        };
+        QTRY_VERIFY(!covered());
+        QTest::mouseClick(window, Qt::LeftButton, {}, place.center().toPoint());
+        QTRY_COMPARE(window->property("asked").toInt(), 1);
+        window->setProperty("count", 12);
+        QTRY_VERIFY(!plant->isVisible());
+        QVERIFY(covered());
+        window->setProperty("count", 5);
+        QTRY_VERIFY(plant->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, {}, place.center().toPoint());
+        QCOMPARE(window->property("asked").toInt(), 1);
+    }
+
     // The costly part: how often the window is drawn.
     void aPictureNobodyWatchesIsNeverDrawn()
     {

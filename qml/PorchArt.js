@@ -9,6 +9,10 @@
 const K = Draw.INK
 // The house ends here, and the yard and the lake begin.
 const CORNER = 240
+// The top of the door, which a wide window still shows, and the foot of the
+// wall, where the boards begin.
+const DOOR = 4
+const FOOT = 264
 
 function many(count, make) {
     let out = ""
@@ -26,6 +30,17 @@ function pane(x, y, w, h) {
     return Draw.rect(x - 9, y - 9, w + 18, h + 18, K.ghost) + Draw.rect(x + w, y - 9, 9, h + 18, K.paper) + Draw.rect(x, y, w, h, "{wn}")
         + curtains(x, y, w, h) + Draw.rect(x + w / 2 - 3, y, 6, h, K.ghost) + Draw.rect(x, y + h * 0.42 - 3, w, 6, K.ghost)
         + Draw.rect(x - 16, y + h + 7, w + 32, 9, K.ghost) + Draw.rect(x - 16, y + h + 16, w + 32, 5, K.paper)
+}
+
+function shutters(x, y, w, h) {
+    const slats = at => Draw.line(many(Math.floor(h / 14) - 1, i => `M${at + 6} ${y + 14 + i * 14}h22`), K.blueD, 2.5)
+    return [x - 47, x + w + 13].map(at => Draw.rect(at, y - 9, 34, h + 18, K.blue) + slats(at)).join("")
+}
+
+// Boards run away from whoever stands at the door, so they draw together
+// toward the wall. How far across one that meets the wall at x is, at y.
+function board(x, y) {
+    return x + (x - 116) * (y - FOOT) / 150
 }
 
 function wreath(season) {
@@ -68,16 +83,21 @@ function flowerpot(season) {
     case "summer": grows = Shore.sunflower(-12, 264, 52); break
     case "autumn": grows = '<g transform="translate(-12 262) scale(0.72)">' + mums() + "</g>"; break
     }
-    return Draw.shadow(-12, 288, 18, 3) + Draw.shape("M-28 262h32l-4 26h-24z", K.blue) + Draw.shape("M-8 262h12l-4 26h-12z", K.blueD) + grows
+    return '<g transform="translate(-44 290) scale(1.7) translate(12 -288)">' + Draw.shadow(-12, 288, 18, 3) + Draw.shape("M-28 262h32l-4 26h-24z", K.blue) + Draw.shape("M-8 262h12l-4 26h-12z", K.blueD) + grows + "</g>"
 }
 
 function yard(season) {
     switch (season) {
-    case "winter": return Draw.shape("M-2000 264H290v8q-35 5-70 0" + many(14, () => "t-70 0") + "H-2000z", "{sw}")
-    case "spring": return [312, 326, 344, 362, 386, 410, 452].map((x, i) => Shore.tulip(x, 292 + i % 2 * 8, [K.coral, K.sun, K.blossom][i % 3], [K.coralD, K.gold, K.blossomD][i % 3], 18)).join("")
-    case "summer": return [314, 332, 352, 386, 420, 476].map((x, i) => Shore.daisy(x, 286 + i % 3 * 9)).join("")
+    case "winter": return Draw.shape("M-2000 264H290l7 7q-60 6-120 1t-120 0-120 1-120-1-120 1-120-1-120 1-120-1H-2000z", "{sw}")
+    case "spring": return [372, 386, 404, 422, 446, 470, 512].map((x, i) => Shore.tulip(x, 296 + i % 2 * 9, [K.coral, K.sun, K.blossom][i % 3], [K.coralD, K.gold, K.blossomD][i % 3], 18)).join("")
+    case "summer": return [374, 392, 412, 446, 480, 536].map((x, i) => Shore.daisy(x, 290 + i % 3 * 9)).join("")
     }
-    return Shore.pumpkin(342, 304, 0.9) + Shore.pumpkin(316, 300, 0.55) + heap(406, 300, 0.95)
+    return Shore.pumpkin(402, 306, 0.9) + Shore.pumpkin(376, 302, 0.55) + heap(470, 302, 0.95)
+}
+
+// The yard, down to the lake, for the trees to stand on.
+function ground() {
+    return Draw.shape("M240 246Q420 234 640 242T1100 236 3000 240V1000H240z", "{gn}") + Draw.shape("M240 284Q460 262 700 274T1200 266 3000 270V1000H240z", "{g2}")
 }
 
 function house(season) {
@@ -85,27 +105,32 @@ function house(season) {
         .map(f => Draw.dot(f[0] + 10, -206, 9, K.pineL) + Draw.dot(f[0] + 8, -210, 5, f[1])).join("")
     return Draw.rect(-2000, -1500, 2244, 1765, "#6FA3C6") + Draw.line(many(52, i => `M-2000 ${246 - i * 19}H244`), "#5E93B8", 2.5)
         + Draw.rect(236, -1500, 15, 1765, K.ghost) + Draw.rect(246, -1500, 5, 1765, K.tin)
-        + pane(-250, -40, 150, 170)
+        + [-224, -464, -704, -944].map(x => shutters(x, 14, 120, 142) + pane(x, 14, 120, 142)).join("")
         + Draw.rect(-2000, -136, 2256, 14, K.ghost) + Draw.rect(-2000, -122, 2256, 5, K.tin)
         // the window upstairs
         + Draw.rect(46, -376, 140, 176, K.ghost) + Draw.rect(178, -376, 8, 176, K.tin) + Draw.rect(56, -366, 120, 156, "{wn}")
         + curtains(56, -366, 120, 156) + Draw.rect(113, -366, 6, 156, K.ghost) + Draw.rect(56, -296, 120, 6, K.ghost)
         + Draw.rect(36, -200, 160, 10, K.ghost) + box
         // the door, its wreath and the lamp
-        + Draw.rect(44, -76, 144, 346, K.ghost) + Draw.rect(180, -76, 8, 346, K.tin) + Draw.rect(56, -64, 120, 334, K.coral)
-        + Draw.rect(140, -64, 36, 334, K.coralD) + Draw.rect(70, -48, 92, 104, K.coralD) + Draw.rect(76, -42, 80, 92, "{wn}")
-        + Draw.line("M116-42v92M76 4h80", K.coralD, 5) + Draw.rect(70, 78, 40, 170, K.coralD) + Draw.rect(122, 78, 40, 170, "#A8452F")
-        + wreath(season)
-        + Draw.line("M214-46v14h-8", K.ink, 4) + Draw.shape("M190-32h28l-4 32h-20z", "{lt}") + Draw.line("M190-32h28l-4 32h-20zM204-32v32", K.ink, 2.5)
-        + Draw.shape("M186-32 204-44 222-32z", K.ink)
-        // the boards underfoot, and the ground beyond them
-        + Draw.rect(-2000, 264, 2290, 900, K.woodD) + Draw.rect(-2000, 264, 2290, 8, K.wood)
-        + Draw.line([-300, -230, -160, -90, -20, 50, 120, 190].map(x => `M${x} 272l-30 60`).join(""), K.woodX, 2)
-        + Draw.shape("M290 264H3000V1000H290z", "{gn}") + Draw.shape("M290 264h12v700h-12z", K.woodX)
+        + Draw.rect(36, DOOR - 22, 160, 10, K.ghost) + Draw.rect(36, DOOR - 12, 160, 4, K.tin)
+        + Draw.rect(44, DOOR - 12, 144, FOOT - DOOR + 12, K.ghost) + Draw.rect(180, DOOR - 8, 8, FOOT - DOOR + 8, K.tin)
+        + Draw.rect(56, DOOR, 120, FOOT - DOOR, K.coral) + Draw.rect(140, DOOR, 36, FOOT - DOOR, K.coralD)
+        + Draw.rect(70, DOOR + 14, 92, 96, K.coralD) + Draw.rect(76, DOOR + 20, 80, 84, "{wn}")
+        + Draw.line(`M116 ${DOOR + 20}v84M76 ${DOOR + 62}h80`, K.coralD, 5)
+        + Draw.rect(70, DOOR + 128, 40, 112, K.coralD) + Draw.rect(122, DOOR + 128, 40, 112, "#A8452F")
+        + Draw.dot(168, DOOR + 136, 5, K.gold)
+        + `<g transform="translate(0 ${DOOR + 44})">` + wreath(season) + "</g>"
+        + '<g transform="translate(0 84)">' + Draw.line("M214-46v14h-8", K.ink, 4) + Draw.shape("M190-32h28l-4 32h-20z", "{lt}") + Draw.line("M190-32h28l-4 32h-20zM204-32v32", K.ink, 2.5)
+        + Draw.shape("M186-32 204-44 222-32z", K.ink) + "</g>"
+        // the boards underfoot, which end past the corner of the house
+        + Draw.shape(`M${board(290, FOOT)} ${FOOT}L${board(290, 900)} 900h${60}L${board(290, FOOT) + 4} ${FOOT}z`, K.ink, 'opacity="0.14"')
+        + Draw.shape(`M-2000 ${FOOT}H290L${board(290, 900)} 900H-6000z`, K.woodD) + Draw.rect(-2000, FOOT, 2290, 6, K.wood)
+        + Draw.line(many(30, i => { const x = 230 - i * 60; return `M${x} ${FOOT + 6}L${board(x, 900)} 900` }), K.woodX, 2)
+        + Draw.line(`M290 ${FOOT}L${board(290, 900)} 900`, K.woodX, 5)
         + yard(season)
 }
 
-const GLOW = Draw.dot(204, -16, 86, K.sun, 'opacity="0.13"') + Draw.dot(204, -16, 53, K.sun, 'opacity="0.16"')
+const GLOW = Draw.dot(204, 68, 86, K.sun, 'opacity="0.13"') + Draw.dot(204, 68, 53, K.sun, 'opacity="0.16"')
 
 // One parcel, standing on its own bottom edge at 0, 0; on the boards it has a
 // shadow, on another box none.
