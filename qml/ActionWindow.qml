@@ -28,6 +28,7 @@ Window {
         case "changes": return "What changed"
         case "tidy": return "Tidy up Downloads"
         case "bring": return "Bring your things"
+        case "backup": return "Backup"
         }
         return productTitle
     }
@@ -71,6 +72,7 @@ Window {
         case "changes": return helpers.recent
         case "tidy": return helpers.tidy
         case "bring": return helpers.bring
+        case "backup": return helpers.backup
         }
         return null
     }
@@ -111,7 +113,7 @@ Window {
     Loader {
         id: pages
         anchors.fill: parent
-        sourceComponent: helpers.chore === "report" ? reportCard : null
+        sourceComponent: helpers.chore === "report" ? reportCard : helpers.chore === "backup" ? backupCard : null
     }
     // Two panes need the room; a window already open keeps its size.
     onVisibleChanged: {
@@ -161,6 +163,7 @@ Window {
     Component { id: protectorCard; ProtectorCard {} }
     Component { id: pcCard; PcCheckCard { viewBottom: scroller.contentY + scroller.height - body.y } }
     Component { id: reportCard; ReportCard { barTall: bar.tall } }
+    Component { id: backupCard; BackupCard { barTall: bar.tall } }
     Component { id: changesCard; ChangesCard {} }
     Component { id: tidyCard; TidyCard {} }
     Component { id: bringCard; BringCard {} }

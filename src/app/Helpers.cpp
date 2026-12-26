@@ -36,6 +36,8 @@ Helpers::Helpers(const QString &store, QObject *parent)
     addChore(QStringLiteral("tidy"), m_tidy);
     m_bring = new BringOver(this);
     addChore(QStringLiteral("bring"), m_bring);
+    m_backup = new Backup(this);
+    addChore(QStringLiteral("backup"), m_backup);
     m_recent = new RecentChanges(this);
     m_recent->setRecords([this] { return m_runner->records(); });
     addChore(QStringLiteral("changes"), m_recent);
@@ -152,6 +154,8 @@ bool Helpers::openChore(const QString &asked, const QString &query)
         m_tidy->check();
     else if (name == QLatin1String("bring"))
         m_bring->check();
+    else if (name == QLatin1String("backup"))
+        m_backup->check();
     return true;
 }
 

@@ -784,8 +784,9 @@ def pattern(path):
 def measure(since=float("inf")):
     """How much there is to back up: files and bytes, in all and in each
     folder of the home, with how many changed after since. What starts with a
-    dot is the apps' settings, counted as one. A big home takes a few seconds,
-    since only the names and sizes are read."""
+    dot is the apps' settings, counted as one named ".", and files in no folder
+    as one with no name. A big home takes a few seconds, since only the names
+    and sizes are read."""
     usual, apart = kept_out()
     skip = re.compile("|".join(["(?:{})".format("[^/]+".join(re.escape(p) for p in one.split("*"))) for one in usual]
                                + [re.escape(one) for one in apart]))
@@ -810,7 +811,7 @@ def measure(since=float("inf")):
             elif stat.S_ISREG(info.st_mode):
                 files += 1
                 top = path.split("/")[0]
-                part = parts.setdefault("." if top.startswith(".") else top, [0, 0, 0])
+                part = parts.setdefault("." if top.startswith(".") else top if below else "", [0, 0, 0])
                 part[0] += 1
                 part[2] += info.st_mtime > since
                 if info.st_nlink > 1:

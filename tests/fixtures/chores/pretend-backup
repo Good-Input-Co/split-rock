@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Stands in for split-rock-backup in the Backup card's tests: answers each
+command with what the test left in FOLDER/COMMAND.json, and writes down what it
+was asked. With FOLDER/COMMAND.hold there it keeps its last line until it is
+told to stop."""
+import json
+import os
+import signal
+import sys
+import time
+
+folder, job, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
+secret = "" if sys.stdin.isatty() else sys.stdin.read().strip()
+with open(os.path.join(folder, "asked"), "a", encoding="utf-8") as file:
+    file.write(json.dumps([job, *rest, *(["<" + secret] if secret else [])]) + "\n")
+wrong = os.path.join(folder, job + ".password")
+if secret and os.path.exists(wrong) and open(wrong, encoding="utf-8").read() != secret:
+    print(json.dumps({"error": "password", "words": "That password doesn't open this backup."}))
+    sys.exit(1)
+name = os.path.join(folder, job + ("-inside" if job == "look" and len(rest) > 2 else "") + ".json")
+lines = open(name, encoding="utf-8").read().strip().split("\n") if os.path.exists(name) else ["{}"]
+hold = os.path.join(folder, job + ".hold")
+
+
+def stopped(*_):
+    print(json.dumps({"error": "stopped", "words": "Stopped before it finished."}), flush=True)
+    os._exit(1)
+
+
+signal.signal(signal.SIGTERM, stopped)
+print("\n".join(lines[:-1]), flush=True)
+while os.path.exists(hold):
+    time.sleep(0.02)
+print(lines[-1], flush=True)

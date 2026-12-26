@@ -36,6 +36,7 @@ add_library(splitrock_core STATIC
     src/app/PackageNames.cpp
     src/app/TidyUp.cpp
     src/app/BringOver.cpp
+    src/app/Backup.cpp
     src/app/AppInstall.cpp
     src/app/RestorePoints.cpp
     src/app/RecentChanges.cpp
@@ -54,7 +55,9 @@ target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERS
     # The only program Split Rock runs as the administrator.
     SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin"
     # What the Bring your things card runs, as the person.
-    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring")
+    SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring"
+    # What the Backup card runs, as the person.
+    SPLIT_ROCK_BACKUP="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-backup")
 install(PROGRAMS src/admin/split-rock-admin DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 # Backs up to another drive and brings files back, as the person
 # (docs/BACKUP.md). It needs restic.
@@ -115,6 +118,10 @@ qt_add_resources(split-rock "sheet"
         qml/SpaceCard.qml
         qml/TidyCard.qml
         qml/BringCard.qml
+        qml/BackupCard.qml
+        qml/BackupPicture.qml
+        qml/BackupArt.js
+        qml/TileRow.qml
         qml/InstallCard.qml
         qml/RestoreCard.qml
         qml/HealthCard.qml
