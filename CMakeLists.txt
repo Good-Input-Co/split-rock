@@ -48,6 +48,8 @@ add_library(splitrock_core STATIC
     src/app/ProtectorHelper.cpp
     src/guide/GuideLibrary.cpp
     src/app/Product.cpp
+    src/app/Said.cpp
+    src/app/Words.cpp
 )
 target_include_directories(splitrock_core PUBLIC src)
 target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings)
@@ -183,6 +185,26 @@ splitrock_topbar(split-rock)
 # The lake shore the Helpers' pictures look out on (scene/README.md).
 include(scene/scene.cmake)
 goodinput_scene(split-rock)
+
+# The words in other languages (po/), built into the program: the same gettext
+# catalogs the suite's other parts have, with no extra library and no extra installed file.
+find_package(Gettext REQUIRED)
+file(GLOB splitrock_catalogs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/po/*/split-rock.po)
+set(splitrock_words "")
+foreach(catalog IN LISTS splitrock_catalogs)
+    get_filename_component(language ${catalog} DIRECTORY)
+    get_filename_component(language ${language} NAME)
+    set(built ${CMAKE_CURRENT_BINARY_DIR}/words/${language}.mo)
+    add_custom_command(OUTPUT ${built}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/words
+        COMMAND ${GETTEXT_MSGFMT_EXECUTABLE} --check --endianness=little -o ${built} ${catalog}
+        DEPENDS ${catalog} VERBATIM)
+    list(APPEND splitrock_words ${built})
+endforeach()
+add_custom_target(split-rock-words DEPENDS ${splitrock_words})
+qt_add_resources(split-rock "words" PREFIX /words
+    BASE ${CMAKE_CURRENT_BINARY_DIR}/words FILES ${splitrock_words})
+add_dependencies(split-rock split-rock-words)
 
 # The developer install (install.sh), for every account on this computer: the
 # program, its desktop file, its icon, and the guide and the tour. Milestone 3

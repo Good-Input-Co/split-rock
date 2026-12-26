@@ -1,0 +1,4858 @@
+# German translation of split-rock.
+# Machine-made first translation; corrections from native speakers are welcome.
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: split-rock\n"
+"Report-Msgid-Bugs-To: https://github.com/Good-Input-Co/split-rock/issues\n"
+"POT-Creation-Date: 2026-12-26 15:36+0000\n"
+"PO-Revision-Date: 2026-10-30 00:00+0000\n"
+"Last-Translator: Claude\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: qml/ActionWindow.qml qml/UpdateCard.qml
+msgid "Update"
+msgstr "Aktualisieren"
+
+#: qml/ActionWindow.qml qml/ReportCard.qml qml/SpaceCard.qml
+msgid "Free up space"
+msgstr "Platz schaffen"
+
+#: qml/ActionWindow.qml qml/InstallCard.qml
+msgid "Add the app store"
+msgstr "App-Store hinzufügen"
+
+#: qml/ActionWindow.qml qml/InstallCard.qml qml/SpaceCard.qml
+msgid "Your apps"
+msgstr "Ihre Apps"
+
+#: qml/ActionWindow.qml
+msgid "Install a new app"
+msgstr "Neue App installieren"
+
+#: qml/ActionWindow.qml qml/InstallCard.qml
+msgid "Remove an app"
+msgstr "App entfernen"
+
+#: qml/ActionWindow.qml qml/ReportCard.qml qml/UpdateCard.qml
+msgid "Restore points"
+msgstr "Wiederherstellungspunkte"
+
+#: qml/ActionWindow.qml
+msgid "Health check"
+msgstr "Gesundheitscheck"
+
+#: qml/ActionWindow.qml
+msgid "Protector"
+msgstr "Protector"
+
+#: qml/ActionWindow.qml qml/InstallCard.qml qml/UpdateCard.qml
+msgid "What changed"
+msgstr "Was sich geändert hat"
+
+#: qml/ActionWindow.qml qml/SpaceCard.qml
+msgid "Tidy up Downloads"
+msgstr "„Downloads“ aufräumen"
+
+#: qml/ActionWindow.qml
+msgid "%1 waiting"
+msgstr "%1 warten"
+
+#: qml/ActionWindow.qml
+msgid "%1 free"
+msgstr "%1 frei"
+
+#: qml/ActionWindow.qml
+msgid "%1 to look at"
+msgstr "%1 zum Ansehen"
+
+#: qml/ActionWindow.qml
+msgid "%1 to decide"
+msgstr "%1 zu entscheiden"
+
+#: qml/BackupCard.qml qml/UpdateCard.qml
+msgid "You can keep working. The computer stays awake until it's done."
+msgstr "Sie können weiterarbeiten. Der Computer bleibt wach, bis alles fertig ist."
+
+#: qml/BackupCard.qml qml/BringCard.qml qml/ChangesCard.qml qml/CodexWindow.qml
+#: qml/HealthCard.qml qml/InstallCard.qml qml/PcCheckCard.qml
+#: qml/ProtectorCard.qml qml/ReportCard.qml qml/RestoreCard.qml
+#: qml/RestorePointChoice.qml qml/SpaceCard.qml qml/TidyCard.qml
+#: qml/UpdateCard.qml qml/WindowBar.qml
+msgid "Close"
+msgstr "Schließen"
+
+#: qml/BackupCard.qml qml/BringCard.qml qml/InstallCard.qml qml/PcCheckCard.qml
+#: qml/ReportCard.qml qml/RestoreCard.qml
+msgid "Back"
+msgstr "Zurück"
+
+#: qml/BackupCard.qml qml/BringCard.qml qml/CodexWindow.qml qml/ReportCard.qml
+#: qml/SettingsWindow.qml
+msgid "Stop"
+msgstr "Stopp"
+
+#: qml/BackupCard.qml qml/BringCard.qml qml/CardRow.qml qml/CodexWindow.qml
+#: qml/InstallCard.qml qml/ProtectorCard.qml qml/SpaceCard.qml qml/TidyCard.qml
+msgid "Done"
+msgstr "Fertig"
+
+#: qml/BackupCard.qml qml/ReportCard.qml qml/SpaceCard.qml qml/TidyCard.qml
+#: qml/UpdateCard.qml
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+#: qml/BackupCard.qml qml/BringCard.qml qml/ChangesCard.qml qml/CodexWindow.qml
+#: qml/InstallCard.qml qml/SpaceCard.qml qml/TidyCard.qml qml/UpdateCard.qml
+msgid "Not now"
+msgstr "Nicht jetzt"
+
+#: qml/BackupCard.qml qml/BringCard.qml qml/CodexWindow.qml
+msgid "Undo"
+msgstr "Rückgängig"
+
+#: qml/BackupCard.qml qml/BringCard.qml qml/ChangesCard.qml
+#: qml/ProtectorCard.qml qml/UpdateCard.qml
+msgid "Look again"
+msgstr "Erneut nachsehen"
+
+#: qml/BackupCard.qml qml/ChangesCard.qml qml/HealthCard.qml qml/ReportCard.qml
+#: qml/UpdateCard.qml
+msgid "Copied"
+msgstr "Kopiert"
+
+#: qml/BackupCard.qml qml/Fold.qml qml/InstallCard.qml qml/UpdateCard.qml
+msgid "Open"
+msgstr "Öffnen"
+
+#: qml/BackupCard.qml qml/ProtectorCard.qml
+msgid "Turn on"
+msgstr "Einschalten"
+
+#: qml/BringCard.qml qml/UpdateCard.qml
+msgid "Later"
+msgstr "Später"
+
+#: qml/BringCard.qml qml/Fold.qml
+msgid "Hide"
+msgstr "Ausblenden"
+
+#: qml/CardNote.qml
+msgid "Read it"
+msgstr "Lesen"
+
+#: qml/CardProgress.qml
+msgid "%1 of %2"
+msgstr "%1 von %2"
+
+#: qml/CardRow.qml qml/SpaceCard.qml
+msgid "Show which"
+msgstr "Zeigen, welche"
+
+#: qml/ChangesCard.qml
+msgid "Looking at what changed"
+msgstr "Es wird nachgesehen, was sich geändert hat"
+
+#: qml/ChangesCard.qml qml/SpaceCard.qml qml/TidyCard.qml
+msgid "Not everything was looked at"
+msgstr "Nicht alles wurde geprüft"
+
+#: qml/ChangesCard.qml
+msgid "Nothing changed lately"
+msgstr "In letzter Zeit hat sich nichts geändert"
+
+#: qml/ChangesCard.qml
+msgid "Your last change: %1"
+msgstr "Ihre letzte Änderung: %1"
+
+#: qml/ChangesCard.qml
+msgid "The last two weeks. It only reads; nothing changes."
+msgstr "Die letzten zwei Wochen. Hier wird nur gelesen, nichts geändert."
+
+#: qml/ChangesCard.qml
+msgid "This takes a moment. What changed looks again when it's done."
+msgstr "Das dauert einen Moment. Danach wird hier erneut nachgesehen."
+
+#: qml/ChangesCard.qml
+msgid "No updates, installs, settings or stopped services in the last two weeks."
+msgstr "Keine Updates, Installationen, Einstellungen oder gestoppten Dienste in den letzten zwei Wochen."
+
+#: qml/ChangesCard.qml
+msgid "Nothing was found in what was."
+msgstr "In dem, was geprüft wurde, fand sich nichts."
+
+#: qml/ChangesCard.qml qml/CodexWindow.qml
+msgid "Do it"
+msgstr "Ausführen"
+
+#: qml/ChangesCard.qml
+msgid "Show me how instead"
+msgstr "Lieber zeigen, wie es geht"
+
+#: qml/ChangesCard.qml
+msgid "Undo it"
+msgstr "Rückgängig machen"
+
+#: qml/ChangesCard.qml qml/Fold.qml
+msgid "Show details"
+msgstr "Einzelheiten zeigen"
+
+#: qml/ChangesCard.qml qml/HealthCard.qml qml/UpdateCard.qml
+msgid "Copy for help"
+msgstr "Für Hilfe kopieren"
+
+#: qml/ChangesCard.qml qml/RestoreCard.qml
+msgid "Show %1 more"
+msgstr "%1 weitere zeigen"
+
+#: qml/CodexWindow.qml
+msgid "Ask Codex"
+msgstr "Codex fragen"
+
+#: qml/CodexWindow.qml
+msgid "With your ChatGPT plan · closes when you're done"
+msgstr "Mit Ihrem ChatGPT-Tarif · schließt, wenn Sie fertig sind"
+
+#: qml/CodexWindow.qml
+msgid "Codex is thinking…"
+msgstr "Codex denkt nach…"
+
+#: qml/CodexWindow.qml
+msgid "Codex read: %1"
+msgstr "Codex hat gelesen: %1"
+
+#: qml/CodexWindow.qml
+msgid "Making the change…"
+msgstr "Die Änderung wird gemacht…"
+
+#: qml/CodexWindow.qml
+msgid "That didn't work. Nothing else was changed."
+msgstr "Das hat nicht geklappt. Sonst wurde nichts geändert."
+
+#: qml/CodexWindow.qml
+msgid "Putting it back…"
+msgstr "Wird zurückgesetzt…"
+
+#: qml/CodexWindow.qml
+msgid "Put back as it was"
+msgstr "Wieder wie vorher"
+
+#: qml/CodexWindow.qml
+msgid "Putting it back didn't work"
+msgstr "Das Zurücksetzen hat nicht geklappt"
+
+#: qml/CodexWindow.qml
+msgid "Starting Codex…"
+msgstr "Codex startet…"
+
+#: qml/CodexWindow.qml
+msgid "Sign in to Codex with ChatGPT"
+msgstr "Bei Codex mit ChatGPT anmelden"
+
+#: qml/CodexWindow.qml
+msgid "Finish signing in to ChatGPT in your browser."
+msgstr "Schließen Sie die Anmeldung bei ChatGPT im Browser ab."
+
+#: qml/CodexWindow.qml
+msgid "Signed in. Codex is ready for your bigger questions."
+msgstr "Angemeldet. Codex ist bereit für Ihre größeren Fragen."
+
+#: qml/CodexWindow.qml
+msgid "Codex signs you in through its own page, and your ChatGPT plan pays for what it does. %1 never sees your password, your account or your bill."
+msgstr "Codex meldet Sie auf seiner eigenen Seite an, und Ihr ChatGPT-Tarif bezahlt, was es tut. %1 sieht nie Ihr Passwort, Ihr Konto oder Ihre Rechnung."
+
+#: qml/CodexWindow.qml qml/SettingsWindow.qml
+msgid "Sign in"
+msgstr "Anmelden"
+
+#: qml/CodexWindow.qml
+msgid "Open the sign-in page again"
+msgstr "Anmeldeseite erneut öffnen"
+
+#: qml/CodexWindow.qml
+msgid "Ask Codex something else"
+msgstr "Codex etwas anderes fragen"
+
+#: qml/CodexWindow.qml
+msgid "Keep as a note"
+msgstr "Als Notiz behalten"
+
+#: qml/CodexWindow.qml
+msgid "Kept as a note"
+msgstr "Als Notiz behalten: erledigt"
+
+#: qml/CodexWindow.qml
+msgid "Open the note"
+msgstr "Notiz öffnen"
+
+#: qml/Fold.qml qml/UpdateCard.qml
+msgid "Show what's included"
+msgstr "Zeigen, was dazugehört"
+
+#: qml/Fold.qml
+msgid "▴ Hide"
+msgstr "▴ Ausblenden"
+
+#: qml/HealthCard.qml
+msgid "Checking this computer"
+msgstr "Dieser Computer wird geprüft"
+
+#: qml/HealthCard.qml
+msgid "All good"
+msgstr "Alles in Ordnung"
+
+#: qml/HealthCard.qml
+msgid "%1 things to look at"
+msgstr "%1 Dinge zum Ansehen"
+
+#: qml/HealthCard.qml
+msgid "1 thing to look at"
+msgstr "1 Sache zum Ansehen"
+
+#: qml/HealthCard.qml qml/PcCheckCard.qml
+msgid "It only reads; nothing changes."
+msgstr "Hier wird nur gelesen, nichts geändert."
+
+#: qml/HealthCard.qml
+msgid "Checked %1."
+msgstr "Geprüft: %1."
+
+#: qml/HealthCard.qml
+msgid "It runs by itself once a week."
+msgstr "Die Prüfung läuft einmal pro Woche von selbst."
+
+#: qml/HealthCard.qml qml/PcCheckCard.qml
+msgid "Check again"
+msgstr "Erneut prüfen"
+
+#: qml/InstallCard.qml
+msgid "If another app needs it, nothing is removed."
+msgstr "Wenn eine andere App sie braucht, wird nichts entfernt."
+
+#: qml/InstallCard.qml
+msgid "Looking for %1"
+msgstr "Suche nach %1"
+
+#: qml/InstallCard.qml
+msgid "No apps you added"
+msgstr "Keine von Ihnen hinzugefügten Apps"
+
+#: qml/InstallCard.qml
+msgid "Nothing installed fits “%1”"
+msgstr "Nichts Installiertes passt zu „%1“"
+
+#: qml/InstallCard.qml
+msgid "Remove which app?"
+msgstr "Welche App entfernen?"
+
+#: qml/InstallCard.qml
+msgid "Nothing found for “%1”"
+msgstr "Nichts gefunden zu „%1“"
+
+#: qml/InstallCard.qml
+msgid "Apps for “%1”"
+msgstr "Apps zu „%1“"
+
+#: qml/InstallCard.qml
+msgid "Remove %1?"
+msgstr "%1 entfernen?"
+
+#: qml/InstallCard.qml
+msgid "Installing %1"
+msgstr "%1 wird installiert"
+
+#: qml/InstallCard.qml
+msgid "Removing %1"
+msgstr "%1 wird entfernt"
+
+#: qml/InstallCard.qml
+msgid "%1 is installed"
+msgstr "%1 ist installiert"
+
+#: qml/InstallCard.qml
+msgid "%1 is removed"
+msgstr "%1 ist entfernt"
+
+#: qml/InstallCard.qml
+msgid "This computer has no app store yet"
+msgstr "Dieser Computer hat noch keinen App-Store"
+
+#: qml/InstallCard.qml
+msgid "This computer has the app store"
+msgstr "Dieser Computer hat den App-Store"
+
+#: qml/InstallCard.qml
+msgid "Adding the app store"
+msgstr "Der App-Store wird hinzugefügt"
+
+#: qml/InstallCard.qml
+msgid "The app store is added"
+msgstr "Der App-Store ist hinzugefügt"
+
+#: qml/InstallCard.qml
+msgid "Adding the app store carries on by itself"
+msgstr "Der App-Store wird von selbst weiter hinzugefügt"
+
+#: qml/InstallCard.qml
+msgid "Installing %1 carries on by itself"
+msgstr "%1 wird von selbst weiter installiert"
+
+#: qml/InstallCard.qml
+msgid "Removing %1 carries on by itself"
+msgstr "%1 wird von selbst weiter entfernt"
+
+#: qml/InstallCard.qml
+msgid "Adding the app store didn't finish"
+msgstr "Der App-Store wurde nicht fertig hinzugefügt"
+
+#: qml/InstallCard.qml
+msgid "Installing didn't finish"
+msgstr "Die Installation wurde nicht fertig"
+
+#: qml/InstallCard.qml
+msgid "Removing didn't finish"
+msgstr "Das Entfernen wurde nicht fertig"
+
+#: qml/InstallCard.qml
+msgid "Install an app"
+msgstr "App installieren"
+
+#: qml/InstallCard.qml
+msgid "Say which app, and %1 finds it on this computer."
+msgstr "Sagen Sie, welche App, und %1 findet sie auf diesem Computer."
+
+#: qml/InstallCard.qml
+msgid "Say what you need, and %1 finds the apps for it."
+msgstr "Sagen Sie, was Sie brauchen, und %1 findet die Apps dafür."
+
+#: qml/InstallCard.qml
+msgid "Among the apps installed on this computer."
+msgstr "Unter den Apps auf diesem Computer."
+
+#: qml/InstallCard.qml
+msgid "Looking at the apps you added."
+msgstr "Ihre hinzugefügten Apps werden angesehen."
+
+#: qml/InstallCard.qml
+msgid "From %1 and Flathub."
+msgstr "Aus %1 und Flathub."
+
+#: qml/InstallCard.qml
+msgid "Apps you install from %1 or Flathub, web apps and Android apps show here."
+msgstr "Apps, die Sie aus %1 oder Flathub installieren, Web-Apps und Android-Apps erscheinen hier."
+
+#: qml/InstallCard.qml
+msgid "Try its name as the app menu shows it. Parts the system needs aren't listed."
+msgstr "Versuchen Sie den Namen, wie ihn das App-Menü zeigt. Teile, die das System braucht, stehen hier nicht."
+
+#: qml/InstallCard.qml
+msgid "Try other words, such as what you want to do with it."
+msgstr "Versuchen Sie andere Wörter, etwa was Sie damit tun möchten."
+
+#: qml/InstallCard.qml
+msgid "Apps from %1 come first: they update with the rest of the computer."
+msgstr "Apps aus %1 stehen zuerst: Sie werden mit dem Rest des Computers aktualisiert."
+
+#: qml/InstallCard.qml
+msgid "%1 comes free."
+msgstr "%1 wird frei."
+
+#: qml/InstallCard.qml
+msgid "Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running."
+msgstr "Android entfernt sie, samt allem, was sie auf diesem Computer gespeichert hat. Android startet kurz, falls es nicht läuft."
+
+#: qml/InstallCard.qml
+msgid "From %1, with a restore point first."
+msgstr "Aus %1, mit einem Wiederherstellungspunkt vorher."
+
+#: qml/InstallCard.qml
+msgid "From %1. This computer doesn't take restore points."
+msgstr "Aus %1. Dieser Computer legt keine Wiederherstellungspunkte an."
+
+#: qml/InstallCard.qml
+msgid "From Flathub."
+msgstr "Aus Flathub."
+
+#: qml/InstallCard.qml qml/SpaceCard.qml
+msgid "You can keep working."
+msgstr "Sie können weiterarbeiten."
+
+#: qml/InstallCard.qml
+msgid "It's in the app menu now."
+msgstr "Sie ist jetzt im App-Menü."
+
+#: qml/InstallCard.qml
+msgid "To have it back, install it again from Install an app."
+msgstr "Um sie zurückzubekommen, installieren Sie sie erneut über „App installieren“."
+
+#: qml/InstallCard.qml
+msgid "To have it back, install it again from this card."
+msgstr "Um sie zurückzubekommen, installieren Sie sie erneut über diese Karte."
+
+#: qml/InstallCard.qml
+msgid "Discover is in your apps, with Flathub's apps in it."
+msgstr "Discover ist unter Ihren Apps, mit den Apps von Flathub darin."
+
+#: qml/InstallCard.qml
+msgid "This takes a minute or two on a good connection. You can keep working."
+msgstr "Bei guter Verbindung dauert das ein bis zwei Minuten. Sie können weiterarbeiten."
+
+#: qml/InstallCard.qml
+msgid "Discover is in your apps, and Install an app now finds Flathub's apps too."
+msgstr "Discover ist unter Ihren Apps, und „App installieren“ findet jetzt auch die Apps von Flathub."
+
+#: qml/InstallCard.qml qml/SpaceCard.qml
+msgid "It keeps going with this card closed. What changed shows when it's done."
+msgstr "Es geht weiter, auch wenn diese Karte zu ist. „Was sich geändert hat“ zeigt, wann es fertig ist."
+
+#: qml/InstallCard.qml
+msgid "Stop waiting"
+msgstr "Nicht mehr warten"
+
+#: qml/InstallCard.qml
+msgid "Back to your apps"
+msgstr "Zurück zu Ihren Apps"
+
+#: qml/InstallCard.qml
+msgid "Open Discover"
+msgstr "Discover öffnen"
+
+#: qml/InstallCard.qml
+msgid "Find apps"
+msgstr "Apps suchen"
+
+#: qml/InstallCard.qml
+msgid "Find it"
+msgstr "Suchen"
+
+#: qml/InstallCard.qml qml/RestoreCard.qml
+msgid "Keep it"
+msgstr "Behalten"
+
+#: qml/InstallCard.qml
+msgid "Remove %1"
+msgstr "%1 entfernen"
+
+#: qml/InstallCard.qml
+msgid "Find another"
+msgstr "Eine andere suchen"
+
+#: qml/InstallCard.qml qml/RestoreCard.qml
+msgid "Open %1"
+msgstr "%1 öffnen"
+
+#: qml/InstallCard.qml
+msgid "What do you need?"
+msgstr "Was brauchen Sie?"
+
+#: qml/InstallCard.qml
+msgid "What do you need? A PDF editor, a photo app…"
+msgstr "Was brauchen Sie? Am besten auf Englisch: PDF editor…"
+
+#: qml/InstallCard.qml
+msgid "Which app? Its name, as the app menu shows it"
+msgstr "Welche App? Ihr Name, wie ihn das App-Menü zeigt"
+
+#: qml/InstallCard.qml
+msgid "Photo editor"
+msgstr "Fotobearbeitung"
+
+#: qml/InstallCard.qml
+msgid "PDF editor"
+msgstr "PDF-Editor"
+
+#: qml/InstallCard.qml
+msgid "Office suite"
+msgstr "Office-Paket"
+
+#: qml/InstallCard.qml
+msgid "Video player"
+msgstr "Videoplayer"
+
+#: qml/InstallCard.qml
+msgid "Password manager"
+msgstr "Passwortverwaltung"
+
+#: qml/InstallCard.qml
+msgid "Remove an app instead"
+msgstr "Stattdessen eine App entfernen"
+
+#: qml/InstallCard.qml
+msgid "Still looking at the apps on this computer…"
+msgstr "Die Apps auf diesem Computer werden noch angesehen…"
+
+#: qml/InstallCard.qml
+msgid "Still looking in %1 and Flathub…"
+msgstr "Es wird noch in %1 und Flathub gesucht…"
+
+#: qml/InstallCard.qml
+msgid "also on Flathub"
+msgstr "auch auf Flathub"
+
+#: qml/InstallCard.qml
+msgid "Install"
+msgstr "Installieren"
+
+#: qml/InstallCard.qml qml/SettingsWindow.qml
+msgid "Remove"
+msgstr "Entfernen"
+
+#: qml/InstallCard.qml
+msgid "Install %1"
+msgstr "%1 installieren"
+
+#: qml/InstallCard.qml
+msgid "The app store window, in your apps"
+msgstr "Das Fenster des App-Stores, unter Ihren Apps"
+
+#: qml/InstallCard.qml
+msgid "Where most apps come from, kept apart from the system"
+msgstr "Woher die meisten Apps kommen, getrennt vom System"
+
+#: qml/InstallCard.qml qml/SpaceCard.qml qml/UpdateCard.qml
+msgid "Restore point first"
+msgstr "Zuerst ein Wiederherstellungspunkt"
+
+#: qml/InstallCard.qml qml/RestoreCard.qml qml/SpaceCard.qml qml/UpdateCard.qml
+msgid "Needs your password"
+msgstr "Braucht Ihr Passwort"
+
+#: qml/InstallCard.qml qml/RestoreCard.qml
+msgid "Show them"
+msgstr "Zeigen"
+
+#: qml/LogTile.qml qml/UpdateCard.qml
+msgid "Show what it did"
+msgstr "Zeigen, was gemacht wurde"
+
+#: qml/ProtectorCard.qml
+msgid "today"
+msgstr "heute"
+
+#: qml/ProtectorCard.qml
+msgid "yesterday"
+msgstr "gestern"
+
+#: qml/ProtectorCard.qml
+msgid "%1 days ago"
+msgstr "vor %1 Tagen"
+
+#: qml/ProtectorCard.qml qml/TidyPicture.qml
+msgid "Downloads"
+msgstr "Downloads"
+
+#: qml/ProtectorCard.qml
+msgid "Downloads aren't checked."
+msgstr "Downloads werden nicht geprüft."
+
+#: qml/ProtectorCard.qml
+msgid "Checked for known malware as they arrive."
+msgstr "Beim Eintreffen auf bekannte Schadsoftware geprüft."
+
+#: qml/ProtectorCard.qml
+msgid "Off: downloads aren't checked."
+msgstr "Aus: Downloads werden nicht geprüft."
+
+#: qml/ProtectorCard.qml
+msgid "Turn off"
+msgstr "Ausschalten"
+
+#: qml/ProtectorCard.qml
+msgid "Starting by itself"
+msgstr "Von selbst starten"
+
+#: qml/ProtectorCard.qml
+msgid "Anything new set to start is shown here first."
+msgstr "Alles Neue, das von selbst starten soll, erscheint zuerst hier."
+
+#: qml/ProtectorCard.qml
+msgid "Off: a program could set itself to start without a word."
+msgstr "Aus: Ein Programm könnte sich selbst zum Starten eintragen, ohne etwas zu sagen."
+
+#: qml/ProtectorCard.qml qml/ReportCard.qml
+msgid "Passwords and keys"
+msgstr "Passwörter und Schlüssel"
+
+#: qml/ProtectorCard.qml
+msgid "A program reading saved browser passwords, SSH keys or the password keeper is noticed."
+msgstr "Wenn ein Programm gespeicherte Browser-Passwörter, SSH-Schlüssel oder den Passwortspeicher liest, wird das bemerkt."
+
+#: qml/ProtectorCard.qml
+msgid "Off: a program could read saved passwords without a word."
+msgstr "Aus: Ein Programm könnte unbemerkt gespeicherte Passwörter lesen."
+
+#: qml/ProtectorCard.qml
+msgid "Firewall"
+msgstr "Firewall"
+
+#: qml/ProtectorCard.qml
+msgid "Nothing on the network can connect in. Apps connect out as usual."
+msgstr "Nichts im Netzwerk kann sich hierher verbinden. Apps verbinden sich wie gewohnt nach außen."
+
+#: qml/ProtectorCard.qml
+msgid "Off: anything on the network can try to connect in."
+msgstr "Aus: Alles im Netzwerk kann versuchen, sich hierher zu verbinden."
+
+#: qml/ProtectorCard.qml
+msgid "System tightening"
+msgstr "Systemhärtung"
+
+#: qml/ProtectorCard.qml
+msgid "Kernel settings and parts a desktop never needs are locked down."
+msgstr "Kernel-Einstellungen und Teile, die ein Desktop nie braucht, sind abgeriegelt."
+
+#: qml/ProtectorCard.qml
+msgid "Off: the system's looser settings apply from the next start."
+msgstr "Aus: Ab dem nächsten Start gelten die lockereren Einstellungen des Systems."
+
+#: qml/ProtectorCard.qml
+msgid "Remote login"
+msgstr "Anmeldung aus der Ferne"
+
+#: qml/ProtectorCard.qml
+msgid "Off: no one can sign in from another computer."
+msgstr "Aus: Niemand kann sich von einem anderen Computer aus anmelden."
+
+#: qml/ProtectorCard.qml
+msgid "On, with keys only: someone holding your key can sign in from another computer."
+msgstr "An, nur mit Schlüssel: Wer Ihren Schlüssel hat, kann sich von einem anderen Computer aus anmelden."
+
+#: qml/ProtectorCard.qml
+msgid "Security check"
+msgstr "Sicherheitsprüfung"
+
+#: qml/ProtectorCard.qml
+msgid "Checking now; it takes a minute or two."
+msgstr "Wird gerade geprüft; das dauert ein bis zwei Minuten."
+
+#: qml/ProtectorCard.qml
+msgid "Not run yet. It runs by itself once a week."
+msgstr "Noch nicht gelaufen. Sie läuft einmal pro Woche von selbst."
+
+#: qml/ProtectorCard.qml
+msgid "Checked %1: nothing to fix."
+msgstr "Geprüft %1: nichts zu beheben."
+
+#: qml/ProtectorCard.qml
+msgid "Checked %1: %2 things worth a look. Health check copies them for help."
+msgstr "Geprüft %1: %2 Dinge sind einen Blick wert. Der Gesundheitscheck kopiert sie für Hilfe."
+
+#: qml/ProtectorCard.qml
+msgid "Check now"
+msgstr "Jetzt prüfen"
+
+#: qml/ProtectorCard.qml
+msgid "Hourly copies of your files"
+msgstr "Stündliche Kopien Ihrer Dateien"
+
+#: qml/ProtectorCard.qml
+msgid "The newest is from %1. Bring back a file as it was, beside the one you have now."
+msgstr "Die neueste: %1. Holen Sie eine Datei zurück, wie sie war, neben die, die Sie jetzt haben."
+
+#: qml/ProtectorCard.qml
+msgid "Bring a file back"
+msgstr "Datei zurückholen"
+
+#: qml/ProtectorCard.qml
+msgid "%1 today"
+msgstr "heute %1"
+
+#: qml/ProtectorCard.qml
+msgid "yesterday %1"
+msgstr "gestern %1"
+
+#: qml/ProtectorCard.qml
+msgid "%1 bytes"
+msgstr "%1 Byte"
+
+#: qml/ProtectorCard.qml
+msgctxt "a program that starts by itself"
+msgid "Keep it"
+msgstr "Behalten"
+
+#: qml/ProtectorCard.qml
+msgid "Allow it"
+msgstr "Erlauben"
+
+#: qml/ProtectorCard.qml
+msgid "Got it"
+msgstr "Verstanden"
+
+#: qml/ProtectorCard.qml
+msgid "Looking at Protector"
+msgstr "Protector wird angesehen"
+
+#: qml/ProtectorCard.qml
+msgid "Protector isn't running"
+msgstr "Protector läuft nicht"
+
+#: qml/ProtectorCard.qml
+msgid "1 thing to decide"
+msgstr "1 Sache zu entscheiden"
+
+#: qml/ProtectorCard.qml
+msgid "%1 things to decide"
+msgstr "%1 Dinge zu entscheiden"
+
+#: qml/ProtectorCard.qml
+msgid "Protection is partly off"
+msgstr "Der Schutz ist teilweise aus"
+
+#: qml/ProtectorCard.qml
+msgid "Protected"
+msgstr "Geschützt"
+
+#: qml/ProtectorCard.qml
+msgid "It runs underneath the desktop, as part of the system. Restarting the computer starts it again."
+msgstr "Protector läuft unter der Arbeitsfläche, als Teil des Systems. Ein Neustart des Computers startet es wieder."
+
+#: qml/ProtectorCard.qml
+msgid "From the hourly copies of your home. A file comes back beside the one you have now, never over it."
+msgstr "Aus den stündlichen Kopien Ihres persönlichen Ordners. Eine Datei kommt neben der zurück, die Sie jetzt haben, und überschreibt sie nie."
+
+#: qml/ProtectorCard.qml
+msgid "Rules and known-malware lists, no AI. Nothing it sees leaves this computer."
+msgstr "Regeln und Listen bekannter Schadsoftware, keine KI. Nichts davon verlässt diesen Computer."
+
+#: qml/ProtectorCard.qml
+msgid "Other times"
+msgstr "Andere Zeiten"
+
+#: qml/ProtectorCard.qml
+msgid "Up a folder"
+msgstr "Einen Ordner höher"
+
+#: qml/ProtectorCard.qml
+msgid "Stop it"
+msgstr "Stoppen"
+
+#: qml/ProtectorCard.qml
+msgid "a known harmful program"
+msgstr "bekanntes schädliches Programm"
+
+#: qml/ProtectorCard.qml
+msgid "Put back"
+msgstr "Zurückholen"
+
+#: qml/ProtectorCard.qml
+msgid "Delete for good"
+msgstr "Endgültig löschen"
+
+#: qml/ProtectorCard.qml
+msgid "Watching"
+msgstr "Wird überwacht"
+
+#: qml/ProtectorCard.qml
+msgid "Brought back as “%1” in %2. The file you have now wasn't touched."
+msgstr "Zurückgeholt als „%1“ in „%2“. Die Datei, die Sie jetzt haben, wurde nicht verändert."
+
+#: qml/ProtectorCard.qml
+msgid "Brought back as “%1” in your home folder. The file you have now wasn't touched."
+msgstr "Zurückgeholt als „%1“ in Ihrem persönlichen Ordner. Die Datei, die Sie jetzt haben, wurde nicht verändert."
+
+#: qml/ProtectorCard.qml
+msgid "Your files at %1"
+msgstr "Ihre Dateien, Stand %1"
+
+#: qml/ProtectorCard.qml
+msgid "Pick a time to look back to"
+msgstr "Einen Zeitpunkt wählen, zu dem Sie zurückblicken"
+
+#: qml/ProtectorCard.qml
+msgid "The newest copy"
+msgstr "Die neueste Kopie"
+
+#: qml/ProtectorCard.qml
+msgid "%1 · changed %2"
+msgstr "%1 · geändert %2"
+
+#: qml/ProtectorCard.qml
+msgid "Folder"
+msgstr "Ordner"
+
+#: qml/ProtectorCard.qml
+msgid "Bring back"
+msgstr "Zurückholen"
+
+#: qml/ReportCard.qml
+msgid "What changed lately"
+msgstr "Was sich zuletzt geändert hat"
+
+#: qml/RestoreCard.qml
+msgid "Limine's restore tool"
+msgstr "Limines Wiederherstellungswerkzeug"
+
+#: qml/RestoreCard.qml
+msgid "Looking at restore points"
+msgstr "Wiederherstellungspunkte werden angesehen"
+
+#: qml/RestoreCard.qml
+msgid "No restore points yet"
+msgstr "Noch keine Wiederherstellungspunkte"
+
+#: qml/RestoreCard.qml
+msgid "This computer doesn't take restore points"
+msgstr "Dieser Computer legt keine Wiederherstellungspunkte an"
+
+#: qml/RestoreCard.qml
+msgid "Seeing them needs your password"
+msgstr "Zum Ansehen wird Ihr Passwort gebraucht"
+
+#: qml/RestoreCard.qml
+msgid "Going back to %1"
+msgstr "Zurück zum Stand: %1"
+
+#: qml/RestoreCard.qml
+msgid "You're running restore point %1"
+msgstr "Gerade läuft Wiederherstellungspunkt %1"
+
+#: qml/RestoreCard.qml
+msgid "Clear %1 older restore points?"
+msgstr "%1 ältere Wiederherstellungspunkte entfernen?"
+
+#: qml/RestoreCard.qml
+msgid "Delete this restore point?"
+msgstr "Diesen Wiederherstellungspunkt löschen?"
+
+#: qml/RestoreCard.qml
+msgid "Deleting %1 restore points"
+msgstr "%1 Wiederherstellungspunkte werden gelöscht"
+
+#: qml/RestoreCard.qml
+msgid "Deleting the restore point"
+msgstr "Der Wiederherstellungspunkt wird gelöscht"
+
+#: qml/RestoreCard.qml
+msgid "%1 restore points"
+msgstr "%1 Wiederherstellungspunkte"
+
+#: qml/RestoreCard.qml
+msgid "1 restore point"
+msgstr "1 Wiederherstellungspunkt"
+
+#: qml/RestoreCard.qml
+msgid "Each is how the system was just before a change."
+msgstr "Jeder zeigt das System, wie es kurz vor einer Änderung war."
+
+#: qml/RestoreCard.qml
+msgid "One is taken before each update and install, when they work."
+msgstr "Vor jedem Update und jeder Installation wird einer angelegt, wenn Wiederherstellungspunkte funktionieren."
+
+#: qml/RestoreCard.qml
+msgid "One is taken before each update and install."
+msgstr "Vor jedem Update und jeder Installation wird einer angelegt."
+
+#: qml/RestoreCard.qml
+msgid "This computer isn't set up to take them."
+msgstr "Dieser Computer ist nicht dafür eingerichtet, welche anzulegen."
+
+#: qml/RestoreCard.qml
+msgid "It only reads the list; nothing changes."
+msgstr "Es wird nur die Liste gelesen, nichts wird geändert."
+
+#: qml/RestoreCard.qml
+msgid "Your own files stay as they are now."
+msgstr "Ihre eigenen Dateien bleiben, wie sie jetzt sind."
+
+#: qml/RestoreCard.qml
+msgid "Nothing is kept yet. Restarting normally comes back to how it was."
+msgstr "Noch wird nichts davon behalten. Ein normaler Neustart bringt den vorherigen Stand zurück."
+
+#: qml/RestoreCard.qml
+msgid "The newest %1 stay, so you can still go back to before the last change."
+msgstr "Die neuesten %1 bleiben, Sie können also weiterhin zum Stand vor der letzten Änderung zurück."
+
+#: qml/RestoreCard.qml
+msgid "You can't go back to the cleared ones afterwards."
+msgstr "Zu den entfernten können Sie danach nicht mehr zurück."
+
+#: qml/RestoreCard.qml
+msgid "You can't go back to it afterwards."
+msgstr "Danach können Sie nicht mehr dorthin zurück."
+
+#: qml/RestoreCard.qml
+msgid "The space comes back as it goes. You can keep working."
+msgstr "Der Platz wird dabei nach und nach frei. Sie können weiterarbeiten."
+
+#: qml/RestoreCard.qml qml/UpdateCard.qml
+msgid "Restart now"
+msgstr "Jetzt neu starten"
+
+#: qml/RestoreCard.qml
+msgid "Keep this"
+msgstr "Diesen behalten"
+
+#: qml/RestoreCard.qml
+msgid "Restart normally"
+msgstr "Normal neu starten"
+
+#: qml/RestoreCard.qml
+msgid "Clear them"
+msgstr "Entfernen"
+
+#: qml/RestoreCard.qml
+msgid "Delete it"
+msgstr "Löschen"
+
+#: qml/RestoreCard.qml
+msgid "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."
+msgstr "Der letzte Wiederherstellungspunkt konnte nicht angelegt werden. Bis das repariert ist, halten Updates und Installationen an, bevor sie etwas ändern."
+
+#: qml/RestoreCard.qml
+msgid "Automatic"
+msgstr "Automatisch"
+
+#: qml/RestoreCard.qml
+msgid "number %1"
+msgstr "Nummer %1"
+
+#: qml/RestoreCard.qml
+msgid "Delete"
+msgstr "Löschen"
+
+#: qml/RestoreCard.qml
+msgid "This computer's startup menu doesn't list restore points, so there's no safe way back from here."
+msgstr "Das Startmenü dieses Computers zeigt keine Wiederherstellungspunkte, deshalb gibt es von hier aus keinen sicheren Weg zurück."
+
+#: qml/RestoreCard.qml
+msgid "%1 can put one back."
+msgstr "%1 kann einen wiederherstellen."
+
+#: qml/RestoreCard.qml
+msgid "If everything is right, keep it with %1, the computer's own tool for it."
+msgstr "Wenn alles stimmt, behalten Sie ihn mit %1, dem Werkzeug des Computers dafür."
+
+#: qml/RestoreCard.qml
+msgid "To keep it, restart normally, then put back number %1 with Btrfs Assistant. Install an app can add it."
+msgstr "Um ihn zu behalten, starten Sie normal neu und stellen Sie dann mit Btrfs Assistant Nummer %1 wieder her. Über „App installieren“ können Sie ihn hinzufügen."
+
+#: qml/RestoreCard.qml
+msgid "%1 took each one before a change it made."
+msgstr "%1 hat jeden vor einer eigenen Änderung angelegt."
+
+#: qml/RestoreCard.qml
+msgid "The system takes one by itself before every install, removal and update."
+msgstr "Das System legt vor jeder Installation, jedem Entfernen und jedem Update von selbst einen an."
+
+#: qml/RestoreCard.qml
+msgid "%1 took %2, before changes it made; the system takes the rest by itself before every install, removal and update."
+msgstr "%1 hat %2 davon vor eigenen Änderungen angelegt; die übrigen legt das System von selbst vor jeder Installation, jedem Entfernen und jedem Update an."
+
+#: qml/RestorePointChoice.qml
+msgid "Repairing restore points"
+msgstr "Wiederherstellungspunkte werden repariert"
+
+#: qml/RestorePointChoice.qml
+msgid "No restore point could be taken"
+msgstr "Es konnte kein Wiederherstellungspunkt angelegt werden"
+
+#: qml/RestorePointChoice.qml
+msgid "Restore points work again"
+msgstr "Wiederherstellungspunkte funktionieren wieder"
+
+#: qml/RestorePointChoice.qml
+msgid "Nothing has changed yet. Go on, and one is taken first."
+msgstr "Noch wurde nichts geändert. Wenn Sie fortfahren, wird vorher einer angelegt."
+
+#: qml/RestorePointChoice.qml qml/UpdateCard.qml
+msgid "Repair restore points"
+msgstr "Wiederherstellungspunkte reparieren"
+
+#: qml/RestorePointChoice.qml
+msgid "Try the repair again"
+msgstr "Reparatur erneut versuchen"
+
+#: qml/RestorePointChoice.qml qml/UpdateCard.qml
+msgid "Carry on without one"
+msgstr "Ohne Wiederherstellungspunkt fortfahren"
+
+#: qml/RestorePointChoice.qml
+msgid "Go on with it now"
+msgstr "Jetzt fortfahren"
+
+#: qml/SettingsWindow.qml
+msgid "Split Rock Settings"
+msgstr "Split Rock – Einstellungen"
+
+#: qml/SettingsWindow.qml
+msgid "The model"
+msgstr "Das Modell"
+
+#: qml/SettingsWindow.qml
+msgid "Ask"
+msgstr "Fragen"
+
+#: qml/SettingsWindow.qml
+msgid "Answers questions about this computer, in Search's Ask tab."
+msgstr "Beantwortet Fragen zu diesem Computer, im Tab „Fragen“ der Suche."
+
+#: qml/SettingsWindow.qml
+msgid "Ask isn't on this computer. It answers here once Split Rock's Ask is installed."
+msgstr "„Fragen“ ist nicht auf diesem Computer. Es antwortet hier, sobald „Fragen“ von Split Rock installiert ist."
+
+#: qml/SettingsWindow.qml
+msgid "Ask in Search"
+msgstr "In der Suche fragen"
+
+#: qml/SettingsWindow.qml
+msgid "Answers questions in Search's Ask tab."
+msgstr "Beantwortet Fragen im Tab „Fragen“ der Suche."
+
+#: qml/SettingsWindow.qml
+msgid "Off. Search shows the Helpers alone."
+msgstr "Aus. Die Suche zeigt nur die Helfer."
+
+#: qml/SettingsWindow.qml
+msgid "Who answers"
+msgstr "Wer antwortet"
+
+#: qml/SettingsWindow.qml
+msgid "%1, with Codex for bigger fixes"
+msgstr "%1, mit Codex für größere Korrekturen"
+
+#: qml/SettingsWindow.qml
+msgid "The default. %1 answers here, private and offline once it's downloaded. A bigger fix goes to Codex only when you tap Ask Codex."
+msgstr "Die Vorgabe. %1 antwortet hier, privat und nach dem Herunterladen ohne Internet. Eine größere Korrektur geht nur an Codex, wenn Sie auf „Codex fragen“ tippen."
+
+#: qml/SettingsWindow.qml
+msgid "Codex only"
+msgstr "Nur Codex"
+
+#: qml/SettingsWindow.qml
+msgid "No download. Questions go to Codex online when you tap, on your ChatGPT plan. Warnings about scams and passwords still come from this computer."
+msgstr "Kein Herunterladen. Fragen gehen online an Codex, wenn Sie tippen, über Ihren ChatGPT-Tarif. Warnungen zu Betrug und Passwörtern kommen weiterhin von diesem Computer."
+
+#: qml/SettingsWindow.qml
+msgid "Needs Codex, which isn't installed on this computer."
+msgstr "Braucht Codex, das auf diesem Computer nicht installiert ist."
+
+#: qml/SettingsWindow.qml
+msgid "The model on this computer"
+msgstr "Das Modell auf diesem Computer"
+
+#: qml/SettingsWindow.qml
+msgid "llama.cpp, which runs it, isn't installed. Install it first."
+msgstr "llama.cpp, das es ausführt, ist nicht installiert. Installieren Sie es zuerst."
+
+#: qml/SettingsWindow.qml
+msgid "%1 · downloaded"
+msgstr "%1 · heruntergeladen"
+
+#: qml/SettingsWindow.qml
+msgid "%1% of %2"
+msgstr "%1 % von %2"
+
+#: qml/SettingsWindow.qml
+msgid "%1 · not downloaded"
+msgstr "%1 · nicht heruntergeladen"
+
+#: qml/SettingsWindow.qml
+msgid "Not downloaded"
+msgstr "Nicht heruntergeladen"
+
+#: qml/SettingsWindow.qml
+msgid "Download"
+msgstr "Herunterladen"
+
+#: qml/SettingsWindow.qml
+msgid "Codex isn't installed"
+msgstr "Codex ist nicht installiert"
+
+#: qml/SettingsWindow.qml
+msgid "Sign in with ChatGPT"
+msgstr "Mit ChatGPT anmelden"
+
+#: qml/SettingsWindow.qml
+msgid "Signed in with ChatGPT"
+msgstr "Mit ChatGPT angemeldet"
+
+#: qml/SettingsWindow.qml
+msgid "Codex isn't installed on this computer."
+msgstr "Codex ist auf diesem Computer nicht installiert."
+
+#: qml/SettingsWindow.qml
+msgid "Your plan pays for what Codex does. Split Rock never sees your account or bill."
+msgstr "Ihr Tarif bezahlt, was Codex tut. Split Rock sieht nie Ihr Konto oder Ihre Rechnung."
+
+#: qml/SettingsWindow.qml
+msgid "Codex signs you in through its own page, and your ChatGPT plan pays for what it does. Split Rock never sees your password, your account or your bill."
+msgstr "Codex meldet Sie auf seiner eigenen Seite an, und Ihr ChatGPT-Tarif bezahlt, was es tut. Split Rock sieht nie Ihr Passwort, Ihr Konto oder Ihre Rechnung."
+
+#: qml/SettingsWindow.qml
+msgid "Sign out"
+msgstr "Abmelden"
+
+#: qml/SpaceCard.qml
+msgid "Looking for space to free up"
+msgstr "Es wird nach Platz gesucht"
+
+#: qml/SpaceCard.qml
+msgid "Nothing needs clearing"
+msgstr "Nichts aufzuräumen"
+
+#: qml/SpaceCard.qml
+msgid "Freeing up space"
+msgstr "Platz wird geschaffen"
+
+#: qml/SpaceCard.qml
+msgid "Freed up %1"
+msgstr "%1 freigemacht"
+
+#: qml/SpaceCard.qml
+msgid "Freeing up space carries on by itself"
+msgstr "Es wird von selbst weiter Platz geschaffen"
+
+#: qml/SpaceCard.qml
+msgid "Freeing up space didn't finish"
+msgstr "Das Platzschaffen wurde nicht fertig"
+
+#: qml/SpaceCard.qml
+msgid "Up to %1 can come free, and more from restore points"
+msgstr "Bis zu %1 können frei werden, und mehr durch Wiederherstellungspunkte"
+
+#: qml/SpaceCard.qml
+msgid "Up to %1 can come free"
+msgstr "Bis zu %1 können frei werden"
+
+#: qml/SpaceCard.qml
+msgid "Older restore points can be cleared"
+msgstr "Ältere Wiederherstellungspunkte können entfernt werden"
+
+#: qml/SpaceCard.qml
+msgid "Pick what to clear"
+msgstr "Wählen Sie, was weg soll"
+
+#: qml/SpaceCard.qml
+msgid "Old copies, logs, crash reports and leftovers. Nothing changes until you say."
+msgstr "Alte Kopien, Protokolle, Absturzberichte und Reste. Nichts ändert sich, bevor Sie es sagen."
+
+#: qml/SpaceCard.qml qml/TidyCard.qml
+msgid "The computer was too busy. Try again in a moment."
+msgstr "Der Computer war zu beschäftigt. Versuchen Sie es gleich noch einmal."
+
+#: qml/SpaceCard.qml
+msgid "There are no leftovers worth clearing."
+msgstr "Es gibt keine Reste, bei denen sich das Aufräumen lohnt."
+
+#: qml/SpaceCard.qml qml/TidyCard.qml
+msgid "The computer was too busy to look at everything."
+msgstr "Der Computer war zu beschäftigt, um alles zu prüfen."
+
+#: qml/SpaceCard.qml
+msgid "Free up %1"
+msgstr "%1 freimachen"
+
+#: qml/SpaceCard.qml
+msgid "These %1 packages will be removed"
+msgstr "Diese %1 Pakete werden entfernt"
+
+#: qml/SpaceCard.qml
+msgid "This package will be removed"
+msgstr "Dieses Paket wird entfernt"
+
+#: qml/SpaceCard.qml qml/UpdateCard.qml
+msgid "No restore point"
+msgstr "Kein Wiederherstellungspunkt"
+
+#: qml/SpaceCard.qml
+msgid "Apps you added take %1. See which, biggest first."
+msgstr "Von Ihnen hinzugefügte Apps belegen %1. Sehen Sie, welche, die größte zuerst."
+
+#: qml/SpaceCard.qml
+msgid "Old downloads and copies, to the Trash"
+msgstr "Alte Downloads und Kopien, in den Papierkorb"
+
+#: qml/TidyCard.qml
+msgid "Looking through Downloads"
+msgstr "„Downloads“ wird durchgesehen"
+
+#: qml/TidyCard.qml
+msgid "Nothing to tidy up"
+msgstr "Nichts aufzuräumen"
+
+#: qml/TidyCard.qml
+msgid "Moving to the Trash"
+msgstr "Wird in den Papierkorb verschoben"
+
+#: qml/TidyCard.qml
+msgid "%1 files are in the Trash"
+msgstr "%1 Dateien sind im Papierkorb"
+
+#: qml/TidyCard.qml
+msgid "1 file is in the Trash"
+msgstr "1 Datei ist im Papierkorb"
+
+#: qml/TidyCard.qml
+msgid "Tidying up didn't finish"
+msgstr "Das Aufräumen wurde nicht fertig"
+
+#: qml/TidyCard.qml
+msgid "%1 can go to the Trash"
+msgstr "%1 können in den Papierkorb"
+
+#: qml/TidyCard.qml
+msgid "Pick what to move"
+msgstr "Wählen Sie, was verschoben wird"
+
+#: qml/TidyCard.qml
+msgid "Downloads and the Desktop only. Nothing moves until you say."
+msgstr "Nur „Downloads“ und die Arbeitsfläche. Nichts wird verschoben, bevor Sie es sagen."
+
+#: qml/TidyCard.qml
+msgid "No copies, installers or old files are waiting in Downloads or on the Desktop."
+msgstr "Keine Kopien, Installationsdateien oder alten Dateien liegen in „Downloads“ oder auf der Arbeitsfläche."
+
+#: qml/TidyCard.qml
+msgid "%1. Empty the Trash to free the space for good."
+msgstr "%1. Leeren Sie den Papierkorb, um den Platz endgültig freizugeben."
+
+#: qml/TidyCard.qml
+msgid "Move %1 to the Trash"
+msgstr "%1 in den Papierkorb verschieben"
+
+#: qml/TidyCard.qml
+msgid "Move to the Trash"
+msgstr "In den Papierkorb verschieben"
+
+#: qml/TidyCard.qml
+msgid "Open the Trash"
+msgstr "Papierkorb öffnen"
+
+#: qml/UpdateCard.qml
+msgid "Looking for updates"
+msgstr "Es wird nach Updates gesucht"
+
+#: qml/UpdateCard.qml
+msgid "Checking the list once more"
+msgstr "Die Liste wird noch einmal geprüft"
+
+#: qml/UpdateCard.qml
+msgid "Shuffle may need its own update first"
+msgstr "Shuffle braucht vielleicht zuerst ein eigenes Update"
+
+#: qml/UpdateCard.qml
+msgid "Everything is up to date"
+msgstr "Alles ist aktuell"
+
+#: qml/UpdateCard.qml
+msgid "Couldn't check for updates"
+msgstr "Es konnte nicht nach Updates gesucht werden"
+
+#: qml/UpdateCard.qml
+msgid "The last update was cut off"
+msgstr "Das letzte Update wurde unterbrochen"
+
+#: qml/UpdateCard.qml
+msgid "Updates wait in a restore point"
+msgstr "Updates warten, solange ein Wiederherstellungspunkt läuft"
+
+#: qml/UpdateCard.qml
+msgid "Putting it right"
+msgstr "Wird in Ordnung gebracht"
+
+#: qml/UpdateCard.qml
+msgid "Updating this computer"
+msgstr "Dieser Computer wird aktualisiert"
+
+#: qml/UpdateCard.qml
+msgid "This computer is up to date"
+msgstr "Dieser Computer ist aktuell"
+
+#: qml/UpdateCard.qml
+msgid "Updated, with some waiting for %1"
+msgstr "Aktualisiert, einiges wartet noch auf %1"
+
+#: qml/UpdateCard.qml
+msgid "The update carries on by itself"
+msgstr "Das Update läuft von selbst weiter"
+
+#: qml/UpdateCard.qml
+msgid "The update didn't finish"
+msgstr "Das Update wurde nicht fertig"
+
+#: qml/UpdateCard.qml
+msgid "Update this computer"
+msgstr "Diesen Computer aktualisieren"
+
+#: qml/UpdateCard.qml
+msgid "%1 system updates are waiting"
+msgstr "%1 System-Updates warten"
+
+#: qml/UpdateCard.qml
+msgid "1 system update is waiting"
+msgstr "1 System-Update wartet"
+
+#: qml/UpdateCard.qml
+msgid "%1 updates are waiting"
+msgstr "%1 Updates warten"
+
+#: qml/UpdateCard.qml
+msgid "1 update is waiting"
+msgstr "1 Update wartet"
+
+#: qml/UpdateCard.qml
+msgid "Checking what's new, the news from Arch, and that it's a good moment."
+msgstr "Geprüft wird, was neu ist, was Arch meldet und ob der Moment passt."
+
+#: qml/UpdateCard.qml
+msgid "Making sure nothing new arrived since you read it."
+msgstr "Es wird geprüft, ob seit dem Lesen etwas Neues dazukam."
+
+#: qml/UpdateCard.qml
+msgid "The list of what's new couldn't be fetched. Check that this computer is online, then try again."
+msgstr "Die Liste der Neuerungen ließ sich nicht abrufen. Prüfen Sie, ob dieser Computer online ist, und versuchen Sie es dann erneut."
+
+#: qml/UpdateCard.qml
+msgid "Nothing else needs doing. %1 app from the AUR has an update, which %2 leaves to you."
+msgstr "Sonst ist nichts zu tun. Für %1 App aus dem AUR gibt es ein Update, das %2 Ihnen überlässt."
+
+#: qml/UpdateCard.qml
+msgid "Nothing else needs doing. %1 apps from the AUR have updates, which %2 leaves to you."
+msgstr "Sonst ist nichts zu tun. Für %1 Apps aus dem AUR gibt es Updates, die %2 Ihnen überlässt."
+
+#: qml/UpdateCard.qml
+msgid "Nothing needs doing."
+msgstr "Es ist nichts zu tun."
+
+#: qml/UpdateCard.qml
+msgid "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+msgstr "Es hielt an, als ein Teil des Systems halb geändert war. Ihre Dateien sind sicher. Gehen Sie zum Wiederherstellungspunkt vor diesem Update zurück und aktualisieren Sie dann erneut."
+
+#: qml/UpdateCard.qml
+msgid "It stopped before it finished, so nothing can install. Put it right, then update again."
+msgstr "Es hielt an, bevor es fertig war, deshalb lässt sich nichts installieren. Bringen Sie das in Ordnung und aktualisieren Sie dann erneut."
+
+#: qml/UpdateCard.qml
+msgid "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
+msgstr "Dieser Computer wurde aus einem gestartet, und Änderungen hier sind nach einem Neustart weg. Behalten Sie ihn oder starten Sie normal neu und aktualisieren Sie dann."
+
+#: qml/UpdateCard.qml
+msgid "Clearing what it left behind."
+msgstr "Die Überreste werden aufgeräumt."
+
+#: qml/UpdateCard.qml
+msgid "1 package was updated."
+msgstr "1 Paket wurde aktualisiert."
+
+#: qml/UpdateCard.qml
+msgid "%1 packages were updated."
+msgstr "%1 Pakete wurden aktualisiert."
+
+#: qml/UpdateCard.qml
+msgid "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
+msgstr "Es geht weiter, auch wenn diese Karte zu ist, und der Computer bleibt so lange wach. „Was sich geändert hat“ zeigt, wann es fertig ist."
+
+#: qml/UpdateCard.qml
+msgid "%1 to download."
+msgstr "%1 herunterzuladen."
+
+#: qml/UpdateCard.qml
+msgid "No app you use changes."
+msgstr "Keine App, die Sie benutzen, ändert sich."
+
+#: qml/UpdateCard.qml
+msgid "%1 for the system"
+msgstr "%1 für das System"
+
+#: qml/UpdateCard.qml
+msgid "%1 apps"
+msgstr "%1 Apps"
+
+#: qml/UpdateCard.qml
+msgid "1 app"
+msgstr "1 App"
+
+#: qml/UpdateCard.qml
+msgctxt "between two amounts"
+msgid "and"
+msgstr "und"
+
+#: qml/UpdateCard.qml
+msgid "%1 to download"
+msgstr "%1 herunterzuladen"
+
+#: qml/UpdateCard.qml
+msgid "Put it right"
+msgstr "In Ordnung bringen"
+
+#: qml/UpdateCard.qml
+msgid "Update anyway"
+msgstr "Trotzdem aktualisieren"
+
+#: qml/UpdateCard.qml
+msgid "Update the rest"
+msgstr "Den Rest aktualisieren"
+
+#: qml/UpdateCard.qml
+msgid "Update apps"
+msgstr "Apps aktualisieren"
+
+#: qml/UpdateCard.qml
+msgid "Update apps only"
+msgstr "Nur Apps aktualisieren"
+
+#: qml/UpdateCard.qml
+msgid "The list changed since you looked. Read it again before updating."
+msgstr "Die Liste hat sich geändert, seit Sie nachgesehen haben. Lesen Sie sie vor dem Update noch einmal."
+
+#: qml/UpdateCard.qml
+msgid "Big pieces in this update"
+msgstr "Große Teile in diesem Update"
+
+#: qml/UpdateCard.qml
+msgid "Waiting for %1's build"
+msgstr "Wartet auf die Version für %1"
+
+#: qml/UpdateCard.qml
+msgid "Show what's waiting"
+msgstr "Zeigen, was wartet"
+
+#: qml/UpdateCard.qml
+msgid "Ready now"
+msgstr "Jetzt bereit"
+
+#: qml/UpdateCard.qml
+msgid "Everything this installs"
+msgstr "Alles, was dabei installiert wird"
+
+#: qml/UpdateCard.qml
+msgid "System parts"
+msgstr "Systemteile"
+
+#: qml/UpdateCard.qml
+msgid "%1 items"
+msgstr "%1 Elemente"
+
+#: qml/UpdateCard.qml
+msgid "1 item"
+msgstr "1 Element"
+
+#: qml/UpdateCard.qml
+msgid "Restart after"
+msgstr "Danach neu starten"
+
+#: qml/UpdateCard.qml
+msgid "1 update is still waiting for %1's build. Open Update again once it's out."
+msgstr "1 Update wartet noch auf die Version für %1. Öffnen Sie „Aktualisieren“ wieder, sobald sie da ist."
+
+#: qml/UpdateCard.qml
+msgid "%1 updates are still waiting for %2's build. Open Update again once it's out."
+msgstr "%1 Updates warten noch auf die Version für %2. Öffnen Sie „Aktualisieren“ wieder, sobald sie da ist."
+
+#: qml/UpdateCard.qml
+msgid "Nothing needs a restart: it's safe to carry on as you are."
+msgstr "Kein Neustart nötig: Sie können einfach weitermachen."
+
+#: qml/UpdateCard.qml
+msgid "%1 settings files have a new version beside yours. Yours were kept."
+msgstr "Zu %1 Einstellungsdateien liegt eine neue Version neben Ihren. Ihre wurden behalten."
+
+#: qml/UpdateCard.qml
+msgid "Not running since: %1. Health check shows what stopped."
+msgstr "Seitdem gestoppt: %1. Der Gesundheitscheck zeigt, was stehen blieb."
+
+#: qml/UpdateCard.qml
+msgid "new"
+msgstr "neu"
+
+#: qml/WindowBar.qml
+msgid "%1, window menu"
+msgstr "%1, Fenstermenü"
+
+#: qml/WindowBar.qml
+msgid "Minimize"
+msgstr "Minimieren"
+
+#: qml/WindowBar.qml
+msgid "Maximize"
+msgstr "Maximieren"
+
+#: qml/WindowBar.qml
+msgid "Restore size"
+msgstr "Größe wiederherstellen"
+
+# What the Helpers write (src/app/said.txt).
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "today"
+msgstr "heute"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "yesterday"
+msgstr "gestern"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 days ago"
+msgstr "vor %1 Tagen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the desktop"
+msgstr "die Arbeitsfläche"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the window manager"
+msgstr "die Fensterverwaltung"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the password keeper"
+msgstr "die Passwortverwaltung"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the desktop's background helper"
+msgstr "der Hintergrunddienst der Arbeitsfläche"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the desktop's file picker"
+msgstr "die Dateiauswahl der Arbeitsfläche"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Battery"
+msgstr "Akku"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It reports a fault: %1. Keep an eye on it while it charges."
+msgstr "Er meldet einen Fehler: %1. Behalten Sie ihn beim Laden im Auge."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Holds %1% of its original charge. It runs out sooner than it did new."
+msgstr "Fasst noch %1 % der ursprünglichen Ladung. Er ist schneller leer als am Anfang."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Holds %1% of its original charge."
+msgstr "Fasst noch %1 % der ursprünglichen Ladung."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Copy for help"
+msgstr "Für Hilfe kopieren"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Ask about it"
+msgstr "Danach fragen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Ask about them"
+msgstr "Danach fragen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Services"
+msgstr "Dienste"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Everything that runs in the background started."
+msgstr "Alles, was im Hintergrund läuft, ist gestartet."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "One didn't start: %1."
+msgstr "Einer ist nicht gestartet: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 didn't start: %2."
+msgstr "%1 sind nicht gestartet: %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Space"
+msgstr "Speicherplatz"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 free of %2."
+msgstr "%1 von %2 frei."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Free up space"
+msgstr "Platz schaffen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Drive"
+msgstr "Laufwerk"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive reports a problem. Copy your files somewhere safe soon."
+msgstr "Das Laufwerk meldet ein Problem. Kopieren Sie Ihre Dateien bald an einen sicheren Ort."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It reports %1% of its life used."
+msgstr "Laut eigener Angabe sind %1 % seiner Lebensdauer verbraucht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It reports no problems."
+msgstr "Es meldet keine Probleme."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Updates"
+msgstr "Updates"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last updated %1."
+msgstr "Zuletzt aktualisiert: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restore points"
+msgstr "Wiederherstellungspunkte"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You're running restore point %1. Changes to the system are gone after a restart unless you keep it."
+msgstr "Der Computer läuft gerade mit Wiederherstellungspunkt %1. Änderungen am System sind nach einem Neustart weg, außer Sie behalten ihn."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer doesn't take them, so a bad update can't be gone back from."
+msgstr "Dieser Computer legt keine an. Nach einem schlechten Update gibt es also kein Zurück."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The last one couldn't be taken (%1). Updates and installs stop before changing anything until one can be."
+msgstr "Der letzte konnte nicht angelegt werden (%1). Bis das wieder geht, halten Updates und Installationen an, bevor sie etwas ändern."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The last one couldn't be taken (%1): the drive was too full. Updates and installs stop before changing anything until one can be."
+msgstr "Der letzte konnte nicht angelegt werden (%1): Das Laufwerk war zu voll. Bis das wieder geht, halten Updates und Installationen an, bevor sie etwas ändern."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The place they are kept is gone, so none can be taken. Updates and installs stop before changing anything until one can be."
+msgstr "Der Ort, an dem sie aufbewahrt werden, ist weg, deshalb kann keiner angelegt werden. Bis das wieder geht, halten Updates und Installationen an, bevor sie etwas ändern."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Repair them"
+msgstr "Reparieren"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 kept; the newest is from %2."
+msgstr "%1 aufbewahrt; der neueste: %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "See them"
+msgstr "Ansehen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Taken before each change."
+msgstr "Vor jeder Änderung wird einer angelegt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Settings files"
+msgstr "Einstellungsdateien"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update brought a newer version of 1 system settings file."
+msgstr "Ein Update hat eine neuere Version von 1 System-Einstellungsdatei mitgebracht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Updates brought newer versions of %1 system settings files."
+msgstr "Updates haben neuere Versionen von %1 System-Einstellungsdateien mitgebracht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Yours stay in use, which is usual; it matters only if something stops working."
+msgstr "Ihre bleiben in Gebrauch, das ist üblich. Wichtig wird es nur, wenn etwas nicht mehr funktioniert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Crashes"
+msgstr "Abstürze"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing crashed this week."
+msgstr "Diese Woche ist nichts abgestürzt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 this week: %1."
+msgstr "1 diese Woche: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 this week: %2."
+msgstr "%1 diese Woche: %2."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the desktop (%1)"
+msgstr "die Arbeitsfläche (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the window manager (%1)"
+msgstr "die Fensterverwaltung (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the password keeper (%1)"
+msgstr "die Passwortverwaltung (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the desktop's background helper (%1)"
+msgstr "der Hintergrunddienst der Arbeitsfläche (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the desktop's file picker (%1)"
+msgstr "die Dateiauswahl der Arbeitsfläche (%1)"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old copies"
+msgstr "Alte Kopien"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Copies of past updates take %1."
+msgstr "Kopien früherer Updates belegen %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restart"
+msgstr "Neu starten"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restart finishes the last update. Until then, some devices and apps may not work."
+msgstr "Ein Neustart schließt das letzte Update ab. Bis dahin funktionieren manche Geräte und Apps vielleicht nicht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Installing"
+msgstr "Installieren"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update was cut off and left part of the system half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+msgstr "Ein Update wurde unterbrochen und hat einen Teil des Systems halb geändert zurückgelassen. Ihre Dateien sind sicher. Gehen Sie zum Wiederherstellungspunkt vor diesem Update zurück und aktualisieren Sie dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update or install was cut off, so nothing else can install until it's put right."
+msgstr "Ein Update oder eine Installation wurde unterbrochen. Bis das in Ordnung gebracht ist, lässt sich nichts anderes installieren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put it right"
+msgstr "In Ordnung bringen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Installed apps"
+msgstr "Installierte Apps"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The list of what's installed has a problem."
+msgstr "Die Liste der installierten Apps hat ein Problem."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The list of what's installed has %1 problems."
+msgstr "Die Liste der installierten Apps hat %1 Probleme."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Security check"
+msgstr "Sicherheitsprüfung"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The weekly security check last ran %1."
+msgstr "Die wöchentliche Sicherheitsprüfung lief zuletzt: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open Protector"
+msgstr "Protector öffnen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The weekly security check found one thing worth a look."
+msgstr "Die wöchentliche Sicherheitsprüfung hat eine Sache gefunden, die einen Blick wert ist."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The weekly security check found %1 things worth a look."
+msgstr "Die wöchentliche Sicherheitsprüfung hat %1 Dinge gefunden, die einen Blick wert sind."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Checked %1; nothing to fix."
+msgstr "Geprüft: %1. Nichts zu beheben."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old downloads"
+msgstr "Alte Downloads"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 files you downloaded over three months ago and haven't opened since take %2."
+msgstr "%1 Dateien, die Sie vor über drei Monaten heruntergeladen und seitdem nicht geöffnet haben, belegen %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Show them"
+msgstr "Anzeigen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the Plasma desktop"
+msgstr "die Plasma-Arbeitsfläche"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the Plasma desktop %1"
+msgstr "die Plasma-Arbeitsfläche %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the Linux kernel"
+msgstr "der Linux-Kernel"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the Linux kernel %1"
+msgstr "der Linux-Kernel %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the graphics drivers"
+msgstr "die Grafiktreiber"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the NVIDIA driver"
+msgstr "der NVIDIA-Treiber"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the devices' firmware"
+msgstr "die Firmware der Geräte"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the system's core services"
+msgstr "die Grunddienste des Systems"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "sound"
+msgstr "Ton"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the network"
+msgstr "das Netzwerk"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "printing"
+msgstr "Drucken"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 more"
+msgstr "%1 weitere"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 others"
+msgstr "%1 weitere"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Look, colors and fonts"
+msgstr "Aussehen, Farben und Schriften"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Go back"
+msgstr "Zurückgehen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back %1"
+msgstr "Rückgängig gemacht: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Tried from a card, and it didn't work"
+msgstr "Über eine Karte versucht, hat nicht geklappt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Made from a card; putting it back didn't work"
+msgstr "Über eine Karte gemacht; das Rückgängigmachen hat nicht geklappt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Made from a card you approved, at %1"
+msgstr "Über eine Karte gemacht, die Sie bestätigt haben, um %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undo"
+msgstr "Rückgängig"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 part of the system updated"
+msgstr "1 Systemteil aktualisiert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 part of the system installed"
+msgstr "1 Systemteil installiert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 part of the system removed"
+msgstr "1 Systemteil entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 parts of the system updated"
+msgstr "%1 Systemteile aktualisiert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 parts of the system installed"
+msgstr "%1 Systemteile installiert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 parts of the system removed"
+msgstr "%1 Systemteile entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Updated %1"
+msgstr "Aktualisiert: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Installed %1"
+msgstr "Installiert: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removed %1"
+msgstr "Entfernt: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing a person would notice by name"
+msgstr "Nichts, was man dem Namen nach kennt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Including %1"
+msgstr "Darunter %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "And 1 part of the system"
+msgstr "Und 1 Systemteil"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "And %1 parts of the system"
+msgstr "Und %1 Systemteile"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 updated"
+msgstr "%1 aktualisiert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "From Flathub"
+msgstr "Aus Flathub"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Go back to the %1 you had before?"
+msgstr "Zurück zur vorherigen Version von %1?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It updated %1 at %2."
+msgstr "Aktualisiert: %1, %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Needs your password."
+msgstr "Braucht Ihr Passwort."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "No password needed."
+msgstr "Kein Passwort nötig."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The version before"
+msgstr "Die Version davor"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 as it was before %2"
+msgstr "%1 wie vor %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your next update brings the new version again"
+msgstr "Ihr nächstes Update bringt die neue Version wieder"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Apps from Flathub"
+msgstr "Apps aus Flathub"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "installed %1"
+msgstr "installiert: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "removed %1"
+msgstr "entfernt: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "updated %1"
+msgstr "aktualisiert: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Settings saved by you or the desktop"
+msgstr "Einstellungen, von Ihnen oder der Arbeitsfläche gespeichert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Back as it was"
+msgstr "Wieder wie vorher"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back"
+msgstr "Zurücksetzen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put it back as it was?"
+msgstr "Auf den vorherigen Stand zurücksetzen?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1, at %2 %3."
+msgstr "%1, %3 um %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Goes back as it was before %1"
+msgstr "Wird wieder wie vor %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What changed keeps it, with Undo, like every change from a card"
+msgstr "„Was sich geändert hat“ merkt es sich, mit „Rückgängig“, wie jede Änderung über eine Karte"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open in Settings"
+msgstr "In den Einstellungen öffnen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Stopped working: %1"
+msgstr "Funktioniert nicht mehr: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A background service, %1"
+msgstr "Ein Hintergrunddienst, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A background service of yours, %1"
+msgstr "Einer Ihrer Hintergrunddienste, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Said \"%1\""
+msgstr "Meldete „%1“"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Start it again"
+msgstr "Wieder starten"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Start %1 again?"
+msgstr "%1 wieder starten?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It stopped %1 at %2."
+msgstr "Gestoppt: %1, %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It's part of the system, so it needs your password."
+msgstr "Es gehört zum System und braucht deshalb Ihr Passwort."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It said nothing about why"
+msgstr "Es gab keinen Grund an"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What it said last"
+msgstr "Was es zuletzt meldete"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing to undo"
+msgstr "Nichts rückgängig zu machen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It only starts the service again"
+msgstr "Es startet nur den Dienst wieder"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restart finishes the last update"
+msgstr "Ein Neustart schließt das letzte Update ab"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A new Linux kernel is installed; until a restart, some devices and apps may not work"
+msgstr "Ein neuer Linux-Kernel ist installiert; bis zu einem Neustart funktionieren manche Geräte und Apps vielleicht nicht"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Through Protector, at %1"
+msgstr "Über Protector, um %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Tried through Protector, and it didn't work"
+msgstr "Über Protector versucht, hat nicht geklappt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Putting it back: %1"
+msgstr "Wird zurückgesetzt: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Putting it back"
+msgstr "Zurücksetzen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back as it was. Undo is on its row, at the top."
+msgstr "Wieder wie vorher. „Rückgängig“ steht in der Zeile ganz oben."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can't be started from here: the system's part of %1 isn't installed as it should be."
+msgstr "Es lässt sich von hier nicht starten: Der Systemteil von %1 ist nicht richtig installiert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Starting %1 again"
+msgstr "%1 wird wieder gestartet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is running again."
+msgstr "%1 läuft wieder."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It wasn't started: the password wasn't given."
+msgstr "Nicht gestartet: Das Passwort wurde nicht eingegeben."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 stopped again. Copy for help has what it said."
+msgstr "%1 ist wieder stehen geblieben. „Für Hilfe kopieren“ enthält die Meldung."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 stopped again. It said: %2"
+msgstr "%1 ist wieder stehen geblieben. Meldung: %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can't go back from here: the system's part of %1 isn't installed as it should be."
+msgstr "Von hier geht es nicht zurück: Der Systemteil von %1 ist nicht richtig installiert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Taking %1 back to the version before"
+msgstr "%1 geht zur Version davor zurück"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is back to the version before."
+msgstr "%1 ist wieder bei der Version davor."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It didn't go back: the password wasn't given."
+msgstr "Nicht zurückgegangen: Das Passwort wurde nicht eingegeben."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Going back"
+msgstr "Zurückgehen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer was too busy to look at everything, so some changes may be missing. Look again in a moment."
+msgstr "Dieser Computer war zu beschäftigt, um alles zu prüfen, deshalb fehlen vielleicht Änderungen. Sehen Sie gleich noch einmal nach."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Windows and effects"
+msgstr "Fenster und Effekte"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Window rules"
+msgstr "Fensterregeln"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Panels and desktop widgets"
+msgstr "Leisten und Widgets"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Plasma style"
+msgstr "Plasma-Stil"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Mouse, touchpad and pointer"
+msgstr "Maus, Touchpad und Zeiger"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Keyboard layout"
+msgstr "Tastaturbelegung"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Keyboard shortcuts"
+msgstr "Kurzbefehle"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Power and sleep"
+msgstr "Energie und Standby"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Screen lock"
+msgstr "Bildschirmsperre"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Notifications"
+msgstr "Benachrichtigungen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Default apps"
+msgstr "Standard-Apps"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "File search"
+msgstr "Dateisuche"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Password storage"
+msgstr "Passwortspeicher"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Apps that start at sign-in"
+msgstr "Apps, die beim Anmelden starten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Background services"
+msgstr "Hintergrunddienste"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Accessibility"
+msgstr "Barrierefreiheit"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Date and time"
+msgstr "Datum und Uhrzeit"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Language and region"
+msgstr "Sprache und Region"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Displays"
+msgstr "Bildschirme"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 set to %2"
+msgstr "%1: jetzt %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 back to the default, from %2"
+msgstr "%1: wieder Standard, vorher %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 changed from %2 to %3"
+msgstr "%1: von %2 zu %3"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Built-in screen"
+msgstr "Eingebauter Bildschirm"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Screen on %1"
+msgstr "Bildschirm an %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 × %2 at %3 Hz"
+msgstr "%1 × %2 bei %3 Hz"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "upright"
+msgstr "aufrecht"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "turned left"
+msgstr "nach links gedreht"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "upside down"
+msgstr "auf dem Kopf"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "turned right"
+msgstr "nach rechts gedreht"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Digital clock"
+msgstr "Digitaluhr"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Application launcher"
+msgstr "Anwendungsstarter"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Application menu"
+msgstr "Anwendungsmenü"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Task manager"
+msgstr "Fensterleiste"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "System tray"
+msgstr "Systemleiste"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Show desktop"
+msgstr "Arbeitsfläche anzeigen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Spacer"
+msgstr "Abstandshalter"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Sticky note"
+msgstr "Notizzettel"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Audio volume"
+msgstr "Lautstärke"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Networks"
+msgstr "Netzwerke"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Disks and devices"
+msgstr "Laufwerke und Geräte"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Folder view"
+msgstr "Ordneransicht"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "web links"
+msgstr "Weblinks"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "web pages"
+msgstr "Webseiten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "email links"
+msgstr "E-Mail-Links"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "text files"
+msgstr "Textdateien"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "pictures (%1)"
+msgstr "Bilder (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "videos (%1)"
+msgstr "Videos (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "music (%1)"
+msgstr "Musik (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "none"
+msgstr "keine"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "never"
+msgstr "nie"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "1 hour"
+msgstr "1 Stunde"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 hours"
+msgstr "%1 Stunden"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "1 minute"
+msgstr "1 Minute"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 minutes"
+msgstr "%1 Minuten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 seconds"
+msgstr "%1 Sekunden"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "not set"
+msgstr "nicht gesetzt"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "empty"
+msgstr "leer"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the default"
+msgstr "Standard"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "true"
+msgstr "ja"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "false"
+msgstr "nein"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1: %2"
+msgstr "%1: %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1: %2 to %3"
+msgstr "%1: %2, jetzt %3"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1: scale %2 to %3"
+msgstr "%1: Skalierung %2, jetzt %3"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1: resolution changed"
+msgstr "%1: Auflösung geändert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 turned on"
+msgstr "%1: eingeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 turned off"
+msgstr "%1: ausgeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "With %1"
+msgstr "Mit %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 moved"
+msgstr "%1: verschoben"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Was at %1, now at %2"
+msgstr "Vorher bei %1, jetzt bei %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Was %1, now %2"
+msgstr "Vorher %1, jetzt %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shortcut added for %1"
+msgstr "Kurzbefehl hinzugefügt für %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Now %1"
+msgstr "Jetzt %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shortcut for %1 removed"
+msgstr "Kurzbefehl für %1 entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Was %1"
+msgstr "Vorher %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shortcut for %1 changed"
+msgstr "Kurzbefehl für %1 geändert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Wallpaper changed"
+msgstr "Hintergrundbild geändert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A panel was added"
+msgstr "Eine Leiste wurde hinzugefügt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A panel was removed"
+msgstr "Eine Leiste wurde entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Added the %1 widget"
+msgstr "Widget hinzugefügt: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removed the %1 widget"
+msgstr "Widget entfernt: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A widget changed to %1"
+msgstr "Ein Widget geändert zu %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 effect turned on"
+msgstr "Effekt %1 eingeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 effect turned off"
+msgstr "Effekt %1 ausgeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Night Light turned on"
+msgstr "Nachtlicht eingeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Night Light turned off"
+msgstr "Nachtlicht ausgeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Night Light: %1"
+msgstr "Nachtlicht: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Colors"
+msgstr "Farben"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Global theme"
+msgstr "Globales Design"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Icons"
+msgstr "Symbole"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Accent color changed"
+msgstr "Akzentfarbe geändert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Font changed"
+msgstr "Schrift geändert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Pointer: %1 to %2"
+msgstr "Zeiger: %1, jetzt %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Pointer size: %1 to %2"
+msgstr "Zeigergröße: %1, jetzt %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Keyboard layouts changed"
+msgstr "Tastaturbelegungen geändert"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Plugged in"
+msgstr "Am Netz"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "On low battery"
+msgstr "Bei schwachem Akku"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "On battery"
+msgstr "Im Akkubetrieb"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "screen turns off"
+msgstr "Bildschirm geht aus"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "screen dims"
+msgstr "Bildschirm wird dunkler"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "computer sleeps"
+msgstr "Computer geht in Standby"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1, the %2 after %3"
+msgstr "%1: %2, Zeit: %3"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Was after %1"
+msgstr "Vorher: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Locking by itself turned on"
+msgstr "Automatisches Sperren eingeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Locking by itself turned off"
+msgstr "Automatisches Sperren ausgeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Screen no longer locks by itself"
+msgstr "Bildschirm sperrt sich nicht mehr von selbst"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Screen locks after %1"
+msgstr "Bildschirm sperrt sich nach: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Was: never"
+msgstr "Vorher: nie"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Locking after sleep turned on"
+msgstr "Sperren nach dem Standby eingeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Locking after sleep turned off"
+msgstr "Sperren nach dem Standby ausgeschaltet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Default app for %1 changed"
+msgstr "Standard-App geändert für: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 and %2 more"
+msgstr "%1 und %2 weitere"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "under 1 MB"
+msgstr "unter 1 MB"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was changed: it couldn't be written in the notebook first. %1"
+msgstr "Nichts wurde geändert: Es ließ sich vorher nicht im Notizbuch festhalten. %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waiting for your password"
+msgstr "Wartet auf Ihr Passwort"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restore points work again."
+msgstr "Wiederherstellungspunkte funktionieren wieder."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The password prompt was closed, so nothing was repaired."
+msgstr "Die Passwortabfrage wurde geschlossen, deshalb wurde nichts repariert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is too full for a restore point. Free up some space, then try again."
+msgstr "Das Laufwerk ist zu voll für einen Wiederherstellungspunkt. Schaffen Sie etwas Platz und versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The computer was started from a restore point, which can't be changed. Restart it as usual, then try again."
+msgstr "Der Computer wurde aus einem Wiederherstellungspunkt gestartet, und der lässt sich nicht ändern. Starten Sie ihn normal neu und versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "They couldn't be repaired, and nothing else was changed."
+msgstr "Sie ließen sich nicht reparieren, und sonst wurde nichts geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Getting ready: %1 packages"
+msgstr "Vorbereitung: %1 Pakete"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Getting ready"
+msgstr "Vorbereitung"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Checking what's new"
+msgstr "Es wird geprüft, was neu ist"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Downloading %1"
+msgstr "%1 wird heruntergeladen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Downloading"
+msgstr "Wird heruntergeladen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Checking it's genuine"
+msgstr "Es wird geprüft, ob alles echt ist"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Checking there's room"
+msgstr "Es wird geprüft, ob genug Platz ist"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Finishing up"
+msgstr "Wird abgeschlossen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Installing %1"
+msgstr "Installation von %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Removing %1"
+msgstr "Entfernen von %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The password prompt was closed, so nothing was changed."
+msgstr "Die Passwortabfrage wurde geschlossen, deshalb wurde nichts geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 couldn't start: this computer has no password prompt for it."
+msgstr "%1 konnte nicht starten: Dieser Computer hat dafür keine Passwortabfrage."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is still running. It carries on by itself, and What changed shows when it's done."
+msgstr "%1 läuft noch. Es geht von selbst weiter, und „Was sich geändert hat“ zeigt, wann es fertig ist."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only inputOS's own shelf and Flathub install from here, and this needs %1, so nothing was installed."
+msgstr "Von hier installieren nur das eigene Regal von inputOS und Flathub. Das hier braucht %1, deshalb wurde nichts installiert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The computer was started from a restore point, so nothing was changed. Keep it from Restore points, or restart as usual, then try again."
+msgstr "Der Computer wurde aus einem Wiederherstellungspunkt gestartet, deshalb wurde nichts geändert. Behalten Sie ihn unter „Wiederherstellungspunkte“ oder starten Sie normal neu und versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is too full for a restore point, so nothing was changed. Free up some space, or carry on without one: then this can't be gone back from."
+msgstr "Das Laufwerk ist zu voll für einen Wiederherstellungspunkt, deshalb wurde nichts geändert. Schaffen Sie etwas Platz, oder machen Sie ohne einen weiter: Dann gibt es hiervon kein Zurück."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "One is taken before each change, so it can be gone back from. This one couldn't be, so nothing was changed. Carry on without one and this change can't be gone back from."
+msgstr "Vor jeder Änderung wird einer angelegt, damit man zurückgehen kann. Diesmal ging das nicht, deshalb wurde nichts geändert. Wenn Sie ohne einen weitermachen, gibt es von dieser Änderung kein Zurück."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It needs newer parts of the system than this computer has and wouldn't open, so it wasn't installed. Update this computer, then try again."
+msgstr "Es braucht neuere Systemteile, als dieser Computer hat, und würde sich nicht öffnen, deshalb wurde es nicht installiert. Aktualisieren Sie diesen Computer und versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There wasn't enough free space to check that it opens here, so nothing was installed. Free up some space, then try again."
+msgstr "Es war nicht genug Platz frei, um zu prüfen, ob es sich hier öffnet, deshalb wurde nichts installiert. Schaffen Sie etwas Platz und versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be checked that it opens on this computer, so nothing was installed. Update this computer, then try again."
+msgstr "Es ließ sich nicht prüfen, ob es sich auf diesem Computer öffnet, deshalb wurde nichts installiert. Aktualisieren Sie diesen Computer und versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It needs newer parts of the system than this computer has and wouldn't open, so it wasn't installed. Those parts are waiting for %1's matching build: it can install once Update brings them. If Flathub has it, that one can install now."
+msgstr "Es braucht neuere Systemteile, als dieser Computer hat, und würde sich nicht öffnen, deshalb wurde es nicht installiert. Diese Teile warten auf die passende Version für %1: Es lässt sich installieren, sobald „Aktualisieren“ sie mitbringt. Falls Flathub es hat, lässt sich das von dort jetzt installieren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Another change is still running, so nothing was changed. Try again when it has finished; What changed shows when it's done."
+msgstr "Eine andere Änderung läuft noch, deshalb wurde nichts geändert. Versuchen Sie es erneut, wenn sie fertig ist; „Was sich geändert hat“ zeigt es an."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Something else was installing, so nothing was changed. Try again when it has finished. If nothing is, open Update: it can put right one that was cut off."
+msgstr "Etwas anderes wurde gerade installiert, deshalb wurde nichts geändert. Versuchen Sie es erneut, wenn es fertig ist. Falls nichts läuft, öffnen Sie „Aktualisieren“: Dort lässt sich eine unterbrochene Installation in Ordnung bringen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The disk filled up during the download, so nothing was changed. Free up some space and try again."
+msgstr "Das Laufwerk wurde beim Herunterladen voll, deshalb wurde nichts geändert. Schaffen Sie etwas Platz und versuchen Sie es erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer's list of apps is older than the one online, so nothing was changed. Update this computer, then try again."
+msgstr "Die App-Liste dieses Computers ist älter als die im Internet, deshalb wurde nichts geändert. Aktualisieren Sie diesen Computer und versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing could be downloaded. Check the internet connection and try again; nothing was changed."
+msgstr "Nichts ließ sich herunterladen. Prüfen Sie die Internetverbindung und versuchen Sie es erneut; nichts wurde geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There wasn't enough free space, so nothing was changed."
+msgstr "Es war nicht genug Platz frei, deshalb wurde nichts geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An earlier update was cut off and left part of the system half changed, so nothing was changed now. Open Update for what to do."
+msgstr "Ein früheres Update wurde unterbrochen und hat einen Teil des Systems halb geändert zurückgelassen, deshalb wurde jetzt nichts geändert. Öffnen Sie „Aktualisieren“; dort steht, was zu tun ist."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Some packages couldn't be checked as genuine, so nothing was installed. This is usually the security keys being out of date."
+msgstr "Bei einigen Paketen ließ sich nicht prüfen, ob sie echt sind, deshalb wurde nichts installiert. Meist sind dann die Sicherheitsschlüssel veraltet."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A download didn't match its maker's signature, so nothing was installed. Usually it was cut short. The bad copy has been cleared away: try again. If it happens again, try later: the server may be at fault."
+msgstr "Ein Download passte nicht zur Signatur seines Herstellers, deshalb wurde nichts installiert. Meist wurde er abgebrochen. Die fehlerhafte Kopie ist entfernt: Versuchen Sie es erneut. Passiert es wieder, versuchen Sie es später: Vielleicht liegt es am Server."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Two packages wanted the same file, so nothing was installed."
+msgstr "Zwei Pakete wollten dieselbe Datei, deshalb wurde nichts installiert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Other apps on this computer need it, so nothing was removed."
+msgstr "Andere Apps auf diesem Computer brauchen es, deshalb wurde nichts entfernt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Something installed on this computer is in the way, often an app from outside the official shelf. Nothing was installed."
+msgstr "Etwas, das auf diesem Computer installiert ist, steht im Weg, oft eine App von außerhalb des offiziellen Angebots. Nichts wurde installiert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 was stopped."
+msgstr "%1: gestoppt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 didn't finish. Nothing more was changed; the system's log has what happened."
+msgstr "%1: nicht fertig geworden. Sonst wurde nichts geändert; im Protokoll des Systems steht, was passiert ist."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 could not be started."
+msgstr "%1 ließ sich nicht starten."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "The update"
+msgstr "Das Update"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Freeing up space"
+msgstr "Platz schaffen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Adding the app store"
+msgstr "App-Store hinzufügen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Installing %1 of %2: %3"
+msgstr "Installation %1 von %2: %3"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removing %1 of %2: %3"
+msgstr "Entfernen %1 von %2: %3"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Today, %1"
+msgstr "Heute, %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Yesterday, %1"
+msgstr "Gestern, %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "today, %1"
+msgstr "heute, %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "yesterday, %1"
+msgstr "gestern, %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Hourly restore point"
+msgstr "Stündlicher Wiederherstellungspunkt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When the computer started"
+msgstr "Beim Start des Computers"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before updating the computer"
+msgstr "Vor dem Aktualisieren des Computers"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before freeing up space"
+msgstr "Vor dem Platzschaffen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before installing %1"
+msgstr "Vor dem Installieren von %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before removing %1"
+msgstr "Vor dem Entfernen von %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before updating %1"
+msgstr "Vor dem Aktualisieren von %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before a change: %1"
+msgstr "Vor einer Änderung: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before installing a community app"
+msgstr "Vor dem Installieren einer Community-App"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before installing a downloaded package"
+msgstr "Vor dem Installieren eines heruntergeladenen Pakets"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Before removing apps"
+msgstr "Vor dem Entfernen von Apps"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restore point"
+msgstr "Wiederherstellungspunkt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The computer clears old ones by itself and keeps the newest %1."
+msgstr "Der Computer entfernt alte von selbst und behält die neuesten %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The computer clears old ones by itself and keeps the newest %1, plus %2 marked important, such as those before a new kernel."
+msgstr "Der Computer entfernt alte von selbst und behält die neuesten %1, dazu %2 als wichtig markierte, etwa die vor einem neuen Kernel."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Pick the one from %1, number %2."
+msgstr "Wählen Sie diesen: %1, Nummer %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "To keep it, restart normally and install Btrfs Assistant: it puts a restore point back."
+msgstr "Um ihn zu behalten, starten Sie normal neu und installieren Sie Btrfs Assistant: Damit kommt man zu einem Wiederherstellungspunkt zurück."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restart the computer."
+msgstr "Starten Sie den Computer neu."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "In the startup menu, open Snapshots."
+msgstr "Öffnen Sie im Startmenü des Computers „Snapshots“."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Look around. Nothing is kept until you say so: restarting normally comes back to now."
+msgstr "Sehen Sie sich um. Nichts wird behalten, bis Sie es sagen: Ein normaler Neustart bringt Sie zum jetzigen Stand zurück."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "In the startup menu, open the snapshots entry."
+msgstr "Öffnen Sie im Startmenü des Computers den Eintrag für Snapshots."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Then start the line below its date."
+msgstr "Starten Sie dann die Zeile unter seinem Datum."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The computer was too busy to read the list. Nothing changed."
+msgstr "Der Computer war zu beschäftigt, um die Liste zu lesen. Nichts hat sich geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The list wasn't shown, because the password box was closed. Nothing changed."
+msgstr "Die Liste wurde nicht gezeigt, weil das Passwortfenster geschlossen wurde. Nichts hat sich geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The list couldn't be read just now. Nothing changed."
+msgstr "Die Liste ließ sich gerade nicht lesen. Nichts hat sich geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was deleted: it couldn't be written in the notebook first. %1"
+msgstr "Nichts wurde gelöscht: Es ließ sich vorher nicht im Notizbuch festhalten. %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was deleted, because the password box was closed."
+msgstr "Nichts wurde gelöscht, weil das Passwortfenster geschlossen wurde."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The restore points couldn't be deleted. Nothing more was changed."
+msgstr "Die Wiederherstellungspunkte ließen sich nicht löschen. Sonst wurde nichts geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 came free."
+msgstr "%1 wurden frei."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restore point %1 is deleted."
+msgstr "Wiederherstellungspunkt %1 ist gelöscht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 older restore points are deleted."
+msgstr "%1 ältere Wiederherstellungspunkte sind gelöscht."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Manual pages"
+msgstr "Handbuchseiten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Startup menu (%1)"
+msgstr "Startmenü des Computers (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "The system's core (Linux)"
+msgstr "Der Kern des Systems (Linux)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Device firmware"
+msgstr "Geräte-Firmware"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Spell checking (Hunspell)"
+msgstr "Rechtschreibprüfung (Hunspell)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Graphics drivers (%1)"
+msgstr "Grafiktreiber (%1)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Sound (PipeWire)"
+msgstr "Ton (PipeWire)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Network connections"
+msgstr "Netzwerkverbindungen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Plasma desktop"
+msgstr "Plasma-Arbeitsfläche"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A new Linux kernel"
+msgstr "Ein neuer Linux-Kernel"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Linux kernel"
+msgstr "Linux-Kernel"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Linux kernel (LTS)"
+msgstr "Linux-Kernel (LTS)"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "NVIDIA graphics drivers"
+msgstr "NVIDIA-Grafiktreiber"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Graphics drivers"
+msgstr "Grafiktreiber"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Device firmware files"
+msgstr "Firmware-Dateien der Geräte"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "System services"
+msgstr "Systemdienste"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "The core system library"
+msgstr "Die zentrale Systembibliothek"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "KWin, which draws the windows"
+msgstr "KWin, das die Fenster zeichnet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Qt, which apps are drawn with"
+msgstr "Qt, womit Apps gezeichnet werden"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Small update"
+msgstr "Kleines Update"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "New"
+msgstr "Neu"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "new build"
+msgstr "neuer Build"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Some updates are waiting for %1"
+msgstr "Einige Updates warten auf %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System updates are waiting for %1"
+msgstr "System-Updates warten auf %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is out, and %2's matching build isn't yet."
+msgstr "%1 ist erschienen, die passende Version für %2 noch nicht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 are out, and %2's matching build isn't yet."
+msgstr "%1 sind erschienen, die passende Version für %2 noch nicht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Until it is, %1 and everything built on it stay as they are, so Cards, Search and Status keep working."
+msgstr "Bis dahin bleiben %1 und alles, was darauf aufbaut, wie sie sind, damit Karten, Suche und Status weiter funktionieren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Until it is, %1 and everything built on them stay as they are, so Cards, Search and Status keep working."
+msgstr "Bis dahin bleiben %1 und alles, was darauf aufbaut, wie sie sind, damit Karten, Suche und Status weiter funktionieren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Until it is, %1 and everything built on it stay as they are."
+msgstr "Bis dahin bleiben %1 und alles, was darauf aufbaut, wie sie sind."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Until it is, %1 and everything built on them stay as they are."
+msgstr "Bis dahin bleiben %1 und alles, was darauf aufbaut, wie sie sind."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Everything else can update now."
+msgstr "Alles andere lässt sich jetzt aktualisieren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Parts that use %1"
+msgstr "Teile, die %1 benutzen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A restore point is taken first."
+msgstr "Vorher wird ein Wiederherstellungspunkt angelegt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When %1's build is out, usually within a few hours, Update brings the waiting ones too."
+msgstr "Sobald die Version für %1 da ist, meist in wenigen Stunden, bringt „Aktualisieren“ auch die wartenden mit."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "When %1's build is out, Update brings the waiting ones too."
+msgstr "Sobald die Version für %1 da ist, bringt „Aktualisieren“ auch die wartenden mit."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Everything in this system update is tied to %1, so it all waits, so Cards, Search and Status keep working."
+msgstr "Alles in diesem System-Update hängt mit %1 zusammen, deshalb wartet es ganz, damit Karten, Suche und Status weiter funktionieren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Everything in this system update is tied to %1, so it all waits."
+msgstr "Alles in diesem System-Update hängt mit %1 zusammen, deshalb wartet es ganz."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your apps can update now."
+msgstr "Ihre Apps lassen sich jetzt aktualisieren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Everything else in this update"
+msgstr "Alles andere in diesem Update"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System updates resume once %1's build is out, usually within a few hours."
+msgstr "System-Updates gehen weiter, sobald die Version für %1 da ist, meist in wenigen Stunden."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System updates resume once %1's build is out."
+msgstr "System-Updates gehen weiter, sobald die Version für %1 da ist."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Open Update again then."
+msgstr "Öffnen Sie dann „Aktualisieren“ wieder."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Apps: %1"
+msgstr "Apps: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "app"
+msgstr "App"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 app"
+msgstr "1 App"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 apps"
+msgstr "%1 Apps"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 package"
+msgstr "1 Paket"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 packages"
+msgstr "%1 Pakete"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The rest of the system"
+msgstr "Der Rest des Systems"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The rest of the system, like %1"
+msgstr "Der Rest des Systems, zum Beispiel %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Something is installing right now, so nothing was changed. Try again when it has finished."
+msgstr "Gerade wird etwas installiert, deshalb wurde nichts geändert. Versuchen Sie es erneut, wenn es fertig ist."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be put right, and nothing was changed."
+msgstr "Es ließ sich nicht in Ordnung bringen, und nichts wurde geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An earlier update was cut off and left part of the system half changed. Health check says what to ask."
+msgstr "Ein früheres Update wurde unterbrochen und hat einen Teil des Systems halb geändert zurückgelassen. Der Gesundheitscheck sagt, was Sie fragen können."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer was started from a restore point, so updates wait. Keep it from Restore points, or restart as usual, then update."
+msgstr "Dieser Computer wurde aus einem Wiederherstellungspunkt gestartet, deshalb warten Updates. Behalten Sie ihn unter „Wiederherstellungspunkte“ oder starten Sie normal neu, und aktualisieren Sie dann."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update or install was cut off, so nothing can install until it's put right. Open Update to do that."
+msgstr "Ein Update oder eine Installation wurde unterbrochen. Bis das in Ordnung gebracht ist, lässt sich nichts installieren. Öffnen Sie dafür „Aktualisieren“."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "inputOS is checking what the last update left when it was cut off. Try again in a few minutes."
+msgstr "inputOS prüft, was das letzte Update bei der Unterbrechung zurückgelassen hat. Versuchen Sie es in ein paar Minuten erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Something else is installing right now. Try again when it has finished."
+msgstr "Gerade wird etwas anderes installiert. Versuchen Sie es erneut, wenn es fertig ist."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Only %1 is free, and an update needs room to unpack. Free up some space first."
+msgstr "Nur %1 sind frei, und ein Update braucht Platz zum Entpacken. Schaffen Sie zuerst etwas Platz."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Space is getting low: %1 free."
+msgstr "Der Platz wird knapp: %1 frei."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Plug in first: the battery is at %1%, and an update that stops halfway can leave the computer unable to start."
+msgstr "Schließen Sie zuerst das Netzteil an: Der Akku steht bei %1 %, und ein Update, das mittendrin abbricht, kann dazu führen, dass der Computer nicht mehr startet."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Plugging in is safer. The battery is at %1%."
+msgstr "Mit Netzteil ist es sicherer. Der Akku steht bei %1 %."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer doesn't take restore points, so this update can't be gone back from."
+msgstr "Dieser Computer legt keine Wiederherstellungspunkte an, deshalb gibt es von diesem Update kein Zurück."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This brings KDE Plasma %1. Check Shuffle has its update for Plasma %1 first, or parts of Shuffle may not start after the restart."
+msgstr "Das bringt KDE Plasma %1. Prüfen Sie zuerst, ob Shuffle sein Update für Plasma %1 hat, sonst starten Teile von Shuffle nach dem Neustart vielleicht nicht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This brings KWin %1, which draws the windows. Check Shuffle has its update for it first, or Shuffle's Cards may not start after the restart."
+msgstr "Das bringt KWin %1, das die Fenster zeichnet. Prüfen Sie zuerst, ob Shuffle sein Update dafür hat, sonst starten die Karten von Shuffle nach dem Neustart vielleicht nicht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Arch posted a notice since your last update. Read it first: some updates need a step by hand."
+msgstr "Arch hat seit Ihrem letzten Update einen Hinweis veröffentlicht. Lesen Sie ihn zuerst: Manche Updates brauchen einen Schritt von Hand."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Arch posted %1 notices since your last update. Read them first: some updates need a step by hand."
+msgstr "Arch hat seit Ihrem letzten Update %1 Hinweise veröffentlicht. Lesen Sie sie zuerst: Manche Updates brauchen einen Schritt von Hand."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Something new arrived that's tied to the updates still waiting, so nothing was changed. Open Update again to see what can go ahead now."
+msgstr "Es ist etwas Neues dazugekommen, das mit den noch wartenden Updates zusammenhängt, deshalb wurde nichts geändert. Öffnen Sie „Aktualisieren“ wieder, um zu sehen, was jetzt geht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Some updates are waiting for %1's matching build, so nothing was changed. Open Update again to update the rest."
+msgstr "Einige Updates warten auf die passende Version für %1, deshalb wurde nichts geändert. Öffnen Sie „Aktualisieren“ wieder, um den Rest zu aktualisieren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Some updates haven't reached the download server yet, so nothing was changed. Try again in a few hours."
+msgstr "Einige Updates sind noch nicht auf dem Download-Server angekommen, deshalb wurde nichts geändert. Versuchen Sie es in ein paar Stunden erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Looking over the computer"
+msgstr "Der Computer wird durchgesehen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Updating your apps"
+msgstr "Ihre Apps werden aktualisiert"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "this system"
+msgstr "diesem System"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Web app"
+msgstr "Web-App"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Android app"
+msgstr "Android-App"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Installed on this computer"
+msgstr "Auf diesem Computer installiert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is part of Android, so it stays."
+msgstr "%1 gehört zu Android und bleibt deshalb."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "No package on this computer owns %1, so nothing was removed."
+msgstr "Kein Paket auf diesem Computer gehört zu %1, deshalb wurde nichts entfernt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is part of what the system runs on, so it stays."
+msgstr "Das System braucht %1 zum Laufen, deshalb bleibt es."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was removed: it couldn't be checked whether the system runs on %1."
+msgstr "Nichts wurde entfernt: Es ließ sich nicht prüfen, ob das System %1 zum Laufen braucht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Getting it from Flathub"
+msgstr "Wird von Flathub geholt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The browser that installed %1 couldn't be told from its entry, so nothing was removed."
+msgstr "Aus dem Eintrag von %1 ging nicht hervor, welcher Browser es installiert hat, deshalb wurde nichts entfernt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 opened: tap ⋮ at its top right, then Uninstall %1"
+msgstr "%1 ist offen: Tippen Sie oben rechts auf ⋮, dann auf „%1 deinstallieren“"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removing it"
+msgstr "Wird entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 stays: Uninstall wasn't picked from its menu."
+msgstr "%1 bleibt: „Deinstallieren“ wurde im Menü nicht gewählt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Fetching the list of apps"
+msgstr "Die App-Liste wird geholt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Adding Flathub's apps"
+msgstr "Die Apps von Flathub werden hinzugefügt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "and %1 more"
+msgstr "und %1 weitere"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Clearing old versions of installed apps"
+msgstr "Alte Versionen installierter Apps werden entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Trimming the system logs"
+msgstr "Die Systemprotokolle werden gekürzt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Clearing crash reports"
+msgstr "Absturzberichte werden entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removing parts nothing uses"
+msgstr "Teile, die nichts mehr benutzt, werden entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Clearing old cache files"
+msgstr "Alte Zwischenspeicherdateien werden entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Clearing community apps' build files"
+msgstr "Build-Dateien von Community-Apps werden entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Emptying the trash"
+msgstr "Der Papierkorb wird geleert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removing app parts nothing uses"
+msgstr "App-Teile, die nichts mehr benutzt, werden entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Clearing older restore points"
+msgstr "Ältere Wiederherstellungspunkte werden entfernt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old versions of installed apps"
+msgstr "Alte Versionen installierter Apps"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Copies kept from earlier updates. The copy of each app you're using now always stays."
+msgstr "Aufbewahrte Kopien früherer Updates. Die Kopie der Version, die Sie jetzt benutzen, bleibt immer."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "no longer installed"
+msgstr "nicht mehr installiert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "an older copy"
+msgstr "eine ältere Kopie"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 older copies"
+msgstr "%1 ältere Kopien"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System parts"
+msgstr "Systemteile"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 item"
+msgstr "1 Element"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 items"
+msgstr "%1 Elemente"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 part"
+msgstr "1 Teil"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 parts"
+msgstr "%1 Teile"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Unfinished app downloads"
+msgstr "Unvollständige App-Downloads"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Left by updates that stopped partway. Nothing installed uses them."
+msgstr "Übrig von abgebrochenen Updates. Nichts Installiertes benutzt sie."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Unfinished downloads"
+msgstr "Unvollständige Downloads"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Parts nothing uses"
+msgstr "Teile, die nichts mehr benutzt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Installed for an app since removed. Only the ones listed are removed, each by name. Tools and files for building software always stay."
+msgstr "Für eine App installiert, die inzwischen entfernt ist. Nur die aufgeführten werden entfernt, jeder mit Namen. Werkzeuge und Dateien zum Bauen von Software bleiben immer."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your apps' log"
+msgstr "Protokoll Ihrer Apps"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System log"
+msgstr "Systemprotokoll"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System logs"
+msgstr "Systemprotokolle"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Records of what the computer did. The most recent stay."
+msgstr "Aufzeichnungen darüber, was der Computer getan hat. Die neuesten bleiben."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Crash reports"
+msgstr "Absturzberichte"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Saved when an app crashed. Only needed to report that crash."
+msgstr "Gespeichert, als eine App abstürzte. Nur nötig, um diesen Absturz zu melden."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Old cache files"
+msgstr "Alte Zwischenspeicherdateien"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Apps' spare copies, over a month old. Some may still be in use; apps make or download those again."
+msgstr "Zwischenkopien der Apps, über einen Monat alt. Manche werden vielleicht noch benutzt; die Apps erstellen oder laden sie dann neu."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Apps' spare copies, unused for a month. Apps make them again when needed."
+msgstr "Zwischenkopien der Apps, seit einem Monat unbenutzt. Die Apps erstellen sie bei Bedarf neu."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Community apps' build files"
+msgstr "Build-Dateien von Community-Apps"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Left from building community apps. Fetched again for the next update."
+msgstr "Übrig vom Bauen der Community-Apps. Sie werden für das nächste Update neu geholt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Trash"
+msgstr "Papierkorb"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 thing you deleted. Emptied for good."
+msgstr "1 Sache, die Sie gelöscht haben. Nach dem Leeren endgültig weg."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 things you deleted. Emptied for good."
+msgstr "%1 Sachen, die Sie gelöscht haben. Nach dem Leeren endgültig weg."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "App parts nothing uses"
+msgstr "App-Teile, die nichts mehr benutzt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Shared parts left by apps from Discover or Flathub that are gone."
+msgstr "Gemeinsame Teile von Apps aus Discover oder Flathub, die nicht mehr da sind."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 of %2. The newest %3 always stay, so you can still go back to before the last change. How much comes free shows once they're gone."
+msgstr "%1 von %2. Die neuesten %3 bleiben immer, damit Sie noch vor die letzte Änderung zurückgehen können. Wie viel frei wird, zeigt sich, wenn sie weg sind."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Older restore points"
+msgstr "Ältere Wiederherstellungspunkte"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is too full for a restore point, so nothing was changed. Clear something else with the unused parts to make room, or carry on without one."
+msgstr "Das Laufwerk ist zu voll für einen Wiederherstellungspunkt, deshalb wurde nichts geändert. Räumen Sie neben den unbenutzten Teilen noch etwas anderes weg, um Platz zu schaffen, oder machen Sie ohne einen weiter."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Measuring what came free"
+msgstr "Es wird gemessen, was frei wurde"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Some of it is still held by restore points, which keep their own copy of what they saw. It comes free as the computer clears old ones by itself."
+msgstr "Ein Teil wird noch von Wiederherstellungspunkten gehalten, die ihre eigene Kopie davon behalten. Er wird frei, wenn der Computer alte von selbst entfernt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The parts nothing uses were left: no restore point could be taken before removing them."
+msgstr "Die unbenutzten Teile sind geblieben: Vor dem Entfernen ließ sich kein Wiederherstellungspunkt anlegen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 holds %2."
+msgstr "%1 enthält %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 hold %2."
+msgstr "%1 enthalten %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Installers you've used"
+msgstr "Benutzte Installationsdateien"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Copies"
+msgstr "Kopien"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Not opened in 30 days"
+msgstr "Seit 30 Tagen nicht geöffnet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Screenshots"
+msgstr "Bildschirmfotos"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Folders"
+msgstr "Ordner"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The same as %1"
+msgstr "Dasselbe wie %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows only"
+msgstr "Nur für Windows"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Kept: you run it from here"
+msgstr "Bleibt: Sie starten es von hier"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is installed"
+msgstr "%1 ist installiert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Last opened %1"
+msgstr "Zuletzt geöffnet: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "changed %1"
+msgstr "geändert: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Folder"
+msgstr "Ordner"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "1 file"
+msgstr "1 Datei"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1 files"
+msgstr "%1 Dateien"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 Windows program, which doesn't run here"
+msgstr "1 Windows-Programm, das hier nicht läuft"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 Windows programs, which don't run here"
+msgstr "%1 Windows-Programme, die hier nicht laufen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 for apps already installed, or for Windows"
+msgstr "%1 für schon installierte Apps oder für Windows"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 for apps already installed"
+msgstr "%1 für schon installierte Apps"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Kept: apps you run from here"
+msgstr "Bleiben: Apps, die Sie von hier starten"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "\"%1\", the same as the one it copies"
+msgstr "„%1“, dasselbe wie das Original"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 like \"%2\", the same as the one they copy"
+msgstr "%1 wie „%2“, dasselbe wie das Original"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Look before you tick"
+msgstr "Sehen Sie nach, bevor Sie es auswählen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1."
+msgstr "%1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 in %2"
+msgstr "%1 in %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 in %2 and in %3"
+msgstr "%1 in %2 und in %3"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 on the Desktop"
+msgstr "%1 auf der Arbeitsfläche"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 in %2 and on the Desktop"
+msgstr "%1 in %2 und auf der Arbeitsfläche"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Downloads"
+msgstr "„Downloads“"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "1 folder, with all it holds. Look before you tick"
+msgstr "1 Ordner mit allem, was darin ist. Sehen Sie nach, bevor Sie ihn auswählen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 folders, each with all it holds. Look before you tick"
+msgstr "%1 Ordner, jeder mit allem, was darin ist. Sehen Sie nach, bevor Sie sie auswählen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was moved: it couldn't be written in the notebook first. %1"
+msgstr "Nichts wurde verschoben: Es ließ sich vorher nicht im Notizbuch festhalten. %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 couldn't be moved."
+msgstr "%1: ließ sich nicht verschieben."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing could be moved to the Trash. The files may have moved, or the Trash may be on another drive."
+msgstr "Nichts ließ sich in den Papierkorb verschieben. Die Dateien liegen vielleicht woanders, oder der Papierkorb ist auf einem anderen Laufwerk."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Marking it as seen"
+msgstr "Als gesehen markieren"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Keeping it"
+msgstr "Behalten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Stopping it"
+msgstr "Stoppen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Repairing restore points"
+msgstr "Wiederherstellungspunkte reparieren"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Starting it again"
+msgstr "Wieder starten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Deleting it"
+msgstr "Löschen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Turning the firewall on"
+msgstr "Firewall einschalten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Turning the firewall off"
+msgstr "Firewall ausschalten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Turning remote login on"
+msgstr "Anmeldung aus der Ferne einschalten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Turning remote login off"
+msgstr "Anmeldung aus der Ferne ausschalten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Tightening the system"
+msgstr "Das System abriegeln"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Loosening the system"
+msgstr "Die Abriegelung des Systems lockern"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Turning it on"
+msgstr "Einschalten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Turning it off"
+msgstr "Ausschalten"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Running the security check"
+msgstr "Sicherheitsprüfung ausführen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Protector isn't running, so nothing was changed."
+msgstr "Protector läuft nicht, deshalb wurde nichts geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That didn't go through: %1."
+msgstr "Das hat nicht geklappt: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 didn't finish; nothing more was changed."
+msgstr "„%1“ wurde nicht fertig; sonst wurde nichts geändert."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Finding the hourly copies"
+msgstr "Stündliche Kopien suchen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Looking in the copy"
+msgstr "In der Kopie nachsehen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Bringing it back"
+msgstr "Zurückholen"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "your SSH or signing keys"
+msgstr "Ihre SSH- oder Signaturschlüssel"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "the desktop's saved passwords"
+msgstr "die gespeicherten Passwörter der Arbeitsfläche"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "a browser's saved passwords and sign-ins"
+msgstr "die gespeicherten Passwörter und Anmeldungen eines Browsers"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 read %2"
+msgstr "%1 hat gelesen: %2"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System tightening on, as inputOS starts"
+msgstr "System abgeriegelt, wie inputOS startet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Protector saw many more of these this hour"
+msgstr "Protector hat in dieser Stunde noch viele davon gesehen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "More than %1 warnings of one kind came in an hour, so Protector stopped saying each one. Look in Protector."
+msgstr "In einer Stunde kamen mehr als %1 Warnungen derselben Art, deshalb meldet Protector nicht mehr jede einzeln. Sehen Sie in Protector nach."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Brought back %1 from an hourly copy"
+msgstr "%1 aus einer stündlichen Kopie zurückgeholt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Deleted %1 for good"
+msgstr "%1 endgültig gelöscht"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A background service was changed"
+msgstr "Ein Hintergrunddienst wurde geändert"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A new background service was added"
+msgstr "Ein neuer Hintergrunddienst kam dazu"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” now starts with the computer, for everyone on it. If you didn't add it, stop it; you can put it back from Protector."
+msgstr "„%1“ startet jetzt mit dem Computer, für alle, die ihn benutzen. Wenn Sie das nicht hinzugefügt haben, stoppen Sie es; in Protector können Sie es zurückholen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 will start when you sign in"
+msgstr "%1 startet, wenn Sie sich anmelden"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An app you installed set itself to start each time you sign in."
+msgstr "Eine App, die Sie installiert haben, hat sich zum Starten bei jeder Anmeldung eingetragen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A program you may not know will start when you sign in"
+msgstr "Ein Programm, das Sie vielleicht nicht kennen, startet bei Ihrer Anmeldung"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” runs a program from outside the app store and the system: %2. If you didn't set this up, stop it; you can put it back from Protector."
+msgstr "„%1“ startet ein Programm, das weder aus dem App-Store noch vom System kommt: %2. Wenn Sie das nicht eingerichtet haben, stoppen Sie es; in Protector können Sie es zurückholen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Something is loading itself into every program"
+msgstr "Etwas lädt sich in jedes Programm"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is set to load into every program that starts. Hidden malware does this; ordinary apps don't. Get help before you sign in to anything."
+msgstr "%1 ist so eingetragen, dass es in jedes startende Programm geladen wird. Versteckte Schadsoftware macht das, gewöhnliche Apps nicht. Holen Sie sich Hilfe, bevor Sie sich irgendwo anmelden."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A second administrator account appeared"
+msgstr "Ein zweites Administratorkonto ist aufgetaucht"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A new account, %1, was added"
+msgstr "Ein neues Konto kam dazu: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” has the administrator's full rights. If you didn't make it, get help before signing in again."
+msgstr "„%1“ hat alle Rechte des Administrators. Wenn Sie es nicht angelegt haben, holen Sie sich Hilfe, bevor Sie sich wieder anmelden."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Someone can now sign in to this computer as %1. If you didn't add them, remove the account in %2."
+msgstr "Jemand kann sich jetzt als %1 an diesem Computer anmelden. Wenn Sie das Konto nicht hinzugefügt haben, entfernen Sie es unter %2."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” stopped working"
+msgstr "„%1“ funktioniert nicht mehr"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A part of the system that runs in the background (%1) stopped. Starting it again usually brings it back; if it stops again, Health check shows what it said last."
+msgstr "Ein Teil des Systems, der im Hintergrund läuft (%1), ist stehen geblieben. Meist hilft es, ihn wieder zu starten; bleibt er erneut stehen, zeigt der Gesundheitscheck seine letzte Meldung."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The hourly copies of your files stopped"
+msgstr "Die stündlichen Kopien Ihrer Dateien haben aufgehört"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The newest is from %1, so a file changed or deleted since then can't be brought back from Protector."
+msgstr "Die neueste ist von %1. Eine seitdem geänderte oder gelöschte Datei lässt sich also nicht über Protector zurückholen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There are none yet, so a file changed or deleted can't be brought back from Protector."
+msgstr "Es gibt noch keine. Eine geänderte oder gelöschte Datei lässt sich also nicht über Protector zurückholen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is reporting errors"
+msgstr "Das Laufwerk meldet Fehler"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The system's drive (%1) counted %2 read or write errors. Copy your files somewhere safe soon, then open Health check."
+msgstr "Das Systemlaufwerk (%1) hat %2 Lese- oder Schreibfehler gezählt. Kopieren Sie Ihre Dateien bald an einen sicheren Ort und öffnen Sie dann den Gesundheitscheck."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update was cut off"
+msgstr "Ein Update wurde unterbrochen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update stopped part way, so nothing can be installed or updated until it's put right. Open Update to do that."
+msgstr "Ein Update ist mittendrin stehen geblieben. Bis das in Ordnung gebracht ist, lässt sich nichts installieren oder aktualisieren. Öffnen Sie dafür „Aktualisieren“."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restore points have stopped"
+msgstr "Es werden keine Wiederherstellungspunkte mehr angelegt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The drive is too full to take one, so a change stopped before it changed anything, and updates and installs will too. Free up some space."
+msgstr "Das Laufwerk ist zu voll, um einen anzulegen. Eine Änderung hat deshalb angehalten, bevor sie etwas geändert hat, und so geht es auch Updates und Installationen. Schaffen Sie etwas Platz."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "One couldn't be taken, so a change stopped before it changed anything, and updates and installs will too until they're repaired."
+msgstr "Einer ließ sich nicht anlegen. Eine Änderung hat deshalb angehalten, bevor sie etwas geändert hat, und so geht es auch Updates und Installationen, bis das repariert ist."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Repair restore points"
+msgstr "Wiederherstellungspunkte reparieren"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” is an installer from the web"
+msgstr "„%1“ ist eine Installationsdatei aus dem Internet"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Apps from Flathub and inputOS's own shelf are checked before they reach you; this one isn't. Protector found nothing known in it, but run it only if you trust where it came from. Most apps are in Install an app."
+msgstr "Apps aus Flathub und dem eigenen Regal von inputOS werden geprüft, bevor sie zu Ihnen kommen; diese hier nicht. Protector hat darin nichts Bekanntes gefunden, aber starten Sie sie nur, wenn Sie der Quelle vertrauen. Die meisten Apps finden Sie unter „App installieren“."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Protector set a harmful download aside"
+msgstr "Protector hat einen schädlichen Download beiseitegelegt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” matches %2, a known harmful program, so it was moved where it can't run. Nothing else was touched. You can put it back from Protector."
+msgstr "„%1“ passt zu %2, einem bekannten schädlichen Programm, und wurde deshalb dorthin verschoben, wo es nicht starten kann. Sonst wurde nichts angerührt. In Protector können Sie es zurückholen."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "a listed signature"
+msgstr "einer bekannten Signatur"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A harmful download couldn't be set aside"
+msgstr "Ein schädlicher Download ließ sich nicht beiseitelegen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "“%1” matches %2, a known harmful program, but it couldn't be moved (%3). Don't open it; delete it from Downloads."
+msgstr "„%1“ passt zu %2, einem bekannten schädlichen Programm, ließ sich aber nicht verschieben (%3). Öffnen Sie es nicht; löschen Sie es aus „Downloads“."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Needs the system's audit service, which isn't running."
+msgstr "Braucht den Prüfdienst des Systems, und der läuft nicht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 (%2) opened %3, which only the program they belong to should read. Programs that steal passwords do exactly this. If you don't know why it did, get help before signing in to anything."
+msgstr "%1 (%2) hat %3 geöffnet. Das sollte nur das Programm lesen, zu dem es gehört. Genau das tun Programme, die Passwörter stehlen. Wenn Sie nicht wissen, warum, holen Sie sich Hilfe, bevor Sie sich irgendwo anmelden."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "ClamAV isn't installed."
+msgstr "ClamAV ist nicht installiert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Update this computer"
+msgstr "Diesen Computer aktualisieren"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Remote login on"
+msgstr "Anmeldung aus der Ferne ein"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Remote login off"
+msgstr "Anmeldung aus der Ferne aus"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System tightening on"
+msgstr "System abgeriegelt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "System tightening off"
+msgstr "System nicht mehr abgeriegelt"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Firewall on"
+msgstr "Firewall ein"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Firewall off"
+msgstr "Firewall aus"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Put back a file Protector set aside"
+msgstr "Eine von Protector beiseitegelegte Datei zurückholen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Delete a file Protector set aside"
+msgstr "Eine von Protector beiseitegelegte Datei löschen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Change Protector's settings"
+msgstr "Einstellungen von Protector ändern"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Keep something Protector asked about"
+msgstr "Etwas behalten, wonach Protector gefragt hat"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Stop a program starting by itself"
+msgstr "Ein Programm am Starten von selbst hindern"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Protector: %1 on"
+msgstr "Protector: %1 ein"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Protector: %1 off"
+msgstr "Protector: %1 aus"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "downloads"
+msgstr "Downloads"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That folder isn't in this copy."
+msgstr "Dieser Ordner ist nicht in dieser Kopie."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That file isn't in this copy."
+msgstr "Diese Datei ist nicht in dieser Kopie."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That copy is gone."
+msgstr "Diese Kopie gibt es nicht mehr."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There wasn't room to bring it back."
+msgstr "Für das Zurückholen war kein Platz."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Another change is still being made."
+msgstr "Eine andere Änderung läuft noch."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That change is not in the record."
+msgstr "Diese Änderung steht nicht in den Aufzeichnungen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That change can't be undone automatically."
+msgstr "Diese Änderung lässt sich nicht automatisch rückgängig machen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That change can't be undone here: %1."
+msgstr "Diese Änderung lässt sich hier nicht rückgängig machen: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was put back: %1 has changed since."
+msgstr "Nichts wurde zurückgesetzt: %1 hat sich seitdem geändert."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "under 1 GB"
+msgstr "unter 1 GB"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "about %1 GB"
+msgstr "etwa %1 GB"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer has %1 GB of memory and a graphics chip that can run it, so it gets the larger model, which makes fewer mistakes."
+msgstr "Dieser Computer hat %1 GB Arbeitsspeicher und einen passenden Grafikchip, deshalb bekommt er das größere Modell, das weniger Fehler macht."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It runs on this computer's own memory and graphics. Bigger fixes can still go to Codex."
+msgstr "Es läuft auf dem Speicher und der Grafik dieses Computers. Größere Korrekturen können weiterhin an Codex gehen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There's no model to download for this computer."
+msgstr "Für diesen Computer gibt es kein Modell zum Herunterladen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This model can't be checked yet, so it isn't downloaded."
+msgstr "Dieses Modell lässt sich noch nicht prüfen, deshalb wird es nicht heruntergeladen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The folder for the model couldn't be made."
+msgstr "Der Ordner für das Modell ließ sich nicht anlegen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The download needs %1 free, plus a little room to spare. Free up space first."
+msgstr "Der Download braucht %1 freien Platz und etwas Reserve. Schaffen Sie zuerst Platz."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The download didn't finish. Check the internet connection, then try again; it carries on where it stopped."
+msgstr "Der Download wurde nicht fertig. Prüfen Sie die Internetverbindung und versuchen Sie es erneut; es geht dort weiter, wo es aufgehört hat."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The model couldn't be saved: %1"
+msgstr "Das Modell ließ sich nicht speichern: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The download came out the wrong size."
+msgstr "Der Download hat die falsche Größe."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The download didn't match the model's fingerprint."
+msgstr "Der Download passt nicht zum Fingerabdruck des Modells."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Try again."
+msgstr "Versuchen Sie es erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The model couldn't be put in place."
+msgstr "Das Modell ließ sich nicht an seinen Platz bringen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex isn't installed on this computer."
+msgstr "Codex ist auf diesem Computer nicht installiert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex can't be kept to its own folder on this computer, which lacks the sandbox it runs in (bubblewrap)."
+msgstr "Codex lässt sich auf diesem Computer nicht auf seinen eigenen Ordner beschränken: Die geschützte Umgebung dafür (bubblewrap) fehlt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Signing in didn't finish. You can try again."
+msgstr "Die Anmeldung wurde nicht fertig. Sie können es erneut versuchen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Done: %1."
+msgstr "Fertig: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That didn't work: %1. Nothing else was changed."
+msgstr "Das hat nicht geklappt: %1. Sonst wurde nichts geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "That didn't work: %1"
+msgstr "Das hat nicht geklappt: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undone: %1."
+msgstr "Rückgängig gemacht: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The undo didn't work: %1."
+msgstr "Das Rückgängigmachen hat nicht geklappt: %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex couldn't be given a folder of its own."
+msgstr "Codex ließ sich kein eigener Ordner geben."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex stopped."
+msgstr "Codex wurde beendet."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex didn't start: %1"
+msgstr "Codex ist nicht gestartet: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex couldn't start a conversation: %1"
+msgstr "Codex konnte kein Gespräch beginnen: %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex offers no way to sign in here that needs neither a terminal nor a key."
+msgstr "Codex bietet hier keine Anmeldung an, die ohne Terminal und ohne Schlüssel auskommt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex couldn't answer. %1"
+msgstr "Codex konnte nicht antworten. %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex would not answer that."
+msgstr "Codex wollte darauf nicht antworten."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The answer was cut short."
+msgstr "Die Antwort wurde abgeschnitten."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Stopped."
+msgstr "Gestoppt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undo puts it back as it was"
+msgstr "„Rückgängig“ stellt den vorherigen Stand wieder her"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There is no Undo for this change"
+msgstr "Diese Änderung lässt sich nicht rückgängig machen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Codex proposed it for your question."
+msgstr "Codex hat es zu Ihrer Frage vorgeschlagen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "There is no Undo here; it can be removed in %1"
+msgstr "Hier gibt es kein „Rückgängig“; es lässt sich in %1 entfernen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was changed: %1 can't make this change safely on this computer."
+msgstr "Nichts wurde geändert: %1 kann diese Änderung auf diesem Computer nicht sicher machen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be kept."
+msgstr "Es ließ sich nicht aufbewahren."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Kept as a note."
+msgstr "Als Notiz aufbewahrt."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Notes didn't open. The note is in its Ask folder."
+msgstr "Notizen hat sich nicht geöffnet. Die Notiz ist dort im Ordner „Ask“."
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "d MMMM"
+msgstr "d. MMMM"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "d MMMM yyyy"
+msgstr "d. MMMM yyyy"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "d MMM"
+msgstr "d. MMM"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1%"
+msgstr "%1 %"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1 GB"
+msgstr "%1 GB"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1 MB"
+msgstr "%1 MB"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1 KB"
+msgstr "%1 KB"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "and"
+msgstr "und"

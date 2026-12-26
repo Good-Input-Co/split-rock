@@ -16,9 +16,13 @@ HelperPage {
     property bool all: false
     readonly property int kept: card.job.kept
     readonly property bool limineKeeps: card.job.keepTool === "limine-snapper-restore"
-    readonly property string keepName: card.limineKeeps ? "Limine's restore tool" : card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
+    readonly property string keepName: card.limineKeeps ? qsTr("Limine's restore tool") : card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
     readonly property bool stopped: card.job.pointsState !== "" && (card.stage === "ready" || card.stage === "nothing" || card.stage === "denied")
 
+    // "today, 10:42", as a sentence has it.
+    function within(when) {
+        return language.say(when.replace(/^(Today|Yesterday)/, w => w.toLowerCase()))
+    }
     function iconFor(kind) {
         return ({ update: Icons.refresh, install: Icons.download, remove: Icons.trash, timeline: Icons.history,
                   boot: Icons.power })[kind] || Icons.shield
@@ -27,51 +31,51 @@ HelperPage {
     headingName: "restoreHeading"
     heading: {
         switch (card.stage) {
-        case "looking": return "Looking at restore points"
-        case "nothing": return card.job.configured ? "No restore points yet" : "This computer doesn't take restore points"
-        case "denied": return "Seeing them needs your password"
-        case "chosen": return (card.job.steps.length > 0 || card.job.keepTool !== "" ? "Going back to " : "Restore point from ")
-                              + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
-        case "booted": return "You're running restore point " + card.job.bootedFrom
-        case "confirmClear": return "Clear " + card.job.deletingCount + " older restore points?"
-        case "confirmDelete": return "Delete this restore point?"
-        case "deleting": return card.job.deletingCount === 1 ? "Deleting the restore point" : "Deleting " + card.job.deletingCount + " restore points"
+        case "looking": return qsTr("Looking at restore points")
+        case "nothing": return card.job.configured ? qsTr("No restore points yet") : qsTr("This computer doesn't take restore points")
+        case "denied": return qsTr("Seeing them needs your password")
+        case "chosen": return (card.job.steps.length > 0 || card.job.keepTool !== "" ? qsTr("Going back to %1") : qsTr("Restore point from %1"))
+                              .arg(card.within(card.chosen.when))
+        case "booted": return qsTr("You're running restore point %1").arg(card.job.bootedFrom)
+        case "confirmClear": return qsTr("Clear %1 older restore points?").arg(card.job.deletingCount)
+        case "confirmDelete": return qsTr("Delete this restore point?")
+        case "deleting": return card.job.deletingCount === 1 ? qsTr("Deleting the restore point") : qsTr("Deleting %1 restore points").arg(card.job.deletingCount)
         }
-        return card.points.length === 1 ? "1 restore point" : card.points.length + " restore points"
+        return card.points.length === 1 ? qsTr("1 restore point") : qsTr("%1 restore points").arg(card.points.length)
     }
     sub: {
         switch (card.stage) {
-        case "looking": return "Each is how the system was just before a change."
-        case "nothing": return card.job.note !== "" ? card.job.note : card.stopped ? "One is taken before each update and install, when they work." : card.job.configured ? "One is taken before each update and install."
-                                                   : "This computer isn't set up to take them."
-        case "denied": return card.job.notShown !== "" ? card.job.notShown : "It only reads the list; nothing changes."
-        case "chosen": return (card.job.note !== "" ? card.job.note + " " : "") + card.chosen.what + "."
-                              + (card.job.homeSeparate ? " Your own files stay as they are now." : "")
-        case "booted": return "Nothing is kept yet. Restarting normally comes back to how it was."
-        case "confirmClear": return "The newest " + card.kept + " stay, so you can still go back to before the last change. "
-                                    + "You can't go back to the cleared ones afterwards."
-        case "confirmDelete": return card.chosen.what + ", " + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
-                                     + ". You can't go back to it afterwards."
-        case "deleting": return "The space comes back as it goes. You can keep working."
+        case "looking": return qsTr("Each is how the system was just before a change.")
+        case "nothing": return card.job.note !== "" ? language.say(card.job.note) : card.stopped ? qsTr("One is taken before each update and install, when they work.") : card.job.configured ? qsTr("One is taken before each update and install.")
+                                                   : qsTr("This computer isn't set up to take them.")
+        case "denied": return card.job.notShown !== "" ? language.say(card.job.notShown) : qsTr("It only reads the list; nothing changes.")
+        case "chosen": return (card.job.note !== "" ? language.say(card.job.note) + " " : "") + language.say(card.chosen.what) + "."
+                              + (card.job.homeSeparate ? " " + qsTr("Your own files stay as they are now.") : "")
+        case "booted": return qsTr("Nothing is kept yet. Restarting normally comes back to how it was.")
+        case "confirmClear": return qsTr("The newest %1 stay, so you can still go back to before the last change.").arg(card.kept)
+                                    + " " + qsTr("You can't go back to the cleared ones afterwards.")
+        case "confirmDelete": return language.say(card.chosen.what) + ", " + card.within(card.chosen.when)
+                                     + ". " + qsTr("You can't go back to it afterwards.")
+        case "deleting": return qsTr("The space comes back as it goes. You can keep working.")
         }
-        return (card.job.note !== "" ? card.job.note + " " : "") + (card.points.length === 1
-            ? "It's how the system was just before a change. Pick it to go back to it."
-            : "Each is how the system was just before a change. Pick one to go back to it.")
+        return (card.job.note !== "" ? language.say(card.job.note) + " " : "") + (card.points.length === 1
+            ? qsTr("It's how the system was just before a change. Pick it to go back to it.")
+            : qsTr("Each is how the system was just before a change. Pick one to go back to it."))
     }
     working: card.stage === "looking" || card.stage === "deleting" || card.job.pointsState === "repairing"
     buttons: {
         if (card.working)
             return []
-        const close = { name: "restoreClose", text: "Close" }, back = { name: "restoreBack", text: "Back" }
-        const restart = { name: "restoreRestart", text: "Restart now", main: true }
-        const keep = { name: "restoreKeep", text: card.stage === "booted" ? "Keep this" : "Open " + card.keepName, main: true }
+        const close = { name: "restoreClose", text: qsTr("Close") }, back = { name: "restoreBack", text: qsTr("Back") }
+        const restart = { name: "restoreRestart", text: qsTr("Restart now"), main: true }
+        const keep = { name: "restoreKeep", text: card.stage === "booted" ? qsTr("Keep this") : qsTr("Open %1").arg(card.keepName), main: true }
         switch (card.stage) {
-        case "denied": return [{ name: "restoreShow", text: "Show them", main: true }, close]
+        case "denied": return [{ name: "restoreShow", text: qsTr("Show them"), main: true }, close]
         case "chosen": return card.job.steps.length > 0 ? [restart, back] : card.job.keepTool !== "" ? [keep, back] : [back, close]
-        case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: "Restart normally" }, close])
+        case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: qsTr("Restart normally") }, close])
         case "confirmClear":
-        case "confirmDelete": return [{ name: "restoreConfirmDelete", text: card.stage === "confirmClear" ? "Clear them" : "Delete it", main: true },
-                                      { name: "restoreCancelDelete", text: card.stage === "confirmClear" ? "Keep them" : "Keep it" }]
+        case "confirmDelete": return [{ name: "restoreConfirmDelete", text: card.stage === "confirmClear" ? qsTr("Clear them") : qsTr("Delete it"), main: true },
+                                      { name: "restoreCancelDelete", text: card.stage === "confirmClear" ? qsTr("Keep them") : qsTr("Keep it") }]
         }
         return (card.stopped ? repair.buttons : []).concat([close])
     }
@@ -105,7 +109,7 @@ HelperPage {
         objectName: "restoreStopped"
         visible: card.stopped && card.job.pointsState === "failed"
         tone: theme.warn
-        text: "The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired."
+        text: qsTr("The last restore point couldn't be taken. Updates and installs stop before changing anything until they're repaired.")
     }
     RestorePointChoice {
         id: repair
@@ -121,7 +125,7 @@ HelperPage {
     Tile {
         objectName: "restorePoints"
         visible: card.stage === "ready"
-        title: "Newest first"
+        title: qsTr("Newest first")
         TileGrid {
             least: 176
             // One or two don't stretch to fill the row, which would cut the
@@ -135,8 +139,8 @@ HelperPage {
                     objectName: "restore-" + modelData.number
                     clock: card.clock
                     number: modelData.number
-                    title: modelData.what
-                    detail: modelData.when + "\n" + (modelData.own ? productName : "Automatic") + " · number " + modelData.number
+                    title: language.say(modelData.what)
+                    detail: language.say(modelData.when) + "\n" + (modelData.own ? productName : qsTr("Automatic")) + " · " + qsTr("number %1").arg(modelData.number)
                     onClicked: card.job.choose(modelData.number)
                 }
             }
@@ -144,7 +148,7 @@ HelperPage {
         CardRow {
             visible: card.points.length > 6
             icon: Icons.history
-            title: card.all ? "Show the newest 6" : "Show " + (card.points.length - 6) + " more"
+            title: card.all ? qsTr("Show the newest 6") : qsTr("Show %1 more").arg(card.points.length - 6)
             opens: true
             onClicked: card.all = !card.all
         }
@@ -153,18 +157,18 @@ HelperPage {
     // The way back, step by step.
     StepTile {
         visible: card.stage === "chosen" && card.job.steps.length > 0
-        title: "What happens"
-        steps: card.stage === "chosen" ? card.job.steps : []
+        title: qsTr("What happens")
+        steps: card.stage === "chosen" ? card.job.steps.map(step => language.say(step)) : []
     }
     Tile {
         visible: card.stage === "chosen" || card.stage === "confirmDelete" || (card.stage === "deleting" && card.chosen.number > 0)
-        title: "This one"
+        title: qsTr("This one")
         CardRow {
             objectName: "restoreDelete"
             icon: card.iconFor(card.chosen.kind)
-            title: card.chosen.what || ""
-            detail: card.chosen.what ? card.chosen.when + " · " + (card.chosen.own ? productName : "Automatic") + " · number " + card.chosen.number : ""
-            button: card.stage === "chosen" && card.chosen.number !== card.job.bootedFrom ? "Delete" : ""
+            title: language.say(card.chosen.what || "")
+            detail: card.chosen.what ? language.say(card.chosen.when) + " · " + (card.chosen.own ? productName : qsTr("Automatic")) + " · " + qsTr("number %1").arg(card.chosen.number) : ""
+            button: card.stage === "chosen" && card.chosen.number !== card.job.bootedFrom ? qsTr("Delete") : ""
             onClicked: card.job.askDelete()
         }
     }
@@ -172,43 +176,43 @@ HelperPage {
     NoteTile {
         visible: card.stage === "chosen" && card.job.steps.length === 0
         tone: theme.warn
-        text: "This computer's startup menu doesn't list restore points, so there's no safe way back from here."
-              + (card.job.keepTool !== "" ? " " + card.keepName + " can put one back." : "")
+        text: qsTr("This computer's startup menu doesn't list restore points, so there's no safe way back from here.")
+              + (card.job.keepTool !== "" ? " " + qsTr("%1 can put one back.").arg(card.keepName) : "")
     }
 
     NoteTile {
         visible: card.stage === "booted"
         tone: theme.accent
-        text: card.limineKeeps ? "If everything is right, press Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it."
-            : card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
-                                       : "To keep it, restart normally, then put back number " + card.job.bootedFrom + " with Btrfs Assistant. Install an app can add it."
+        text: card.limineKeeps ? qsTr("If everything is right, press Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it.")
+            : card.job.keepTool !== "" ? qsTr("If everything is right, keep it with %1, the computer's own tool for it.").arg(card.keepName)
+                                       : qsTr("To keep it, restart normally, then put back number %1 with Btrfs Assistant. Install an app can add it.").arg(card.job.bootedFrom)
     }
 
     StepTile {
         visible: card.stage === "nothing" && card.job.configured && !card.stopped
-        title: "When there is one"
-        steps: ["It appears here with what was about to change.", "Pick it to go back to how the system was.", "Look around first: nothing is kept until you say so."]
+        title: qsTr("When there is one")
+        steps: [qsTr("It appears here with what was about to change."), qsTr("Pick it to go back to how the system was."), qsTr("Look around first: nothing is kept until you say so.")]
     }
 
     Tile {
         visible: card.stage === "ready" && card.job.olderCount > 0
-        title: "Clear out"
+        title: qsTr("Clear out")
         CardRow {
             objectName: "restoreClearOlder"
             icon: Icons.trash
-            title: card.job.olderCount === 1 ? "1 older one" : card.job.olderCount + " older ones"
-            detail: "The newest " + card.kept + " always stay. Needs your password."
-            button: "Clear"
+            title: card.job.olderCount === 1 ? qsTr("1 older one") : qsTr("%1 older ones").arg(card.job.olderCount)
+            detail: qsTr("The newest %1 always stay. Needs your password.").arg(card.kept)
+            button: qsTr("Clear")
             onClicked: card.job.askClearOlder()
         }
     }
     Tile {
         visible: card.stage === "deleting" && !(card.chosen.number > 0)
-        title: "Clearing out"
+        title: qsTr("Clearing out")
         CardRow {
             icon: Icons.trash
-            title: card.job.deletingCount + " older ones"
-            detail: "The newest " + card.kept + " stay."
+            title: qsTr("%1 older ones").arg(card.job.deletingCount)
+            detail: qsTr("The newest %1 stay.").arg(card.kept)
         }
     }
     // Whose they are, and that nobody needs to tidy them away.
@@ -216,23 +220,23 @@ HelperPage {
         visible: card.stage === "ready"
         text: {
             const own = card.job.ownCount
-            const whose = own === card.points.length ? productName + " took " + (own === 1 ? "it" : "each one") + " before a change it made."
-                        : own === 0 ? "The system takes one by itself before every install, removal and update."
-                        : productName + " took " + own + ", before changes it made; the system takes the rest by itself before every install, removal and update."
-            return whose + (card.job.keeping !== "" ? " " + card.job.keeping : "")
+            const whose = own === card.points.length ? (own === 1 ? qsTr("%1 took it before a change it made.") : qsTr("%1 took each one before a change it made.")).arg(productName)
+                        : own === 0 ? qsTr("The system takes one by itself before every install, removal and update.")
+                        : qsTr("%1 took %2, before changes it made; the system takes the rest by itself before every install, removal and update.").arg(productName).arg(own)
+            return whose + (card.job.keeping !== "" ? " " + language.say(card.job.keeping) : "")
         }
     }
     TileGrid {
         visible: card.stage === "confirmClear" || card.stage === "confirmDelete"
         FactTile {
             icon: Icons.lock
-            title: "Needs your password"
-            detail: "Once"
+            title: qsTr("Needs your password")
+            detail: qsTr("Once")
         }
         FactTile {
             icon: Icons.file
-            title: "Your files stay"
-            detail: "Restore points hold the system"
+            title: qsTr("Your files stay")
+            detail: qsTr("Restore points hold the system")
         }
     }
 }

@@ -119,36 +119,36 @@ HelperPage {
     Component.onCompleted: if (card.stage === "ready") card.showOpenedAt()
 
     headingName: "changesHeading"
-    heading: card.asking ? card.confirming.confirmTitle
-           : card.stage === "looking" ? "Looking at what changed"
-           : card.stage === "working" ? card.job.now
-           : card.stage === "nothing" ? (card.job.whole ? "Nothing changed lately" : "Not everything was looked at")
-           : card.day !== "" && card.picked.length > 0 ? card.picked[0].day
-           : card.latest.title !== undefined ? "Your last change: " + card.latest.title
-           : "The last two weeks"
-    sub: card.asking ? card.confirming.confirmSub
-       : card.stage === "looking" ? "The last two weeks. It only reads; nothing changes."
-       : card.stage === "working" ? "This takes a moment. What changed looks again when it's done."
-       : card.stage === "nothing" ? (card.job.whole ? "No updates, installs, settings or stopped services in the last two weeks." : "Nothing was found in what was.")
-       : card.day !== "" ? (card.picked.length === 1 ? "1 change." : card.picked.length + " changes.")
-       : card.latest.title !== undefined ? card.latest.day + ". Undo puts it back as it was. Everything else from the last two weeks is here too."
-       : "Newest first. Each has its way back."
+    heading: card.asking ? language.say(card.confirming.confirmTitle)
+           : card.stage === "looking" ? qsTr("Looking at what changed")
+           : card.stage === "working" ? language.say(card.job.now)
+           : card.stage === "nothing" ? (card.job.whole ? qsTr("Nothing changed lately") : qsTr("Not everything was looked at"))
+           : card.day !== "" && card.picked.length > 0 ? language.say(card.picked[0].day)
+           : card.latest.title !== undefined ? qsTr("Your last change: %1").arg(language.say(card.latest.title))
+           : qsTr("The last two weeks")
+    sub: card.asking ? language.say(card.confirming.confirmSub)
+       : card.stage === "looking" ? qsTr("The last two weeks. It only reads; nothing changes.")
+       : card.stage === "working" ? qsTr("This takes a moment. What changed looks again when it's done.")
+       : card.stage === "nothing" ? (card.job.whole ? qsTr("No updates, installs, settings or stopped services in the last two weeks.") : qsTr("Nothing was found in what was."))
+       : card.day !== "" ? (card.picked.length === 1 ? qsTr("1 change.") : qsTr("%1 changes.").arg(card.picked.length))
+       : card.latest.title !== undefined ? qsTr("%1. Undo puts it back as it was. Everything else from the last two weeks is here too.").arg(language.say(card.latest.day))
+       : qsTr("Newest first. Each has its way back.")
     working: !card.still
     buttons: {
         if (card.asking) {
-            const ways = [{ name: "changesDoIt", text: "Do it", main: true, off: helpers.changing || helpers.choreBusy }]
+            const ways = [{ name: "changesDoIt", text: qsTr("Do it"), main: true, off: helpers.changing || helpers.choreBusy }]
             if (card.confirming.page !== "")
-                ways.push({ name: "changesShowMe", text: "Show me how instead" })
-            return ways.concat([{ name: "changesNotNow", text: "Not now" }])
+                ways.push({ name: "changesShowMe", text: qsTr("Show me how instead") })
+            return ways.concat([{ name: "changesNotNow", text: qsTr("Not now") }])
         }
         if (!card.still)
             return []
-        const close = { name: "changesClose", text: "Close" }
+        const close = { name: "changesClose", text: qsTr("Close") }
         if (card.day !== "")
-            return [{ name: "changesEveryDay", text: "Show every day" }, close]
-        const again = { name: "changesAgain", text: "Look again" }
+            return [{ name: "changesEveryDay", text: qsTr("Show every day") }, close]
+        const again = { name: "changesAgain", text: qsTr("Look again") }
         return card.stage === "ready" && card.latest.title !== undefined
-            ? [{ name: "changesUndoLatest", text: "Undo it", main: true, off: helpers.changing }, again, close] : [again, close]
+            ? [{ name: "changesUndoLatest", text: qsTr("Undo it"), main: true, off: helpers.changing }, again, close] : [again, close]
     }
     onActed: name => {
         switch (name) {
@@ -198,38 +198,38 @@ HelperPage {
         objectName: "changesNotice"
         visible: card.job.notice !== "" && !card.asking && card.still
         tone: theme.accent
-        text: card.job.notice
+        text: language.say(card.job.notice)
     }
 
     StepTile {
         visible: card.stage === "nothing" && card.job.whole
-        title: "What shows here"
-        steps: ["Updates, and apps you install or remove.", "Settings you change, such as a screen's scale or a shortcut.", "Anything that stops working by itself. Each comes with its way back."]
+        title: qsTr("What shows here")
+        steps: [qsTr("Updates, and apps you install or remove."), qsTr("Settings you change, such as a screen's scale or a shortcut."), qsTr("Anything that stops working by itself. Each comes with its way back.")]
     }
 
     // Before a way back is taken: what it does, exactly, and the choice.
     CardRow {
         visible: card.asking
         icon: card.asking ? card.iconFor(card.confirming.kind) : ""
-        title: card.asking ? card.confirming.title : ""
-        detail: card.asking ? card.confirming.detail : ""
+        title: card.asking ? language.say(card.confirming.title) : ""
+        detail: card.asking ? language.say(card.confirming.detail) : ""
     }
     Tile {
         objectName: "changesConfirm"
         visible: card.asking && card.confirming.confirmLines.length > 0
-        title: "What this does"
+        title: qsTr("What this does")
         Repeater {
             model: card.asking ? card.confirming.confirmLines : []
             // "What\nwhat it means", as a row's title and its line under it.
             CardRow {
                 required property string modelData
-                title: modelData.split("\n")[0]
-                detail: modelData.split("\n").slice(1).join(" ")
+                title: language.say(modelData.split("\n")[0])
+                detail: language.say(modelData.split("\n").slice(1).join(" "))
             }
         }
     }
     LogTile {
-        label: "Show details"
+        label: qsTr("Show details")
         body: card.asking ? card.confirming.exact.join("\n") : ""
     }
 
@@ -243,7 +243,7 @@ HelperPage {
         model: card.stage === "ready" && !card.asking ? card.shownDays : []
         Tile {
             required property var modelData
-            title: modelData.day
+            title: language.say(modelData.day)
             Repeater {
                 model: modelData.items
                 CardRow {
@@ -261,9 +261,9 @@ HelperPage {
                                                     && (modelData.action !== "undo" || !helpers.changing)
                     standing: modelData.kind === "service" || modelData.kind === "cut" || modelData.kind === "restart" ? "warn" : ""
                     icon: card.iconFor(modelData.kind)
-                    title: modelData.title
-                    detail: modelData.detail
-                    button: asks ? (card.copied === modelData.id ? "Copied" : "Copy for help") : canAct ? modelData.actionLabel : ""
+                    title: language.say(modelData.title)
+                    detail: language.say(modelData.detail)
+                    button: asks ? (card.copied === modelData.id ? qsTr("Copied") : qsTr("Copy for help")) : canAct ? language.say(modelData.actionLabel) : ""
                     buttonQuiet: asks
                     onClicked: card.act(modelData)
                 }
@@ -274,7 +274,7 @@ HelperPage {
         objectName: "changesMore"
         visible: card.stage === "ready" && !card.asking && card.day === "" && !card.all && card.items.length > 8
         icon: Icons.history
-        title: "Show " + (card.items.length - 8) + " more"
+        title: qsTr("Show %1 more").arg(card.items.length - 8)
         opens: true
         onClicked: card.all = true
     }

@@ -62,7 +62,7 @@ ScenePicture {
                 width: 74
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
-                text: photo.point ? photo.point.date : ""
+                text: photo.point ? language.say(photo.point.date) : ""
                 color: "#141414"
                 font.pixelSize: 12
                 font.weight: Font.Bold

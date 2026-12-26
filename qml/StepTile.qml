@@ -12,7 +12,7 @@ Tile {
             required property int index
             readonly property bool reads: true
             Accessible.role: Accessible.StaticText
-            Accessible.name: "Step " + (index + 1) + " of " + tile.steps.length + ". " + modelData
+            Accessible.name: qsTr("Step %1 of %2. %3").arg(index + 1).arg(tile.steps.length).arg(modelData)
             Accessible.focusable: true
             KeyLine { }
             width: parent ? parent.width : 0

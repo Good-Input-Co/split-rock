@@ -48,12 +48,11 @@
 
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
-#include "app/SpaceCleanup.h"
-#include "app/SystemUpdate.h"
 #include "app/Helpers.h"
 #include "app/Notebook.h"
 #include "app/QmlContext.h"
 #include "app/RecentChanges.h"
+#include "app/Words.h"
 #include "codex/Chat.h"
 #include "settings/AskSettings.h"
 #include "desktop/AppIcons.h"
@@ -395,6 +394,7 @@ int main(int argc, char **argv)
 
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("split-rock"));
+    splitrock::installWords(&app);
     splitrock::setInsideShuffle(splitrock::shuffleInstalled());
     // On its own every window's title ends with Split Rock. Inside Shuffle a
     // Helper's window is titled by the Helper alone, so the title bar centres

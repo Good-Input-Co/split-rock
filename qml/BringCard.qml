@@ -28,9 +28,9 @@ HelperPage {
         checkable: true
         checked: entry.chosen === true
         tone: theme.text
-        title: entry.title || ""
-        detail: entry.detail || ""
-        trailing: entry.size || ""
+        title: language.say(entry.title || "")
+        detail: language.say(entry.detail || "")
+        trailing: language.say(entry.size || "")
         onClicked: card.job.choose(entry.id, !entry.chosen)
     }
 
@@ -38,51 +38,51 @@ HelperPage {
     heading: {
         const n = card.job.drives.length
         switch (card.stage) {
-        case "looking": return "Looking for other systems"
-        case "drives": return n === 0 ? "No other system is on this computer"
-                            : card.saved ? "Your things are on the " + card.savedDrive.title
-                            : n === 1 ? "Another drive is on this computer" : n + " other drives are on this computer"
-        case "unlock": return card.job.recoveryKey ? "Unlock your Windows drive" : "Unlock the drive"
-        case "opening": return "Opening the drive"
-        case "reading": return "Looking through it"
-        case "people": return "Whose things are yours?"
-        case "files": return "Pick what comes"
-        case "programs": return "Your programs, and what they become"
-        case "setup": return card.job.shuffle ? "Your Shuffle setup" : "Your desktop"
-        case "copying": return "Bringing your things over"
-        case "done": return card.job.cameSize !== "0 KB" ? card.job.cameSize + " came over" : "Your setup came over"
-        case "confirm": return "Take it back out?"
-        case "undoing": return "Taking it back out"
-        case "undone": return card.job.signInNeeded ? "Your setup goes back at your next sign-in" : "Everything is back as it was"
+        case "looking": return qsTr("Looking for other systems")
+        case "drives": return n === 0 ? qsTr("No other system is on this computer")
+                            : card.saved ? qsTr("Your things are on the %1").arg(language.say(card.savedDrive.title))
+                            : n === 1 ? qsTr("Another drive is on this computer") : qsTr("%1 other drives are on this computer").arg(n)
+        case "unlock": return card.job.recoveryKey ? qsTr("Unlock your Windows drive") : qsTr("Unlock the drive")
+        case "opening": return qsTr("Opening the drive")
+        case "reading": return qsTr("Looking through it")
+        case "people": return qsTr("Whose things are yours?")
+        case "files": return qsTr("Pick what comes")
+        case "programs": return qsTr("Your programs, and what they become")
+        case "setup": return card.job.shuffle ? qsTr("Your Shuffle setup") : qsTr("Your desktop")
+        case "copying": return qsTr("Bringing your things over")
+        case "done": return card.job.cameSize !== "0 KB" ? qsTr("%1 came over").arg(language.say(card.job.cameSize)) : qsTr("Your setup came over")
+        case "confirm": return qsTr("Take it back out?")
+        case "undoing": return qsTr("Taking it back out")
+        case "undone": return card.job.signInNeeded ? qsTr("Your setup goes back at your next sign-in") : qsTr("Everything is back as it was")
         }
-        return "Bringing things over didn't finish"
+        return qsTr("Bringing things over didn't finish")
     }
     sub: {
         switch (card.stage) {
-        case "looking": return "On this computer, and on any drive plugged in."
-        case "drives": return card.job.drives.length === 0 ? "Plug in the old computer's drive, or the USB drive your things were saved to, then look again."
+        case "looking": return qsTr("On this computer, and on any drive plugged in.")
+        case "drives": return card.job.drives.length === 0 ? qsTr("Plug in the old computer's drive, or the USB drive your things were saved to, then look again.")
                             : card.saved && card.savedDrive.elsewhere === true
-                                ? "Someone else opened the USB drive in their account. Restart the computer, then it opens here."
-                            : card.saved ? "They were saved from " + card.savedDrive.from + " before it was replaced. Nothing on the USB drive changes."
-                            : "Pick the one to bring your things from. Nothing on it changes."
+                                ? qsTr("Someone else opened the USB drive in their account. Restart the computer, then it opens here.")
+                            : card.saved ? qsTr("They were saved from %1 before it was replaced. Nothing on the USB drive changes.").arg(language.say(card.savedDrive.from))
+                            : qsTr("Pick the one to bring your things from. Nothing on it changes.")
         case "unlock": return card.job.recoveryKey
-                            ? "Windows keeps it locked with a recovery key, a number 48 digits long."
-                            : "Type the password you give it when it starts. It opens read-only and locks again when you're done."
-        case "opening": return "This computer may ask for your own password too."
-        case "reading": return "Counting files and finding your setup. A full drive takes a few minutes."
-        case "people": return "More than one person has files on that drive."
-        case "files": return "Each goes to the same folder here. If a file here is different, both stay."
-        case "programs": return "Ticked ones are added for you, free. Untick any you don't want."
-        case "setup": return card.job.windows ? "A few things from Windows, so this feels like yours. Untick any to start fresh."
-                           : "This is how it looked on " + card.job.system + ". Untick anything you'd rather start fresh."
-        case "copying": return "You can keep working. If you stop, it carries on from there next time."
-        case "done": return card.job.usb !== "" ? "They're still on the USB drive too. Keep it until you've had a look around."
-                           : card.job.wasLocked && card.job.closed ? card.job.system + " is locked again, just as it was."
-                                               : "Nothing on " + card.job.system + " changed."
-        case "confirm": return "Files that came go to the Trash, and settings go back at your next sign-in. What you've changed since stays."
-        case "undoing": return "Files go to the Trash."
-        case "undone": return "The files that came are in the Trash. " + (card.job.usb !== "" ? "The USB drive" : "The old system") + " never changed."
-        case "failed": return card.job.why
+                            ? qsTr("Windows keeps it locked with a recovery key, a number 48 digits long.")
+                            : qsTr("Type the password you give it when it starts. It opens read-only and locks again when you're done.")
+        case "opening": return qsTr("This computer may ask for your own password too.")
+        case "reading": return qsTr("Counting files and finding your setup. A full drive takes a few minutes.")
+        case "people": return qsTr("More than one person has files on that drive.")
+        case "files": return qsTr("Each goes to the same folder here. If a file here is different, both stay.")
+        case "programs": return qsTr("Ticked ones are added for you, free. Untick any you don't want.")
+        case "setup": return card.job.windows ? qsTr("A few things from Windows, so this feels like yours. Untick any to start fresh.")
+                           : qsTr("This is how it looked on %1. Untick anything you'd rather start fresh.").arg(language.say(card.job.system))
+        case "copying": return qsTr("You can keep working. If you stop, it carries on from there next time.")
+        case "done": return card.job.usb !== "" ? qsTr("They're still on the USB drive too. Keep it until you've had a look around.")
+                           : card.job.wasLocked && card.job.closed ? qsTr("%1 is locked again, just as it was.").arg(language.say(card.job.system))
+                                               : qsTr("Nothing on %1 changed.").arg(language.say(card.job.system))
+        case "confirm": return qsTr("Files that came go to the Trash, and settings go back at your next sign-in. What you've changed since stays.")
+        case "undoing": return qsTr("Files go to the Trash.")
+        case "undone": return card.job.usb !== "" ? qsTr("The files that came are in the Trash. The USB drive never changed.") : qsTr("The files that came are in the Trash. The old system never changed.")
+        case "failed": return language.say(card.job.why)
         }
         return ""
     }
@@ -96,37 +96,37 @@ HelperPage {
             barObjectName: "bringProgress"
             done: card.job.done
             total: card.job.total
-            now: card.job.now
-            count: card.job.progressWords
+            now: language.say(card.job.now)
+            count: language.say(card.job.progressWords)
         }
         Room { visible: card.stage === "files" }
     }
     buttons: {
-        const back = { name: "bringBack", text: "Back" }
+        const back = { name: "bringBack", text: qsTr("Back") }
         switch (card.stage) {
         case "drives": {
-            const later = { name: "bringClose", text: "Not now" }
+            const later = { name: "bringClose", text: qsTr("Not now") }
             if (card.saved && card.savedDrive.elsewhere !== true)
-                return [{ name: "bringSaved", text: "Bring them in", main: true }, later]
-            return card.job.drives.length === 0 ? [{ name: "bringAgain", text: "Look again", main: true }, later] : [later]
+                return [{ name: "bringSaved", text: qsTr("Bring them in"), main: true }, later]
+            return card.job.drives.length === 0 ? [{ name: "bringAgain", text: qsTr("Look again"), main: true }, later] : [later]
         }
-        case "unlock": return [{ name: "bringUnlock", text: "Unlock", main: true, off: secretField.text === "" }, back]
+        case "unlock": return [{ name: "bringUnlock", text: qsTr("Unlock"), main: true, off: secretField.text === "" }, back]
         case "people":
-        case "failed": return card.stage === "failed" ? [back, { name: "bringClose", text: "Close" }] : [back]
+        case "failed": return card.stage === "failed" ? [back, { name: "bringClose", text: qsTr("Close") }] : [back]
         case "files":
         case "programs": {
             const asks = card.stage === "files" && card.job.programs.length > 0
             return [{ name: "bringNext", main: true, off: !card.job.fits || !(asks || card.job.parts.length > 0 || card.job.anything),
-                      text: asks ? "Next, your programs" : card.job.parts.length === 0 ? "Bring it over" : card.job.shuffle ? "Next, your setup" : "Next, your desktop" }, back]
+                      text: asks ? qsTr("Next, your programs") : card.job.parts.length === 0 ? qsTr("Bring it over") : card.job.shuffle ? qsTr("Next, your setup") : qsTr("Next, your desktop") }, back]
         }
-        case "setup": return [{ name: "bringStart", text: "Bring it all over", main: true, off: !card.job.anything }, back]
-        case "copying": return [{ name: "bringStop", text: "Stop" }]
-        case "confirm": return [{ name: "bringTakeBack", text: "Take it back out", main: true }, back]
+        case "setup": return [{ name: "bringStart", text: qsTr("Bring it all over"), main: true, off: !card.job.anything }, back]
+        case "copying": return [{ name: "bringStop", text: qsTr("Stop") }]
+        case "confirm": return [{ name: "bringTakeBack", text: qsTr("Take it back out"), main: true }, back]
         case "done":
         case "undone": {
-            const close = { name: "bringClose", text: card.stage === "undone" ? "Close" : card.job.signInNeeded ? "Later" : "Done", main: card.stage === "done" && !card.job.signInNeeded }
-            return (card.job.signInNeeded ? [{ name: "bringSignOut", text: "Sign out now", main: true }] : []).concat([close])
-                .concat(card.stage === "done" && card.job.canUndo ? [{ name: "bringUndo", text: "Undo" }] : [])
+            const close = { name: "bringClose", text: card.stage === "undone" ? qsTr("Close") : card.job.signInNeeded ? qsTr("Later") : qsTr("Done"), main: card.stage === "done" && !card.job.signInNeeded }
+            return (card.job.signInNeeded ? [{ name: "bringSignOut", text: qsTr("Sign out now"), main: true }] : []).concat([close])
+                .concat(card.stage === "done" && card.job.canUndo ? [{ name: "bringUndo", text: qsTr("Undo") }] : [])
         }
         }
         return []
@@ -190,13 +190,13 @@ HelperPage {
             spacing: 12
             Text {
                 textFormat: Text.PlainText
-                text: card.job.chosenSize + " to bring"
+                text: qsTr("%1 to bring").arg(language.say(card.job.chosenSize))
                 color: theme.text
                 font.pixelSize: 15
             }
             Text {
                 textFormat: Text.PlainText
-                text: card.job.fits ? card.job.freeAfter + " free after" : "Not enough room. Untick something"
+                text: card.job.fits ? qsTr("%1 free after").arg(language.say(card.job.freeAfter)) : qsTr("Not enough room. Untick something")
                 color: card.job.fits ? theme.quiet : theme.bad
                 font.pixelSize: 15
             }
@@ -207,7 +207,7 @@ HelperPage {
         objectName: "bringProblem"
         visible: card.job.problem !== "" && ["drives", "unlock", "files"].indexOf(card.stage) >= 0
         tone: theme.bad
-        text: card.job.problem
+        text: language.say(card.job.problem)
         // Said as it appears: a reader stays in the box.
         function say() { if (visible) Accessible.announce(text, Accessible.Assertive) }
         onVisibleChanged: say()
@@ -216,7 +216,7 @@ HelperPage {
     NoteTile {
         objectName: "bringOutside"
         visible: card.stage === "files" && card.job.outside !== ""
-        text: card.job.outside
+        text: language.say(card.job.outside)
         tone: theme.warn
     }
     LookingTile {
@@ -226,16 +226,16 @@ HelperPage {
     // The drives, and what came over before.
     Tile {
         visible: card.stage === "drives" && card.job.drives.length > 0
-        title: card.saved ? "" : "Drives found"
+        title: card.saved ? "" : qsTr("Drives found")
         Repeater {
             model: card.stage === "drives" ? card.job.drives : []
             CardRow {
                 required property var modelData
                 objectName: "bringDrive-" + modelData.device
                 icon: modelData.locked ? Icons.lock : Icons.drive
-                title: modelData.title
-                detail: modelData.detail
-                trailing: modelData.locked ? "Locked" : ""
+                title: language.say(modelData.title)
+                detail: language.say(modelData.detail)
+                trailing: modelData.locked ? qsTr("Locked") : ""
                 tone: theme.quiet
                 opens: true
                 onClicked: card.job.openDrive(modelData.device)
@@ -245,25 +245,25 @@ HelperPage {
     NoteTile {
         objectName: "bringAwaited"
         visible: card.stage === "drives" && card.saved && card.savedDrive.awaited === true && card.savedDrive.elsewhere !== true
-        text: "Not now? Take the USB drive out. Plug it in and this card opens by itself, any day."
+        text: qsTr("Not now? Take the USB drive out. Plug it in and this card opens by itself, any day.")
     }
     StepTile {
         visible: card.stage === "drives"
-        title: "What happens"
-        steps: ["Pick where your things are.", "Tick what comes. Nothing on the old drive changes.", "They're copied to the same folders here, and you can undo it."]
+        title: qsTr("What happens")
+        steps: [qsTr("Pick where your things are."), qsTr("Tick what comes. Nothing on the old drive changes."), qsTr("They're copied to the same folders here, and you can undo it.")]
     }
     Tile {
         visible: card.stage === "drives" && card.job.earlier.length > 0
-        title: "Already brought over"
+        title: qsTr("Already brought over")
         Repeater {
             model: card.stage === "drives" ? card.job.earlier : []
             CardRow {
                 required property var modelData
                 objectName: "bringEarlier-" + modelData.id
                 icon: Icons.check
-                title: modelData.title
-                detail: modelData.detail
-                button: "Undo"
+                title: language.say(modelData.title)
+                detail: language.list(modelData.detail)
+                button: qsTr("Undo")
                 buttonQuiet: true
                 onClicked: card.job.askTakeBack(modelData.id)
             }
@@ -301,7 +301,7 @@ HelperPage {
             font.pixelSize: 17
             selectByMouse: true
             Accessible.role: Accessible.EditableText
-            Accessible.name: card.job.recoveryKey ? "Recovery key" : "Drive password"
+            Accessible.name: card.job.recoveryKey ? qsTr("Recovery key") : qsTr("Drive password")
             Accessible.passwordEdit: echoMode === TextInput.Password
             function send() {
                 const secret = text
@@ -337,7 +337,7 @@ HelperPage {
                 elide: Text.ElideRight
                 visible: secretField.text === "" && secretField.preeditText === ""
                 textFormat: Text.PlainText
-                text: card.job.recoveryKey ? "000000-000000-000000-000000-…" : "Drive password"
+                text: card.job.recoveryKey ? "000000-000000-000000-000000-…" : qsTr("Drive password")
                 color: theme.quiet
                 font: secretField.font
             }
@@ -349,21 +349,21 @@ HelperPage {
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            text: secretField.shown ? "Hide" : "Show"
-            Accessible.description: "Recovery key"
+            text: secretField.shown ? qsTr("Hide") : qsTr("Show")
+            Accessible.description: qsTr("Recovery key")
             onClicked: secretField.shown = !secretField.shown
         }
     }
     CardRow {
         visible: card.stage === "unlock" && card.job.recoveryKey
         icon: Icons.search
-        title: "Where to find it"
-        detail: "On your phone, open aka.ms/myrecoverykey and sign in with your Microsoft account. It may also be on paper from when you set up the PC."
+        title: qsTr("Where to find it")
+        detail: qsTr("On your phone, open aka.ms/myrecoverykey and sign in with your Microsoft account. It may also be on paper from when you set up the PC.")
     }
 
     Tile {
         visible: card.stage === "people"
-        title: "People on that drive"
+        title: qsTr("People on that drive")
         Repeater {
             model: card.stage === "people" ? card.job.people : []
             CardRow {
@@ -380,7 +380,7 @@ HelperPage {
     // Each folder with its own tick.
     Tile {
         visible: card.stage === "files" && card.filesOf(false).length > 0
-        title: "Your files"
+        title: qsTr("Your files")
         TileGrid {
             least: 330
             rowSpacing: 0
@@ -393,13 +393,13 @@ HelperPage {
     // What holds passwords or keys is never taken without asking.
     Tile {
         visible: card.stage === "files" && card.filesOf(true).length > 0
-        title: "Only if you tick them"
+        title: qsTr("Only if you tick them")
         Text {
             x: 8
             width: parent.width - 16
             bottomPadding: 8
             textFormat: Text.PlainText
-            text: "These hold passwords, keys or sign-ins."
+            text: qsTr("These hold passwords, keys or sign-ins.")
             color: theme.quiet
             font.pixelSize: 14
             wrapMode: Text.Wrap
@@ -413,14 +413,14 @@ HelperPage {
     Tile {
         objectName: "bringStays"
         visible: card.stage === "files" && card.job.stays.length > 0
-        title: card.job.usb !== "" ? "These weren't saved" : "These stay behind"
+        title: card.job.usb !== "" ? qsTr("These weren't saved") : qsTr("These stay behind")
         Repeater {
             model: card.stage === "files" ? card.job.stays : []
             CardRow {
                 required property var modelData
                 icon: Icons.lock
-                title: modelData.title
-                detail: modelData.detail
+                title: language.say(modelData.title)
+                detail: language.say(modelData.detail)
             }
         }
     }
@@ -429,7 +429,7 @@ HelperPage {
     // say what to use.
     Tile {
         visible: card.stage === "programs"
-        title: "Your programs"
+        title: qsTr("Your programs")
         Repeater {
             model: card.stage === "programs" ? card.job.programs.length : 0
             CardRow {
@@ -440,9 +440,9 @@ HelperPage {
                 checked: entry.chosen === true
                 icon: entry.adds ? "" : Icons.apps
                 tone: theme.text
-                title: entry.title || ""
-                detail: entry.detail || ""
-                trailing: entry.trailing || ""
+                title: language.say(entry.title || "")
+                detail: language.say(entry.detail || "")
+                trailing: language.say(entry.trailing || "")
                 onClicked: card.job.chooseProgram(entry.id, !entry.chosen)
             }
         }
@@ -452,7 +452,7 @@ HelperPage {
     // here, each only while its part is ticked.
     Tile {
         visible: card.stage === "setup"
-        title: "How it looked"
+        title: qsTr("How it looked")
         Rectangle {
             id: mini
             objectName: "bringMini"
@@ -505,7 +505,7 @@ HelperPage {
     }
     Tile {
         visible: card.stage === "setup"
-        title: "What comes with it"
+        title: qsTr("What comes with it")
         TileGrid {
             Repeater {
                 model: card.stage === "setup" ? card.job.parts.length : 0
@@ -515,8 +515,8 @@ HelperPage {
                     objectName: "bringPart-" + entry.id
                     checkable: true
                     checked: entry.chosen === true
-                    title: entry.title || ""
-                    detail: entry.detail || ""
+                    title: language.say(entry.title || "")
+                    detail: language.say(entry.detail || "")
                     onClicked: card.job.choosePart(entry.id, !entry.chosen)
                 }
             }
@@ -525,14 +525,14 @@ HelperPage {
 
     Tile {
         visible: (card.stage === "done" || card.stage === "undone") && card.job.results.length > 0
-        title: card.stage === "done" ? "What came" : "What went back"
+        title: card.stage === "done" ? qsTr("What came") : qsTr("What went back")
         Repeater {
             model: card.stage === "done" || card.stage === "undone" ? card.job.results : []
             CardRow {
                 required property var modelData
                 icon: Icons[modelData.icon]
-                title: modelData.title
-                detail: modelData.detail
+                title: language.say(modelData.title)
+                detail: modelData.icon === "apps" ? language.list(modelData.detail) : language.say(modelData.detail)
                 opens: modelData.list !== ""
                 onClicked: card.job.openList(modelData.list)
             }

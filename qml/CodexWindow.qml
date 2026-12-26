@@ -10,7 +10,7 @@ import "Icons.js" as Icons
 Window {
     id: codexWindow
     objectName: "codexWindow"
-    title: "Ask Codex"
+    title: qsTr("Ask Codex")
     color: theme.sheet
     width: 560
     height: 680
@@ -53,8 +53,8 @@ Window {
 
             CardHead {
                 icon: Icons.chat
-                heading: "Ask Codex"
-                sub: "With your ChatGPT plan · closes when you're done"
+                heading: qsTr("Ask Codex")
+                sub: qsTr("With your ChatGPT plan · closes when you're done")
             }
 
             Column {
@@ -99,7 +99,7 @@ Window {
                 }
                 Text {
                     visible: codexWindow.phase === "working"
-                    text: "Codex is thinking…"
+                    text: qsTr("Codex is thinking…")
                     color: theme.quiet
                     font.pixelSize: 13
                 }
@@ -113,7 +113,7 @@ Window {
                 width: frame.innerWidth
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                text: "Codex read: " + chat.read.join("; ")
+                text: qsTr("Codex read: %1").arg(chat.read.join("; "))
                 color: theme.quiet
                 font.pixelSize: 13
             }
@@ -127,13 +127,13 @@ Window {
                 title: chat.proposal.title || ""
                 detail: {
                     const state = chat.proposal.state
-                    if (state === "making") return "Making the change…"
-                    if (state === "done") return "Done"
-                    if (state === "failed") return "That didn't work. Nothing else was changed."
-                    if (state === "undoing") return "Putting it back…"
-                    if (state === "undone") return "Put back as it was"
-                    if (state === "undoFailed") return "Putting it back didn't work"
-                    return (chat.proposal.what ? chat.proposal.what + " · " : "") + (chat.proposal.undoWay || "")
+                    if (state === "making") return qsTr("Making the change…")
+                    if (state === "done") return qsTr("Done")
+                    if (state === "failed") return qsTr("That didn't work. Nothing else was changed.")
+                    if (state === "undoing") return qsTr("Putting it back…")
+                    if (state === "undone") return qsTr("Put back as it was")
+                    if (state === "undoFailed") return qsTr("Putting it back didn't work")
+                    return (chat.proposal.what ? language.say(chat.proposal.what) + " · " : "") + language.say(chat.proposal.undoWay || "")
                 }
                 Row {
                     id: proposalPills
@@ -147,7 +147,7 @@ Window {
                         implicitHeight: 32
                         padding: 12
                         fontSize: 13
-                        text: "Not now"
+                        text: qsTr("Not now")
                         onClicked: chat.notNow()
                     }
                     Pill {
@@ -157,7 +157,7 @@ Window {
                         padding: 12
                         fontSize: 13
                         filled: true
-                        text: "Do it"
+                        text: qsTr("Do it")
                         onClicked: chat.doIt()
                     }
                     Pill {
@@ -166,7 +166,7 @@ Window {
                         implicitHeight: 32
                         padding: 12
                         fontSize: 13
-                        text: "Undo"
+                        text: qsTr("Undo")
                         onClicked: chat.undo()
                     }
                 }
@@ -184,12 +184,12 @@ Window {
                     textFormat: Text.PlainText
                     text: {
                         switch (codexWindow.phase) {
-                        case "starting": return "Starting Codex…"
-                        case "signIn": return "Sign in to Codex with ChatGPT"
-                        case "signingIn": return "Finish signing in to ChatGPT in your browser."
-                        case "signedIn": return "Signed in. Codex is ready for your bigger questions."
+                        case "starting": return qsTr("Starting Codex…")
+                        case "signIn": return qsTr("Sign in to Codex with ChatGPT")
+                        case "signingIn": return qsTr("Finish signing in to ChatGPT in your browser.")
+                        case "signedIn": return qsTr("Signed in. Codex is ready for your bigger questions.")
                         }
-                        return chat.problem
+                        return language.say(chat.problem)
                     }
                     color: theme.text
                     font.pixelSize: 15
@@ -200,8 +200,8 @@ Window {
                     visible: codexWindow.phase === "signIn" || codexWindow.phase === "signingIn"
                     width: parent.width
                     wrapMode: Text.WordWrap
-                    text: "Codex signs you in through its own page, and your ChatGPT plan pays for what it does. "
-                        + productTitle + " never sees your password, your account or your bill."
+                    textFormat: Text.PlainText
+                    text: qsTr("Codex signs you in through its own page, and your ChatGPT plan pays for what it does. %1 never sees your password, your account or your bill.").arg(productTitle)
                     color: theme.quiet
                     font.pixelSize: 13
                     lineHeight: 1.3
@@ -213,12 +213,12 @@ Window {
                         objectName: "codex-sign-in-button"
                         visible: codexWindow.phase === "signIn"
                         filled: true
-                        text: chat.signInName !== "" ? chat.signInName : "Sign in"
+                        text: chat.signInName !== "" ? chat.signInName : qsTr("Sign in")
                         onClicked: chat.signIn()
                     }
                     Pill {
                         visible: codexWindow.phase === "signingIn" && chat.signInPage !== ""
-                        text: "Open the sign-in page again"
+                        text: qsTr("Open the sign-in page again")
                         onClicked: Qt.openUrlExternally(chat.signInPage)
                     }
                 }
@@ -230,7 +230,7 @@ Window {
                 width: frame.innerWidth
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                text: chat.notice
+                text: language.say(chat.notice)
                 color: theme.quiet
                 font.pixelSize: 13
             }
@@ -270,7 +270,7 @@ Window {
                 Text {
                     visible: field.text === ""
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Ask Codex something else"
+                    text: qsTr("Ask Codex something else")
                     color: theme.quiet
                     font.pixelSize: 15
                 }
@@ -286,18 +286,18 @@ Window {
                 // Once kept, it opens the note in Notes, which outlives this
                 // window.
                 enabled: chat.kept ? chat.keptOpens : codexWindow.phase !== "working"
-                text: chat.kept ? (chat.keptOpens ? "Open the note" : "Kept as a note") : "Keep as a note"
+                text: chat.kept ? (chat.keptOpens ? qsTr("Open the note") : qsTr("Kept as a note")) : qsTr("Keep as a note")
                 onClicked: chat.kept ? chat.openKept() : chat.keep()
             }
             Pill {
                 objectName: "codex-stop"
                 visible: codexWindow.phase === "working"
-                text: "Stop"
+                text: qsTr("Stop")
                 onClicked: chat.stop()
             }
             Pill {
                 objectName: "codex-close"
-                text: "Close"
+                text: qsTr("Close")
                 onClicked: codexWindow.close()
             }
         }

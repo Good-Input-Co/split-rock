@@ -12,7 +12,12 @@ What Split Rock does not do yet, and what it will not do.
   Genie's chat is gone).
 - The Helpers have been run in test sessions and on the maintainer's computer,
   not yet on a freshly installed one.
-- English only.
+- The German, French, Spanish and Brazilian Portuguese words are machine-made,
+  and no native speaker has read them. Those about losing data, keys and
+  restore points were read a second time against the English, by machine too.
+- Core's notifications, the system's password prompts, Ask's answers, what
+  "Copy for help" copies and what a program printed are English in every
+  language.
 - Core's Devices topic has been run against stand-ins for UDisks2, BlueZ and
   systemd, not yet with a real printer. Game controllers and second screens
   have been run against a stand-in of the kernel's folders, not yet with a

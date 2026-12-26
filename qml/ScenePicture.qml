@@ -79,7 +79,7 @@ Item {
                 x: modelData.x
                 y: modelData.y
                 box: Qt.rect(0, 0, w, h)
-                drawing: `<path d="M0 0h${w * 0.46}v${h * 0.42}h${-w * 0.46}zM${w * 0.54} 0h${w * 0.46}v${h * 0.42}h${-w * 0.46}zM0 ${h * 0.5}h${w * 0.46}v${h * 0.5}h${-w * 0.46}zM${w * 0.54} ${h * 0.5}h${w * 0.46}v${h * 0.5}h${-w * 0.46}z" fill="#FFE1A1"/>`
+                drawing: `<path d="M0 0h${w * 0.46}v${h * 0.42}h${-w * 0.46}zM${w * 0.54} 0h${w * 0.46}v${h * 0.42}h${-w * 0.46}zM0 ${h * 0.5}h${w * 0.46}v${h * 0.5}h${-w * 0.46}zM${w * 0.54} ${h * 0.5}h${w * 0.46}v${h * 0.5}h${-w * 0.46}z" fill="#FFE1A1"/>`  // not translated: a drawing
                 opacity: scene.day.ry
                 visible: opacity > 0.01
                 transform: Matrix4x4 {

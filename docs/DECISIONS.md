@@ -1127,6 +1127,35 @@ Rejected: keeping each Helper's own hue and larger corners, which made the
 Helpers the one place in Shuffle that did not match; and redrawing only the
 Helpers new work touched, which would have left two looks side by side.
 
+## Translations are built into the program
+
+The words in a window ask for a translation with Qt's `qsTr()`. The catalogs
+are gettext's, like the suite's other parts (`po/<language>/split-rock.po`),
+and are built into the program, which reads them itself (`src/app/Words.h`).
+A phrase without a translation is shown in English. `tools/messages.py` finds
+words that don't ask, and `tests/verify.sh` runs it.
+
+What the Helpers write in `src/` stays English there: it is compared, kept in
+the notebook, given to the model and sent by the system's own part, which can't
+know who will read it. The window that shows it asks for the person's language
+as it shows it, with `language.say()` (`src/app/Said.h`), which knows a sentence
+by the words around what was filled in. The sentences are listed in
+`src/app/said.txt`, and the check fails when a source file no longer has the
+words of one. Dates, times and sizes follow the language too. A text with any
+sentence that isn't known stays English as a whole.
+
+A sentence that says what would be lost stays in English until a second reader
+has seen its translation, and so does the button it explains: a wrong word
+there does more harm than an English one. Its line in `qml/` says
+`// not translated: a second reader first`, or starts with `!` in
+`src/app/said.txt`. The way out (Back, Cancel, Close) is always translated.
+
+Rejected: `tr()` where each sentence is made, which would put another language
+in the notebook, the model's reading and the comparisons between them; KDE's
+`ki18n`, which would be the only thing here that needs more than Qt; and Qt's
+own `.ts` catalogs, which are a second format for whoever
+translates the suite.
+
 ## Your apps lists only what the person added, and removes one at a time
 
 Your apps lists the apps the person installed on purpose, from the system's

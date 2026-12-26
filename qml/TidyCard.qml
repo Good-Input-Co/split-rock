@@ -63,24 +63,24 @@ HelperPage {
     headingName: "tidyHeading"
     heading: {
         switch (card.stage) {
-        case "looking": return "Looking through Downloads"
-        case "nothing": return card.job.whole ? "Nothing to tidy up" : "Not everything was looked at"
-        case "moving": return "Moving to the Trash"
-        case "done": return card.job.moved === 1 ? "1 file is in the Trash" : card.job.moved + " files are in the Trash"
-        case "failed": return "Tidying up didn't finish"
+        case "looking": return qsTr("Looking through Downloads")
+        case "nothing": return card.job.whole ? qsTr("Nothing to tidy up") : qsTr("Not everything was looked at")
+        case "moving": return qsTr("Moving to the Trash")
+        case "done": return card.job.moved === 1 ? qsTr("1 file is in the Trash") : qsTr("%1 files are in the Trash").arg(card.job.moved)
+        case "failed": return qsTr("Tidying up didn't finish")
         }
-        return card.job.chosenKb > 0 ? card.job.chosenSize + " can go to the Trash" : "Pick what to move"
+        return card.job.chosenKb > 0 ? qsTr("%1 can go to the Trash").arg(language.say(card.job.chosenSize)) : qsTr("Pick what to move")
     }
     sub: {
         switch (card.stage) {
-        case "looking": return "Downloads and the Desktop only. Nothing moves until you say."
-        case "nothing": return !card.job.whole ? "The computer was too busy. Try again in a moment." : "No copies, installers or old files are waiting in Downloads or on the Desktop."
+        case "looking": return qsTr("Downloads and the Desktop only. Nothing moves until you say.")
+        case "nothing": return !card.job.whole ? qsTr("The computer was too busy. Try again in a moment.") : qsTr("No copies, installers or old files are waiting in Downloads or on the Desktop.")
         case "moving": return ""
-        case "failed": return card.job.why
-        case "done": return card.job.movedSize + ". Empty the Trash to free the space for good."
-                            + (card.job.missed !== "" ? " " + card.job.missed : "")
+        case "failed": return language.say(card.job.why)
+        case "done": return qsTr("%1. Empty the Trash to free the space for good.").arg(language.say(card.job.movedSize))
+                            + (card.job.missed !== "" ? " " + language.say(card.job.missed) : "")
         }
-        return card.job.heldWords + (card.stage === "ready" && !card.job.whole ? " The computer was too busy to look at everything." : "")
+        return language.say(card.job.heldWords) + (card.stage === "ready" && !card.job.whole ? " " + qsTr("The computer was too busy to look at everything.") : "")
     }
     working: card.stage === "looking"
     underShown: card.stage === "moving"
@@ -89,16 +89,16 @@ HelperPage {
         barObjectName: "tidyProgress"
         done: card.job.done
         total: card.job.total
-        now: card.job.now
+        now: language.say(card.job.now)
     }
     buttons: {
         if (card.job.busy || card.stage === "looking")
             return []
-        const close = { name: "tidyClose", text: card.stage === "ready" ? "Not now" : card.stage === "done" ? "Done" : "Close", main: card.stage === "done" }
+        const close = { name: "tidyClose", text: card.stage === "ready" ? qsTr("Not now") : card.stage === "done" ? qsTr("Done") : qsTr("Close"), main: card.stage === "done" }
         switch (card.stage) {
-        case "ready": return [{ name: "tidyButton", text: card.job.chosenKb > 0 ? "Move " + card.job.chosenSize + " to the Trash" : "Move to the Trash", main: true, off: card.job.chosenCount === 0 }, close]
-        case "done": return [close, { name: "tidyTrash", text: "Open the Trash" }]
-        case "failed": return [{ name: "tidyAgain", text: "Try again", main: true }, close]
+        case "ready": return [{ name: "tidyButton", text: card.job.chosenKb > 0 ? qsTr("Move %1 to the Trash").arg(language.say(card.job.chosenSize)) : qsTr("Move to the Trash"), main: true, off: card.job.chosenCount === 0 }, close]
+        case "done": return [close, { name: "tidyTrash", text: qsTr("Open the Trash") }]
+        case "failed": return [{ name: "tidyAgain", text: qsTr("Try again"), main: true }, close]
         }
         return [close]
     }
@@ -124,7 +124,7 @@ HelperPage {
     Tile {
         objectName: "tidyGroups"
         visible: card.stage === "ready"
-        title: "What could go"
+        title: qsTr("What could go")
         Repeater {
             model: card.stage === "ready" ? card.groups : []
             Column {
@@ -150,7 +150,7 @@ HelperPage {
                     color: openArea.pressed ? theme.line : openArea.containsMouse ? theme.chip : theme.inset
                     Behavior on color { ColorAnimation { duration: 120 } }
                     Accessible.role: Accessible.Button
-                    Accessible.name: group.modelData.title
+                    Accessible.name: language.say(group.modelData.title)
                     Accessible.onPressAction: group.toggle()
                     Accessible.onToggleAction: card.job.choose(group.modelData.id, !group.modelData.chosen)
 
@@ -198,7 +198,7 @@ HelperPage {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             textFormat: Text.PlainText
-                            text: group.modelData.title
+                            text: language.say(group.modelData.title)
                             color: theme.text
                             font.pixelSize: 15
                             font.weight: Font.DemiBold
@@ -207,7 +207,7 @@ HelperPage {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             textFormat: Text.PlainText
-                            text: group.modelData.detail
+                            text: language.say(group.modelData.detail)
                             color: theme.quiet
                             font.pixelSize: 14
                         }
@@ -221,7 +221,7 @@ HelperPage {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             textFormat: Text.PlainText
-                            text: group.modelData.size
+                            text: language.say(group.modelData.size)
                             color: group.modelData.chosen ? theme.text : theme.quiet
                             font.pixelSize: 14
                             font.weight: Font.DemiBold
@@ -289,7 +289,7 @@ HelperPage {
                                 width: Math.min(implicitWidth, parent.width * 0.55)
                                 elide: Text.ElideLeft
                                 textFormat: Text.PlainText
-                                text: fileRow.modelData.detail + " · " + fileRow.modelData.size
+                                text: language.say(fileRow.modelData.detail) + " · " + language.say(fileRow.modelData.size)
                                 color: theme.quiet
                                 font.pixelSize: 14
                             }
@@ -302,42 +302,42 @@ HelperPage {
     Tile {
         objectName: "tidyWent"
         visible: card.stage === "done" && card.job.moved === card.went.length && card.went.length > 0
-        title: "In the Trash"
+        title: qsTr("In the Trash")
         Repeater {
             model: card.stage === "done" ? card.went.slice(0, 40) : []
             CardRow {
                 required property var modelData
                 icon: card.signs[modelData.group] || Icons.file
                 title: modelData.name
-                detail: modelData.detail
-                trailing: modelData.size
+                detail: language.say(modelData.detail)
+                trailing: language.say(modelData.size)
                 tone: theme.quiet
             }
         }
         CardRow {
             visible: card.went.length > 40
             icon: Icons.folder
-            title: "And " + (card.went.length - 40) + " more"
+            title: qsTr("And %1 more").arg(card.went.length - 40)
         }
     }
     TileGrid {
         visible: card.stage === "ready" || card.stage === "done"
         FactTile {
             icon: Icons.history
-            title: "Nothing is gone for good"
-            detail: "Anything in the Trash can be put back where it was"
+            title: qsTr("Nothing is gone for good")
+            detail: qsTr("Anything in the Trash can be put back where it was")
             tone: theme.good
         }
         FactTile {
             icon: Icons.folder
-            title: "Only these two places"
-            detail: "Downloads and the Desktop"
+            title: qsTr("Only these two places")
+            detail: qsTr("Downloads and the Desktop")
         }
     }
     StepTile {
         visible: card.stage === "nothing" && card.job.whole
-        title: "It looks for"
-        steps: ["Installers of apps you already have.", "Copies that match their original.", "Files you haven't opened in 30 days, and old screenshots."]
+        title: qsTr("It looks for")
+        steps: [qsTr("Installers of apps you already have."), qsTr("Copies that match their original."), qsTr("Files you haven't opened in 30 days, and old screenshots.")]
     }
     LogTile {
         body: card.stage === "done" || card.stage === "failed" ? card.job.log : ""
