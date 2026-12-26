@@ -111,6 +111,7 @@ WORDS = {
     "read-only": "The drive can only be read, not written to.",
     "password": "That password doesn't open this backup.",
     "damaged": "Part of the backup is damaged.",
+    "closed": "The drive couldn't be opened.",
     "cut": "It was cut short, as when the power goes.",
     "busy": "Another backup or restore is still running.",
     "stopped": "Stopped before it finished.",
@@ -170,7 +171,10 @@ def write_private(path, text):
 
 def read_json(path):
     try:
-        with open(path, encoding="utf-8") as file:
+        # A pipe of that name on somebody's drive would be waited on for ever.
+        with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK), encoding="utf-8") as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                return {}
             found = json.loads(file.read(1024 * 1024))
         return found if isinstance(found, dict) else {}
     except (OSError, ValueError):
@@ -900,7 +904,7 @@ def not_yet(note):
         return "done"
     # What a person has to put right is tried once a day, and a backup that
     # was only cut short again within the hour.
-    wait = {"": 0, "unplugged": 0, "stopped": 1, "busy": 1}.get(note.get("failed") or "", 20)
+    wait = {"": 0, "unplugged": 0, "stopped": 1, "busy": 1, "closed": 1}.get(note.get("failed") or "", 20)
     return "tried" if 0 <= hours_since(note.get("tried")) < wait else ""
 
 
@@ -939,14 +943,21 @@ def daily():
             if not device:
                 say(skipped="away")
                 return
-            opened_at(device, "--no-user-interaction")
-        # Nobody watches it go by, and what it says is kept in the system's log,
-        # where the names of a person's files don't belong.
+            try:
+                opened_at(device, "--no-user-interaction")
+            except Refused as refused:
+                # One that came out just now is only away.
+                if refused.why == "closed":
+                    remember(note, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                             failed="closed")
+                raise
         Quiet.steps = True
         with awake(True):
             run_backup()
     except (Refused, OSError) as error:
-        say(**told(error))
+        # What this says is kept in the system's log, where the names of a
+        # person's files don't belong.
+        say(error=word_for(error), words=told(error)["words"])
     finally:
         if device:
             subprocess.run([UDISKS, "unmount", "--no-user-interaction", "-b", device], capture_output=True)
@@ -1106,6 +1117,12 @@ def check(everything):
 
 
 def status():
+    # Before the note, which a backup that ends just now still writes to.
+    try:
+        with one_at_a_time():
+            running = False
+    except Refused:
+        running = True
     note = remembered()
     if not note:
         say(backup=None)
@@ -1113,11 +1130,6 @@ def status():
     backup = here(note)
     answer = {key: note.get(key) for key in ("id", "drive", "label", "made", "last", "tried", "failed", "missed",
                                              "checked", "sound", "lost", "unclean", "reached")}
-    try:
-        with one_at_a_time():
-            running = False
-    except Refused:
-        running = True
     # Nobody was left to write down that the power went.
     if not note.get("failed") and note.get("unclean") and not running \
             and hours_since(note.get("tried")) < hours_since((note.get("last") or {}).get("time")):

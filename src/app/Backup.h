@@ -183,6 +183,8 @@ public:
     // Setting one up: the drive picked, on to its password, and the start.
     Q_INVOKABLE void pickDrive(const QString &device);
     Q_INVOKABLE void next();
+    // Whether the picked drive holds a backup to get files back from.
+    Q_INVOKABLE void lookOnDrive();
     Q_INVOKABLE void start(const QString &password);
     // Back to the step before, or to how things are.
     Q_INVOKABLE void back();
@@ -229,6 +231,7 @@ private:
     void fail(const QJsonObject &answer);
     void readStatus();
     void settle();
+    void openPicked(bool look);
     void sayTrouble();
     void findDrives(bool quietly);
     void measure();
@@ -262,9 +265,8 @@ private:
     QJsonObject m_measured;
     QJsonArray m_dates;
     double m_room = 0;
-    // The drives this card opened, closed again after it, and those it tried.
+    // The drives this card opened, closed again after it.
     QStringList m_opened;
-    QSet<QString> m_tried;
     bool m_triedOpening = false;
     bool m_replacing = false;
     bool m_elsewhere = false;

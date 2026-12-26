@@ -298,7 +298,6 @@ void Backup::check()
     m_replacing = false;
     m_passedBy = false;
     m_triedOpening = false;
-    m_tried.clear();
     m_measured = {};
     m_found = {};
     m_dates = {};
@@ -565,29 +564,6 @@ void Backup::findDrives(bool quietly)
             fail(answer);
             return;
         }
-        // On a new computer the drive that is in may hold the person's files,
-        // which shows only once it is open.
-        QSet<QString> in;
-        QString closed;
-        for (const QJsonValue &value : answer.value(QStringLiteral("drives")).toArray()) {
-            const QJsonObject one = value.toObject();
-            const QString device = text(one, "device");
-            in.insert(device);
-            if (closed.isEmpty() && m_status.isEmpty() && !m_passedBy && !m_tried.contains(device) && text(one, "folder").isEmpty()
-                && one.value(QStringLiteral("outside")).toBool() && !one.value(QStringLiteral("locked")).toBool())
-                closed = device;
-        }
-        m_tried.intersect(in);
-        if (!closed.isEmpty()) {
-            m_tried.insert(closed);
-            m_opened.append(closed);
-            ask({QStringLiteral("open"), closed}, [this, closed, quietly](const QJsonObject &opened) {
-                if (!opened.contains(QStringLiteral("folder")))
-                    m_opened.removeAll(closed);
-                findDrives(quietly);
-            }, {}, true);
-            return;
-        }
         m_drives = {};
         QString holds;
         for (const QJsonValue &value : answer.value(QStringLiteral("drives")).toArray()) {
@@ -656,7 +632,7 @@ QVariantList Backup::drives() const
                                 {QStringLiteral("size"), bytes(number(one, "size"))},
                                 {QStringLiteral("detail"), !why.isEmpty() ? why : open ? QStringLiteral("%1 free").arg(bytes(free))
                                     : one.value(QStringLiteral("outside")).toBool() ? QStringLiteral("Plugged in") : QStringLiteral("Inside this computer")},
-                                {QStringLiteral("ok"), why.isEmpty()}, {QStringLiteral("picked"), text(one, "device") == picked}});
+                                {QStringLiteral("ok"), why.isEmpty()}, {QStringLiteral("open"), open}, {QStringLiteral("picked"), text(one, "device") == picked}});
     }
     return rows;
 }
@@ -743,19 +719,31 @@ QVariantList Backup::parts() const
 
 void Backup::next()
 {
+    openPicked(false);
+}
+
+void Backup::lookOnDrive()
+{
+    openPicked(true);
+}
+
+// On to the password, or only to see whether somebody's backup is on it.
+void Backup::openPicked(bool look)
+{
     if (stage() != QLatin1String("none"))
         return;
+    say({});
     const QJsonObject one = pickedDrive();
     m_device = text(one, "device");
     if (m_device.isEmpty())
         return;
-    if (!text(one, "folder").isEmpty()) {
+    if (!look && !text(one, "folder").isEmpty()) {
         moveOn(QStringLiteral("password"));
         return;
     }
     // Plugged in, but not open yet: what is on it shows only now.
     moveOn(QStringLiteral("opening"));
-    ask({QStringLiteral("open"), m_device}, [this](const QJsonObject &answer) {
+    ask({QStringLiteral("open"), m_device}, [this, look](const QJsonObject &answer) {
         if (answer.contains(QStringLiteral("error"))) {
             moveOn(QStringLiteral("none"));
             m_why = text(answer, "words");
@@ -763,7 +751,7 @@ void Backup::next()
             return;
         }
         m_opened.append(m_device);
-        ask({QStringLiteral("drives")}, [this](const QJsonObject &found) {
+        ask({QStringLiteral("drives")}, [this, look](const QJsonObject &found) {
             QString holds;
             m_drives = found.value(QStringLiteral("drives")).toArray();
             for (const QJsonValue &value : std::as_const(m_drives)) {
@@ -775,6 +763,10 @@ void Backup::next()
             if (!holds.isEmpty() && !m_replacing) {
                 m_passedBy = false;
                 findDrives(false);
+            } else if (look) {
+                say(QStringLiteral("There's no backup on %1. The files on it are as they were.").arg(drive()));
+                moveOn(QStringLiteral("none"));
+                measure();
             } else {
                 moveOn(text(pickedDrive(), "device") == m_device ? QStringLiteral("password") : QStringLiteral("none"));
             }
