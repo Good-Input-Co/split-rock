@@ -589,6 +589,12 @@ class Trouble(Case):
         self.assertIn("called Backups", answer["words"])
         self.assertEqual(os.listdir(usb), ["Backups"])
 
+    def test_a_pipe_where_a_backup_would_say_what_it_is(self):
+        made = self.drive() / "Backups/trap"
+        made.mkdir(parents=True)
+        os.mkfifo(made / "about.json")
+        self.assertEqual(self.pat.ask("find", self.usb)["backups"], [])
+
     def test_no_restic(self):
         usb = self.drive()
         answer = self.pat.ask("start", usb, password=PASSWORD, SPLIT_ROCK_RESTIC="/nowhere/restic")
@@ -657,6 +663,14 @@ class EveryDay(Case):
             (tools / name).chmod(0o755)
         self.later(drive="1234", folder=os.path.relpath(self.backup, self.usb))
         path = "{}:{}".format(tools, os.environ["PATH"])
+        # One that can't be opened is written down, and not tried every time.
+        opener, works = tools / "udisksctl", (tools / "udisksctl").read_text()
+        opener.write_text("#!/bin/sh\nexit 1\n")
+        self.assertEqual(self.pat.ask("daily", PATH=path)["error"], "closed")
+        self.assertEqual(self.pat.ask("status", PATH=path)["failed"], "closed")
+        self.assertEqual(self.pat.ask("daily", PATH=path), {"skipped": "tried"})
+        self.later(tried="2026-01-02T08:00:00+00:00")
+        opener.write_text(works)
         self.well(self.pat.ask("daily", PATH=path))
         self.assertEqual(asked.read_text().split(), ["mount", "unmount"])
         self.assertFalse(is_open.exists())
