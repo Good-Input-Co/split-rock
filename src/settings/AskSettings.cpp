@@ -43,6 +43,8 @@ void AskSettings::setEnabled(bool on)
 {
     if (on == enabled())
         return;
+    if (!settingsKeep(m_settings))
+        return;
     QSettings settings(soundSettings(m_settings), QSettings::IniFormat);
     settings.setValue(QStringLiteral("Ask/Enabled"), on);
     settings.sync();
