@@ -221,7 +221,6 @@ HelperPage {
         Tile {
             required property int index
             required property var modelData
-            readonly property bool second: index > 0
             title: modelData.day
             Repeater {
                 model: modelData.items
