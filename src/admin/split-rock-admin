@@ -968,7 +968,7 @@ remote-login)
         systemctl disable --now $server >/dev/null 2>&1
         for unit in $server; do
             systemctl is-active --quiet "$unit" && failed=1
-            [ "$(systemctl is-enabled "$unit" 2>/dev/null)" = enabled ] && failed=1
+            case $(systemctl is-enabled "$unit" 2>/dev/null) in enabled*) failed=1 ;; esac
         done
         if [ $failed -ne 0 ]; then
             echo "The SSH server is still running, or starts by itself; it couldn't be stopped. It keeps keys only, and the firewall's rule stays." >&2

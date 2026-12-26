@@ -34,8 +34,12 @@ command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && echo y
 # runs pacman from outside on the new system's folder (pacstrap's
 # "pacman -r /mnt"), and that is no change the person made (0.2.test3 R1b).
 ours() {
-    grep -a -e '\[PACMAN\] Running ' -e '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' /var/log/pacman.log \
+    # Each transaction ends its own: a tool that logs no Running line
+    # (PackageKit, pamac) right after the installer still counts.
+    grep -a -e '\[PACMAN\] Running ' -e '\[ALPM\] transaction completed' \
+            -e '\[ALPM\] \(installed\|upgraded\|removed\|downgraded\|reinstalled\) ' /var/log/pacman.log \
         | awk -v s="[$since" '/\[PACMAN\] Running / { outside = ($0 ~ / (-r|--root|--sysroot)[ =]/); next }
+            /\[ALPM\] transaction completed/ { outside = 0; next }
             !outside && $1 >= s'
 }
 echo "@@ pacman"
