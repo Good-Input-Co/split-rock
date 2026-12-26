@@ -41,8 +41,16 @@ ScenePicture {
         view: Qt.rect((597.6 - x - width) / 0.8, y / 0.8 + 1, width / 0.8, height / 0.8)
         transform: Scale { origin.x: porch.view.x + porch.view.width > Art.CORNER ? (porch.view.x + porch.view.width - Art.CORNER) / 2 : 0; xScale: -1 }
     }
+    Part {
+        drawing: Art.ground()
+        box: Qt.rect(Art.CORNER, 230, Math.max(0, porch.view.x + porch.view.width - Art.CORNER), Math.max(0, porch.view.y + porch.view.height - 230))
+    }
+    // The far ones first: each stands on the yard, smaller the nearer it is
+    // to the lake.
     Repeater {
-        model: [["birch", 420, 280, 150], ["pine", 300, 276, 150], ["pine", 352, 284, 196], ["pine", 470, 282, 130], ["birch", 560, 284, 170]]
+        model: [["pine", 296, 252, 104], ["pine", 700, 250, 96], ["birch", 662, 252, 88], ["pine", 336, 262, 150], ["birch", 388, 264, 128],
+                ["pine", 742, 262, 146], ["birch", 812, 260, 124], ["pine", 540, 262, 120], ["pine", 442, 280, 206], ["birch", 500, 286, 172],
+                ["pine", 906, 278, 200]]
         Tree {
             required property var modelData
             clock: porch.clock
@@ -80,7 +88,7 @@ ScenePicture {
     }
     Part {
         drawing: Art.flowerpot(porch.day.season)
-        box: Qt.rect(-46, 180, 66, 112)
+        box: Qt.rect(-92, 116, 96, 182)
     }
     Repeater {
         model: porch.boxes
@@ -125,7 +133,7 @@ ScenePicture {
     }
     Part {
         drawing: Art.GLOW
-        box: Qt.rect(118, -102, 172, 172)
+        box: Qt.rect(118, -18, 172, 172)
         opacity: porch.day.go
         visible: opacity > 0.01
         detail: 0.5
