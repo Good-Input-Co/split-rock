@@ -273,7 +273,7 @@ void Loop::start(const QString &ask)
     m_doubts.clear();
     m_failed.clear();
     m_calls = {};
-    m_call = m_turns = m_faults = 0;
+    m_call = m_turns = m_faults = m_faultTurn = 0;
     m_faultWords.clear();
     // What this computer has is asked afresh: Notes may have come or gone.
     m_list = ToolList::builtIn().only(m_sight->offers());
@@ -351,7 +351,11 @@ void Loop::turn()
 
 void Loop::fault(const QString &what)
 {
-    ++m_faults;
+    // Turns with a mistake, not mistakes: three changes named the same wrong
+    // way at once are one misunderstanding, put right in the next turn.
+    if (m_faultTurn != m_turns)
+        ++m_faults;
+    m_faultTurn = m_turns;
     m_faultWords.append(what);
 }
 

@@ -161,6 +161,7 @@ private:
     QString m_callId;
     int m_turns = 0;
     int m_faults = 0;
+    int m_faultTurn = 0;
     QStringList m_faultWords;
 };
 

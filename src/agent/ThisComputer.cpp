@@ -269,7 +269,19 @@ void Eyes::history(const std::function<void(const QVariantList &)> &done)
 
 QString Eyes::backInWords(const QVariantMap &change)
 {
-    const QString way = change.value(QStringLiteral("way")).toString().simplified();
+    // Each setting by its name and the value it returns to, where Core says
+    // them; otherwise Core's own line about the way back.
+    QStringList back;
+    for (const QVariant &value : change.value(QStringLiteral("settings")).toList()) {
+        const QVariantMap setting = value.toMap();
+        const QString name = setting.value(QStringLiteral("name")).toString().simplified();
+        const QString was = setting.value(QStringLiteral("was")).toString().simplified();
+        if (setting.value(QStringLiteral("putBack")).toBool() && !name.isEmpty() && !was.isEmpty())
+            back.append(QStringLiteral("%1 goes back to %2").arg(name, was));
+    }
+    QString way = back.isEmpty() ? change.value(QStringLiteral("way")).toString().simplified() : back.join(QStringLiteral(", "));
+    if (way.endsWith(QLatin1Char('.')))
+        way.chop(1);
     return QStringLiteral("Put back: ") + change.value(QStringLiteral("title")).toString() + (way.isEmpty() ? QString() : QStringLiteral(". ") + way);
 }
 

@@ -426,6 +426,13 @@ private Q_SLOTS:
         QCOMPARE(t.job.loop().faults().size(), Loop::MostFaults);
         QVERIFY(t.computer.made.isEmpty());
         QCOMPARE(t.plans, 0);
+        // Four slips at once are one misunderstanding, and it gets another turn.
+        Table slips({called({move("a.pdf"), move("b.pdf"), move("c.pdf"), move("d.pdf")}), called({move("*.pdf")}), showPlan(), finish("done", QStringLiteral("Moved."))});
+        for (const char *name : {"a.pdf", "b.pdf", "c.pdf", "d.pdf"})
+            slips.computer.refuses.insert(QLatin1String(name), QStringLiteral("Nothing in Downloads fits that."));
+        slips.job.start(1, QStringLiteral("file my papers"));
+        QCOMPARE(slips.plans, 1);
+        slips.job.no(1, slips.token());
         // It is only told of the tools this computer has.
         QVERIFY(!QJsonDocument(t.model.tools).toJson().contains("notes_create"));
         QVERIFY(QJsonDocument(t.model.tools).toJson().contains("settings_change"));
@@ -855,7 +862,11 @@ private Q_SLOTS:
         };
         core.changes = {change(QStringLiteral("own-") + own, "undo"), change(QStringLiteral("own-old"), "undo"), change(QStringLiteral("own-gone"), "undo"),
                         change(QStringLiteral("found-1"), "putback"), change(QStringLiteral("found-2"), ""), change(QStringLiteral("found-3"), "putback")};
-        core.changes[3].insert(QStringLiteral("way"), QStringLiteral("Tap to click goes back on"));
+        core.changes[3].insert(QStringLiteral("way"), QStringLiteral("The value from before is kept."));
+        core.changes[3].insert(QStringLiteral("settings"),
+                               QVariant::fromValue(QList<QVariantMap>{{{QStringLiteral("name"), QStringLiteral("Tap to click")},
+                                                                       {QStringLiteral("was"), QStringLiteral("on")},
+                                                                       {QStringLiteral("putBack"), true}}}));
         core.changes[5].insert(QStringLiteral("password"), true);
         QVERIFY(bus.registerObject(QStringLiteral("/Core"), &core, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals));
         QVERIFY(bus.registerService(QStringLiteral("io.github.carlsonjm.splitrock.Core")));
@@ -881,7 +892,7 @@ private Q_SLOTS:
 
         // One Core found by itself goes back through Core, and back again.
         const Sight::Would found = back(QStringLiteral("found-1"));
-        QCOMPARE(found.step.words, QStringLiteral("Put back: Moved w2.pdf to Taxes. Tap to click goes back on"));
+        QCOMPARE(found.step.words, QStringLiteral("Put back: Moved w2.pdf to Taxes. Tap to click goes back to on"));
         QVERIFY(core.back.isEmpty());
         const Made made = make(found.step);
         QCOMPARE(made.went, QStringLiteral("done"));
@@ -893,7 +904,10 @@ private Q_SLOTS:
         QCOMPARE(make(found.step).says, QStringLiteral("The file is locked."));
         // It changed again since the plan was shown: left alone.
         core.back.clear();
-        core.changes[3].insert(QStringLiteral("way"), QStringLiteral("Something else"));
+        core.changes[3].insert(QStringLiteral("settings"),
+                               QVariant::fromValue(QList<QVariantMap>{{{QStringLiteral("name"), QStringLiteral("Tap to click")},
+                                                                       {QStringLiteral("was"), QStringLiteral("off")},
+                                                                       {QStringLiteral("putBack"), true}}}));
         QCOMPARE(make(found.step).went, QStringLiteral("failed"));
         QVERIFY(core.back.isEmpty());
         bus.unregisterService(QStringLiteral("io.github.carlsonjm.splitrock.Core"));
