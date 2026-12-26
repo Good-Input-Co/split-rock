@@ -1,111 +1,99 @@
 # Known limits
 
-What Split Rock does not do yet, and what it will not do.
+What Split Rock doesn't do yet, and what it won't do.
 
 ## Not yet
 
-- Split Rock has no package of its own; Shuffle builds one inside its own
-  package source. On its own, the only install is the developer install
-  (`install.sh`), which is not for handing to anyone else.
-- The troubleshooting guide and the tour are installed, but no Helper shows
-  them since Split Rock stopped holding a conversation (`DECISIONS.md`,
-  Genie's chat is gone).
-- The Helpers have been run in test sessions and on the maintainer's computer,
-  not yet on a freshly installed one.
-- English only.
-- Core's Devices topic has been run against stand-ins for UDisks2, BlueZ and
-  systemd, not yet with a real printer. Game controllers and second screens
-  have been run against a stand-in of the kernel's folders, not yet with a
-  real controller or monitor.
-- Workspace Memory and Automations are retired, not waiting: the desktop's
-  own session restore is the only thing that reopens apps at sign-in
-  (`CORE.md` § Workspace Memory, § Automations). Their calls stay in the code
-  for a later release; nothing starts them.
-- The Health check's Battery row has been run against a stand-in power supply
-  folder and a stand-in UPower, not yet on a computer whose battery has worn.
-- Ask's front desk has been tested against a pretend model here. Its last
-  trial against the real model was before it became a program of its own;
-  `tools/desk-trial/` runs it again on a computer that has the model.
-- Ask needs `llama-server` installed. Split Rock never installs it on its own; Ask's first card offers it through Install an app, after the person's yes.
-- Codex has been tested here against a pretend assistant. Its ChatGPT sign-in
-  through the fence, and what it costs, are still to be checked live.
-- Codex needs its adapter, `codex-acp`, installed; nothing in Split Rock
-  installs it.
+**Installing and opening**
 
-- The broker is version 0. It has been tested against a pretend model and the
-  pretend assistant, not yet against the real model or Codex, and Mail is the
-  only app that calls it for the models.
-- The apps' tools (`BROKER.md`, Tools) have been tested against a stand-in
-  Notes, the pretend model and the pretend assistant only. Still to do: the
-  trial of about 40 note questions against the real model on the tablet, a
-  pass mark for it agreed before it runs, and a check with the real Notes once
-  it ships `Read`, `Create` and its `notes.json`.
-- Codex with the apps' tools is still to be checked live. The codex-acp
-  adapter Shuffle ships (2.5.0) reads stdio tool servers from the session's
-  `mcpServers` and asks before each call with the title `mcp.apps.<tool>`, as
-  read from its source, but no real Codex has yet started
-  `split-rock-tools-mcp` in the fence, listed its tools or had a call allowed.
-- Search shows no Do it card from Ask yet, so a card from an app's tool, such
-  as saving an answer to Notes, waits for Search to show it and hand its token
-  to the broker's `Run`.
-- The register and Protector have been tested against a stand-in password
-  prompt, a stand-in `split-rock-admin`, a stand-in virus scanner and
-  stand-in audit logs, not yet on a real computer. No Helper job is listed in
-  `register.conf` yet, so every Helper still takes the old path.
-- Protector's download check needs ClamAV and its daily lists; without them
-  the Downloads row says so. A file larger than what `clamd` is set to read is
-  recorded as not checked.
-- Passwords and keys needs `auditd` running; without it the row says so.
-- Remote login's check with `sshd -T`, and the firewall rules it adds, have
-  not yet run against a real SSH server.
-- Passwords and keys lets copying tools (rsync, scp, sftp, restic) and file
-  managers read any saved password or key without a word, so a key copied
-  off the computer with `scp` is not said.
-- What starts by itself doesn't look at `~/.config/environment.d` or the
-  shell's own sign-in files, which can set any variable.
-- Programs allowed to read saved passwords and keys are known by where they
-  live (`/usr/lib/...`), and a program in its own user namespace can make
-  any path look like that one, so Passwords and keys can be fooled by a
-  program that sets out to.
-- Accounts says a new administrator account, not a person added to the
-  administrators' group or to sudoers.
-- System tightening's settings lose to any sysctl file that sorts after
-  `60-`; the register doesn't check the values the kernel ends up with.
-- Turning the firewall off doesn't bring back default rules the person had
-  set before Protector turned it on.
-- Search's island may read Protector's words as markup; Core turns angle
+- It works only on Arch-based systems with KDE Plasma 6.
+- There's no package. `install.sh` builds it from source and installs it.
+- The app launcher has one entry for all the Helpers. It opens Health check, and the name
+  in that window lists the others.
+- If the build folder's list of files is gone, `uninstall.sh` leaves some behind:
+  the Split Rock Settings launcher entry, the register's system files, the
+  password prompts' files and `/usr/share/split-rock/protector`. It also doesn't
+  stop a running register.
+- English only.
+- The help pages in `guide/` and `tour/` are installed, but no Helper shows them
+  (`DECISIONS.md`, Genie's chat is gone).
+
+**Ask and Codex**
+
+- Ask needs llama.cpp (`llama-server`). Split Rock never installs it on its own.
+  Ask's first answer offers it through Install an app.
+- Ask and Codex both need `bubblewrap`, which keeps them away from your files.
+  Without it, neither starts.
+- Codex needs its adapter, `codex-acp`. Nothing in Split Rock installs it.
+- Search can't show Ask's Do it card for a settings change yet. It shows the one
+  for an app's tool, such as saving an answer to Notes.
+- The broker is version 0 and may still change. Mail is the only app that calls
+  it for the models.
+
+**Tested only with stand-ins**
+
+These parts work in the tests, which use a pretend version of what they talk to.
+
+| Part | Not tried yet |
+| --- | --- |
+| The Helpers | A freshly installed computer |
+| Core's Devices topic | A real printer, game controller or second monitor |
+| Health check's Battery row | A battery that has worn |
+| Ask | The real model, since Ask became a program of its own. `tools/desk-trial/` runs that trial |
+| Codex | Signing in to ChatGPT from inside its sandbox, and what it costs |
+| Codex with the apps' tools | A real Codex starting `split-rock-tools-mcp`, listing its tools and being allowed a call |
+| The broker | The real model and the real Codex |
+| The apps' tools | The real model and the real Notes |
+| The register and Protector | A real computer. No Helper job goes through the register unless `register.conf` lists it |
+| Bring your things | A real old drive or a real Windows. The tests use made-up systems, opened by the real UDisks in a virtual computer |
+| Bringing browser profiles | Thunderbird, LibreWolf and a Windows Firefox. Firefox 162's profiles, and Output Browser's for Firefox, were opened in Flathub's own Firefox on one computer, outside Flatpak |
+| Saving to a USB drive | A real USB drive, or one pulled out halfway. The tests use FAT32 and exFAT drive images |
+| Report a problem | A real inputOS. The tests use a recorded report |
+| Check this PC | A real computer. The tests use recorded results and a stand-in for the website. Bluetooth and the fingerprint reader count as working once found, and nothing is paired or enrolled |
+| The Helpers' pictures | How much work they are for a tablet. They were measured without a real graphics chip |
+| Remote login | `sshd -T` and the firewall rules, with a real SSH server |
+
+**What Protector can miss**
+
+- Its download check needs ClamAV and its daily lists. Without them, the
+  Downloads row says so. A file larger than `clamd` is set to read is recorded as
+  not checked.
+- Passwords and keys needs `auditd` running. Without it, the row says so.
+- Copying tools (rsync, scp, sftp, restic) and file managers may read any saved
+  password or key without a warning. A key copied off the computer with `scp`
+  isn't reported.
+- Programs allowed to read saved passwords are recognized by where they live
+  (`/usr/lib/...`). A program in its own user namespace can fake that path, so a
+  program that sets out to can get past the check.
+- What starts by itself doesn't look at `~/.config/environment.d` or the shell's
+  own sign-in files, which can set any variable.
+- Accounts reports a new administrator account. It doesn't report someone added
+  to the administrators' group or to sudoers.
+- System tightening loses to any sysctl file that sorts after `60-`. The register
+  doesn't check the values the kernel ends up with.
+- Turning the firewall off doesn't bring back default rules the person had set
+  before Protector turned it on.
+
+**Other limits**
+
+- The notice beside Search may read Protector's words as markup. Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- Bring your things (`BRING.md`) has been tested on
-  made-up systems, opened by the real UDisks in a virtual computer, not yet
-  with a real old drive or a real Windows.
-- Firefox 162's profiles, and Output's opened by it, have been brought to
-  Flathub's own Firefox and read back there, on one computer and without
-  Flatpak around it. Thunderbird's, LibreWolf's and a Windows Firefox's
-  haven't.
-- A browser brought whole trusts the old drive: its extensions, its proxy and
-  the certificate authorities it was told to trust come with it. So does a
-  Flathub app's own data, and the servers SSH knew there.
-- Saving to a USB drive has been tested on FAT32 and exFAT drive images, not
-  on a real USB drive, nor one pulled out half way.
-- `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings
-  it up to date yet. The order of the taskbar isn't kept.
-- A home folder that belongs to another account number can't be brought over:
-  it would need the administrator to read it.
-- Off-computer backups (restic) and putting a file back from the hourly
-  snapshots of home folders are not built.
-- Search's Helpers row places its own Layouts after Health check; with
-  Protector there, Search decides whether Layouts comes before or after it.
-- Report a problem saves or copies a report; there is nowhere to send one yet.
-  It has been run against a recorded report, not yet on a real inputOS.
-- Check this PC has been run against recorded looks and a stand-in service,
-  not yet on a real computer. Bluetooth and the fingerprint reader count as
-  working once found; nothing is paired or enrolled.
-- The Updates picture sizes a parcel by its download. What a Flathub app will
-  download isn't read yet, so those join the last parcel, uncounted.
-- What a Helper's picture costs has been measured without a real graphics chip,
-  not yet on a tablet.
+- Backups to another computer or drive (restic) aren't built.
+- Report a problem saves or copies a report. There's nowhere to send one yet.
+- Updates sizes each parcel in its picture by the download. It doesn't know what a Flathub
+  app will download, so those join the last parcel without a size.
+
+**Bring your things** (`BRING.md`)
+
+- A browser profile brings what it trusted on the old drive: its extensions, its proxy and
+  its certificate authorities. A Flathub app's data and the servers SSH knew do the same.
+- A home folder that belongs to another account number can't be brought over, because reading
+  it would need the administrator.
+- `windows-apps.json` is copied from the catalogue by hand, so it can be out of date.
+- The order of the taskbar isn't kept.
 
 ## Not planned
 
-- Handling anyone's account, payment or password.
+- Handling anyone's account, payment or password, except the password of an old drive that
+  the person asks to open.
 - Changing the computer without the person's yes on a Helper.

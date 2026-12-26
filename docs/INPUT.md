@@ -1,7 +1,8 @@
 # Input
 
-Every tap and key a Helper answers, and what you see happen. Each Helper opens
-on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
+Every tap and key a Helper takes, and what you see happen. Each Helper opens in
+an ordinary window, from Search or from one of Core's notices. Search is
+Tettegouche, a separate app. The command line is in `DESKTOP.md`.
 
 | Task | Touch | Keyboard |
 | --- | --- | --- |
@@ -12,57 +13,78 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | Scroll | Drag the Helper | Up and Down |
 | Close | Tap Close or Not now, or close the window | The window's own |
 
-Up and Down go through everything a Helper lists, a line round the one the keys
-are on; `Tab` stops only where there is something to press. With a screen reader
-running, a Helper says its headline as it opens and each time it changes.
+Up and Down go through everything a Helper lists, with a line around the item the keys are
+on. `Tab` stops only at things you can press. With a screen reader on, a Helper reads its
+headline when it opens and each time it changes.
 
 ## Open a Helper
 
 | Input | What happens |
 | --- | --- |
-| Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first: Check for updates, Health check, What changed, Restore points, Your apps, Install an app, Remove an app, Free up space, Tidy up Downloads, Check this PC, Report a problem on inputOS, or Add the app store where the computer has none. It changes nothing until you tap its own button, and asks for a password only in the system's own prompt, where one is needed. |
+| Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first. It changes nothing until you tap its own button. If it needs a password, the system's own prompt asks for it, except the password of an old locked drive in Bring your things. |
+| Tap or click Helpers in the app launcher | Health check opens. |
+| Tap or click the Helper's name in its window | A menu of all the Helpers opens. Choosing one changes the window to it. While a Helper is changing something, the others can't be chosen. |
+
+The Helpers are Check for updates, Install an app, Remove an app, Your apps, Free up space,
+Tidy up Downloads, Health check, What changed, Restore points, Bring your things and Check
+this PC. Add the app store, Protector, and Report a problem on inputOS show only where
+they're needed or set up.
+
+Pressing Enter on a Helper in Search opens it too.
 
 ## Act on a Helper
 
 | Input | What happens |
 | --- | --- |
-| Tap or click its button | The Helper does its one job, as it said it would. It first writes what it will change in the notebook, with how to undo it, and shows its progress until it is done. |
+| Tap or click its button | The Helper does what it said it would. It first writes in the notebook what it will change, with how to undo it. It shows its progress until it's done. |
+| `Tab` to a button or a row you can tap, then `Enter` or `Space` | The same as a tap. A ring shows which button the keys are on. |
 
 ## Report a problem
 
 | Input | What happens |
 | --- | --- |
-| Type in What happened | The words go in the report as they are. Tab moves on to the buttons. |
-| Tap or click a part | It opens to its exact words, to read, select and copy; again, it closes. |
-| Tap or click a part's tick | The part is left out of what is saved or copied; again, it is back in. |
-| Tap or click Copy it | The whole report is copied. The button says Copied for a moment. |
-| Tap or click Save the report | It is saved as a new text file in Home. Show it in Files picks it out there. |
+| Type in What happened | Your words go in the report as you typed them. `Tab` moves on to the buttons. |
+| Tap or click a part | It opens to its exact words, which you can select and copy. Tap again to close it. |
+| Tap or click a part's tick | The part is left out of what you save or copy. Tap again to put it back. |
+| Tap or click Copy it | It copies the whole report. The button says Copied for a moment. |
+| Tap or click Save the report | It saves the report as a new text file in Home. Show it in Files opens Home with the file chosen. |
 
 ## Scroll
 
 | Input | What happens |
 | --- | --- |
 | Drag the Helper with a finger or on a touchpad | It moves with the finger and carries on as usual. |
-| Turn the mouse wheel | Each notch moves it a steady 80 pixels, eased, at Plasma's usual three lines a notch, however the mouse reports a notch. A list inside a card has the wheel first; one that shows everything leaves it to the card. |
+| Turn the mouse wheel | Each notch moves it a steady 80 pixels at Plasma's usual three lines a notch. If the pointer is on a list that scrolls, the list moves first. |
 
 ## Close
 
 | Input | What happens |
 | --- | --- |
-| Tap or click Close or Not now, or close the window | The Helper closes, and its window with it. A Helper changing something can't be closed until it is done. |
+| Tap or click Close or Not now, or close the window | The Helper's window closes. While a Helper is changing something, it can't be closed. |
 
 ## Undo a past change
 
 | Input | What happens |
 | --- | --- |
-| Tap or click Undo beside a change, or Undo it, on What changed | Split Rock puts that change back, as its card promised, and marks its line in This computer.md as undone. If a file has changed since, Split Rock leaves it as it is and puts nothing back. Before Undo replaces or removes a file, it keeps a copy in the change's own folder. Undo is offered only while nothing else is being changed. |
+| Tap or click Undo beside a change, or Undo it, on What changed | Split Rock puts that change back and marks it as undone in `This computer.md`, the notebook's record. |
+
+- If a file has changed since, Split Rock leaves it as it is and puts nothing
+  back.
+- Before Undo replaces or removes a file, it keeps a copy in the change's own
+  folder.
+- Undo is there only while nothing else is being changed.
 
 ## Put a change back
 
+These are on What changed. Which one a row has depends on what changed.
+
 | Input | What happens |
 | --- | --- |
-| Tap or click Put back on a settings row | The card asks first: what goes back, that What changed keeps it with Undo, and Show details with the exact values. Do it sets the values from before and tells the desktop; Show me how instead opens KDE's page for it; Not now goes back to the list. |
-| Tap or click Start it again on a stopped service | The card asks first, with what the service said last. Do it starts it again, with the system's password prompt for one of the system's own, and says whether it is running. |
-| Tap or click Go back on a Flathub app | The card asks first. Do it takes the app back to the version it had before that update, with the system's password prompt for an app installed for everyone. |
+| Tap or click Put back on a settings row | The Helper says what goes back and that you can undo it. Show details has the exact values. |
+| Then tap Do it | It sets the values from before and tells the desktop. |
+| Or tap Show me how | KDE's page for that setting opens. |
+| Or tap Not now | You go back to the list. |
+| Tap or click Start it again on a stopped service | The Helper asks first and shows what the service said last. Do it starts it and says whether it's running. A system service needs your password. |
+| Tap or click Go back on a Flathub app | The Helper asks first. Do it takes the app back to the version before that update. An app installed for everyone needs your password. |
 | Tap or click Open in Settings | KDE's page for that setting opens. |
-| Tap or click Copy for help | What changed, exactly, with what the computer is, is copied to paste where you ask. The button says Copied for a moment. |
+| Tap or click Copy for help | It copies what changed and what the computer is, to paste where you ask for help. The button says Copied for a moment. |

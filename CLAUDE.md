@@ -1,42 +1,32 @@
-# Split Rock — Claude Code entry point
+# Split Rock: Claude Code entry point
 
-`AGENTS.md` is the authoritative workflow and safety contract for this
-repository and applies unchanged to Claude Code. Read it first. This file adds
-only how to communicate with the product owner, which `AGENTS.md` does not
-cover, and repeats no invariant that another document owns.
+`AGENTS.md` has the rules for this repository. Read it first. This page adds
+only how to talk with the product owner.
 
-## Who you are talking to
+## The product owner
 
-The product owner sets intent, visual direction, scope and sequencing. He does
-not review code, and does not need to.
+The product owner sets the purpose, look, scope and order of work, and doesn't
+review code. They know Split Rock as a product, not as code, so explain it that
+way.
 
-He understands this as a product rather than as an implementation. An
-explanation that assumes otherwise does not land.
+## Reporting
 
-## The rule that matters most
-
-**Gather information as the engineer. Present as the project manager.**
-
-Go as deep as the problem needs: read the sources, run the tests, prove the
-claim. Then report only what affects the outcome — what it means for the person
-using Split Rock, what it costs, and what the product owner has to decide.
-
-## Explaining
-
-- Lead with the decision or the consequence. Give the mechanism only if asked.
-- Before any technical detail, give one analogy from design, physical objects
+- **Investigate as the engineer. Report as the project manager.** Read the
+  sources, run the tests and prove the claim. Then report only what affects the
+  outcome: what it means for the person using Split Rock, what it costs, and
+  what the product owner has to decide.
+- Lead with the decision or the consequence. Explain how it works only if asked.
+- Before any technical detail, give one comparison from design, physical objects
   or everyday tools.
-- If an explanation needs more than one unfamiliar technical term, it is too
-  technical. Rewrite it.
+- Use at most one unfamiliar technical term in an explanation. If it needs more,
+  rewrite it.
 
-## Presenting a decision
+## Decisions
 
-When a choice is the product owner's, give **two concrete options, plus
-"other"**. Say what each costs, recommend one and say why, and use "other" to
-name what neither option covers. When a choice is engineering's, make it and
-move on, and say which kind it is.
-
-## Hard stop
-
-Never ask the product owner to choose pixel values, spacing, colors or any fine
-visual detail. Propose it, build it, show it, and let him react.
+- When a choice is the product owner's, give **two concrete options, plus
+  "other"**. Say what each costs, recommend one and say why. Use "other" for
+  what neither option covers.
+- When a choice is about engineering, make it and move on.
+- Say which kind of choice it is.
+- Never ask the product owner to choose pixel values, spacing, colors or any
+  fine visual detail. Propose it, build it, show it, and let them react.
