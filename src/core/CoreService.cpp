@@ -21,6 +21,7 @@ CoreService::CoreService(Core *core, QObject *parent)
     connect(m_core, &Core::awakeChanged, this, &CoreService::AwakeChanged);
     connect(m_core, &Core::looking, this, &CoreService::Looking);
     connect(m_core, &Core::historyChanged, this, &CoreService::HistoryChanged);
+    connect(m_core, &Core::changeEnded, this, &CoreService::ChangeEnded);
     connect(m_core, &Core::sendingChanged, this, &CoreService::SendingChanged);
 }
 
@@ -161,6 +162,21 @@ QList<QVariantMap> CoreService::Looks() const
 QList<QVariantMap> CoreService::History()
 {
     return m_core->history();
+}
+
+bool CoreService::PutBack(const QStringList &ids)
+{
+    return m_core->putBack(ids);
+}
+
+bool CoreService::UndoChange(const QString &id)
+{
+    return m_core->undoChange(id);
+}
+
+void CoreService::DesktopSetUp(bool begins)
+{
+    m_core->desktopSetUp(begins);
 }
 
 bool CoreService::OpenChange(const QString &id)

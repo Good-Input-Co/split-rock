@@ -11,12 +11,19 @@
 #include <QSet>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 namespace splitrock {
 
 namespace {
 
 constexpr qint64 Largest = 2 * 1024 * 1024;
 constexpr int KeptDays = 30;
+// The desktop goes on writing for a moment after a set-up says it is done.
+constexpr int SetUpTail = 60;
+// One that never said so, as when the computer was switched off.
+constexpr int SetUpLongest = 15 * 60;
+constexpr int SetUpsInADay = 4;
 const QString Outputs = QStringLiteral("kwinoutputconfig.json");
 const QString Applets = QStringLiteral("plasma-org.kde.plasma.desktop-appletsrc");
 
@@ -261,8 +268,96 @@ QList<SettingsChange> SettingsHistory::compare(const QString &file, const QByteA
     return changes;
 }
 
+QString SettingsHistory::setUpNote() const
+{
+    return QDir(m_folder).filePath(QStringLiteral("setting-up"));
+}
+
+// When each of the last day's began.
+QString SettingsHistory::setUpsNote() const
+{
+    return QDir(m_folder).filePath(QStringLiteral("set-ups"));
+}
+
+bool SettingsHistory::beginSetUp(const QDateTime &now)
+{
+    look(now);
+    const auto at = [](const QByteArray &line) { return QDateTime::fromString(QString::fromUtf8(line), Qt::ISODate); };
+    const QList<QByteArray> lines = readFile(setUpNote()).split('\n');
+    const QDateTime begun = at(lines.constFirst());
+    if (m_heard && begun.isValid() && !at(lines.value(1)).isValid() && now >= begun && now <= begun.addSecs(SetUpLongest))
+        return true;
+    // One said to begin later than now is from before the clock was set back,
+    // and counts.
+    QList<QByteArray> today;
+    for (const QByteArray &line : readFile(setUpsNote()).split('\n')) {
+        if (at(line).isValid() && at(line) > now.addDays(-1))
+            today.append(line);
+    }
+    if (today.size() >= SetUpsInADay)
+        return false;
+    m_heard = true;
+    m_since.start();
+    today.append(now.toUTC().toString(Qt::ISODate).toUtf8());
+    QSaveFile counted(setUpsNote());
+    if (!counted.open(QIODevice::WriteOnly) || counted.write(today.join('\n') + '\n') < 0 || !counted.commit())
+        return false;
+    QSaveFile note(setUpNote());
+    if (note.open(QIODevice::WriteOnly)) {
+        note.write(now.toUTC().toString(Qt::ISODate).toUtf8() + '\n');
+        return note.commit();
+    }
+    return false;
+}
+
+void SettingsHistory::endSetUp(const QDateTime &now)
+{
+    bool open = false;
+    const QList<QByteArray> lines = readFile(setUpNote(), &open).split('\n');
+    const QByteArray begun = lines.constFirst();
+    // It ends once: said again, the end would move on, and the quiet with it.
+    if (!open || !lines.value(1).isEmpty())
+        return;
+    look(now);
+    QSaveFile note(setUpNote());
+    if (note.open(QIODevice::WriteOnly)) {
+        note.write(begun + '\n' + now.toUTC().toString(Qt::ISODate).toUtf8() + '\n');
+        note.commit();
+    }
+}
+
+bool SettingsHistory::settingUp(const QDateTime &now)
+{
+    bool noted = false;
+    const QList<QByteArray> lines = readFile(setUpNote(), &noted).split('\n');
+    if (!noted)
+        return false;
+    const auto at = [&lines](int line) { return QDateTime::fromString(QString::fromUtf8(lines.value(line)), Qt::ISODate); };
+    const QDateTime begun = at(0);
+    const QDateTime ended = at(1);
+    const QDateTime until = ended.isValid() ? ended.addSecs(SetUpTail) : begun.addSecs(SetUpLongest);
+    const QDateTime from = ended.isValid() ? std::min(begun, ended) : begun;
+    if (begun.isValid() && now >= from && now <= until)
+        return true;
+    // The clock was set back while it runs, as when a new computer first
+    // learns the time: then how long it has really been says it.
+    if (m_heard && !ended.isValid() && now < begun && !m_since.hasExpired(SetUpLongest * 1000))
+        return true;
+    // Another Core heard of it, so this is a later start: the desktop finished
+    // what the set-up began. Told by that and not by the times, which a clock
+    // set in between would turn around.
+    if (m_started.isValid() && !m_heard) {
+        if (!m_looked || now <= m_started.addSecs(SetUpTail))
+            return true;
+        QFile::remove(setUpNote());
+    }
+    return false;
+}
+
 QList<SettingsChange> SettingsHistory::look(const QDateTime &now)
 {
+    const bool settingUp = this->settingUp(now);
+    m_looked = true;
     const bool first = !QFileInfo::exists(QDir(m_folder).filePath(QStringLiteral("since")));
     QDir().mkpath(QDir(m_folder).filePath(QStringLiteral("copies")));
     QList<SettingsChange> found;
@@ -280,7 +375,7 @@ QList<SettingsChange> SettingsHistory::look(const QDateTime &now)
             continue;
         // A file made since is compared with nothing, so what it was made
         // with is a change too.
-        if (!first && (hadCopy || exists))
+        if (!first && !settingUp && (hadCopy || exists))
             found += compare(file, kept, current, now);
         if (!exists) {
             QFile::remove(copy);

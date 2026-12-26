@@ -91,10 +91,10 @@ HelperPage {
     onStageChanged: {
         if (card.stage !== "ready")
             card.confirming = null
-        else
-            card.showOpenedAt()
         if (card.stage === "looking")
             card.day = ""
+        if (card.stage === "ready")
+            card.showOpenedAt()
     }
 
     // The change the card was opened at, as from Core's History: its question
@@ -250,7 +250,7 @@ HelperPage {
                     required property var modelData
                     objectName: "change-" + modelData.id
                     border.width: card.marked === modelData.id ? 2 : 0
-                    border.color: card.tone
+                    border.color: theme.accent
                     Component.onCompleted: {
                         if (border.width > 0)
                             Qt.callLater(row => card.reveal(row, 0, row.height), this)

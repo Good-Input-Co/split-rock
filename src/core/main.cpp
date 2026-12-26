@@ -425,6 +425,30 @@ void readHistory(std::function<void(const std::optional<QList<QVariantMap>> &)> 
     process->start(splitRockProgram(), {QStringLiteral("--look"), QStringLiteral("changes")});
 }
 
+// Runs Split Rock's own program to put settings back, or to undo a change,
+// and hands on how it went.
+void changeWith(const QStringList &arguments, std::function<void(const ChangeEnd &)> ended)
+{
+    auto *process = new QProcess(QCoreApplication::instance());
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    // The change is stopped by its own limit, two minutes, long before this.
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    QObject::connect(limit, &QTimer::timeout, process, &QProcess::kill);
+    QObject::connect(process, &QProcess::finished, process, [process, ended] {
+        process->deleteLater();
+        ended(readChangeEnd(process->readAllStandardOutput()));
+    });
+    QObject::connect(process, &QProcess::errorOccurred, process, [process, ended](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        process->deleteLater();
+        ended(readChangeEnd({}));
+    });
+    limit->start(std::chrono::minutes(4));
+    process->start(splitRockProgram(), arguments);
+}
+
 // What the folders hold, folders inside them too, in kilobytes; links are not
 // followed. It stops counting at a hundred thousand files, which is enough to
 // say a folder is big.
@@ -766,6 +790,17 @@ int main(int argc, char **argv)
         kadunceLayouts.arrange(groups, std::move(armed), std::move(done));
     };
     hooks.readHistory = readHistory;
+    hooks.putBack = [](const QStringList &ids, std::function<void(const ChangeEnd &)> ended) {
+        changeWith(QStringList{QStringLiteral("--put-back")} + ids, std::move(ended));
+    };
+    // The copies below, once there are any.
+    std::function<bool(bool)> settingUp;
+    hooks.desktopSetUp = [&settingUp](bool begins) {
+        return settingUp && settingUp(begins);
+    };
+    hooks.undoChange = [](const QString &record, std::function<void(const ChangeEnd &)> ended) {
+        changeWith({QStringLiteral("--undo-change"), record}, std::move(ended));
+    };
     Core desk(parser.isSet(folderOption) ? parser.value(folderOption) : Core::defaultFolder(),
               parser.isSet(settingsOption) ? parser.value(settingsOption) : Core::defaultSettings(), hooks);
     core = &desk;
@@ -903,6 +938,7 @@ int main(int argc, char **argv)
                                                               : splitrock::SettingsHistory::defaultFolder();
     splitrock::SettingsHistory settingsHistory(settingsFolder,
                                                QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+    settingsHistory.setStarted(QDateTime::currentDateTime());
     QFileSystemWatcher desktopWatcher;
     const QString coreSettings = parser.isSet(settingsOption) ? parser.value(settingsOption) : Core::defaultSettings();
     QTimer settingsSettled;
@@ -932,6 +968,18 @@ int main(int argc, char **argv)
             desk.historyMoved();
         }
         watchSettings();
+    };
+    settingUp = [&desk, &settingsHistory, coreSettings](bool begins) {
+        if (!QSettings(coreSettings, QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
+            return false;
+        const QDateTime now = QDateTime::currentDateTime();
+        bool quiet = true;
+        if (begins)
+            quiet = settingsHistory.beginSetUp(now);
+        else
+            settingsHistory.endSetUp(now);
+        desk.historyMoved();
+        return quiet;
     };
     QObject::connect(&desktopWatcher, &QFileSystemWatcher::directoryChanged, &desk, [&settingsSettled] { settingsSettled.start(); });
     QObject::connect(&desktopWatcher, &QFileSystemWatcher::fileChanged, &desk, [&settingsSettled] { settingsSettled.start(); });

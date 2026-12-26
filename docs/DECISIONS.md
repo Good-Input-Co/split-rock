@@ -1980,6 +1980,9 @@ Why: a program that watches in the background is trusted when a person can see
 it watch, see what it holds, and stop it. The product owner approved the corner
 that shows this on 26 December.
 
+What a desktop's own set-up writes is not listed as a change, since one tap on
+Put back would leave half of that desktop.
+
 Rejected: a sign that moves to look alive, which says nothing true; stopping
 Protector with the same switch, which would leave a person open to harm without
 meaning it; and calling Core an AI, which it isn't.

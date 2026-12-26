@@ -70,6 +70,12 @@ public Q_SLOTS:
     Q_SCRIPTABLE QList<QVariantMap> Looks() const;
     Q_SCRIPTABLE QList<QVariantMap> History();
     Q_SCRIPTABLE bool OpenChange(const QString &id);
+    // The person puts settings back, or takes such a change back again;
+    // ChangeEnded follows.
+    Q_SCRIPTABLE bool PutBack(const QStringList &ids);
+    Q_SCRIPTABLE bool UndoChange(const QString &id);
+    // A desktop that sets itself up on this account says so before and after.
+    Q_SCRIPTABLE void DesktopSetUp(bool begins);
     // Ask Codex alone calls it, as the person's words leave and as the
     // answer is in; a caller that ends without saying so is let go.
     Q_SCRIPTABLE void SetSending(bool on, const QString &what);
@@ -82,6 +88,7 @@ Q_SIGNALS:
     Q_SCRIPTABLE void Looking(const QString &topic, bool begun);
     // What History answers changed; a surface asks again.
     Q_SCRIPTABLE void HistoryChanged();
+    Q_SCRIPTABLE void ChangeEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo);
     Q_SCRIPTABLE void SendingChanged(bool on, const QString &what);
     Q_SCRIPTABLE void FactChanged(const QVariantMap &fact);
     // The person asked to see the notifications that came in during Do Not

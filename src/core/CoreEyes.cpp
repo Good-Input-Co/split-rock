@@ -64,10 +64,33 @@ std::optional<QList<QVariantMap>> readHistoryLook(const QByteArray &printed)
         for (const QJsonValue &line : item.value(QStringLiteral("exact")).toArray())
             exact.append(line.toString());
         change.insert(QStringLiteral("exact"), exact);
+        change.insert(QStringLiteral("password"), item.value(QStringLiteral("password")).toBool());
+        QStringList parts;
+        for (const QJsonValue &part : item.value(QStringLiteral("parts")).toArray())
+            parts.append(part.toString());
+        change.insert(QStringLiteral("parts"), parts);
+        QList<QVariantMap> settings;
+        for (const QJsonValue &setting : item.value(QStringLiteral("settings")).toArray()) {
+            const QJsonObject one = setting.toObject();
+            QVariantMap said{{QStringLiteral("putBack"), one.value(QStringLiteral("putBack")).toBool()},
+                             {QStringLiteral("back"), one.value(QStringLiteral("back")).toBool()}};
+            for (const char *key : {"id", "title", "name", "was", "now", "show", "wasValue", "nowValue"})
+                said.insert(QLatin1String(key), one.value(QLatin1String(key)).toString());
+            settings.append(said);
+        }
+        change.insert(QStringLiteral("settings"), QVariant::fromValue(settings));
         if (!change.value(QStringLiteral("id")).toString().isEmpty())
             list.append(change);
     }
     return list;
+}
+
+ChangeEnd readChangeEnd(const QByteArray &printed)
+{
+    const QJsonObject end = QJsonDocument::fromJson(printed).object();
+    if (end.value(QStringLiteral("version")).toInt() != 1)
+        return {false, QStringLiteral("It couldn't be done from here."), {}};
+    return {end.value(QStringLiteral("ok")).toBool(), end.value(QStringLiteral("said")).toString(), end.value(QStringLiteral("id")).toString()};
 }
 
 bool Core::awake() const
@@ -273,6 +296,69 @@ bool Core::openChange(const QString &id)
         return true;
     }
     return false;
+}
+
+void Core::desktopSetUp(bool begins)
+{
+    const bool quiet = m_hooks.desktopSetUp && m_hooks.desktopSetUp(begins);
+    if (begins)
+        write(quiet ? QStringLiteral("History  The desktop is being set up; what that writes is not kept as a change.")
+                    : QStringLiteral("History  Something said a desktop is being set up; changes are kept all the same."));
+    else if (quiet)
+        write(QStringLiteral("History  The desktop is set up."));
+}
+
+bool Core::putBack(const QStringList &ids)
+{
+    if (m_changing || !m_hooks.putBack || ids.isEmpty())
+        return false;
+    QStringList titles;
+    for (const QString &id : ids) {
+        QString title;
+        for (const QVariantMap &change : std::as_const(m_history)) {
+            if (change.value(QStringLiteral("id")).toString() == id && change.value(QStringLiteral("action")).toString() == QLatin1String("putback"))
+                title = change.value(QStringLiteral("title")).toString();
+            for (const QVariantMap &setting : change.value(QStringLiteral("settings")).value<QList<QVariantMap>>()) {
+                if (setting.value(QStringLiteral("id")).toString() == id && setting.value(QStringLiteral("putBack")).toBool())
+                    title = setting.value(QStringLiteral("title")).toString();
+            }
+        }
+        if (title.isEmpty())
+            return false;
+        titles.append(title);
+    }
+    m_changing = true;
+    write(QStringLiteral("History  You put back %1.").arg(titles.join(QStringLiteral("; "))));
+    m_hooks.putBack(ids, [this, ids](const ChangeEnd &end) {
+        m_changing = false;
+        m_madeHere = end.id;
+        if (!end.ok)
+            write(QStringLiteral("History  It wasn't put back: %1").arg(end.said));
+        Q_EMIT changeEnded(ids, end.ok, end.said, end.id);
+        refreshHistory();
+    });
+    return true;
+}
+
+bool Core::undoChange(const QString &id)
+{
+    const bool listed = std::any_of(m_history.cbegin(), m_history.cend(), [&id](const QVariantMap &change) {
+        return change.value(QStringLiteral("id")).toString() == id && change.value(QStringLiteral("action")).toString() == QLatin1String("undo")
+            && !change.value(QStringLiteral("password")).toBool();
+    });
+    static const QString own = QStringLiteral("own-");
+    if (m_changing || !m_hooks.undoChange || !id.startsWith(own) || (!listed && id != m_madeHere))
+        return false;
+    m_changing = true;
+    write(QStringLiteral("History  You undid %1.").arg(id));
+    m_hooks.undoChange(id.mid(own.size()), [this, id](const ChangeEnd &end) {
+        m_changing = false;
+        if (end.ok && id == m_madeHere)
+            m_madeHere.clear();
+        Q_EMIT changeEnded({id}, end.ok, end.said, {});
+        refreshHistory();
+    });
+    return true;
 }
 
 void Core::setSending(bool on, const QString &what)
