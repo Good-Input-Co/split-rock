@@ -1,0 +1,10 @@
+[Unit]
+Description=Looks whether a day has passed since the last backup
+Documentation=https://github.com/Good-Input-Co/split-rock/blob/main/docs/BACKUP.md
+
+[Timer]
+# Often, so a drive that was plugged in is noticed soon. A look that finds
+# nothing to do reads one small file.
+OnStartupSec=5min
+OnUnitInactiveSec=10min
+AccuracySec=1min

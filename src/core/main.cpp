@@ -202,6 +202,8 @@ public:
             ? Words{QStringLiteral("Updates"), QStringLiteral("system-software-update"), QStringLiteral("Check for updates")}
             : topic == QLatin1String("health")
             ? Words{QStringLiteral("Health"), QStringLiteral("security-high"), QStringLiteral("Health check")}
+            : topic == QLatin1String("backup")
+            ? Words{QStringLiteral("Backup"), QStringLiteral("drive-harddisk"), QStringLiteral("Open Backup")}
             : topic == QLatin1String("devices")
             ? Words{QStringLiteral("Devices"), QStringLiteral("device-notifier"), QStringLiteral("Set it up")}
             : topic == QLatin1String("windows")
@@ -671,6 +673,8 @@ int main(int argc, char **argv)
         return readTrial(qEnvironmentVariable("SPLIT_ROCK_TRIAL_STATUS", QStringLiteral("/var/lib/inputos/shuffle/status")),
                          today);
     };
+    // The backup to another drive, by the note its program keeps.
+    hooks.backup = [] { return readBackup(backupNote()); };
     // What the installer saved to a USB drive before it erased the old
     // system, by its note, and what this person answered.
     hooks.savedThings = [] {

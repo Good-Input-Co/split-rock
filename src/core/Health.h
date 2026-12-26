@@ -11,8 +11,8 @@ namespace splitrock::core {
 
 // Health, Core's third topic (docs/CORE.md): the problems the Health check
 // finds, looked for once a week with `split-rock --health-facts`, which runs
-// the card's own look and only reads. Space, updates and old copies of
-// updates are left out: Storage and Updates speak for them.
+// the card's own look and only reads. Space, updates, old copies of
+// updates and backups are left out: Storage, Updates and Backup speak for them.
 
 struct HealthProblem {
     QString id;

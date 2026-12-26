@@ -9,6 +9,7 @@
 #include "core/SavedThings.h"
 #include "core/Storage.h"
 #include "core/Trial.h"
+#include "core/Backups.h"
 #include "core/Updates.h"
 #include "core/WorkspaceMemory.h"
 
@@ -106,6 +107,9 @@ public:
         std::function<void()> promptSignOut;
         // Shuffle's trial, where inputOS keeps one, read for today (core/Trial.h).
         std::function<TrialLook(const QDate &today)> trial;
+        // The backup to another drive, as its program left word of it
+        // (core/Backups.h).
+        std::function<BackupLook()> backup;
         // Opens a web page in the person's browser, such as where to buy Shuffle.
         std::function<void(const QString &url)> openUrl;
         // Whether Shuffle is the desktop, for the notice's words.
@@ -164,6 +168,10 @@ public:
     // on the island; Not now quiets it until the next. Looked at with each
     // check.
     void lookAtTrial();
+    // The backup to another drive (docs/CORE.md § Backup): a week without one,
+    // or something only the person can put right, goes to the ticker; two
+    // weeks, or damage, to the island. Looked at with each check.
+    void lookAtBackup();
     void lookAtSignOut();
 
     // Every device of one kind there is now. One Core has not seen before is
@@ -321,6 +329,7 @@ private:
     QVariantMap memoryFact() const;
     QVariantMap automationsFact() const;
     QVariantMap trialFact() const;
+    QVariantMap backupFact() const;
     bool actAutomations(const QString &action);
     bool actMemory(const QString &action);
     // Asks Cards to bring back the saved session, and keeps layouts waiting
@@ -390,6 +399,10 @@ private:
     // Shuffle's trial as last read, and what was said about it.
     TrialLook m_trial;
     Attention m_trialAttention;
+
+    // The backup to another drive as last read, and what was said about it.
+    BackupFact m_backup;
+    Attention m_backupAttention;
 
     // The devices of each kind Core knows, by id, and the kinds it has
     // looked at; the kind it spoke of last, which a tap on the ticker opens.

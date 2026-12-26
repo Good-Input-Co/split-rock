@@ -28,6 +28,7 @@ Window {
         case "changes": return "What changed"
         case "tidy": return "Tidy up Downloads"
         case "bring": return "Bring your things"
+        case "backup": return "Backup"
         }
         return productTitle
     }
@@ -71,6 +72,7 @@ Window {
         case "changes": return helpers.recent
         case "tidy": return helpers.tidy
         case "bring": return helpers.bring
+        case "backup": return helpers.backup
         }
         return null
     }
@@ -127,6 +129,7 @@ Window {
             case "changes": return changesCard
             case "tidy": return tidyCard
             case "bring": return bringCard
+            case "backup": return backupCard
             }
             return null
         }
@@ -150,4 +153,5 @@ Window {
     Component { id: changesCard; ChangesCard { barTall: bar.tall } }
     Component { id: tidyCard; TidyCard { barTall: bar.tall } }
     Component { id: bringCard; BringCard { barTall: bar.tall } }
+    Component { id: backupCard; BackupCard { barTall: bar.tall } }
 }
