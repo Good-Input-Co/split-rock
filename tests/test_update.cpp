@@ -31,6 +31,14 @@ QString fixture(const QString &name)
 
 const QDateTime Now = QDateTime(QDate(2026, 10, 9), QTime(21, 0), QTimeZone::utc());
 
+// A Chore whose programs the test can run itself.
+class OpenChore : public Chore
+{
+public:
+    using Chore::AtTimeLimit;
+    using Chore::run;
+};
+
 } // namespace
 
 class TestUpdate : public QObject
@@ -430,6 +438,47 @@ private Q_SLOTS:
         update.passwordAgain();
         QTRY_COMPARE(update.stage(), QStringLiteral("done"));
         QCOMPARE(looks(), before);
+    }
+
+    // A look stopped at its time limit takes everything it started with it:
+    // its pipeline once ran on beside the next look (0.2.test4 W1).
+    void aStoppedLookLeavesNothingRunning()
+    {
+        QTemporaryDir dir;
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setQuickLookScript(QStringLiteral("echo '@@ system'; (sleep 18; touch '%1/late') | cat").arg(dir.path()));
+        update.check();
+        QTRY_COMPARE_WITH_TIMEOUT(update.stage(), QStringLiteral("ready"), 20000);
+        QTest::qWait(4000);
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("late"))));
+    }
+
+    // A look that fetches is stopped at its limit, but its fetch finishes by
+    // itself and clears its own lock, as checkupdates does on a slow line
+    // (Fable A1 on 2e123b6).
+    void aStoppedFetchFinishesByItself()
+    {
+        QTemporaryDir dir;
+        OpenChore chore;
+        const QString fetch = QStringLiteral("(touch '%1/db.lck'; sleep 3; rm '%1/db.lck'; touch '%1/fetched') | cat").arg(dir.path());
+        int code = 0;
+        bool done = false;
+        chore.run({QStringLiteral("sh"), QStringLiteral("-c"), fetch}, 1000, [&](int c, const QString &) { code = c; done = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 3000);
+        QCOMPARE(code, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath(QStringLiteral("fetched"))), 6000);
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("db.lck"))));
+
+        // Stopped with everything it started, it leaves nothing running.
+        QTemporaryDir other;
+        done = false;
+        chore.run({QStringLiteral("sh"), QStringLiteral("-c"), QStringLiteral("(sleep 3; touch '%1/late') | cat").arg(other.path())}, 1000,
+                  [&](int, const QString &) { done = true; }, {}, OpenChore::AtTimeLimit::WholeGroup);
+        QTRY_VERIFY_WITH_TIMEOUT(done, 3000);
+        QTest::qWait(4000);
+        QVERIFY(!QFile::exists(other.filePath(QStringLiteral("late"))));
     }
 
     void theWholeUpdateRuns()

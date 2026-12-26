@@ -804,7 +804,9 @@ private Q_SLOTS:
         QVERIFY(standIns.add(QStringLiteral("snapper"), QStringLiteral(
             "[ -d '%1' ] || { echo 'IO Error (open failed path:/.snapshots errno:2 (No such file or directory)).' >&2; exit 1; }\n"
             "[ ! -e '%2' ] || { echo 'IO Error (No space left on device).' >&2; exit 1; }\n"
-            "echo \"snapper $3 $5\" >> '%3'\n[ \"$3\" = create ] && echo 7\n"
+            "echo \"snapper $3 $5\" >> '%3'\n"
+            "[ \"$5\" = post ] && [ -e '%2.post' ] && { echo 'IO Error (No space left on device).' >&2; exit 1; }\n"
+            "[ \"$3\" = create ] && echo 7\n"
             // An update changes files; one that changed nothing leaves only
             // pacman's fetched lists.
             "[ \"$3\" = status ] && { echo 'c..... /var/lib/pacman/sync/core.db'; [ -e '%4' ] || echo '+..... /usr/lib/thing'; }\n"
@@ -882,6 +884,14 @@ private Q_SLOTS:
         QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\nsnapper status \nsnapper delete 7\n"));
         QVERIFY2(!said.contains(QStringLiteral("split-rock-post=")), qPrintable(said));
         QFile::remove(nothing);
+        // The one after can't be taken, as on a full drive: the one before
+        // says the change ended, so What changed never reads it as cut off.
+        QVERIFY(write(broken + QStringLiteral(".post"), QString()));
+        QCOMPARE(job(update), 0);
+        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\nsnapper modify split-rock-ended=yes\n"));
+        QCOMPARE(job(space), 0);
+        QVERIFY2(did().endsWith(QStringLiteral("snapper create post\nsnapper modify split-rock-ended=yes\n")), qPrintable(did()));
+        QFile::remove(broken + QStringLiteral(".post"));
         // On inputOS the start-up menu is asked to start the point should the
         // power go, and let go only once pacman has ended; where it can't be
         // asked, nothing is changed and the point goes.
@@ -2387,6 +2397,44 @@ private Q_SLOTS:
     }
 
     // What changed: a day at a time, newest first, each with its way back.
+    // An install whose restore point before it has none after it, taken
+    // before this start, was cut off: told though pacman's log kept nothing
+    // of it (0.2.test4 D4). One taken since this start may still be running.
+    void whatChangedTellsACutOffChange()
+    {
+        const QDateTime pre = QDateTime(QDate(2026, 10, 9), QTime(10, 2, 30));
+        const QString points = QStringLiteral(
+            "{\"root\":[{\"number\":0,\"type\":\"single\",\"pre-number\":null,\"date\":\"\",\"description\":\"current\"},"
+            "{\"number\":4,\"type\":\"pre\",\"pre-number\":null,\"date\":\"%1\",\"description\":\"Shuffle Core: Install libreoffice-fresh\"}"
+            "%2]}").arg(pre.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+        const QString look = QStringLiteral("@@ snapper\nyes\n@@ points\n%1\n@@ boot\n%2\n@@ pacman\n@@ end\n");
+        const qint64 after = pre.toSecsSinceEpoch() + 600;
+
+        const RecentChanges::Look cut = RecentChanges::readLook(look.arg(points.arg(QString())).arg(after), {}, Now);
+        QCOMPARE(cut.items.size(), 1);
+        QCOMPARE(cut.items.at(0).kind, QStringLiteral("cut"));
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing libreoffice-fresh"));
+        QVERIFY(cut.items.at(0).help.contains(QLatin1String("restore point 4")));
+
+        // Still running: taken since this start.
+        QVERIFY(RecentChanges::readLook(look.arg(points.arg(QString())).arg(pre.toSecsSinceEpoch() - 600), {}, Now).items.isEmpty());
+        // Finished: it has its partner.
+        const QString post = QStringLiteral(",{\"number\":5,\"type\":\"post\",\"pre-number\":4,\"date\":\"%1\",\"description\":\"\"}")
+                                 .arg(pre.addSecs(60).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+        QVERIFY(RecentChanges::readLook(look.arg(points.arg(post)).arg(after), {}, Now).items.isEmpty());
+        // Ended with no restore point after it, as on a full drive.
+        QString ended = points.arg(QString());
+        ended.replace(QStringLiteral("\"description\":\"Shuffle Core: Install libreoffice-fresh\""),
+                      QStringLiteral("\"description\":\"Shuffle Core: Install libreoffice-fresh\",\"userdata\":{\"split-rock-ended\":\"yes\"}"));
+        QVERIFY(ended != points.arg(QString()));
+        QVERIFY(RecentChanges::readLook(look.arg(ended).arg(after), {}, Now).items.isEmpty());
+        // Not one of ours, or no start known: nothing said.
+        QString theirs = points.arg(QString());
+        theirs.replace(QStringLiteral("Shuffle Core: Install libreoffice-fresh"), QStringLiteral("pacman -S vlc"));
+        QVERIFY(RecentChanges::readLook(look.arg(theirs).arg(after), {}, Now).items.isEmpty());
+        QVERIFY(RecentChanges::readLook(look.arg(points.arg(QString())).arg(QString()), {}, Now).items.isEmpty());
+    }
+
     void whatChangedReadsEachDay()
     {
         QList<ChangeRunner::Record> records;
@@ -2502,6 +2550,12 @@ private Q_SLOTS:
         const QString day = QStringLiteral("@@ pacman\n[2026-10-09T08:00:00-0500] [ALPM] upgraded kcalc (26.11-1 -> 26.12-1)\n%1"
                                            "@@ apps\nkcalc|org.kde.kcalc.desktop|KCalc\n@@ end\n");
         QCOMPARE(RecentChanges::readLook(day.arg(QString()), {}, Now).items.value(0).title, QStringLiteral("Updated KCalc"));
+        // One package with several launchers is named by the words they share.
+        const QString office = QStringLiteral("@@ pacman\n[2026-10-09T08:00:00-0500] [ALPM] installed libreoffice-fresh (26.2.0-1)\n"
+                                              "@@ apps\nlibreoffice-fresh|libreoffice-base.desktop|LibreOffice Base\n"
+                                              "libreoffice-fresh|libreoffice-writer.desktop|LibreOffice Writer\n"
+                                              "libreoffice-fresh|libreoffice-calc.desktop|LibreOffice Calc\n@@ end\n");
+        QCOMPARE(RecentChanges::readLook(office, {}, Now).items.value(0).title, QStringLiteral("Installed LibreOffice"));
         const RecentChanges::Look mixed = RecentChanges::readLook(
             day.arg(QStringLiteral("[2026-10-09T08:00:01-0500] [ALPM] upgraded libfoo (1-1 -> 2-1)\n"
                                    "[2026-10-09T09:00:00-0500] [ALPM] removed nano (9-1)\n"
