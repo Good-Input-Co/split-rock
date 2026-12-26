@@ -101,7 +101,7 @@ Then install what the build needs. Type your password when asked, and answer
 `Y`:
 
 ```bash
-sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative llama-cpp
+sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative qt6-svg llama-cpp
 ```
 
 `llama-cpp` is the engine that runs Ask's model on this computer. Without it,
