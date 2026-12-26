@@ -202,20 +202,41 @@ QString flatpakName(const QString &id)
 // named after the package says it best: elisa's org.kde.elisa.desktop.
 QHash<QString, QString> appNames(const QStringList &lines)
 {
+    // The launcher named as the package is its name; else, where it brings
+    // several, the words they all begin with: LibreOffice's Writer, Calc and
+    // Base are "LibreOffice", never the first of them (0.2.test4 D4).
     QHash<QString, QString> names;
+    QHash<QString, QStringList> all;
     QSet<QString> matched;
     for (const QString &line : lines) {
         const QStringList parts = line.split(QLatin1Char('|'));
         if (parts.size() < 3 || parts.at(0).isEmpty() || parts.at(2).trimmed().isEmpty())
             continue;
         const QString &package = parts.at(0);
+        const QString name = parts.mid(2).join(QLatin1Char('|')).trimmed();
         const QString launcher = parts.at(1).section(QLatin1Char('.'), 0, -2).toLower();
         const bool own = launcher == package || launcher.endsWith(QLatin1Char('.') + package);
-        if (matched.contains(package) || (names.contains(package) && !own))
+        if (matched.contains(package))
             continue;
-        names.insert(package, parts.mid(2).join(QLatin1Char('|')).trimmed());
-        if (own)
+        if (own) {
+            names.insert(package, name);
             matched.insert(package);
+        } else if (!all.value(package).contains(name)) {
+            all[package].append(name);
+        }
+    }
+    for (auto it = all.cbegin(); it != all.cend(); ++it) {
+        if (matched.contains(it.key()))
+            continue;
+        QStringList shared = it.value().first().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (const QString &name : it.value()) {
+            const QStringList words = name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            qsizetype n = 0;
+            while (n < shared.size() && n < words.size() && shared.at(n) == words.at(n))
+                ++n;
+            shared = shared.mid(0, n);
+        }
+        names.insert(it.key(), shared.isEmpty() ? it.value().first() : shared.join(QLatin1Char(' ')));
     }
     return names;
 }
