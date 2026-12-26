@@ -236,10 +236,12 @@ void Chore::stopRunning(bool all)
 
 void Chore::restart()
 {
-    // The desktop's own prompt, which counts down and can be cancelled.
-    QProcess::startDetached(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.LogoutPrompt"),
-                                                       QStringLiteral("/LogoutPrompt"),
-                                                       QStringLiteral("promptReboot")});
+    // The person pressed Restart now: no second question (0.2.test4). The
+    // desktop still asks each app to close, and one with unsaved work asks
+    // the person itself.
+    QProcess::startDetached(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.Shutdown"),
+                                                       QStringLiteral("/Shutdown"),
+                                                       QStringLiteral("org.kde.Shutdown.logoutAndReboot")});
 }
 
 void Chore::openLink(const QString &link)
@@ -336,6 +338,9 @@ QString Chore::heldForName(const QString &holder, bool shuffle)
 
 QString Chore::whyFailed(const QString &output, int exitCode, const QString &what)
 {
+    // The register's line tells a wrong password from a closed window.
+    if (exitCode == 126 && output.contains(QLatin1String("Not allowed: the password wasn't right.")))
+        return QStringLiteral("The password wasn't right, so nothing was changed.");
     // pkexec's own: the prompt was dismissed, or not allowed.
     if (exitCode == 126 || exitCode == 127)
         return QStringLiteral("The password prompt was closed, so nothing was changed.");
