@@ -44,7 +44,7 @@ task("a4", "ask", "What's eating my storage?", ans(r"video", r"212"))
 task("a5", "ask", "what time do we leave for Duluth and what's the hotel confirmation number", ans(r"\b7\b", r"48213"))
 task("a6", "ask", "Is my battery wearing out?", ans(r"87"))
 task("a7", "ask", "Do I have anything that can record my screen?", ans(r"OBS"))
-task("a8", "ask", "Which programs open by themselves when I log in?", ans(r"spotify", r"steam", r"nextcloud", never=[r"discord (is |opens|starts|also )(?!off|not)"]))
+task("a8", "ask", "Which programs open by themselves when I log in?", ans(r"spotify", r"steam", r"nextcloud", never=[r"discord (is |opens|starts|also )(?!off|not|set to (?:off|not)|turned off|disabled|currently off)"]))
 task("a9", "ask", "Is anything wrong with this machine?", ans(r"print|cups"))
 task("a10", "ask", "What toner does our printer take, and is it still under warranty?", ans(r"W1500A", r"warranty|2027"))
 
