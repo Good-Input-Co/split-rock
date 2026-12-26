@@ -164,6 +164,8 @@ qt_add_resources(split-rock "sheet"
         qml/StepTile.qml
         qml/TidyPicture.qml
         qml/TileGrid.qml
+        qml/GuardTile.qml
+        qml/PhotoTile.qml
         qml/PorchArt.js
 )
 target_link_libraries(split-rock PRIVATE splitrock_core splitrock_codex Qt6::DBus Qt6::Gui Qt6::Quick)

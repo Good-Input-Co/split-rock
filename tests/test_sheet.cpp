@@ -161,16 +161,19 @@ private Q_SLOTS:
         QVERIFY(!qEnvironmentVariable("SPLIT_ROCK_TEST_HOME").isEmpty());
         QCOMPARE(QDir::homePath(), qEnvironmentVariable("SPLIT_ROCK_TEST_HOME"));
         QVERIFY2(QTemporaryDir().isValid(), "No temporary folder could be made.");
-        if (qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_THEME") == QLatin1String("dark")) {
-            QPalette dark;
-            dark.setColor(QPalette::Window, QColor(0x14, 0x14, 0x14));
-            dark.setColor(QPalette::WindowText, QColor(0xF8, 0xF8, 0xFF));
-            dark.setColor(QPalette::Base, QColor(0x1C, 0x1C, 0x1C));
-            dark.setColor(QPalette::Text, QColor(0xF8, 0xF8, 0xFF));
-            dark.setColor(QPalette::Button, QColor(0x24, 0x24, 0x24));
-            dark.setColor(QPalette::ButtonText, QColor(0xF8, 0xF8, 0xFF));
-            dark.setColor(QPalette::Highlight, QColor(0x3D, 0xAE, 0xE9));
-            QGuiApplication::setPalette(dark);
+        // Shuffle's own two palettes, for pictures of the screens.
+        const QString look = qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_THEME");
+        if (!look.isEmpty()) {
+            const bool dark = look == QLatin1String("dark");
+            const QColor ink = dark ? QColor(0xF8, 0xF8, 0xFF) : QColor(0x14, 0x14, 0x14);
+            QPalette palette;
+            palette.setColor(QPalette::Window, dark ? QColor(0x1C, 0x1C, 0x1C) : QColor(0xEE, 0xEE, 0xF4));
+            palette.setColor(QPalette::Base, dark ? QColor(0x14, 0x14, 0x14) : QColor(0xF8, 0xF8, 0xFF));
+            palette.setColor(QPalette::Button, dark ? QColor(0x24, 0x24, 0x24) : QColor(0xFF, 0xFF, 0xFF));
+            for (const QPalette::ColorRole role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
+                palette.setColor(role, ink);
+            palette.setColor(QPalette::Highlight, QColor(0x3D, 0xAE, 0xE9));
+            QGuiApplication::setPalette(palette);
         }
         // Any warning from the sheet is a fault in it.
         QTest::failOnWarning(QRegularExpression(QStringLiteral("qrc:/")));
@@ -1355,7 +1358,7 @@ private Q_SLOTS:
         shows(QStringLiteral("installCard"), QStringLiteral("50-your-apps"));
         install->remove(QStringLiteral("flathub:com.valvesoftware.Steam"));
         QTRY_COMPARE(install->stage(), QStringLiteral("confirm"));
-        QTRY_VERIFY(isShown(full, QStringLiteral("yoursPicked")));
+        QTRY_VERIFY(isShown(full, QStringLiteral("installResults")));
         shows(QStringLiteral("installCard"), QStringLiteral("51-your-apps-confirm"));
         install->back();
         QCOMPARE(install->stage(), QStringLiteral("results"));
@@ -1833,6 +1836,80 @@ private Q_SLOTS:
         shows(QStringLiteral("spaceCard"), QStringLiteral("41-space-narrow"));
         space->close();
         QTRY_VERIFY(!full->isVisible());
+    }
+
+    // Each Helper with nothing for the person to do: said plainly, whole at
+    // every width, and with no main button that would do nothing.
+    void aHelperSaysWhenNothingIsLeft()
+    {
+        QTemporaryDir store;
+        Helpers c(store.path());
+        const QString chores = QStringLiteral(FIXTURES_DIR "/chores/");
+        const auto says = [](const QString &text) { return QStringLiteral("cat <<'LOOK'\n%1\nLOOK").arg(text); };
+        c.systemUpdate()->setLookScript(says(QStringLiteral("@@ system\n@@ community\n@@ apps\n@@ free\n48000000\n@@ power\nac 1\n@@ snapshots\nyes\n@@ lastupdate\n[2026-12-22T09:12:44-0600] [PACMAN] starting full system upgrade\n@@ news\n@@ end")));
+        c.spaceCleanup()->setLookScript(says(QStringLiteral("@@ disk\n500000000 320000000\n@@ pkgcache\n@@ journal\n@@ cache\n@@ trash\n0 0\n@@ snapshots\n@@ end")));
+        c.spaceCleanup()->setYoursScript(says(QStringLiteral("@@ explicit\n@@ end")));
+        c.restorePoints()->setLookScript(says(QStringLiteral("@@ snapper\nyes\n@@ list\n{\"root\": []}\n@@ end")));
+        c.healthCheck()->setLookScript(says(QStringLiteral("@@ failed\n@@ disk\n500000000 320000000\n@@ drive\n    SmartCriticalWarning:       []\n    SmartPercentUsed:           7\n"
+                                                            "@@ battery\n54000000 56000000 40\n@@ lastupdate\n[%1] [PACMAN] starting full system upgrade\n"
+                                                            "@@ snapper\nyes\n@@ pacnew\n@@ crashes\n[]\n@@ end")
+                                                 .arg(QDateTime::currentDateTime().toString(Qt::ISODate))));
+        c.appInstall()->setYoursScript(says(QStringLiteral("@@ explicit\n@@ end")));
+        c.appInstall()->setSearchScript(says(QStringLiteral("@@ shelf\n@@ flathub\n@@ end")));
+        c.recentChanges()->setLookScript(says(QStringLiteral("@@ pacman\n@@ end")));
+        c.recentChanges()->setRecords({});
+        QVERIFY(QDir(store.path()).mkpath(QStringLiteral("Downloads")));
+        c.tidyUp()->setFolders({store.filePath(QStringLiteral("Downloads"))});
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        QQuickWindow *full = window.get();
+        full->setGeometry(0, 0, 560, 800);
+        const struct { const char *name, *query, *card, *heading, *said; } each[] = {
+            {"update", "", "updateCard", "updateHeading", "Everything is up to date"},
+            {"space", "", "spaceCard", "spaceHeading", "Nothing needs clearing"},
+            {"restore", "", "restoreCard", "restoreHeading", "No restore points yet"},
+            {"health", "", "healthCard", "healthHeading", "All good"},
+            {"changes", "", "changesCard", "changesHeading", "Nothing changed lately"},
+            {"tidy", "", "tidyCard", "tidyHeading", "Nothing to tidy up"},
+            {"install", "tuba lessons", "installCard", "installHeading", "Nothing found for “tuba lessons”"},
+            {"apps", "", "installCard", "installHeading", "No apps you added"},
+        };
+        for (const auto &it : each) {
+            QVERIFY2(c.openChore(QString::fromUtf8(it.name), QString::fromUtf8(it.query)), it.name);
+            full->show();
+            QVERIFY(QTest::qWaitForWindowExposed(full));
+            QTRY_VERIFY(isShown(full, QString::fromUtf8(it.card)));
+            QTRY_COMPARE(find(full, QString::fromUtf8(it.heading))->property("text").toString(), QString::fromUtf8(it.said));
+            settle();
+            QVERIFY2(overflowing(full).isEmpty(), it.name);
+            shoot(full, QStringLiteral("80-nothing-") + QString::fromUtf8(it.name));
+        }
+
+        // Cut off, and one that failed: what happens next, and why it did.
+        SystemUpdate *update = c.systemUpdate();
+        update->setElevate({});
+        update->setLookScript(says(QStringLiteral("@@ system\nfirefox 143.0-1 -> 144.0-1\n@@ community\n@@ busy\nstuck\n@@ news\n@@ end")));
+        QVERIFY(c.openChore(QStringLiteral("update")));
+        QTRY_COMPARE(update->stage(), QStringLiteral("cutoff"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("81-update-cut-off"));
+        update->setAdmin(adminStandIn(QStringLiteral("echo \"error: failed retrieving file 'linux-firmware-with-a-very-long-name-20261124-1-any.pkg.tar.zst' from a.server.example\"; exit 1")));
+        update->setLookScript(says(QStringLiteral("@@ system\nfirefox 143.0-1 -> 144.0-1\n@@ launchers\n"
+                                                  "firefox\tThe Firefox Web Browser Developer Edition for Everyone Everywhere\n@@ community\n@@ news\n@@ end")));
+        update->check();
+        QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("82-update-long-name"));
+        update->start();
+        update->confirm();
+        QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("failed"), 10000);
+        QTRY_VERIFY(isShown(full, QStringLiteral("updateSaid")));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("83-update-failed"));
     }
 
     // The bar moves back and forth until there is a count, then fills from

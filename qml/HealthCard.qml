@@ -43,7 +43,7 @@ HelperPage {
     sub: !card.done ? "It only reads; nothing changes."
        : "Checked " + card.job.lastChecked.toLowerCase() + "." + (card.job.watched ? " It runs by itself once a week." : "")
     working: card.stage === "looking"
-    buttons: card.done ? [{ name: "healthAgain", text: "Check again", main: true }, { name: "healthClose", text: "Close" }] : []
+    buttons: card.done ? [{ name: "healthAgain", text: "Check again", main: card.job.attention === 0 }, { name: "healthClose", text: "Close" }] : []
     onActed: name => name === "healthAgain" ? card.job.check() : card.job.close()
 
     // A leaf for each thing read. The plant has ten; where there are more,

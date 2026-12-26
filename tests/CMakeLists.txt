@@ -194,6 +194,8 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/StepTile.qml
         ${PROJECT_SOURCE_DIR}/qml/TidyPicture.qml
         ${PROJECT_SOURCE_DIR}/qml/TileGrid.qml
+        ${PROJECT_SOURCE_DIR}/qml/GuardTile.qml
+        ${PROJECT_SOURCE_DIR}/qml/PhotoTile.qml
         ${PROJECT_SOURCE_DIR}/qml/Motion.js
         ${PROJECT_SOURCE_DIR}/qml/Porch.qml
         ${PROJECT_SOURCE_DIR}/qml/PorchArt.js

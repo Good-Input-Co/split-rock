@@ -16,7 +16,7 @@ HelperPage {
     // The list is on the card while the person decides.
     readonly property bool reading: card.stage === "ready" || card.stage === "confirming"
     // And stays there while it installs, so there is always what is coming.
-    readonly property bool listed: card.reading || card.stage === "updating"
+    readonly property bool listed: card.reading || card.stage === "updating" || (card.stage === "done" && !card.heldDone)
     // Only the system's own parts change: no app by name, no big piece.
     readonly property bool onlyParts: card.plan.system > 0 && (card.plan.named || []).length === 0
                                       && (card.plan.pieces || []).length === 0 && card.plan.apps === 0
@@ -32,7 +32,20 @@ HelperPage {
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
 
-    readonly property var apps: card.listed ? (card.plan.named || []).concat((card.plan.appNames || []).map(name => ({ name: name, size: "" }))) : []
+    readonly property var apps: card.listed ? (card.plan.named || []).concat(card.plan.appRows || []) : []
+    // What is in already: each package as the system says so, the Flathub apps
+    // once they all are. After a finished update, everything it installed.
+    function arrived(field, name) {
+        if (card.stage === "done")
+            return true
+        const mine = card.stage === "updating" ? (card.plan.list || []).filter(p => p[field] === name) : []
+        return mine.length > 0 && mine.every(p => card.job.arrived.indexOf(p.name) >= 0)
+    }
+    function signFor(piece) {
+        return ({ "Linux kernel": Icons.cpu, "KDE Plasma": Icons.appWindow, "KWin, which draws the windows": Icons.appWindow,
+                  "Graphics drivers": Icons.monitor, "NVIDIA graphics drivers": Icons.monitor, "Device firmware": Icons.microchip,
+                  "The core system library": Icons.library, "System services": Icons.sliders })[piece] || Icons.layers
+    }
 
     headingName: "updateHeading"
     heading: {
@@ -46,7 +59,7 @@ HelperPage {
         case "inside": return "Updates wait in a restore point"
         case "clearing": return "Putting it right"
         case "updating": return "Updating this computer"
-        case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : "This computer is up to date"
+        case "done": return card.heldDone ? "Updated, with some waiting for " + card.result.heldFor : card.result.restart ? "Restart to finish" : "This computer is up to date"
         case "failed": return card.carrying ? "The update carries on by itself" : card.pointless ? pointsAsk.heading : "The update didn't finish"
         }
         if (card.holding)
@@ -73,10 +86,10 @@ HelperPage {
         case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
         case "clearing": return "Clearing what it left behind."
         case "updating": return "You can keep working. The computer stays awake until it's done."
-        case "done": return card.result.installed === 1 ? "1 package was updated."
+        case "done": return card.result.restart ? "The new parts start with the computer. Until then, some devices and apps may not work." : card.result.installed === 1 ? "1 package was updated."
                            : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
         case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
-                                            : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why
+                                            : card.job.pointsState === "repaired" ? pointsAsk.sub : card.result.why.replace(/^The update didn't finish\. /, "")
         }
         if (card.holding)
             return card.held.sub
@@ -112,6 +125,7 @@ HelperPage {
         case "inside": return [{ name: "updateInside", text: "Restore points", main: true }, later]
         case "confirming": return [{ name: "updateAnyway", text: "Update anyway", main: true }, later]
         case "unfetched": return [{ name: "updateAgain", text: "Try again", main: true }, close]
+        case "nothing": return [{ name: "updateAgain", text: "Look again" }, close]
         case "failed": return card.carrying ? [close] : [{ name: "updateAgain", text: "Try again", main: true }, close]
         case "done": return card.result.restart ? [{ name: "restartButton", text: "Restart now", main: true }, { name: "updateClose", text: "Later" }] : [close]
         case "ready": {
@@ -146,8 +160,9 @@ HelperPage {
     picture: Porch {
         objectName: "updatePorch"
         clock: card.clock
-        parcels: card.reading || card.stage === "updating" || card.stage === "failed" ? card.plan.parcels || [] : []
-        arrived: card.stage === "updating" || card.stage === "failed" ? card.job.done : 0
+        parcels: card.reading || card.stage === "updating" || card.stage === "failed" || card.stage === "cutoff"
+                 ? (card.plan.parcels || []).concat((card.plan.parcels || []).length === 0 && card.plan.apps > 0 ? [{ name: "", bytes: 0, count: card.plan.apps }] : []) : []
+        arrived: card.stage === "updating" || card.stage === "failed" ? card.job.arrived.length : 0
         working: card.stage === "updating"
         quiet: card.stage === "nothing" || card.stage === "done"
     }
@@ -195,17 +210,18 @@ HelperPage {
     // The big pieces of the desktop it moves; one that takes a step up says so.
     Tile {
         objectName: "updatePieces"
-        visible: card.listed && !card.holding && (card.plan.pieces || []).length > 0
+        visible: (card.reading || card.stage === "updating") && !card.holding && (card.plan.pieces || []).length > 0
         title: "Big pieces in this update"
         TileGrid {
             Repeater {
                 model: card.listed ? card.plan.pieces || [] : []
                 GridCell {
                     required property var modelData
-                    icon: Icons.layers
+                    icon: card.signFor(modelData.piece)
                     title: modelData.piece
                     detail: modelData.version
-                    trailing: modelData.step ? "New version" : ""
+                    tag: modelData.step ? "New version" : ""
+                    ticked: card.arrived("piece", modelData.piece)
                     tone: theme.warn
                 }
             }
@@ -222,7 +238,7 @@ HelperPage {
                 model: card.holding ? card.held.first || [] : []
                 GridCell {
                     required property var modelData
-                    icon: Icons.layers
+                    icon: card.signFor(modelData.piece)
                     standing: "warn"
                     title: modelData.name
                     detail: (modelData.from ? modelData.from + " → " : "") + modelData.to
@@ -266,7 +282,7 @@ HelperPage {
     Tile {
         objectName: "updateList"
         visible: card.listed && !card.holding && ((card.plan.list || []).length + (card.plan.appIds || []).length) > 0
-        title: card.stage === "updating" ? "What it installs" : "Everything this installs"
+        title: card.stage === "done" ? "Updated" : "Everything this installs"
         TileGrid {
             least: 330
             rowSpacing: 0
@@ -276,19 +292,23 @@ HelperPage {
                     required property var modelData
                     cell: false
                     icon: Icons.box
+                    appIcon: modelData.icon || ""
                     title: modelData.name
-                    trailing: modelData.size || ""
+                    detail: modelData.flathub ? "From Flathub" : ""
+                    ticked: modelData.flathub ? card.stage === "done" && card.result.appsUpdated === true : card.arrived("known", modelData.name)
+                    trailing: ticked ? "" : modelData.size || ""
                     tone: theme.quiet
                 }
             }
         }
         CardRow {
             objectName: "updateParts"
-            visible: (card.plan.list || []).length > 0
+            visible: (card.plan.parts || 0) > 0
             icon: Icons.layers
-            title: (card.plan.parts || 0) > 0 ? "System parts" : "Versions"
-            trailing: (card.plan.parts || 0) > 0 ? card.plan.parts + (card.plan.parts === 1 ? " item" : " items") : ""
+            title: "System parts"
+            trailing: card.plan.parts + (card.plan.parts === 1 ? " item" : " items")
             tone: theme.quiet
+            ticked: card.stage === "done"
         }
         Packages { label: "Show what's included"; list: card.listed ? card.plan.list || [] : [] }
     }
@@ -315,17 +335,102 @@ HelperPage {
         }
     }
 
+    // Up to date: when it last was, with the ways back.
+    Tile {
+        objectName: "updateLast"
+        visible: card.stage === "nothing"
+        title: "The last update"
+        CardRow {
+            icon: Icons.refresh
+            title: card.plan.lastUpdate || "What changed"
+            detail: "What it brought, with its way back"
+            button: "What changed"
+            onClicked: helpers.openChore("changes")
+        }
+        CardRow {
+            visible: card.plan.snapshots === true
+            icon: Icons.history
+            title: "Restore points"
+            detail: "One is taken before each update"
+            button: "See them"
+            onClicked: helpers.openChore("restore")
+        }
+    }
+    StepTile {
+        visible: card.stage === "cutoff"
+        title: card.goBack ? "What to do" : "What putting it right does"
+        steps: card.goBack ? ["Open Restore points and pick the one from before that update.", "Restart into it, look around, then keep it.", "Come back here and update again."]
+                           : ["Clears the lock the stopped update left behind. It needs your password.", "Looks at what is still waiting.", "Then Update finishes the rest."]
+    }
+    // It didn't finish: the lines that say why, in the system's own words.
+    Tile {
+        id: said
+        objectName: "updateSaid"
+        readonly property var lines: card.stage === "failed" && !card.carrying && !card.pointless
+            ? card.job.logToShare().split("\n").filter(l => /^\s*(error|fatal)\b/i.test(l)).slice(-4) : []
+        visible: lines.length > 0
+        title: "What it said"
+        Text {
+            x: 8
+            width: parent.width - 16
+            bottomPadding: 8
+            wrapMode: Text.WrapAnywhere
+            textFormat: Text.PlainText
+            text: said.lines.join("\n")
+            color: theme.quiet
+            font.family: "monospace"
+            font.pixelSize: 13
+        }
+        CardRow {
+            icon: Icons.file
+            title: "Ask someone for help"
+            detail: "Copies what it printed, without your name or your update key"
+            button: copied.running ? "Copied" : "Copy for help"
+            onClicked: {
+                clipboard.text = card.job.logToShare()
+                clipboard.selectAll()
+                clipboard.copy()
+                clipboard.text = ""
+                copied.restart()
+            }
+        }
+    }
+    TextEdit {
+        id: clipboard
+        visible: false
+    }
+    Timer { id: copied; interval: 2500 }
+
+    // It couldn't look: what usually puts that right.
+    StepTile {
+        visible: card.stage === "unfetched"
+        title: "What to try"
+        steps: ["See whether a website opens. If none does, connect to the internet first.", "Try again. Nothing on this computer was changed.", "If websites open and this still fails, the servers may be busy. Come back in an hour."]
+    }
+    // No restore point: what each answer does.
+    TileGrid {
+        width: card.tileWidth
+        visible: card.stage === "failed" && card.pointless && card.job.pointsState === "failed" && !card.job.busy
+        least: 200
+        FactTile {
+            icon: Icons.shield
+            title: "Repair restore points"
+            detail: "Needs your password. Then you can update, with a way back"
+        }
+        FactTile {
+            icon: Icons.refresh
+            title: "Carry on without one"
+            detail: "This update only. The next one asks again"
+            tone: theme.warn
+        }
+    }
+
     // Done: what needs the person now.
     NoteTile {
         objectName: "updateStillWaiting"
         visible: card.heldDone
         text: (card.result.heldBack === 1 ? "1 update is" : card.result.heldBack + " updates are")
               + " still waiting for " + card.result.heldFor + "'s build. Open Update again once it's out."
-    }
-    NoteTile {
-        visible: card.stage === "done" && card.result.restart === true
-        tone: theme.accent
-        text: "Restart to finish: the new parts start with the computer."
     }
     NoteTile {
         objectName: "updateCarryOn"
@@ -353,8 +458,16 @@ HelperPage {
             button: "Restore points"
             onClicked: helpers.openChore("restore")
         }
+        CardRow {
+            icon: Icons.undo
+            title: "What changed"
+            detail: "Every update and install, each with its way back"
+            button: "Show it"
+            onClicked: helpers.openChore("changes")
+        }
     }
     LogTile {
+        label: card.stage === "updating" ? "Show what it's doing" : "Show what it did"
         body: card.stage === "updating" || card.stage === "done" || card.stage === "failed" ? card.job.log : ""
     }
 

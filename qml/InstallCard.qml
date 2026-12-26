@@ -79,11 +79,11 @@ HelperPage {
                                                  : "Pick the one to remove. Nothing is removed until you say yes."
             return card.results.length === 0 ? "Try other words, such as what you want to do with it."
                                              : "Apps from " + card.job.shelf + " come first: they update with the rest of the computer."
-        case "confirm": return card.yours && card.picked.size !== "" ? card.picked.size + " comes free." : card.picked.source === "shelf"
+        case "confirm": return (card.yours && card.picked.size !== "" ? card.picked.size + " comes free. " : "") + (card.picked.source === "shelf"
                                ? card.removeWords
                                : card.picked.source === "web" ? "It opens: press ⋮ at its top right, then Uninstall. The website and your sign-in stay."
                                : card.picked.source === "android" ? "Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running."
-                               : "It's removed from Flathub's apps on this computer. Its own settings stay."
+                               : "It's from Flathub, and its own settings stay. To have it back, install it again.")
         case "installing": return card.picked.source === "shelf" ? "From " + card.job.shelf + (card.job.takesPoints ? ", with a restore point first." : ". This computer doesn't take restore points.")
                                                                 : "From Flathub."
         case "removing": return "You can keep working."
@@ -113,7 +113,7 @@ HelperPage {
             return pointsAsk.buttons
         if (card.job.busy)
             return card.stage === "removing" && card.picked.source === "web" ? [{ name: "stopWaiting", text: "Stop waiting" }] : []
-        const close = { name: "installClose", text: card.stage === "asking" || card.stage === "results" || card.stage === "store" ? "Not now" : card.stage === "added" ? "Done" : "Close" }
+        const close = { name: "installClose", text: card.stage === "asking" || card.stage === "store" ? "Not now" : card.stage === "added" ? "Done" : "Close" }
         const openStore = { name: "openStore", text: "Open Discover", main: true }, back = { name: "backToYours", text: "Back to your apps", main: true }
         switch (card.stage) {
         case "asking": return [{ name: "findApps", text: card.removing ? "Find it" : "Find apps", main: true, off: queryField.text.trim() === "" }, close]
@@ -195,7 +195,7 @@ HelperPage {
             anchors.left: lens.right
             anchors.leftMargin: 12
             anchors.right: parent.right
-            anchors.rightMargin: 20
+            anchors.rightMargin: 56
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             verticalAlignment: TextInput.AlignVCenter
@@ -219,6 +219,32 @@ HelperPage {
                 text: card.removing ? "Which app? Its name, as the app menu shows it" : "What do you need? A PDF editor, a photo app…"
                 color: theme.quiet
                 font: queryField.font
+            }
+        }
+        // Empties the field, to start over.
+        Item {
+            visible: queryField.text !== ""
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 44; height: 44
+            Accessible.role: Accessible.Button
+            Accessible.name: "Clear"
+            Accessible.onPressAction: wipe.clicked(null)
+            Icon {
+                anchors.centerIn: parent
+                width: 18; height: 18
+                path: "M18 6L6 18 M6 6l12 12"
+                color: theme.quiet
+            }
+            MouseArea {
+                id: wipe
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    queryField.clear()
+                    queryField.forceActiveFocus()
+                }
             }
         }
     }
@@ -286,13 +312,16 @@ HelperPage {
     }
 
     Tile {
+        id: results
         objectName: "installResults"
-        visible: card.stage === "results" && card.results.length > 0
+        // Your apps stay in view while one is about to go, with a tick on it.
+        readonly property bool deciding: card.yours && card.stage === "confirm"
+        visible: (card.stage === "results" || deciding) && card.results.length > 0
         title: card.yours ? "Biggest first" : ""
         TileGrid {
             least: card.yours ? 300 : 330
             Repeater {
-                model: card.stage === "results" ? card.results : []
+                model: results.visible ? card.results : []
                 GridCell {
                     required property var modelData
                     required property int index
@@ -307,7 +336,9 @@ HelperPage {
                             + (modelData.alsoFlathub ? " · also on Flathub" : "")
                             // Among apps to install, one that only opens says why.
                             + (modelData.installed && !card.removing ? " · Already installed" : "")
-                    button: card.removing ? "Remove" : modelData.installed ? "Open" : "Install"
+                    ticked: results.deciding && card.picked.key === modelData.key
+                    faded: results.deciding && !ticked
+                    button: results.deciding ? "" : card.removing ? "Remove" : modelData.installed ? "Open" : "Install"
                     Accessible.name: (card.removing ? "Remove " : modelData.installed ? "Open " : "Install ") + modelData.name
                     onClicked: card.removing ? card.job.remove(modelData.key)
                              : modelData.installed ? card.job.openApp(modelData.key) : card.job.install(modelData.key)
@@ -366,22 +397,8 @@ HelperPage {
         }
     }
 
-    // The app a yes removes, as Your apps listed it.
     CardRow {
-        objectName: "yoursPicked"
-        visible: card.yours && card.stage === "confirm"
-        icon: card.sign(card.picked)
-        appIcon: card.picked.icon || ""
-        title: card.picked.name || ""
-        detail: card.picked.source === "shelf"
-                ? card.removeWords
-                : card.picked.source === "web" ? "A web app. It opens: press ⋮ at its top right, then Uninstall. The website and your sign-in stay."
-                : card.picked.source === "android" ? "An Android app. Android removes it, with what it kept on this computer."
-                : "From Flathub. Its own settings stay."
-        trailing: card.picked.size || ""
-    }
-    CardRow {
-        visible: !card.yours && (card.stage === "installing" || card.stage === "confirm" || card.stage === "removing")
+        visible: card.stage === "installing" || card.stage === "removing" || (card.stage === "confirm" && !card.yours)
         icon: card.sign(card.picked)
         appIcon: card.picked.icon || ""
         title: card.picked.name || ""

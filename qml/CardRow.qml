@@ -37,6 +37,10 @@ Rectangle {
     // The list by the names people know, where it has them (Fold.entries).
     property var entries: []
     property string listTitle: "Show which"
+    // Under its words, in the row's tone, such as New version.
+    property string tag
+    // Done, or in: a tick at its end.
+    property bool ticked: false
     // Room kept at its end for controls of the card's own, such as Do it.
     property real reserve: 0
     // One of a grid of cells, a step above the tile it is on.
@@ -58,7 +62,7 @@ Rectangle {
     implicitHeight: Math.max(cell ? 76 : 56, rowColumn.implicitHeight + (cell ? 24 : 16))
     height: implicitHeight
     radius: theme.cardRadius
-    color: area.pressed && tappable ? theme.line : area.containsMouse && tappable ? (cell ? theme.tint(theme.dark ? 0.17 : 0.09) : theme.chip) : cell ? theme.cell : theme.inset
+    color: area.pressed && tappable ? theme.line : area.containsMouse && tappable ? (cell ? theme.tint(theme.dark ? 0.18 : 0.13) : theme.chip) : cell ? theme.cell : theme.inset
     Behavior on color { ColorAnimation { duration: 120 } }
     activeFocusOnTab: tappable
     Accessible.role: checkable || switches ? Accessible.CheckBox : Accessible.Button
@@ -121,7 +125,7 @@ Rectangle {
             anchors.fill: parent
             radius: width / 2
             readonly property bool signals: row.standing === "bad" || row.standing === "warn"
-            color: signals ? theme.soft(row.dot, 0.18) : theme.key
+            color: signals ? theme.soft(row.dot, 0.18) : theme.round
             Icon {
                 anchors.centerIn: parent
                 width: 18; height: 18
@@ -140,7 +144,7 @@ Rectangle {
     Rectangle {
         id: patch
         visible: row.swatches || row.swatch.a > 0
-        x: 54
+        x: row.checkable ? 54 : 12
         anchors.verticalCenter: lead.verticalCenter
         width: 14; height: 14; radius: 4
         color: row.swatch
@@ -174,6 +178,15 @@ Rectangle {
             color: theme.quiet
             font.pixelSize: 14
         }
+        Text {
+            visible: row.tag !== ""
+            topPadding: 2
+            textFormat: Text.PlainText
+            text: row.tag
+            color: row.tone
+            font.pixelSize: 13
+            font.weight: Font.Medium
+        }
         Fold {
             width: parent.width
             title: row.listTitle
@@ -192,6 +205,7 @@ Rectangle {
         spacing: 12
         Text {
             id: trailingText
+            anchors.verticalCenter: parent.verticalCenter
             visible: text !== ""
             textFormat: Text.PlainText
             text: row.trailing
@@ -201,10 +215,24 @@ Rectangle {
         }
         Text {
             visible: text !== ""
+            anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: row.action
             color: theme.quiet
             font.pixelSize: 13
+        }
+        Rectangle {
+            visible: row.ticked
+            anchors.verticalCenter: parent.verticalCenter
+            width: 24; height: 24; radius: 12
+            color: theme.accent
+            Icon {
+                anchors.centerIn: parent
+                width: 14; height: 14
+                stroke: 2.6
+                path: Icons.check
+                color: theme.accentInk
+            }
         }
     }
 
@@ -220,10 +248,20 @@ Rectangle {
         height: 36
         radius: height / 2
         // A step above the row's own wash, which rises under the pointer.
-        color: row.buttonQuiet ? "transparent" : theme.tint(area.pressed ? 0.38 : area.containsMouse ? (row.cell ? 0.36 : theme.dark ? 0.26 : 0.32) : row.cell && theme.dark ? 0.22 : 0.16)
+        color: row.buttonQuiet ? "transparent" : area.pressed ? theme.keyPressed : theme.dark ? theme.tint(area.containsMouse ? 0.32 : 0.22) : theme.key
         Behavior on color { ColorAnimation { duration: 120 } }
         border.width: row.buttonQuiet ? 1 : 0
         border.color: theme.tint(0.35)
+        // Its lower edge, as every raised button has.
+        Rectangle {
+            visible: !row.buttonQuiet
+            anchors.fill: parent
+            anchors.topMargin: 1
+            anchors.bottomMargin: -1
+            z: -1
+            radius: height / 2
+            color: theme.keyBottom
+        }
         Text {
             id: buttonText
             anchors.centerIn: parent
@@ -243,13 +281,13 @@ Rectangle {
         width: 46; height: 26
         radius: 13
         opacity: row.enabled ? 1 : 0.5
-        color: row.checked ? theme.accent : theme.tint(0.28)
+        color: row.checked ? theme.on : theme.tint(0.28)
         Behavior on color { ColorAnimation { duration: 160 } }
         Rectangle {
             x: row.checked ? 23 : 3
             y: 3
             width: 20; height: 20; radius: 10
-            color: row.checked ? theme.accentInk : theme.sheet
+            color: "#F8F8FF"
             Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         }
     }

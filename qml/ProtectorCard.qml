@@ -206,7 +206,7 @@ HelperPage {
             return [close]
         if (card.off.length > 0)
             return [{ name: "protectorAllOn", text: card.off.length === 1 ? "Turn it on" : "Turn everything on", main: true, off: card.busy }, close]
-        return [{ name: "protectorCheck", text: "Check now", main: true, off: card.busy || card.checking }, close]
+        return [{ name: "protectorCheck", text: "Check now", off: card.busy || card.checking }, close]
     }
     onActed: name => {
         switch (name) {
@@ -237,6 +237,12 @@ HelperPage {
     LookingTile {
         visible: card.stage === "looking"
         rows: 6
+    }
+
+    StepTile {
+        visible: card.stage === "missing"
+        title: "What to try"
+        steps: ["Look again. It may only just be starting.", "Still not there? Save your work and restart the computer.", "Nothing is watching until it runs, so take care with new downloads."]
     }
 
     // To decide: each alert in Protector's own words, with its choices.
@@ -321,10 +327,10 @@ HelperPage {
         visible: card.stage === "done" && !card.files
         title: "Watching"
         TileGrid {
-            least: 300
+            least: 200
             Repeater {
                 model: card.stage === "done" ? card.guards : []
-                GridCell {
+                GuardTile {
                     required property var modelData
                     objectName: "protector-" + modelData.id
                     icon: modelData.icon
@@ -341,7 +347,7 @@ HelperPage {
     }
     Tile {
         visible: card.stage === "done" && !card.files
-        title: card.chores.length > 1 ? "Checks and copies" : ""
+        title: card.chores.length > 1 ? "Checks and copies" : "Checks"
         Repeater {
             model: card.stage === "done" ? card.chores : []
             CardRow {

@@ -52,6 +52,7 @@ private Q_SLOTS:
         QTest::newRow("only the system's parts") << QByteArray("[{name:'',bytes:310e6,count:80}]");
         QTest::newRow("very big") << QByteArray("[{name:'A',bytes:9e9,count:1},{name:'B',bytes:2e9,count:1},{name:'',bytes:3e9,count:900}]");
         QTest::newRow("many, some tiny") << QByteArray("[1,2,3,4,5,6,7,8,9].map(i => ({name:'App '+i,bytes:Math.pow(3,i)*1e5,count:i})).concat([{name:'',bytes:5e7,count:20}])");
+        QTest::newRow("some weigh nothing") << QByteArray("[{name:'Files',bytes:5e7,count:1},{name:'Tiny',bytes:0,count:3}]");
         QTest::newRow("all the same") << QByteArray("[1,2,3,4,5,6].map(i => ({name:'App '+i,bytes:3e8,count:1}))");
     }
 
@@ -82,10 +83,15 @@ private Q_SLOTS:
         QVERIFY(scale * 1024 * 1024 <= 27.001);
     }
 
-    void nothingToDownloadIsNoBox()
+    // Nothing waits: no box. Something waits and nobody said how big: one
+    // small box, which claims no size and stands for all of it.
+    void anUnsaidSizeIsOneSmallBox()
     {
         QVERIFY(ask("Amounts.boxes([], 242, 205)").toList().isEmpty());
-        QVERIFY(ask("Amounts.boxes([{name:'',bytes:0,count:4}], 242, 205)").toList().isEmpty());
+        const QVariantList unsaid = ask("Amounts.boxes([{name:'',bytes:0,count:4}], 242, 205)").toList();
+        QCOMPARE(unsaid.size(), 1);
+        QCOMPARE(unsaid.first().toMap().value(QStringLiteral("count")).toInt(), 4);
+        QCOMPARE(unsaid.first().toMap().value(QStringLiteral("bytes")).toDouble(), 0.0);
     }
 
     void boxesOpenAsPackagesArrive()

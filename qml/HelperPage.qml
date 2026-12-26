@@ -113,10 +113,17 @@ Item {
         height: page.wide ? panel.height - foot.height : art.height + say.height + 16
         radius: theme.cardRadius
         color: page.wide ? "transparent" : theme.inset
+        // The words keep the tallest room they have needed at this width, so
+        // the picture above them doesn't jump from step to step.
+        property real room: 0
+        readonly property real needs: say.implicitHeight + foot.height
+        function settle() { if (needs > room) room = needs }
+        onNeedsChanged: settle()
+        onWidthChanged: { room = 0; settle() }
         Loader {
             id: art
             width: parent.width
-            height: page.wide ? Math.max(80, panel.height - foot.height - say.height) : page.height < 450 ? 0 : Math.min(210, Math.round((page.height - 360) * 0.7))
+            height: page.wide ? Math.max(80, panel.height - Math.max(hero.room, hero.needs)) : page.height < 450 ? 0 : Math.min(210, Math.round((page.height - 360) * 0.7))
             sourceComponent: page.picture
         }
         // The picture's top corners are the panel's own.
@@ -204,7 +211,7 @@ Item {
                         radius: 4
                         color: theme.accent
                         SequentialAnimation on x {
-                            running: page.working && page.visible
+                            running: page.working && page.clock.inUse
                             loops: Animation.Infinite
                             NumberAnimation { from: 0; to: runner.parent.width - runner.width; duration: 1300; easing.type: Easing.InOutQuad }
                             NumberAnimation { from: runner.parent.width - runner.width; to: 0; duration: 1300; easing.type: Easing.InOutQuad }
@@ -274,6 +281,12 @@ Item {
                 y: 10 + (foot.lines === 2 && !first ? foot.tall + 8 : 0)
                 onImplicitWidthChanged: Qt.callLater(foot.measure)
                 onClicked: page.acted(button.name)
+                settling: changed.running
+                // A second tap meant for the button that was here is not an
+                // answer to the next question.
+                readonly property string is: button.name || ""
+                onIsChanged: changed.restart()
+                Timer { id: changed; interval: 400 }
             }
         }
     }

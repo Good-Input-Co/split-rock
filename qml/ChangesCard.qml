@@ -179,6 +179,12 @@ HelperPage {
         text: card.job.notice
     }
 
+    StepTile {
+        visible: card.stage === "nothing" && card.job.whole
+        title: "What shows here"
+        steps: ["Updates, and apps you install or remove.", "Settings you change, such as a screen's scale or a shortcut.", "Anything that stops working by itself. Each comes with its way back."]
+    }
+
     // Before a way back is taken: what it does, exactly, and the choice.
     CardRow {
         visible: card.asking

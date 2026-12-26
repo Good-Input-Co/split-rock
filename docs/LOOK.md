@@ -28,7 +28,16 @@ This page names only Split Rock's own parts, each a pick from those layers.
 - A page is made of `Tile.qml`, a group with a name, holding `CardRow.qml` rows
   or, side by side in a `TileGrid.qml`, `GridCell.qml` cells; `FactTile.qml` is
   one thing to know, `StepTile.qml` numbered steps and `NoteTile.qml` a line to
-  read. A note is quiet unless its tone says it matters.
+  read. A note is quiet unless its tone says it matters. `GuardTile.qml` is a
+  thing that watches, with its switch, and `PhotoTile.qml` a restore point as a
+  photograph.
+- A page stands on the system's base colour (`Theme.page`), so its tiles read as
+  grey on white in the light and its raised buttons are white; a switch that is
+  on is green.
+- No page is bare. With nothing to do it says when it last looked or what would
+  show here; when something failed, it says why and what to try, and keeps the
+  exact words folded or ready to copy. What has finished gets a tick on its own
+  row.
 - A button's words say what pressing it does. "Open" is only on an app that is
   already here, which says so.
 
@@ -39,7 +48,8 @@ This page names only Split Rock's own parts, each a pick from those layers.
 - What shows an amount is to scale: one scale for the whole picture, the same
   in every state and while it moves. Nothing changes size unless its own amount
   did, and nothing is made bigger to be seen (`qml/Amounts.js`,
-  `qml/SpacePicture.qml`).
+  `qml/SpacePicture.qml`). An amount nobody knows is one small thing that claims
+  no size.
 - What stands on something has a shadow where it touches.
 - `qml/ScenePicture.qml` draws the room and `qml/SceneLayer.qml` one part that
   moves in front of it. Drawings are in `assets/scenes`, one file for a room,

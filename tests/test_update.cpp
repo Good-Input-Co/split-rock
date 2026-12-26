@@ -323,6 +323,40 @@ private Q_SLOTS:
         QCOMPARE(now, QStringLiteral("Finishing up"));
     }
 
+    // What is copied for someone else holds neither the key and PC number in
+    // Shuffle's update address, nor a password, nor whose computer it is.
+    void whatIsSharedLeavesThePersonOut()
+    {
+        const QString home = QStringLiteral("/home/test");
+        const QString said = SystemUpdate::toShare(
+            QStringLiteral("error: failed retrieving file 'shuffle.db' from updates.example.com : 404\n"
+                           "Server = https://updates.example.com/AAAA-BBBB/pc-0123456789abcdef01234567/x86_64/shuffle.db\n"
+                           "error: 'HTTPS://sam:hunter2@mirror.example.org:8080/repo?token=zzz' failed\n"
+                           "AAAA-BBBB/pc-0123456789abcdef01234567/x86_64\n"
+                           "warning: /home/test/.cache/x and /home/test, /home/test-2/y, /home/user/z\n"
+                           "hook ran for test@desk (test)\n"
+                           "upgrading testdisk-icons..."), home);
+        for (const char *secret : {"AAAA", "pc-0", "hunter2", "sam", "zzz", "test/", "test@", "(test)", "test-2", "/user"})
+            QVERIFY2(!said.contains(QLatin1String(secret)), qPrintable(QLatin1String(secret) + QStringLiteral(" in ") + said));
+        QVERIFY(said.contains(QStringLiteral("error: failed retrieving file 'shuffle.db' from updates.example.com : 404")));
+        QVERIFY(said.contains(QStringLiteral("https://updates.example.com/[left out]\n")));
+        QVERIFY(said.contains(QStringLiteral("mirror.example.org:8080/[left out]' failed")));
+        QVERIFY(said.contains(QStringLiteral("~/.cache/x and ~, /home/[name]/y, /home/[name]/z")));
+        QVERIFY(said.contains(QStringLiteral("testdisk-icons")));
+
+        // The key itself, wherever it shows, as this PC's own list has it.
+        QTemporaryDir store;
+        QFile source(store.filePath(QStringLiteral("shuffle-source")));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        source.write("# Shuffle\nServer = https://updates.example.com/AAAA-BBBB/pc-0123456789abcdef01234567/$arch\n");
+        source.close();
+        const QString key = Chore::updateKey(source.fileName());
+        QCOMPARE(key, QStringLiteral("AAAA-BBBB"));
+        QVERIFY(Chore::updateKey(store.filePath(QStringLiteral("none"))).isEmpty());
+        QCOMPARE(Chore::toShare(QStringLiteral("updates.example.com/AAAA-BBBB/x86_64 aaaa-bbbb PC-0123456789ABCDEF01234567"), home, key),
+                 QStringLiteral("updates.example.com/[key]/x86_64 [key] [address left out]"));
+    }
+
     void aFailureIsSaidPlainly()
     {
         QVERIFY(SystemUpdate::whyFailed(QString(), 126).contains(QStringLiteral("password prompt was closed")));
@@ -400,6 +434,7 @@ private Q_SLOTS:
         QVERIFY(result.appsUpdated);
         QCOMPARE(result.settingsFiles, QStringList{QStringLiteral("/etc/pacman.conf.pacnew")});
         QVERIFY(update.log().contains(QStringLiteral("upgrading python...")));
+        QCOMPARE(update.arrived().size(), 6);
         update.close();
         QCOMPARE(update.stage(), QString());
     }
@@ -417,6 +452,21 @@ private Q_SLOTS:
         QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
         QVERIFY(!update.result().ok);
         QVERIFY(update.result().why.contains(QStringLiteral("Something else was installing")));
+    }
+
+    // pacman names a package as it begins it: the one it stopped in isn't in.
+    void aPackageIsInOnceTheNextBegins()
+    {
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setAdmin(adminStandIn(QStringLiteral("echo 'upgrading firefox...'; echo 'upgrading kwin...'; exit 1")));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QCOMPARE(update.arrived(), QStringList{QStringLiteral("firefox")});
     }
 
     void anUpdateThatChangedSinceItWasReadIsShownAgain()

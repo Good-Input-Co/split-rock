@@ -7,11 +7,16 @@ import QtQuick
 QtObject {
     property SystemPalette palette: SystemPalette { colorGroup: SystemPalette.Active }
 
+    // The Helpers' window is a page: the desktop's paper, with tiles a step
+    // darker on it and white buttons on those, as the mock-up has it.
+    property bool page: false
+    readonly property color ground: page ? palette.base : palette.window
+
     function tint(amount) {
-        return Qt.tint(palette.window, Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, amount))
+        return Qt.tint(ground, Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, amount))
     }
 
-    readonly property color sheet: palette.window
+    readonly property color sheet: ground
     readonly property color text: palette.windowText
     readonly property color panel: tint(0.05)
     readonly property color chip: tint(0.125)
@@ -29,16 +34,20 @@ QtObject {
     // line only.
     // A key's face stands a step apart from the card it sits on, which is
     // already raised: lighter in dark, a quiet grey on light's white card.
-    readonly property color key: dark ? tint(0.13) : tint(0.06)
-    readonly property color keyHover: dark ? tint(0.18) : tint(0.10)
-    readonly property color keyPressed: dark ? tint(0.24) : tint(0.14)
+    readonly property color key: dark ? tint(0.13) : page ? "#FFFFFF" : tint(0.06)
+    readonly property color keyHover: dark ? tint(0.18) : page ? "#FAFAFD" : tint(0.10)
+    readonly property color keyPressed: dark ? tint(0.24) : page ? tint(0.10) : tint(0.14)
     readonly property color keyTop: dark ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
     readonly property color keyBottom: dark ? Qt.rgba(0, 0, 0, 0.35) : Qt.rgba(0, 0, 0, 0.14)
     readonly property color mainBottom: Qt.rgba(0, 0, 0, 0.16)
     // The sheet's subtle fill, inside a card, for its rows.
-    readonly property color inset: dark ? tint(0.075) : Qt.tint(palette.window, Qt.rgba(1, 1, 1, 0.45))
+    readonly property color inset: dark ? tint(0.075) : page ? tint(0.05) : Qt.tint(palette.window, Qt.rgba(1, 1, 1, 0.45))
     // A cell laid on a tile, which is already a step up from the sheet.
-    readonly property color cell: dark ? tint(0.12) : tint(0.02)
+    readonly property color cell: dark ? tint(0.13) : tint(0.095)
+    // Behind a sign: a step off whatever it is on.
+    readonly property color round: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, dark ? 0.10 : 0.07)
+    // A switch that is on.
+    readonly property color on: "#3E9E78"
     // A step down, for what is typed in or read out of: fields, exact text and
     // the track of a bar.
     readonly property color sunk: dark ? Qt.darker(palette.window, 1.45) : tint(0.065)

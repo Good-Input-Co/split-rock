@@ -11,6 +11,8 @@ const MEGABYTE = 1024 * 1024
 const ROOMIEST = 27
 const SMALLEST = 10
 const GAP = 5
+// A box for something of no known size.
+const UNSAID = 34
 
 function together(parcels) {
     return parcels.reduce((sum, p) => ({ name: "", bytes: sum.bytes + p.bytes, count: sum.count + p.count }), { name: "", bytes: 0, count: 0 })
@@ -23,8 +25,12 @@ function together(parcels) {
 function boxes(parcels, width, height) {
     let list = parcels.filter(p => p.bytes > 0).sort((a, b) => b.bytes - a.bytes)
     const named = list.filter(p => p.name !== "")
-    if (list.length === 0)
-        return []
+    if (list.length === 0) {
+        // Something waits but nobody said how big: one small box, which
+        // claims no size.
+        const unsaid = together(parcels)
+        return unsaid.count > 0 ? [{ name: "", bytes: 0, count: unsaid.count, column: 0, x: 0, y: 0, width: UNSAID, height: UNSAID / 1.2 }] : []
+    }
     const loose = parcels.filter(p => !(p.bytes > 0) || p.name === "").concat(named.slice(5))
     list = named.slice(0, 5)
     let rest = together(loose)
@@ -34,8 +40,12 @@ function boxes(parcels, width, height) {
         const shown = list.filter(p => side(p.bytes) >= SMALLEST)
         const others = together(small.concat([rest]))
         const placed = place((others.bytes > 0 ? shown.concat([others]) : shown).sort((a, b) => b.bytes - a.bytes), side, width, height)
-        if (placed)
+        if (placed) {
+            // Parts too small to weigh open with the last box to go.
+            if (!(others.bytes > 0))
+                placed.filter(box => box.y === 0).pop().count += others.count
             return placed
+        }
     }
     return []
 }

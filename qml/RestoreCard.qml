@@ -120,16 +120,16 @@ HelperPage {
         visible: card.stage === "ready"
         title: "Newest first"
         TileGrid {
-            least: 300
+            least: 176
             Repeater {
                 model: card.stage === "ready" ? (card.all ? card.points : card.points.slice(0, 6)) : []
-                GridCell {
+                PhotoTile {
                     required property var modelData
                     objectName: "restore-" + modelData.number
-                    icon: card.iconFor(modelData.kind)
+                    clock: card.clock
+                    number: modelData.number
                     title: modelData.what
                     detail: modelData.when + "\n" + (modelData.own ? productName : "Automatic") + " · number " + modelData.number
-                    opens: true
                     onClicked: card.job.choose(modelData.number)
                 }
             }

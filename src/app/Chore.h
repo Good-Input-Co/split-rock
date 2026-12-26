@@ -63,6 +63,13 @@ public:
     int total() const { return m_total; }
     QString now() const { return m_now; }
     QString log() const { return m_log; }
+    // What was printed, fit to be shown to someone else: the person's own
+    // folder and name, and all of an address after its host, are left out.
+    Q_INVOKABLE QString logToShare() const;
+    static QString toShare(QString text, const QString &home, const QString &key = QString());
+    // The person's key in Shuffle's update address, from pacman's own list of
+    // it; empty where there is none.
+    static QString updateKey(const QString &source);
     bool carryingOn() const { return m_carryingOn; }
     bool takesPoints() const;
     QString pointsState() const { return m_points; }
@@ -110,6 +117,8 @@ public:
     // count it changes, or nothing when the line says neither.
     struct Step {
         QString now;
+        // The package it is about, where the line names one.
+        QString name;
         int total = -1;
         bool counts = false;
     };

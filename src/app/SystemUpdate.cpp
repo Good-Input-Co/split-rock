@@ -6,7 +6,9 @@
 
 #include <QDebug>
 #include <QHash>
+#include <QUrl>
 #include <QSet>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QVariantList>
 #include <QXmlStreamReader>
@@ -326,6 +328,13 @@ QVariantList newsList(const QList<SystemUpdate::News> &news)
     return list;
 }
 
+// An app's own icon, as AppIconProvider draws it.
+QString appPicture(const QStringList &names)
+{
+    return names.isEmpty() ? QString()
+                           : QStringLiteral("image://appicon/") + QString::fromLatin1(QUrl::toPercentEncoding(names.join(QLatin1Char('|'))));
+}
+
 QVariantMap packageRow(const SystemUpdate::Package &p)
 {
     const auto [from, to] = readable(p.from, p.to);
@@ -334,6 +343,7 @@ QVariantMap packageRow(const SystemUpdate::Package &p)
             {QStringLiteral("to"), to},
             {QStringLiteral("size"), p.size > 0 ? Chore::size(std::max<qint64>(1, p.size / 1024)) : QString()},
             {QStringLiteral("piece"), p.piece},
+            {QStringLiteral("known"), p.known},
             {QStringLiteral("version"), pieceVersion(p.from, p.to, p.step)},
             {QStringLiteral("step"), p.step}};
 }
@@ -465,12 +475,17 @@ QVariantMap SystemUpdate::Plan::toMap() const
     // The apps people know by name, one row each, biggest first; the rest
     // are the system's own parts, counted.
     QList<std::pair<QString, qint64>> named;
+    // The names each one's icon may go by.
+    QHash<QString, QStringList> packagesOf;
     int parts = 0;
     for (const Package &p : list) {
         if (p.known.isEmpty() || !p.piece.isEmpty()) {
             if (p.piece.isEmpty())
                 ++parts;
-        } else if (auto it = std::find_if(named.begin(), named.end(), [&p](const auto &n) { return n.first == p.known; });
+            continue;
+        }
+        packagesOf[p.known].append(p.name);
+        if (auto it = std::find_if(named.begin(), named.end(), [&p](const auto &n) { return n.first == p.known; });
                    it != named.end()) {
             it->second += std::max<qint64>(0, p.size);
         } else {
@@ -502,6 +517,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
     QVariantList namedRows;
     for (const auto &[name, bytes] : std::as_const(named))
         namedRows.append(QVariantMap{{QStringLiteral("name"), name},
+                                     {QStringLiteral("icon"), appPicture(packagesOf.value(name))},
                                      {QStringLiteral("size"), bytes > 0 ? Chore::size(std::max<qint64>(1, bytes / 1024)) : QString()}});
     for (const Package &p : list) {
         const QVariantMap row = packageRow(p);
@@ -524,11 +540,11 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("parts"), parts},
             {QStringLiteral("parcels"), parcelRows},
             {QStringLiteral("appIds"), appIds},
-            {QStringLiteral("appNames"), [this] {
-                 QStringList names;
+            {QStringLiteral("appRows"), [this] {
+                 QVariantList flathub;
                  for (const QString &id : appIds)
-                     names.append(appName(id));
-                 return names;
+                     flathub.append(QVariantMap{{QStringLiteral("name"), appName(id)}, {QStringLiteral("icon"), appPicture({id})}, {QStringLiteral("flathub"), true}});
+                 return flathub;
              }()},
             {QStringLiteral("download"), download > 0 ? Chore::size(std::max<qint64>(1, download / 1024)) : QString()},
             {QStringLiteral("desktopRisk"), desktopRisk},
@@ -546,6 +562,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("halfway"), halfway},
             {QStringLiteral("inside"), inside},
             {QStringLiteral("held"), heldMap(*this)},
+            {QStringLiteral("lastUpdate"), lastUpdate},
             {QStringLiteral("nothing"), nothing()}};
 }
 
@@ -894,7 +911,9 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     // News Arch posted since the last update, or in the last two weeks when
     // the last update isn't known.
     QDateTime since = logTime(sections.value(QStringLiteral("lastupdate")).value(0));
-    if (!since.isValid())
+    if (since.isValid())
+        plan.lastUpdate = QLocale().toString(since.toLocalTime().date(), QStringLiteral("dddd, d MMMM"));
+    else
         since = now.addDays(-14);
     for (const News &n : readNews(news)) {
         if (n.posted > since)
@@ -1307,6 +1326,8 @@ void SystemUpdate::update()
         return;
     }
     clearProgress();
+    m_arrived.clear();
+    m_arriving.clear();
     setProgress(0, std::max(0, system));
     m_output.clear();
     m_result.heldBack = m_mode == Mode::Everything ? 0 : m_mode == Mode::Rest ? int(m_plan.held.size()) : m_plan.system;
@@ -1334,10 +1355,23 @@ void SystemUpdate::update()
         [this](const QString &line) {
             appendLog(line);
             const Step step = pacmanStep(line, done(), total());
+            // pacman names a package as it begins it, so one is in once the
+            // next begins, or once pacman goes on to finish up.
+            if (step.counts)
+                nextArrives(step.name);
+            else if (line.trimmed().startsWith(QLatin1String(":: Running post-transaction hooks")))
+                nextArrives(QString());
             setProgress(done() + (step.counts ? 1 : 0), step.total > 0 ? step.total : total());
             if (!step.now.isEmpty())
                 setNow(step.now);
         });
+}
+
+void SystemUpdate::nextArrives(const QString &name)
+{
+    if (!m_arriving.isEmpty())
+        m_arrived.append(m_arriving);
+    m_arriving = name;
 }
 
 void SystemUpdate::afterSystem(int exitCode, const QString &output)
@@ -1350,6 +1384,8 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
     if (const QRegularExpressionMatch m = post.match(output); m.hasMatch())
         m_result.post = m.captured(1).toInt();
     m_result.installed = done();
+    if (exitCode == 0)
+        nextArrives(QString());
     if (exitCode != 0) {
         m_result.ok = false;
         m_result.why = whyFailed(output, exitCode);

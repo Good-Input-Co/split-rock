@@ -109,7 +109,7 @@ HelperPage {
             return pointsAsk.buttons
         if (card.job.busy || card.stage === "looking")
             return []
-        const close = { name: "spaceClose", text: card.stage === "ready" ? "Not now" : "Close" }
+        const close = { name: "spaceClose", text: card.stage === "ready" ? "Not now" : card.stage === "done" ? "Done" : "Close", main: card.stage === "done" }
         if (card.stage === "ready")
             return [{ name: "spaceButton", text: card.job.chosenKb > 0 && !card.restoresChosen ? "Free up " + card.job.chosenSize : "Free up space", main: true, off: !card.anyChosen }, close]
         return card.stage === "failed" && !card.carrying ? [{ name: "spaceAgain", text: "Try again", main: true }, close] : [close]
@@ -268,6 +268,25 @@ HelperPage {
             title: card.job.takesPoints ? "Restore point first" : "No restore point"
             detail: card.job.takesPoints ? "So you can go back" : "This computer doesn't take them"
             tone: card.job.takesPoints ? theme.good : theme.warn
+        }
+    }
+
+    // What the person unticked is still in the jar, and says so.
+    Tile {
+        objectName: "spaceKept"
+        visible: card.stage === "done" && kept.count > 0
+        title: "Still there, because you kept it"
+        Repeater {
+            id: kept
+            model: card.stage === "done" ? card.offered.filter(item => !item.chosen) : []
+            CardRow {
+                required property var modelData
+                swatch: card.hue(modelData)
+                title: modelData.title
+                detail: modelData.detail
+                trailing: modelData.size
+                tone: theme.quiet
+            }
         }
     }
 

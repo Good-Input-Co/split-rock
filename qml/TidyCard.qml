@@ -19,6 +19,8 @@ HelperPage {
 
     // The sheets in the box, kept as they are moved.
     property var sheetsOut: []
+    // And by name, for the list of what went.
+    property var went: []
     function keep() {
         if (card.stage === "looking" || card.stage === "nothing")
             card.sheetsOut = []
@@ -34,6 +36,7 @@ HelperPage {
             }
         }
         card.sheetsOut = files
+        card.went = card.groups.reduce((all, group) => all.concat(group.files.filter(file => file.chosen).map(file => Object.assign({ group: group.id }, file))), [])
     }
     onGroupsChanged: card.keep()
     onStageChanged: card.keep()
@@ -91,7 +94,7 @@ HelperPage {
     buttons: {
         if (card.job.busy || card.stage === "looking")
             return []
-        const close = { name: "tidyClose", text: card.stage === "ready" ? "Not now" : card.stage === "done" ? "Done" : "Close" }
+        const close = { name: "tidyClose", text: card.stage === "ready" ? "Not now" : card.stage === "done" ? "Done" : "Close", main: card.stage === "done" }
         switch (card.stage) {
         case "ready": return [{ name: "tidyButton", text: card.job.chosenKb > 0 ? "Move " + card.job.chosenSize + " to the Trash" : "Move to the Trash", main: true, off: card.job.chosenCount === 0 }, close]
         case "done": return [close, { name: "tidyTrash", text: "Open the Trash" }]
@@ -294,6 +297,27 @@ HelperPage {
                     }
                 }
             }
+        }
+    }
+    Tile {
+        objectName: "tidyWent"
+        visible: card.stage === "done" && card.job.moved === card.went.length && card.went.length > 0
+        title: "In the Trash"
+        Repeater {
+            model: card.stage === "done" ? card.went.slice(0, 40) : []
+            CardRow {
+                required property var modelData
+                icon: card.signs[modelData.group] || Icons.file
+                title: modelData.name
+                detail: modelData.detail
+                trailing: modelData.size
+                tone: theme.quiet
+            }
+        }
+        CardRow {
+            visible: card.went.length > 40
+            icon: Icons.folder
+            title: "And " + (card.went.length - 40) + " more"
         }
     }
     TileGrid {

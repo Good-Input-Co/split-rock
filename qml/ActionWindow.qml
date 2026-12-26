@@ -57,7 +57,7 @@ Window {
     visible: false
     flags: Qt.Window | Qt.FramelessWindowHint
 
-    Theme { id: theme }
+    Theme { id: theme; page: true }
 
     readonly property var job: {
         switch (helpers.chore) {
