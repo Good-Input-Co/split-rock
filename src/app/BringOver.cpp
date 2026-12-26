@@ -111,10 +111,21 @@ bool BringOver::busy() const
     return working.contains(stage());
 }
 
+bool BringOver::onlyLooking() const
+{
+    return stage() == QLatin1String("looking") || stage() == QLatin1String("reading");
+}
+
 void BringOver::close()
 {
-    if (busy())
+    if (!canClose())
         return;
+    // Reading holds the drive open, so it ends before the drive is let go.
+    // What runs while looking may be closing one, and ends by itself.
+    if (QProcess *process = std::exchange(m_running, nullptr); process && stage() == QLatin1String("reading")) {
+        process->kill();
+        process->waitForFinished(1000);
+    }
     letGo();
     setStage(QString());
 }
@@ -150,11 +161,11 @@ void BringOver::ask(const QStringList &arguments, const Answer &done, const QStr
         }
     };
     const auto end = [this, process, last, take, done] {
+        process->deleteLater();
         if (m_running != process)
             return;
         take();
         m_running = nullptr;
-        process->deleteLater();
         if (last->isEmpty())
             last->insert(QStringLiteral("refused"), QStringLiteral("Something went wrong, so it stopped. What came over so far is kept."));
         done(*last);

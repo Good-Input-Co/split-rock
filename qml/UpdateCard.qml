@@ -16,7 +16,9 @@ HelperPage {
     // The list is on the card while the person decides.
     readonly property bool reading: card.stage === "ready" || card.stage === "confirming"
     // And stays there while it installs, so there is always what is coming.
-    readonly property bool listed: card.reading || card.stage === "updating" || (card.stage === "done" && !card.heldDone)
+    readonly property bool listed: card.reading || card.stage === "updating" || (card.stage === "done" && !card.heldDone) || card.untouched
+    // It failed before any package went in: all of it still waits.
+    readonly property bool untouched: card.stage === "failed" && card.job.done === 0 && !card.carrying && !card.pointless
     // Only the system's own parts change: no app by name, no big piece.
     readonly property bool onlyParts: card.plan.system > 0 && (card.plan.named || []).length === 0
                                       && (card.plan.pieces || []).length === 0 && card.plan.apps === 0
@@ -282,7 +284,7 @@ HelperPage {
     Tile {
         objectName: "updateList"
         visible: card.listed && !card.holding && ((card.plan.list || []).length + (card.plan.appIds || []).length) > 0
-        title: card.stage === "done" ? "Updated" : "Everything this installs"
+        title: card.stage === "done" ? "Updated" : card.untouched ? "Still waiting" : "Everything this installs"
         TileGrid {
             least: 330
             rowSpacing: 0

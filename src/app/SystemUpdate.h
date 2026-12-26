@@ -70,6 +70,8 @@ public:
         // The name people know it by, from its launcher or a well-known
         // part's; empty for one of the system's own parts.
         QString known;
+        // Its launcher's icon, where it has one.
+        QString icon;
     };
 
     struct News {
@@ -175,6 +177,8 @@ public:
     Result result() const { return m_result; }
     QVariantMap resultMap() const { return m_result.toMap(); }
     bool busy() const override;
+    bool onlyLooking() const override;
+    void close() override;
 
     int waiting() const { return m_waiting; }
 
@@ -278,6 +282,11 @@ private:
     int m_waiting = -1;
     QStringList m_arrived;
     QString m_arriving;
+    // Between the start of the download and the first package going in, when
+    // nothing says how far it has got.
+    bool m_fetching = false;
+    // How many packages the update brings.
+    int m_count = 0;
     bool m_peeking = false;
     // The fresh look after the quick one is under way; a recheck asked for
     // meanwhile is answered by it, against the list read then.

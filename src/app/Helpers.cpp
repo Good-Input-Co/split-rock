@@ -115,7 +115,7 @@ bool Helpers::openChore(const QString &asked, const QString &query)
     if (m_runner->busy())
         return false;
     for (const auto &[other, chore] : m_chores) {
-        if (other != name && chore->busy())
+        if (other != name && !chore->canClose())
             return false;
     }
     if (found->second->busy())

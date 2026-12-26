@@ -37,8 +37,8 @@ Column {
                 loops: Animation.Infinite
                 // Once there is a count, the bar fills from its start.
                 onStopped: fill.x = 0
-                NumberAnimation { from: 0; to: bar.width - fill.width; duration: 1100; easing.type: Easing.InOutSine }
-                NumberAnimation { from: bar.width - fill.width; to: 0; duration: 1100; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 0; to: bar.width * 0.72; duration: 1100; easing.type: Easing.InOutSine }
+                NumberAnimation { from: bar.width * 0.72; to: 0; duration: 1100; easing.type: Easing.InOutSine }
             }
         }
     }

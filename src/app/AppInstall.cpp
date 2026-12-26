@@ -245,15 +245,16 @@ for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/sh
     file=$dir/applications/$1
     [ -f "$file" ] || continue
     name=$(sed -n 's/^Name=//p' "$file" | head -n 1)
+    icon=$(sed -n 's/^Icon=//p' "$file" | head -n 1)
     if [ "$dir" = "${XDG_DATA_HOME:-$HOME/.local/share}" ]; then
         command=$(sed -n 's/^Exec=//p' "$file" | head -n 1)
         case $command in
         *--app-id=*)
-            printf 'web\t%s\t%s\n' "$1" "$name"
+            printf 'web\t%s\t%s\t%s\n' "$1" "$name" "$icon"
             exit 0
             ;;
         *"waydroid app launch "*)
-            printf 'android\t%s\t%s\n' "${command##*waydroid app launch }" "$name"
+            printf 'android\t%s\t%s\t%s\n' "${command##*waydroid app launch }" "$name" "$icon"
             exit 0
             ;;
         esac
@@ -261,8 +262,8 @@ for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/sh
     case $file in
     */flatpak/exports/share/applications/*)
         app=${1%.desktop}
-        flatpak info "$app" >/dev/null 2>&1 && printf 'flathub	%s	%s
-' "$app" "$name"
+        flatpak info "$app" >/dev/null 2>&1 && printf 'flathub	%s	%s	%s
+' "$app" "$name" "$icon"
         exit 0
         ;;
     esac
@@ -273,8 +274,8 @@ for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/sh
     co.goodinput.inputos.terminal.desktop) pacman -Qq ghostty >/dev/null 2>&1 && package=ghostty ;;
     esac
     if [ -n "$package" ]; then
-        printf 'shelf	%s	%s
-' "$package" "$name"
+        printf 'shelf	%s	%s	%s
+' "$package" "$name" "$icon"
         exit 0
     fi
 done
@@ -475,6 +476,11 @@ bool AppInstall::busy() const
 {
     return repairing() || stage() == QLatin1String("searching") || stage() == QLatin1String("installing")
         || stage() == QLatin1String("removing") || stage() == QLatin1String("adding");
+}
+
+bool AppInstall::onlyLooking() const
+{
+    return stage() == QLatin1String("searching") && !repairing();
 }
 
 QVariantList AppInstall::resultList() const
@@ -1025,6 +1031,7 @@ void AppInstall::removeApp(const QString &desktopId)
             app.source = columns.at(0);
             app.package = columns.at(1).trimmed();
             app.name = columns.value(2).trimmed();
+            app.icons = iconNames({columns.value(3), desktopId.chopped(8), app.package});
         }
         const bool shelf = app.source == QLatin1String("shelf") && packageName().match(app.package).hasMatch();
         const bool flathub = app.source == QLatin1String("flathub") && flatpakId().match(app.package).hasMatch();

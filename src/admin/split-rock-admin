@@ -457,7 +457,7 @@ point_pair_kept() {
         path == "/var/lib/pacman/db.lck" { next }
         { found = 1; exit }
         END { exit !found }' && return 0
-    snapper -c root delete --sync "$1" "$2" >/dev/null 2>&1
+    snapper -c root delete --sync "$1" "$2" >/dev/null 2>&1 && echo "split-rock-dropped=$1"
     return 1
 }
 
@@ -802,7 +802,12 @@ restore-undo)
     [ $# -eq 2 ] && is_number "$1" && is_number "$2" && [ "$1" -gt 0 ] && [ "$2" -gt "$1" ] \
         || refuse "restore-undo takes two restore point numbers, the earlier first"
     not_inside
-    exec snapper -c root undochange "$1..$2"
+    snapper -c root undochange "$1..$2"
+    status=$?
+    # The older package lists came back dated now, so pacman would take them
+    # for the newest and find nothing to update.
+    touch -c -d @0 /var/lib/pacman/sync/*.db 2>/dev/null
+    exit $status
     ;;
 
 restore-repair)

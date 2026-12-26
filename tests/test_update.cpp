@@ -3,6 +3,7 @@
 // The Update card's routine, read from what the computer's own programs print
 // and run with scripts of the test's own: nothing here looks at or changes
 // this computer.
+#include "app/PackageNames.h"
 #include "app/SystemUpdate.h"
 
 #include <QDir>
@@ -404,7 +405,7 @@ private Q_SLOTS:
         SystemUpdate update;
         update.setElevate({});
         update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
-        update.setAdmin(adminStandIn(QStringLiteral("cat '" FIXTURES_DIR "/update/update.out'; echo split-rock-pre=41; echo split-rock-post=42")));
+        update.setAdmin(adminStandIn(QStringLiteral("cat '" FIXTURES_DIR "/update/update.out'; echo split-rock-pre=41; echo split-rock-post=42; sleep 0.5")));
         update.setAppsScript(QStringLiteral("echo Updating apps"));
         update.setAfterScript(QStringLiteral("printf '@@ kernel\\nrestart\\n@@ settings\\n/etc/pacman.conf.pacnew\\n@@ failed\\n@@ end\\n'"));
 
@@ -420,9 +421,12 @@ private Q_SLOTS:
         update.confirm();
         // Then the list is looked at again before anything changes.
         QCOMPARE(update.stage(), QStringLiteral("rechecking"));
+        // Looking again changes nothing, so it can still be closed.
+        QVERIFY(update.canClose());
+        QTRY_COMPARE(update.stage(), QStringLiteral("updating"));
         // Never closed while it runs.
         update.close();
-        QCOMPARE(update.stage(), QStringLiteral("rechecking"));
+        QCOMPARE(update.stage(), QStringLiteral("updating"));
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(update.stage(), QStringLiteral("done"));
         const SystemUpdate::Result result = update.result();
@@ -467,6 +471,57 @@ private Q_SLOTS:
         update.confirm();
         QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
         QCOMPARE(update.arrived(), QStringList{QStringLiteral("firefox")});
+    }
+
+    // Nothing says how far a download has got, so the bar only moves; it
+    // counts once packages go in.
+    void theBarCountsOnlyWhatGoesIn()
+    {
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setAdmin(adminStandIn(QStringLiteral(
+            "echo 'Packages (6) firefox-1-1'; echo ':: Retrieving packages...'; echo ' firefox-1-1-x86_64 downloading...'; sleep 0.5; "
+            "echo 'upgrading firefox...'; sleep 0.5; exit 1")));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.now(), QStringLiteral("Downloading"));
+        QCOMPARE(update.total(), 0);
+        QTRY_VERIFY(update.now().startsWith(QStringLiteral("Installing 1 of 6")));
+        QCOMPARE(update.total(), 6);
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+    }
+
+    // pacman ends well when its own lists show nothing to do: that is no
+    // finished update, and its empty restore point is gone again.
+    void anUpdateThatFoundNothingSaysSo()
+    {
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setAdmin(adminStandIn(QStringLiteral("echo split-rock-pre=5; echo ' there is nothing to do'; echo split-rock-dropped=5")));
+        update.setAppsScript(QStringLiteral("echo Updating apps"));
+        update.setAfterScript(QStringLiteral("printf '@@ kernel\\nrestart\\n@@ settings\\n@@ failed\\n@@ end\\n'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QVERIFY(update.result().why.contains(QStringLiteral("nothing to install")));
+        QCOMPARE(update.result().pre, -1);
+        QVERIFY(update.arrived().isEmpty());
+    }
+
+    // An app goes by the name and icon its launcher gives.
+    void anAppsRowCarriesItsLaunchersIcon()
+    {
+        const QStringList lines{QStringLiteral("cmake\tCMake\tCMakeSetup"), QStringLiteral("firefox\tFirefox\t")};
+        QCOMPARE(readLauncherNames(lines).value(QStringLiteral("cmake")), QStringLiteral("CMake"));
+        QCOMPARE(readLauncherIcons(lines).value(QStringLiteral("cmake")), QStringLiteral("CMakeSetup"));
+        QCOMPARE(readLauncherNames(lines).value(QStringLiteral("firefox")), QStringLiteral("Firefox"));
+        QVERIFY(!readLauncherIcons(lines).contains(QStringLiteral("firefox")));
     }
 
     void anUpdateThatChangedSinceItWasReadIsShownAgain()
@@ -600,6 +655,21 @@ private Q_SLOTS:
         update.check();
         QTRY_COMPARE(update.stage(), QStringLiteral("nothing"));
         QTRY_COMPARE(update.stage(), QStringLiteral("unfetched"));
+    }
+
+    // Closed while the fresh look still runs behind the list, it looks again
+    // the next time it is asked for.
+    void closedEarlyItOpensAgain()
+    {
+        SystemUpdate update;
+        update.setLookScript(QStringLiteral("sleep 30"));
+        update.setQuickLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        for (int i = 0; i < 2; ++i) {
+            update.check();
+            QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+            update.close();
+            QCOMPARE(update.stage(), QString());
+        }
     }
 
     // pacman prints what holds an update back beside its list, not with its
