@@ -38,6 +38,18 @@ QStringList ids(const QStringList &listed)
     return found;
 }
 
+// The name people know it by, from "BreezeDark (Breeze Dark)".
+QString called(const QStringList &listed, const QString &id)
+{
+    for (const QString &entry : listed) {
+        if (entry.section(QLatin1Char(' '), 0, 0) == id) {
+            const QString name = entry.section(QLatin1Char('('), 1).section(QLatin1Char(')'), 0, -2).trimmed();
+            return name.isEmpty() ? id : name;
+        }
+    }
+    return id;
+}
+
 QString shell(const QString &script)
 {
     QProcess process;
@@ -247,7 +259,8 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
         const auto set = [](const QString &scheme) {
             return QStringLiteral("plasma-apply-colorscheme %1 && [ \"$(kreadconfig6 --file kdeglobals --group General --key ColorScheme --default BreezeLight)\" = %1 ]").arg(quoted(scheme));
         };
-        p.title = QStringLiteral("Colours: %1 to %2").arg(was, value);
+        const QStringList schemes = Appearance::current().schemes;
+        p.title = QStringLiteral("Colours: %1 to %2").arg(called(schemes, was), called(schemes, value));
         p.command = set(value);
         p.undo = set(was);
         p.check = QStringLiteral("kreadconfig6 --file kdeglobals --group General --key ColorScheme --default BreezeLight");
@@ -261,7 +274,8 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
                 .arg(quoted(t), s);
         };
         const bool sizes = name == QLatin1String("size");
-        p.title = QStringLiteral("Pointer %1: %2 to %3").arg(name, was, value);
+        p.title = sizes ? QStringLiteral("Pointer size: %1 to %2").arg(was, value)
+                        : QStringLiteral("Pointer: %1 to %2").arg(called(look.cursors, was), called(look.cursors, value));
         p.command = set(sizes ? theme : value, sizes ? value : size);
         p.undo = set(theme, size);
         p.check = QStringLiteral("kreadconfig6 --file kcminputrc --group Mouse --key %1").arg(sizes ? QStringLiteral("cursorSize") : QStringLiteral("cursorTheme"));

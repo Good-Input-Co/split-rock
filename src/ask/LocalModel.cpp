@@ -25,7 +25,7 @@ namespace {
 QString gigabytes(qint64 bytes)
 {
     const double gb = double(bytes) / 1e9;
-    return gb < 1 ? QStringLiteral("under 1 GB") : QStringLiteral("about %1 GB").arg(qRound(gb * 2) / 2.0);
+    return gb < 1 ? QStringLiteral("under 1 GB") : QStringLiteral("about %1 GB").arg(gb, 0, 'f', 1);
 }
 
 } // namespace

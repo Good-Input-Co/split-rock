@@ -251,6 +251,7 @@ Window {
                 width: frame.innerWidth
                 spacing: 6
                 Text {
+                    textFormat: Text.PlainText
                     text: "Looked at"
                     color: theme.quiet
                     font.pixelSize: 13
@@ -323,6 +324,7 @@ Window {
                 Text {
                     visible: field.text === ""
                     anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
                     text: askWindow.fresh ? "What do you want done?" : "Ask something else"
                     color: theme.quiet
                     font.pixelSize: 15

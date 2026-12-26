@@ -72,7 +72,7 @@ public:
     {
         if (tool == QLatin1String("files_move"))
             return QStringLiteral("Move 14 files: lease-2026.pdf, invoice-april.pdf, invoice-march.pdf and 11 more, from Downloads to Documents/Papers, a new folder");
-        return args.value(QStringLiteral("area")) == QLatin1String("look") ? QStringLiteral("Colours: BreezeLight to BreezeDark") : QStringLiteral("Pointer size: 24 to 32");
+        return args.value(QStringLiteral("area")) == QLatin1String("look") ? QStringLiteral("Colours: Breeze Light to Breeze Dark") : QStringLiteral("Pointer size: 24 to 32");
     }
     void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override
     {
@@ -84,7 +84,8 @@ public:
         if (!fails.isEmpty() && step.words.startsWith(fails))
             done({QStringLiteral("failed"), QStringLiteral("It was tried, and it did not take."), {}});
         else
-            done({QStringLiteral("done"), step.tool == QLatin1String("files_move") ? QStringLiteral("Checked: 14 of 14 are there.") : QStringLiteral("Checked: 32."), step.words});
+            done({QStringLiteral("done"), step.tool == QLatin1String("files_move") ? QStringLiteral("Checked: 14 of 14 are there.")
+                      : QStringLiteral("Checked: %1.").arg(step.args.value(QStringLiteral("value")).toString()), step.words});
     }
     void putBack(const QString &change, const std::function<void(const QString &)> &done) override
     {
@@ -171,10 +172,11 @@ class TestAskWindow : public QObject
         std::unique_ptr<QQmlApplicationEngine> qml;
         std::unique_ptr<QQuickWindow> window;
 
-        explicit Desk(bool served = true, double memory = 0)
+        explicit Desk(bool served = true, double memory = 0, bool shipped = false)
         {
             files.data = QByteArray(300000, 'm');
-            model = std::make_unique<LocalModel>(QStringLiteral("/bin/true"), catalogue(dir.path(), files.data, files.url(), memory), dir.filePath(QStringLiteral("models")));
+            model = std::make_unique<LocalModel>(QStringLiteral("/bin/true"),
+                                                 shipped ? QStringLiteral(PROJECT_DIR "/data/models.json") : catalogue(dir.path(), files.data, files.url(), memory), dir.filePath(QStringLiteral("models")));
             model->surveyAs(8, 0);
             ask::Ask::Setup setup;
             setup.engine = QStringLiteral("/bin/true");
@@ -244,8 +246,8 @@ private Q_SLOTS:
     {
         if (qEnvironmentVariable("SPLIT_ROCK_LOOK") == QLatin1String("dark")) {
             QPalette dark;
-            dark.setColor(QPalette::Window, QColor(0x14, 0x14, 0x14));
-            dark.setColor(QPalette::WindowText, QColor(0xf4, 0xf4, 0xf4));
+            dark.setColor(QPalette::Window, QColor(0x1d, 0x19, 0x28));
+            dark.setColor(QPalette::WindowText, QColor(0xf6, 0xf5, 0xfa));
             QGuiApplication::setPalette(dark);
         }
     }
@@ -339,7 +341,6 @@ private Q_SLOTS:
         QTRY_VERIFY(d.words().contains(QStringLiteral("one-time download")));
         QTRY_VERIFY(d.words().contains(QStringLiteral("Apache 2.0")));
         QCOMPARE(d.files.asked, 0);
-        d.shoot(QStringLiteral("2-first-time"));
         QVERIFY(d.tap("ask-no"));
         QCOMPARE(d.phase(), QStringLiteral("asking"));
         QTest::qWait(100);
@@ -359,6 +360,18 @@ private Q_SLOTS:
         QVERIFY(d.words().contains(QStringLiteral("Turn on dark mode and make the pointer bigger")));
         QVERIFY(d.words().contains(QStringLiteral("Nothing was changed.")));
         QVERIFY(d.computer.made.isEmpty());
+    }
+
+    void namesTheModelThatShips()
+    {
+        Desk d(false, 0, true);
+        d.type(QStringLiteral("Turn on dark mode and make the pointer bigger"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("needsModel"), 5000);
+        QTRY_VERIFY(d.words().contains(QStringLiteral("Download, about ")));
+        QVERIFY(d.words().contains(d.model->name()));
+        d.shoot(QStringLiteral("2-first-time"));
+        QVERIFY(d.tap("ask-no"));
+        QCOMPARE(d.model->state(), QStringLiteral("missing"));
     }
 
     void saysWhenTheComputerIsTooSmall()

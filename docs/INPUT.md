@@ -7,7 +7,7 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | --- | --- | --- |
 | Open a Helper | Tap it in Search | None yet |
 | Act on a Helper | Tap its button | None yet |
-| Ask Core to do something | Type it, tap Ask, then Do it on the plan | Type it, Enter; Tab to Do it, Enter |
+| Ask Core to do something | Tap Ask | Enter |
 | Undo a past change | Tap Undo beside a change on What changed | None yet |
 | Put a change back | Tap Put back on a settings row | None yet |
 | Scroll | Drag the Helper | None yet |

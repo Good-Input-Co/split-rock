@@ -233,6 +233,7 @@ set_tests_properties(test_agent PROPERTIES ENVIRONMENT "${TEST_ENVIRONMENT}" TIM
 # own with a scripted engine and a pretend computer.
 add_executable(test_ask_window test_ask_window.cpp)
 target_link_libraries(test_ask_window PRIVATE splitrock_agent splitrock_asking Qt6::Gui Qt6::Quick Qt6::Test)
+target_compile_definitions(test_ask_window PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}")
 splitrock_topbar(test_ask_window)
 qt_add_resources(test_ask_window "ask_window_for_test"
     PREFIX "/"
