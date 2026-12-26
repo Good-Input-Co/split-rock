@@ -1130,7 +1130,7 @@ void SystemUpdate::check()
             if (!m_plan.cutOff && !m_plan.inside)
                 refresh();
         });
-    });
+    }, {}, AtTimeLimit::WholeGroup);
 }
 
 void SystemUpdate::refresh()
