@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
@@ -577,9 +578,16 @@ QString SettingRows::command(const SettingsChange &c, bool before, const QString
     if (c.file == Applets) {
         if (c.key != QLatin1String("Image") || !set || value.isEmpty())
             return {};
-        QString path = value;
-        if (path.startsWith(QLatin1String("file://")))
-            path = path.mid(7);
+        // An address, with # and % spelled out, and #light or #dark after a
+        // package kept to one of them, which the tool can't ask for. A name the
+        // tool refuses, or accepts and never shows, is left to the settings page.
+        const QUrl url(value);
+        if (url.hasFragment())
+            return {};
+        const QString path = url.isLocalFile() ? url.toLocalFile() : value;
+        static const QRegularExpression unshown(QStringLiteral(R"(['"#%?\\])"));
+        if (path.contains(unshown))
+            return {};
         return QStringLiteral("plasma-apply-wallpaperimage %1").arg(quoted(path));
     }
 

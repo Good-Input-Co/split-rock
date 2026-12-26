@@ -486,6 +486,12 @@ private Q_SLOTS:
             file.close();
             QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
         }
+        // Room enough, however full this computer's own drive is.
+        QFile df(home.filePath(QStringLiteral("df")));
+        QVERIFY(df.open(QIODevice::WriteOnly));
+        df.write("#!/bin/sh\necho Filesystem\necho '/dev/x 90000000 10000000 80000000 12% /'\n");
+        df.close();
+        QVERIFY(df.setPermissions(df.permissions() | QFileDevice::ExeOwner));
         const QString setUp = QStringLiteral("PATH='%1':\"$PATH\"; XDG_CACHE_HOME='%1/cache'; export PATH XDG_CACHE_HOME\n").arg(home.path());
         SystemUpdate update;
         update.setElevate({});

@@ -19,8 +19,8 @@ CardFrame {
     readonly property bool store: card.job.store
     // The wait ended but the change goes on in the register: said calmly.
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
-    readonly property string removeWords: (card.job.takesPoints ? "A restore point is taken first, and only this app is removed."
-                                                                : "This computer doesn't take restore points. Only this app is removed.")
+    readonly property string removeWords: (card.job.takesPoints ? "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."
+                                                                : "This computer doesn't take restore points. Only this app goes, with its settings for the whole computer; your own stay.")
                                           + " If another app needs it, nothing is removed."
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
