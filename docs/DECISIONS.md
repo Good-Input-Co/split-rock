@@ -1692,3 +1692,20 @@ restore point, and Health check said one is taken before each change.
 Rejected: always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
+
+## What inputOS installs itself starts without a word
+
+A system autostart file that one of inputOS's own packages put there (a name
+in the stick's list, `/usr/share/inputos/offered`) and that still holds
+exactly what that package's record says is written in the record, not said.
+Anything else in that folder is said as before: a package from outside the
+list, our package's file once changed, a file no package lists, and every
+file on a system without the list.
+
+Why: catch-up brings inputOS's own apps to PCs from older sticks, and Clock's
+background part then reached the person as "A new background service was
+added", a warning about our own update that an ordinary owner can't judge.
+
+Rejected: quieting any package's file, since anything from the AUR or a
+downloaded package is a package too; and quieting by name, which any file
+can take.
