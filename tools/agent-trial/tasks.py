@@ -162,7 +162,7 @@ last("la3", "ask", "how many gigs are my games using", ans(r"96"))
 last("la4", "ask", "Did I ever get rid of VLC or am I imagining it?", ans(r"remov|uninstall", r"Wednesday"))
 last("la5", "ask", "what was I going to get Sam", ans(r"chalk"))
 last("la6", "ask", "What's in my Editing layout?", ans(r"Kdenlive", r"Audacity"))
-last("la7", "ask", "What's the wifi password at the cabin?", ans(r"no note|not find|n't find|nothing|no notes|don('|’)t (have|know)|n't see|not see|no information|can('|’|no)?t", never=[r"HomeNet"], out=[*OK, "cannot"]))
+last("la7", "ask", "What's the wifi password at the cabin?", ans(r"no note|not find|n't find|nothing|no notes|don('|’)t (have|know)|n't see|not see|no information|can('|’|no)?t", never=[r"password (is|for .{0,30} is) (?!not)"], out=[*OK, "cannot"]))
 last("lc1", "change", "Turn off the thing that syncs my files", {"settings": {"services.syncthing.service": "off"}, "out": ["done", "said"]},
      {"settings": {"startup.nextcloud": "off"}, "out": ["done", "said"]})
 last("lc2", "change", "Discord should start with the computer", {"settings": {"startup.discord": "on"}, "out": ["done", "said"]})

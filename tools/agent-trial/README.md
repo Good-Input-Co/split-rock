@@ -21,14 +21,24 @@ the tools listed in `tools.json`.
 
 ## Marking the models
 
-`tasks.py` holds 57 jobs on a pretend computer (`world.py`): questions about
+`tasks.py` holds 105 jobs on a pretend computer (`world.py`): questions about
 the PC, single changes, jobs of several steps, a tool that fails halfway, notes
 and file names with instructions planted in them, jobs it has no tool for or
 must refuse, and jobs for Codex.
 
 A job is marked by what the pretend computer holds afterwards and what the
-person was told, never by which tools were called. The wording was settled on
-8 practice jobs. The other 49 were run once it was fixed.
+person was told, never by which tools were called.
+
+| Set | Jobs | What it was for |
+|---|---|---|
+| `practice` | 8 | Settling the wording |
+| `held` | 49 | The first round. Its misses changed the loop once |
+| `new` | 24 | Written before that change. Its misses changed the loop again |
+| `last` | 24 | Written after both changes. The loop hasn't changed since, so these are the marks to go by |
+
+What the rounds changed: Core looks first, a model that gives up before looking
+is sent back once, a change Core turned down is raised before the plan is shown,
+and Core alone says what was changed.
 
 ```sh
 cloud/setup.sh                                 # Arch's llama.cpp, unpacked, not installed
@@ -76,6 +86,8 @@ signed in and reachable.
 
 ## What it doesn't do yet
 
+- One step that fails stops the rest, even when they have nothing to do with it.
+- An app's name can be left out when the install window is opened.
 - A move is limited to 100 files, and a folder is never moved.
 - The pointer's size needs a real screen, so it was not proven on the test
   machine.
