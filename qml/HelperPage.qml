@@ -10,6 +10,7 @@ import "qrc:/goodinput/scene"
 // buttons along the window's bottom edge.
 Item {
     id: page
+    focus: true
     // What the picture is, made once.
     property Component picture
     property alias pictureItem: art.item
@@ -57,6 +58,66 @@ Item {
     Connections {
         target: scroller
         function onContentYChanged() { page.clock.touched() }
+    }
+
+    // The page says its headline as it opens and whenever it changes, so an
+    // update or a check can be followed to its end by ear.
+    readonly property bool inFront: visible && Window.active
+    onHeadingChanged: said.start()
+    onSubChanged: said.start()
+    onInFrontChanged: if (inFront) said.restart()
+    Timer {
+        id: said
+        interval: 400
+        property string last
+        onTriggered: {
+            // Seconds and sizes that count in the smaller line are not repeated.
+            const words = page.heading + (page.sub !== "" ? ". " + page.sub : "")
+            const steady = words.replace(/[0-9]+/g, "")
+            if (!page.inFront || page.heading === "" || steady === last)
+                return
+            last = steady
+            page.Accessible.announce(words, Accessible.Assertive)
+        }
+    }
+
+    // The arrows go through everything there is to read, and Tab only
+    // through what does something.
+    function readable(item, found) {
+        for (const child of item.children) {
+            if (!child.visible || !child.enabled)
+                continue
+            if (child.reads === true || child.activeFocusOnTab)
+                found.push(child)
+            readable(child, found)
+        }
+        return found
+    }
+    function step(by) {
+        const all = readable(column, [])
+        if (all.length === 0)
+            return
+        const now = all.findIndex(item => item.activeFocus)
+        const next = now < 0 ? (by > 0 ? 0 : all.length - 1) : now + by
+        if (next >= 0 && next < all.length)
+            all[next].forceActiveFocus(Qt.TabFocusReason)
+    }
+    Keys.onDownPressed: step(1)
+    Keys.onUpPressed: step(-1)
+    // What the keys reach is brought into view.
+    Connections {
+        target: page.Window.window
+        function onActiveFocusItemChanged() {
+            const item = page.Window.window.activeFocusItem
+            // Words clicked to be copied stay where they are.
+            if (!item || !(item.reads === true || item.activeFocusOnTab))
+                return
+            for (let at = item; at; at = at.parent)
+                if (at === column) {
+                    page.reveal(item, 0, item.height)
+                    return
+                }
+        }
     }
 
     // Brings what is typed or opened into view.
