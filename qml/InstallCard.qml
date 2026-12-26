@@ -155,6 +155,7 @@ HelperPage {
                 if (card.stage === "results")
                     card.job.remove(key)
             }
+            onMoreAsked: card.toTiles()
         }
     }
     Component {

@@ -962,6 +962,8 @@ private Q_SLOTS:
         c.healthCheck()->setReport({});
         c.restorePoints()->setLookScript(printing(QStringLiteral("restore-look.txt")));
         c.restorePoints()->setReport({});
+        bool protectorHere = false;
+        c.protectorHelper()->setHere([&protectorHere] { return protectorHere; });
 
         QQmlApplicationEngine engine;
         std::unique_ptr<QQuickWindow> window(open(engine, c));
@@ -985,11 +987,13 @@ private Q_SLOTS:
         QTest::mouseClick(window.get(), Qt::LeftButton, {}, name);
         QTRY_VERIFY(isOpen());
         QStringList listed;
-        for (const char *id : {"update", "health", "changes", "restore", "install", "apps", "space", "tidy", "bring", "protector", "pc"}) {
+        // Protector and Report a problem only where they are set up, as in Search.
+        QVERIFY(!isShown(window.get(), QStringLiteral("menu-protector")));
+        for (const char *id : {"update", "health", "changes", "restore", "install", "apps", "space", "tidy", "bring", "pc"}) {
             if (isShown(window.get(), QLatin1String("menu-") + QLatin1String(id)))
                 listed << QLatin1String(id);
         }
-        QCOMPARE(listed.size(), 11);
+        QCOMPARE(listed.size(), 10);
         QCOMPARE(isShown(window.get(), QStringLiteral("menu-report")), c.problemReport()->here());
         QVERIFY(overflowing(window.get()).isEmpty());
         shoot(window.get(), QStringLiteral("62-menu"));
@@ -1015,8 +1019,11 @@ private Q_SLOTS:
         QTRY_VERIFY(isOpen());
         tap(QPoint(900, 1200));
         QTRY_VERIFY(!isOpen());
+        protectorHere = true;
+        Q_EMIT c.protectorHelper()->changed();
         tap(name);
         QTRY_VERIFY(isOpen());
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("menu-protector")));
         tap(middle(QStringLiteral("menu-restore")));
         QTRY_COMPARE(c.chore(), QStringLiteral("restore"));
         QVERIFY(!isOpen());
@@ -1035,17 +1042,34 @@ private Q_SLOTS:
         QTest::keyClick(window.get(), Qt::Key_Return);
         QTRY_COMPARE(c.chore(), QStringLiteral("health"));
         QTRY_COMPARE(c.healthCheck()->property("stage").toString(), QStringLiteral("done"));
+        // The keys go to the page picked, and leave the closed menu.
+        QQuickItem *picked = find(window.get(), QStringLiteral("healthCard"));
+        QVERIFY(picked);
+        const auto onPage = [&] {
+            for (QQuickItem *at = window->activeFocusItem(); at; at = at->parentItem()) {
+                if (at == picked)
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY(onPage());
+        QTest::keyClick(window.get(), Qt::Key_Down);
+        QVERIFY(onPage());
 
         // The picture is across the top at the sizes a card takes, and a
         // window too short for one has the headline first.
         QQuickItem *page = find(window.get(), QStringLiteral("healthCard"));
-        for (const QSize &size : {QSize(2174, 1367), QSize(1082, 1367), QSize(536, 1367), QSize(1082, 678), QSize(536, 678), QSize(1260, 704), QSize(625, 704), QSize(1260, 430)}) {
+        for (const QSize &size : {QSize(2174, 1367), QSize(1440, 1367), QSize(1082, 1367), QSize(536, 1367), QSize(1082, 678), QSize(536, 678), QSize(1260, 704), QSize(625, 704), QSize(1260, 430)}) {
             window->resize(size);
             QTRY_COMPARE(window->width(), size.width());
             const auto tall = [page] { return page->property("pictureTall").toDouble(); };
             const auto fits = [&] {
                 return size.height() < 450 ? tall() == 0 : tall() >= page->property("pageWidth").toDouble() / 5.5 && tall() <= size.height() / 2.;
             };
+            // As wide as a web page on a monitor, and the window's own width up
+            // to a tablet's.
+            QTRY_COMPARE(page->property("pageWidth").toDouble(), size.width() > 1384 ? 1156. : size.width() - 20.);
+            QVERIFY(size.width() <= 1384 || tall() <= size.height() / 3.);
             QTRY_VERIFY2(fits(), qPrintable(QStringLiteral("%1 x %2: %3").arg(size.width()).arg(size.height()).arg(tall())));
         }
 
@@ -1072,7 +1096,9 @@ private Q_SLOTS:
         shoot(window.get(), QStringLiteral("62-menu-waits"));
         QTest::mouseClick(window.get(), Qt::LeftButton, {}, middle(QStringLiteral("menu-health")));
         QCOMPARE(c.chore(), QStringLiteral("space"));
-        QTRY_VERIFY(space->canClose());
+        // The stand-in's wait is taken at each of its steps, so longer than
+        // the usual five seconds.
+        QTRY_VERIFY_WITH_TIMEOUT(space->canClose(), 20000);
         QTRY_VERIFY(!isShown(window.get(), QStringLiteral("helperMenuNote")));
     }
 

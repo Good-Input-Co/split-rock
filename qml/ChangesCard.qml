@@ -221,7 +221,6 @@ HelperPage {
         Tile {
             required property int index
             required property var modelData
-            readonly property bool second: index > 0
             title: modelData.day
             Repeater {
                 model: modelData.items
@@ -245,7 +244,6 @@ HelperPage {
     }
     CardRow {
         objectName: "changesMore"
-        property bool second: true
         visible: card.stage === "ready" && !card.asking && card.day === "" && !card.all && card.items.length > 8
         icon: Icons.history
         title: "Show " + (card.items.length - 8) + " more"
