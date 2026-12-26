@@ -690,6 +690,18 @@ class Restic:
         if found:
             self.run("unlock", "--remove-all")
 
+    def clear_halves(self):
+        """What was half written when a job was cut short stays under a name
+        restic never looks at again, up to 40 MB each time. Only once no
+        restic is at work here, as tidy_locks makes sure."""
+        for at, _, names in os.walk(self.backup):
+            for name in names:
+                if re.fullmatch(r"[0-9a-f]{64}-tmp-[0-9]+", name) or re.fullmatch(r"\.trying-[0-9a-f]{8}", name):
+                    try:
+                        os.unlink(os.path.join(at, name))
+                    except OSError:
+                        pass
+
     def sound(self, *how):
         code, _ = self.run("check", *how)
         return code == 0
@@ -1105,6 +1117,7 @@ def back_up(note, ours, unclean):
         # The last one was cut short. What it left half written is put in
         # order first; the dates before it are whole either way.
         say(step="mend")
+        ours.clear_halves()
         if not ours.sound():
             ours.run("repair", "index")
     usual, apart = kept_out()
@@ -1160,6 +1173,7 @@ def thin_out(note, ours):
              "--keep-monthly", "24")
     # A clock set back can't put it off for ever.
     if not 0 <= time.time() - note.get("thinned", 0) <= 7 * 86400:
+        ours.clear_halves()
         code, _ = ours.run("prune", "--max-unused", ours.max_unused("10%"))
         if code == 0:
             remember(note, thinned=int(time.time()))
@@ -1184,6 +1198,7 @@ def remove(dates):
         if rows and rows[-1]["id"] in chosen:
             raise Refused("newest", "The newest backup always stays.")
         free = room_on(ours.backup)
+        ours.clear_halves()
         code, _ = ours.run("forget", *sorted(chosen))
         if code == 0:
             code, _ = ours.run("prune", "--max-unused", ours.max_unused("0"))
