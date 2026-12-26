@@ -437,10 +437,20 @@ transaction() {
     status=$?
     [ -n "$guarded" ] && "$guard" close >&2
     if [ -n "$pre" ]; then
-        post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$desc") \
-            && point_pair_kept "$pre" "$post" && echo "split-rock-post=$post"
+        if post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$desc"); then
+            point_pair_kept "$pre" "$post" && echo "split-rock-post=$post"
+        else
+            ended_alone "$pre"
+        fi
     fi
     return $status
+}
+
+# The change ended though the restore point after it couldn't be taken, as on
+# a full drive: the one before says so, so What changed never reads it as cut
+# off.
+ended_alone() {
+    snapper -c root modify --userdata "split-rock-ended=yes" "$1" >/dev/null 2>&1 || true
 }
 
 # Whether a pair of restore points holds a change worth putting back. A change
@@ -753,8 +763,11 @@ free-space)
     # The number after, as the other changes print it, so What changed can
     # put this one back.
     if [ -n "$pre" ]; then
-        post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$name: Free up space") \
-            && echo "split-rock-post=$post"
+        if post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$name: Free up space"); then
+            echo "split-rock-post=$post"
+        else
+            ended_alone "$pre"
+        fi
     fi
     echo "split-rock-removed=$keep"
     exit $status

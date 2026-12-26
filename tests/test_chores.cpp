@@ -802,7 +802,9 @@ private Q_SLOTS:
         QVERIFY(standIns.add(QStringLiteral("snapper"), QStringLiteral(
             "[ -d '%1' ] || { echo 'IO Error (open failed path:/.snapshots errno:2 (No such file or directory)).' >&2; exit 1; }\n"
             "[ ! -e '%2' ] || { echo 'IO Error (No space left on device).' >&2; exit 1; }\n"
-            "echo \"snapper $3 $5\" >> '%3'\n[ \"$3\" = create ] && echo 7\n"
+            "echo \"snapper $3 $5\" >> '%3'\n"
+            "[ \"$5\" = post ] && [ -e '%2.post' ] && { echo 'IO Error (No space left on device).' >&2; exit 1; }\n"
+            "[ \"$3\" = create ] && echo 7\n"
             // An update changes files; one that changed nothing leaves only
             // pacman's fetched lists.
             "[ \"$3\" = status ] && { echo 'c..... /var/lib/pacman/sync/core.db'; [ -e '%4' ] || echo '+..... /usr/lib/thing'; }\n"
@@ -880,6 +882,14 @@ private Q_SLOTS:
         QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\nsnapper status \nsnapper delete 7\n"));
         QVERIFY2(!said.contains(QStringLiteral("split-rock-post=")), qPrintable(said));
         QFile::remove(nothing);
+        // The one after can't be taken, as on a full drive: the one before
+        // says the change ended, so What changed never reads it as cut off.
+        QVERIFY(write(broken + QStringLiteral(".post"), QString()));
+        QCOMPARE(job(update), 0);
+        QCOMPARE(did(), QStringLiteral("snapper create pre\npacman -Syu alone\nsnapper create post\nsnapper modify split-rock-ended=yes\n"));
+        QCOMPARE(job(space), 0);
+        QVERIFY2(did().endsWith(QStringLiteral("snapper create post\nsnapper modify split-rock-ended=yes\n")), qPrintable(did()));
+        QFile::remove(broken + QStringLiteral(".post"));
         // On inputOS the start-up menu is asked to start the point should the
         // power go, and let go only once pacman has ended; where it can't be
         // asked, nothing is changed and the point goes.
@@ -2358,6 +2368,12 @@ private Q_SLOTS:
         const QString post = QStringLiteral(",{\"number\":5,\"type\":\"post\",\"pre-number\":4,\"date\":\"%1\",\"description\":\"\"}")
                                  .arg(pre.addSecs(60).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
         QVERIFY(RecentChanges::readLook(look.arg(points.arg(post)).arg(after), {}, Now).items.isEmpty());
+        // Ended with no restore point after it, as on a full drive.
+        QString ended = points.arg(QString());
+        ended.replace(QStringLiteral("\"description\":\"Shuffle Core: Install libreoffice-fresh\""),
+                      QStringLiteral("\"description\":\"Shuffle Core: Install libreoffice-fresh\",\"userdata\":{\"split-rock-ended\":\"yes\"}"));
+        QVERIFY(ended != points.arg(QString()));
+        QVERIFY(RecentChanges::readLook(look.arg(ended).arg(after), {}, Now).items.isEmpty());
         // Not one of ours, or no start known: nothing said.
         QString theirs = points.arg(QString());
         theirs.replace(QStringLiteral("Shuffle Core: Install libreoffice-fresh"), QStringLiteral("pacman -S vlc"));

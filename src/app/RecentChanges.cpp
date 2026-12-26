@@ -939,8 +939,12 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             const QJsonObject row = value.toObject();
             const int number = row.value(QStringLiteral("number")).toInt();
             const QRegularExpressionMatch m = ours.match(row.value(QStringLiteral("description")).toString().simplified());
+            // One whose change ended with no restore point after it, as on a
+            // full drive, says so.
+            const bool ended = row.value(QStringLiteral("userdata")).toObject().value(QStringLiteral("split-rock-ended")).toString()
+                == QLatin1String("yes");
             if (!known || number == 0 || row.value(QStringLiteral("type")).toString() != QLatin1String("pre") || paired.contains(number)
-                || !m.hasMatch())
+                || ended || !m.hasMatch())
                 continue;
             QDateTime at = QDateTime::fromString(row.value(QStringLiteral("date")).toString(), QStringLiteral("yyyy-MM-dd HH:mm:ss"));
             if (!at.isValid() || at.toSecsSinceEpoch() >= boot || at.date() < since)
