@@ -7,22 +7,67 @@
 #include <QDBusMetaType>
 #include <QDBusServiceWatcher>
 
+#include <initializer_list>
+#include <utility>
+
 namespace splitrock::core {
+
+namespace {
+
+using Say = std::function<QString(const QString &)>;
+
+void sayEach(QVariantMap &map, std::initializer_list<QLatin1String> keys, const Say &say)
+{
+    for (const QLatin1String key : keys) {
+        if (const auto it = map.find(key); it != map.end())
+            *it = say(it->toString());
+    }
+}
+
+} // namespace
 
 CoreService::CoreService(Core *core, QObject *parent)
     : QObject(parent)
     , m_core(core)
 {
     qDBusRegisterMetaType<QList<QVariantMap>>();
-    connect(m_core, &Core::factChanged, this, &CoreService::FactChanged);
+    connect(m_core, &Core::factChanged, this, [this](const QVariantMap &fact) { Q_EMIT FactChanged(saidFact(fact)); });
     connect(m_core, &Core::layoutsChanged, this, &CoreService::LayoutsChanged);
     connect(m_core, &Core::actionsChanged, this, &CoreService::ActionsChanged);
     connect(m_core, &Core::layoutOpened, this, &CoreService::LayoutOpened);
     connect(m_core, &Core::awakeChanged, this, &CoreService::AwakeChanged);
     connect(m_core, &Core::looking, this, &CoreService::Looking);
     connect(m_core, &Core::historyChanged, this, &CoreService::HistoryChanged);
-    connect(m_core, &Core::changeEnded, this, &CoreService::ChangeEnded);
-    connect(m_core, &Core::sendingChanged, this, &CoreService::SendingChanged);
+    connect(m_core, &Core::changeEnded, this, [this](const QStringList &ids, bool ok, const QString &text, const QString &undo) {
+        Q_EMIT ChangeEnded(ids, ok, said(text), undo);
+    });
+    connect(m_core, &Core::sendingChanged, this, [this](bool on, const QString &what) { Q_EMIT SendingChanged(on, said(what)); });
+}
+
+void CoreService::setSay(std::function<QString(const QString &)> say)
+{
+    m_say = std::move(say);
+}
+
+QString CoreService::said(const QString &text) const
+{
+    return m_say && !text.isEmpty() ? m_say(text) : text;
+}
+
+QVariantMap CoreService::saidFact(QVariantMap fact) const
+{
+    if (!m_say)
+        return fact;
+    const Say say = [this](const QString &text) { return said(text); };
+    sayEach(fact, {QLatin1String("title"), QLatin1String("line"), QLatin1String("detail"), QLatin1String("actionText"), QLatin1String("dismissText")},
+            say);
+    if (const auto it = fact.find(QStringLiteral("choices")); it != fact.end()) {
+        QList<QVariantMap> choices = it->value<QList<QVariantMap>>();
+        for (QVariantMap &choice : choices)
+            sayEach(choice, {QLatin1String("text")}, say);
+        *it = QVariant::fromValue(choices);
+    }
+    return fact;
 }
 
 bool CoreService::publish(QDBusConnection bus)
@@ -37,7 +82,10 @@ uint CoreService::ProtocolVersion() const
 
 QList<QVariantMap> CoreService::Facts() const
 {
-    return m_core->facts();
+    QList<QVariantMap> list = m_core->facts();
+    for (QVariantMap &fact : list)
+        fact = saidFact(fact);
+    return list;
 }
 
 bool CoreService::Act(const QString &topic, const QString &action)
@@ -52,7 +100,10 @@ bool CoreService::ActOn(const QString &topic, const QString &action, const QStri
 
 QList<QVariantMap> CoreService::Actions() const
 {
-    return m_core->offeredActions();
+    QList<QVariantMap> list = m_core->offeredActions();
+    for (QVariantMap &action : list)
+        sayEach(action, {QLatin1String("title"), QLatin1String("sub")}, [this](const QString &text) { return said(text); });
+    return list;
 }
 
 bool CoreService::OpenAction(const QString &id, const QString &query)
@@ -151,17 +202,38 @@ void CoreService::SetAwake(bool on)
 
 QList<QVariantMap> CoreService::Sees() const
 {
-    return m_core->sees();
+    QList<QVariantMap> list = m_core->sees();
+    for (QVariantMap &one : list)
+        sayEach(one, {QLatin1String("title"), QLatin1String("value"), QLatin1String("what"), QLatin1String("when")},
+                [this](const QString &text) { return said(text); });
+    return list;
 }
 
 QList<QVariantMap> CoreService::Looks() const
 {
-    return m_core->looks();
+    QList<QVariantMap> list = m_core->looks();
+    for (QVariantMap &one : list)
+        sayEach(one, {QLatin1String("title"), QLatin1String("found")}, [this](const QString &text) { return said(text); });
+    return list;
 }
 
 QList<QVariantMap> CoreService::History()
 {
-    return m_core->history();
+    QList<QVariantMap> list = m_core->history();
+    if (!m_say)
+        return list;
+    const Say say = [this](const QString &text) { return said(text); };
+    // The parts of an update are names and versions, and `exact` is the change
+    // as its file has it: both stay as they are.
+    for (QVariantMap &change : list) {
+        sayEach(change, {QLatin1String("day"), QLatin1String("title"), QLatin1String("detail"), QLatin1String("actionLabel"), QLatin1String("way")},
+                say);
+        QList<QVariantMap> settings = change.value(QStringLiteral("settings")).value<QList<QVariantMap>>();
+        for (QVariantMap &setting : settings)
+            sayEach(setting, {QLatin1String("title"), QLatin1String("name"), QLatin1String("was"), QLatin1String("now")}, say);
+        change.insert(QStringLiteral("settings"), QVariant::fromValue(settings));
+    }
+    return list;
 }
 
 bool CoreService::PutBack(const QStringList &ids)
@@ -218,7 +290,7 @@ void CoreService::stopSending(const QString &caller)
 
 QVariantMap CoreService::Sending() const
 {
-    return {{QStringLiteral("on"), m_core->sending()}, {QStringLiteral("what"), m_core->sendingWhat()}};
+    return {{QStringLiteral("on"), m_core->sending()}, {QStringLiteral("what"), said(m_core->sendingWhat())}};
 }
 
 } // namespace splitrock::core

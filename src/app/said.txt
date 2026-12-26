@@ -189,6 +189,23 @@ It started at %1, and the computer stopped before it finished, as when the power
 To Good Input, at %1
 Good Input deleted it, at %1
 Open Check this PC
+You made it from a card, and Undo puts it back.
+The value from before is kept.
+It can go back to the version before.
+A restore point can take the computer back.
+You can change it back in Settings.
+It can be started again.
+A restart finishes it.
+Protector has the rest.
+There is no automatic way back for this one.
+Undone %1
+You put it back
+That change isn't in the list any more.
+Undoing this one needs your password. Open What changed for it. <- [src/main.cpp] Undoing this one needs your password. Open What changed for it.
+It couldn't be undone. What changed has the details. <- [src/main.cpp] It couldn't be undone. What changed has the details.
+The setting didn't take its old value. <- [src/main.cpp] The setting didn't take its old value.
+Not every setting took its old value. <- [src/main.cpp] Not every setting took its old value.
+It couldn't be written down first, so nothing was changed. <- [src/main.cpp] It couldn't be written down first, so nothing was changed.
 
 [src/app/SettingRows.cpp]
 ~ Windows and effects
@@ -302,6 +319,44 @@ Locking after sleep turned on <- Locking after sleep turned %1
 Locking after sleep turned off <- Locking after sleep turned %1
 Default app for %1 changed
 %1 and %2 more
+~ on
+~ off
+~ Black
+~ White
+~ Gray
+~ Red
+~ Orange
+~ Yellow
+~ Green
+~ Teal
+~ Blue
+~ Purple
+~ Pink
+~ %1 scale
+~ %1 resolution
+~ %1 rotation
+~ %1 position
+~ Font
+~ Fixed width font
+~ Small font
+~ %1 effect <- %1 effect turned %2
+~ Night Light <- Night Light turned %1
+~ Shortcut for %1
+~ Accent color <- Accent color changed
+~ Pointer <- Pointer: %1 to %2
+~ Pointer size <- Pointer size: %1 to %2
+~ Keyboard layouts <- Keyboard layouts changed
+~ Locking by itself <- Locking by itself turned %1
+~ Locking after sleep <- Locking after sleep turned %1
+~ Screen locks <- Screen locks after %1
+~ Default app for %1 <- Default app for %1 changed
+~ %1, the %2 <- %1, the %2 after %3
+%1 can't be put back from here.
+The wallpaper from before, %1, isn't on this computer any more.
+It is as it was already.
+Put back: %1
+Put back %1 settings
+You asked for it back as it was before %1.
 
 [src/app/Chore.cpp]
 ~ under 1 MB <- [src/app/AppInstall.cpp] Under 1 MB
@@ -729,6 +784,139 @@ Nothing was changed: %1 can't make this change safely on this computer.
 It couldn't be kept.
 Kept as a note.
 Notes didn't open. The note is in its Ask folder.
+
+[src/core/Core.cpp]
+Storage
+Focus
+Windows programs
+Shuffle trial
+Nothing needs a look <- [src/core/Health.cpp] Nothing needs a look
+Checked just now <- [src/core/Updates.cpp] Checked just now
+Waiting since today <- [src/core/Updates.cpp] Waiting since today
+Waiting since yesterday <- [src/core/Updates.cpp] Waiting since yesterday
+Waiting for %1 days <- [src/core/Updates.cpp] Waiting for %1 days
+Last updated today <- [src/core/Updates.cpp] Last updated today
+Last updated yesterday <- [src/core/Updates.cpp] Last updated yesterday
+Last updated %1 days ago <- [src/core/Updates.cpp] Last updated %1 days ago
+filling about %1 a day <- [src/core/Storage.cpp] filling about %1 a day
+Backed up today <- [src/core/Backups.cpp] Backed up today
+Backed up yesterday <- [src/core/Backups.cpp] Backed up yesterday
+Backed up %1 days ago <- [src/core/Backups.cpp] Backed up %1 days ago
+To %1 <- [src/core/Backups.cpp] To %1
+%1 is for Windows
+Windows programs don't run here. Find a Linux app that does the same
+Windows programs don't run here. Find the Linux version of %1
+Find a Linux app
+Find %1
+1 notification
+%1 notifications
+While you were sharing
+While you were focused
+Not now
+Open
+Your trial has ended
+1 day left
+%1 days left
+Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files. Add a key any time to bring Shuffle back.
+Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps every app and file.
+Add key
+Buy Shuffle
+Switch now
+Everything, with a restore point first
+The system and your apps
+Add the app store
+Discover, with Flathub's apps
+Install an app
+Say what you need, or remove one
+Your apps
+The apps you added, biggest first
+Old copies and leftovers
+Tidy up Downloads
+Old downloads and copies, to the Trash
+Health check
+A look over the computer
+Downloads checked, and what starts by itself
+What changed
+Undo, or go back to before
+Go back to an earlier state
+Your files on another drive, and back again
+Report a problem
+What this computer knows, for you to read and send
+Bring your things
+Files and setup from another system
+Check this PC
+See what works, and share it if you like
+Automations <- [src/core/Memory.cpp] Automations
+Bring back 1 app from earlier today? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back 1 app from yesterday? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back 1 app from %1? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back %1 apps from earlier today? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back %1 apps from yesterday? <- [src/core/Memory.cpp] Bring back %1 %2?
+Bring back %1 apps from %2? <- [src/core/Memory.cpp] Bring back %1 %2?
+Each one goes back to its place <- [src/core/Memory.cpp] Each one goes back to its place
+Bring back <- [src/core/Memory.cpp] Bring back
+Open %1 when you sign in? <- [src/core/Automations.cpp] Open %1 when you sign in?
+You've started with these %1 times <- [src/core/Automations.cpp] You've started with these %1 times
+Yes, each time <- [src/core/Automations.h] Yes, each time
+~ three <- [src/core/Automations.cpp] three
+~ four <- [src/core/Automations.cpp] four
+~ five <- [src/core/Automations.cpp] five
+~ six <- [src/core/Automations.cpp] six
+~ seven <- [src/core/Automations.cpp] seven
+~ eight <- [src/core/Automations.cpp] eight
+~ nine <- [src/core/Automations.cpp] nine
+
+[src/core/CoreEyes.cpp]
+Home drive
+Downloads and Desktop
+Devices
+Desktop settings
+Health
+Notifications <- [src/core/CoreEyes.cpp] Notifications
+Not looking
+Not looked yet
+How full it is, out of %1. Not what fills it.
+How full it is. Not what fills it.
+Every 30 minutes
+How many wait, for the computer and your apps.
+Every 6 hours
+Their size. It reads names only to spot Windows installers.
+When files arrive, and every 30 minutes
+%1 connected
+The names of printers, drives, controllers, screens and paired Bluetooth.
+When you connect one
+1 change kept <- change kept
+%1 changes kept <- changes kept
+The value before and after. It can’t tell which app did it.
+When one changes
+Only how many
+How many wait during Do Not Disturb. Never what they say.
+During Do Not Disturb
+Services that stopped, the battery, and the rest of what Health check lists.
+Once a week
+On guard
+New downloads, what starts by itself, and who opens saved passwords.
+Always
+1 setting changed <- setting changed
+%1 settings changed <- settings changed
+%1% full <- [src/core/Storage.cpp] %1% full
+They hold %1 <- [src/core/Core.cpp] They hold %1
+Couldn’t check, will try again <- [src/core/Core.cpp] Couldn’t check, will try again
+Couldn’t look, will try again <- [src/core/Core.cpp] Couldn’t look, will try again
+Up to date <- [src/core/Updates.cpp] Up to date
+%1 waiting <- [src/core/Updates.cpp] %1 waiting
+All good <- [src/core/Health.cpp] All good
+1 problem <- [src/core/Health.cpp] 1 problem
+%1 problems <- [src/core/Health.cpp] %1 problems
+New printer, %1 <- [src/core/Devices.cpp] New printer
+New Bluetooth device, %1 <- [src/core/Devices.cpp] New Bluetooth device
+New game controller, %1 <- [src/core/Devices.cpp] New game controller
+New screen, %1 <- [src/core/Devices.cpp] New screen
+New drive, %1 <- [src/core/Devices.cpp] New drive
+Your question <- [src/main.cpp] Your question
+Your question and 1 thing it read <- [src/main.cpp] Your question and 1 thing it read
+Your question and %1 things it read <- [src/main.cpp] Your question and %1 things it read
+It couldn't be done from here.
 
 [src/core/Backups.cpp]
 ~ the backup drive

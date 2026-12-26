@@ -7,6 +7,8 @@
 #include <QObject>
 #include <QVariantMap>
 
+#include <functional>
+
 class QDBusServiceWatcher;
 
 namespace splitrock::core {
@@ -27,6 +29,11 @@ public:
     static constexpr char Path[] = "/Core";
 
     explicit CoreService(Core *core, QObject *parent = nullptr);
+
+    // How a text is shown to the person. Core itself writes English, in its
+    // logbook too; what the desktop shows is said in the person's language as
+    // it leaves, since a surface can't know a Helper's sentences.
+    void setSay(std::function<QString(const QString &)> say);
 
     // Registers the object on the bus; the name is the program's to claim.
     bool publish(QDBusConnection bus);
@@ -105,6 +112,9 @@ Q_SIGNALS:
 
 private:
     Core *m_core;
+    QString said(const QString &text) const;
+    QVariantMap saidFact(QVariantMap fact) const;
+    std::function<QString(const QString &)> m_say;
     void stopSending(const QString &caller);
     // Who is sending and what, the latest last. Only the program that put
     // the sign up takes it down, or ends.

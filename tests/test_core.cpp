@@ -562,6 +562,50 @@ private Q_SLOTS:
         QVERIFY(!readChangeEnd("killed").ok && !readChangeEnd("killed").said.isEmpty());
     }
 
+    // The corner shows what Core says in the person's language; Core's own
+    // list, what a setting is kept as and the exact change stay as they are.
+    void saysItInThePersonsLanguage()
+    {
+        const QByteArray printed = R"({"look":"changes","version":1,"found":{"items":[
+            {"id":"set-1","at":"2026-12-26T10:00:00Z","kind":"settings","title":"Colors changed","detail":"Displays","action":"putback",
+             "actionLabel":"Put back","exact":["kdeglobals [General] ColorScheme"],"parts":["Mesa\t1\t2"],
+             "settings":[{"id":"set-1#a","title":"Colors changed","name":"Colors","was":"On","now":"Off","wasValue":"true","nowValue":"false"}]}]}})";
+        const auto list = readHistoryLook(printed);
+        QVERIFY(list);
+        Desk d;
+        d.wire = [&](Core::Hooks &hooks) {
+            hooks.readHistory = [&](std::function<void(const std::optional<QList<QVariantMap>> &)> answered) { answered(list); };
+        };
+        d.make();
+        CoreService service(d.core.get());
+        service.History();
+        QCOMPARE(service.History(), *list);
+        const auto marked = [](const QString &text) { return QStringLiteral("<%1>").arg(text); };
+        service.setSay(marked);
+        const QVariantMap change = service.History().constFirst();
+        QCOMPARE(change.value(QStringLiteral("title")).toString(), QStringLiteral("<Colors changed>"));
+        QCOMPARE(change.value(QStringLiteral("detail")).toString(), QStringLiteral("<Displays>"));
+        for (const char *key : {"id", "at", "kind", "action", "exact", "parts"})
+            QCOMPARE(change.value(QLatin1String(key)), list->constFirst().value(QLatin1String(key)));
+        const QVariantMap setting = change.value(QStringLiteral("settings")).value<QList<QVariantMap>>().constFirst();
+        QCOMPARE(setting.value(QStringLiteral("name")).toString(), QStringLiteral("<Colors>"));
+        QCOMPARE(setting.value(QStringLiteral("was")).toString(), QStringLiteral("<On>"));
+        QCOMPARE(setting.value(QStringLiteral("wasValue")).toString(), QStringLiteral("true"));
+        QCOMPARE(setting.value(QStringLiteral("id")).toString(), QStringLiteral("set-1#a"));
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(service.Sees().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("<Home drive>"));
+        QCOMPARE(service.Sees().constFirst().value(QStringLiteral("id")).toString(), QStringLiteral("storage"));
+        QCOMPARE(service.Actions().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("<Check for updates>"));
+        QCOMPARE(service.Actions().constFirst().value(QStringLiteral("keywords")), d.core->offeredActions().constFirst().value(QStringLiteral("keywords")));
+        d.look(92);
+        const QVariantMap fact = service.Facts().constFirst();
+        QCOMPARE(fact.value(QStringLiteral("line")).toString(), QStringLiteral("<92% full>"));
+        QCOMPARE(fact.value(QStringLiteral("topic")).toString(), QStringLiteral("storage"));
+        QCOMPARE(fact.value(QStringLiteral("percent")).toInt(), 92);
+        // What isn't said stays empty.
+        QCOMPARE(service.Sending().value(QStringLiteral("what")).toString(), QString());
+    }
+
     // The person's words on their way to Codex, until the answer is in or
     // the program sending them ends.
     void sending()

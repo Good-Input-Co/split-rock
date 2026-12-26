@@ -1139,7 +1139,10 @@ What the Helpers write in `src/` stays English there: it is compared, kept in
 the notebook, given to the model and sent by the system's own part, which can't
 know who will read it. The window that shows it asks for the person's language
 as it shows it, with `language.say()` (`src/app/Said.h`), which knows a sentence
-by the words around what was filled in. The sentences are listed in
+by the words around what was filled in. Core does the same for what the
+desktop shows: its facts, what it offers, what it sees, its looks, the history
+and how putting back ended are said in the person's language as they leave on the bus, and its
+logbook stays English. The sentences are listed in
 `src/app/said.txt`, and the check fails when a source file no longer has the
 words of one. Dates, times and sizes follow the language too. A text with any
 sentence that isn't known stays English as a whole.

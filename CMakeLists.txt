@@ -20,6 +20,15 @@ target_include_directories(splitrock_settings PUBLIC src)
 target_link_libraries(splitrock_settings PUBLIC Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_settings PRIVATE -Wall -Wextra)
 
+# The person's language, for the windows and for what Core tells the desktop.
+add_library(splitrock_language STATIC
+    src/app/Said.cpp
+    src/app/Words.cpp
+)
+target_include_directories(splitrock_language PUBLIC src)
+target_link_libraries(splitrock_language PUBLIC Qt6::Core)
+target_compile_options(splitrock_language PRIVATE -Wall -Wextra)
+
 add_library(splitrock_core STATIC
     src/core/Backups.cpp
     src/app/Admin.cpp
@@ -48,11 +57,9 @@ add_library(splitrock_core STATIC
     src/app/ProtectorHelper.cpp
     src/guide/GuideLibrary.cpp
     src/app/Product.cpp
-    src/app/Said.cpp
-    src/app/Words.cpp
 )
 target_include_directories(splitrock_core PUBLIC src)
-target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings)
+target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings splitrock_language)
 target_compile_options(splitrock_core PRIVATE -Wall -Wextra)
 target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERSION}"
     # The only program Split Rock runs as the administrator.
@@ -253,7 +260,10 @@ target_include_directories(splitrock_core_watch PUBLIC src)
 target_link_libraries(splitrock_core_watch PUBLIC Qt6::Core Qt6::DBus splitrock_settings)
 target_compile_options(splitrock_core_watch PRIVATE -Wall -Wextra)
 qt_add_executable(split-rock-core src/core/main.cpp)
-target_link_libraries(split-rock-core PRIVATE splitrock_core_watch)
+target_link_libraries(split-rock-core PRIVATE splitrock_core_watch splitrock_language)
+qt_add_resources(split-rock-core "core_words" PREFIX /words
+    BASE ${CMAKE_CURRENT_BINARY_DIR}/words FILES ${splitrock_words})
+add_dependencies(split-rock-core split-rock-words)
 target_compile_definitions(split-rock-core PRIVATE PROJECT_VERSION="${PROJECT_VERSION}"
     SPLIT_ROCK_INSTALLED_PROGRAM="${SPLIT_ROCK_PROGRAM}")
 install(TARGETS split-rock-core RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)

@@ -93,6 +93,22 @@ private slots:
         row("a line each", "Trash\nnotes.txt · 800 KB", "Papierkorb\nnotes.txt · 800 KB");
         row("a change with its time", "Built-in screen: scale 175% to 150%, at 2:43 am today. No password needed.",
             "Eingebauter Bildschirm: Skalierung 175\u00a0%, jetzt 150\u00a0%, heute um 02:43. Kein Passwort nötig.");
+        // What Core says in the desktop's corner.
+        row("how full the drive is", "How full it is, out of 477 GB. Not what fills it.", "Wie voll es ist, von 477 GB. Nicht, was es füllt.");
+        row("room on the drive", "46.5 GB free", "46,5 GB frei");
+        row("what a look found", "92% full", "Zu 92\u00a0% voll");
+        row("a new drive", "New drive, SanDisk Ultra", "Neues Laufwerk, SanDisk Ultra");
+        row("a setting's name", "Built-in screen scale", "Eingebauter Bildschirm: Skalierung");
+        row("a switch", "On", "An");
+        row("a color", "Teal", "Petrol");
+        row("a delay's name", "Plugged in, the screen turns off", "Am Netz: Bildschirm geht aus");
+        row("a value", "The default", "Standard");
+        // What it says is wrong, or offers.
+        row("room, and how fast it goes", "36 GB free · filling about 2.0 GB a day", "36 GB frei · füllt sich um etwa 2,0 GB am Tag");
+        row("when the trial ends", "Your trial ends on Fri 2 Jan. Without a key, this PC switches to plain KDE Plasma and keeps every app and file.",
+            "Ihre Testzeit endet am Freitag, 2. Januar. Ohne Schlüssel wechselt dieser PC zum normalen KDE Plasma und behält alle Apps und Dateien.");
+        row("last time's apps", "Bring back 3 apps from yesterday?", "3 Apps von gestern zurückholen?");
+        row("apps used together", "You've started with these three times", "Damit haben Sie schon drei Mal begonnen");
         // English, whole, where any of it isn't known.
         row("a sentence it doesn't have", "No such sentence.", "No such sentence.");
         row("known, then unknown", "Last updated today. No such sentence.", "Last updated today. No such sentence.");

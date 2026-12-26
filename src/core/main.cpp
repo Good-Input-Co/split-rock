@@ -34,6 +34,7 @@
 
 #include "app/ProtectorHere.h"
 #include "app/TakesPoints.h"
+#include "app/Words.h"
 #include "core/AppStore.h"
 #include "core/Core.h"
 #include "core/ProtectorWatch.h"
@@ -811,6 +812,15 @@ int main(int argc, char **argv)
 
     CoreService offered(&desk);
     offeredService = &offered;
+    // The catalog is read when the corner first asks, not at sign-in.
+    offered.setSay([&app](const QString &text) {
+        static const bool read = [&app] {
+            splitrock::installWords(&app);
+            return true;
+        }();
+        Q_UNUSED(read)
+        return splitrock::wordsInUse()->say(text);
+    });
     if (!offered.publish(bus))
         return 1;
     const auto claimed = bus.interface()->registerService(service, QDBusConnectionInterface::DontQueueService,

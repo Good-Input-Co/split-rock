@@ -295,6 +295,16 @@ QString Said::written(const QString &text) const
         const QString format = m_formats.value(as);
         return date.isValid() && !format.isEmpty() ? m_locale.toString(date, format) : QString();
     };
+    // "Thu 2 Jan" is "Thursday, 2 January".
+    static const QRegularExpression shortDay(QStringLiteral("\\A(\\p{Lu}[a-z]{2}) (\\d{1,2} \\p{Lu}[a-z]{2})\\z"));
+    if (const QRegularExpressionMatch m = shortDay.match(text); m.hasMatch()) {
+        const QDate date = english.toDate(m.captured(2) + QStringLiteral(" 2000"), QStringLiteral("d MMM yyyy"));
+        for (int weekday = 1; date.isValid() && weekday <= 7; ++weekday) {
+            if (m.captured(1) == english.dayName(weekday, QLocale::ShortFormat))
+                return written(english.dayName(weekday) + QStringLiteral(", ") + english.toString(date, QStringLiteral("d MMMM")));
+        }
+        return QString();
+    }
     // "December 24" is "24 December".
     QString day = text;
     if (const QRegularExpressionMatch m = monthFirst.match(text); m.hasMatch())
