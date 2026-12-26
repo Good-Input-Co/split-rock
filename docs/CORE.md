@@ -412,6 +412,13 @@ one is written, five seconds after the last write, and on its usual schedule.
   values, window sizes and places, recent lists, a shortcut's name written
   again, and a panel's every size and place. For panels, adding or removing a
   widget or a panel, and the wallpaper, are changes.
+- A desktop that sets itself up on this account, as Shuffle does, says so
+  before and after with `DesktopSetUp`. What the settings became in between,
+  in the minute after, and in the first minute of the next sign-in, is copied
+  and is no change: it is that desktop's look, not a choice of the person's,
+  and putting part of it back would leave half a desktop. What the person
+  changed before is kept. A set-up that never says it is over ends after 15
+  minutes. The desktop's own way off is the way back.
 - It reads the settings and writes only its own folder. With Core off as a
   whole, it keeps no copies.
 
@@ -508,6 +515,7 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `PutBack(as ids) → b` | The person puts settings back as they were: a change whose `action` is `putback`, a setting inside one, or several at once, by their `id`. It takes nothing the history doesn't list so, and no command. False then, and while another is under way |
 | `UndoChange(s id) → b` | Takes back a change made here, by its `id`, where `action` is `undo` and no password is needed |
 | `ChangeEnded(as ids, b ok, s said, s undo)` | A put back or an Undo is over: `said` is why it didn't work, and `undo` the `id` that `UndoChange` takes to bring back what was put back |
+| `DesktopSetUp(b begins)` | A desktop's own set-up is about to write its settings, or has. It hides nothing that is already in the history, and changes no setting (Settings copies, above) |
 | `SetSending(b on, s what)` | Ask Codex alone calls it: the person's words are on their way to OpenAI, and `what` goes with them; false once the answer is in. Only the caller that said true ends it, by saying false or by ending |
 | `Sending() → a{sv}`, `SendingChanged(b on, s what)` | Whether words are leaving now: `on` and `what` |
 

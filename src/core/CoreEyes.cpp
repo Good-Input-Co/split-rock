@@ -298,6 +298,14 @@ bool Core::openChange(const QString &id)
     return false;
 }
 
+void Core::desktopSetUp(bool begins)
+{
+    write(begins ? QStringLiteral("History  The desktop is being set up; what that writes is not kept as a change.")
+                 : QStringLiteral("History  The desktop is set up."));
+    if (m_hooks.desktopSetUp)
+        m_hooks.desktopSetUp(begins);
+}
+
 bool Core::putBack(const QStringList &ids)
 {
     if (m_changing || !m_hooks.putBack || ids.isEmpty())

@@ -789,6 +789,12 @@ int main(int argc, char **argv)
     hooks.putBack = [](const QStringList &ids, std::function<void(const ChangeEnd &)> ended) {
         changeWith(QStringList{QStringLiteral("--put-back")} + ids, std::move(ended));
     };
+    // The copies below, once there are any.
+    std::function<void(bool)> settingUp;
+    hooks.desktopSetUp = [&settingUp](bool begins) {
+        if (settingUp)
+            settingUp(begins);
+    };
     hooks.undoChange = [](const QString &record, std::function<void(const ChangeEnd &)> ended) {
         changeWith({QStringLiteral("--undo-change"), record}, std::move(ended));
     };
@@ -929,6 +935,7 @@ int main(int argc, char **argv)
                                                               : splitrock::SettingsHistory::defaultFolder();
     splitrock::SettingsHistory settingsHistory(settingsFolder,
                                                QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+    settingsHistory.setStarted(QDateTime::currentDateTime());
     QFileSystemWatcher desktopWatcher;
     const QString coreSettings = parser.isSet(settingsOption) ? parser.value(settingsOption) : Core::defaultSettings();
     QTimer settingsSettled;
@@ -958,6 +965,13 @@ int main(int argc, char **argv)
             desk.historyMoved();
         }
         watchSettings();
+    };
+    settingUp = [&desk, &settingsHistory, coreSettings](bool begins) {
+        if (!QSettings(coreSettings, QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
+            return;
+        const QDateTime now = QDateTime::currentDateTime();
+        begins ? settingsHistory.beginSetUp(now) : settingsHistory.endSetUp(now);
+        desk.historyMoved();
     };
     QObject::connect(&desktopWatcher, &QFileSystemWatcher::directoryChanged, &desk, [&settingsSettled] { settingsSettled.start(); });
     QObject::connect(&desktopWatcher, &QFileSystemWatcher::fileChanged, &desk, [&settingsSettled] { settingsSettled.start(); });

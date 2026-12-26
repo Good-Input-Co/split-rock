@@ -59,6 +59,17 @@ public:
     // Compares every file with its copy now; what changed is kept and
     // returned. Changes are kept for 30 days.
     QList<SettingsChange> look(const QDateTime &now);
+
+    // A desktop set up on this account, such as Shuffle, writes a hundred
+    // settings that are its own look and no choice of the person's. Between
+    // these two what changes is only copied: it is no change, so nothing
+    // offers to put a part of that desktop back. What the person changed
+    // before is looked at first and kept.
+    void beginSetUp(const QDateTime &now);
+    void endSetUp(const QDateTime &now);
+    // When the program that looks started. A set-up is finished by the next
+    // sign-in, so the first minute after it belongs to it as well.
+    void setStarted(const QDateTime &started) { m_started = started; }
     // What changed since then, oldest first.
     QList<SettingsChange> changes(const QDateTime &since = {}) const;
     // When the copies were first taken; invalid before.
@@ -80,10 +91,15 @@ public:
 
 private:
     QString copyOf(const QString &file) const;
+    // What changed until now is a set-up's; one that is over is forgotten.
+    bool settingUp(const QDateTime &now);
+    QString setUpNote() const;
     void append(const QList<SettingsChange> &changes, const QDateTime &now) const;
 
     QString m_folder;
     QString m_configHome;
+    QDateTime m_started;
+    bool m_looked = false;
 };
 
 } // namespace splitrock

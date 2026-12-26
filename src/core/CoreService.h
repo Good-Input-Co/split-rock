@@ -74,6 +74,8 @@ public Q_SLOTS:
     // ChangeEnded follows.
     Q_SCRIPTABLE bool PutBack(const QStringList &ids);
     Q_SCRIPTABLE bool UndoChange(const QString &id);
+    // A desktop that sets itself up on this account says so before and after.
+    Q_SCRIPTABLE void DesktopSetUp(bool begins);
     // Ask Codex alone calls it, as the person's words leave and as the
     // answer is in; a caller that ends without saying so is let go.
     Q_SCRIPTABLE void SetSending(bool on, const QString &what);

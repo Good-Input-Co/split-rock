@@ -2960,6 +2960,77 @@ private Q_SLOTS:
         QVERIFY(!SettingRows::words(setting("kdeglobals", "Colors:Button", "BackgroundNormal", "1,2,3", "4,5,6", 0)).meaningful);
     }
 
+    // A desktop's own set-up is no change of the person's: what they changed
+    // before and after it is.
+    void aSetUpIsNoChange()
+    {
+        QTemporaryDir folder;
+        QTemporaryDir config;
+        const auto write = [&config](const QByteArray &colors) {
+            QFile file(config.filePath(QStringLiteral("kdeglobals")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("[General]\nColorScheme=" + colors + '\n');
+        };
+        const QDateTime start(QDate(2026, 12, 26), QTime(9, 0));
+        const auto after = [&start](int seconds) { return start.addSecs(seconds); };
+        write("BreezeLight");
+        SettingsHistory core(folder.path(), config.path());
+        core.setStarted(start);
+        core.look(start);
+
+        // Changed by the person a moment before, not yet looked at.
+        write("BreezeDark");
+        core.beginSetUp(after(100));
+        QCOMPARE(core.changes().size(), 1);
+        write("Desk1");
+        QVERIFY(core.look(after(105)).isEmpty());
+        write("Desk2");
+        core.endSetUp(after(120));
+        // The desktop is still writing.
+        write("Desk3");
+        QVERIFY(core.look(after(150)).isEmpty());
+        // Later in the same session a change is the person's again, from what
+        // the set-up left.
+        write("BreezeClassic");
+        const QList<SettingsChange> own = core.look(after(400));
+        QCOMPARE(own.size(), 1);
+        QCOMPARE(own.constFirst().before, QStringLiteral("Desk3"));
+        QCOMPARE(core.changes().size(), 2);
+
+        // The next sign-in finishes the set-up, once.
+        SettingsHistory next(folder.path(), config.path());
+        next.setStarted(after(1000));
+        write("Desk4");
+        QVERIFY(next.look(after(1006)).isEmpty());
+        write("Desk5");
+        QVERIFY(next.look(after(1050)).isEmpty());
+        write("BreezeLight");
+        QCOMPARE(next.look(after(1100)).size(), 1);
+        SettingsHistory third(folder.path(), config.path());
+        third.setStarted(after(2000));
+        write("BreezeDark");
+        QCOMPARE(third.look(after(2006)).size(), 1);
+
+        // One that switches Core off before it is done, and is only looked at
+        // again days later.
+        third.beginSetUp(after(3000));
+        write("Desk6");
+        SettingsHistory later(folder.path(), config.path());
+        later.setStarted(after(300000));
+        QVERIFY(later.look(after(300015)).isEmpty());
+        write("BreezeLight");
+        QCOMPARE(later.look(after(300100)).size(), 1);
+
+        // One that never says it is over doesn't quiet the history for good.
+        later.beginSetUp(after(400000));
+        write("BreezeDark");
+        QCOMPARE(later.look(after(400000 + 16 * 60)).size(), 1);
+        // The end of none is nothing.
+        SettingsHistory none(folder.path() + QStringLiteral("/none"), config.path());
+        none.endSetUp(start);
+        QVERIFY(!QFile::exists(folder.path() + QStringLiteral("/none/setting-up")));
+    }
+
     // The ids alone say what goes back, read from Core's copies.
     void aSettingGoesBackByItsName()
     {

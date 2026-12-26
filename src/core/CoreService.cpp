@@ -174,6 +174,11 @@ bool CoreService::UndoChange(const QString &id)
     return m_core->undoChange(id);
 }
 
+void CoreService::DesktopSetUp(bool begins)
+{
+    m_core->desktopSetUp(begins);
+}
+
 bool CoreService::OpenChange(const QString &id)
 {
     return m_core->openChange(id);

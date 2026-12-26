@@ -128,6 +128,9 @@ public:
         // Reads what changed on this computer lately, as the What changed
         // Helper lists it; nothing when it couldn't be read.
         std::function<void(std::function<void(const std::optional<QList<QVariantMap>> &)> answered)> readHistory;
+        // A desktop's own set-up begins, or is over: what it writes is no
+        // change of the person's (settings/SettingsHistory.h).
+        std::function<void(bool begins)> desktopSetUp;
         // Puts settings back as they were, by their names in the history, or
         // undoes a change made here, by its record's name.
         std::function<void(const QStringList &ids, std::function<void(const ChangeEnd &)> ended)> putBack;
@@ -325,6 +328,7 @@ public:
     // lists as able to go back is taken, by its name there; changeEnded
     // follows. False for anything else, and while another is under way.
     bool putBack(const QStringList &ids);
+    void desktopSetUp(bool begins);
     // The same for a change made here that Undo takes back without a
     // password.
     bool undoChange(const QString &id);
