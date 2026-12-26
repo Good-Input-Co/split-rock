@@ -977,23 +977,38 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         const int pre = guard.value(QStringLiteral("pre")).toInt();
         const qint64 opened = guard.value(QStringLiteral("opened")).toInteger();
         const QDateTime at = QDateTime::fromSecsSinceEpoch(opened);
-        if (known && pre > 0 && opened > 0 && opened < boot && at.date() >= since && !cuts.contains(pre)) {
+        // A finished one (its restore point after is listed) says nothing.
+        if (known && pre > 0 && opened > 0 && opened < boot && at.date() >= since && !cuts.contains(pre) && !paired.contains(pre)) {
             static const QRegularExpression run(QStringLiteral(R"(^\[([^\]]+)\] \[PACMAN\] Running '(.*)'$)"));
             const QRegularExpressionMatch r = run.match(found.value(QStringLiteral("last-run")).value(0).trimmed());
             QString what = QStringLiteral("a change to the system");
             const QDateTime ran = r.hasMatch() ? QDateTime::fromString(r.captured(1), Qt::ISODate) : QDateTime();
             if (ran.isValid() && ran.toSecsSinceEpoch() >= opened - 120) {
                 const QStringList words = r.captured(2).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                // Options whose next word is their value, not a package.
+                static const QStringList valued{QStringLiteral("--overwrite"), QStringLiteral("--ignore"), QStringLiteral("--ignoregroup"),
+                    QStringLiteral("--assume-installed"), QStringLiteral("--dbpath"), QStringLiteral("--root"), QStringLiteral("--sysroot"),
+                    QStringLiteral("--cachedir"), QStringLiteral("--config"), QStringLiteral("--logfile"), QStringLiteral("--gpgdir"),
+                    QStringLiteral("--hookdir"), QStringLiteral("--arch"), QStringLiteral("--print-format"), QStringLiteral("--color")};
                 QStringList names;
                 QString op;
+                bool value = false;
                 for (const QString &w : words.mid(1)) {
-                    if (w.startsWith(QLatin1String("--")))
+                    if (value) {
+                        value = false;
                         continue;
+                    }
+                    if (w.startsWith(QLatin1String("--"))) {
+                        value = valued.contains(w);
+                        continue;
+                    }
                     if (w.startsWith(QLatin1Char('-')))
                         op += w.mid(1);
                     else if (!w.startsWith(QLatin1Char('/')))
                         names << w.section(QLatin1Char('/'), -1);   // extra/libreoffice-fresh
                 }
+                if (names.size() > 3)
+                    names = names.mid(0, 2) << QStringLiteral("%1 more").arg(names.size() - 2);
                 if (op.contains(QLatin1Char('S')) && op.contains(QLatin1Char('u')))
                     what = QStringLiteral("updating the computer");
                 else if (op.contains(QLatin1Char('S')) && !names.isEmpty())

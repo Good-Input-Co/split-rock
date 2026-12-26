@@ -547,7 +547,9 @@ QList<AppInstall::App> AppInstall::readSearch(const QString &output, const QStri
                 QStringList shared;
                 for (qsizetype i = 0; i < std::min(a.size(), b.size()) && a.at(i) == b.at(i); ++i)
                     shared << a.at(i);
-                if (!shared.isEmpty() && shared.size() < a.size())
+                // A general first word alone ("Qt" for Qt Assistant and Qt
+                // Designer) names nothing: the first app's name stays.
+                if (!shared.isEmpty() && shared.size() < a.size() && shared.join(QString()).size() >= 4)
                     same->name = shared.join(QLatin1Char(' '));
             }
         }

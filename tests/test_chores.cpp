@@ -1235,6 +1235,14 @@ private Q_SLOTS:
         const QList<AppInstall::App> apps = AppInstall::readSearch(output, QStringLiteral("libreoffice"));
         QCOMPARE(apps.size(), 1);
         QCOMPARE(apps.first().name, QStringLiteral("LibreOffice"));
+
+        // A general first word alone keeps the first app's name.
+        QString qt = QStringLiteral("@@ shelf\n");
+        for (const char *app : {"Assistant", "Designer"})
+            qt += QStringLiteral("Identifier: %1.desktop [desktop-application]\nName: Qt %1\nSummary: Qt\nPackage: qt6-tools\n---\n")
+                      .arg(QString::fromLatin1(app));
+        qt += QStringLiteral("@@ flathub\n@@ installed\n@@ owned\n@@ end\n");
+        QCOMPARE(AppInstall::readSearch(qt, QStringLiteral("qt")).first().name, QStringLiteral("Qt Assistant"));
     }
 
     void theAppStoreIsAddedThroughTheTransaction()
@@ -2449,6 +2457,12 @@ private Q_SLOTS:
         QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing libreoffice-fresh"));
         QVERIFY(cut.items.at(0).help.contains(QLatin1String("restore point 4")));
 
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -S --overwrite usr/lib/x --ignore linux vlc"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing vlc"));
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -S a b c d e"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing a, b, 3 more"));
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -Rns vlc"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: removing vlc"));
         cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -Syu --noconfirm"))), {}, Now);
         QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: updating the computer"));
 
@@ -2471,6 +2485,13 @@ private Q_SLOTS:
         cut = RecentChanges::readLook(both, {}, Now);
         QCOMPARE(cut.items.size(), 1);
         QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: updating the computer"));
+        // A mark left behind by one that finished (snapper lists its after): nothing.
+        const QString post = QStringLiteral(",{\"number\":5,\"type\":\"post\",\"pre-number\":4,\"date\":\"%1\",\"description\":\"\"}]}")
+                                 .arg(opened.addSecs(60).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+        QString done = both;
+        done.replace(QStringLiteral("\"Split Rock: Update\"}]}"), QStringLiteral("\"Split Rock: Update\"}") + post);
+        QVERIFY(done != both);
+        QVERIFY(RecentChanges::readLook(done, {}, Now).items.isEmpty());
     }
 
     void whatChangedReadsEachDay()
