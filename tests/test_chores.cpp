@@ -1136,11 +1136,11 @@ private Q_SLOTS:
         for (const AppInstall::App &a : apps)
             keys.append(a.key);
         // The library is no app; Okular is on the shelf, so Flathub's copy
-        // isn't listed again.
+        // isn't listed again. It is installed already, so it comes last.
         QCOMPARE(keys, (QStringList{QStringLiteral("flathub:net.code_industry.MasterPDFEditor"), QStringLiteral("shelf:pdfarranger"),
-                                    QStringLiteral("shelf:okular"), QStringLiteral("flathub:com.github.xournalpp.xournalpp")}));
-        QVERIFY(apps.at(2).installed);
-        QVERIFY(apps.at(2).alsoFlathub);
+                                    QStringLiteral("flathub:com.github.xournalpp.xournalpp"), QStringLiteral("shelf:okular")}));
+        QVERIFY(apps.at(3).installed);
+        QVERIFY(apps.at(3).alsoFlathub);
         QVERIFY(!apps.at(1).installed);
     }
 
@@ -1177,6 +1177,24 @@ private Q_SLOTS:
         // Asked for by GNOME's name, it isn't put last.
         QCOMPARE(AppInstall::readSearch(output, QStringLiteral("gnome screen recorder")).first().name,
                  QStringLiteral("Kooha Screen Recorder"));
+    }
+
+    // What is on the computer already comes after what could be installed,
+    // unless it was asked for by its name.
+    void appsAlreadyHereComeAfterTheRest()
+    {
+        const QString output = QStringLiteral(
+            "@@ shelf\n"
+            "Identifier: org.kde.krita.desktop [desktop-application]\nName: Krita\n"
+            "Summary: Photo editor and digital painting\nPackage: krita\n---\n"
+            "Identifier: gimp.desktop [desktop-application]\nName: GIMP\n"
+            "Summary: Photo editor\nPackage: gimp\n"
+            "@@ installed\nkrita\n");
+        const QList<AppInstall::App> photo = AppInstall::readSearch(output, QStringLiteral("photo editor"));
+        QCOMPARE(photo.size(), 2);
+        QCOMPARE(photo.first().name, QStringLiteral("GIMP"));
+        QVERIFY(photo.last().installed);
+        QCOMPARE(AppInstall::readSearch(output, QStringLiteral("krita")).first().name, QStringLiteral("Krita"));
     }
 
     // A package asked for by its exact name, such as the engine Ask runs its
@@ -1690,7 +1708,7 @@ private Q_SLOTS:
         const QStringList steps = restore.steps();
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("open Snapshots")));
         QVERIFY(steps.join(QLatin1Char(' ')).contains(QStringLiteral("number 311")));
-        QVERIFY(steps.last().contains(QStringLiteral("tap Keep this")));
+        QVERIFY(steps.last().contains(QStringLiteral("press Keep this")));
         restore.back();
         QCOMPARE(restore.stage(), QStringLiteral("ready"));
 

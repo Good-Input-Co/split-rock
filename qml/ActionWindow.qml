@@ -56,7 +56,7 @@ Window {
     visible: false
     flags: Qt.Window | Qt.FramelessWindowHint
 
-    Theme { id: theme }
+    Theme { id: theme; page: true }
 
     readonly property var job: {
         switch (helpers.chore) {
@@ -104,64 +104,46 @@ Window {
     WindowBar {
         id: bar
         window: actionWindow
-        page: pages.item ? pages.item.scroller : scroller
+        page: pages.item ? pages.item.scroller : null
     }
 
-    // A Helper laid out as a whole page has its own column that scrolls.
     Loader {
         id: pages
         anchors.fill: parent
-        sourceComponent: helpers.chore === "report" ? reportCard : null
+        sourceComponent: {
+            switch (helpers.chore) {
+            case "update": return updateCard
+            case "space": return spaceCard
+            case "install": return installCard
+            case "restore": return restoreCard
+            case "health": return healthCard
+            case "protector": return protectorCard
+            case "pc": return pcCard
+            case "report": return reportCard
+            case "changes": return changesCard
+            case "tidy": return tidyCard
+            case "bring": return bringCard
+            }
+            return null
+        }
     }
     // Two panes need the room; a window already open keeps its size.
     onVisibleChanged: {
-        if (visible && pages.item && width < 760 && Screen.desktopAvailableWidth >= 1100) {
+        if (visible && width < 760 && Screen.desktopAvailableWidth >= 1100) {
             width = 1040
             height = Math.min(720, Screen.desktopAvailableHeight - 80)
         }
     }
 
-    Flickable {
-        id: scroller
-        visible: !pages.item
-        anchors.fill: parent
-        contentHeight: body.y + body.height
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-
-        WheelScroll { flickable: scroller }
-
-        Loader {
-            id: body
-            y: bar.tall - 8
-            width: scroller.width
-            sourceComponent: {
-                switch (helpers.chore) {
-                case "update": return updateCard
-                case "space": return spaceCard
-                case "install": return installCard
-                case "restore": return restoreCard
-                case "health": return healthCard
-                case "protector": return protectorCard
-                case "pc": return pcCard
-                case "changes": return changesCard
-                case "tidy": return tidyCard
-                case "bring": return bringCard
-                }
-                return null
-            }
-        }
-    }
-
-    Component { id: updateCard; UpdateCard { viewBottom: scroller.contentY + scroller.height - body.y } }
-    Component { id: spaceCard; SpaceCard {} }
-    Component { id: installCard; InstallCard {} }
-    Component { id: restoreCard; RestoreCard {} }
-    Component { id: healthCard; HealthCard {} }
-    Component { id: protectorCard; ProtectorCard {} }
-    Component { id: pcCard; PcCheckCard { viewBottom: scroller.contentY + scroller.height - body.y } }
+    Component { id: updateCard; UpdateCard { barTall: bar.tall } }
+    Component { id: spaceCard; SpaceCard { barTall: bar.tall } }
+    Component { id: installCard; InstallCard { barTall: bar.tall } }
+    Component { id: restoreCard; RestoreCard { barTall: bar.tall } }
+    Component { id: healthCard; HealthCard { barTall: bar.tall } }
+    Component { id: protectorCard; ProtectorCard { barTall: bar.tall } }
+    Component { id: pcCard; PcCheckCard { barTall: bar.tall } }
     Component { id: reportCard; ReportCard { barTall: bar.tall } }
-    Component { id: changesCard; ChangesCard {} }
-    Component { id: tidyCard; TidyCard {} }
-    Component { id: bringCard; BringCard {} }
+    Component { id: changesCard; ChangesCard { barTall: bar.tall } }
+    Component { id: tidyCard; TidyCard { barTall: bar.tall } }
+    Component { id: bringCard; BringCard { barTall: bar.tall } }
 }

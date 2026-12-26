@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
+import QtQuick.Window
+import co.goodinput.scene
+import "qrc:/goodinput/scene"
 
 // A Helper's whole window: a picture that carries how things stand, with the
 // headline and the buttons pinned under it, and what it is about in tiles
@@ -10,8 +13,22 @@ Item {
     // What the picture is, made once.
     property Component picture
     property alias pictureItem: art.item
+    // The one thing that moves the picture, only while this window is the one
+    // in use.
+    readonly property SceneClock clock: SceneClock {
+        objectName: "sceneClock"
+        inUse: page.visible && page.Window.active
+        big: page.width * page.height > 900000
+        still: SceneHost.still
+        south: SceneHost.south
+        onInUseChanged: if (inUse) SceneHost.refresh()
+    }
     property string heading
     property string sub
+    property string headingName: "pageHeading"
+    // What stands under the headline: how far along, or how full.
+    property Component under
+    property bool underShown: true
     // Shows that something is under way, under the headline.
     property bool working: false
     // Each: name, text, and main or off where it is; the first is the main
@@ -30,6 +47,12 @@ Item {
     // The page never grows wider than it reads well.
     readonly property real side: Math.max(10, (width - 2020) / 2)
     readonly property real panelWidth: wide ? Math.round(Math.max(330, (width - side * 2 - gap) / 3)) : width - side * 2
+
+    HoverHandler { onPointChanged: page.clock.touched() }
+    Connections {
+        target: scroller
+        function onContentYChanged() { page.clock.touched() }
+    }
 
     // Brings what is typed or opened into view.
     function reveal(item, from, to) {
@@ -85,10 +108,17 @@ Item {
         height: page.wide ? panel.height - foot.height : art.height + say.height + 16
         radius: theme.cardRadius
         color: page.wide ? "transparent" : theme.inset
+        // The words keep the tallest room they have needed at this width, so
+        // the picture above them doesn't jump from step to step.
+        property real room: 0
+        readonly property real needs: say.implicitHeight + foot.height
+        function settle() { if (needs > room) room = needs }
+        onNeedsChanged: settle()
+        onWidthChanged: { room = 0; settle() }
         Loader {
             id: art
             width: parent.width
-            height: page.wide ? Math.max(80, panel.height - foot.height - say.height) : page.height < 560 ? 150 : 210
+            height: page.wide ? Math.max(80, panel.height - Math.max(hero.room, hero.needs)) : page.height < 450 ? 0 : Math.min(210, Math.round((page.height - 360) * 0.7))
             sourceComponent: page.picture
         }
         // The picture's top corners are the panel's own.
@@ -100,13 +130,13 @@ Item {
             y: art.height
             width: parent.width
             topPadding: page.big ? 24 : 16
-            bottomPadding: 4
+            bottomPadding: 8
             leftPadding: page.big ? 28 : 18
             rightPadding: leftPadding
             spacing: page.big ? 8 : 5
             readonly property real room: width - leftPadding * 2
             Text {
-                objectName: "pageHeading"
+                objectName: page.headingName
                 width: say.room
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
@@ -128,6 +158,12 @@ Item {
                 font.pixelSize: page.big ? 17 : 15
                 lineHeight: 1.15
             }
+            Loader {
+                active: page.under !== null && page.underShown
+                visible: active
+                width: say.room
+                sourceComponent: page.under
+            }
             Item {
                 visible: page.working
                 width: say.room
@@ -146,7 +182,7 @@ Item {
                         radius: 4
                         color: theme.accent
                         SequentialAnimation on x {
-                            running: page.working && page.visible
+                            running: page.working && page.clock.inUse
                             loops: Animation.Infinite
                             NumberAnimation { from: 0; to: runner.parent.width - runner.width; duration: 1300; easing.type: Easing.InOutQuad }
                             NumberAnimation { from: runner.parent.width - runner.width; to: 0; duration: 1300; easing.type: Easing.InOutQuad }
@@ -185,24 +221,25 @@ Item {
         }
         Repeater {
             id: pills
-            model: page.buttons
+            // By place, so a button stays the same one while the page changes.
+            model: page.buttons.length
             onCountChanged: Qt.callLater(foot.measure)
             Pill {
-                required property var modelData
                 required property int index
+                readonly property var button: page.buttons[index] || ({})
                 readonly property real shares: foot.lines === 1 ? page.buttons.length + 1 : page.buttons.length - 1
                 readonly property bool first: index === 0
                 // The main one is twice the others where they share a line.
                 readonly property real share: foot.lines === 1
                     ? Math.max(0, foot.room - foot.needed) / shares
                     : (foot.room - 8 * (page.buttons.length - 2)) / Math.max(1, page.buttons.length - 1)
-                objectName: modelData.name
-                filled: modelData.main === true
-                enabled: modelData.off !== true
+                objectName: button.name || ""
+                filled: button.main === true
+                enabled: button.off !== true
                 implicitHeight: foot.tall
                 height: foot.tall
                 fontSize: page.big ? 17 : 15
-                text: modelData.text
+                text: button.text || ""
                 width: foot.lines === 1 ? implicitWidth + share * (first ? 2 : 1) : first ? foot.room : share
                 x: {
                     if (foot.lines === 2)
@@ -214,7 +251,13 @@ Item {
                 }
                 y: 10 + (foot.lines === 2 && !first ? foot.tall + 8 : 0)
                 onImplicitWidthChanged: Qt.callLater(foot.measure)
-                onClicked: page.acted(modelData.name)
+                onClicked: page.acted(button.name)
+                settling: changed.running
+                // A second tap meant for the button that was here is not an
+                // answer to the next question.
+                readonly property string is: button.name || ""
+                onIsChanged: changed.restart()
+                Timer { id: changed; interval: 400 }
             }
         }
     }

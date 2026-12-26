@@ -6,8 +6,8 @@
 #include "app/Helpers.h"
 #include "app/QmlContext.h"
 #include "desktop/AppIcons.h"
-#include "desktop/Scenes.h"
 #include "settings/SettingsHistory.h"
+#include "SceneHost.h"
 
 #include <QQmlEngine>
 #include <QDir>
@@ -56,23 +56,66 @@ class TestSheet : public QObject
         return find(window->contentItem(), name);
     }
 
+    // Whether it is there and on screen: a page's buttons are only there while
+    // they are offered.
+    static bool isShown(QQuickWindow *window, const QString &name)
+    {
+        QQuickItem *item = find(window, name);
+        return item && item->isVisible();
+    }
+
+    // The column of a Helper's page that scrolls.
+    static QQuickItem *scrollerOf(QQuickWindow *window, const QString &card)
+    {
+        QQuickItem *page = find(window, card);
+        return page ? page->property("scroller").value<QQuickItem *>() : nullptr;
+    }
+
+    // The hour and the season outside a page's picture.
+    static void setDay(QQmlEngine &engine, QQuickItem *page, int hour, const QString &season)
+    {
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport \"qrc:/goodinput/scene/Day.js\" as Day\n"
+                          "QtObject { function at(clock, hour, season) { clock.day = Day.at(hour, season, false) } }", QUrl(QStringLiteral("qrc:/qml/ForTest.qml")));
+        const std::unique_ptr<QObject> maker(component.create());
+        QVERIFY(maker && page);
+        QVERIFY(QMetaObject::invokeMethod(maker.get(), "at", Q_ARG(QVariant, page->property("clock")), Q_ARG(QVariant, hour), Q_ARG(QVariant, season)));
+    }
+
     // With SPLIT_ROCK_SCREENSHOTS set to a folder, each screen is saved there,
-    // for comparing against the mock-up by eye.
+    // for comparing against the mock-up by eye; with SPLIT_ROCK_SCREENSHOTS_SIZE
+    // as well, such as 1040x720, at that size, and with SPLIT_ROCK_SCREENSHOTS_DAY,
+    // such as 15-summer, at that hour of that season.
     static void shoot(QQuickWindow *window, const QString &name)
     {
         const QString dir = qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS");
         if (dir.isEmpty())
             return;
-        QTest::qWait(150);
+        const QRect was = window->geometry();
+        const QStringList size = qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_SIZE").split(QLatin1Char('x'));
+        if (size.size() == 2)
+            window->setGeometry(0, 0, size.at(0).toInt(), size.at(1).toInt());
+        const QStringList day = qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_DAY").split(QLatin1Char('-'));
+        if (day.size() == 2) {
+            const auto pages = window->findChildren<QQuickItem *>();
+            for (QQuickItem *page : pages) {
+                if (page->isVisible() && page->property("clock").isValid() && page->property("headingName").isValid())
+                    setDay(*qmlEngine(window), page, day.at(0).toInt(), day.at(1));
+            }
+        }
+        QTest::qWait(size.size() == 2 ? 700 : 150);
         QDir().mkpath(dir);
         window->grabWindow().save(dir + QLatin1Char('/') + name + QStringLiteral(".png"));
+        if (size.size() == 2) {
+            window->setGeometry(was);
+            QTest::qWait(150);
+        }
     }
 
     // The Helpers' window, made as Split Rock makes it, not yet shown.
     static QQuickWindow *open(QQmlApplicationEngine &engine, Helpers &helpers)
     {
         engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
-        engine.addImageProvider(QStringLiteral("scene"), new SceneProvider);
         engine.rootContext()->setContextProperty(QStringLiteral("helpers"), &helpers);
         exposeProduct(engine.rootContext());
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qml/ActionWindow.qml")));
@@ -115,16 +158,19 @@ private Q_SLOTS:
         QVERIFY(!qEnvironmentVariable("SPLIT_ROCK_TEST_HOME").isEmpty());
         QCOMPARE(QDir::homePath(), qEnvironmentVariable("SPLIT_ROCK_TEST_HOME"));
         QVERIFY2(QTemporaryDir().isValid(), "No temporary folder could be made.");
-        if (qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_THEME") == QLatin1String("dark")) {
-            QPalette dark;
-            dark.setColor(QPalette::Window, QColor(0x14, 0x14, 0x14));
-            dark.setColor(QPalette::WindowText, QColor(0xF8, 0xF8, 0xFF));
-            dark.setColor(QPalette::Base, QColor(0x1C, 0x1C, 0x1C));
-            dark.setColor(QPalette::Text, QColor(0xF8, 0xF8, 0xFF));
-            dark.setColor(QPalette::Button, QColor(0x24, 0x24, 0x24));
-            dark.setColor(QPalette::ButtonText, QColor(0xF8, 0xF8, 0xFF));
-            dark.setColor(QPalette::Highlight, QColor(0x3D, 0xAE, 0xE9));
-            QGuiApplication::setPalette(dark);
+        // Shuffle's own two palettes, for pictures of the screens.
+        const QString look = qEnvironmentVariable("SPLIT_ROCK_SCREENSHOTS_THEME");
+        if (!look.isEmpty()) {
+            const bool dark = look == QLatin1String("dark");
+            const QColor ink = dark ? QColor(0xF8, 0xF8, 0xFF) : QColor(0x14, 0x14, 0x14);
+            QPalette palette;
+            palette.setColor(QPalette::Window, dark ? QColor(0x1C, 0x1C, 0x1C) : QColor(0xEE, 0xEE, 0xF4));
+            palette.setColor(QPalette::Base, dark ? QColor(0x14, 0x14, 0x14) : QColor(0xF8, 0xF8, 0xFF));
+            palette.setColor(QPalette::Button, dark ? QColor(0x24, 0x24, 0x24) : QColor(0xFF, 0xFF, 0xFF));
+            for (const QPalette::ColorRole role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
+                palette.setColor(role, ink);
+            palette.setColor(QPalette::Highlight, QColor(0x3D, 0xAE, 0xE9));
+            QGuiApplication::setPalette(palette);
         }
         // Any warning from the sheet is a fault in it.
         QTest::failOnWarning(QRegularExpression(QStringLiteral("qrc:/")));
@@ -189,7 +235,7 @@ private Q_SLOTS:
         QCOMPARE(check->stage(), QStringLiteral("done"));
         settle();
         QVERIFY(overflowing(full).isEmpty());
-        QVERIFY(!find(full, QStringLiteral("pcTakeBack"))->isVisible());
+        QVERIFY(!isShown(full, QStringLiteral("pcTakeBack")));
         shoot(full, QStringLiteral("52-pc-done"));
         QMetaObject::invokeMethod(find(full, QStringLiteral("pcSend")), "clicked");
         QCOMPARE(check->stage(), QStringLiteral("preview"));
@@ -199,9 +245,7 @@ private Q_SLOTS:
         // Send, and where the report goes, show before any scroll however
         // short the window; Send stays in reach after one to the end.
         QQuickItem *send = find(full, QStringLiteral("pcSend"));
-        QQuickItem *scroller = send;
-        while (scroller && !scroller->inherits("QQuickFlickable"))
-            scroller = scroller->parentItem();
+        QQuickItem *scroller = scrollerOf(full, QStringLiteral("pcCard"));
         QVERIFY(scroller);
         const auto inside = [full](const QQuickItem *item) {
             return QRectF(0, 0, full->width(), full->height()).contains(item->mapRectToScene(QRectF(0, 0, item->width(), item->height())));
@@ -226,11 +270,11 @@ private Q_SLOTS:
             shoot(full, QStringLiteral("56-pc-sent"));
             return;
         }
-        QTRY_VERIFY(find(full, QStringLiteral("pcProblem"))->isVisible());
+        QTRY_VERIFY(isShown(full, QStringLiteral("pcProblem")));
         QCOMPARE(check->stage(), QStringLiteral("preview"));
         settle();
         QVERIFY(inside(find(full, QStringLiteral("pcProblem"))));
-        QVERIFY(inside(send));
+        QVERIFY(inside(find(full, QStringLiteral("pcSend"))));
         shoot(full, QStringLiteral("54-pc-not-sent"));
         // On a card as narrow as a window gets, nothing runs past its side.
         window->setWidth(360);
@@ -284,7 +328,7 @@ private Q_SLOTS:
         check->send();
         QTRY_VERIFY(check->problem().contains(QStringLiteral("isn't taking reports yet")));
         settle();
-        QVERIFY(find(full, QStringLiteral("pcProblem"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("pcProblem")));
         QVERIFY(overflowing(full).isEmpty());
         shoot(full, QStringLiteral("57-pc-not-yet"));
 
@@ -293,16 +337,16 @@ private Q_SLOTS:
         check->check();
         answerAll();
         settle();
-        QVERIFY(!find(full, QStringLiteral("pcSend"))->isVisible());
-        QVERIFY(find(full, QStringLiteral("pcClose"))->isVisible());
+        QVERIFY(!isShown(full, QStringLiteral("pcSend")));
+        QVERIFY(isShown(full, QStringLiteral("pcClose")));
         shoot(full, QStringLiteral("58-pc-nothing-to-send"));
 
         check->setLookScript(QStringLiteral("echo '@@ dmi'"));
         check->check();
         QTRY_COMPARE(check->stage(), QStringLiteral("done"));
         settle();
-        QVERIFY(find(full, QStringLiteral("pcProblem"))->isVisible());
-        QVERIFY(find(full, QStringLiteral("pcAgain"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("pcProblem")));
+        QVERIFY(isShown(full, QStringLiteral("pcAgain")));
         shoot(full, QStringLiteral("59-pc-stopped"));
         check->close();
         QTRY_VERIFY(!full->isVisible());
@@ -394,10 +438,8 @@ private Q_SLOTS:
         QVERIFY(saved.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(saved.readAll()), read);
         // The same desk in the evening and at night.
-        QObject *scene = find(full, QStringLiteral("reportCard"))->property("pictureItem").value<QObject *>();
-        QVERIFY(scene);
         for (const int hour : {18, 23}) {
-            scene->setProperty("now", QDateTime(QDate(2026, hour == 18 ? 7 : 12, 26), QTime(hour, 0)));
+            setDay(engine, find(full, QStringLiteral("reportCard")), hour, hour == 18 ? QStringLiteral("summer") : QStringLiteral("winter"));
             QTest::qWait(600);
             shoot(full, QStringLiteral("60-report-9-hour-%1").arg(hour));
         }
@@ -429,24 +471,21 @@ private Q_SLOTS:
         shoot(full, QStringLiteral("61-report-not-written"));
     }
 
-    // A window onto the lake is cut at its own edges, and the hour and the
-    // season change its colours.
-    void aSceneIsDrawnInTheHoursColours()
+    // A picture's file holds each of its parts by name, and what only stands
+    // there in one season goes with that season alone.
+    void aPictureIsMadeOfItsParts()
     {
-        const QByteArray drawing = "<svg viewBox=\"0 0 100 100\"><rect x=\"0\" y=\"0\" width=\"100\" height=\"100\" fill=\"#ff0000\"/>"
-                                   "<svg x=\"20\" y=\"20\" width=\"40\" height=\"40\" viewBox=\"0 0 10 10\"><rect x=\"-50\" y=\"-50\" width=\"200\" "
-                                   "height=\"200\" fill=\"var(--s1)\"/></svg><g class=\"sn\"><rect x=\"0\" y=\"90\" width=\"100\" height=\"10\" "
-                                   "fill=\"var(--sw)\"/></g></svg>";
-        const QImage winter = SceneProvider::draw(SceneProvider::coloured(drawing, QStringLiteral("night"), QStringLiteral("winter")),
-                                                  QRectF(0, 0, 100, 100), QSize(200, 200));
-        QCOMPARE(winter.pixelColor(80, 80), QColor(0x14, 0x23, 0x40));
-        QCOMPARE(winter.pixelColor(20, 20), QColor(0xff, 0, 0));
-        QCOMPARE(winter.pixelColor(140, 80), QColor(0xff, 0, 0));
-        QCOMPARE(winter.pixelColor(80, 190), QColor(0x8F, 0xA6, 0xCF));
-        const QImage summer = SceneProvider::draw(SceneProvider::coloured(drawing, QStringLiteral("day"), QStringLiteral("summer")),
-                                                  QRectF(0, 0, 100, 100), QSize(200, 200));
-        QCOMPARE(summer.pixelColor(80, 80), QColor(0x8F, 0xC4, 0xE4));
-        QCOMPARE(summer.pixelColor(80, 190), QColor(0xff, 0, 0));
+        QTemporaryDir folder;
+        QFile file(folder.filePath(QStringLiteral("room.svg")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("<svg viewBox=\"0 0 10 10\"><g id=\"back\"><rect fill=\"var(--s1)\"/><path class=\"winter\"/></g>"
+                   "<g id=\"front\"><g><circle r=\"2\"/></g></g></svg>");
+        file.close();
+        SceneHost host;
+        QCOMPARE(host.part(file.fileName(), QStringLiteral("back"), QStringLiteral("winter")), QStringLiteral("<rect fill=\"{s1}\"/><path />"));
+        QCOMPARE(host.part(file.fileName(), QStringLiteral("back"), QStringLiteral("summer")),
+                 QStringLiteral("<rect fill=\"{s1}\"/><path display=\"none\"/>"));
+        QCOMPARE(host.part(file.fileName(), QStringLiteral("front"), QStringLiteral("summer")), QStringLiteral("<g><circle r=\"2\"/></g>"));
     }
 
     void theUpdateCardShowsEachStep()
@@ -479,7 +518,7 @@ private Q_SLOTS:
         QVERIFY(button && button->isVisible() && button->isEnabled());
 
         // Every package is on the card before anything installs.
-        QVERIFY(find(full, QStringLiteral("updateList"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("updateList")));
 
         QMetaObject::invokeMethod(button, "clicked");
         // Plasma moves a step under Shuffle: the card asks once more.
@@ -491,9 +530,7 @@ private Q_SLOTS:
         QVERIFY(anyway && anyway->isVisible());
         // Whole and in reach whatever the window's height, before any scroll
         // and after one to the end.
-        QQuickItem *scroller = anyway;
-        while (scroller && !scroller->inherits("QQuickFlickable"))
-            scroller = scroller->parentItem();
+        QQuickItem *scroller = scrollerOf(full, QStringLiteral("updateCard"));
         QVERIFY(scroller);
         for (const QSize size : {QSize(560, 800), QSize(560, 680), QSize(360, 360), QSize(420, 500), QSize(560, 1200)}) {
             window->setGeometry(0, 0, size.width(), size.height());
@@ -516,12 +553,12 @@ private Q_SLOTS:
         QTRY_COMPARE(update->stage(), QStringLiteral("updating"));
         QTRY_VERIFY(update->done() >= 2);
         settle();
-        QVERIFY(find(full, QStringLiteral("updateProgress"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("updateProgress")));
         shoot(full, QStringLiteral("22-update-running"));
 
         QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("done"), 10000);
         settle();
-        QVERIFY(find(full, QStringLiteral("restartButton"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("restartButton")));
         QVERIFY(overflowing(full).isEmpty());
         shoot(full, QStringLiteral("23-update-done"));
         update->close();
@@ -548,8 +585,8 @@ private Q_SLOTS:
         settle();
         QCOMPARE(find(full, QStringLiteral("updateHeading"))->property("text").toString(),
                  QStringLiteral("Couldn't check for updates"));
-        QVERIFY(!find(full, QStringLiteral("updateButton"))->isVisible());
-        QVERIFY(find(full, QStringLiteral("updateAgain"))->isVisible());
+        QVERIFY(!isShown(full, QStringLiteral("updateButton")));
+        QVERIFY(isShown(full, QStringLiteral("updateAgain")));
         QVERIFY(overflowing(full).isEmpty());
         shoot(full, QStringLiteral("23c-update-unfetched"));
         update->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
@@ -724,10 +761,10 @@ private Q_SLOTS:
             settle();
             QVERIFY(overflowing(full).isEmpty());
             shoot(full, restOk ? QStringLiteral("24-update-held") : QStringLiteral("24b-update-held-apps"));
-            QVERIFY(!find(full, QStringLiteral("updateButton"))->isVisible());
+            QVERIFY(!isShown(full, QStringLiteral("updateButton")));
             QVERIFY(find(full, QStringLiteral("updateWaiting")));
-            QVERIFY(find(full, QStringLiteral("updateHeldNote"))->isVisible());
-            QCOMPARE(find(full, QStringLiteral("updateRest"))->isVisible(), restOk);
+            QVERIFY(isShown(full, QStringLiteral("updateHeldNote")));
+            QCOMPARE(isShown(full, QStringLiteral("updateRest")), restOk);
             QQuickItem *apps = find(full, QStringLiteral("updateApps"));
             QVERIFY(apps && apps->isVisible());
             if (!restOk) {
@@ -737,7 +774,7 @@ private Q_SLOTS:
             QMetaObject::invokeMethod(find(full, QStringLiteral("updateRest")), "clicked");
             QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("done"), 10000);
             settle();
-            QVERIFY(find(full, QStringLiteral("updateStillWaiting"))->isVisible());
+            QVERIFY(isShown(full, QStringLiteral("updateStillWaiting")));
             QVERIFY(overflowing(full).isEmpty());
             shoot(full, QStringLiteral("25-update-held-done"));
             update->close();
@@ -765,7 +802,7 @@ private Q_SLOTS:
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
         QCOMPARE(window->title(), QStringLiteral("Free up space"));
         QTRY_COMPARE(space->stage(), QStringLiteral("ready"));
-        QTRY_VERIFY(find(window.get(), QStringLiteral("spaceCard")) && find(window.get(), QStringLiteral("spaceCard"))->isVisible());
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("spaceCard")));
         // Once it has looked, the window's name carries the card's one fact,
         // which Shuffle's Context Bar shows beside the name.
         QCOMPARE(window->title(), QStringLiteral("Free up space · 46 GB free"));
@@ -824,7 +861,7 @@ private Q_SLOTS:
         settle();
         QVERIFY(window->isVisible());
         QCOMPARE(window->title(), QStringLiteral("Free up space · 46 GB free"));
-        QVERIFY(find(window.get(), QStringLiteral("spaceCard")) && find(window.get(), QStringLiteral("spaceCard"))->isVisible());
+        QVERIFY(isShown(window.get(), QStringLiteral("spaceCard")));
         QMetaObject::invokeMethod(space, "close");
         QTRY_VERIFY(!window->isVisible());
 
@@ -933,7 +970,8 @@ private Q_SLOTS:
         // A row's button stands off the row as clearly under the pointer as
         // at rest.
         QQuickItem *rowButton = nullptr;
-        QTRY_VERIFY((rowButton = find(full, QStringLiteral("rowButton"))) && rowButton->isVisible());
+        QTRY_VERIFY(isShown(full, QStringLiteral("installResults"))
+                    && (rowButton = find(find(full, QStringLiteral("install-0")), QStringLiteral("rowButton"))) && rowButton->isVisible());
         const auto step = [&] {
             return std::abs(rowButton->property("color").value<QColor>().lightnessF()
                             - rowButton->parentItem()->property("color").value<QColor>().lightnessF());
@@ -964,7 +1002,7 @@ private Q_SLOTS:
         // space's row; then a yes before one goes.
         QVERIFY(opens(QStringLiteral("space")));
         QTRY_COMPARE(space->stage(), QStringLiteral("ready"));
-        QTRY_VERIFY(find(full, QStringLiteral("spaceYours")) && find(full, QStringLiteral("spaceYours"))->isVisible());
+        QTRY_VERIFY(isShown(full, QStringLiteral("spaceYours")));
         full->setGeometry(0, 0, 560, 1500);
         shows(QStringLiteral("spaceCard"), QStringLiteral("49-space-your-apps-row"));
         full->setGeometry(0, 0, 560, 800);
@@ -976,7 +1014,7 @@ private Q_SLOTS:
         shows(QStringLiteral("installCard"), QStringLiteral("50-your-apps"));
         install->remove(QStringLiteral("flathub:com.valvesoftware.Steam"));
         QTRY_COMPARE(install->stage(), QStringLiteral("confirm"));
-        QTRY_VERIFY(find(full, QStringLiteral("yoursPicked")) && find(full, QStringLiteral("yoursPicked"))->isVisible());
+        QTRY_VERIFY(isShown(full, QStringLiteral("installResults")));
         shows(QStringLiteral("installCard"), QStringLiteral("51-your-apps-confirm"));
         install->back();
         QCOMPARE(install->stage(), QStringLiteral("results"));
@@ -1013,7 +1051,7 @@ private Q_SLOTS:
         tidy->setTrashOpener({});
         QVERIFY(opens(QStringLiteral("space")));
         QTRY_COMPARE(space->stage(), QStringLiteral("ready"));
-        QTRY_VERIFY(find(full, QStringLiteral("spaceTidy")) && find(full, QStringLiteral("spaceTidy"))->isVisible());
+        QTRY_VERIFY(isShown(full, QStringLiteral("spaceTidy")));
         QMetaObject::invokeMethod(find(full, QStringLiteral("spaceTidy")), "clicked");
         QTRY_COMPARE(tidy->stage(), QStringLiteral("ready"));
         QCOMPARE(c.chore(), QStringLiteral("tidy"));
@@ -1023,7 +1061,7 @@ private Q_SLOTS:
         QVERIFY(installers);
         // Opening a group: a tap anywhere but its box.
         QTest::mouseClick(full, Qt::LeftButton, {}, installers->mapToScene(QPointF(installers->width() / 2, installers->height() / 2)).toPoint());
-        QTRY_VERIFY(find(full, QStringLiteral("tidyFile-ZoomInstaller.exe")) && find(full, QStringLiteral("tidyFile-ZoomInstaller.exe"))->isVisible());
+        QTRY_VERIFY(isShown(full, QStringLiteral("tidyFile-ZoomInstaller.exe")));
         shows(QStringLiteral("tidyCard"), QStringLiteral("53-tidy-group-open"));
         // Its box unticks the whole group, and a file's own row ticks it back.
         QQuickItem *box = find(full, QStringLiteral("tidyTick-installers"));
@@ -1075,7 +1113,7 @@ private Q_SLOTS:
         QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
         shows(QStringLiteral("bringCard"), QStringLiteral("63-bring-files"));
         // All of it at once: what is asked about, and what stays behind.
-        QVERIFY(find(full, QStringLiteral("bringStays"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("bringStays")));
         full->setGeometry(0, 0, 560, 1600);
         shows(QStringLiteral("bringCard"), QStringLiteral("63-bring-files-whole"));
         full->setGeometry(0, 0, 560, 680);
@@ -1129,7 +1167,7 @@ private Q_SLOTS:
                                           "\"filesystem\": \"exfat\", \"awaited\": true, \"elsewhere\": true}]}'")});
         QVERIFY(opens(QStringLiteral("bring")));
         QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
-        QVERIFY(!find(full, QStringLiteral("bringSaved"))->isVisible());
+        QVERIFY(!isShown(full, QStringLiteral("bringSaved")));
         shows(QStringLiteral("bringCard"), QStringLiteral("74-bring-elsewhere"));
         bring->close();
         full->setGeometry(0, 0, 560, 800);
@@ -1138,15 +1176,15 @@ private Q_SLOTS:
         QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
         shows(QStringLiteral("restoreCard"), QStringLiteral("35-restore-ready"));
         // Three restore points or fewer leave nothing to clear.
-        QVERIFY(!find(full, QStringLiteral("restoreClearOlder"))->isVisible());
+        QVERIFY(!isShown(full, QStringLiteral("restoreClearOlder")));
         restore->setLookScript(printing(QStringLiteral("restore-look-many.txt")));
         restore->check();
         QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
-        QTRY_VERIFY(find(full, QStringLiteral("restoreClearOlder"))->isVisible());
+        QTRY_VERIFY(isShown(full, QStringLiteral("restoreClearOlder")));
         shows(QStringLiteral("restoreCard"), QStringLiteral("35a-restore-older"));
         restore->askClearOlder();
         QCOMPARE(restore->stage(), QStringLiteral("confirmClear"));
-        QVERIFY(find(full, QStringLiteral("restoreCancelDelete"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("restoreCancelDelete")));
         shows(QStringLiteral("restoreCard"), QStringLiteral("35b-restore-confirm-clear"));
         restore->cancelDelete();
         QCOMPARE(restore->stage(), QStringLiteral("ready"));
@@ -1154,7 +1192,7 @@ private Q_SLOTS:
         shows(QStringLiteral("restoreCard"), QStringLiteral("36-restore-chosen"));
         restore->askDelete();
         QCOMPARE(restore->stage(), QStringLiteral("confirmDelete"));
-        QVERIFY(find(full, QStringLiteral("restoreCancelDelete"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("restoreCancelDelete")));
         shows(QStringLiteral("restoreCard"), QStringLiteral("36b-restore-confirm-delete"));
         restore->cancelDelete();
         QCOMPARE(restore->stage(), QStringLiteral("chosen"));
@@ -1165,9 +1203,9 @@ private Q_SLOTS:
         // A problem no card fixes is copied, to ask someone about.
         QQuickItem *services = find(full, QStringLiteral("health-services"));
         QVERIFY(services);
-        QCOMPARE(services->property("trailing").toString(), QStringLiteral("Copy for help"));
+        QCOMPARE(services->property("button").toString(), QStringLiteral("Copy for help"));
         QMetaObject::invokeMethod(services, "clicked");
-        QTRY_COMPARE(services->property("trailing").toString(), QStringLiteral("Copied"));
+        QTRY_COMPARE(services->property("button").toString(), QStringLiteral("Copied"));
         QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("bluetooth-autoconnect.service")));
         QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("About my computer:")));
         shows(QStringLiteral("healthCard"), QStringLiteral("37b-health-copied"));
@@ -1226,7 +1264,9 @@ private Q_SLOTS:
             protector->check();
             QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
             QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("Protection is partly off"));
-            QCOMPARE(find(full, QStringLiteral("protector-firewall"))->property("trailing").toString(), QStringLiteral("Turn on"));
+            QVERIFY(find(full, QStringLiteral("protector-firewall"))->property("switches").toBool());
+            QVERIFY(!find(full, QStringLiteral("protector-firewall"))->property("checked").toBool());
+            QCOMPARE(find(full, QStringLiteral("protectorAllOn"))->property("text").toString(), QStringLiteral("Turn everything on"));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38c-protector-partly-off"));
 
             // The hourly copies of the person's files, and one brought back.
@@ -1239,7 +1279,7 @@ private Q_SLOTS:
                         .arg(weekAgo, at(0));
             protector->check();
             QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
-            QCOMPARE(find(full, QStringLiteral("protector-copies"))->property("trailing").toString(), QStringLiteral("Bring a file back"));
+            QCOMPARE(find(full, QStringLiteral("protector-copies"))->property("button").toString(), QStringLiteral("Bring a file back"));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38e-protector-copies"));
             const QString script = QStringLiteral(
                 "case $2 in\n"
@@ -1265,7 +1305,7 @@ private Q_SLOTS:
             QMetaObject::invokeMethod(find(full, QStringLiteral("entry-Cover letter.odt")), "clicked");
             QTRY_VERIFY(!protector->brought().isEmpty());
             QTRY_VERIFY(!protector->busy());
-            QVERIFY(find(full, QStringLiteral("protectorBrought"))->isVisible());
+            QVERIFY(isShown(full, QStringLiteral("protectorBrought")));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38h-protector-brought-back"));
             QMetaObject::invokeMethod(find(full, QStringLiteral("filesDone")), "clicked");
             QVERIFY(!protector->filesOpen());
@@ -1281,7 +1321,7 @@ private Q_SLOTS:
             protector->check();
             QTRY_COMPARE(protector->stage(), QStringLiteral("done"));
             QCOMPARE(find(full, QStringLiteral("protectorHeading"))->property("text").toString(), QStringLiteral("2 things to decide"));
-            QVERIFY(find(full, QStringLiteral("alertFix"))->isVisible());
+            QVERIFY(isShown(full, QStringLiteral("alertFix")));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38i-protector-upkeep"));
             protector->setClient({QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("echo \"$@\" > '%1/protector-fix'").arg(jobs.path()),
                                   QStringLiteral("client")});
@@ -1305,7 +1345,7 @@ private Q_SLOTS:
             state.clear();
             protector->check();
             QCOMPARE(protector->stage(), QStringLiteral("missing"));
-            QVERIFY(find(full, QStringLiteral("protectorClose"))->isVisible());
+            QVERIFY(isShown(full, QStringLiteral("protectorClose")));
             shows(QStringLiteral("protectorCard"), QStringLiteral("38d-protector-missing"));
             QMetaObject::invokeMethod(protector, "close");
         }
@@ -1401,7 +1441,7 @@ private Q_SLOTS:
         QQuickItem *heading = find(full, QStringLiteral("changesHeading"));
         QVERIFY(heading);
         QCOMPARE(heading->property("text").toString(), QStringLiteral("Put it back as it was?"));
-        QVERIFY(find(full, QStringLiteral("changesShowMe"))->isVisible());
+        QVERIFY(isShown(full, QStringLiteral("changesShowMe")));
         shows(QStringLiteral("changesCard"), QStringLiteral("42a-changes-put-back"));
         QMetaObject::invokeMethod(find(full, QStringLiteral("changesNotNow")), "clicked");
         QTRY_VERIFY(!changes->property("asking").toBool());
@@ -1452,6 +1492,80 @@ private Q_SLOTS:
         shows(QStringLiteral("spaceCard"), QStringLiteral("41-space-narrow"));
         space->close();
         QTRY_VERIFY(!full->isVisible());
+    }
+
+    // Each Helper with nothing for the person to do: said plainly, whole at
+    // every width, and with no main button that would do nothing.
+    void aHelperSaysWhenNothingIsLeft()
+    {
+        QTemporaryDir store;
+        Helpers c(store.path());
+        const QString chores = QStringLiteral(FIXTURES_DIR "/chores/");
+        const auto says = [](const QString &text) { return QStringLiteral("cat <<'LOOK'\n%1\nLOOK").arg(text); };
+        c.systemUpdate()->setLookScript(says(QStringLiteral("@@ system\n@@ community\n@@ apps\n@@ free\n48000000\n@@ power\nac 1\n@@ snapshots\nyes\n@@ lastupdate\n[2026-12-22T09:12:44-0600] [PACMAN] starting full system upgrade\n@@ news\n@@ end")));
+        c.spaceCleanup()->setLookScript(says(QStringLiteral("@@ disk\n500000000 320000000\n@@ pkgcache\n@@ journal\n@@ cache\n@@ trash\n0 0\n@@ snapshots\n@@ end")));
+        c.spaceCleanup()->setYoursScript(says(QStringLiteral("@@ explicit\n@@ end")));
+        c.restorePoints()->setLookScript(says(QStringLiteral("@@ snapper\nyes\n@@ list\n{\"root\": []}\n@@ end")));
+        c.healthCheck()->setLookScript(says(QStringLiteral("@@ failed\n@@ disk\n500000000 320000000\n@@ drive\n    SmartCriticalWarning:       []\n    SmartPercentUsed:           7\n"
+                                                            "@@ battery\n54000000 56000000 40\n@@ lastupdate\n[%1] [PACMAN] starting full system upgrade\n"
+                                                            "@@ snapper\nyes\n@@ pacnew\n@@ crashes\n[]\n@@ end")
+                                                 .arg(QDateTime::currentDateTime().toString(Qt::ISODate))));
+        c.appInstall()->setYoursScript(says(QStringLiteral("@@ explicit\n@@ end")));
+        c.appInstall()->setSearchScript(says(QStringLiteral("@@ shelf\n@@ flathub\n@@ end")));
+        c.recentChanges()->setLookScript(says(QStringLiteral("@@ pacman\n@@ end")));
+        c.recentChanges()->setRecords({});
+        QVERIFY(QDir(store.path()).mkpath(QStringLiteral("Downloads")));
+        c.tidyUp()->setFolders({store.filePath(QStringLiteral("Downloads"))});
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        QQuickWindow *full = window.get();
+        full->setGeometry(0, 0, 560, 800);
+        const struct { const char *name, *query, *card, *heading, *said; } each[] = {
+            {"update", "", "updateCard", "updateHeading", "Everything is up to date"},
+            {"space", "", "spaceCard", "spaceHeading", "Nothing needs clearing"},
+            {"restore", "", "restoreCard", "restoreHeading", "No restore points yet"},
+            {"health", "", "healthCard", "healthHeading", "All good"},
+            {"changes", "", "changesCard", "changesHeading", "Nothing changed lately"},
+            {"tidy", "", "tidyCard", "tidyHeading", "Nothing to tidy up"},
+            {"install", "tuba lessons", "installCard", "installHeading", "Nothing found for “tuba lessons”"},
+            {"apps", "", "installCard", "installHeading", "No apps you added"},
+        };
+        for (const auto &it : each) {
+            QVERIFY2(c.openChore(QString::fromUtf8(it.name), QString::fromUtf8(it.query)), it.name);
+            full->show();
+            QVERIFY(QTest::qWaitForWindowExposed(full));
+            QTRY_VERIFY(isShown(full, QString::fromUtf8(it.card)));
+            QTRY_COMPARE(find(full, QString::fromUtf8(it.heading))->property("text").toString(), QString::fromUtf8(it.said));
+            settle();
+            QVERIFY2(overflowing(full).isEmpty(), it.name);
+            shoot(full, QStringLiteral("80-nothing-") + QString::fromUtf8(it.name));
+        }
+
+        // Cut off, and one that failed: what happens next, and why it did.
+        SystemUpdate *update = c.systemUpdate();
+        update->setElevate({});
+        update->setLookScript(says(QStringLiteral("@@ system\nfirefox 143.0-1 -> 144.0-1\n@@ community\n@@ busy\nstuck\n@@ news\n@@ end")));
+        QVERIFY(c.openChore(QStringLiteral("update")));
+        QTRY_COMPARE(update->stage(), QStringLiteral("cutoff"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("81-update-cut-off"));
+        update->setAdmin(adminStandIn(QStringLiteral("echo \"error: failed retrieving file 'linux-firmware-with-a-very-long-name-20261124-1-any.pkg.tar.zst' from a.server.example\"; exit 1")));
+        update->setLookScript(says(QStringLiteral("@@ system\nfirefox 143.0-1 -> 144.0-1\n@@ launchers\n"
+                                                  "firefox\tThe Firefox Web Browser Developer Edition for Everyone Everywhere\n@@ community\n@@ news\n@@ end")));
+        update->check();
+        QTRY_COMPARE(update->stage(), QStringLiteral("ready"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("82-update-long-name"));
+        update->start();
+        update->confirm();
+        QTRY_COMPARE_WITH_TIMEOUT(update->stage(), QStringLiteral("failed"), 10000);
+        QTRY_VERIFY(isShown(full, QStringLiteral("updateSaid")));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("83-update-failed"));
     }
 
     // The bar moves back and forth until there is a count, then fills from

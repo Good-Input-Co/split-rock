@@ -1822,3 +1822,18 @@ reports from both can be compared.
 Rejected: a separate inputOS app, which Shuffle's people would never get; an
 account to send with; and a number made from the hardware, which would name
 the computer to anyone who has it.
+
+## A Helper's picture shows only what is true
+
+Every Helper has a picture of one house by a lake, and the picture carries that
+Helper's own state: parcels for what an update downloads, layers in a jar for
+what can go, a dog that looks around while the check runs. An amount is drawn
+on one scale that holds in every state and while it moves.
+
+Why: the Helpers are seen every day, and were the plainest windows in the
+suite. A picture that rounds an amount up, or lets one part swell when another
+leaves, says something false in the one place people look first.
+
+Rejected: a picture for its own sake, the same whatever the Helper found; a
+smallest size for small amounts, which made them look bigger than they are; and
+rescaling to what is left, which made one layer grow as another was unticked.

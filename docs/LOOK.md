@@ -13,30 +13,51 @@ This page names only Split Rock's own parts, each a pick from those layers.
   inside it as paper too, with the core sheet's row washes.
 - Each card has at most one main button, filled in the ink with the ground as
   its label; every other action is a second button, a raised pill. Buttons are
-  40 px tall with 14 Medium labels. The Update card's stay along the window's
-  bottom edge while the card runs on past it. A row's button keeps its step
+  40 px tall with 14 Medium labels.  A row's button keeps its step
   above the row's wash when the pointer raises both.
 - Signals are the core sheet's green, yellow and red, each with its word or
   icon beside it; a small dot before a button's words is something Core
   noticed, in its signal colour.
 - Keyboard focus is a 2 px ring of the ink, 3 px outside the pill.
 - The lighthouse mark and the app icon keep their own drawing.
-- A Helper laid out as a page (`qml/HelperPage.qml`) has its picture, headline
-  and buttons in one panel, a third of the width, and its tiles beside it.
-  Under 760 wide it is one column with the buttons along the window's bottom
-  edge; from 1500 wide its type and buttons are a step larger. It is made of
-  `Tile.qml` and `PartRow.qml`.
+- Every Helper is a page (`qml/HelperPage.qml`): its picture, headline and
+  buttons in one panel, a third of the width, and its tiles beside it. Under
+  760 wide it is one column with the buttons along the window's bottom edge, and
+  the picture gives up its room first; from 1500 wide its type and buttons are a
+  step larger.
+- A page is made of `Tile.qml`, a group with a name, holding `CardRow.qml` rows
+  or, side by side in a `TileGrid.qml`, `GridCell.qml` cells; `FactTile.qml` is
+  one thing to know, `StepTile.qml` numbered steps and `NoteTile.qml` a line to
+  read. A note is quiet unless its tone says it matters. `GuardTile.qml` is a
+  thing that watches, with its switch, and `PhotoTile.qml` a restore point as a
+  photograph.
+- A page stands on the system's base colour (`Theme.page`), so its tiles read as
+  grey on white in the light and its raised buttons are white; a switch that is
+  on is green.
+- No page is bare. With nothing to do it says when it last looked or what would
+  show here; when something failed, it says why and what to try, and keeps the
+  exact words folded or ready to copy. What has finished gets a tick on its own
+  row.
+- A button's words say what pressing it does. "Open" is only on an app that is
+  already here, which says so.
 
 ## Pictures
 
 - Each picture is a spot in one house by the lake: flat shapes in two or three
-  tones, light from the top left. It carries the computer's real state, and
-  anything in it that shows an amount is true to that amount.
-- `qml/ScenePicture.qml` draws the room; `qml/SceneLayer.qml` is one part that
-  moves in front of it. Drawings are in `assets/scenes`, 360 units wide and
-  standing on the bottom edge. A larger window shows more of the room.
-- The room follows the hour (day, evening from 17:00, night from 20:00 to
-  7:00) and the season. A drawing names a colour that changes as `var(--name)`;
-  `src/desktop/Scenes.cpp` holds the values. The room darkens behind; what the
-  picture is about stays lit.
-- Small motions rest while the window isn't in use.
+  tones, light from the top left. It carries the computer's real state.
+- What shows an amount is to scale: one scale for the whole picture, the same
+  in every state and while it moves. Nothing changes size unless its own amount
+  did, and nothing is made bigger to be seen (`qml/Amounts.js`,
+  `qml/SpacePicture.qml`). An amount nobody knows is one small thing that claims
+  no size.
+- What stands on something has a shadow where it touches.
+- `qml/ScenePicture.qml` draws the room and `qml/SceneLayer.qml` one part that
+  moves in front of it. Drawings are in `assets/scenes`, one file for a room,
+  its parts by their ids, 360 units wide and standing on the bottom edge. A
+  larger window shows more of the room; a shorter one, less.
+- The lake, the sky, the hour, the season and the weather come from `scene/`
+  (`scene/README.md`), which other programs copy whole. A drawing names a colour
+  that changes with the season as `var(--name)`. The room darkens in the
+  evening; what the picture is about stays lit.
+- Pictures move only while their window is in use, and stand still a minute
+  after the last touch or where the desktop's animations are off.

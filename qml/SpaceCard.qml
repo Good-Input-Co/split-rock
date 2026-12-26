@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
+import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Free up space card: what takes room the person doesn't need, each
 // ticked or not, on a bar of the disk; then one tap clears what is ticked
 // (src/app/SpaceCleanup.h).
-CardFrame {
+HelperPage {
     id: card
     objectName: "spaceCard"
     readonly property var job: helpers.space
@@ -18,7 +19,6 @@ CardFrame {
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
-    hue: card.pointless ? "amber" : card.stage === "failed" && !card.carrying ? "coral" : "teal"
 
     // "1.2 GB", "340 MB".
     function size(kb) {
@@ -27,63 +27,127 @@ CardFrame {
         return Math.round(kb / 1024) + " MB"
     }
 
-    CardHead {
-        headingObjectName: "spaceHeading"
-        tone: card.tone
-        icon: card.stage === "done" ? Icons.check : card.stage === "failed" && !card.carrying ? Icons.alert : Icons.drive
-        spinning: card.stage === "looking"
-        heading: {
-            switch (card.stage) {
-            case "looking": return "Looking for space to free up"
-            case "nothing": return card.job.whole ? "Nothing needs clearing" : "Not everything was looked at"
-            case "clearing": return "Freeing up space"
-            case "done": return "Freed up " + card.job.freed
-            case "failed": return card.carrying ? "Freeing up space carries on by itself" : card.pointless ? pointsAsk.heading : "Freeing up space didn't finish"
-            }
-            if (card.job.chosenKb > 0)
-                return "Up to " + card.job.chosenSize + " can come free" + (card.restoresChosen ? ", and more from restore points" : "")
-            return card.restoresChosen ? "Older restore points can be cleared" : "Pick what to clear"
+    // Each row's colour, the same in the jar, on the disk's bar and beside its
+    // name.
+    readonly property var hues: ({ pkgcache: "#5491CC", cache: "#E8755A", journal: "#E9B44C", orphans: "#9982BD", crashes: "#5BA67B", apps: "#C98B4E",
+                                   builds: "#3B70A6", trash: "#9BA1B1", restores: "#C3A9E6" })
+    function hue(item) { return card.hues[item.id] || "#7A639F" }
+
+    // What was on offer, kept as it goes: the jar's layers, each with its share
+    // still there. Clearing goes down the list, so they drain in that order.
+    property var offered: []
+    readonly property real going: card.offered.reduce((sum, item) => sum + (item.chosen ? item.kb : 0), 0)
+    readonly property real gone: card.stage === "done" ? card.going
+                               : card.stage === "clearing" && card.job.total > 0 ? card.going * Math.min(1, card.job.done / card.job.total) : 0
+    readonly property var layers: {
+        let left = card.gone
+        return card.offered.map(item => {
+            const from = item.chosen && card.stage !== "ready" ? Math.min(left, item.kb) : 0
+            left -= from
+            // Unticked, it stays on the computer and is out of the jar.
+            const out = !item.chosen && card.stage !== "done" ? item.kb : from
+            return { kb: item.kb, colour: card.hue(item), in: item.kb > 0 ? 1 - out / item.kb : 0 }
+        })
+    }
+    function keep() {
+        if (card.stage === "ready")
+            card.offered = card.items.filter(item => item.kb > 0)
+        else if (card.stage === "looking" || card.stage === "nothing")
+            card.offered = []
+    }
+    onItemsChanged: card.keep()
+    onStageChanged: card.keep()
+    Component.onCompleted: card.keep()
+
+    headingName: "spaceHeading"
+    heading: {
+        switch (card.stage) {
+        case "looking": return "Looking for space to free up"
+        case "nothing": return card.job.whole ? "Nothing needs clearing" : "Not everything was looked at"
+        case "clearing": return "Freeing up space"
+        case "done": return "Freed up " + card.job.freed
+        case "failed": return card.carrying ? "Freeing up space carries on by itself" : card.pointless ? pointsAsk.heading : "Freeing up space didn't finish"
         }
-        sub: {
-            switch (card.stage) {
-            case "looking": return "Old copies, logs, crash reports and leftovers. Nothing changes until you say."
-            case "nothing": return card.job.whole ? "There are no leftovers worth clearing." : "The computer was too busy. Try again in a moment."
-            case "clearing": return "You can keep working."
-            case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
-            case "ready":
-                if (card.job.listChanged !== "")
-                    return card.job.listChanged
-                break
-            case "done":
-                if (card.job.heldBack !== "")
-                    return card.job.heldBack
-                break
-            }
-            return (card.job.diskKb > 0 ? card.size(card.job.freeKb) + " free of " + card.size(card.job.diskKb) + "." : "")
-                + (card.stage === "ready" && !card.job.whole ? " The computer was too busy to look at everything." : "")
+        if (card.job.chosenKb > 0)
+            return "Up to " + card.job.chosenSize + " can come free" + (card.restoresChosen ? ", and more from restore points" : "")
+        return card.restoresChosen ? "Older restore points can be cleared" : "Pick what to clear"
+    }
+    sub: {
+        switch (card.stage) {
+        case "looking": return "Old copies, logs, crash reports and leftovers. Nothing changes until you say."
+        case "nothing": return card.job.whole ? "There are no leftovers worth clearing." : "The computer was too busy. Try again in a moment."
+        case "clearing": return "You can keep working."
+        case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
+        case "ready":
+            if (card.job.listChanged !== "")
+                return card.job.listChanged
+            break
+        case "done":
+            if (card.job.heldBack !== "")
+                return card.job.heldBack
+            break
         }
+        return card.stage === "done" ? "Nothing you made or saved was touched."
+             : "Apps, updates and your files stay." + (card.job.whole ? "" : " The computer was too busy to look at everything.")
+    }
+    working: card.stage === "looking" || card.job.pointsState === "repairing"
+    under: Column {
+        topPadding: 8
+        spacing: 12
+        Disk { visible: (card.stage === "ready" || card.stage === "done" || card.stage === "nothing") && card.job.diskKb > 0 }
+        CardProgress {
+            visible: card.stage === "clearing"
+            barObjectName: "spaceProgress"
+            done: card.job.done
+            total: card.job.total
+            now: card.job.now
+        }
+    }
+    underShown: card.job.diskKb > 0 || card.stage === "clearing"
+    buttons: {
+        if (card.pointless)
+            return pointsAsk.buttons
+        if (card.job.busy || card.stage === "looking")
+            return []
+        const close = { name: "spaceClose", text: card.stage === "ready" ? "Not now" : card.stage === "done" ? "Done" : "Close", main: card.stage === "done" }
+        if (card.stage === "ready")
+            return [{ name: "spaceButton", text: card.job.chosenKb > 0 && !card.restoresChosen ? "Free up " + card.job.chosenSize : "Free up space", main: true, off: !card.anyChosen }, close]
+        return card.stage === "failed" && !card.carrying ? [{ name: "spaceAgain", text: "Try again", main: true }, close] : [close]
+    }
+    onActed: name => {
+        switch (name) {
+        case "spaceButton": return card.job.start()
+        case "spaceAgain": return card.job.check()
+        case "spaceClose": return card.job.close()
+        }
+        pointsAsk.act(name)
+    }
+
+    // What can go, in a jar.
+    picture: SpacePicture {
+        clock: card.clock
+        layers: card.layers
+        quick: card.stage === "clearing"
     }
 
     // The disk: what is used, what the ticked rows free, and what is free.
-    Item {
-        objectName: "spaceBar"
-        visible: (card.stage === "ready" || card.stage === "done") && card.job.diskKb > 0
-        width: card.innerWidth
-        height: 14
+    component Disk: Column {
+        width: parent ? parent.width : 0
+        spacing: 8
         Rectangle {
             id: track
-            anchors.fill: parent
-            radius: 7
-            color: theme.soft(card.tone, 0.08)
-            border.width: 1
-            border.color: theme.hairline
+            objectName: "spaceBar"
+            width: parent.width
+            height: 12
+            radius: 6
+            color: theme.chip
             clip: true
             Rectangle {
                 id: used
                 height: parent.height
                 width: parent.width * Math.max(0, Math.min(1, 1 - card.job.freeKb / card.job.diskKb))
-                radius: 7
-                color: theme.edge
+                radius: 6
+                color: theme.quiet
                 Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
             }
             // The ticked ones, at the end of what is used, each in its colour.
@@ -94,34 +158,58 @@ CardFrame {
                 Repeater {
                     model: card.items.filter(i => i.chosen && i.kb > 0)
                     Rectangle {
+                        required property var modelData
                         height: track.height
-                        width: Math.max(3, track.width * modelData.kb / card.job.diskKb)
-                        color: theme.hue(modelData.tone)
-                        Behavior on width { NumberAnimation { duration: 200 } }
+                        width: track.width * modelData.kb / card.job.diskKb
+                        color: card.hue(modelData)
                     }
                 }
             }
         }
+        Item {
+            width: parent.width
+            height: freeText.implicitHeight
+            Text {
+                id: freeText
+                textFormat: Text.PlainText
+                text: card.size(card.job.freeKb) + " free of " + card.size(card.job.diskKb)
+                color: theme.text
+                font.pixelSize: 15
+            }
+            Text {
+                visible: card.stage === "ready" && card.job.chosenKb > 0 && freeText.implicitWidth + implicitWidth + 12 < parent.width
+                anchors.right: parent.right
+                textFormat: Text.PlainText
+                text: card.size(card.job.freeKb + card.job.chosenKb) + " after"
+                color: theme.quiet
+                font.pixelSize: 15
+            }
+        }
     }
 
-    // Looking: soft bars where the list will be.
-    CardLooking {
+    LookingTile {
         visible: card.stage === "looking"
-        width: card.innerWidth
+    }
+    RestorePointChoice {
+        id: pointsAsk
+        job: card.job
+        points: card.pointless ? card.job.pointsState : ""
     }
 
-    Column {
+    Tile {
         objectName: "spaceItems"
-        visible: card.stage === "ready"
-        width: card.innerWidth
-        spacing: 8
+        visible: card.stage === "ready" && card.items.length > 0
+        title: "What can go"
         Repeater {
             model: card.stage === "ready" ? card.items : []
             CardRow {
+                required property var modelData
                 objectName: "space-" + modelData.id
                 checkable: true
                 checked: modelData.chosen
-                tone: theme.hue(modelData.tone)
+                tone: theme.text
+                swatch: modelData.kb > 0 ? card.hue(modelData) : "transparent"
+                swatches: true
                 title: modelData.title
                 detail: modelData.detail
                 trailing: modelData.size
@@ -133,168 +221,98 @@ CardFrame {
         }
     }
 
-    // The apps the person added, at the end and never ticked: freeing up
-    // space never removes an app. A tap opens Your apps.
-    CardRow {
-        objectName: "spaceYours"
-        visible: (card.stage === "ready" || card.stage === "nothing") && card.job.yoursKb > 0
-        width: card.innerWidth
-        icon: Icons.apps
-        title: "Your apps"
-        detail: "Apps you added take " + card.job.yoursSize + ". See which, biggest first."
-        trailing: card.job.yoursSize
-        opens: true
-        onClicked: helpers.openChore("apps")
-    }
-
-    // Downloads and the Desktop, last and never ticked: the person's own
-    // files go only from Tidy up Downloads, to the Trash, file by file.
-    CardRow {
-        objectName: "spaceTidy"
-        visible: card.stage === "ready" || card.stage === "nothing"
-        width: card.innerWidth
-        icon: Icons.tidy
-        title: "Tidy up Downloads"
-        detail: "Old downloads and copies, to the Trash"
-        opens: true
-        onClicked: helpers.openChore("tidy")
-    }
-
     // Parts nothing uses, once ticked: every package that will be removed,
-    // by name, before the button is tapped. Nothing else goes with them.
-    Column {
+    // by name, before the button is pressed. Nothing else goes with them.
+    Tile {
         id: removal
+        objectName: "spaceRemoveList"
         readonly property var orphans: card.items.find(i => i.id === "orphans" && i.chosen)
         readonly property var names: orphans ? orphans.list.split("\n").filter(n => n !== "") : []
         visible: card.stage === "ready" && removal.names.length > 0
-        width: card.innerWidth
-        spacing: 6
-        Text {
-            textFormat: Text.PlainText
-            text: removal.names.length === 1 ? "This package will be removed" : "These " + removal.names.length + " packages will be removed"
-            color: theme.quiet
-            font.pixelSize: 13
-            font.weight: Font.Medium
-        }
-        Rectangle {
-            objectName: "spaceRemoveList"
-            width: card.innerWidth
-            height: Math.min(removeColumn.implicitHeight, 220) + 16
-            radius: theme.cardRadius
-            color: theme.sheet
-            border.width: 1
-            border.color: theme.line
-            Flickable {
-                id: removeScroller
-                x: 14; y: 8
-                width: parent.width - 28
-                height: parent.height - 16
-                contentWidth: width
-                contentHeight: removeColumn.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                interactive: contentHeight > height
-                WheelScroll { flickable: removeScroller }
-                Column {
-                    id: removeColumn
-                    width: removeScroller.width
-                    Repeater {
-                        model: removal.names
-                        Text {
-                            width: removeColumn.width
-                            height: 26
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                            textFormat: Text.PlainText
-                            text: modelData
-                            color: theme.text
-                            font.family: theme.mono
-                            font.pixelSize: 13
-                        }
-                    }
-                }
+        title: removal.names.length === 1 ? "This package will be removed" : "These " + removal.names.length + " packages will be removed"
+        ListView {
+            id: nameList
+            x: 8
+            width: parent.width - 16
+            height: Math.min(contentHeight, 220)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            model: removal.names
+            WheelScroll { flickable: nameList }
+            delegate: Text {
+                required property string modelData
+                width: ListView.view.width
+                height: 26
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                text: modelData
+                color: theme.text
+                font.family: theme.mono
+                font.pixelSize: 13
             }
         }
     }
-
-    Flow {
+    TileGrid {
         visible: card.stage === "ready"
-        width: card.innerWidth
-        spacing: 18
-        CardFact {
+        FactTile {
             visible: card.job.needsPassword
             icon: Icons.lock
-            label: "Needs your password"
+            title: "Needs your password"
+            detail: "Once"
         }
-        CardFact {
+        FactTile {
             visible: card.items.some(i => i.id === "orphans" && i.chosen)
             icon: Icons.shield
-            label: card.job.takesPoints ? "Restore point first" : "No restore point"
+            title: card.job.takesPoints ? "Restore point first" : "No restore point"
+            detail: card.job.takesPoints ? "So you can go back" : "This computer doesn't take them"
             tone: card.job.takesPoints ? theme.good : theme.warn
         }
     }
 
-    CardProgress {
-        visible: card.stage === "clearing"
-        barObjectName: "spaceProgress"
-        tone: card.tone
-        done: card.job.done
-        total: card.job.total
-        now: card.job.now
+    // What the person unticked is still in the jar, and says so.
+    Tile {
+        objectName: "spaceKept"
+        visible: card.stage === "done" && kept.count > 0
+        title: "Still there, because you kept it"
+        Repeater {
+            id: kept
+            model: card.stage === "done" ? card.offered.filter(item => !item.chosen) : []
+            CardRow {
+                required property var modelData
+                swatch: card.hue(modelData)
+                title: modelData.title
+                detail: modelData.detail
+                trailing: modelData.size
+                tone: theme.quiet
+            }
+        }
     }
 
-    CardNote {
-        visible: card.stage === "done"
-        tone: theme.good
-        text: card.size(card.job.freeKb) + " is free now."
+    // What this never clears by itself: apps, and the person's own files.
+    Tile {
+        visible: card.stage === "ready" || card.stage === "nothing" || card.stage === "done"
+        title: "More room elsewhere"
+        CardRow {
+            objectName: "spaceYours"
+            visible: card.job.yoursKb > 0
+            icon: Icons.apps
+            title: "Your apps"
+            detail: "Apps you added take " + card.job.yoursSize + ". See which, biggest first."
+            opens: true
+            onClicked: helpers.openChore("apps")
+        }
+        CardRow {
+            objectName: "spaceTidy"
+            icon: Icons.tidy
+            title: "Tidy up Downloads"
+            detail: "Old downloads and copies, to the Trash"
+            opens: true
+            onClicked: helpers.openChore("tidy")
+        }
     }
-
-    Fold {
-        width: card.innerWidth
-        title: "Show what it did"
+    LogTile {
         body: card.stage === "done" || card.stage === "failed" ? card.job.log : ""
-    }
-
-    RestorePointChoice {
-        id: pointsAsk
-        job: card.job
-        tone: card.tone
-        visible: card.pointless
-    }
-
-    Flow {
-        width: card.innerWidth
-        spacing: 10
-        visible: !card.job.busy && !card.pointless
-        Pill {
-            objectName: "spaceButton"
-            visible: card.stage === "ready"
-            implicitHeight: 44
-            padding: 30
-            fontSize: 16
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            enabled: card.anyChosen
-            iconPath: Icons.drive
-            text: card.job.chosenKb > 0 && !card.restoresChosen ? "Free up " + card.job.chosenSize : "Free up space"
-            onClicked: card.job.start()
-        }
-        Pill {
-            visible: card.stage === "failed" && !card.carrying && !card.pointless
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Try again"
-            onClicked: card.job.check()
-        }
-        Pill {
-            objectName: "spaceClose"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: card.stage === "ready" ? "Not now" : "Close"
-            onClicked: card.job.close()
-        }
     }
 }

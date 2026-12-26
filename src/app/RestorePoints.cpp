@@ -322,7 +322,7 @@ QStringList RestorePoints::steps() const
     // Trying one takes only the startup menu; keeping it takes a tool for it.
     const QString keep = m_look.keepTool.isEmpty()
         ? QStringLiteral("To keep it, restart normally and install Btrfs Assistant: it puts a restore point back.")
-        : QStringLiteral("If it's right, open %1 again and tap Keep this.").arg(productName());
+        : QStringLiteral("If it's right, open %1 again and press Keep this.").arg(productName());
     if (m_look.menu == QLatin1String("limine"))
         return {QStringLiteral("Restart the computer."),
                 QStringLiteral("In the startup menu, open Snapshots."), which,

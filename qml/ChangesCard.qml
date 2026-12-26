@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
+import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The What changed card: the last two weeks on this computer, a day at a
 // time, each change with the way back that fits it (src/app/RecentChanges.h).
-CardFrame {
+HelperPage {
     id: card
     objectName: "changesCard"
     readonly property var job: helpers.recent
@@ -12,8 +13,21 @@ CardFrame {
     readonly property var items: card.job.items
     readonly property var latest: card.job.latest
     property bool all: false
-    readonly property var shown: card.all ? card.items : card.items.slice(0, 8)
-    hue: "pink"
+    // One day alone, picked on the calendar, as yyyy-MM-dd.
+    property string day: ""
+    readonly property var picked: card.day === "" ? card.items : card.items.filter(item => item.date === card.day)
+    readonly property var shown: card.all || card.day !== "" ? card.picked : card.items.slice(0, 8)
+    // What is shown, a day at a time.
+    readonly property var shownDays: {
+        const days = []
+        for (const item of card.shown) {
+            if (days.length === 0 || days[days.length - 1].day !== item.day)
+                days.push({ day: item.day, items: [] })
+            days[days.length - 1].items.push(item)
+        }
+        return days
+    }
+    readonly property bool still: card.stage !== "looking" && card.stage !== "working"
 
     // The row whose description was copied last, to say so for a moment.
     property string copied: ""
@@ -75,7 +89,77 @@ CardFrame {
             card.job.goBack(item.id)
     }
 
-    onStageChanged: if (card.stage !== "ready") card.confirming = null
+    onStageChanged: {
+        if (card.stage !== "ready")
+            card.confirming = null
+        if (card.stage === "looking")
+            card.day = ""
+    }
+
+    headingName: "changesHeading"
+    heading: card.asking ? card.confirming.confirmTitle
+           : card.stage === "looking" ? "Looking at what changed"
+           : card.stage === "working" ? card.job.now
+           : card.stage === "nothing" ? (card.job.whole ? "Nothing changed lately" : "Not everything was looked at")
+           : card.day !== "" && card.picked.length > 0 ? card.picked[0].day
+           : card.latest.title !== undefined ? "Your last change: " + card.latest.title
+           : "The last two weeks"
+    sub: card.asking ? card.confirming.confirmSub
+       : card.stage === "looking" ? "The last two weeks. It only reads; nothing changes."
+       : card.stage === "working" ? "This takes a moment. What changed looks again when it's done."
+       : card.stage === "nothing" ? (card.job.whole ? "No updates, installs, settings or stopped services in the last two weeks." : "Nothing was found in what was.")
+       : card.day !== "" ? (card.picked.length === 1 ? "1 change." : card.picked.length + " changes.")
+       : card.latest.title !== undefined ? card.latest.day + ". Undo puts it back as it was. Everything else from the last two weeks is here too."
+       : "Newest first. Each has its way back."
+    working: !card.still
+    buttons: {
+        if (card.asking) {
+            const ways = [{ name: "changesDoIt", text: "Do it", main: true, off: helpers.changing || helpers.choreBusy }]
+            if (card.confirming.page !== "")
+                ways.push({ name: "changesShowMe", text: "Show me how instead" })
+            return ways.concat([{ name: "changesNotNow", text: "Not now" }])
+        }
+        if (!card.still)
+            return []
+        const close = { name: "changesClose", text: "Close" }
+        if (card.day !== "")
+            return [{ name: "changesEveryDay", text: "Show every day" }, close]
+        const again = { name: "changesAgain", text: "Look again" }
+        return card.stage === "ready" && card.latest.title !== undefined
+            ? [{ name: "changesUndoLatest", text: "Undo it", main: true, off: helpers.changing }, again, close] : [again, close]
+    }
+    onActed: name => {
+        switch (name) {
+        case "changesDoIt": return card.doIt()
+        case "changesShowMe":
+            card.job.openSettings(card.confirming.page)
+            card.confirming = null
+            return
+        case "changesNotNow": card.confirming = null; return
+        case "changesEveryDay": card.day = ""; return
+        case "changesUndoLatest": return helpers.undoChange(card.latest.change)
+        case "changesAgain": return card.job.check()
+        case "changesClose": return card.job.close()
+        }
+    }
+
+    // A dot for each change, on its day.
+    readonly property var hues: ({ own: "#6E8EF5", update: "#4C7DF0", install: "#3E8F7F", remove: "#E8755A", apps: "#3E8F7F",
+                                   settings: "#8E7BE0", service: "#E0A93B", restart: "#E0A93B" })
+    picture: ChangesPicture {
+        clock: card.clock
+        picked: card.asking ? card.confirming.date : card.day
+        marks: {
+            const marks = ({})
+            for (const item of card.stage === "ready" ? card.items : [])
+                marks[item.date] = (marks[item.date] || []).concat([card.hues[item.kind] || "#8E7BE0"])
+            return marks
+        }
+        onDayPicked: date => {
+            card.confirming = null
+            card.day = date
+        }
+    }
 
     // The clipboard, through an edit nobody sees.
     TextEdit {
@@ -88,190 +172,82 @@ CardFrame {
         onTriggered: card.copied = ""
     }
 
-    CardHead {
-        headingObjectName: "changesHeading"
-        tone: card.tone
-        icon: card.asking ? card.iconFor(card.confirming.kind) : Icons.undo
-        spinning: card.stage === "looking" || card.stage === "working"
-        heading: card.asking ? card.confirming.confirmTitle
-               : card.stage === "looking" ? "Looking at what changed"
-               : card.stage === "working" ? card.job.now
-               : card.stage === "nothing" ? (card.job.whole ? "Nothing changed lately" : "Not everything was looked at")
-               : card.latest.title !== undefined ? "Your last change: " + card.latest.title
-               : "What changed lately"
-        sub: card.asking ? card.confirming.confirmSub
-           : card.stage === "looking" ? "The last two weeks. It only reads; nothing changes."
-           : card.stage === "working" ? "This takes a moment. What changed looks again when it's done."
-           : card.stage === "nothing" ? (card.job.whole ? "No updates, installs, settings or stopped services in the last two weeks." : "Nothing was found in what was.")
-           : card.latest.title !== undefined ? card.latest.day + ". Undo puts it back as it was; below is everything else from the last two weeks."
-           : "The last two weeks, newest first. Each has its way back."
-    }
-
-    CardNote {
+    NoteTile {
         objectName: "changesNotice"
-        visible: card.job.notice !== "" && !card.asking && card.stage !== "looking" && card.stage !== "working"
-        tone: card.tone
+        visible: card.job.notice !== "" && !card.asking && card.still
+        tone: theme.accent
         text: card.job.notice
     }
 
+    StepTile {
+        visible: card.stage === "nothing" && card.job.whole
+        title: "What shows here"
+        steps: ["Updates, and apps you install or remove.", "Settings you change, such as a screen's scale or a shortcut.", "Anything that stops working by itself. Each comes with its way back."]
+    }
+
     // Before a way back is taken: what it does, exactly, and the choice.
-    Column {
-        objectName: "changesConfirm"
+    CardRow {
         visible: card.asking
-        width: card.innerWidth
-        spacing: 8
+        icon: card.asking ? card.iconFor(card.confirming.kind) : ""
+        title: card.asking ? card.confirming.title : ""
+        detail: card.asking ? card.confirming.detail : ""
+    }
+    Tile {
+        objectName: "changesConfirm"
+        visible: card.asking && card.confirming.confirmLines.length > 0
+        title: "What this does"
         Repeater {
             model: card.asking ? card.confirming.confirmLines : []
             // "What\nwhat it means", as a row's title and its line under it.
             CardRow {
-                width: card.innerWidth
+                required property string modelData
                 title: modelData.split("\n")[0]
                 detail: modelData.split("\n").slice(1).join(" ")
             }
         }
-        Fold {
-            width: card.innerWidth
-            body: card.asking ? card.confirming.exact.join("\n") : ""
-        }
     }
-    Flow {
-        visible: card.asking
-        width: card.innerWidth
-        spacing: 8
-        Pill {
-            objectName: "changesDoIt"
-            filled: true
-            tone: card.tone
-            toneInk: theme.hueInk
-            enabled: !helpers.changing && !helpers.choreBusy
-            text: "Do it"
-            onClicked: card.doIt()
-        }
-        Pill {
-            objectName: "changesShowMe"
-            visible: card.asking && card.confirming.page !== ""
-            text: "Show me how instead"
-            onClicked: {
-                card.job.openSettings(card.confirming.page)
-                card.confirming = null
-            }
-        }
-        Pill {
-            objectName: "changesNotNow"
-            text: "Not now"
-            onClicked: card.confirming = null
-        }
+    LogTile {
+        label: "Show details"
+        body: card.asking ? card.confirming.exact.join("\n") : ""
     }
 
-    CardProgress {
-        visible: card.stage === "working"
-        barObjectName: "changesProgress"
-        tone: card.tone
-        total: 0
-        now: card.job.now
-    }
-
-    Pill {
-        objectName: "changesUndoLatest"
-        visible: card.stage === "ready" && !card.asking && card.latest.title !== undefined
-        implicitHeight: 44
-        padding: 16
-        fontSize: 16
-        filled: true
-        tone: card.tone
-        toneInk: theme.hueInk
-        iconPath: Icons.undo
-        enabled: !helpers.changing
-        text: "Undo it"
-        onClicked: helpers.undoChange(card.latest.change)
-    }
-
-    Column {
+    LookingTile {
         visible: card.stage === "looking"
-        width: card.innerWidth
-        spacing: 8
-        Repeater {
-            model: 3
-            Rectangle {
-                width: card.innerWidth
-                height: 56; radius: theme.cardRadius
-                color: theme.inset
-                SequentialAnimation on opacity {
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 0.5; to: 1; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1; to: 0.5; duration: 700; easing.type: Easing.InOutSine }
-                }
-            }
-        }
+        rows: 6
     }
 
-    Column {
-        objectName: "changesItems"
-        visible: card.stage === "ready" && !card.asking
-        width: card.innerWidth
-        spacing: 8
-        Repeater {
-            model: card.stage === "ready" ? card.shown : []
-            Column {
-                width: card.innerWidth
-                spacing: 8
-                // The day, above its first change.
-                Text {
-                    visible: index === 0 || card.shown[index - 1].day !== modelData.day
-                    topPadding: index === 0 ? 0 : 8
-                    textFormat: Text.PlainText
-                    text: modelData.day
-                    color: theme.quiet
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                }
+    // The days, newest first, each a tile of its own.
+    Repeater {
+        model: card.stage === "ready" && !card.asking ? card.shownDays : []
+        Tile {
+            required property var modelData
+            title: modelData.day
+            Repeater {
+                model: modelData.items
                 CardRow {
+                    required property var modelData
                     objectName: "change-" + modelData.id
                     // A change with no way back is copied, to ask someone about.
                     readonly property bool asks: modelData.action === "ask" && modelData.help !== ""
-                    readonly property bool opensOther: modelData.action === "restore"
                     readonly property bool canAct: modelData.action !== "" && modelData.action !== "ask"
                                                     && (modelData.action !== "undo" || !helpers.changing)
-                    tone: modelData.kind === "service" || modelData.kind === "restart" ? theme.warn : card.tone
+                    standing: modelData.kind === "service" || modelData.kind === "restart" ? "warn" : ""
                     icon: card.iconFor(modelData.kind)
                     title: modelData.title
                     detail: modelData.detail
-                    trailing: opensOther && canAct ? modelData.actionLabel : ""
-                    opens: opensOther && canAct
-                    button: asks ? (card.copied === modelData.id ? "Copied" : "Copy for help")
-                          : canAct && !opensOther ? modelData.actionLabel : ""
+                    button: asks ? (card.copied === modelData.id ? "Copied" : "Copy for help") : canAct ? modelData.actionLabel : ""
                     buttonQuiet: asks
                     onClicked: card.act(modelData)
                 }
             }
         }
-        Pill {
-            visible: !card.all && card.items.length > 8
-            implicitHeight: 40
-            text: "Show " + (card.items.length - 8) + " more"
-            onClicked: card.all = true
-        }
     }
-
-    Flow {
-        width: card.innerWidth
-        spacing: 10
-        visible: card.stage !== "looking" && card.stage !== "working" && !card.asking
-        Pill {
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            iconPath: Icons.refresh
-            text: "Look again"
-            onClicked: card.job.check()
-        }
-        Pill {
-            objectName: "changesClose"
-            implicitHeight: 44
-            padding: 16
-            fontSize: 15
-            text: "Close"
-            onClicked: card.job.close()
-        }
+    CardRow {
+        objectName: "changesMore"
+        visible: card.stage === "ready" && !card.asking && card.day === "" && !card.all && card.items.length > 8
+        icon: Icons.history
+        title: "Show " + (card.items.length - 8) + " more"
+        opens: true
+        onClicked: card.all = true
     }
 }

@@ -7,6 +7,8 @@
 
 #include <QDateTime>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
 #include <QMap>
 #include <QProcess>
 #include <QRegularExpression>
@@ -89,8 +91,51 @@ void Chore::appendLog(const QString &line)
 {
     m_log += line + QLatin1Char('\n');
     // The fold holds the end of it.
-    if (m_log.size() > 20000)
-        m_log = m_log.right(16000);
+    if (m_log.size() > 20000) {
+        // From a whole line on: half an address isn't known for one.
+        const qsizetype next = m_log.indexOf(QLatin1Char('\n'), m_log.size() - 16000);
+        m_log = m_log.mid(next + 1);
+    }
+}
+
+QString Chore::logToShare() const
+{
+    return toShare(m_log, QDir::homePath(), updateKey(QStringLiteral("/etc/pacman.d/shuffle-source")));
+}
+
+QString Chore::updateKey(const QString &source)
+{
+    QFile file(source);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    static const QRegularExpression server(QStringLiteral(R"(^Server *= *[^\s:]+://[^/\s]*/([A-Za-z0-9-]{8,64})/)"),
+                                           QRegularExpression::MultilineOption);
+    return server.match(QString::fromUtf8(file.readAll())).captured(1);
+}
+
+QString Chore::toShare(QString text, const QString &home, const QString &key)
+{
+    if (!key.isEmpty())
+        text.replace(key, QStringLiteral("[key]"), Qt::CaseInsensitive);
+    // Shuffle's updates come from an address that holds the person's key and
+    // their PC's number, and any other server's may hold a password.
+    static const QRegularExpression address(QStringLiteral(R"(\b([a-z][a-z0-9+.-]*://)(?:[^\s/'"<>]*@)?([^\s/'"<>?#@]+)[^\s'"<>]*)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression numbered(QStringLiteral(R"([^\s'"<>]*\bpc-[0-9a-f]{8,}[^\s'"<>]*)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression homes(QStringLiteral(R"(/home/[^\s/'":]+)"));
+    text.replace(address, QStringLiteral("\\1\\2/[left out]"));
+    text.replace(numbered, QStringLiteral("[address left out]"));
+    if (home.size() > 1) {
+        text.replace(QRegularExpression(QRegularExpression::escape(home) + QStringLiteral(R"((?![\w.-]))")), QStringLiteral("~"));
+        // "root" is on every computer, and says nothing about the person.
+        const QString name = home.section(QLatin1Char('/'), -1);
+        if (name.size() > 1 && name != QLatin1String("root"))
+            text.replace(QRegularExpression(QStringLiteral(R"((?<![\w-])%1(?![\w-]))").arg(QRegularExpression::escape(name))),
+                         QStringLiteral("[name]"));
+    }
+    text.replace(homes, QStringLiteral("/home/[name]"));
+    return text;
 }
 
 void Chore::close()
@@ -244,6 +289,7 @@ Chore::Step Chore::pacmanStep(const QString &line, int done, int total)
     m = working.match(trimmed);
     if (m.hasMatch()) {
         step.counts = true;
+        step.name = m.captured(2);
         const QString verb = m.captured(1) == QLatin1String("removing") ? QStringLiteral("Removing")
                                                                           : QStringLiteral("Installing");
         step.now = total > 0 ? QStringLiteral("%1 %2 of %3: %4").arg(verb).arg(done + 1).arg(total).arg(m.captured(2))
