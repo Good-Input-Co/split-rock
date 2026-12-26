@@ -77,11 +77,10 @@ QString Core::saveLayout(const QString &name, const QString &groupsJson, bool at
     int apps = 0;
     for (const LayoutGroup &group : saved.groups)
         apps += int(group.apps.size());
-    write(QStringLiteral("%1  Saved %2: %3 in %4 %5%6.")
+    write(QStringLiteral("%1  Saved %2: %3 in %4 %5.")
               .arg(LayoutsTitle, saved.name, appsCount(apps))
               .arg(saved.groups.size())
-              .arg(saved.groups.size() == 1 ? QStringLiteral("group") : QStringLiteral("groups"),
-                   saved.atSignIn ? QStringLiteral(", opening when you sign in") : QString()));
+              .arg(saved.groups.size() == 1 ? QStringLiteral("group") : QStringLiteral("groups")));
     Q_EMIT layoutsChanged();
     return saved.id;
 }

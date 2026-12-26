@@ -2206,7 +2206,7 @@ private Q_SLOTS:
         // The settings Core reads at the top of the file are untouched.
         QCOMPARE(d.core->notice(), 60);
         QVERIFY(d.logbook().contains(QStringLiteral("Layouts  Saved Coding: 3 apps in 2 groups.")));
-        QVERIFY(d.logbook().contains(QStringLiteral("Layouts  Saved Reading: 1 app in 1 group, opening when you sign in.")));
+        QVERIFY(d.logbook().contains(QStringLiteral("Layouts  Saved Reading: 1 app in 1 group.")));
         QVERIFY(d.logbook().contains(QStringLiteral("Layouts  Removed coding.")));
     }
 

@@ -94,7 +94,7 @@ const QCommandLineOption queryOption(QStringLiteral("query"),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
-                                                   "changes, restore, tidy, bring or pc."),
+                                                   "protector, changes, restore, tidy, bring, pc, report or appstore."),
                                     QStringLiteral("name"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));
@@ -144,7 +144,8 @@ int healthReport(int argc, char **argv, bool facts)
         std::fputs("Health check: the look stopped before its end.\n", stderr);
         return 1;
     }
-    const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook());
+    const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook()
+                                                               + splitrock::HealthCheck::securityLook());
     const QString printed = facts ? splitrock::HealthCheck::facts(items) : splitrock::HealthCheck::report(items);
     std::fputs(printed.toUtf8().constData(), stdout);
     return 0;
