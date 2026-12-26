@@ -489,14 +489,17 @@ def sweep(files):
     """What the power going leaves of a file that had just got its name on a
     FAT drive: the name, with nothing in it. restic then opens no date at all,
     though every finished one is whole."""
+    found = False
     for kind in ("snapshots", "index", "locks", "keys"):
         try:
             for one in os.scandir(os.path.join(files, kind)):
                 if one.is_file(follow_symlinks=False) and one.stat(follow_symlinks=False).st_size == 0:
                     os.unlink(one.path)
+                    found = True
         except OSError:
             # A drive that can only be read, say. What there is to say comes next.
             pass
+    return found
 
 
 def answers(backup):
@@ -560,7 +563,7 @@ class Restic:
     def __init__(self, backup, secret):
         self.backup, self.secret = backup, secret
         self.files = os.path.join(backup, "files")
-        sweep(self.files)
+        self.swept = sweep(self.files)
 
     def max_unused(self, most):
         """How much that no date needs may stay on the drive. Packing the rest
@@ -568,7 +571,8 @@ class Restic:
         whole before the old one goes, which FAT can't promise."""
         return "unlimited" if kind_of(self.backup) in ("vfat", "msdos") else most
 
-    def run(self, *arguments, each=None, whole=None, new_secret=None, watch_room=False, spots=False):
+    def run(self, *arguments, each=None, whole=None, new_secret=None, watch_room=False, spots=False,
+            folder=None):
         """Runs restic to its end. Its lines go to each as they come, or
         into whole as they are. Returns its exit code and what went wrong:
         [(item, words)]. With spots, a piece the drive can't read ends it as a
@@ -599,7 +603,7 @@ class Restic:
         environment.update(RESTIC_PROGRESS_FPS="2", LC_ALL="C.UTF-8")
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    pass_fds=ends, env=environment, start_new_session=True,
-                                   preexec_fn=settle_in)
+                                   preexec_fn=settle_in, cwd=folder)
         for end in ends:
             os.close(end)
         wrong, why, refusal, over, spot = [], [""], [""], threading.Event(), [""]
@@ -778,9 +782,31 @@ class Restic:
                     except OSError:
                         pass
 
+    def mend(self, broken):
+        """Puts right what can be: the list of what is where, and pieces that
+        went bad, which this backup then puts in again from the files here."""
+        code, wrong = self.run("check")
+        if not code and not broken:
+            return
+        self.run("repair", "index")
+        broken = sorted(set(broken) | broken_in(wrong))[:500]
+        if broken:
+            # restic puts its own copies of them in the folder it runs in.
+            folder = os.path.join(KEPT, "around")
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            try:
+                self.run("repair", "packs", *broken, folder=folder)
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+
     def sound(self, *how):
         code, _ = self.run("check", *how)
         return code == 0
+
+
+def broken_in(wrong):
+    """The pieces restic says are broken."""
+    return {piece for _, words in wrong for piece in re.findall(r"\bpack ([0-9a-f]{64})", words)}
 
 
 def restic_runs_as(number):
@@ -872,7 +898,15 @@ def opened(backup):
     note = remembered()
     if not known["id"] and note and here(note) == backup:
         known["id"] = note["id"]
-    return known, Restic(backup, own_key(known["id"]) or asked_password())
+    theirs = Restic(backup, own_key(known["id"]) or asked_password())
+    if theirs.swept:
+        # The list of what is where may have been among it.
+        try:
+            theirs.run("repair", "index")
+        except Refused as refused:
+            if refused.why == "password":
+                raise
+    return known, theirs
 
 
 # -------------------------------------------------------------- setting up
@@ -1189,13 +1223,14 @@ def run_backup():
 
 def back_up(note, ours, unclean):
     ours.tidy_locks()
+    # What a check found broken would be taken for good, and left out again.
+    unclean = unclean or ours.swept or note.get("sound") is False
     if unclean:
         # The last one was cut short. What it left half written is put in
         # order first; the dates before it are whole either way.
         say(step="mend")
         ours.clear_halves()
-        if not ours.sound():
-            ours.run("repair", "index")
+        ours.mend(note.get("broken") or [])
     usual, apart = kept_out()
     found = {}
     left_out = [x for one in usual for x in ("--exclude", HOME + "/" + one)] \
@@ -1227,7 +1262,8 @@ def back_up(note, ours, unclean):
             "size": found.get("total_bytes_processed", 0), "added": found.get("data_added_packed", 0),
             "missed": len(missed)}
     # From here the date is safe; thinning out old ones can be cut short.
-    remember(note, unclean=False, failed="", reached=None, last=last, missed=missed[:1000])
+    remember(note, unclean=False, failed="", reached=None, last=last, missed=missed[:1000],
+             **({"sound": None, "broken": []} if note.get("sound") is False else {}))
     try:
         write_about(ours.backup, dict(read_json(os.path.join(ours.backup, "about.json")), last=now))
         thin_out(note, ours)
@@ -1275,11 +1311,15 @@ def remove(dates):
             raise Refused("newest", "The newest backup always stays.")
         free = room_on(ours.backup)
         ours.clear_halves()
+        # Cut short here, the next backup looks the drive over first.
+        unclean = note.get("unclean")
+        remember(note, unclean=True)
         code, _ = ours.run("forget", *sorted(chosen))
         if code == 0:
             code, _ = ours.run("prune", "--max-unused", ours.max_unused("0"))
         if code:
             raise Refused("failed")
+        remember(note, unclean=unclean)
     say(removed=len(chosen), freed=max(0, room_on(ours.backup) - free))
 
 
@@ -1310,7 +1350,9 @@ def check(everything):
         code, wrong = ours.around_spots("check", *(["--read-data"] if everything else []))
         good = code == 0
         lost = [] if good else unreadable(ours, " ".join(words for _, words in wrong))
-        remember(note, checked=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), sound=good, lost=lost)
+        broken = [] if good else sorted(broken_in(wrong))[:500]
+        remember(note, checked=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), sound=good, lost=lost,
+                 broken=broken)
     if not good:
         raise Refused("damaged")
     say(sound=True)
