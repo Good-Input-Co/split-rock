@@ -1352,7 +1352,7 @@ private Q_SLOTS:
         QStringList listed;
         // Protector and Report a problem only where they are set up, as in Search.
         QVERIFY(!isShown(window.get(), QStringLiteral("menu-protector")));
-        for (const char *id : {"update", "health", "changes", "restore", "install", "apps", "space", "tidy", "bring", "pc"}) {
+        for (const char *id : {"update", "health", "changes", "restore", "backup", "install", "apps", "space", "tidy", "bring", "pc"}) {
             if (isShown(window.get(), QLatin1String("menu-") + QLatin1String(id)))
                 listed << QLatin1String(id);
         }
