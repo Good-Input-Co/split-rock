@@ -21,6 +21,11 @@ Item {
     property int wrong: 0
     property string name
 
+    // Off until the card knows how the backup is, so it opens on that rather
+    // than playing how it got there.
+    property bool settled: false
+    readonly property bool moves: settled && !clock.still
+
     readonly property var day: clock.day
     readonly property bool shut: pose === "done" || pose === "bad" || pose === "away"
     readonly property bool away: pose === "away"
@@ -35,7 +40,7 @@ Item {
         zoom: picture.unit
     }
     component Fade: Behavior {
-        enabled: !picture.clock.still
+        enabled: picture.moves
         NumberAnimation { duration: 300 }
     }
 
@@ -48,9 +53,9 @@ Item {
         property real size: picture.away ? 0.2 : 1
         readonly property real lean: picture.shut ? -0.8 + 1.6 * picture.clock.sway(5) : 0
         readonly property real lift: picture.shut ? 2 * picture.clock.sway(5) : 0
-        Behavior on x { enabled: !picture.clock.still; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
-        Behavior on y { enabled: !picture.clock.still; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
-        Behavior on size { enabled: !picture.clock.still; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
+        Behavior on x { enabled: picture.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
+        Behavior on y { enabled: picture.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
+        Behavior on size { enabled: picture.moves; NumberAnimation { duration: 1500; easing.type: Easing.InOutCubic } }
     }
     component Afloat: Item {
         transform: [
@@ -112,14 +117,18 @@ Item {
                 readonly property var at: inside ? Art.PACKED[index] : Art.WAITING[index]
                 drawing: modelData
                 box: Qt.rect(-2, -2, 50, 48)
-                x: at[0] - 2 + (inside ? boat.x : 0)
-                y: at[1] - 2 + (inside ? boat.y : 0)
+                x: at[0] - 2
+                y: at[1] - 2
+                // What is in the boat moves with it, not after it.
+                property real aboard: inside ? 1 : 0
+                Behavior on aboard { enabled: picture.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
+                transform: Translate { x: thing.aboard * boat.x; y: thing.aboard * boat.y }
                 rotation: at[2]
                 transformOrigin: Item.TopLeft
                 visible: !picture.shut
-                Behavior on x { enabled: !picture.clock.still && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
-                Behavior on y { enabled: !picture.clock.still && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
-                Behavior on rotation { enabled: !picture.clock.still && thing.visible; NumberAnimation { duration: 900 } }
+                Behavior on x { enabled: picture.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
+                Behavior on y { enabled: picture.moves && thing.visible; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
+                Behavior on rotation { enabled: picture.moves && thing.visible; NumberAnimation { duration: 900 } }
             }
         }
         Afloat {

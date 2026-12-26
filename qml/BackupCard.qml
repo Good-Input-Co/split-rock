@@ -189,8 +189,14 @@ HelperPage {
             }
             return ""
         }
-        onWantedChanged: if (wanted !== "") held = wanted
-        Component.onCompleted: if (wanted !== "") held = wanted
+        function hold() {
+            if (wanted === "")
+                return
+            held = wanted
+            Qt.callLater(() => settled = true)
+        }
+        onWantedChanged: hold()
+        Component.onCompleted: hold()
         pose: held
         packed: {
             switch (card.stage) {
