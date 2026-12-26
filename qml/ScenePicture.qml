@@ -30,7 +30,7 @@ Item {
     readonly property var day: clock.day
     // How many pixels one unit of the drawing takes, and the part of the
     // drawing that shows.
-    readonly property real unit: Math.max(0.1, Math.min(width / 360, height / 340))
+    readonly property real unit: Math.max(0.1, Math.min(width / 360, height / (width > height * 1.3 ? 380 : 340)))
     readonly property rect view: Qt.rect(150 - width / unit / 2, 320 - height / unit, width / unit, height / unit)
     function shows(x, y, w, h) {
         return x < view.x + view.width && x + w > view.x && y < view.y + view.height && y + h > view.y

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import co.goodinput.scene
 import "qrc:/goodinput/scene"
 
@@ -13,9 +12,6 @@ Rectangle {
     property string title
     property string detail
     signal clicked()
-    Layout.fillWidth: true
-    Layout.fillHeight: true
-    Layout.preferredWidth: 1
     implicitHeight: view.height + words.implicitHeight + 22
     radius: theme.cardRadius
     color: area.pressed ? theme.line : area.containsMouse ? theme.tint(theme.dark ? 0.18 : 0.13) : theme.cell

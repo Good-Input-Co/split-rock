@@ -21,11 +21,18 @@ This page names only Split Rock's own parts, each a pick from those layers.
 - Keyboard focus is a 2 px ring of the ink, 3 px outside the pill; a row
   as wide as its list wears it on its own edge.
 - The lighthouse mark and the app icon keep their own drawing.
-- Every Helper is a page (`qml/HelperPage.qml`): its picture, headline and
-  buttons in one panel, a third of the width, and its tiles beside it. Under
-  760 wide it is one column with the buttons along the window's bottom edge, and
-  the picture gives up its room first; from 1500 wide its type and buttons are a
-  step larger.
+- Every Helper is a page (`qml/HelperPage.qml`): its picture across the top,
+  its headline under it and then its tiles, the same in every shape a window
+  takes. The picture scrolls away and the headline stays. The page is 1500 wide
+  at most. From 760 wide the buttons stand at the headline's right, where they
+  leave it room, and otherwise along the window's bottom edge; from 1400 wide
+  the tiles that say `second` have a column of their own; from 1500 wide type
+  and buttons are a step larger. A window too short for a picture has none.
+- The Helper's name in its window's bar opens the menu of them all
+  (`qml/HelperMenu.qml`), which changes the window to the one picked. While the
+  Helper there is changing something the others wait, and the menu says so.
+- A picture shows its last drawing until the next is ready, so it never goes
+  blank while its window is sized (`scene/Drawn.qml`).
 - A page is made of `Tile.qml`, a group with a name, holding `CardRow.qml` rows
   or, side by side in a `TileGrid.qml`, `GridCell.qml` cells; `FactTile.qml` is
   one thing to know, `StepTile.qml` numbered steps and `NoteTile.qml` a line to
