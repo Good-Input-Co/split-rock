@@ -408,7 +408,7 @@ QMap<QString, QStringList> Chore::sections(const QString &output)
 }
 
 void Chore::run(const QStringList &program, int timeLimit, std::function<void(int, const QString &)> done,
-                std::function<void(const QString &)> eachLine)
+                std::function<void(const QString &)> eachLine, AtTimeLimit atLimit)
 {
     // Nothing to start, as when the administrator's program can't be
     // trusted: told as a program that couldn't start would be, once the
@@ -475,11 +475,13 @@ void Chore::run(const QStringList &program, int timeLimit, std::function<void(in
     if (timeLimit > 0) {
         auto *limit = new QTimer(process);
         limit->setSingleShot(true);
-        connect(limit, &QTimer::timeout, process, [process] {
+        connect(limit, &QTimer::timeout, process, [process, atLimit] {
             process->setProperty("timedOut", true);
             // The whole group it started (setpgid above): a look's pipeline
             // went on running beside the next look otherwise (0.2.test4 W1).
-            if (const qint64 pid = process->processId(); pid > 0)
+            // Never for one that fetches: stopped dead, a fetch leaves its
+            // lock behind and, on a slow line, would never finish.
+            if (const qint64 pid = process->processId(); atLimit == AtTimeLimit::WholeGroup && pid > 0)
                 ::kill(-pid_t(pid), SIGKILL);
             process->kill();
         });

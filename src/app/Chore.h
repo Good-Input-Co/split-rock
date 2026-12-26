@@ -142,8 +142,13 @@ protected:
     // Runs a program; timeLimit in milliseconds, or none when 0 or less.
     // exitCode is -1 when it crashed or was stopped, -2 when it couldn't
     // start, as when the program is empty.
+    // At its time limit only the program itself is stopped, so a fetch it
+    // started finishes by itself and clears its own lock; with
+    // WholeGroup, as for a look that fetches nothing, everything it started
+    // goes with it.
+    enum class AtTimeLimit { ProgramOnly, WholeGroup };
     void run(const QStringList &program, int timeLimit, std::function<void(int exitCode, const QString &output)> done,
-             std::function<void(const QString &line)> eachLine = {});
+             std::function<void(const QString &line)> eachLine = {}, AtTimeLimit atLimit = AtTimeLimit::ProgramOnly);
     // A script run as the person, with its arguments.
     QStringList asPerson(const QString &script, const QStringList &arguments = {}) const;
     // One of split-rock-admin's read-only jobs, run as the person: no
