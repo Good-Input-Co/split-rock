@@ -29,6 +29,10 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# The languages people see. Another joins them once someone who speaks it has
+# read its words; until then its translations stay out of here.
+LANGUAGES = {"de", "es", "fr", "pt_BR"}
 STRING = re.compile(r'(qsTr\()?"((?:[^"\\\n]|\\.)*)"')
 # Two words, one after a number, or one that starts with a capital.
 SHOWN = re.compile(r"[A-Za-z]{2}.* .*[A-Za-z]{2}|^\d+ [a-z]{2}|^[A-Z][a-z]+[.…]?$")
@@ -156,6 +160,23 @@ def lost_places():
     return problems
 
 
+def unread():
+    """Translations and names in a language that isn't to show yet: whatever is
+    here is built and installed, and Plasma picks it by itself."""
+    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True,
+                             capture_output=True, text=True).stdout.splitlines()
+    found = []
+    for name in tracked:
+        language = re.search(r"(?:^|/)po/([^/]+)/", name)
+        if language and language.group(1) not in LANGUAGES and (ROOT / name).exists():
+            found.append(name)
+        if name.endswith((".desktop", ".desktop.in", ".json")) and (ROOT / name).is_file():
+            text = (ROOT / name).read_text(encoding="utf-8")
+            others = set(re.findall(r'(?m)^\s*"?[A-Za-z-]+\[([A-Za-z_@]+)\]"?\s*[=:]', text)) - LANGUAGES
+            found += [f"{name}: a name in {language}" for language in sorted(others)]
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--templates", metavar="DIR", type=Path, help="write split-rock.pot to DIR")
@@ -163,6 +184,10 @@ def main():
     if not shutil.which("xgettext"):
         sys.exit("messages: xgettext is missing (install gettext)")
     problems = lost_places() + gone()
+    waiting = unread()
+    if waiting:
+        problems.append("these are in a language that isn't in LANGUAGES:")
+        problems += ["  " + p for p in waiting]
     loose = loose_words()
     if loose:
         problems.append("these show words without asking for them; use qsTr(), "

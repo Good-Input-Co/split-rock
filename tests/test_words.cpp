@@ -136,7 +136,7 @@ private slots:
         QFile file(QStringLiteral(SAID_FILE));
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QStringList lines = QString::fromUtf8(file.readAll()).section(QStringLiteral("[formats]"), 0, 0).split(QLatin1Char('\n'));
-        for (const char *language : {"de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt_BR", "zh_CN"}) {
+        for (const char *language : {"de", "es", "fr", "pt_BR"}) {
             Words words;
             QVERIFY(words.read(catalog(QString::fromLatin1(language)), QString::fromLatin1(language)));
             int seen = 0;
