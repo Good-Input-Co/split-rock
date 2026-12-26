@@ -22,7 +22,14 @@ struct TrialLook {
 // The status file keyportal writes (/var/lib/inputos/shuffle/status: state=,
 // ends=, seen= lines), read for today. The latest day the computer has seen
 // counts when it is later than today, so a clock set back gains nothing.
-TrialLook readTrial(const QString &statusFile, const QDate &today);
+// clockSet: the network has set the clock since start-up. While it hasn't,
+// only the latest day seen counts, so a wrong clock never says the trial is
+// over.
+TrialLook readTrial(const QString &statusFile, const QDate &today, bool clockSet);
+
+// Whether the network has set the clock since start-up (systemd-timesyncd
+// leaves this file when it has).
+bool clockSetByNetwork(const QString &mark = QStringLiteral("/run/systemd/timesync/synchronized"));
 
 // How near the end: 0 with more than 14 days left, then 1 (14 days or
 // fewer), 2 (3 or fewer), 3 (the last day) and 4 (ended). Each step is news
