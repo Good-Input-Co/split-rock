@@ -25,6 +25,10 @@ class ProblemReport : public Chore
     // Each: id, title, detail (what it holds, in a line), text and kept.
     Q_PROPERTY(QVariantList parts READ partList NOTIFY changed)
     Q_PROPERTY(int kept READ kept NOTIFY changed)
+    // The file's lines that are in no part, word for word: when it was made,
+    // and what was left out.
+    Q_PROPERTY(QString made READ made NOTIFY changed)
+    Q_PROPERTY(QString leftOut READ leftOut NOTIFY changed)
     // Why the file couldn't be saved: room, or other; empty otherwise.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     // The file saved, by its name, and its size in bytes.
@@ -58,6 +62,8 @@ public:
     QVariantList partList() const;
     QList<Part> parts() const { return m_printed.parts; }
     int kept() const;
+    QString made() const { return m_printed.made; }
+    QString leftOut() const;
     QString problem() const { return m_problem; }
     QString fileName() const;
     qint64 fileSize() const { return m_size; }

@@ -248,7 +248,8 @@ HelperPage {
             bottomPadding: 8
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: "The file also says when it was made and which parts you left out."
+            objectName: "reportAside"
+            text: "The file also says:\n" + [card.job.made, card.job.leftOut].filter(line => line !== "").join("\n")
             color: theme.quiet
             font.pixelSize: 14
         }

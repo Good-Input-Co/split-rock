@@ -96,6 +96,9 @@ QImage SceneProvider::draw(const QByteArray &drawing, const QRectF &part, const 
             break;
         const qsizetype open = body.indexOf('>', window) + 1;
         const qsizetype end = body.indexOf("</svg>", open);
+        // A window that is never closed ends the drawing.
+        if (open <= window || end < 0)
+            break;
         const QByteArray tag = body.mid(window, open - window);
         const QRectF hole(number(tag, "x"), number(tag, "y"), number(tag, "width"), number(tag, "height"));
         const QRect onScreen = QRectF((hole.x() - part.x()) * scale, (hole.y() - part.y()) * scale, hole.width() * scale, hole.height() * scale)
@@ -103,7 +106,7 @@ QImage SceneProvider::draw(const QByteArray &drawing, const QRectF &part, const 
         const QRect seen = onScreen & all;
         static const QRegularExpression viewBox(QStringLiteral("viewBox=\"(-?[\\d.]+) (-?[\\d.]+) ([\\d.]+) ([\\d.]+)\""));
         const QRegularExpressionMatch box = viewBox.match(QString::fromUtf8(tag));
-        if (!seen.isEmpty() && box.hasMatch() && end > open) {
+        if (!seen.isEmpty() && box.hasMatch()) {
             const QRectF view(box.captured(1).toDouble(), box.captured(2).toDouble(), box.captured(3).toDouble(), box.captured(4).toDouble());
             // Fills the window, holding the view's bottom right corner.
             const double inner = std::max(hole.width() / view.width(), hole.height() / view.height()) * scale;

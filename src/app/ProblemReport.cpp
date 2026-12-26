@@ -223,6 +223,17 @@ void ProblemReport::keep(const QString &id, bool kept)
     }
 }
 
+// Said, so whoever helps doesn't take it for a part that is missing.
+QString ProblemReport::leftOut() const
+{
+    QStringList out;
+    for (const Part &part : m_printed.parts) {
+        if (!part.kept)
+            out.append(part.title);
+    }
+    return out.isEmpty() ? QString() : QStringLiteral("Left out by the person: %1.").arg(out.join(QStringLiteral(", ")));
+}
+
 QString ProblemReport::text() const
 {
     QStringList whole{QStringLiteral("inputOS problem report")};
@@ -230,16 +241,12 @@ QString ProblemReport::text() const
         whole.append(m_printed.made);
     const QString said = m_words.trimmed();
     whole += {QString(), QStringLiteral("== What happened =="), said.isEmpty() ? QStringLiteral("Nothing was written here.") : said};
-    QStringList out;
     for (const Part &part : m_printed.parts) {
         if (part.kept)
             whole += {QString(), QStringLiteral("== %1 ==").arg(part.title), part.text};
-        else
-            out.append(part.title);
     }
-    // Said, so whoever helps doesn't take it for a part that is missing.
-    if (!out.isEmpty())
-        whole += {QString(), QStringLiteral("Left out by the person: %1.").arg(out.join(QStringLiteral(", ")))};
+    if (const QString out = leftOut(); !out.isEmpty())
+        whole += {QString(), out};
     return whole.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }
 
@@ -334,7 +341,9 @@ ProblemReport::Printed ProblemReport::read(const QString &output)
             // so nothing is in the file that wasn't on the screen.
             Part part{QStringLiteral("other-%1").arg(printed.parts.size()), m.captured(1), QString(), QString()};
             for (const Known &known : KnownParts) {
-                if (part.title == QLatin1String(known.heading)) {
+                // A heading that comes twice is two parts, each with its own tick.
+                const bool taken = std::any_of(printed.parts.cbegin(), printed.parts.cend(), [&known](const Part &p) { return p.id == QLatin1String(known.id); });
+                if (!taken && part.title == QLatin1String(known.heading)) {
                     part.id = QLatin1String(known.id);
                     part.title = QString::fromUtf8(known.title);
                     break;

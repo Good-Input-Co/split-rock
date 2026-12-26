@@ -3199,6 +3199,12 @@ private Q_SLOTS:
         const auto more = ProblemReport::read(printed + QStringLiteral("\n== Printers ==\nnone"));
         QCOMPARE(more.parts.last().title, QStringLiteral("Printers"));
         QCOMPARE(more.parts.last().text, QStringLiteral("none"));
+        // The same heading twice is two parts, told apart.
+        const auto twice = ProblemReport::read(printed + QStringLiteral("\n== Drives ==\nanother"));
+        QSet<QString> different;
+        for (const ProblemReport::Part &part : twice.parts)
+            different.insert(part.id);
+        QCOMPARE(different.size(), twice.parts.size());
         // Anything that isn't a report is none.
         QVERIFY(ProblemReport::read(QStringLiteral("inputos-report: not found")).parts.isEmpty());
         QVERIFY(ProblemReport::read(QStringLiteral("Traceback\n== This PC ==\nx")).parts.isEmpty());
@@ -3230,6 +3236,8 @@ private Q_SLOTS:
         const QString text = report.text();
         QVERIFY(text.startsWith(QStringLiteral("inputOS problem report\nMade 2026-12-26 05:20. Times are in UTC.\n\n== What happened ==\nIt froze.")));
         QVERIFY(text.endsWith(QStringLiteral("\n\nLeft out by the person: This computer, Updates.\n")));
+        // The two lines in no part are shown as well.
+        QVERIFY(text.contains(report.made()) && text.contains(report.leftOut()));
         QVERIFY(!text.contains(QStringLiteral("LENOVO")) && !text.contains(QStringLiteral("upgraded linux")) && !text.contains(QStringLiteral("robin")));
         // Every part that is kept is there, word for word.
         for (const ProblemReport::Part &part : report.parts())

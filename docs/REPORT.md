@@ -21,6 +21,8 @@ Nothing is sent, and there is no address to send it to yet.
 - The file is made from the text that was on the screen, never written by a
   second look, so nothing is in it that couldn't be read first. A part this
   card doesn't know is shown by its own name.
+- The two lines in no part, when it was made and what was left out, are shown
+  under the parts as they stand in the file.
 - A part left out is named in the file's last line, so whoever helps doesn't
   take it for one that is missing.
 - What `inputos-report` says beside the report, such as a warning, is dropped.
