@@ -675,7 +675,7 @@ int main(int argc, char **argv)
     // Shuffle's trial, where inputOS keeps one (its keyportal writes this).
     hooks.trial = [](const QDate &today) {
         return readTrial(qEnvironmentVariable("SPLIT_ROCK_TRIAL_STATUS", QStringLiteral("/var/lib/inputos/shuffle/status")),
-                         today);
+                         today, clockSetByNetwork());
     };
     // What the installer saved to a USB drive before it erased the old
     // system, by its note, and what this person answered.

@@ -661,8 +661,10 @@ QVariantMap Core::trialFact() const
         {QStringLiteral("attention"), m_trialAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
         {QStringLiteral("icon"), QStringLiteral("co.goodinput.Shuffle")},
         {QStringLiteral("actionText"), QStringLiteral("Add key")},
-        {QStringLiteral("choices"), QVariantList{QVariantMap{{QStringLiteral("action"), QStringLiteral("buy")},
-                                                             {QStringLiteral("text"), QStringLiteral("Buy Shuffle")}}}},
+        // A list of maps, as every other fact's choices: Search reads no other
+        // kind off the bus, and Buy Shuffle was never drawn.
+        {QStringLiteral("choices"), QVariant::fromValue(QList<QVariantMap>{
+             {{QStringLiteral("action"), QStringLiteral("buy")}, {QStringLiteral("text"), QStringLiteral("Buy Shuffle")}}})},
         {QStringLiteral("dismissText"), ended ? QStringLiteral("Switch now") : QStringLiteral("Not now")},
         {QStringLiteral("keywords"), QStringList{QStringLiteral("shuffle trial"), QStringLiteral("shuffle key"),
                                                  QStringLiteral("buy shuffle")}},
