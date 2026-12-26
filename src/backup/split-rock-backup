@@ -1263,11 +1263,21 @@ def restore(backup, date, paths):
             say(done=True, id="", brought=0, same=0, beside=[], aside="", missing=[])
             return
         stage = stage_for([known["id"], row["id"], *sorted(chosen)], sum(coming.values()))
-        bad = bring(theirs, row, home, stage, chosen)
-        # On the disk before any takes its place, so that a power cut can't
-        # leave an empty file under its name.
-        os.sync()
-        answer = Placing(stage, when(row["time"]).astimezone(), chosen, bad).all()
+        try:
+            bad = bring(theirs, row, home, stage, chosen)
+            # On the disk before any takes its place, so that a power cut can't
+            # leave an empty file under its name.
+            os.sync()
+            answer = Placing(stage, when(row["time"]).astimezone(), chosen, bad).all()
+        except (Refused, OSError) as error:
+            if word_for(error) != "full":
+                raise
+            # Nothing is written to the drive here: it is this computer that
+            # is full. What waits for its place only makes it worse, unless
+            # some already took theirs: then the same restore can go on.
+            if not os.path.exists(stage + ".id"):
+                shutil.rmtree(stage, ignore_errors=True)
+            raise Refused("no-room-here")
         # A name that isn't proper text is shown changed, so it can't be told
         # by its name whether it came.
         missing = sorted(p for p in coming if p not in answer["came"] and "\ufffd" not in p)
