@@ -298,6 +298,7 @@ Rectangle {
     }
     // Where the keyboard is.
     Rectangle {
+        objectName: "focusRing"
         anchors.fill: parent
         radius: row.radius
         color: "transparent"

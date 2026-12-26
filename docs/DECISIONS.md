@@ -1837,3 +1837,4 @@ leaves, says something false in the one place people look first.
 Rejected: a picture for its own sake, the same whatever the Helper found; a
 smallest size for small amounts, which made them look bigger than they are; and
 rescaling to what is left, which made one layer grow as another was unticked.
+
