@@ -548,6 +548,35 @@ QString SettingRows::reload(const QString &file)
     return {};
 }
 
+QString SettingRows::told(const QList<SettingsChange> &changes)
+{
+    // kwriteconfig6 sometimes ends before its --notify has left, and nothing
+    // else tells Plasma of these. The default apps' list needs no notice:
+    // every app looks at that file's time by itself.
+    if (changes.isEmpty() || changes.constFirst().file != QLatin1String("plasmanotifyrc"))
+        return {};
+    QMap<QString, QStringList> groups;
+    for (const SettingsChange &c : changes) {
+        // The key as bytes: a b'' string would carry a closing nul, which no
+        // watcher's name matches.
+        QStringList bytes;
+        const QByteArray key = c.key.toUtf8();
+        for (const char byte : key)
+            bytes.append(QString::number(uchar(byte)));
+        groups[c.group].append(QStringLiteral("[byte %1]").arg(bytes.join(QLatin1String(", "))));
+    }
+    QStringList notice;
+    for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
+        QString group = it.key();
+        group.replace(QLatin1Char('\\'), QLatin1String("\\\\")).replace(QLatin1Char('\''), QLatin1String("\\'"));
+        // KConfig parts a group within a group with this mark.
+        group.replace(QLatin1String("]["), QLatin1String("\\u001d"));
+        notice.append(QStringLiteral("'") + group + QStringLiteral("': [") + it->join(QLatin1String(", ")) + QLatin1Char(']'));
+    }
+    return QStringLiteral("gdbus emit --session --object-path /plasmanotifyrc --signal org.kde.kconfig.notify.ConfigChanged ")
+        + quoted(QLatin1Char('{') + notice.join(QLatin1String(", ")) + QLatin1Char('}')) + QStringLiteral(" >/dev/null 2>&1 || true");
+}
+
 QString SettingRows::command(const SettingsChange &c, bool before, const QString &program)
 {
     const bool set = before ? c.wasSet : c.isSet;
@@ -755,6 +784,9 @@ QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const 
                     alreadyBack = false;
             }
         }
+        const QString telling = told(group);
+        if (!telling.isEmpty())
+            reloads.append(telling);
         row.alreadyBack = alreadyBack;
         row.question = QStringLiteral("This setting changed on my computer at %1 on %2: %3. %4")
                            .arg(at, QLocale::c().toString(row.when.toLocalTime().date(), QStringLiteral("d MMMM")),
@@ -762,7 +794,11 @@ QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const 
                                 QStringLiteral("How do I put it back the way it was?"));
         if (every) {
             row.way = QStringLiteral("putback");
-            const QString tail = reloads.isEmpty() ? QString() : QStringLiteral(" ; ") + reloads.join(QStringLiteral(" ; "));
+            // The desktop is told either way, and the whole still ends as
+            // the writing did, so one that didn't take isn't called done.
+            const QString tail = reloads.isEmpty() ? QString()
+                                                   : QStringLiteral(" ; wrote=$? ; ") + reloads.join(QStringLiteral(" ; "))
+                    + QStringLiteral(" ; ( exit $wrote )");
             row.putBack.title = QStringLiteral("Put back: %1").arg(said.title);
             row.putBack.what = named.join(QStringLiteral("; "));
             row.putBack.why = QStringLiteral("You asked for it back as it was before %1.").arg(at);

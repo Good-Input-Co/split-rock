@@ -76,6 +76,9 @@ public:
     // What tells the running desktop to read a file again after it is
     // written; empty when writing it is enough.
     static QString reload(const QString &file);
+    // KConfig's own notice that these keys of one file changed, for a file
+    // the desktop reads again on that alone; empty for any other.
+    static QString told(const QList<SettingsChange> &changes);
     // KDE's settings page for a change.
     static QString page(const SettingsChange &change);
     // A shell word, quoted.
