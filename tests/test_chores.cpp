@@ -1152,8 +1152,138 @@ private Q_SLOTS:
         QCOMPARE(keys, (QStringList{QStringLiteral("flathub:net.code_industry.MasterPDFEditor"), QStringLiteral("shelf:pdfarranger"),
                                     QStringLiteral("flathub:com.github.xournalpp.xournalpp"), QStringLiteral("shelf:okular")}));
         QVERIFY(apps.at(3).installed);
-        QVERIFY(apps.at(3).alsoFlathub);
         QVERIFY(!apps.at(1).installed);
+    }
+
+    // The system's own apps show at once; Flathub's go under them when they
+    // come, and nothing already shown moves.
+    void installShowsFlathubsAppsUnderTheFirstOnes()
+    {
+        QTemporaryDir dir;
+        const QString go = dir.filePath(QStringLiteral("go"));
+        const QString asked = dir.filePath(QStringLiteral("asked"));
+        const QString shelf = QStringLiteral("cat <<'EOF'\n@@ shelf\nIdentifier: org.kde.okular [desktop-application]\nName: Okular\n"
+                                             "Summary: Document viewer\nPackage: okular\n---\n@@ installed\n@@ owned\n@@ more\n@@ end\nEOF");
+        const QString flathub = QStringLiteral("echo \"$1\" >> '%1'; while [ ! -e '%2' ]; do sleep 0.05; done\n"
+                                               "printf 'org.kde.okular\\tOkular\\tViewer\\tflathub\\n@@ installed\\norg.example.Pdf\\n@@ flathub\\norg.example.Pdf\\tPDF Best\\tA PDF editor\\tflathub\\n'")
+                                    .arg(asked, go);
+        const auto keys = [](const AppInstall &install) {
+            QStringList list;
+            for (const AppInstall::App &a : install.results())
+                list.append(a.key);
+            return list;
+        };
+        const auto askedFor = [&asked] {
+            QFile f(asked);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts) : QStringList();
+        };
+        AppInstall install;
+        install.setSearchScript(shelf);
+        install.setFlathubSearchScript(flathub);
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QCOMPARE(install.flathub(), QStringLiteral("looking"));
+        QCOMPARE(keys(install), QStringList{QStringLiteral("shelf:okular")});
+        // Nothing is being changed, so the window can close and another search
+        // can start; the look that runs is let finish, and only the newest
+        // words are looked for after it.
+        QVERIFY(install.canClose() && !install.busy());
+        QTRY_COMPARE(askedFor().size(), 1);
+        for (const char *words : {"viewer", "pdf editor"}) {
+            install.search(QString::fromLatin1(words));
+            QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        }
+        QCOMPARE(install.flathub(), QStringLiteral("looking"));
+        QVERIFY(write(go, QString()));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("done"));
+        QCOMPARE(askedFor(), (QStringList{QStringLiteral("pdf"), QStringLiteral("pdf editor")}));
+        // The better fit goes under what was there, which the shelf has too.
+        QCOMPARE(keys(install), (QStringList{QStringLiteral("shelf:okular"), QStringLiteral("flathub:org.example.Pdf")}));
+        QCOMPARE(install.first(), 1);
+        QVERIFY(!install.results().last().installed);
+
+        // With nothing from the shelf the card keeps looking.
+        QVERIFY(QFile::remove(go));
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
+        QCOMPARE(install.stage(), QStringLiteral("searching"));
+        // Other words can be asked for meanwhile.
+        QVERIFY(!install.busy());
+        install.search(QStringLiteral("viewer"));
+        QCOMPARE(install.query(), QStringLiteral("viewer"));
+        QVERIFY(install.busy());
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
+        QVERIFY(write(go, QString()));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QCOMPARE(install.first(), 0);
+        QCOMPARE(install.results().size(), 2);
+
+        // One that fails or takes too long says so, and what was found stays.
+        install.setSearchScript(shelf);
+        install.setFlathubSearchScript(QStringLiteral("exit 3"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+        QCOMPARE(keys(install), QStringList{QStringLiteral("shelf:okular")});
+        install.setFlathubSearchScript(QStringLiteral("sleep 30"), 300);
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+
+        // Closing ends the look with all it started.
+        const QString left = dir.filePath(QStringLiteral("left"));
+        const QString began = dir.filePath(QStringLiteral("began"));
+        install.setFlathubSearchScript(QStringLiteral("(sleep 1; touch '%1') & touch '%2'; sleep 30").arg(left, began));
+        install.search(QStringLiteral("pdf"));
+        QTRY_VERIFY(QFile::exists(began));
+        install.close();
+        QCOMPARE(install.stage(), QString());
+        QTest::qWait(1500);
+        QVERIFY(!QFile::exists(left));
+    }
+
+    // Opening the card brings Flathub's list up to date, and a search made
+    // meanwhile waits for that one look instead of starting another.
+    void openingInstallLoadsFlathubsList()
+    {
+        QTemporaryDir dir;
+        const QString marks = dir.filePath(QStringLiteral("marks"));
+        AppInstall install;
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.setFlathubListScript(QStringLiteral("echo began >> '%1'; sleep 1; echo ended >> '%1'").arg(marks));
+        install.setFlathubSearchScript(QStringLiteral("echo searched >> '%1'").arg(marks));
+        install.ask();
+        QTest::qWait(200);
+        QVERIFY(!QFile::exists(marks));
+        install.setLoadsAhead(true);
+        install.ask();
+        QCOMPARE(install.stage(), QStringLiteral("asking"));
+        QVERIFY(install.canClose());
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QFile f(marks);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("began\nended\nsearched\n"));
+    }
+
+    // Flatpak says all is well when it never got Flathub's list.
+    void aFlathubSearchWithoutItsListFails()
+    {
+        QTemporaryDir data;
+        const QByteArray old = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", data.path().toUtf8());
+        const auto restore = qScopeGuard([&] { old.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", old); });
+        if (!QDir(QStringLiteral("/var/lib/flatpak/appstream")).isEmpty())
+            QSKIP("this computer has a list of its own");
+        StandIns standIns;
+        QVERIFY(standIns.add(QStringLiteral("flatpak"), QStringLiteral("echo 'No matches found'\n")));
+        AppInstall install;
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+        QVERIFY(write(data.filePath(QStringLiteral("flatpak/appstream/flathub/x86_64/active/appstream.xml.gz")), QStringLiteral("list")));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("done"));
     }
 
     // An app installed already is named as its launcher names it, not by its
@@ -1654,6 +1784,215 @@ private Q_SLOTS:
         const QString when = look.points.first().toMap().value(QStringLiteral("when")).toString();
         QCOMPARE(when, QStringLiteral("Today, ") + SettingRows::timeWords(afternoon));
         QVERIFY2(when.endsWith(QStringLiteral("3:05 pm")), qPrintable(when));
+    }
+
+    void whatAGoneBrowserLeftIsClearedAndNothingElse()
+    {
+        QTemporaryDir data;
+        const QString mine = data.filePath(QStringLiteral("home"));
+        const QString config = data.filePath(QStringLiteral("config"));
+        const QString apps = mine + QStringLiteral("/applications/");
+        const QString icons = mine + QStringLiteral("/icons/hicolor/");
+        const QString id = QStringLiteral("abcdefghijklmnopabcdefghijklmnop");
+        const QString stem = QStringLiteral("chrome-%1-Default").arg(id);
+        const QString other = QStringLiteral("chrome-%1-Default").arg(QStringLiteral("bacdefghijklmnopabcdefghijklmnop"));
+        const auto entry = [](const QString &name, const QString &browser, const QString &app) {
+            return QStringLiteral("[Desktop Entry]\nName=%1\nIcon=chrome\nExec=%2 --profile-directory=Default --app-id=%3\n").arg(name, browser, app);
+        };
+        const QString gone = data.filePath(QStringLiteral("it's gone/chrome"));
+        const QString quoted = QLatin1Char('"') + gone + QLatin1Char('"');
+        QVERIFY(write(apps + stem + QStringLiteral(".desktop"), entry(QStringLiteral("Vault"), quoted, id)));
+        QVERIFY(write(icons + QStringLiteral("48x48/apps/") + stem + QStringLiteral(".png"), QStringLiteral("small")));
+        QVERIFY(write(icons + QStringLiteral("256x256/apps/") + stem + QStringLiteral(".png"), QStringLiteral("big")));
+        QVERIFY(write(config + QStringLiteral("/autostart/") + stem + QStringLiteral(".desktop"), entry(QStringLiteral("Vault"), quoted, id)));
+        // Never its own: another web app of the same browser, a picture the
+        // person keeps under the same name, an icon that is a link, and the
+        // icon another app's entry names.
+        const QStringList kept{apps + other + QStringLiteral(".desktop"), icons + QStringLiteral("48x48/apps/") + other + QStringLiteral(".png"),
+                               icons + QStringLiteral("mine/apps/") + stem + QStringLiteral(".png"),
+                               icons + QStringLiteral("48x48/apps/chrome.png"), data.filePath(QStringLiteral("linked.png"))};
+        QVERIFY(write(kept.at(0), entry(QStringLiteral("Other"), quoted, QStringLiteral("bacdefghijklmnopabcdefghijklmnop"))));
+        for (const QString &file : kept.mid(1))
+            QVERIFY(write(file, QStringLiteral("kept")));
+        const QString link = icons + QStringLiteral("64x64/apps/") + stem + QStringLiteral(".png");
+        QVERIFY(QDir().mkpath(QFileInfo(link).path()) && QFile::link(kept.last(), link));
+
+        const QByteArray oldHome = qgetenv("XDG_DATA_HOME");
+        const QByteArray oldConfig = qgetenv("XDG_CONFIG_HOME");
+        qputenv("XDG_DATA_HOME", mine.toUtf8());
+        qputenv("XDG_CONFIG_HOME", config.toUtf8());
+        const auto restore = qScopeGuard([&] {
+            oldHome.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", oldHome);
+            oldConfig.isNull() ? qunsetenv("XDG_CONFIG_HOME") : qputenv("XDG_CONFIG_HOME", oldConfig);
+        });
+        ChangeRunner runner(data.filePath(QStringLiteral("changes")));
+        QString title;
+        AppInstall install;
+        install.setElevate({});
+        install.setWriteDown([](const QString &, const QString &, const QString &, QString *) { return true; });
+        install.setMakeChange([&](const ChangeProposal &change) {
+            title = change.title;
+            return runner.make(change);
+        });
+        connect(&runner, &ChangeRunner::made, &install,
+                [&install](const ChangeRunner::Record &record) { install.changeMade(record.id, record.output); });
+
+        // Said before anything is tried, and nothing goes before the yes.
+        install.removeApp(stem + QStringLiteral(".desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
+        QVERIFY(install.pickedMap().value(QStringLiteral("leftover")).toBool());
+        const QStringList went{apps + stem + QStringLiteral(".desktop"), icons + QStringLiteral("256x256/apps/") + stem + QStringLiteral(".png"),
+                               icons + QStringLiteral("48x48/apps/") + stem + QStringLiteral(".png"),
+                               config + QStringLiteral("/autostart/") + stem + QStringLiteral(".desktop")};
+        QStringList listed = install.results().isEmpty() ? QStringList() : AppInstall::leftovers(install.results().constFirst());
+        QStringList expected = went;
+        listed.sort();
+        expected.sort();
+        QCOMPARE(listed, expected);
+        QVERIFY(QFile::exists(went.first()));
+        if (ChangeRunner::bubblewrap().isEmpty())
+            QSKIP("needs bubblewrap");
+        QFile::setPermissions(went.first(), QFile::permissions(went.first()) | QFile::ExeOwner);
+        install.confirmRemove();
+        QTRY_VERIFY(install.stage() != QLatin1String("removing"));
+        const QList<ChangeRunner::Record> records = runner.records();
+        QVERIFY(!records.isEmpty());
+        if (records.constFirst().output.contains(QLatin1String("bwrap:")))
+            QSKIP("bubblewrap can't run here");
+        QCOMPARE(install.stage(), QStringLiteral("removed"));
+        QCOMPARE(title, QStringLiteral("Cleared what was left of Vault"));
+        for (const QString &file : went)
+            QVERIFY2(!QFileInfo::exists(file), qPrintable(file));
+        for (const QString &file : kept)
+            QVERIFY2(QFileInfo::exists(file), qPrintable(file));
+        QVERIFY(QFileInfo(link).isSymLink());
+
+        // Undo brings every one back as it was.
+        QVERIFY(records.constFirst().canUndo());
+        QSignalSpy undone(&runner, &ChangeRunner::undone);
+        QVERIFY(runner.undo(records.constFirst().id));
+        QTRY_COMPARE(undone.size(), 1);
+        for (const QString &file : went)
+            QVERIFY2(QFileInfo::exists(file), qPrintable(file));
+        QVERIFY(QFileInfo(went.first()).isExecutable());
+
+        // With no way back there is no clearing.
+        install.setMakeChange({});
+        install.removeApp(stem + QStringLiteral(".desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
+        install.confirmRemove();
+        QCOMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.why().contains(QStringLiteral("couldn't be started with a way back")));
+        QVERIFY(QFile::exists(went.first()));
+
+        // An entry that is a link is somebody else's file.
+        QVERIFY(QFile::rename(went.first(), data.filePath(QStringLiteral("elsewhere.desktop"))));
+        QVERIFY(QFile::link(data.filePath(QStringLiteral("elsewhere.desktop")), went.first()));
+        install.removeApp(stem + QStringLiteral(".desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.why().contains(QStringLiteral("left as it is")));
+        QVERIFY(QFileInfo(went.first()).isSymLink());
+    }
+
+    void aRemovalThatFailsSaysWhy()
+    {
+        QTemporaryDir data;
+        const QString mine = data.filePath(QStringLiteral("home"));
+        const QString web = QStringLiteral("chrome-abcdefghijklmnopabcdefghijklmnop-Default.desktop");
+        const QString flatpak = QStringLiteral("org.chromium.Chromium.flextop.") + web;
+        const QString android = QStringLiteral("waydroid.com.whatsapp.desktop");
+        const QByteArray oldHome = qgetenv("XDG_DATA_HOME");
+        const QByteArray oldDirs = qgetenv("XDG_DATA_DIRS");
+        qputenv("XDG_DATA_HOME", mine.toUtf8());
+        qputenv("XDG_DATA_DIRS", data.filePath(QStringLiteral("none")).toUtf8());
+        const auto restore = qScopeGuard([&] {
+            oldHome.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", oldHome);
+            oldDirs.isNull() ? qunsetenv("XDG_DATA_DIRS") : qputenv("XDG_DATA_DIRS", oldDirs);
+        });
+        QVERIFY(write(mine + QStringLiteral("/applications/") + web,
+                      QStringLiteral("[Desktop Entry]\nName=YouTube\nExec=split-rock-test-browser --app-id=abcdefghijklmnopabcdefghijklmnop\n")));
+        QVERIFY(write(mine + QStringLiteral("/applications/") + flatpak,
+                      QStringLiteral("[Desktop Entry]\nName=Maps\nExec=/usr/bin/env\n")));
+        QVERIFY(write(mine + QStringLiteral("/applications/") + android,
+                      QStringLiteral("[Desktop Entry]\nName=WhatsApp\nExec=waydroid app launch com.whatsapp\n")));
+        QTemporaryDir logs;
+        AppInstall install;
+        install.setElevate({});
+        install.setLogFolder(logs.path());
+        install.setWriteDown([](const QString &, const QString &, const QString &, QString *) { return true; });
+        const auto fails = [&install](const QString &entry, const QString &words) {
+            install.removeApp(entry);
+            const bool asked = QTest::qWaitFor([&] { return install.stage() == QLatin1String("confirm"); }, 5000);
+            if (!asked || install.pickedMap().value(QStringLiteral("leftover")).toBool())
+                return QStringLiteral("not asked: ") + install.stage() + QLatin1Char(' ') + install.why();
+            install.confirmRemove();
+            if (!QTest::qWaitFor([&] { return install.stage() == QLatin1String("failed"); }, 15000))
+                return QStringLiteral("didn't fail");
+            return install.why().contains(words) && !install.why().contains(QStringLiteral("system's log")) ? QString() : install.why();
+        };
+
+        // The browser that ends at once, as when its window is closed.
+        StandIns standIns;
+        QVERIFY(standIns.add(QStringLiteral("split-rock-test-browser"), QStringLiteral("exit 0\n")));
+        QCOMPARE(fails(web, QStringLiteral("closed before Uninstall was picked")), QString());
+        // Gone between the look and the yes.
+        install.setMakerScript(QStringLiteral("true"));
+        install.setWebRemoveScript(QStringLiteral("echo 'refused: the browser is gone'; exit 1"));
+        QCOMPARE(fails(web, QStringLiteral("isn't on this computer any more. Pick YouTube again")), QString());
+
+        // Android that is gone is a shortcut to clear.
+        install.setMakerScript(QStringLiteral("echo gone"));
+        install.removeApp(android);
+        QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
+        QVERIFY(install.pickedMap().value(QStringLiteral("leftover")).toBool());
+        QCOMPARE(AppInstall::leftovers(install.results().constFirst()), QStringList{mine + QStringLiteral("/applications/") + android});
+        install.setMakerScript(QStringLiteral("true"));
+        install.setAndroidRemoveScript(QStringLiteral("echo \"refused: Android didn't start\"; exit 1"));
+        QCOMPARE(fails(android, QStringLiteral("it didn't start")), QString());
+
+        // An entry already gone, and one whose browser can't be told.
+        install.setOwnerScript(QStringLiteral("printf 'web\\t%s\\tGone\\t\\n' \"$1\""));
+        install.removeApp(QStringLiteral("nothing-here.desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.pickedMap().value(QStringLiteral("gone")).toBool());
+        install.removeApp(flatpak);
+        QTRY_COMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.why().contains(QStringLiteral("couldn't be told")));
+
+        // Flathub's: in both the person's and the system's apps, and a
+        // password prompt that was closed.
+        const QString marks = data.filePath(QStringLiteral("marks"));
+        QVERIFY(standIns.add(QStringLiteral("flatpak"), QStringLiteral(
+            "case \"$*\" in\n"
+            "'list --user --app'*|'list --system --app'*) echo org.example.App ;;\n"
+            "'uninstall --user -y'*) echo \"$*\" >> '%1' ;;\n"
+            "'uninstall --system -y'*) echo \"$*\" >> '%1'; [ -f '%1.closed' ] || exit 0\n"
+            "    echo 'error: Flatpak system operation Uninstall not allowed for user'; exit 1 ;;\n"
+            "'info org.chromium.Chromium') echo 'error: org.chromium.Chromium/*unspecified*/*unspecified* not installed' >&2; exit 1 ;;\n"
+            "esac\n").arg(marks)));
+        install.setOwnerScript(QStringLiteral("printf 'flathub\\torg.example.App\\tExample\\t\\n'"));
+        install.removeApp(QStringLiteral("org.example.App.desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
+        install.confirmRemove();
+        QTRY_COMPARE(install.stage(), QStringLiteral("removed"));
+        QFile made(marks);
+        QVERIFY(made.open(QIODevice::ReadOnly));
+        QCOMPARE(made.readAll(), QByteArray("uninstall --user -y --noninteractive org.example.App\n"
+                                            "uninstall --system -y --noninteractive org.example.App\n"));
+        QVERIFY(write(marks + QStringLiteral(".closed"), QString()));
+        QCOMPARE(fails(QStringLiteral("org.example.App.desktop"), QStringLiteral("Your own copy of Example is removed")), QString());
+        install.setFlathubRemoveScript(QStringLiteral("echo 'error: Flatpak system operation Uninstall not allowed for user'; exit 1"));
+        QCOMPARE(fails(QStringLiteral("org.example.App.desktop"), QStringLiteral("password prompt was closed")), QString());
+
+        // A browser from Flathub that was removed: Flatpak itself is still
+        // here, so the browser is asked after.
+        QVERIFY(write(mine + QStringLiteral("/applications/") + flatpak,
+                      QStringLiteral("[Desktop Entry]\nName=Maps\nExec=flatpak run --command=chromium org.chromium.Chromium "
+                                     "--app-id=abcdefghijklmnopabcdefghijklmnop\n")));
+        AppInstall fresh;
+        fresh.removeApp(flatpak);
+        QTRY_COMPARE(fresh.stage(), QStringLiteral("confirm"));
+        QVERIFY(fresh.pickedMap().value(QStringLiteral("leftover")).toBool());
     }
 
     void restorePointsSayWhatCameNext()

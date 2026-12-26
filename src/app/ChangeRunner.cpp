@@ -590,6 +590,8 @@ bool ChangeRunner::putBackCopies(const Record &record, QString *why) const
         QSaveFile original(c.original);
         if (!original.open(QIODevice::WriteOnly) || original.write(copy.readAll()) < 0 || !original.commit())
             left.append(QStringLiteral("%1 couldn't be put back: %2").arg(c.original, original.errorString()));
+        else if (now == QLatin1String("-"))
+            QFile::setPermissions(c.original, copy.permissions());
     }
     if (why)
         *why = left.join(QLatin1Char('\n'));
