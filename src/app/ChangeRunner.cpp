@@ -61,6 +61,19 @@ QString expandHome(const QString &path)
     return path;
 }
 
+// Copies a file aside. A file that says it is empty and can't be read, as some
+// of the kernel's are, counts as not copied, which QFile alone doesn't notice.
+bool copyAside(const QString &original, const QString &copy)
+{
+    if (!QFile::copy(original, copy))
+        return false;
+    if (QFileInfo(copy).size() > 0)
+        return true;
+    QFile file(original);
+    char byte;
+    return file.open(QIODevice::ReadOnly | QIODevice::Unbuffered) && file.read(&byte, 1) == 0;
+}
+
 } // namespace
 
 QString ChangeRunner::Record::undoWay() const
@@ -361,7 +374,7 @@ QString ChangeRunner::make(const ChangeProposal &change, const std::function<boo
         const QString copy = folder.filePath(QStringLiteral("%1-%2").arg(n++).arg(QFileInfo(original).fileName()));
         if (QFileInfo(original).isFile()) {
             // With no copy there is no way back, so the change isn't made.
-            if (!QFile::copy(original, copy)) {
+            if (!copyAside(original, copy)) {
                 qWarning().noquote() << QStringLiteral("%1: refused to make \"%2\": %3 couldn't be copied aside first")
                                             .arg(productName(), change.title, original);
                 return {};
