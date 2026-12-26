@@ -10,6 +10,7 @@ real file systems. Needs restic and util-linux.
     test_backup.py [CLASS or CLASS.test...]
 """
 import concurrent.futures
+import ctypes
 import hashlib
 import json
 import os
@@ -358,6 +359,9 @@ class PulledOut(Case):
     def test_the_power_going(self):
         for n in range(12):
             self.pat.write("Videos/{}.mp4".format(n), self.noise(6 * MB))
+        # What dies under this program keeps its number, as if another program
+        # had been given it after a restart (PR_SET_CHILD_SUBREAPER).
+        ctypes.CDLL(None).prctl(36, 1, 0, 0, 0)
         process = self.pat.begin("run", slow=True)
         self.pat.until_copying(process, "copy")
         # Everything at once, with no chance to tidy up.
@@ -373,6 +377,21 @@ class PulledOut(Case):
         self.well(self.pat.ask("run"))
         self.assertTrue(self.pat.ask("check", "all")["sound"])
         self.comes_back(self.backup, "latest", picture(self.pat.home, dot=False), "after")
+
+    def test_a_restic_still_at_work_is_left_alone(self):
+        self.pat.write("Videos/long.mp4", self.noise(60 * MB))
+        key = next((self.pat.home / ".local/share/split-rock/backup").glob("*.key"))
+        files = Path(self.backup) / "files"
+        by_hand = subprocess.Popen([slow_restic(self.base), "--repo", files, "--password-file", key, "--no-cache",
+                                    "backup", self.pat.home / "Videos"], stdout=subprocess.DEVNULL)
+        self.addCleanup(by_hand.wait)
+        self.addCleanup(by_hand.kill)
+        for _ in range(200):
+            if any((files / "locks").iterdir()):
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.pat.ask("run")["error"], "busy")
+        self.assertIsNone(by_hand.poll())
 
     def test_asked_to_stop(self):
         for n in range(12):

@@ -510,13 +510,38 @@ class Restic:
         return sorted(rows, key=lambda s: when(s["time"]))
 
     def tidy_locks(self):
-        """A job cut short leaves its mark behind; only marks whose program
-        is gone are taken away."""
-        self.run("unlock")
+        """A job cut short leaves its lock behind. restic takes one for live
+        while anything at all runs under its number, which after a power cut
+        can be any program, so it is settled here. A drive is in one computer
+        at a time: a lock is live only if a restic here still holds it."""
+        found = []
+        self.run("list", "locks", "--no-lock", whole=found)
+        for lock in b"".join(found).decode("ascii", "replace").split():
+            whole = []
+            self.run("cat", "lock", lock, "--no-lock", whole=whole)
+            try:
+                held = json.loads(b"".join(whole))
+            except ValueError:
+                # Half written when the power went.
+                continue
+            if held.get("hostname") == socket.gethostname() and restic_runs_as(held.get("pid")):
+                raise Refused("busy")
+        if found:
+            self.run("unlock", "--remove-all")
 
     def sound(self, *how):
         code, _ = self.run("check", *how)
         return code == 0
+
+
+def restic_runs_as(number):
+    """Whether the program of that number is restic, and still alive."""
+    try:
+        with open("/proc/{}/stat".format(int(number)), encoding="utf-8", errors="replace") as file:
+            name, _, after = file.read().partition("(")[2].rpartition(")")
+    except (OSError, TypeError, ValueError):
+        return False
+    return name == "restic" and after.split()[0] not in "ZX"
 
 
 def reason(text):
