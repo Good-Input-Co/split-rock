@@ -789,6 +789,12 @@ private Q_SLOTS:
         wordy.job.start(1, QStringLiteral("how full is my drive"));
         QVERIFY(wordy.ended());
         QCOMPARE(wordy.text(), QStringLiteral("Your drive is 91% full."));
+        for (const char *written : {"finish{outcome:answered,words:Your games are using 96 GB.}", "finish outcome:answered words:Your games are using 96 GB."}) {
+            Table loose({said(QStringLiteral("Your games are using 96 GB.\n\n") + QLatin1String(written))});
+            loose.job.start(1, QStringLiteral("how much do my games use"));
+            QVERIFY(loose.ended());
+            QCOMPARE(loose.text(), QStringLiteral("Your games are using 96 GB."));
+        }
         Table honest({said(QStringLiteral("Your drive is 91% full.\nFinish: Free up space clears it."))});
         honest.job.start(1, QStringLiteral("how full is my drive"));
         QVERIFY(honest.ended());
