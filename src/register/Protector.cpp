@@ -717,7 +717,17 @@ void Protector::lookAtUpkeep()
     // with no package manager running. A restore point holds the lock of the
     // change it was taken for: started from one, an older lock came with it.
     const QFileInfo lock(m_options.pacmanLock);
-    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !cameWithRestorePoint(lock.lastModified(), m_options.proc)
+    // One kept for good that still starts by its number can be written to, and
+    // is as any other computer.
+    const auto keptForGood = [this] {
+        QString root;
+        quick({QStringLiteral("btrfs"), QStringLiteral("property"), QStringLiteral("get"), QStringLiteral("-ts"),
+               QStringLiteral("/"), QStringLiteral("ro")},
+              &root);
+        return root.trimmed() == QLatin1String("ro=false");
+    };
+    if (lock.exists() && lock.lastModified().secsTo(now) > 600
+        && (!cameWithRestorePoint(lock.lastModified(), m_options.proc) || keptForGood())
         && !packageManagerRunning(m_options.proc, m_options.procOwner)) {
         wrong.insert(QStringLiteral("update-cut"),
                      QJsonObject{{QStringLiteral("level"), QStringLiteral("island")},
