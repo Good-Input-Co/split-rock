@@ -1498,7 +1498,7 @@ msgstr "すべてのヘルパー"
 
 #: qml/HelperMenu.qml
 msgid "%1 is changing something. The others open when it's done."
-msgstr "%1が変更を行っています。終わると、ほかのヘルパーを開けます。"
+msgstr "「%1」が変更を行っています。終わると、ほかのヘルパーを開けます。"
 
 #: qml/InstallCard.qml
 msgid "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."

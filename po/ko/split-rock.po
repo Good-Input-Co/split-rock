@@ -1498,7 +1498,7 @@ msgstr "모든 도우미"
 
 #: qml/HelperMenu.qml
 msgid "%1 is changing something. The others open when it's done."
-msgstr "%1에서 변경하는 중이에요. 끝나면 다른 도우미를 열 수 있어요."
+msgstr "‘%1’에서 변경하는 중이에요. 끝나면 다른 도우미를 열 수 있어요."
 
 #: qml/InstallCard.qml
 msgid "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."
