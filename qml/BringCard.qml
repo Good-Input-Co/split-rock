@@ -243,7 +243,6 @@ HelperPage {
         text: "Not now? Take the USB drive out. Plug it in and this card opens by itself, any day."
     }
     StepTile {
-        property bool second: true
         visible: card.stage === "drives"
         title: "What happens"
         steps: ["Pick where your things are.", "Tick what comes. Nothing on the old drive changes.", "They're copied to the same folders here, and you can undo it."]
@@ -352,7 +351,6 @@ HelperPage {
     }
     // What holds passwords or keys is never taken without asking.
     Tile {
-        property bool second: true
         visible: card.stage === "files" && card.filesOf(true).length > 0
         title: "Only if you tick them"
         Text {
@@ -465,7 +463,6 @@ HelperPage {
         }
     }
     Tile {
-        property bool second: true
         visible: card.stage === "setup"
         title: "What comes with it"
         TileGrid {

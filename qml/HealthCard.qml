@@ -102,7 +102,6 @@ HelperPage {
         }
     }
     Tile {
-        property bool second: true
         visible: card.done && fine.count > 0
         title: worse.count > 0 ? "Everything else is fine" : "Everything is fine"
         TileGrid {
@@ -118,7 +117,6 @@ HelperPage {
     // What the check can't see: the person's own words, with what it knows.
     CardRow {
         objectName: "healthReport"
-        property bool second: true
         visible: card.done && helpers.report.here
         icon: Icons.file
         title: "Something else wrong?"

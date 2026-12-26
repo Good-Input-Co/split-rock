@@ -169,14 +169,12 @@ HelperPage {
         Item { width: 1; height: 8 }
     }
     Facts {
-        property bool second: true
         title: "What goes in"
         facts: [{ icon: Icons.monitor, title: "Which computer this is", detail: "Its model, memory, graphics and drives" },
                 { icon: Icons.refresh, title: "What changed lately", detail: "System versions and the last updates" },
                 { icon: Icons.bug, title: "What failed", detail: "Parts that didn't start, and errors" }]
     }
     Facts {
-        property bool second: true
         title: "What stays out"
         facts: [{ icon: Icons.folder, title: "Your files and apps", detail: "No file names, and nothing an app said" },
                 { icon: Icons.key, title: "Passwords and keys", detail: "A line that mentions one is dropped" },
@@ -210,7 +208,6 @@ HelperPage {
         }
     }
     Tile {
-        property bool second: true
         visible: card.stage === "reading"
         title: "What this computer adds"
         trailing: card.job.kept + " of " + card.parts.length + " parts"
@@ -268,7 +265,6 @@ HelperPage {
         }
     }
     Facts {
-        property bool second: true
         visible: card.stage === "saved"
         title: "What to do with it"
         facts: [{ icon: Icons.chat, title: "Hand it on", detail: "Give it to whoever helps you, or paste it in" },

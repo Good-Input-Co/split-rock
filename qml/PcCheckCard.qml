@@ -136,7 +136,6 @@ HelperPage {
     // The rest at a glance.
     Tile {
         objectName: "pcGlance"
-        property bool second: true
         visible: (card.stage === "done" || card.stage === "asking") && card.settled.length > 0
         title: card.stage === "asking" ? "So far" : "What was checked"
         TileGrid {

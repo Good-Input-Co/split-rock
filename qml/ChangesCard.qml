@@ -245,7 +245,6 @@ HelperPage {
     }
     CardRow {
         objectName: "changesMore"
-        property bool second: true
         visible: card.stage === "ready" && !card.asking && card.day === "" && !card.all && card.items.length > 8
         icon: Icons.history
         title: "Show " + (card.items.length - 8) + " more"

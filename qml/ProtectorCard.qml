@@ -326,7 +326,8 @@ HelperPage {
         visible: card.stage === "done" && !card.files
         title: "Watching"
         TileGrid {
-            least: 200
+            // Two even rows on a monitor.
+            least: card.narrowed === 1 ? 300 : 200
             Repeater {
                 model: card.stage === "done" ? card.guards : []
                 GuardTile {
