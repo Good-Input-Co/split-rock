@@ -1838,3 +1838,29 @@ Rejected: a picture for its own sake, the same whatever the Helper found; a
 smallest size for small amounts, which made them look bigger than they are; and
 rescaling to what is left, which made one layer grow as another was unticked.
 
+## A Helper's picture stands across the top, in every shape
+
+A Helper's window has one layout: picture, headline, tiles. A wider window gives
+the tiles a second column and the page stops at 1500 wide; nothing moves to
+another side while a window is sized.
+
+Why: Shuffle's cards are halves, quarters and whole monitors, and are sized all
+day. A picture beside the tiles left both too narrow in a half, and pulled
+apart across a monitor.
+
+Rejected: the picture beside the tiles from a certain width, which jumps from
+one place to another as a card passes it; and a page as wide as the monitor,
+whose rows are too long to read across.
+
+## One entry in the launcher, and every Helper under its name
+
+The launcher lists one entry, Helpers, which opens Health check. The name in
+any Helper's window opens the menu of them all, and picking one changes that
+window to it.
+
+Why: without Shuffle's Search the Helpers could not be found at all, and going
+from one to another meant going back to Search.
+
+Rejected: an entry for each, a dozen in a list of a person's own apps; and the
+Helpers' own words on the entry, such as update, which would list it beside the
+Helper itself in Search.

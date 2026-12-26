@@ -4,10 +4,11 @@ import co.goodinput.topbar
 import "qrc:/goodinput/topbar"
 
 // The bar along the top of every Split Rock window, as every Good Input app
-// has it: the icon, the window's buttons, and nothing else. It is the window's
+// has it: the icon and the window's buttons. It is the window's
 // own colour, so the card runs to the top; what scrolls under it is shaded a
-// little at its edge. Where nothing else on the desktop names the window, its
-// name stands by the icon.
+// little at its edge. A Helper's window has its name there, which opens the
+// menu of them all; another has its name where nothing else on the desktop
+// names it.
 Item {
     id: root
     required property var window
@@ -23,13 +24,23 @@ Item {
     }
     TopBar {
         id: bar
+        readonly property bool helper: root.window.helperName !== undefined
         window: root.window
         icon: "qrc:/goodinput/io.github.carlsonjm.SplitRock.svg"
         name: root.window.title
-        named: !WindowMenu.namedElsewhere
+        named: !bar.helper && !WindowMenu.namedElsewhere
         ink: theme.text
         ground: theme.sheet
         wash: theme.keyHover
         press: theme.keyPressed
+        Loader {
+            active: bar.helper
+            sourceComponent: HelperMenu {
+                window: root.window
+                name: root.window.helperName
+                fact: root.window.fact
+                room: bar.width - bar.before - bar.after
+            }
+        }
     }
 }

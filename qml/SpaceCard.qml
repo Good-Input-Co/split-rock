@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Layouts
 import "Icons.js" as Icons
 
 // The Free up space card: what takes room the person doesn't need, each
@@ -200,23 +199,32 @@ HelperPage {
         objectName: "spaceItems"
         visible: card.stage === "ready" && card.items.length > 0
         title: "What can go"
-        Repeater {
-            model: card.stage === "ready" ? card.items : []
-            CardRow {
-                required property var modelData
-                objectName: "space-" + modelData.id
-                checkable: true
-                checked: modelData.chosen
-                tone: theme.text
-                swatch: modelData.kb > 0 ? card.hue(modelData) : "transparent"
-                swatches: true
-                title: modelData.title
-                detail: modelData.detail
-                trailing: modelData.size
-                list: modelData.list
-                entries: modelData.entries || []
-                listTitle: "Show which"
-                onClicked: card.job.choose(modelData.id, !modelData.chosen)
+        // Two beside each other where one would be too wide to read across.
+        Grid {
+            id: sides
+            readonly property real each: (width - columnSpacing * (columns - 1)) / columns
+            width: parent.width
+            columns: width >= 1200 ? 2 : 1
+            columnSpacing: 24
+            Repeater {
+                model: card.stage === "ready" ? card.items : []
+                CardRow {
+                    required property var modelData
+                    width: sides.each
+                    objectName: "space-" + modelData.id
+                    checkable: true
+                    checked: modelData.chosen
+                    tone: theme.text
+                    swatch: modelData.kb > 0 ? card.hue(modelData) : "transparent"
+                    swatches: true
+                    title: modelData.title
+                    detail: modelData.detail
+                    trailing: modelData.size
+                    list: modelData.list
+                    entries: modelData.entries || []
+                    listTitle: "Show which"
+                    onClicked: card.job.choose(modelData.id, !modelData.chosen)
+                }
             }
         }
     }
