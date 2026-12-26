@@ -643,8 +643,8 @@ CardFrame {
             implicitHeight: 44
             padding: 16
             fontSize: 15
-            text: "Try again"
-            onClicked: card.job.check()
+            text: card.stage === "failed" && card.result.passwordWrong ? "Type the password again" : "Try again"
+            onClicked: card.stage === "failed" && card.result.passwordWrong ? card.job.passwordAgain() : card.job.check()
         }
         Pill {
             objectName: "updateClose"

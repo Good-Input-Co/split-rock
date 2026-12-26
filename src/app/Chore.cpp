@@ -276,6 +276,9 @@ QString Chore::heldForName(const QString &holder, bool shuffle)
 
 QString Chore::whyFailed(const QString &output, int exitCode, const QString &what)
 {
+    // The register's line tells a wrong password from a closed window.
+    if (exitCode == 126 && output.contains(QLatin1String("Not allowed: the password wasn't right.")))
+        return QStringLiteral("The password wasn't right, so nothing was changed.");
     // pkexec's own: the prompt was dismissed, or not allowed.
     if (exitCode == 126 || exitCode == 127)
         return QStringLiteral("The password prompt was closed, so nothing was changed.");
