@@ -18,7 +18,8 @@ for people who used Windows for years and are new to Linux.
 </p>
 
 For Arch-based systems with KDE Plasma 6, such as CachyOS. It doesn't work on
-Ubuntu or Fedora. Free and open source. Tested on CachyOS with Plasma 6.8.3.
+Ubuntu or Fedora. Free and open source. Tested on CachyOS,
+on every Plasma release since 6.7.
 
 ## What you get
 
