@@ -7,6 +7,7 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | --- | --- | --- |
 | Open a Helper | Tap it in Search | Enter on it in Search |
 | Act on a Helper | Tap its button | Tab to it, then Enter |
+| Go to another Helper | Tap the Helper's name, then another | F10, or Tab to the name and Enter; Up, Down, Home and End, then Enter. Escape closes it |
 | Undo a past change | Tap Undo beside a change on What changed | Tab to it, then Enter |
 | Put a change back | Tap Put back on a settings row | Tab to it, then Enter |
 | Scroll | Drag the Helper | Up and Down |

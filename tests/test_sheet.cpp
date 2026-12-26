@@ -1035,6 +1035,19 @@ private Q_SLOTS:
         QTest::keyClick(window.get(), Qt::Key_Return);
         QTRY_COMPARE(c.chore(), QStringLiteral("health"));
         QTRY_COMPARE(c.healthCheck()->property("stage").toString(), QStringLiteral("done"));
+        // The keys go to the page picked, and leave the closed menu.
+        QQuickItem *picked = find(window.get(), QStringLiteral("healthCard"));
+        QVERIFY(picked);
+        const auto onPage = [&] {
+            for (QQuickItem *at = window->activeFocusItem(); at; at = at->parentItem()) {
+                if (at == picked)
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY(onPage());
+        QTest::keyClick(window.get(), Qt::Key_Down);
+        QVERIFY(onPage());
 
         // The picture is across the top at the sizes a card takes, and a
         // window too short for one has the headline first.

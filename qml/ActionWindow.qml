@@ -101,6 +101,9 @@ Window {
             actionWindow.job.close()
     }
 
+    // Gives the keys to the page, as when the window opened.
+    function toPage() { pages.forceActiveFocus() }
+
     WindowBar {
         id: bar
         window: actionWindow

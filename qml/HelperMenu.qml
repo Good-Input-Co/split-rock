@@ -55,11 +55,12 @@ Item {
         open = true
         list.forceActiveFocus()
     }
-    function hide() {
-        if (!open)
-            return
-        open = false
-        root.forceActiveFocus()
+    function hide() { open = false }
+    // Closed in any way, the menu keeps no keys: they would go on walking it
+    // out of sight.
+    onOpenChanged: {
+        if (!open && list.focus)
+            root.forceActiveFocus()
     }
     function toggle() {
         if (open)
@@ -68,11 +69,16 @@ Item {
             show()
     }
     function pick(id) {
-        if (!open || (held && id !== current))
+        if (!open)
             return
+        if (held && id !== current) {
+            root.Accessible.announce(words.text, Accessible.Assertive)
+            return
+        }
+        // To the page first, so its name is not said on the way.
+        if (id !== current && helpers.openChore(id))
+            root.window.toPage()
         open = false
-        if (id !== current)
-            helpers.openChore(id)
     }
 
     Shortcut {
@@ -297,7 +303,8 @@ Item {
                     border.color: theme.tint(0.3)
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: modelData.name
-                    Accessible.checkable: true
+                    Accessible.description: off ? words.text : ""
+                    Accessible.checkable: here
                     Accessible.checked: here
                     Accessible.focused: list.activeFocus && list.at === index
                     Accessible.onPressAction: root.pick(modelData.id)
