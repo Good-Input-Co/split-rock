@@ -142,9 +142,14 @@ NO_SUCH = r"There is no|Nothing in|\w+ has nothing called|Notes has no"
 
 def in_words(core, step):
     """A step as a line for the person: the words of its card where there are any."""
-    if hasattr(core, "label"):
-        return core.label(step)
-    return " ".join([step["tool"].replace("_", " "), *(str(v) for v in step["args"].values())])
+    if hasattr(core, "label") and (words := core.label(step)):
+        return words
+    a = step["args"]
+    return {
+        "settings_change": lambda: f"{a['area']} {a['name']} to {a['value']}", "history_put_back": lambda: "put back an earlier change",
+        "files_move": lambda: f"move {a['match']} from {a['from']} to {a['to']}", "notes_create": lambda: "save a note",
+        "layouts_open": lambda: f"open the layout {a['name']}", "helper_open": lambda: f"open the {a['helper']} window",
+    }[step["tool"]]().capitalize()
 
 
 def account(core, events, outcome, words, left_out):
@@ -173,7 +178,7 @@ def account(core, events, outcome, words, left_out):
         return outcome, words
     lines = [f"Done: {in_words(core, s)}. {s['says']}" for s in done]
     lines += [("Not done: " if s["went"] == "failed" else "Not tried: ") + in_words(core, s) + ". " + s["says"] for s in wrong]
-    lines += [f"Not done: {what}. {why}" for what, why in left_out.items()]
+    lines += [f"Not done: {what}. {why}" for what, why in left_out.values()]
     if said_no:
         lines.append("You said no to the rest.")
     if not done and not some:
@@ -212,7 +217,7 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None, look_first=T
         if not left_out or warned:
             return None
         warned = True
-        return {"refused": "Not in the plan, since Core turned them down: " + "; ".join(f"{k}: {v}" for k, v in left_out.items())
+        return {"refused": "Not in the plan, since Core turned them down: " + "; ".join(f"{what}: {why}" for what, why in left_out.values())
                 + " Call each again with a value it can have. If it can't be done, go on, and say so in your words."}
 
     def event(kind, **more):
@@ -343,7 +348,7 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None, look_first=T
                 elif why:
                     faults += 1
                     trace["faults"].append(f"{name}: {why}")
-                    left_out[about(name, args)] = why
+                    left_out[about(name, args)] = (in_words(core, {"tool": name, "args": args}), why)
                     result = {"refused": why, "plan": "This change is not in it."}
                 elif {"tool": name, "args": args} in plan:
                     result = {"note": "That change is already in the plan. Nothing is done yet: call show_plan when the plan is whole."}
@@ -352,7 +357,7 @@ def run(model, core, person, ask, tell=lambda *a: None, codex=None, look_first=T
                     left_out.pop(about(name, args), None)
                     # A wrong name, put right, is no longer something left undone.
                     start = " ".join([name, *([args["area"]] if name == "settings_change" else [])])
-                    for k in [k for k, v in left_out.items() if k.startswith(start) and re.match(NO_SUCH, v)]:
+                    for k in [k for k, v in left_out.items() if k.startswith(start) and re.match(NO_SUCH, v[1])]:
                         del left_out[k]
                     result = {"added": f"Step {len(plan)} of the plan. Nothing is done yet. Add any other change the person asked for, then call show_plan."}
             messages.append({"role": "tool", "tool_call_id": c.get("id") or name, "content": as_material(name, result)})

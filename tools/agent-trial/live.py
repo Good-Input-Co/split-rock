@@ -119,6 +119,9 @@ class Live:
             return self.card(key, "Open the layout " + one["name"], "core.open_layout", id=one["id"]) if one else "There is no layout by that name."
         return "That isn't offered here."
 
+    def label(self, step):
+        return self.words.get(self.key(step["tool"], step["args"]), "")
+
     def make(self, steps):
         out, stopped = [], False
         for s in steps:
