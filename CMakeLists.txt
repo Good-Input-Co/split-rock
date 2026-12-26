@@ -89,6 +89,9 @@ qt_add_resources(split-rock "sheet"
         qml/SettingsWindow.qml
         qml/WheelScroll.qml
         qml/WindowBar.qml
+        qml/Amounts.js
+        qml/Porch.qml
+        qml/PorchArt.js
 )
 target_link_libraries(split-rock PRIVATE splitrock_core splitrock_codex Qt6::DBus Qt6::Gui Qt6::Quick)
 # The windows' own bar, the same folder in every Good Input app
@@ -101,6 +104,9 @@ function(splitrock_topbar target)
         FILES ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/data/io.github.carlsonjm.SplitRock.svg)
 endfunction()
 splitrock_topbar(split-rock)
+# The lake shore the Helpers' pictures look out on (scene/README.md).
+include(scene/scene.cmake)
+goodinput_scene(split-rock)
 
 # The developer install (install.sh), for every account on this computer: the
 # program, its desktop file, its icon, and the guide and the tour. Milestone 3
