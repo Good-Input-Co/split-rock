@@ -53,6 +53,20 @@ Helpers::Helpers(const QString &store, QObject *parent)
             m_notebook->markChange(record.id, ok ? QStringLiteral("Done") : QStringLiteral("Failed"));
         Q_EMIT changesChanged();
         m_recent->putBackDone(record);
+        m_install->changeMade(record.id, record.output);
+    });
+    // Clearing what a gone browser left is a change to the person's own
+    // files, with its Undo.
+    m_install->setMakeChange([this](const ChangeProposal &change) {
+        const QString id = m_runner->make(change, [this](const ChangeRunner::Record &record) {
+            if (!m_notebook)
+                return true;
+            return m_notebook->recordChange(record.id, record.proposal.title, QStringLiteral("Asked for on a card of %1's own").arg(productName()),
+                                            QStringLiteral("Press Undo in What changed"), QStringLiteral("Making"));
+        });
+        if (!id.isEmpty())
+            Q_EMIT changesChanged();
+        return id;
     });
 }
 

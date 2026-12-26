@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
+#include "app/Change.h"
 #include "app/Chore.h"
 
 #include <QVariantList>
@@ -79,6 +80,12 @@ public:
         bool alsoFlathub = false;
         // The room it takes, in kilobytes; -1 when unknown.
         qint64 kb = -1;
+        // What is left of a web app or an Android app whose browser, or
+        // Waydroid, is gone: its entry first, then its icons. Set once the
+        // person asks to remove it, and empty for every other app.
+        QStringList left;
+        // Found already gone when it came to removing it.
+        bool gone = false;
         QVariantMap toMap() const;
     };
 
@@ -151,6 +158,11 @@ public:
     // Android's own apps inside Waydroid, such as its Settings, which
     // Android itself won't remove.
     static bool keptByAndroid(const QString &package);
+    // The files a web app's browser, or Waydroid, made for that one app and
+    // nothing else: its entry, its icons, and its shortcut on the desktop or
+    // at sign-in. Empty when the entry is a link or isn't that app's.
+    static QStringList leftovers(const App &app);
+    static QString entryPath(const App &app);
     // The command that asks a web app's browser to remove it, from the
     // Exec= line of the app's entry, read by the desktop entry's own quoting
     // rules: the browser's own command, its profile and --app-id=, which
@@ -183,6 +195,12 @@ public:
     void setFlathubRemoveScript(const QString &script) { m_flathubRemoveScript = script; }
     void setWebRemoveScript(const QString &script) { m_webRemoveScript = script; }
     void setAndroidRemoveScript(const QString &script) { m_androidRemoveScript = script; }
+    void setMakerScript(const QString &script) { m_makerScript = script; }
+    // Makes a change to the person's own files, copied aside first, with its
+    // Undo on What changed (app/ChangeRunner.h): its id, or empty when it
+    // wasn't started. changeMade() is told once it ends.
+    void setMakeChange(std::function<QString(const ChangeProposal &change)> make) { m_makeChange = std::move(make); }
+    void changeMade(const QString &id, const QString &output);
     void setOwnerScript(const QString &script) { m_ownerScript = script; }
     void setYoursScript(const QString &script) { m_yoursScript = script; }
     // Whether the computer lacks the app store; core/AppStore.h otherwise.
@@ -198,6 +216,14 @@ private:
     // Waits for the yes to remove app, once the administrator's helper has
     // said, read only, that the system doesn't run on it.
     void askToRemove(const App &app);
+    // The same for a web app or an Android app, once it is known whether what
+    // made it is still here to remove it. When it isn't, the yes is to clear
+    // what is left.
+    void askMaker();
+    void clearLeftovers();
+    QString goneWords() const;
+    // Why removing an app didn't, in plain words.
+    QString whyStays(const QString &output, int exitCode) const;
     void finish(bool ok, const QString &output);
     void finishRemoving(bool ok, const QString &output);
     void finishStore(bool ok, const QString &output);
@@ -222,6 +248,10 @@ private:
     QString m_webRemoveScript;
     QString m_androidRemoveScript;
     QString m_ownerScript;
+    QString m_makerScript;
+    std::function<QString(const ChangeProposal &)> m_makeChange;
+    // The change that clears what is left, while it is made.
+    QString m_clearing;
     QString m_yoursScript;
 };
 

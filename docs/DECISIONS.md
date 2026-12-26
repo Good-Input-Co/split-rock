@@ -995,8 +995,17 @@ Dolphin), or because another installed package needs it. Any of those says
 why and stays, before a password is asked, and the helper's remove job
 refuses them too.
 
-Rejected: removing from the Do it card alone, which the local model can't
-write safely; and a separate Remove an app tile, which would make the shelf
+A web app is removed by the browser that made it, and an Android app by
+Waydroid. Where that is gone, the card says so before the yes, and the yes
+clears what it left: the app's shortcut, its icons, and its copies on the
+desktop and at sign-in, each only where its name and its command are that
+app's. A link is never followed. They are copied first, and What changed has
+the Undo. A removal that fails says why: nobody picked Uninstall, Android
+didn't start, or the password prompt was closed.
+
+Rejected: opening a browser that is no longer there and pointing at the
+system's log, which says nothing of it; removing from the Do it card alone,
+which the local model can't write safely; and a separate Remove an app tile, which would make the shelf
 seven.
 
 ## This Device: one drawer, and the side follows the card

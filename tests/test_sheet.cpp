@@ -1323,6 +1323,35 @@ private Q_SLOTS:
         shows(QStringLiteral("installCard"), QStringLiteral("51-your-apps-confirm"));
         install->back();
         QCOMPARE(install->stage(), QStringLiteral("results"));
+        // A web app whose browser is gone: a yes clears what it left, and
+        // What changed has its Undo.
+        const QString web = QStringLiteral("chrome-abcdefghijklmnopabcdefghijklmnop-Profile_1");
+        const QString left = AppInstall::entryPath(*std::find_if(install->results().cbegin(), install->results().cend(),
+                                                                 [](const AppInstall::App &a) { return a.source == QLatin1String("web"); }));
+        const QString icon = QFileInfo(left).path() + QStringLiteral("/../icons/hicolor/48x48/apps/%1.png").arg(web);
+        QVERIFY(QDir().mkpath(QFileInfo(left).path()) && QDir().mkpath(QFileInfo(icon).path()));
+        QFile entry(left), drawing(icon);
+        QVERIFY(entry.open(QIODevice::WriteOnly) && drawing.open(QIODevice::WriteOnly));
+        entry.write("[Desktop Entry]\nName=YouTube\nExec=split-rock-no-such-browser \"--profile-directory=Profile 1\" "
+                    "--app-id=abcdefghijklmnopabcdefghijklmnop\n");
+        drawing.write("png");
+        entry.close();
+        drawing.close();
+        install->remove(QStringLiteral("web:%1.desktop").arg(web));
+        QTRY_COMPARE(install->stage(), QStringLiteral("confirm"));
+        QTRY_VERIFY(isShown(full, QStringLiteral("leftoverParts")));
+        shows(QStringLiteral("installCard"), QStringLiteral("51b-your-apps-leftover"));
+        install->confirmRemove();
+        QTRY_COMPARE_WITH_TIMEOUT(install->stage(), QStringLiteral("removed"), 10000);
+        QVERIFY(!QFile::exists(left) && !QFile::exists(icon));
+        shows(QStringLiteral("installCard"), QStringLiteral("51c-your-apps-leftover-cleared"));
+        // A failure that says what happened.
+        install->listYours();
+        QTRY_COMPARE(install->stage(), QStringLiteral("results"));
+        install->remove(QStringLiteral("web:%1.desktop").arg(web));
+        QTRY_COMPARE(install->stage(), QStringLiteral("failed"));
+        QCOMPARE(find(full, QStringLiteral("installHeading"))->property("text").toString(), QStringLiteral("YouTube is already gone"));
+        shows(QStringLiteral("installCard"), QStringLiteral("51d-your-apps-already-gone"));
         install->close();
 
         // Tidy up Downloads, from Free up space's last row: the groups, one

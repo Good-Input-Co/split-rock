@@ -22,6 +22,9 @@ HelperPage {
     readonly property string removeWords: (card.job.takesPoints ? "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."
                                                                 : "This computer doesn't take restore points. Only this app goes, with its settings for the whole computer; your own stay.")
                                           + " If another app needs it, nothing is removed."
+    // What made the picked app is gone, so only what it left can be cleared.
+    readonly property bool leftover: card.picked.leftover === true
+    readonly property string maker: card.picked.source === "android" ? "Waydroid, which runs Android apps," : "The browser that made it"
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
 
@@ -47,7 +50,7 @@ HelperPage {
                                                  : "Remove which app?"
             return card.results.length === 0 ? "Nothing found for “" + card.job.query + "”"
                                              : "Apps for “" + card.job.query + "”"
-        case "confirm": return "Remove " + card.picked.name + "?"
+        case "confirm": return card.leftover ? "Clear what's left of " + card.picked.name + "?" : "Remove " + card.picked.name + "?"
         case "installing": return "Installing " + card.picked.name
         case "removing": return "Removing " + card.picked.name
         case "done": return card.picked.name + " is installed"
@@ -59,6 +62,7 @@ HelperPage {
                                                : "Installing " + card.picked.name) + " carries on by itself"
                             : card.pointless ? pointsAsk.heading
                             : card.store ? "Adding the app store didn't finish"
+                            : card.picked.gone ? card.picked.name + " is already gone"
                             : card.removing ? "Removing didn't finish" : "Installing didn't finish"
         }
         return card.removing ? "Remove an app" : "Install an app"
@@ -78,7 +82,7 @@ HelperPage {
                                                  : "Pick the one to remove. Nothing is removed until you say yes."
             return card.results.length === 0 ? "Try other words, such as what you want to do with it."
                                              : "Apps from " + card.job.shelf + " come first: they update with the rest of the computer."
-        case "confirm": return (card.yours && card.picked.size !== "" ? card.picked.size + " comes free. " : "") + (card.picked.source === "shelf"
+        case "confirm": return card.leftover ? card.maker + " isn't on this computer any more, so only a shortcut is left." : (card.yours && card.picked.size !== "" ? card.picked.size + " comes free. " : "") + (card.picked.source === "shelf"
                                ? card.removeWords
                                : card.picked.source === "web" ? "It opens: press ⋮ at its top right, then Uninstall. The website and your sign-in stay."
                                : card.picked.source === "android" ? "Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running."
@@ -87,7 +91,10 @@ HelperPage {
                                                                 : "From Flathub."
         case "removing": return "You can keep working."
         case "done": return "It's in the app menu now."
-        case "removed": return card.yours ? "To have it back, install it again from Install an app."
+        case "removed": return card.leftover ? "Its shortcut is cleared. Undo is in What changed, if you want it back."
+                             : card.picked.source === "web" ? "To have it back, open its website and install it from the browser's menu."
+                             : card.picked.source === "android" ? "To have it back, install it again from Android's app store."
+                             : card.yours ? "To have it back, install it again from Install an app."
                                           : "To have it back, install it again from this card."
         case "store": return card.job.storeMissing
                              ? "Adding it lets you get apps like Spotify, Zoom and Steam in one press, here or in Discover."
@@ -111,13 +118,13 @@ HelperPage {
         if (card.pointless)
             return pointsAsk.buttons
         if (card.job.busy)
-            return card.stage === "removing" && card.picked.source === "web" ? [{ name: "stopWaiting", text: "Stop waiting" }] : []
+            return card.stage === "removing" && card.picked.source === "web" && !card.leftover ? [{ name: "stopWaiting", text: "Stop waiting" }] : []
         const close = { name: "installClose", text: card.stage === "asking" || card.stage === "store" ? "Not now" : card.stage === "added" ? "Done" : "Close" }
         const openStore = { name: "openStore", text: "Open Discover", main: true }, back = { name: "backToYours", text: "Back to your apps", main: true }
         switch (card.stage) {
         case "asking": return [{ name: "findApps", text: card.removing ? "Find it" : "Find apps", main: true, off: queryField.text.trim() === "" }, close]
         case "results": return card.yours ? [{ name: "installInstead", text: "Install an app" }, close] : [close]
-        case "confirm": return [{ name: "confirmRemove", text: "Remove " + card.picked.name, main: true }, { name: "keepApp", text: card.yours ? "Keep it" : "Back" }]
+        case "confirm": return [{ name: "confirmRemove", text: card.leftover ? "Clear the shortcut" : "Remove " + card.picked.name, main: true }, { name: "keepApp", text: card.yours ? "Keep it" : "Back" }]
         case "done": return [{ name: "openApp", text: "Open " + card.picked.name, main: true }, { name: "findAnother", text: "Find another" }, close]
         case "store": return [card.job.storeMissing ? { name: "addStore", text: "Add the app store", main: true } : openStore, close]
         case "added": return [openStore, close]
@@ -312,6 +319,24 @@ HelperPage {
         }
     }
 
+    // What clearing takes, and what it leaves.
+    TileGrid {
+        objectName: "leftoverParts"
+        visible: card.stage === "confirm" && card.leftover
+        FactTile {
+            icon: Icons.trash
+            title: card.picked.leftIcons > 0 ? "Its shortcut and icons go" : "Its shortcut goes"
+            detail: "Nothing else on this computer"
+        }
+        FactTile { icon: Icons.undo; title: "Can be put back"; detail: "With Undo in What changed"; tone: theme.good }
+        FactTile {
+            visible: card.picked.source === "web"
+            icon: Icons.globe
+            title: "Your account stays"
+            detail: "The website isn't touched"
+        }
+    }
+
     Tile {
         id: results
         objectName: "installResults"
@@ -400,13 +425,18 @@ HelperPage {
 
     CardRow {
         visible: card.stage === "installing" || card.stage === "removing" || (card.stage === "confirm" && !card.yours)
+                 || (card.stage === "failed" && card.removing && card.picked.installed === true && !card.picked.gone)
         icon: card.sign(card.picked)
         appIcon: card.picked.icon || ""
         title: card.picked.name || ""
         detail: [card.picked.summary, card.picked.sourceName].filter(part => part).join("\n")
     }
     Tile {
-        visible: card.stage === "done" || card.stage === "removed"
+        // What changed lists no web or Android app that was removed the usual
+        // way, so nothing points there for one.
+        readonly property bool listed: card.stage === "done" || card.leftover || (card.picked.source !== "web" && card.picked.source !== "android")
+        id: next
+        visible: card.stage === "done" || (card.stage === "removed" && (listed || !card.yours))
         title: "Next"
         CardRow {
             visible: !card.yours
@@ -417,6 +447,7 @@ HelperPage {
             onClicked: card.job.listYours()
         }
         CardRow {
+            visible: next.listed
             icon: Icons.undo
             title: "What changed"
             detail: card.picked.name + " is on today's list, with its way back"
