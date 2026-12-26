@@ -170,12 +170,34 @@ bool CoreService::OpenChange(const QString &id)
 
 void CoreService::SetSending(bool on, const QString &what)
 {
-    delete std::exchange(m_sender, nullptr);
-    if (on && calledFromDBus()) {
-        m_sender = new QDBusServiceWatcher(message().service(), connection(), QDBusServiceWatcher::WatchForUnregistration, this);
-        connect(m_sender, &QDBusServiceWatcher::serviceUnregistered, this, [this] { m_core->setSending(false, QString()); });
+    const QString caller = calledFromDBus() ? message().service() : QString();
+    if (!on) {
+        stopSending(caller);
+        return;
     }
-    m_core->setSending(on, what);
+    if (calledFromDBus()) {
+        if (!m_sendersWatch) {
+            m_sendersWatch = new QDBusServiceWatcher(caller, connection(), QDBusServiceWatcher::WatchForUnregistration, this);
+            connect(m_sendersWatch, &QDBusServiceWatcher::serviceUnregistered, this, &CoreService::stopSending);
+        } else if (!m_sendersWatch->watchedServices().contains(caller)) {
+            m_sendersWatch->addWatchedService(caller);
+        }
+    }
+    m_senders.removeIf([&caller](const auto &sender) { return sender.first == caller; });
+    m_senders.append({caller, what});
+    m_core->setSending(true, what);
+}
+
+void CoreService::stopSending(const QString &caller)
+{
+    if (m_senders.removeIf([&caller](const auto &sender) { return sender.first == caller; }) == 0)
+        return;
+    if (m_sendersWatch)
+        m_sendersWatch->removeWatchedService(caller);
+    if (m_senders.isEmpty())
+        m_core->setSending(false, QString());
+    else
+        m_core->setSending(true, m_senders.constLast().second);
 }
 
 QVariantMap CoreService::Sending() const

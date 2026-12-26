@@ -98,8 +98,11 @@ Q_SIGNALS:
 
 private:
     Core *m_core;
-    // Who is sending, so the sign goes when that program does.
-    QDBusServiceWatcher *m_sender = nullptr;
+    void stopSending(const QString &caller);
+    // Who is sending and what, the latest last. Only the program that put
+    // the sign up takes it down, or ends.
+    QList<std::pair<QString, QString>> m_senders;
+    QDBusServiceWatcher *m_sendersWatch = nullptr;
 };
 
 } // namespace splitrock::core

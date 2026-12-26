@@ -865,7 +865,7 @@ int main(int argc, char **argv)
         desk.seeSettings(int(changed.size()), int(settingsHistory.changes().size()));
         if (!changed.isEmpty()) {
             qInfo().noquote() << QStringLiteral("Core: %1 settings changed").arg(changed.size());
-            desk.refreshHistory();
+            desk.historyMoved();
         }
         watchSettings();
     };
@@ -938,6 +938,7 @@ int main(int argc, char **argv)
     QObject::connect(&desk, &Core::awakeChanged, &desk, [&devices, &desk, compareSettings, lookForUpdates, measureTidy, listLocal](bool on) {
         if (!on)
             return;
+        desk.historyMoved();
         compareSettings();
         measureTidy();
         lookForUpdates();
@@ -948,8 +949,8 @@ int main(int argc, char **argv)
     });
     // What changed lately, ready before anyone asks for it, and read again
     // when the package log says something was installed or updated.
-    QTimer::singleShot(std::chrono::seconds(45), &desk, [&desk] { desk.refreshHistory(); });
-    QObject::connect(&settled, &QTimer::timeout, &desk, [&desk] { desk.refreshHistory(); });
+    QTimer::singleShot(std::chrono::seconds(45), &desk, [&desk] { desk.historyMoved(); });
+    QObject::connect(&settled, &QTimer::timeout, &desk, [&desk] { desk.historyMoved(); });
     // An update ending is seen two minutes after the last change.
     const auto changed = [&settled, watchMarks] {
         watchMarks();

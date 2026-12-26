@@ -232,6 +232,12 @@ QList<QVariantMap> Core::history()
     return m_history;
 }
 
+void Core::historyMoved()
+{
+    if (awake())
+        refreshHistory();
+}
+
 void Core::refreshHistory()
 {
     if (!m_hooks.readHistory)

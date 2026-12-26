@@ -468,7 +468,7 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `History() → aa{sv}` | What changed in the last two weeks, newest first: `id`, `at`, `day`, `kind`, `title`, `detail`, `exact` (`as`), `action`, `actionLabel` and `way`, the way back in words. It answers what Core has, and reads an old list again |
 | `HistoryChanged()` | What `History` answers changed; a surface asks again |
 | `OpenChange(s id) → b` | Opens What changed at that change, where the person decides. False for one not in the list |
-| `SetSending(b on, s what)` | Ask Codex alone calls it: the person's words are on their way to OpenAI, and `what` goes with them; false once the answer is in. A caller that ends is let go |
+| `SetSending(b on, s what)` | Ask Codex alone calls it: the person's words are on their way to OpenAI, and `what` goes with them; false once the answer is in. Only the caller that said true ends it, by saying false or by ending |
 | `Sending() → a{sv}`, `SendingChanged(b on, s what)` | Whether words are leaving now: `on` and `what` |
 
 `Act("devices", "open")` opens the settings page for the kind of device Core
@@ -519,7 +519,7 @@ works the same with nothing showing it.
   the package log settles, and when someone asks and the list is over a minute
   old. It can't say which app changed a setting, since the files don't.
 - Closing Core's eyes, `SetAwake(false)`, stops every look and takes its
-  islands down. Protector carries on: it is the register's, with its own switch.
+  islands down. History is then read only when a person asks for it. Protector carries on: it is the register's, with its own switch.
   Opening them looks again at once.
 - Ask Codex says when the person's words leave the computer, and only while
   Codex answers something they asked.

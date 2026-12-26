@@ -279,6 +279,9 @@ public:
     // What changed lists it. Answers what it has; an old list is read again,
     // and historyChanged follows when it differs.
     QList<QVariantMap> history();
+    // Something was installed, updated or changed: read again by itself, but
+    // never with the eyes closed. Then only a person asking reads it.
+    void historyMoved();
     void refreshHistory();
     static constexpr int HistoryFreshSeconds = 60;
     // Opens What changed at that change, where the person decides. False for

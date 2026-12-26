@@ -20,6 +20,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDBusPendingCallWatcher>
 #include <QDBusReply>
 #include <QFile>
 #include <QStandardPaths>
@@ -488,6 +489,21 @@ private Q_SLOTS:
         QCOMPARE(reads, 3);
         std::exchange(answer, nullptr)(std::nullopt);
         QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 4);
+        std::exchange(answer, nullptr)(list);
+
+        // With the eyes closed only a person asking reads it.
+        d.core->setAwake(false);
+        d.core->historyMoved();
+        QCOMPARE(reads, 4);
+        d.now = d.now.addSecs(Core::HistoryFreshSeconds);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 5);
+        std::exchange(answer, nullptr)(list);
+        d.core->setAwake(true);
+        d.core->historyMoved();
+        QCOMPARE(reads, 6);
+        std::exchange(answer, nullptr)(list);
 
         // A change opens What changed at it, and nothing else does.
         QVERIFY(d.core->openChange(QStringLiteral("set-1")));
@@ -514,6 +530,18 @@ private Q_SLOTS:
         QTRY_COMPARE(changed.size(), 1);
         QVERIFY(service.Sending().value(QStringLiteral("on")).toBool());
         QCOMPARE(service.Sending().value(QStringLiteral("what")).toString(), QStringLiteral("Your question"));
+        // Another program can't take the sign down.
+        QDBusMessage quiet = QDBusMessage::createMethodCall(bus.baseService(), QLatin1String(CoreService::Path),
+                                                            QStringLiteral("io.github.carlsonjm.SplitRock.Core"),
+                                                            QStringLiteral("SetSending"));
+        quiet.setArguments({false, QString()});
+        QDBusConnection stranger = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("stranger"));
+        QVERIFY(stranger.isConnected());
+        QSignalSpy answered(new QDBusPendingCallWatcher(stranger.asyncCall(quiet), &service), &QDBusPendingCallWatcher::finished);
+        QTRY_COMPARE(answered.size(), 1);
+        QVERIFY(service.Sending().value(QStringLiteral("on")).toBool());
+        stranger = QDBusConnection(QString());
+        QDBusConnection::disconnectFromBus(QStringLiteral("stranger"));
         other = QDBusConnection(QString());
         QDBusConnection::disconnectFromBus(QStringLiteral("codex"));
         QTRY_COMPARE(changed.size(), 2);
