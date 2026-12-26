@@ -46,6 +46,7 @@ Paths are from the repository root.
 | `tests/verify-guide.py` | Checks that the guide and the tour use the format Split Rock reads and show no terminal commands; a desktop runs the same script on its own entries |
 | `tests/verify-public.py` | Checks that public text is fit to publish and the controls table matches its sections. The other Good Input repositories use the same script |
 | `tests/verify-plain-text.py` | Checks that on-screen text can't be read as formatting |
+| `tests/verify-mouse.py` | Checks that no mouse wheel or drag is handled for a mouse alone, because Wayland often reports one as a touchpad |
 | `tests/verify-directions.py` | Checks that every place Ask sends someone to exists on screen |
 
 #### Folders in `src/`
@@ -71,7 +72,7 @@ Paths are from the repository root.
 | --- | --- |
 | `AGENTS.md` | The rules for contributors |
 | `CLAUDE.md` | How Claude Code reports to the product owner |
-| `tests/verify.sh` | Runs every check: the four scripts above, the build and the tests |
+| `tests/verify.sh` | Runs every check: the five scripts above, the build and the tests |
 | `tests/` | The tests, each run in its own home folder. `tests/bus/` holds the private bus Core's test runs on |
 | `tools/run.sh` | Builds Split Rock and opens one Helper without installing it |
 | `install.sh`, `uninstall.sh` | Build and install Split Rock for every account, and remove it |
