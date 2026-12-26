@@ -23,8 +23,11 @@ Window {
         case "restore": return "Restore points"
         case "health": return "Health check"
         case "protector": return "Protector"
+        case "pc": return "Check this PC"
+        case "report": return "Report a problem"
         case "changes": return "What changed"
         case "tidy": return "Tidy up Downloads"
+        case "bring": return "Bring your things"
         }
         return productTitle
     }
@@ -33,6 +36,7 @@ Window {
         case "update": return helpers.update.waiting > 0 ? helpers.update.waiting + " waiting" : ""
         case "space": return helpers.space.diskKb > 0 ? size(helpers.space.freeKb) + " free" : ""
         case "health": return helpers.health.attention > 0 ? helpers.health.attention + " to look at" : ""
+        case "pc": return helpers.pc.failing > 0 && helpers.pc.stage === "done" ? helpers.pc.failing + " not working" : ""
         case "protector": return helpers.protector.alerts.length > 0 ? helpers.protector.alerts.length + " to decide" : ""
         }
         return ""
@@ -62,8 +66,11 @@ Window {
         case "restore": return helpers.restore
         case "health": return helpers.health
         case "protector": return helpers.protector
+        case "pc": return helpers.pc
+        case "report": return helpers.report
         case "changes": return helpers.recent
         case "tidy": return helpers.tidy
+        case "bring": return helpers.bring
         }
         return null
     }
@@ -97,11 +104,26 @@ Window {
     WindowBar {
         id: bar
         window: actionWindow
-        page: scroller
+        page: pages.item ? pages.item.scroller : scroller
+    }
+
+    // A Helper laid out as a whole page has its own column that scrolls.
+    Loader {
+        id: pages
+        anchors.fill: parent
+        sourceComponent: helpers.chore === "report" ? reportCard : null
+    }
+    // Two panes need the room; a window already open keeps its size.
+    onVisibleChanged: {
+        if (visible && pages.item && width < 760 && Screen.desktopAvailableWidth >= 1100) {
+            width = 1040
+            height = Math.min(720, Screen.desktopAvailableHeight - 80)
+        }
     }
 
     Flickable {
         id: scroller
+        visible: !pages.item
         anchors.fill: parent
         contentHeight: body.y + body.height
         clip: true
@@ -121,8 +143,10 @@ Window {
                 case "restore": return restoreCard
                 case "health": return healthCard
                 case "protector": return protectorCard
+                case "pc": return pcCard
                 case "changes": return changesCard
                 case "tidy": return tidyCard
+                case "bring": return bringCard
                 }
                 return null
             }
@@ -135,6 +159,9 @@ Window {
     Component { id: restoreCard; RestoreCard {} }
     Component { id: healthCard; HealthCard {} }
     Component { id: protectorCard; ProtectorCard {} }
+    Component { id: pcCard; PcCheckCard { viewBottom: scroller.contentY + scroller.height - body.y } }
+    Component { id: reportCard; ReportCard { barTall: bar.tall } }
     Component { id: changesCard; ChangesCard {} }
     Component { id: tidyCard; TidyCard {} }
+    Component { id: bringCard; BringCard {} }
 }

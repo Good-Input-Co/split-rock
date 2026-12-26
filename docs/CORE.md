@@ -13,11 +13,12 @@ Core speaks in two ways:
   reads Core's facts over the session bus. It is for what should not wait.
   Without that launcher, only the ticker is seen.
 
-Core has ten topics, each switched on and off on its own: Storage, Updates,
+Core has eleven topics, each switched on and off on its own: Storage, Updates,
 Health, Windows programs (an installer arriving in Downloads), Tidy up
 Downloads (how much has piled up there), Devices, Focus (what came in during
 Do Not Disturb), Workspace Memory (bringing back the apps from the last
-sign-in), Automations (opening the apps the person always starts with) and,
+sign-in), Automations (opening the apps the person always starts with), Saved
+things (what an install saved to a USB drive) and,
 on inputOS, Shuffle trial (the days left of Shuffle's trial). Each section below gives what Core watches, the
 Helper it can open and the words it uses. Beside the topics, Core keeps the
 person's saved layouts and opens them (Layouts, below).
@@ -262,6 +263,32 @@ a word.
 Where a kind's settings page isn't installed, as on a desktop without Plasma's
 printer settings, the logbook alone records the new device.
 
+## Saved things
+
+When an install saved someone's things to a USB drive before it erased the old
+system, it notes which drive (`BRING.md` § Kept on a USB drive). Core opens
+Bring your things by itself when that drive is there half a minute after
+sign-in, and whenever it is plugged in later, a few seconds after it goes in.
+
+- It never opens over a welcome. While Shuffle's Set up, the start page it
+  leads to or Plasma's own welcome is open, Core waits, and opens the card about
+  ten seconds after the last of them closes. Meanwhile the ticker says "Your
+  things are here · Bring them in": at once for a drive just plugged in or with
+  the start page open, after ten minutes for one that was there at sign-in while
+  Set up runs. Set up becomes the start page in the same window, and leaves
+  `shuffle/start-page-reached` in the person's state folder when it does.
+- A desktop that restarts takes its windows with it. A card that ends that way
+  opens again, twice at most. What was copied so far is kept, and starting
+  again carries on.
+- Once a person's things have come over from it, even in part, Core never opens
+  the card for it again in their account. Where it holds someone else's too,
+  their own account is asked at its own sign-in.
+- Not now quiets the sign-ins while the drive stays in. Plugging it in again
+  opens the card again. Closing the window is no answer.
+- Core knows the drive by its file system's number, which UDisks2 gives on the
+  bus. It opens no drive for this, and no other drive counts.
+- `[Bring] Enabled=false` switches it off. The card always opens from Search.
+
 ## Focus
 
 When Do Not Disturb ends, Core says once on Search's island what came in
@@ -329,6 +356,12 @@ own, and Search shows what it says.
   `Opened`.
   Qt writes the group's space as `%20` on disk, as it does for
   `[Automation 1]`. The layout's id is its group's number.
+- KDE's tools, Settings among them, write the whole file again for one switch,
+  and hand a `"` inside a value back so that Qt reads on over the lines after
+  it. No value kept there holds one: `Groups` keeps a backslash for each, and
+  a name's straight quotes are curly. A line that has one, from an older
+  version or by hand, is mended before the file is read, and costs only
+  itself (`src/settings/SettingsFile.h`).
 - A group also keeps its place as Cards read it: its `display`, a pane's
   shape (`pane`, `x`, `y`, `width`, `height`) and the view it stands in
   (`run`), where it was drawn
@@ -495,7 +528,8 @@ matches what is typed against them without asking Core anything. The order
 is the product owner's, by how often each is used: the everyday ones,
 Check for updates, Install an app, Your apps, Free up space and Tidy up
 Downloads, then the now and then, Health check, Protector, What changed and
-Restore points. None is marked for later: the row holds as many as fit, and the
+Restore points, with Check this PC last. Report a problem comes after Restore
+points, only where `/usr/bin/inputos-report` is. None is marked for later: the row holds as many as fit, and the
 rest wait behind its More, with Search's own Layouts after Health check
 and Settings last.
 

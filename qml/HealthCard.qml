@@ -135,6 +135,18 @@ CardFrame {
         }
     }
 
+    // What the check can't see: the person's own words, with what it knows.
+    CardRow {
+        objectName: "healthReport"
+        visible: card.stage === "done" && helpers.report.here
+        width: card.innerWidth
+        icon: Icons.file
+        title: "Something else wrong?"
+        detail: "Report a problem writes down what this computer knows, for you to read and send."
+        opens: true
+        onClicked: helpers.openChore("report")
+    }
+
     Flow {
         width: card.innerWidth
         spacing: 10

@@ -28,7 +28,7 @@ Rectangle {
     // when quiet, for one that only copies.
     property string button
     property bool buttonQuiet: false
-    // good, warn or bad: a dot instead of the icon.
+    // good, warn, bad, or none for not known: a dot instead of the icon.
     property string standing
     // What it holds, folded under it.
     property string list
@@ -40,7 +40,7 @@ Rectangle {
     signal clicked()
 
     readonly property bool tappable: checkable || opens || acts || button !== ""
-    readonly property color dot: standing === "bad" ? theme.bad : standing === "warn" ? theme.warn : theme.good
+    readonly property color dot: standing === "bad" ? theme.bad : standing === "warn" ? theme.warn : standing === "none" ? theme.edge : theme.good
     width: parent ? parent.width : 0
     height: Math.max(56, rowColumn.implicitHeight + 24)
     radius: theme.cardRadius

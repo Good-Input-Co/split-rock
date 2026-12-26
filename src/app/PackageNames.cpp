@@ -61,10 +61,13 @@ QMap<QString, QString> readLauncherNames(const QStringList &lines)
 
 QString launcherNamesScript()
 {
-    return QStringLiteral(R"SH(sort -u | while IFS= read -r p; do
-    case $p in ''|-*|*[!a-z0-9@._+-]*) continue ;; esac
-    d=$(pacman -Qlq "$p" 2>/dev/null | grep -m 1 -E '^/usr/share/applications/[^/]+\.desktop$')
-    [ -n "$d" ] || continue
+    // One pacman call for every package: one call per package took about a second
+    // each, which with 213 updates waiting kept the card listing for minutes
+    // (0.2.test4 W1).
+    return QStringLiteral(R"SH(sort -u | grep -E '^[a-z0-9@._+][a-z0-9@._+-]*$' | LC_ALL=C xargs -r pacman -Ql 2>/dev/null \
+    | awk '{ p = $1; d = substr($0, length(p) + 2) }
+        d ~ /^\/usr\/share\/applications\/[^\/]+\.desktop$/ && !(p in seen) { seen[p] = 1; print p " " d }' \
+    | while read -r p d; do
     n=$(sed -n 's/^Name=//p' "$d" 2>/dev/null | head -n 1)
     [ -n "$n" ] && printf '%s\t%s\n' "$p" "$n"
 done)SH");

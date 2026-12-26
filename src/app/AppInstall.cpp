@@ -267,6 +267,11 @@ for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/sh
         ;;
     esac
     package=$(pacman -Qqo "$(readlink -f "$file")" 2>/dev/null | head -n 1)
+    # An entry inputOS brings for an app of another package stands for that
+    # app (AppInstall::entryPackage).
+    case $1 in
+    co.goodinput.inputos.terminal.desktop) pacman -Qq ghostty >/dev/null 2>&1 && package=ghostty ;;
+    esac
     if [ -n "$package" ]; then
         printf 'shelf	%s	%s
 ' "$package" "$name"
@@ -374,11 +379,14 @@ QHash<QString, Launcher> launchersByPackage(const QStringList &menu, const QStri
     QHash<QString, Launcher> byPackage;
     for (const QString &line : owners) {
         const QRegularExpressionMatch m = owner.match(line);
-        if (!m.hasMatch() || byPackage.contains(m.captured(2)))
+        if (!m.hasMatch())
+            continue;
+        const QString package = AppInstall::entryPackage(m.captured(1), m.captured(2));
+        if (byPackage.contains(package))
             continue;
         const Launcher launcher = byFile.value(m.captured(1));
         if (!launcher.name.isEmpty())
-            byPackage.insert(m.captured(2), launcher);
+            byPackage.insert(package, launcher);
     }
     return byPackage;
 }
@@ -730,7 +738,7 @@ QList<AppInstall::App> AppInstall::readYours(const QString &output)
             continue;
         const QString file = m.captured(1);
         App app;
-        app.package = m.captured(2);
+        app.package = entryPackage(file, m.captured(2));
         app.name = menuNames.value(file);
         // An entry the menu hides, or a package that came with another
         // rather than on purpose, isn't one the person added.
@@ -840,6 +848,15 @@ QString AppInstall::withoutInstallWords(const QString &words)
     return left.simplified();
 }
 
+QString AppInstall::entryPackage(const QString &file, const QString &owner)
+{
+    // inputOS's own entry for Ghostty, in inputos-defaults, which holds the
+    // computer's starting settings: the app is Ghostty's package.
+    if (file == QLatin1String("co.goodinput.inputos.terminal.desktop"))
+        return QStringLiteral("ghostty");
+    return owner;
+}
+
 bool AppInstall::keptBySystem(const QString &package)
 {
     static const QSet<QString> kept{
@@ -855,7 +872,7 @@ bool AppInstall::keptBySystem(const QString &package)
     static const QRegularExpression family(QStringLiteral(
         "^(linux|linux-.*|systemd.*|limine.*|cachyos-.*|split-rock.*|shuffle.*|pipewire-.*|xorg-server.*|"
         "xdg-desktop-portal.*|qt6-.*|kf6.*|nvidia.*|.*-firmware|base-.*|plasma.*|kwin.*|breeze.*|kde-.*|kscreen.*|"
-        "libplasma.*|polkit-.*|sddm-.*)$"));
+        "libplasma.*|polkit-.*|sddm-.*|inputos.*)$"));
     return kept.contains(package) || family.match(package).hasMatch();
 }
 
@@ -1109,6 +1126,11 @@ void AppInstall::search(const QString &query)
         setStage(QStringLiteral("results"));
         Q_EMIT changed();
     });
+}
+
+QString AppInstall::flathubScript()
+{
+    return FlathubScript;
 }
 
 void AppInstall::install(const QString &key)

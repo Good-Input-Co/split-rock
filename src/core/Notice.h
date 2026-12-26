@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
+#include "settings/SettingsFile.h"
+
 #include <QSettings>
 #include <QString>
 #include <QtGlobal>
@@ -13,7 +15,7 @@ namespace splitrock::core {
 // same marks as Core without linking Core.
 inline int noticeLevel(const QString &settingsFile)
 {
-    const QString word = QSettings(settingsFile, QSettings::IniFormat)
+    const QString word = QSettings(soundSettings(settingsFile), QSettings::IniFormat)
                              .value(QStringLiteral("Notice"), 50).toString().trimmed();
     if (word == QLatin1String("quiet"))
         return 0;

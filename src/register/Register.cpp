@@ -80,6 +80,13 @@ QByteArray readAll(const QString &path, qint64 most = 64 * 1024)
     return file.open(QIODevice::ReadOnly) ? file.read(most) : QByteArray();
 }
 
+// Started from a restore point, as split-rock-admin's started_from reads it.
+bool startedFromRestorePoint(const QString &cmdline)
+{
+    static const QRegularExpression point(QStringLiteral(R"(subvol=\S*/\d+/snapshot)"));
+    return point.match(QString::fromUtf8(readAll(cmdline, 8192))).hasMatch();
+}
+
 } // namespace
 
 void Register::resume(const QJsonObject &entry)
@@ -393,8 +400,39 @@ void Register::authorize(Run run, const Job &job)
             send(run.caller, QStringLiteral("Finished"), {run.ticket, answer == Authority::Answer::Refused ? Refused : NoAuthority});
             return;
         }
-        begin(run, job);
+        if (job.note)
+            note(run, job);
+        else
+            begin(run, job);
     }, run.title);
+}
+
+void Register::note(const Run &run, const Job &job)
+{
+    const QDate today = QDate::currentDate();
+    if (m_notesDay != today) {
+        m_notesDay = today;
+        m_notes.clear();
+    }
+    QString why;
+    if (!noteTakes(job, run.arguments))
+        why = QStringLiteral("refused: that isn't something to note");
+    else if (m_notes.value(run.uid) >= NotesADay)
+        why = QStringLiteral("refused: enough was noted today");
+    else if (!m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket},
+                                          {QStringLiteral("step"), QStringLiteral("done")},
+                                          {QStringLiteral("kind"), QStringLiteral("note")},
+                                          {QStringLiteral("job"), run.job},
+                                          {QStringLiteral("arguments"), QJsonArray::fromStringList(run.arguments)},
+                                          {QStringLiteral("title"), run.title},
+                                          {QStringLiteral("uid"), int(run.uid)},
+                                          {QStringLiteral("for"), int(run.uid)}}))
+        why = QStringLiteral("The record couldn't be written.");
+    else
+        ++m_notes[run.uid];
+    if (!why.isEmpty())
+        send(run.caller, QStringLiteral("Line"), {run.ticket, why});
+    send(run.caller, QStringLiteral("Finished"), {run.ticket, why.isEmpty() ? 0 : 1});
 }
 
 void Register::begin(Run run, const Job &job)
@@ -434,7 +472,12 @@ void Register::begin(Run run, const Job &job)
                                                        {QStringLiteral("uid"), int(run.uid)},
                                                        {QStringLiteral("for"), run.owner}});
         if (!asked || !m_record->write(QJsonObject{{QStringLiteral("id"), run.ticket}, {QStringLiteral("step"), QStringLiteral("started")}})) {
-            run.output = QStringLiteral("The record couldn't be written, so nothing was changed.");
+            // Started from a restore point where the record shares the
+            // system's drive, the record can't be written either: the words
+            // split-rock-admin gives there, which the Helpers know.
+            run.output = startedFromRestorePoint(m_options.cmdline)
+                ? QStringLiteral("split-rock-admin: refused: started from a restore point")
+                : QStringLiteral("The record couldn't be written, so nothing was changed.");
             send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});
             send(run.caller, QStringLiteral("Finished"), {run.ticket, 1});
             return;

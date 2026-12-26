@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonDocument>
+#include <unistd.h>
 
 namespace splitrock::reg {
 
@@ -49,7 +50,15 @@ bool Record::write(QJsonObject line, const QDateTime &now)
     const QByteArray bytes = QJsonDocument(line).toJson(QJsonDocument::Compact) + '\n';
     if (out.write(bytes) != bytes.size())
         return false;
-    return out.flush();
+    if (!out.flush())
+        return false;
+    // A change's start is on the drive before the change runs: a power cut
+    // seconds into it otherwise left no line at all, so What changed said
+    // nothing of it (0.2.test3 D4). It covers what was asked, written just
+    // before. Other lines are not worth the wait.
+    if (line.value(QStringLiteral("step")).toString() == QLatin1String("started") && ::fsync(out.handle()) != 0)
+        return false;
+    return true;
 }
 
 QJsonArray Record::lines(const QDateTime &since) const

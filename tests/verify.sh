@@ -6,7 +6,9 @@ build_dir="${project_root}/build/verify"
 
 python3 "${project_root}/tests/verify-public.py"
 python3 "${project_root}/tests/verify-plain-text.py"
+python3 "${project_root}/tests/verify-mouse.py"
 python3 "${project_root}/tests/verify-guide.py"
+python3 "${project_root}/tests/test_bring.py"
 python3 "${project_root}/tests/verify-directions.py"
 python3 "${project_root}/tests/test_backup.py"
 

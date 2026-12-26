@@ -40,13 +40,13 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja git python dbus bubblewrap restic noto-fonts \
-            qt6-base qt6-declarative
+            qt6-base qt6-declarative qt6-svg
 
       - uses: actions/checkout@v5
 
       - name: Record the KDE and Qt versions checked
         run: |
-          pacman -Q qt6-base qt6-declarative bubblewrap restic noto-fonts
+          pacman -Q qt6-base qt6-declarative qt6-svg bubblewrap restic noto-fonts
           fc-match sans-serif
 
       - name: Run tests/verify.sh

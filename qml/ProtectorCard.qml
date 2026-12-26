@@ -80,8 +80,9 @@ CardFrame {
         if (r.available)
             rows.push({ id: "remoteLogin", title: "Remote login",
                         state: r.on ? "warn" : "good",
-                        detail: r.on ? "On, with keys only: someone holding your key can sign in from another computer."
-                                     : "Off: no one can sign in from another computer.",
+                        detail: !r.on ? "Off: no one can sign in from another computer."
+                              : r.keysOnly === false ? "On, and it may let anyone with a password sign in from another computer. Turn it off."
+                              : "On, with keys only: someone holding your key can sign in from another computer.",
                         action: r.on ? "Turn off" : "Turn on", name: "remoteLogin", on: !!r.on })
         const w = card.p.weekly || ({})
         const warnings = (w.warnings || []).length

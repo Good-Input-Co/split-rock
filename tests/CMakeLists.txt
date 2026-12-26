@@ -32,6 +32,7 @@ split_rock_test(test_answer_text)
 split_rock_test(test_change)
 split_rock_test(test_update)
 split_rock_test(test_chores)
+split_rock_test(test_pc_check)
 split_rock_test(test_notebook)
 split_rock_test(test_guide)
 
@@ -118,7 +119,7 @@ set_tests_properties(test_battery PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMEN
 
 # The Helpers' window and its cards.
 split_rock_test(test_sheet)
-target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
+target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp ${PROJECT_SOURCE_DIR}/src/desktop/Scenes.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
 splitrock_topbar(test_sheet)
 qt_add_resources(test_sheet "sheet_for_test"
@@ -130,6 +131,14 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/assets/mark.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-room.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-envelope.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-flap-open.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-letter.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-front.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-flap-closed.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-seal.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/report-pen.svg
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
         ${PROJECT_SOURCE_DIR}/qml/UpdateCard.qml
@@ -144,10 +153,19 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/RestorePointChoice.qml
         ${PROJECT_SOURCE_DIR}/qml/SpaceCard.qml
         ${PROJECT_SOURCE_DIR}/qml/TidyCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/BringCard.qml
         ${PROJECT_SOURCE_DIR}/qml/InstallCard.qml
         ${PROJECT_SOURCE_DIR}/qml/RestoreCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ProtectorCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/PcCheckCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperPage.qml
+        ${PROJECT_SOURCE_DIR}/qml/ScenePicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/SceneLayer.qml
+        ${PROJECT_SOURCE_DIR}/qml/ReportPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/ReportCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/Tile.qml
+        ${PROJECT_SOURCE_DIR}/qml/PartRow.qml
         ${PROJECT_SOURCE_DIR}/qml/ChangesCard.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
@@ -220,3 +238,6 @@ set_tests_properties(test_register PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONME
 # firewall.
 add_test(NAME test_remote_login COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_remote_login.sh)
 set_tests_properties(test_remote_login PROPERTIES TIMEOUT 60)
+# Marking a network as home (inputOS): the list and NetworkManager's script.
+add_test(NAME test_home_network COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_home_network.sh)
+set_tests_properties(test_home_network PROPERTIES TIMEOUT 60)

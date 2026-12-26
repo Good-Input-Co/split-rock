@@ -143,6 +143,10 @@ public:
     // offered for removal; the administrator's helper also keeps Plasma's
     // own groups and whatever another package needs (split-rock-admin kept).
     static bool keptBySystem(const QString &package);
+    // The package an app menu entry stands for: its owner, unless the system
+    // brings the entry for an app of another package, as inputOS does for
+    // Ghostty.
+    static QString entryPackage(const QString &file, const QString &owner);
     // Android's own apps inside Waydroid, such as its Settings, which
     // Android itself won't remove.
     static bool keptByAndroid(const QString &package);
@@ -167,6 +171,9 @@ public:
     static qint64 totalKb(const QList<App> &apps);
 
     void setSearchScript(const QString &script) { m_searchScript = script; }
+    // The script that installs a Flatpak app as the person: $1 the remote, $2
+    // the app's id. Bring your things adds apps with it too.
+    static QString flathubScript();
     void setFlathubScript(const QString &script) { m_flathubScript = script; }
     // The script Flathub's apps install through, run as the person with the
     // remote and the app: tests run it with stand-ins.
