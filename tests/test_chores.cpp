@@ -2411,6 +2411,53 @@ private Q_SLOTS:
         QVERIFY(RecentChanges::readLook(look.arg(points.arg(QString())).arg(QString()), {}, Now).items.isEmpty());
     }
 
+    // 0.2.test5 D4: inside the restore point a cut sent the PC to, snapper
+    // lists nothing (the root is no btrfs subvolume); inputOS's record of the
+    // update kept open, and pacman's last command, still tell it.
+    void whatChangedTellsACutOffInsideTheRestorePoint()
+    {
+        const QDateTime opened = QDateTime(QDate(2026, 10, 9), QTime(10, 2, 30));
+        const QString look = QStringLiteral("@@ snapper\nyes\n@@ points\n@@ boot\n%1\n@@ guard\n%2\n@@ last-run\n%3\n@@ pacman\n@@ end\n");
+        const QString guard = QStringLiteral("{\"pre\": 4, \"entry\": \"x\", \"opened\": %1}").arg(opened.toSecsSinceEpoch());
+        const qint64 after = opened.toSecsSinceEpoch() + 600;
+        auto line = [](const QString &when, const QString &cmd) {
+            return QStringLiteral("[%1] [PACMAN] Running '%2'").arg(when, cmd);
+        };
+        // The time as pacman writes it, with its offset and no colons.
+        QString when = opened.addSecs(3).toOffsetFromUtc(-6 * 3600).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"))
+            + QStringLiteral("-0600");
+
+        RecentChanges::Look cut = RecentChanges::readLook(
+            look.arg(after).arg(guard, line(when, QStringLiteral("pacman -S --noconfirm --needed -- extra/libreoffice-fresh"))), {}, Now);
+        QCOMPARE(cut.items.size(), 1);
+        QCOMPARE(cut.items.at(0).kind, QStringLiteral("cut"));
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing libreoffice-fresh"));
+        QVERIFY(cut.items.at(0).help.contains(QLatin1String("restore point 4")));
+
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -Syu --noconfirm"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: updating the computer"));
+
+        // pacman's last command is older than the update: it says nothing of it.
+        const QString old = opened.addDays(-1).toOffsetFromUtc(-6 * 3600).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss")) + QStringLiteral("-0600");
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(old, QStringLiteral("pacman -S vlc"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: a change to the system"));
+
+        // Opened since this start: still running.
+        QVERIFY(RecentChanges::readLook(look.arg(opened.toSecsSinceEpoch() - 60).arg(guard, QString()), {}, Now).items.isEmpty());
+        // No record: nothing.
+        QVERIFY(RecentChanges::readLook(look.arg(after).arg(QString(), QString()), {}, Now).items.isEmpty());
+
+        // Where snapper lists it too, one row.
+        const QString points = QStringLiteral(
+            "{\"root\":[{\"number\":4,\"type\":\"pre\",\"pre-number\":null,\"date\":\"%1\",\"description\":\"Split Rock: Update\"}]}")
+                                   .arg(opened.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+        QString both = look.arg(after).arg(guard, QString());
+        both.replace(QStringLiteral("@@ points\n"), QStringLiteral("@@ points\n") + points + QLatin1Char('\n'));
+        cut = RecentChanges::readLook(both, {}, Now);
+        QCOMPARE(cut.items.size(), 1);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: updating the computer"));
+    }
+
     void whatChangedReadsEachDay()
     {
         QList<ChangeRunner::Record> records;

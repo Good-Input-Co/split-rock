@@ -37,6 +37,14 @@ echo "@@ points"
 command -v snapper >/dev/null 2>&1 && [ -f /etc/snapper/configs/root ] && snapper -c root --jsonout list 2>/dev/null
 echo "@@ boot"
 awk '/^btime / { print $2 }' /proc/stat 2>/dev/null
+# inputOS's own record of an update still open, and pacman's last command:
+# inside the restore point a cut sends the PC to, snapper can't list (its
+# root is no btrfs subvolume), but these two are kept outside every restore
+# point (0.2.test5 D4).
+echo "@@ guard"
+cat /var/lib/inputos/update-open 2>/dev/null
+echo "@@ last-run"
+[ -r /var/log/pacman.log ] && grep -a '\[PACMAN\] Running ' /var/log/pacman.log | tail -n 1
 # pacman's changes since, less the system's own setting up: the installer
 # runs pacman from outside on the new system's folder (pacstrap's
 # "pacman -r /mnt"), and that is no change the person made (0.2.test3 R1b).
@@ -919,6 +927,26 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
             if (row.value(QStringLiteral("type")).toString() == QLatin1String("post"))
                 paired.insert(row.value(QStringLiteral("pre-number")).toInt());
         }
+        QSet<int> cuts;
+        auto addCut = [&](int number, const QDateTime &at, const QString &what) {
+            cuts.insert(number);
+            Item item;
+            item.id = QStringLiteral("cut-%1").arg(number);
+            item.day = at.date();
+            item.when = at;
+            item.kind = QStringLiteral("cut");
+            item.title = QStringLiteral("Cut off: %1").arg(what);
+            item.detail = QStringLiteral("It started at %1, and the computer stopped before it finished, as when the power goes")
+                              .arg(SettingRows::timeWords(at));
+            item.action = QStringLiteral("ask");
+            item.actionLabel = QStringLiteral("Ask about it");
+            item.question = QStringLiteral("My computer stopped while %1 %2. Is everything all right now?").arg(what, onDay(item.day, today));
+            item.help = QStringLiteral("My computer stopped while %1 %2 at %3, before it finished (restore point %4 was taken just before it).\n\n"
+                                       "Is everything all right now, and should I do it again?")
+                            .arg(what, onDay(item.day, today), SettingRows::timeWords(at))
+                            .arg(number);
+            look.items.append(item);
+        };
         static const QRegularExpression ours(QStringLiteral(R"(^(Split Rock|Shuffle Core|Genie): (.+)$)"));
         for (const QJsonValue &value : rows) {
             const QJsonObject row = value.toObject();
@@ -939,22 +967,41 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
                 : job.startsWith(QLatin1String("Remove ")) ? QStringLiteral("removing %1").arg(job.mid(7))
                 : job == QLatin1String("Update") ? QStringLiteral("updating the computer")
                                                   : lowerFirst(job);
-            Item item;
-            item.id = QStringLiteral("cut-%1").arg(number);
-            item.day = at.date();
-            item.when = at;
-            item.kind = QStringLiteral("cut");
-            item.title = QStringLiteral("Cut off: %1").arg(what);
-            item.detail = QStringLiteral("It started at %1, and the computer stopped before it finished, as when the power goes")
-                              .arg(SettingRows::timeWords(at));
-            item.action = QStringLiteral("ask");
-            item.actionLabel = QStringLiteral("Ask about it");
-            item.question = QStringLiteral("My computer stopped while %1 %2. Is everything all right now?").arg(what, onDay(item.day, today));
-            item.help = QStringLiteral("My computer stopped while %1 %2 at %3, before it finished (restore point %4 was taken just before it).\n\n"
-                                       "Is everything all right now, and should I do it again?")
-                            .arg(what, onDay(item.day, today), SettingRows::timeWords(at))
-                            .arg(number);
-            look.items.append(item);
+            addCut(number, at, what);
+        }
+        // Inside the restore point a cut sent the PC to, snapper lists
+        // nothing; inputOS's record of the update kept open says the same:
+        // its restore point, when it began, and pacman's last command says
+        // what it was.
+        const QJsonObject guard = QJsonDocument::fromJson(found.value(QStringLiteral("guard")).join(QLatin1Char('\n')).toUtf8()).object();
+        const int pre = guard.value(QStringLiteral("pre")).toInt();
+        const qint64 opened = guard.value(QStringLiteral("opened")).toInteger();
+        const QDateTime at = QDateTime::fromSecsSinceEpoch(opened);
+        if (known && pre > 0 && opened > 0 && opened < boot && at.date() >= since && !cuts.contains(pre)) {
+            static const QRegularExpression run(QStringLiteral(R"(^\[([^\]]+)\] \[PACMAN\] Running '(.*)'$)"));
+            const QRegularExpressionMatch r = run.match(found.value(QStringLiteral("last-run")).value(0).trimmed());
+            QString what = QStringLiteral("a change to the system");
+            const QDateTime ran = r.hasMatch() ? QDateTime::fromString(r.captured(1), Qt::ISODate) : QDateTime();
+            if (ran.isValid() && ran.toSecsSinceEpoch() >= opened - 120) {
+                const QStringList words = r.captured(2).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                QStringList names;
+                QString op;
+                for (const QString &w : words.mid(1)) {
+                    if (w.startsWith(QLatin1String("--")))
+                        continue;
+                    if (w.startsWith(QLatin1Char('-')))
+                        op += w.mid(1);
+                    else if (!w.startsWith(QLatin1Char('/')))
+                        names << w.section(QLatin1Char('/'), -1);   // extra/libreoffice-fresh
+                }
+                if (op.contains(QLatin1Char('S')) && op.contains(QLatin1Char('u')))
+                    what = QStringLiteral("updating the computer");
+                else if (op.contains(QLatin1Char('S')) && !names.isEmpty())
+                    what = QStringLiteral("installing %1").arg(names.join(QStringLiteral(", ")));
+                else if (op.contains(QLatin1Char('R')) && !names.isEmpty())
+                    what = QStringLiteral("removing %1").arg(names.join(QStringLiteral(", ")));
+            }
+            addCut(pre, at, what);
         }
     }
 
