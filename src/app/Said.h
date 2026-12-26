@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSet>
 #include <QString>
 
 namespace splitrock {
@@ -65,6 +66,7 @@ private:
 
     // The words that stand in a sentence, and every phrase with no place in it.
     QHash<QString, QString> m_words;
+    QSet<QString> m_lines; // those said by themselves
     QHash<QString, QString> m_exact;
     QHash<QString, QString> m_formats;
     QList<Pattern> m_patterns;

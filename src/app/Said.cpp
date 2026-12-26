@@ -21,6 +21,13 @@ int letterCount(const QString &text)
     return int(std::count_if(text.cbegin(), text.cend(), [](QChar c) { return c.isLetter(); }));
 }
 
+// Japanese and Chinese write no space between sentences or round an "and",
+// and have a comma of their own for a list.
+bool isUnspaced(const QLocale &locale)
+{
+    return locale.language() == QLocale::Japanese || locale.language() == QLocale::Chinese;
+}
+
 QString withCapital(QString text)
 {
     if (!text.isEmpty())
@@ -33,6 +40,7 @@ QString withCapital(QString text)
 void Said::clear()
 {
     m_words.clear();
+    m_lines.clear();
     m_exact.clear();
     m_formats.clear();
     m_patterns.clear();
@@ -50,9 +58,14 @@ void Said::add(const QByteArray &note, const QString &english, const QString &tr
     if (!word && note != Sentence)
         return;
     if (!english.contains(place())) {
-        m_exact.insert(english, translated);
+        // A phrase that is both a word and a line of its own may be said two
+        // ways: by itself it is the line.
         if (word)
             m_words.insert(english, translated);
+        else
+            m_lines.insert(english);
+        if (!word || !m_lines.contains(english))
+            m_exact.insert(english, translated);
         return;
     }
     Pattern pattern;
@@ -142,7 +155,7 @@ QString Said::whole(const QString &text) const
         if (first.isNull())
             continue;
         if (const QString rest = whole(text.mid(at + 1)); !rest.isNull())
-            return first + QLatin1Char(' ') + rest;
+            return isUnspaced(m_locale) ? first + rest : first + QLatin1Char(' ') + rest;
     }
     if (QString told = sentence(text); !told.isNull())
         return told;
@@ -330,8 +343,10 @@ QString Said::filled(const QString &value) const
         QStringList items = (at > 0 ? value.left(at) : value).split(QStringLiteral(", "));
         for (QString &item : items)
             item = filled(item);
-        const QString list = items.join(QStringLiteral(", "));
-        return at > 0 ? list + QLatin1Char(' ') + m_formats.value(QStringLiteral("and"), QStringLiteral("and")) + QLatin1Char(' ')
+        const bool unspaced = isUnspaced(m_locale);
+        const QString list = items.join(unspaced ? QStringLiteral("\u3001") : QStringLiteral(", "));
+        const QString gap = unspaced ? QString() : QStringLiteral(" ");
+        return at > 0 ? list + gap + m_formats.value(QStringLiteral("and"), QStringLiteral("and")) + gap
                             + filled(value.mid(at + last.size()))
                       : list;
     }

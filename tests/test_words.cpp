@@ -120,7 +120,7 @@ private slots:
         QFile file(QStringLiteral(SAID_FILE));
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QStringList lines = QString::fromUtf8(file.readAll()).section(QStringLiteral("[formats]"), 0, 0).split(QLatin1Char('\n'));
-        for (const char *language : {"de", "fr", "es", "pt_BR"}) {
+        for (const char *language : {"de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt_BR", "zh_CN"}) {
             Words words;
             QVERIFY(words.read(catalog(QString::fromLatin1(language)), QString::fromLatin1(language)));
             int seen = 0;
@@ -129,6 +129,9 @@ private slots:
                     continue;
                 const bool word = line.startsWith(QLatin1String("~ "));
                 QString phrase = line.section(QStringLiteral(" <-"), 0, 0).mid(word ? 2 : 0);
+                // Also a line of its own, and said as that one.
+                if (word && lines.contains(phrase))
+                    continue;
                 phrase.replace(QStringLiteral("\\n"), QStringLiteral("\n"));
                 QString told = words.translate("", phrase.toUtf8().constData(), word ? Said::Word : Said::Sentence);
                 if (told.isEmpty())
@@ -207,6 +210,26 @@ private slots:
         QCOMPARE(said.list(QStringLiteral("Blender")), QStringLiteral("Blender"));
     }
 
+    // Japanese has no space between sentences, and a comma of its own.
+    void japaneseIsWrittenWithoutSpaces()
+    {
+        Said said;
+        const auto add = [&said](const char *note, const char *english, const char *translated) {
+            said.add(note, QString::fromUtf8(english), QString::fromUtf8(translated));
+        };
+        add(Said::Sentence, "Updated %1", "%1を更新しました");
+        add(Said::Sentence, "Needs your password.", "パスワードが必要です。");
+        add(Said::Sentence, "It updated %1 at %2.", "%1の%2に更新しました。");
+        add(Said::Word, "on %1", "%1");
+        add(Said::Format, "and", "と");
+        add(Said::Format, "d MMMM", "M月d日");
+        said.ready(QLocale(QStringLiteral("ja")));
+        QCOMPARE(said.say(QStringLiteral("Updated Firefox, VLC and Krita")), QStringLiteral("Firefox、VLCとKritaを更新しました"));
+        QCOMPARE(said.say(QStringLiteral("It updated on 9 October at 10:42. Needs your password.")),
+                 QStringLiteral("10月9日の10:42に更新しました。パスワードが必要です。"));
+        QCOMPARE(said.say(QStringLiteral("It updated on Tuesday at 10:42.")), QStringLiteral("火曜日の10:42に更新しました。"));
+    }
+
     void picksThePersonsLanguage_data()
     {
         QTest::addColumn<QStringList>("languages");
@@ -214,6 +237,8 @@ private slots:
         QTest::newRow("Austria") << QStringList{"de-AT", "de"} << "de";
         QTest::newRow("Brazil") << QStringList{"pt-BR", "pt"} << "pt_BR";
         QTest::newRow("Portugal has none") << QStringList{"pt-PT", "pt"} << "";
+        QTest::newRow("China") << QStringList{"zh-Hans-CN", "zh-CN", "zh-Hans", "zh"} << "zh_CN";
+        QTest::newRow("Taiwan has none") << QStringList{"zh-Hant-TW", "zh-TW", "zh-Hant", "zh"} << "";
         QTest::newRow("English") << QStringList{"en-US", "en"} << "";
         QTest::newRow("English before German") << QStringList{"en-GB", "de-DE"} << "";
         QTest::newRow("the next one it has") << QStringList{"it-IT", "it", "fr-FR"} << "fr";
@@ -224,7 +249,7 @@ private slots:
     {
         QFETCH(QStringList, languages);
         QFETCH(QString, picked);
-        QCOMPARE(wordsFor(languages, {"de", "es", "fr", "pt_BR"}), picked);
+        QCOMPARE(wordsFor(languages, {"de", "es", "fr", "pt_BR", "zh_CN"}), picked);
     }
 };
 

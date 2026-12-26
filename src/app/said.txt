@@ -94,6 +94,7 @@ Backup
 Open Backup
 
 [src/app/RecentChanges.cpp]
+~ on %1 <- on 
 ~ the Plasma desktop
 ~ the Plasma desktop %1 <- the Plasma desktop
 ~ the Linux kernel
