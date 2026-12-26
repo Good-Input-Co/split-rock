@@ -119,7 +119,12 @@ class World:
             area = a["area"]
             if area in ("startup", "services"):
                 return [{"name": k, "is": w["labels"].get(k, k), "value": v} for k, v in w["settings"][area].items()]
-            return {k: {"now": v, "can be": w["choices"][area][k]} for k, v in w["settings"][area].items()}
+            seen = {k: {"now": v, "can be": w["choices"][area][k]} for k, v in w["settings"][area].items()}
+            if area == "pointer":
+                # The themes' own words, as their makers ship them.
+                seen["theme"]["what they look like"] = {"Bibata-Modern-Classic": "Black and rounded edge Bibata cursors.",
+                                                        "Bibata-Modern-Ice": "White and rounded edge Bibata cursors."}
+            return seen
         if name == "apps_find":
             words = a["words"].lower().split()
             hit = [x for x in w["apps"] if any(t in (x["name"] + " " + x["about"]).lower() for t in words if len(t) > 2)]
@@ -175,6 +180,15 @@ class World:
         if name == "layouts_open" and a["name"] not in w["layouts"]:
             return f"There is no layout called {a['name']}. Layouts: {', '.join(w['layouts'])}."
         return None
+
+    def would(self, name, a):
+        """What Core would show the person for a move, and the files it takes, as src/agent/Changes.cpp does."""
+        if name != "files_move":
+            return {}
+        d, to = self.folder(a["from"]), self.folder(a["to"])
+        names = fnmatch.filter(sorted(self.w["files"][d]), a["match"])
+        listed = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
+        return {"words": f"Move {f'{len(names)} files: ' if len(names) > 1 else ''}{listed}, from {d} to {to}", "takes": [f"{d}/{n}" for n in names]}
 
     def do(self, name, a):
         f = self.fault(name, a)

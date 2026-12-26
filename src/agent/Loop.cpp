@@ -103,6 +103,25 @@ QString about(const QString &tool, const QVariantMap &args)
     return parts.join(QLatin1Char(' '));
 }
 
+// What a step would change, so that two for the same thing are seen: each
+// file's place, or the setting.
+QStringList takenBy(const Step &step)
+{
+    if (step.tool == QLatin1String("settings_change"))
+        return {step.args.value(QStringLiteral("area")).toString() + QLatin1Char('/') + step.args.value(QStringLiteral("name")).toString()};
+    return step.hold.value(QStringLiteral("takes")).toStringList();
+}
+
+QString bothTake(const Step &one, const Step &other)
+{
+    const QStringList takes = takenBy(other);
+    for (const QString &each : takenBy(one)) {
+        if (takes.contains(each))
+            return each;
+    }
+    return {};
+}
+
 } // namespace
 
 QString Loop::framing()
@@ -411,12 +430,31 @@ void Loop::nextCall()
     addChange(name, args);
 }
 
+QString Loop::twice(const Step &step) const
+{
+    // One file can't go to two folders.
+    if (step.tool != QLatin1String("files_move"))
+        return {};
+    const auto to = [](const Step &s) { return s.args.value(QStringLiteral("to")).toString().trimmed().remove(QLatin1String("~/")).toLower(); };
+    for (const Step &s : m_plan) {
+        const QString file = bothTake(s, step);
+        if (!file.isEmpty() && to(s) != to(step))
+            return QStringLiteral("%1 already goes to %2 in the plan. Call files_move for the others by name.")
+                .arg(file.section(QLatin1Char('/'), -1), s.args.value(QStringLiteral("to")).toString());
+    }
+    return {};
+}
+
 void Loop::addChange(const QString &tool, const QVariantMap &args)
 {
     const int generation = m_generation;
-    m_sight->would(tool, args, [this, tool, args, generation](const Sight::Would &would) {
+    m_sight->would(tool, args, [this, tool, args, generation](Sight::Would would) {
         if (generation != m_generation)
             return;
+        would.step.tool = tool;
+        would.step.args = args;
+        if (would.refused.isEmpty() && would.already.isEmpty())
+            would.refused = twice(would.step);
         if (!would.already.isEmpty()) {
             result(tool, QJsonObject{{QStringLiteral("note"), would.already + QStringLiteral(" So there is nothing to do for this one.")}});
             return;
@@ -439,16 +477,24 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
                                                                              "when the plan is whole.")}});
             return;
         }
-        Step step = would.step;
-        step.tool = tool;
-        step.args = args;
+        const Step step = would.step;
+        // A second thought about the same setting or the same files takes the
+        // first one's place: both could never be made.
+        const qsizetype instead = m_plan.removeIf([&step](const Step &s) { return !bothTake(s, step).isEmpty(); });
         m_plan.append(step);
         if (left != m_leftOut.end())
             m_leftOut.erase(left);
         const QString start = tool == QLatin1String("settings_change") ? tool + QLatin1Char(' ') + args.value(QStringLiteral("area")).toString() : tool;
         m_leftOut.removeIf([&start](const auto &l) { return l.first.startsWith(start) && noSuch().match(l.second.why).hasMatch(); });
-        result(tool, QJsonObject{{QStringLiteral("added"), QStringLiteral("Step %1 of the plan. Nothing is done yet. Add any other change the person "
-                                                                          "asked for, then call show_plan.").arg(m_plan.size())}});
+        // It hears exactly what the step would do, while it can still put it
+        // right: a pattern may take more than was asked for.
+        result(tool, QJsonObject{{QStringLiteral("added"), QStringLiteral("Step %1 of the plan%2. Nothing is done yet. Add any other change the person "
+                                                                          "asked for, then call show_plan.")
+                                                               .arg(m_plan.size()).arg(instead > 0 ? QStringLiteral(", in place of an earlier one") : QString())},
+                                 {QStringLiteral("it would"), inWords(step)},
+                                 {QStringLiteral("check"), tool == QLatin1String("files_move")
+                                      ? QStringLiteral("Only files the person asked for? If not, call files_move again for just those, by name if need be: it takes this one's place.")
+                                      : QStringLiteral("If that isn't what the person asked for, call it again: the new one takes its place.")}});
     });
 }
 

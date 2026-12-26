@@ -622,6 +622,46 @@ private Q_SLOTS:
         QVERIFY(!putBack(made.change).isEmpty());
     }
 
+    // The model hears what a step would do while it can still put it right, and
+    // its second thought takes the first one's place.
+    void aSecondThoughtTakesTheFirstOnesPlace()
+    {
+        openHome();
+        for (const char *name : {"invoice-april.pdf", "invoice-march.pdf", "lease.pdf"})
+            put(QStringLiteral("Downloads/") + QLatin1String(name));
+        Script model;
+        Pretend hands;
+        Job job(&model, m_eyes.get(), &hands);
+        QVariantMap plan;
+        connect(&job, &Job::planned, &job, [&plan](uint, const QVariantMap &shown) { plan = shown; });
+        const auto to = [](const char *match, const char *folder) {
+            return Call{QStringLiteral("files_move"), {{QStringLiteral("from"), QStringLiteral("Downloads")}, {QStringLiteral("match"), QLatin1String(match)}, {QStringLiteral("to"), QLatin1String(folder)}}};
+        };
+        model.turns = {called({to("*.pdf", "Bills")}), called({to("invoice*", "Bills")}), called({to("*.pdf", "Papers")}), called({to("lease.pdf", "Papers")}), showPlan()};
+        job.start(1, QStringLiteral("invoices to Bills, the rest to Papers"));
+        QTRY_VERIFY(!plan.isEmpty());
+        const auto heard = [&model](int turn) { return model.heard.at(turn).last().toObject().value(QStringLiteral("content")).toString(); };
+        QVERIFY(heard(1).contains(QStringLiteral("lease.pdf")));
+        QVERIFY(heard(2).contains(QStringLiteral("in place of an earlier one")));
+        QVERIFY(!heard(2).contains(QStringLiteral("lease.pdf")));
+        QVERIFY(heard(3).contains(QStringLiteral("already goes to Bills")));
+        const QVariantList steps = plan.value(QStringLiteral("steps")).toList();
+        QCOMPARE(steps.size(), 2);
+        QVERIFY(steps.first().toMap().value(QStringLiteral("words")).toString().startsWith(QStringLiteral("Move 2 files: invoice-april.pdf, invoice-march.pdf")));
+        QVERIFY(steps.last().toMap().value(QStringLiteral("words")).toString().startsWith(QStringLiteral("Move lease.pdf")));
+        job.stop(1);
+
+        // A setting the same way.
+        plan.clear();
+        const auto size = [](const char *value) {
+            return Call{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("pointer")}, {QStringLiteral("name"), QStringLiteral("size")}, {QStringLiteral("value"), QLatin1String(value)}}};
+        };
+        Table t({called({size("48"), size("32")}), showPlan()});
+        t.job.start(1, QStringLiteral("bigger pointer"));
+        QTRY_COMPARE(t.plans, 1);
+        QCOMPARE(t.plan.value(QStringLiteral("steps")).toList().size(), 1);
+    }
+
     // One file that can't be moved doesn't hide the ones that were.
     void saysWhenAMoveStopsPartway()
     {

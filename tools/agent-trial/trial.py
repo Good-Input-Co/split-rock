@@ -54,7 +54,7 @@ class Program:
                 self.tell({"result": world.read(d["tool"], d["args"])})
             elif d["want"] == "would":
                 why = world.checks(d["tool"], d["args"]) or ""
-                self.tell({"already": why} if " is already " in why else {"refused": why})
+                self.tell({"already": why} if " is already " in why else {"refused": why} if why else world.would(d["tool"], d["args"]))
             elif d["want"] == "make":
                 ok, says = world.do(d["tool"], d["args"])
                 self.tell({"went": "done" if ok else "failed", "says": says, "change": "x" if re.match("Moved [1-9]", says) else ""})

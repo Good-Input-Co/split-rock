@@ -356,7 +356,10 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
             done({worked.refused, worked.already, {}});
             return;
         }
-        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
+        QStringList takes;
+        for (const QString &name : worked.names)
+            takes.append(worked.from + QLatin1Char('/') + name);
+        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("takes"), takes}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
         return;
     }
     if (tool == QLatin1String("history_put_back")) {

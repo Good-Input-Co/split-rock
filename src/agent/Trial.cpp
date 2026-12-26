@@ -61,7 +61,7 @@ public:
     {
         const QJsonObject got = asked("would", tool, args);
         done({got.value(QStringLiteral("refused")).toString(), got.value(QStringLiteral("already")).toString(),
-              {tool, args, got.value(QStringLiteral("words")).toString(), {}}});
+              {tool, args, got.value(QStringLiteral("words")).toString(), {{QStringLiteral("takes"), got.value(QStringLiteral("takes")).toVariant().toStringList()}}}});
     }
     void make(const Step &step, const QString &, const std::function<void(const Made &)> &done) override
     {

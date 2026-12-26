@@ -103,6 +103,8 @@ private:
     void nextCall();
     void result(const QString &tool, const QJsonValue &value);
     void show(const QString &shownFor);
+    // Why a step can't join the plan beside those in it, or empty.
+    QString twice(const Step &step) const;
     void addChange(const QString &tool, const QVariantMap &args);
     void end(const QString &outcome, const QString &words);
     // What the person is told of changes is Core's account, never the
