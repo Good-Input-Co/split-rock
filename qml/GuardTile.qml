@@ -20,8 +20,11 @@ Rectangle {
     color: switches && area.pressed ? theme.line : switches && area.containsMouse ? theme.tint(theme.dark ? 0.18 : 0.13) : theme.cell
     Behavior on color { ColorAnimation { duration: 120 } }
     activeFocusOnTab: switches
-    Accessible.role: Accessible.CheckBox
+    readonly property bool reads: true
+    Accessible.role: switches ? Accessible.CheckBox : Accessible.StaticText
     Accessible.name: title
+    Accessible.description: (standing === "bad" ? "Needs attention. " : standing === "warn" ? "Worth a look. " : "") + detail
+    Accessible.focusable: true
     Accessible.checkable: switches
     Accessible.checked: checked
     Accessible.onPressAction: if (switches) clicked()

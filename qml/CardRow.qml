@@ -65,8 +65,13 @@ Rectangle {
     color: area.pressed && tappable ? theme.line : area.containsMouse && tappable ? (cell ? theme.tint(theme.dark ? 0.18 : 0.13) : theme.chip) : cell ? theme.cell : theme.inset
     Behavior on color { ColorAnimation { duration: 120 } }
     activeFocusOnTab: tappable
-    Accessible.role: checkable || switches ? Accessible.CheckBox : Accessible.Button
+    // The arrows stop here (HelperPage.step); Tab only where a tap does something.
+    readonly property bool reads: title !== ""
+    Accessible.role: checkable || switches ? Accessible.CheckBox : tappable ? Accessible.Button : Accessible.StaticText
     Accessible.name: title
+    Accessible.description: [standing === "bad" ? "Needs attention" : standing === "warn" ? "Worth a look" : "",
+        ticked ? "Done" : "", tag, detail, trailing, button !== "" ? button : action].filter(words => words !== "").map(words => words.replace(/\.$/, "")).join(". ")
+    Accessible.focusable: true
     Accessible.checkable: checkable || switches
     Accessible.checked: checked
     Accessible.onPressAction: if (tappable) clicked()
@@ -293,6 +298,7 @@ Rectangle {
     }
     // Where the keyboard is.
     Rectangle {
+        objectName: "focusRing"
         anchors.fill: parent
         radius: row.radius
         color: "transparent"

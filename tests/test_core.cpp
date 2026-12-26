@@ -19,6 +19,7 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QLockFile>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusReply>
@@ -2397,6 +2398,91 @@ private Q_SLOTS:
         // What needs nothing is left byte for byte.
         for (const QByteArray &whole : {QByteArray("A=\"a, b\\\\\"\nB=c:\\\\d\\\\e\n; \"it's\nC=\"x,\\\\\", y\n"), QByteArray(), QByteArray("[A]\nx=1")})
             QCOMPARE(splitrock::mendedSettings(whole), whole);
+    }
+
+    // 1.2 and before read a file like the last test's as one long name, and the
+    // next save kept it so. The layouts it hid come back beside those saved
+    // since, and nothing is saved over a file that can't be made whole.
+    void layoutsHiddenInANameComeBack()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("split-rock-corerc"));
+        const auto read = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+        };
+        const QList<LayoutGroup> groups{{{QStringLiteral("firefox"), QStringLiteral("vlc")}, true}};
+        // As the shipped version left it, after a look was chosen: Layout 3 and
+        // 4 and the health check's switch are in Layout 2's name, and a new
+        // Layout 3 and a second "Film" were saved since.
+        const QByteArray kept = "Groups=\"[{\\\\apps\\\\:[\\\\firefox\\\\,\\\\vlc\\\\],\\\\stack\\\\:true}]\"\n";
+        const QByteArray hidden = "Groups=[{\\\\apps\\\\:[\\\\firefox\\\\\", \\\\vlc\\\\], \"\\\\stack\\\\:true}]\\n";
+        const QByteArray left = "[General]\nNotice=60\n\n[Layout%201]\n" + kept + "Name=Daily\n\n"
+            "[Layout%202]\n" + kept + "Name=\"27\\\\ desk\\nOpened=2026-12-24T10:00:00Z\\n\\n[Layout%203]\\nAtSignIn=true\\n"
+            + hidden + "Name=Work\", \"home\\n\\n[Layout%204]\\n" + hidden + "Name=Film\\n\\n[Health]\\nEnabled=false\\n\\n"
+            "[WorkspaceMemory]\\nAlways=true\"\n\n[Layout%203]\n" + kept + "Name=New one\n\n"
+            "[Layout%204]\nGroups=\"[{\\\\apps\\\\:[\\\\steam\\\\],\\\\stack\\\\:false}]\"\nName=Film\n\n[WorkspaceMemory]\nAlways=false\n";
+        QVERIFY(write(left));
+        const QList<Layout> layouts = readLayouts(path);
+        QStringList names;
+        for (const Layout &layout : layouts) {
+            names.append(layout.id + QLatin1Char(' ') + layout.name);
+            QCOMPARE(layout.groups, layout.id == QLatin1String("4") ? (QList<LayoutGroup>{{{QStringLiteral("steam")}, false}}) : groups);
+        }
+        QCOMPARE(names, (QStringList{QStringLiteral("1 Daily"), QStringLiteral("2 27\u201D desk"), QStringLiteral("3 New one"),
+                                     QStringLiteral("4 Film"), QStringLiteral("5 Work, home"), QStringLiteral("6 Film (2)")}));
+        QVERIFY(layouts.at(1).opened.isValid());
+        QVERIFY(layouts.at(4).atSignIn);
+        {
+            // A switch it hid is set again; one turned since stays as turned.
+            QSettings settings(path, QSettings::IniFormat);
+            QCOMPARE(settings.value(QStringLiteral("Health/Enabled")).toString(), QStringLiteral("false"));
+            QCOMPARE(settings.value(QStringLiteral("WorkspaceMemory/Always")).toBool(), false);
+        }
+        // The file as it was stays beside it, and mending is over in one go.
+        QCOMPARE(read(path + QStringLiteral(".before-mending")), left);
+        const QByteArray mended = read(path);
+        QCOMPARE(splitrock::mendedSettings(mended), mended);
+        QVERIFY(setLayoutOpened(path, QStringLiteral("5"), QDateTime::currentDateTime()));
+        QCOMPARE(readLayouts(path).size(), 6);
+
+        // One saved again since, just as it was, comes back once; a name told
+        // apart takes a number that is free.
+        QByteArray again = left;
+        again.replace("[Layout%203]\n" + kept + "Name=New one\n", "[Layout%203]\n" + QByteArray(kept).replace("\\\\", "\\\"") + "Name=\"Work, home\"\n\n"
+                      "[Layout%208]\nGroups=\"[{\\\\apps\\\\:[\\\\gimp\\\\],\\\\stack\\\\:false}]\"\nName=Film (2)\n");
+        QVERIFY(write(again));
+        names.clear();
+        for (const Layout &layout : readLayouts(path))
+            names.append(layout.name);
+        QCOMPARE(names, (QStringList{QStringLiteral("Daily"), QStringLiteral("27\u201D desk"), QStringLiteral("Work, home"),
+                                     QStringLiteral("Film"), QStringLiteral("Film (2)"), QStringLiteral("Film (3)")}));
+        // A smaller mend later keeps the copy that held them.
+        QVERIFY(write("[Layout%201]\n" + kept + "Name=27\\\" desk\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+        QCOMPARE(read(path + QStringLiteral(".before-mending")), again);
+
+        // A name with a comma whose quotes were lost is still a name.
+        QVERIFY(write("[Layout%201]\n" + kept + "Name=a \\\\b, c\\\\ d\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+
+        // While the file can't be mended, every save is refused and it stays.
+        QVERIFY(write(left));
+        QLockFile busy(path + QStringLiteral(".lock"));
+        QVERIFY(busy.lock());
+        QVERIFY(saveLayout(path, QStringLiteral("Another"), groups, false, QDateTime::currentDateTime()).id.isEmpty());
+        QVERIFY(!removeLayout(path, QStringLiteral("1")));
+        QVERIFY(!setLayoutAtSignIn(path, QStringLiteral("1"), true));
+        QVERIFY(!setLayoutOpened(path, QStringLiteral("1"), QDateTime::currentDateTime()));
+        QVERIFY(addAutomation(path, {QStringLiteral("a")}, {QStringLiteral("A")}, QDateTime::currentDateTime()).group.isEmpty());
+        QCOMPARE(read(path), left);
+        busy.unlock();
+        QCOMPARE(saveLayout(path, QStringLiteral("Another"), groups, false, QDateTime::currentDateTime()).id, QStringLiteral("7"));
+        QCOMPARE(readLayouts(path).size(), 7);
     }
 
     void aLayoutKeepsWhereEachGroupStood()

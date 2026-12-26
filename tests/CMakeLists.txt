@@ -72,9 +72,11 @@ qt_add_resources(test_codex_window "codex_window_for_test"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/CodexWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
         ${PROJECT_SOURCE_DIR}/qml/CardFrame.qml
         ${PROJECT_SOURCE_DIR}/qml/CardHead.qml
@@ -132,6 +134,7 @@ qt_add_resources(test_sheet "sheet_for_test"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/ActionWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/assets/mark.svg
@@ -149,6 +152,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/assets/scenes/tidy.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/yours.svg
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
         ${PROJECT_SOURCE_DIR}/qml/UpdateCard.qml
         ${PROJECT_SOURCE_DIR}/qml/CardFrame.qml
@@ -247,6 +251,7 @@ qt_add_resources(test_settings_window "settings_window_for_test"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/SettingsWindow.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml

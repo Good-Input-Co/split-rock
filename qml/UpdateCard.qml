@@ -127,7 +127,9 @@ HelperPage {
         case "confirming": return [{ name: "updateAnyway", text: "Update anyway", main: true }, later]
         case "unfetched": return [{ name: "updateAgain", text: "Try again", main: true }, close]
         case "nothing": return [{ name: "updateAgain", text: "Look again" }, close]
-        case "failed": return card.carrying ? [close] : [{ name: "updateAgain", text: "Try again", main: true }, close]
+        case "failed": return card.carrying ? [close]
+            : card.result.passwordWrong ? [{ name: "updatePassword", text: "Type the password again", main: true }, close]
+            : [{ name: "updateAgain", text: "Try again", main: true }, close]
         case "done": return card.result.restart ? [{ name: "restartButton", text: "Restart now", main: true }, { name: "updateClose", text: "Later" }] : [close]
         case "ready": {
             if (!card.holding)
@@ -152,6 +154,7 @@ HelperPage {
         case "updateAnyway": return card.job.confirm()
         case "restartButton": return card.job.restart()
         case "updateAgain": return card.job.check()
+        case "updatePassword": return card.job.passwordAgain()
         case "updateClose": return card.job.close()
         }
         pointsAsk.act(name)
@@ -375,6 +378,11 @@ HelperPage {
             x: 8
             width: parent.width - 16
             bottomPadding: 8
+            readonly property bool reads: true
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            Accessible.focusable: true
+            KeyLine { }
             wrapMode: Text.WrapAnywhere
             textFormat: Text.PlainText
             text: said.lines.join("\n")
@@ -494,6 +502,8 @@ HelperPage {
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: packages.label
+            Accessible.description: packages.open ? "Open" : "Closed"
+            KeyLine { }
             Accessible.onPressAction: packages.open = !packages.open
             Keys.onReturnPressed: packages.open = !packages.open
             Keys.onSpacePressed: packages.open = !packages.open

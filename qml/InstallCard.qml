@@ -191,6 +191,7 @@ HelperPage {
         }
         TextInput {
             id: queryField
+            activeFocusOnTab: true
             objectName: "installField"
             anchors.left: lens.right
             anchors.leftMargin: 12

@@ -272,6 +272,8 @@ bool Ask::codexOnly() const
 
 void Ask::setCodexOnly(bool only)
 {
+    if (!settingsKeep(m_setup.settings))
+        return;
     QSettings settings(soundSettings(m_setup.settings), QSettings::IniFormat);
     settings.setValue(QStringLiteral("Ask/CodexOnly"), only);
     settings.sync();

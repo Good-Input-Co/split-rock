@@ -37,6 +37,8 @@ bool Core::bringsBackAlways() const
 
 void Core::setSetting(const QString &key, const QVariant &value)
 {
+    if (!settingsKeep(m_settings))
+        return;
     QSettings settings(soundSettings(m_settings), QSettings::IniFormat);
     settings.setValue(key, value);
     settings.sync();
