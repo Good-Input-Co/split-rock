@@ -585,11 +585,14 @@ class Restic:
         self.files = os.path.join(backup, "files")
         self.swept = sweep(self.files)
 
-    def max_unused(self, most):
-        """How much that no date needs may stay on the drive. Packing the rest
-        together again is only for a drive where the new copy is sure to be
-        whole before the old one goes, which FAT can't promise."""
-        return "unlimited" if kind_of(self.backup) in ("vfat", "msdos") else most
+    def tidy(self, most):
+        """Takes off the drive what no date needs, and leaves at most this much
+        of it. Packing the rest together again, many small pieces into one too,
+        is only for a drive where the new copy is sure to be whole before the
+        old one goes, which FAT can't promise."""
+        if kind_of(self.backup) in ("vfat", "msdos"):
+            return self.run("prune", "--max-unused", "unlimited", "--max-repack-size", "0")
+        return self.run("prune", "--max-unused", most)
 
     def run(self, *arguments, each=None, whole=None, new_secret=None, watch_room=False, spots=False,
             folder=None):
@@ -1306,7 +1309,7 @@ def thin_out(note, ours):
     # A clock set back can't put it off for ever.
     if not 0 <= time.time() - note.get("thinned", 0) <= 7 * 86400:
         ours.clear_halves()
-        code, _ = ours.run("prune", "--max-unused", ours.max_unused("10%"))
+        code, _ = ours.tidy("10%")
         if code == 0:
             remember(note, thinned=int(time.time()))
 
@@ -1316,7 +1319,7 @@ def give_room_back(ours):
     drive isn't left full by it. Every finished date stays."""
     try:
         ours.tidy_locks()
-        ours.run("prune", "--max-unused", "unlimited")
+        ours.tidy("unlimited")
     except Refused:
         pass
 
@@ -1336,7 +1339,7 @@ def remove(dates):
         remember(note, unclean=True)
         code, _ = ours.run("forget", *sorted(chosen))
         if code == 0:
-            code, _ = ours.run("prune", "--max-unused", ours.max_unused("0"))
+            code, _ = ours.tidy("0")
         if code:
             raise Refused("failed")
         remember(note, unclean=unclean)

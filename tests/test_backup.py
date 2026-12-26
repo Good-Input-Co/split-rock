@@ -523,6 +523,24 @@ class PulledOut(Case):
         path.write_bytes(path.read_bytes()[:-9] + b"012345678")
         self.comes_back(self.backup, "latest", self.was, "after")
 
+    def test_nothing_is_packed_again_on_fat(self):
+        """Not even small pieces into one: the old ones would go before FAT has
+        the new one down."""
+        for number in range(12):
+            self.pat.write("Documents/new.txt", "new {}".format(number))
+            self.well(self.pat.ask("run"))
+        data = Path(self.backup, "files", "data")
+        before = {path.name for path in data.glob("*/*")}
+        as_fat = ("import sys, types; engine = types.ModuleType('engine'); sys.argv[0] = sys.argv.pop(1); "
+                  "exec(compile(open(sys.argv[0]).read(), sys.argv[0], 'exec'), engine.__dict__); "
+                  "engine.kind_of = lambda path: 'vfat'; engine.main()")
+        done = subprocess.run([sys.executable, "-c", as_fat, BACKUP, "remove", self.first], capture_output=True,
+                              text=True, env={"PATH": os.environ["PATH"], "HOME": str(self.pat.home),
+                                              "SPLIT_ROCK_BACKUP_MADE_UP": "1"})
+        self.assertEqual(json.loads(done.stdout.strip().split("\n")[-1]).get("removed"), 1, done.stdout + done.stderr)
+        self.assertLessEqual({path.name for path in data.glob("*/*")}, before)
+        self.assertTrue(self.pat.ask("check", "all")["sound"])
+
     def test_what_was_half_written_does_not_stay(self):
         half = Path(self.backup, "files", "data", "ab", "ab" * 32 + "-tmp-123456")
         trying = Path(self.backup, ".trying-0123abcd")
