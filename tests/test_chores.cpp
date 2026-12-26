@@ -1752,6 +1752,7 @@ private Q_SLOTS:
         QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
         install.confirmRemove();
         QCOMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.why().contains(QStringLiteral("couldn't be started with a way back")));
         QVERIFY(QFile::exists(went.first()));
 
         // An entry that is a link is somebody else's file.
@@ -1849,6 +1850,8 @@ private Q_SLOTS:
         QCOMPARE(made.readAll(), QByteArray("uninstall --user -y --noninteractive org.example.App\n"
                                             "uninstall --system -y --noninteractive org.example.App\n"));
         QVERIFY(write(marks + QStringLiteral(".closed"), QString()));
+        QCOMPARE(fails(QStringLiteral("org.example.App.desktop"), QStringLiteral("Your own copy of Example is removed")), QString());
+        install.setFlathubRemoveScript(QStringLiteral("echo 'error: Flatpak system operation Uninstall not allowed for user'; exit 1"));
         QCOMPARE(fails(QStringLiteral("org.example.App.desktop"), QStringLiteral("password prompt was closed")), QString());
 
         // A browser from Flathub that was removed: Flatpak itself is still

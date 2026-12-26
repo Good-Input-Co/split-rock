@@ -212,10 +212,12 @@ command -v flatpak >/dev/null 2>&1 || { echo "refused: Flatpak is gone"; exit 1;
 app=$1
 has() { flatpak list "$@" --app --columns=application 2>/dev/null; }
 found=
+gone=
 for where in --user --system; do
     has $where | grep -qxF -- "$app" || continue
     found=1
-    flatpak uninstall $where -y --noninteractive "$app" 2>&1 || exit 1
+    flatpak uninstall $where -y --noninteractive "$app" 2>&1 || { [ -n "$gone" ] && echo "refused: only the person's copy went"; exit 1; }
+    gone=1
 done
 # In an installation of another name.
 if [ -z "$found" ] && has | grep -qxF -- "$app"; then
@@ -1288,7 +1290,9 @@ void AppInstall::clearLeftovers()
     m_clearing = m_picked.left.isEmpty() || !m_makeChange ? QString() : m_makeChange(change);
     if (!m_clearing.isEmpty())
         return;
-    m_why = QStringLiteral("Nothing was cleared: its shortcut couldn't be copied first, so it couldn't have been put back.");
+    m_why = m_picked.left.isEmpty()
+        ? QStringLiteral("Nothing was cleared: its shortcut has changed since you were asked.")
+        : QStringLiteral("Nothing was cleared: it couldn't be started with a way back. If another change is being made, try again when it has finished.");
     setNow(QString());
     setStage(QStringLiteral("failed"));
     Q_EMIT changed();
@@ -1333,6 +1337,8 @@ QString AppInstall::whyStays(const QString &output, int exitCode) const
     }
     // The system's own Flatpak apps ask for the password themselves, and a
     // prompt that was closed ends in these words.
+    if (says("refused: only the person's copy went"))
+        return QStringLiteral("Your own copy of %1 is removed. The one for everyone on this computer stays: the password prompt was closed, or Flatpak kept it.").arg(name);
     if (says("not allowed for user"))
         return QStringLiteral("The password prompt was closed, so nothing was removed.");
     if (exitCode == -2)
