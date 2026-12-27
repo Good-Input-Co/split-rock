@@ -1900,7 +1900,8 @@ def unread(person):
 
 
 def why_not(error):
-    return {errno.EIO: DAMAGED, errno.ENAMETOOLONG: "it's inside too many folders to be reached"}.get(error.errno) \
+    return {errno.EIO: DAMAGED, errno.ENAMETOOLONG: "it's inside too many folders to be reached",
+            errno.EOPNOTSUPP: "only Windows can open it, since it's encrypted there. Decrypt it in Windows first"}.get(error.errno) \
         or error.strerror or str(error)
 
 
@@ -3464,6 +3465,9 @@ def saved_items(person):
     return items
 
 
+FAT_YEARS = (315532800 * 10 ** 9, 4354819199 * 10 ** 9)
+
+
 def walk_saved(item):
     """A saved folder's things as walk() gives them, with the names, times and
     permissions they had, which the USB drive couldn't hold."""
@@ -3490,8 +3494,11 @@ def walk_saved(item):
         if not isinstance(when, int) or entry.get("size") != info.st_size:
             when = info.st_mtime_ns
         else:
-            apart = abs(info.st_mtime_ns - when) // 10 ** 9
-            if apart > 15 * 3600 or 3 < apart % 900 < 897:
+            # Nor does it know a year before 1980 or after 2107: such a time
+            # comes back as the nearest it has.
+            nearest = min(max(when, FAT_YEARS[0]), FAT_YEARS[1])
+            apart = [abs(info.st_mtime_ns - t) // 10 ** 9 for t in (when, nearest)]
+            if all(a > 15 * 3600 or 3 < a % 900 < 897 for a in apart):
                 when = info.st_mtime_ns
         yield path, names[rel], types.SimpleNamespace(
             st_mode=mode, st_size=info.st_size, st_blocks=info.st_blocks, st_atime_ns=when, st_mtime_ns=when, st_mtime=when / 1e9)

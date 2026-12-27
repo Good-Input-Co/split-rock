@@ -4,6 +4,7 @@ CachyOS lays out its drive, and a Windows one. Everything happens in folders of
 the test's own; no drive is opened."""
 import base64
 import contextlib
+import errno
 import gzip
 import io
 import json
@@ -1255,6 +1256,24 @@ class Bring(unittest.TestCase):
         self.bring("apply")
         self.assertIn("wallpapers/Lake house.jpg", self.read(APPLETS))
         self.assertIn("google-chrome.desktop", self.read("shuffledockrc"))
+
+    def test_dates_a_usb_drive_cannot_hold_come_back(self):
+        user = self.windows()
+        for name, when in (("old", -5 * 10 ** 8), ("new", 5 * 10 ** 9), ("worked on", 10 ** 9)):
+            put(user / f"Documents/{name}.txt", name, when)
+        saved = self.save("Pat")
+        folder = self.stick / saved["folder"] / "Documents"
+        # As a FAT drive gives them, in a time zone west of here.
+        os.utime(folder / "old.txt", (315532800 + 6 * 3600,) * 2)
+        os.utime(folder / "new.txt", (4354819199 + 6 * 3600,) * 2)
+        os.utime(folder / "worked on.txt", (315532800 + 400 * 86400,) * 2)
+        self.bring("copy", str(self.stick), folder.parent.name)
+        self.assertEqual([(self.home / "Documents" / f"{n}.txt").stat().st_mtime for n in ("old", "new", "worked on")],
+                         [-5 * 10 ** 8, 5 * 10 ** 9, 315532800 + 400 * 86400])
+
+    def test_a_file_windows_encrypted_is_said_so(self):
+        said = runpy.run_path(str(BRING), run_name="bring")["why_not"](OSError(errno.EOPNOTSUPP, "Operation not supported"))
+        self.assertIn("encrypted", said)
 
     def test_a_linux_home_kept_on_a_usb_drive_comes_back(self):
         self.old_setup()
