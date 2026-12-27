@@ -600,7 +600,8 @@ qint64 BringOver::chosenKb() const
     for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {
         const QJsonObject item = each.toObject();
         if (m_items.contains(item.value(QStringLiteral("id")).toString()))
-            kb += kilobytes(item.value(QStringLiteral("size")));
+            // What an earlier try brought already needs no more room.
+            kb += kilobytes(item.value(QStringLiteral("size"))) - kilobytes(item.value(QStringLiteral("same")));
     }
     return kb;
 }

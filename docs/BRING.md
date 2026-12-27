@@ -114,6 +114,10 @@ under a real name, and what it left half made goes at the next try. A drive that
 is pulled out ends the copying with `gone`, and the card asks for it again; one
 that is only damaged in places has those files listed.
 
+What an earlier try brought already (`same`) isn't counted as room needed again.
+A little room is kept aside while copying, so a drive that fills up still gets
+its record and its lists.
+
 A name here holds 255 bytes, and Windows allows 255 letters, which in Russian or
 Japanese is two or three times that. A longer name keeps its start and its
 ending, with a mark of its own between; `Shorter names.txt`, beside each bring's

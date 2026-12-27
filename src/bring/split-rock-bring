@@ -1633,8 +1633,20 @@ def only_online(info, kind):
     return kind == "windows" and info.st_size > 4096 and info.st_blocks == 0
 
 
+def here_already(item, rel, info):
+    """How much of a file is here by the look of it, as after a bring that was
+    cut short: it needs no more room."""
+    if item.get("kind") == "app":
+        return 0
+    try:
+        there = os.lstat(os.path.join(item["to"], *map(fitted, rel.split("/"))))
+    except OSError:
+        return 0
+    return info.st_size if stat.S_ISREG(there.st_mode) and there.st_size == info.st_size and there.st_mtime_ns == info.st_mtime_ns else 0
+
+
 def measure(item, kind):
-    size = count = online = unread = projects = 0
+    size = count = online = unread = projects = same = 0
     big = {"files": [], "size": 0}
     kind = "" if item.get("made") else kind
     for path, rel, info in walk_item(item):
@@ -1648,10 +1660,11 @@ def measure(item, kind):
             else:
                 size += info.st_size
                 count += 1
+                same += here_already(item, rel, info)
                 if info.st_size > FAT_LIMIT:
                     big["files"].append(os.path.basename(rel))
                     big["size"] += info.st_size
-    return {"size": size, "files": count, "online": online, "unread": unread, "projects": projects, "big": big}
+    return {"size": size, "files": count, "online": online, "unread": unread, "projects": projects, "big": big, "same": same}
 
 
 def look(root):
@@ -1879,6 +1892,9 @@ class Copy:
     def __init__(self, person, record, total, drive):
         self.person, self.system = person, person["system"]
         self.record = open(os.path.join(record, "files.jsonl"), "a", encoding="utf-8", errors="surrogateescape", buffering=1)
+        self.aside = os.path.join(record, "room")
+        with open(self.aside, "wb") as aside:
+            os.posix_fallocate(aside.fileno(), 0, 16 * 1024 ** 2)
         self.total, self.done, self.told = total, 0, 0.0
         self.copied = self.already = self.renamed = 0
         self.first_beside = self.title = ""
@@ -1888,7 +1904,24 @@ class Copy:
         self.swept, self.made = set(), set()
 
     def note(self, **line):
-        self.record.write(json.dumps(line, ensure_ascii=False) + "\n")
+        try:
+            self.record.write(json.dumps(line, ensure_ascii=False) + "\n")
+        except OSError as error:
+            # The room kept aside for this. What was written waits, and goes
+            # out now.
+            if error.errno not in FULL or not self.make_room():
+                raise
+            self.record.flush()
+
+    def make_room(self):
+        """Gives up what was set aside, so a full drive still gets a record of
+        what came: Undo and the lists need it."""
+        try:
+            os.unlink(self.aside)
+            on_the_drive([os.path.dirname(self.aside)])
+            return True
+        except OSError:
+            return False
 
     def tell(self, now, force=False):
         if force or time.monotonic() - self.told > 0.25:
@@ -2274,10 +2307,12 @@ def copy_with(root, who, wanted, made):
             OWN.update(n for n in folders(item["from"]) if flathub_part(n))
         if item["id"] == "app/keys" and key_part(".gnupg"):
             OWN.add(".gnupg")
-    total = sum(measure(i, person["kind"])["size"] for i in chosen)
-    if total > free_room():
-        raise Refused("Not enough room: this needs {}, and {} can be used here.".format(words(total), words(free_room())))
     clear_parts()
+    sizes = [measure(i, person["kind"]) for i in chosen]
+    total = sum(n["size"] for n in sizes)
+    needed = total - sum(n["same"] for n in sizes)
+    if needed > free_room():
+        raise Refused("Not enough room: this needs {}, and {} can be used here.".format(words(needed), words(free_room())))
     ident, record = new_bring(person["system"])
     about = {"kind": "files", "system": person["system"], "items": [i["title"] for i in chosen],
              "save": the_save(person) if person["kind"] == "saved" else None}
@@ -2313,6 +2348,7 @@ def copy_with(root, who, wanted, made):
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         work.drop()
+        work.make_room()
         # What was copied whole is kept, also when it was stopped, and is on
         # the drive before anyone is told that it came.
         try:
@@ -3766,7 +3802,12 @@ def main(arguments):
     # A name that isn't proper text is still said, with a stand-in sign.
     sys.stdout.reconfigure(errors="replace")
     try:
-        job(*arguments[1:])
+        try:
+            job(*arguments[1:])
+        except OSError as error:
+            if error.errno in FULL:
+                raise Refused(FULL_WORDS)
+            raise
     except Refused as why:
         say(refused=str(why), **({"gone": True} if isinstance(why, Gone) else {}))
         return 1

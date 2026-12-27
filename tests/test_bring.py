@@ -1137,6 +1137,18 @@ class Bring(unittest.TestCase):
         # The folder was here already, so its own time stays as it is now.
         self.assertGreater((self.home / "Documents/deep").stat().st_mtime, 1000000001)
 
+    def test_what_is_here_already_needs_no_more_room(self):
+        put(self.old / "Documents/a.txt", "a" * 5000)
+        put(self.old / "Documents/b.txt", "b" * 300)
+        rows = lambda: [(i["size"], i["same"]) for i in self.person()["items"]]
+        self.assertEqual(rows(), [(5300, 0)])
+        self.bring("copy", str(self.root), "test")
+        self.assertEqual(rows(), [(5300, 5300)])
+        put(self.home / "Documents/b.txt", "c" * 300)
+        self.assertEqual(rows(), [(5300, 5000)])
+        # The room set aside for the record is given back.
+        self.assertEqual([p for p in self.home.rglob("room")], [])
+
     def test_folders_keep_their_time_and_a_cut_short_bring_can_be_undone(self):
         put(self.old / "Pictures/2009/a.jpg", "one")
         os.utime(self.old / "Pictures/2009", (1250000000, 1250000000))
