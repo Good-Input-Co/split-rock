@@ -208,6 +208,11 @@ It couldn't be undone. What changed has the details. <- [src/main.cpp] It couldn
 The setting didn't take its old value. <- [src/main.cpp] The setting didn't take its old value.
 Not every setting took its old value. <- [src/main.cpp] Not every setting took its old value.
 It couldn't be written down first, so nothing was changed. <- [src/main.cpp] It couldn't be written down first, so nothing was changed.
+You undid it, so there is nothing left to put back.
+You chose something else since, so Undo is gone. The newer change has its own way back.
+It can't be undone from here.
+Changed again since
+Nothing was undone: you chose something else since.
 
 [src/app/SettingRows.cpp]
 ~ Windows and effects

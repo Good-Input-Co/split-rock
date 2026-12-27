@@ -10563,3 +10563,23 @@ msgstr "und"
 msgctxt "how a date, a time or a size is written"
 msgid "%1."
 msgstr "%1."
+
+#: src/app/said.txt
+msgid "You undid it, so there is nothing left to put back."
+msgstr "Sie haben es rückgängig gemacht, also gibt es nichts mehr zurückzusetzen."
+
+#: src/app/said.txt
+msgid "You chose something else since, so Undo is gone. The newer change has its own way back."
+msgstr "Sie haben seitdem etwas anderes gewählt, deshalb gibt es „Rückgängig“ hier nicht mehr. Die neuere Änderung hat ihren eigenen Weg zurück."
+
+#: src/app/said.txt
+msgid "It can't be undone from here."
+msgstr "Von hier aus lässt es sich nicht rückgängig machen."
+
+#: src/app/said.txt
+msgid "Changed again since"
+msgstr "Seitdem erneut geändert"
+
+#: src/app/said.txt
+msgid "Nothing was undone: you chose something else since."
+msgstr "Es wurde nichts rückgängig gemacht: Sie haben seitdem etwas anderes gewählt."

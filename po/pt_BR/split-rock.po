@@ -10563,3 +10563,23 @@ msgstr "e"
 msgctxt "how a date, a time or a size is written"
 msgid "%1."
 msgstr "%1."
+
+#: src/app/said.txt
+msgid "You undid it, so there is nothing left to put back."
+msgstr "Você desfez isso, então não há mais nada a redefinir."
+
+#: src/app/said.txt
+msgid "You chose something else since, so Undo is gone. The newer change has its own way back."
+msgstr "Você escolheu outra coisa desde então, por isso “Desfazer” não aparece mais. A mudança mais recente tem seu próprio jeito de voltar atrás."
+
+#: src/app/said.txt
+msgid "It can't be undone from here."
+msgstr "Não dá para desfazer isso por aqui."
+
+#: src/app/said.txt
+msgid "Changed again since"
+msgstr "Alterado de novo desde então"
+
+#: src/app/said.txt
+msgid "Nothing was undone: you chose something else since."
+msgstr "Nada foi desfeito: você escolheu outra coisa desde então."
