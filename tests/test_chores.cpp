@@ -92,6 +92,65 @@ class TestChores : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    // What was chosen after a put back is listed above it, in the same file
+    // and within a minute too; the same setting chosen again is a change of
+    // its own, and Undo never takes it away.
+    void aPutBackLosesNoNewerChoice()
+    {
+        QTemporaryDir config;
+        QTemporaryDir folder;
+        const auto write = [&config](const char *blur, const char *night) {
+            QFile file(config.filePath(QStringLiteral("kwinrc")));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QByteArray("[Plugins]\nblurEnabled=") + blur + "\n[NightColor]\nActive=" + night + "\n");
+        };
+        const QDateTime start(QDate::currentDate(), QTime(0, 0));
+        const auto look = [&](int seconds) { SettingsHistory(folder.path(), config.path()).look(start.addSecs(seconds)); };
+        write("true", "false");
+        look(0);
+        write("false", "false");
+        look(10);
+        ChangeRunner::Record back;
+        back.id = QStringLiteral("p1");
+        back.made = start.addSecs(40);
+        back.status = QStringLiteral("done");
+        back.proposal.title = QStringLiteral("Put back: Blur effect turned off");
+        const SettingsChange first = SettingsHistory(folder.path(), config.path()).changes().constFirst();
+        back.proposal.command = SettingRows::command(first, true, QStringLiteral("split-rock"));
+        back.proposal.undo = SettingRows::command(first, false, QStringLiteral("split-rock"));
+        write("true", "false");
+        look(41);
+        write("true", "true");
+        look(60);
+        RecentChanges recent;
+        recent.setSettingsHistory(folder.path(), config.path());
+        recent.setLookScript(QStringLiteral("printf '@@ end\\n'"));
+        recent.setRecords([&back] { return QList<ChangeRunner::Record>{back}; });
+        const auto titles = [&recent] {
+            recent.check();
+            QStringList list;
+            if (QTest::qWaitFor([&recent] { return !recent.busy(); })) {
+                for (const QVariant &item : recent.itemList())
+                    list.append(item.toMap().value(QStringLiteral("title")).toString());
+            }
+            return list;
+        };
+        const QString off = QStringLiteral("Blur effect turned off");
+        const QString night = QStringLiteral("Night Light turned on");
+        QCOMPARE(titles(), (QStringList{night, back.proposal.title, off}));
+        QVERIFY(!recent.undoLosesNewer(QStringLiteral("p1")));
+        QCOMPARE(recent.latestMap().value(QStringLiteral("change")).toString(), QStringLiteral("p1"));
+
+        write("false", "true");
+        look(90);
+        QCOMPARE(titles().size(), 3);
+        QVERIFY(titles().constFirst().contains(QStringLiteral("and 1 more")));
+        QVERIFY(recent.undoLosesNewer(QStringLiteral("p1")));
+        QCOMPARE(recent.notice(), RecentChanges::undoLosesNewerWords());
+        QCOMPARE(recent.itemList().value(1).toMap().value(QStringLiteral("action")).toString(), QString());
+        QCOMPARE(recent.latestMap(), QVariantMap());
+    }
+
     void initTestCase()
     {
         // Only ever the test's own home.
@@ -2441,9 +2500,12 @@ private Q_SLOTS:
             order.append(item.id);
         }
         QVERIFY(look.restorePoints);
-        // Today first: the restart the update waits for, then the change made
-        // from a card, then the rest, newest first.
-        QCOMPARE(order.mid(0, 2), (QStringList{QStringLiteral("restart"), QStringLiteral("own-c1")}));
+        // Today first: the restart the update waits for, then everything by
+        // its time, a change made from a card too.
+        QCOMPARE(order.constFirst(), QStringLiteral("restart"));
+        QVERIFY(order.contains(QStringLiteral("own-c1")));
+        for (qsizetype i = 2; i < look.items.size(); ++i)
+            QVERIFY2(look.items.at(i).day < look.items.at(i - 1).day || look.items.at(i).when <= look.items.at(i - 1).when, qPrintable(order.at(i)));
         QCOMPARE(byId.value(QStringLiteral("own-c1")).action, QStringLiteral("undo"));
         QCOMPARE(byId.value(QStringLiteral("own-c1")).change, QStringLiteral("c1"));
         // Put back already: nothing to undo.

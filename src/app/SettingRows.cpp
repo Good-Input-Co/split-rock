@@ -633,7 +633,40 @@ QString SettingRows::command(const SettingsChange &c, bool before, const QString
     return QStringLiteral("kwriteconfig6 --file %1 --notify --delete").arg(at);
 }
 
-QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const QString &program, const Current &current)
+bool SettingRows::sets(const QString &command, const SettingsChange &c)
+{
+    // The way to either value, up to the value.
+    static const QString program = QStringLiteral("split-rock");
+    const QString either = SettingRows::command(c, false, program);
+    const QString way = either.isEmpty() ? SettingRows::command(c, true, program) : either;
+    static const QRegularExpression named(QStringLiteral(
+        R"(^(?:kwriteconfig6 .*? (?=--notify)|kscreen-doctor '.*\.(?:scale|mode|rotation)\.|plasma-apply-wallpaperimage ))"));
+    if (c.file == Shortcuts) {
+        const QString at = way.mid(way.indexOf(QLatin1String("--set-shortcut")));
+        const QString component = c.group.startsWith(QLatin1String("services][")) ? c.group.mid(10) : c.group;
+        const QString what = QStringLiteral("--set-shortcut %1 %2 ").arg(quoted(component), quoted(c.key));
+        return at.startsWith(what) && command.contains(what);
+    }
+    const QString what = named.match(way).captured();
+    return !what.isEmpty() && command.contains(what);
+}
+
+bool SettingRows::writes(const QString &command, const SettingsChange &c)
+{
+    if (!sets(command, c))
+        return false;
+    QString way = SettingRows::command(c, false, QStringLiteral("split-rock"));
+    // What follows the writing, the reading back and the notices, may have
+    // been another in an earlier version.
+    if (way.startsWith(QLatin1String("kwriteconfig6 ")))
+        way = way.section(QStringLiteral(" && "), 0, 0);
+    if (c.file == Shortcuts)
+        way = way.mid(way.indexOf(QLatin1String("--set-shortcut")));
+    return !way.isEmpty() && command.contains(way);
+}
+
+QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const QString &program, const Current &current,
+                                    const QList<QDateTime> &between)
 {
     QList<SettingsChange> sorted;
     for (const SettingsChange &change : changes) {
@@ -676,9 +709,15 @@ QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const 
     QList<QList<SettingsChange>> groups;
     for (const SettingsChange &change : std::as_const(sorted)) {
         bool joined = false;
+        // Something was put back in between, which is a row of its own: what
+        // comes after it is another change, not more of the one before.
+        const auto parted = [&between, &change](const SettingsChange &last) {
+            return std::any_of(between.cbegin(), between.cend(), [&](const QDateTime &at) { return last.when <= at && at <= change.when; });
+        };
         for (qsizetype i = groups.size() - 1; i >= 0; --i) {
             QList<SettingsChange> &group = groups[i];
-            if (place(group.constLast()) == place(change) && group.constLast().when.secsTo(change.when) <= 120) {
+            if (place(group.constLast()) == place(change) && group.constLast().when.secsTo(change.when) <= 120
+                && !parted(group.constLast())) {
                 // The same setting changed again: one change, from the first
                 // value to the last.
                 auto again = std::find_if(group.begin(), group.end(), [&change](const SettingsChange &c) {
