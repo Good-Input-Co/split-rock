@@ -1,0 +1,70 @@
+{
+  "version": 0,
+  "app": "core",
+  "name": "Core",
+  "bus": {
+    "service": "io.github.carlsonjm.splitrock.Core",
+    "path": "/Core",
+    "interface": "io.github.carlsonjm.SplitRock.Core"
+  },
+  "tools": [
+    {
+      "name": "core.facts",
+      "method": "Facts",
+      "risk": "read",
+      "codex": false,
+      "summary": "What Core sees on this computer now."
+    },
+    {
+      "name": "core.history",
+      "method": "History",
+      "risk": "read",
+      "codex": false,
+      "summary": "What changed on this computer lately."
+    },
+    {
+      "name": "core.layouts",
+      "method": "Layouts",
+      "risk": "read",
+      "codex": false,
+      "summary": "The saved layouts."
+    },
+    {
+      "name": "core.open_layout",
+      "method": "OpenLayout",
+      "risk": "write",
+      "codex": false,
+      "summary": "Open a saved layout.",
+      "args": [
+        {
+          "name": "id",
+          "type": "s",
+          "required": true,
+          "maxLength": 80
+        }
+      ]
+    },
+    {
+      "name": "core.open_helper",
+      "method": "OpenAction",
+      "risk": "write",
+      "codex": false,
+      "summary": "Open one of the Helpers.",
+      "args": [
+        {
+          "name": "id",
+          "type": "s",
+          "required": true,
+          "maxLength": 80
+        },
+        {
+          "name": "query",
+          "type": "s",
+          "required": false,
+          "default": "",
+          "maxLength": 80
+        }
+      ]
+    }
+  ]
+}

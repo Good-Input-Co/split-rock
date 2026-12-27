@@ -67,6 +67,8 @@ public:
     void setCodexOnly(bool only);
     // Whether llama-server, which runs the model, is on this computer.
     bool hasEngine() const { return !m_setup.engine.isEmpty() || !m_setup.server.isEmpty(); }
+    // A server given instead of one of its own, for tests and trials.
+    bool served() const { return !m_setup.server.isEmpty(); }
     QString settings() const { return m_setup.settings; }
     // The question asked last, as answered gives its end.
     QString question() const { return m_question; }
@@ -84,6 +86,13 @@ public:
     // for the trial.
     QJsonObject framing() const;
     desk::Context context() const;
+
+    // The engine, one for the computer, which Core's jobs share
+    // (docs/AGENT.md). startEngine starts it with that model, in place of one
+    // from an earlier version when nothing is being answered. False while a
+    // question holds the other one.
+    Engine *engine() { return &m_engine; }
+    bool startEngine(const QString &model);
 
     // Whether a question is being answered or waits for the model.
     bool busy() const { return m_current != 0; }
@@ -122,6 +131,8 @@ private:
     uint m_next = 0;
     uint m_current = 0;
     bool m_cancelling = false;
+    // The engine was started for a job, so nothing is warmed for a question.
+    bool m_forJob = false;
     QString m_question;
     QString m_said;
     QString m_routed;

@@ -26,6 +26,16 @@ What Split Rock does not do yet, and what it will not do.
 - Ask's front desk has been tested against a pretend model here. Its last
   trial against the real model was before it became a program of its own;
   `tools/desk-trial/` runs it again on a computer that has the model.
+- Core's jobs have been run with real models against a pretend computer, and
+  with a scripted model against real files and settings, not yet both together
+  on a person's computer. How long a plan takes on one isn't measured yet.
+- Ask's front desk was tuned on Qwen3 4B. Its 144 questions have not been run
+  yet on the two models that take its place.
+- A job can put back only what Core changed. For any other change it points to
+  What changed.
+- Ask and the broker each load the model for themselves, so an app that writes
+  with it while Ask is up needs the memory twice. The engine says so and
+  doesn't start when there isn't room.
 - Ask needs `llama-server` installed. Split Rock never installs it on its own; Ask's first card offers it through Install an app, after the person's yes.
 - Codex has been tested here against a pretend assistant. Its ChatGPT sign-in
   through the fence, and what it costs, are still to be checked live.

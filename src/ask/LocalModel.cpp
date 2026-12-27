@@ -15,6 +15,9 @@
 #include <QStorageInfo>
 #include <QThread>
 
+#include <algorithm>
+#include <utility>
+
 namespace splitrock {
 
 namespace {
@@ -22,7 +25,7 @@ namespace {
 QString gigabytes(qint64 bytes)
 {
     const double gb = double(bytes) / 1e9;
-    return gb < 1 ? QStringLiteral("under 1 GB") : QStringLiteral("about %1 GB").arg(qRound(gb * 2) / 2.0);
+    return gb < 1 ? QStringLiteral("under 1 GB") : QStringLiteral("about %1 GB").arg(gb, 0, 'f', 1);
 }
 
 } // namespace
@@ -48,20 +51,21 @@ QList<LocalModel::Choice> LocalModel::catalog(const QString &path)
         choice.credit = object.value(QStringLiteral("credit")).toString();
         const QJsonObject needs = object.value(QStringLiteral("needs")).toObject();
         choice.memoryGiB = needs.value(QStringLiteral("memoryGiB")).toDouble();
-        choice.graphics = needs.value(QStringLiteral("graphics")).toBool();
+        choice.graphicsMiB = needs.value(QStringLiteral("graphicsMiB")).toInt();
+        choice.earlier = object.value(QStringLiteral("earlier")).toBool();
         if (!choice.id.isEmpty() && !choice.file.isEmpty())
             list.append(choice);
     }
     return list;
 }
 
-LocalModel::Choice LocalModel::choose(const QList<Choice> &catalog, double memoryGiB, bool graphics)
+LocalModel::Choice LocalModel::choose(const QList<Choice> &catalog, double memoryGiB, int graphicsMiB)
 {
     for (const Choice &choice : catalog) {
-        if (memoryGiB >= choice.memoryGiB && (graphics || !choice.graphics))
+        if (!choice.earlier && memoryGiB >= choice.memoryGiB && graphicsMiB >= choice.graphicsMiB)
             return choice;
     }
-    return catalog.isEmpty() ? Choice() : catalog.last();
+    return {};
 }
 
 double LocalModel::memoryGiB(const QString &root)
@@ -73,7 +77,7 @@ double LocalModel::memoryGiB(const QString &root)
     return total.match(QString::fromUtf8(file.readAll())).captured(1).toDouble() / (1024.0 * 1024.0);
 }
 
-bool LocalModel::usableGraphics(const QString &devices, int neededMiB)
+int LocalModel::graphicsMiB(const QString &devices)
 {
     // "  Vulkan0: AMD Radeon Graphics (RADV GFX1151) (65536 MiB, 63000 MiB free)"
     static const QRegularExpression device(QStringLiteral("^\\s*\\S+?\\d+: (.+) \\((\\d+) MiB, (\\d+) MiB free\\)\\s*$"),
@@ -87,13 +91,14 @@ bool LocalModel::usableGraphics(const QString &devices, int neededMiB)
     // not among them.
     static const QRegularExpression intelBuiltIn(QStringLiteral("\\bIntel\\b.*\\b(UHD|HD|Iris)\\b"),
                                                  QRegularExpression::CaseInsensitiveOption);
+    int most = 0;
     for (auto it = device.globalMatch(devices); it.hasNext();) {
         const QRegularExpressionMatch match = it.next();
         const QString name = match.captured(1);
-        if (!software.match(name).hasMatch() && !intelBuiltIn.match(name).hasMatch() && match.captured(2).toInt() >= neededMiB)
-            return true;
+        if (!software.match(name).hasMatch() && !intelBuiltIn.match(name).hasMatch())
+            most = std::max(most, match.captured(2).toInt());
     }
-    return false;
+    return most;
 }
 
 QString LocalModel::listDevices(const QString &engine)
@@ -127,18 +132,43 @@ LocalModel::~LocalModel()
 
 void LocalModel::survey()
 {
-    surveyAs(memoryGiB(), usableGraphics(listDevices(m_engine)));
+    surveyAs(memoryGiB(), graphicsMiB(listDevices(m_engine)));
 }
 
-void LocalModel::surveyAs(double memoryGiB, bool graphics)
+void LocalModel::surveyAs(double memoryGiB, int graphicsMiB)
 {
+    const QList<Choice> all = catalog(m_cataloguePath);
     m_memory = memoryGiB;
-    m_choice = choose(catalog(m_cataloguePath), memoryGiB, graphics);
-    // Even the smaller model goes to a graphics chip with room for it.
-    m_graphics = graphics || usableGraphics(listDevices(m_engine), 3000);
+    m_choice = choose(all, memoryGiB, graphicsMiB);
+    m_earlier.clear();
+    for (const Choice &choice : all) {
+        if (choice.earlier)
+            m_earlier.append(choice.file);
+    }
+    // A model goes to a graphics chip with room for it and what it remembers.
+    m_graphics = graphicsMiB > 0 && double(graphicsMiB) * 1024 * 1024 >= double(m_choice.bytes) * 1.25;
     m_surveyed = true;
     if (m_state != QLatin1String("downloading") && m_state != QLatin1String("verifying"))
         setState(!m_choice.file.isEmpty() && QFileInfo::exists(path()) ? QStringLiteral("ready") : QStringLiteral("missing"));
+}
+
+QString LocalModel::answersWith() const
+{
+    if (isReady())
+        return path();
+    for (const QString &file : m_earlier) {
+        if (const QString earlier = QDir(m_models).filePath(file); QFileInfo::exists(earlier))
+            return earlier;
+    }
+    return {};
+}
+
+void LocalModel::removeEarlier()
+{
+    for (const QString &file : std::as_const(m_earlier)) {
+        QFile::remove(QDir(m_models).filePath(file));
+        QFile::remove(QDir(m_models).filePath(file) + QStringLiteral(".part"));
+    }
 }
 
 QString LocalModel::path() const
@@ -153,12 +183,14 @@ QString LocalModel::size() const
 
 QString LocalModel::why() const
 {
-    if (!m_surveyed || m_choice.id.isEmpty())
+    if (!m_surveyed)
         return {};
-    if (m_choice.graphics)
-        return QStringLiteral("This computer has %1 GB of memory and a graphics chip that can run it, so it gets the "
-                              "larger model, which makes fewer mistakes.").arg(qRound(m_memory));
-    return QStringLiteral("It runs on this computer's own memory and graphics. Bigger fixes can still go to Codex.");
+    if (m_choice.id.isEmpty())
+        return QStringLiteral("This computer has %1 GB of memory. A model of its own needs 8 GB or more, so there is none for it. "
+                              "The Helpers, and putting changes back, work without one.").arg(qRound(m_memory));
+    if (m_choice.graphicsMiB > 0)
+        return QStringLiteral("This computer has the memory and the graphics chip for a larger model, which makes fewer mistakes.");
+    return QStringLiteral("It is the model that fits this computer and leaves room for your apps.");
 }
 
 void LocalModel::setState(const QString &state, const QString &problem)
@@ -175,7 +207,7 @@ void LocalModel::download()
     if (!m_surveyed)
         survey();
     if (m_choice.id.isEmpty() || m_choice.urls.isEmpty()) {
-        setState(QStringLiteral("failed"), QStringLiteral("There's no model to download for this computer."));
+        setState(QStringLiteral("failed"), tooSmall() ? why() : QStringLiteral("There's no model to download for this computer."));
         return;
     }
     // A model that can't be checked against its fingerprint is never run.
@@ -234,10 +266,21 @@ void LocalModel::tryUrl(int index)
             m_part->seek(0);
         }
     });
-    connect(reply, &QNetworkReply::readyRead, this, [this, reply] {
-        if (!m_part)
+    // Only the model goes in the file. A page that says the server is busy
+    // would spoil what is already here, and hours of a slow download with it.
+    const auto isTheModel = [reply] {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        return status == 200 || status == 206;
+    };
+    connect(reply, &QNetworkReply::readyRead, this, [this, reply, isTheModel] {
+        if (!m_part || !isTheModel())
             return;
         m_part->write(reply->readAll());
+        // More than the model is not the model, and could fill the drive.
+        if (m_choice.bytes > 0 && m_part->size() > m_choice.bytes) {
+            reply->abort();
+            return;
+        }
         if (m_choice.bytes > 0) {
             const double now = double(m_part->size()) / double(m_choice.bytes);
             if (now - m_progress >= 0.002 || now >= 1) {
@@ -246,18 +289,19 @@ void LocalModel::tryUrl(int index)
             }
         }
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, index] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, index, isTheModel] {
         reply->deleteLater();
         if (m_reply == reply)
             m_reply = nullptr;
         if (!m_part)
             return;
-        if (!reply->property("cancelled").toBool())
+        if (!reply->property("cancelled").toBool() && isTheModel())
             m_part->write(reply->readAll());
         m_part->close();
         if (reply->property("cancelled").toBool())
             return;
-        if (reply->error() != QNetworkReply::NoError) {
+        // Too much of it: the check refuses it, and deletes it.
+        if (reply->error() != QNetworkReply::NoError && !(m_choice.bytes > 0 && m_part->size() > m_choice.bytes)) {
             tryUrl(index + 1);
             return;
         }
@@ -300,6 +344,8 @@ void LocalModel::verify()
                 return;
             }
             m_progress = 1;
+            // One model on the computer: the one before it goes.
+            removeEarlier();
             setState(QStringLiteral("ready"));
         });
     });
@@ -331,6 +377,7 @@ void LocalModel::remove()
         QFile::remove(path());
         QFile::remove(path() + QStringLiteral(".part"));
     }
+    removeEarlier();
     m_progress = 0;
     setState(QStringLiteral("missing"));
 }

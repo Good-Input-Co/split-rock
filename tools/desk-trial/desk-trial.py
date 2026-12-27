@@ -237,7 +237,7 @@ def main():
             results.append(dict(id=case["id"], set=case["set"], kind=case["kind"], ask=case["ask"], got=got,
                                 checks=checks, passed=passed, sorted_alone=alone, error=error))
             mark = "pass" if passed else "FAIL " + "; ".join(c["check"] for c in checks if not c["ok"])
-            print(f"[{args.label}] {n}/{len(cases)} {case['id']:<6} {got['routed'][:24]:<24} "
+            print(f"[{args.label}] {n}/{len(cases)} {case['id']:<6} {got['routed'][:90]:<24} "
                   f"first {got['first_words_seconds']}s {mark}", flush=True)
     finally:
         desk.close()

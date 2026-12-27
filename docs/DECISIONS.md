@@ -873,7 +873,8 @@ model did far better behind the front desk below than on its own.
   terminal, is corrected under the answer.
 
 Rejected: Ollama, a second service to install and keep running; letting the
-model run commands in an agent loop, which a small model does not do safely;
+model run commands in an agent loop, which a small model does not do safely
+(it still runs none: Core does what it's asked, by a plan and a yes);
 the larger 8B model on computers with 16 GB of memory and a graphics chip,
 which scored lower than the 4B in the third trial (115 of 144 against 125) for
 twice the download; and
@@ -1252,7 +1253,9 @@ What changed says what changed, old to new, and offers the way back on the
 row. A settings change is said as it was made, from Core's own copies of the
 settings files (CORE.md, Settings copies), and Put back sets the values from
 before as a change of Split Rock's own, after a yes, with Undo; only where that
-is proven to take effect at once, and the rest open KDE's own page for it. A
+is proven to take effect at once, and the rest open their page in Settings.
+Undo at the top acts at once and then stays with the change it undid: it used
+to move on to the next one, under the finger, and a double tap undid two. A
 background service that stopped working says what it said last and offers
 Start it again; a Flathub app updated from a commit Flathub still keeps offers
 Go back; a system update with no restore point copies every version, old to
@@ -1777,6 +1780,24 @@ Rejected: always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
 
+## Core says when it looks, and can be told to stop
+
+Core tells the desktop when a look begins and ends, everything it can see and
+can't, today's looks, and what changed lately, so a surface can show it as it
+is. One switch closes its eyes: every look stops, and Protector stays on guard,
+since it is the register's and has its own.
+
+Why: a program that watches in the background is trusted when a person can see
+it watch, see what it holds, and stop it. The product owner approved the corner
+that shows this on 26 December.
+
+What a desktop's own set-up writes is not listed as a change, since one tap on
+Put back would leave half of that desktop.
+
+Rejected: a sign that moves to look alive, which says nothing true; stopping
+Protector with the same switch, which would leave a person open to harm without
+meaning it; and calling Core an AI, which it isn't.
+
 ## What inputOS installs itself starts without a word
 
 A system autostart file that one of inputOS's own packages put there (a name
@@ -1865,3 +1886,89 @@ from one to another meant going back to Search.
 Rejected: an entry for each, a dozen in a list of a person's own apps; and the
 Helpers' own words on the entry, such as update, which would list it beside the
 Helper itself in Search.
+
+## Core does what it's asked, by a plan and a yes
+
+The person says what they want done. A model on this computer may look, and
+may put changes in a plan; Core shows the plan in its own words, and makes
+exactly that once the person says yes (`AGENT.md`). The part that talks to the
+model holds nothing that can change anything. A yes is to one plan, once, from
+the program that asked. Each step is worked out again as it is made and refused
+if anything moved. What was done is Core's account, never the model's.
+
+This takes the place of the rule against an agent loop (Genie on this
+computer): the model still runs no command, and chooses only from a fixed list
+of looks and changes.
+
+Why: in trials, small models said they had done what was refused, and gave up
+without looking. So the parts that must be right are Core's: looking first,
+what a change is, the yes, and what is said of it.
+
+Rejected: a yes for each kind of change that then holds, which a planted note
+could use; letting the model write the plan's words, which a person would then
+be agreeing to; stopping at the first step that fails, which left easy steps
+undone; and a program of its own with a second engine, which would load the
+model twice.
+
+## A model by what the computer can run
+
+A computer with 48 GB of memory or more and a graphics chip that can use 18 GB
+gets Gemma 4 26B. One with 24 GB and a graphics chip that can use 10 GB gets
+Gemma 4 12B. Any other with 8 GB or more gets Qwen3.5 4B, and one with less
+gets none and is told so. Ask answers with the same model, so there is one on
+the computer. This takes the place of one model for every computer.
+The product owner chose the 26B on 26 December.
+
+Why: of 23 jobs through Core itself, the 26B and the 12B did all and the 4B 22,
+where a job that led to a fix in Core was run again. On a tablet with a Ryzen
+AI Max+ 395 a job took the 26B 3 seconds, the 12B 7 and the 4B 5.5: the 26B is
+larger, but only a part of it works on each word. Smaller models made changes
+nobody asked for. A job has more to get wrong than an answer in words.
+
+Rejected: Gemma 4 E4B, which took 2 seconds and missed 5 of the 23; offering a
+choice of models, which asks a person to judge what they can't; the smallest
+models on small computers, since a wrong change costs more than none; and one
+between the 4B and the 12B, which cost most of the 12B's memory for little
+more than the 4B's score.
+
+## Core asks before it downloads the model
+
+The first job says which model it needs, how large it is and that it can be
+removed, and waits. Nothing is fetched before the tap. The product owner
+decided this on 26 December.
+
+Rejected: fetching it at set-up or in the background, which spends a person's
+connection and drive on something they may never use.
+
+## Codex takes no part in Core's jobs until OpenAI says yes
+
+Handing a job to Codex waits for OpenAI's written yes to an app like this one
+using a person's ChatGPT plan. Until then a job ends with what this computer
+could do. Ask Codex, in its own window, stays as it is. The product owner
+decided this on 26 December.
+
+Rejected: shipping it on a reading of the terms, which could break people's
+sign-in later or put their accounts at risk.
+
+## Mail borrows the model, and gets a number
+
+Mail's look through its trash uses the model Core has (`READING.md`). It hands over one
+stretch of one email at a time and gets a number, never words the model made up. The
+sentence shown is the email's own, checked in code.
+
+Why: anyone can write an email. A model that only gives a number has nothing to be
+talked into. On 23 new questions over 583 made-up
+emails, Qwen3.5 4B found the right one for 13 of the 15 that had one, and showed nothing
+for 5 of the 8 that had none.
+
+Rejected: letting the model answer in words about someone's mail, or move mail; a second
+large model in Mail; asking it for more words to search by, which missed emails that said
+the same thing another way.
+
+## A small second model, offered with the first look
+
+Finding by meaning needs a model of another kind, Qwen3 Embedding 0.6B (639 MB). It is
+offered only by what needs it, in one ask with Ask's own model when both are missing.
+
+Rejected: EmbeddingGemma, half the size and as good, for its licence's conditions; reading
+every email with the large model, which takes minutes for each question.

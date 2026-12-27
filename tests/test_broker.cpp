@@ -33,7 +33,7 @@ QString catalogue(const QString &folder)
     if (file.open(QIODevice::WriteOnly)) {
         file.write(R"({"models": [{"id": "small", "file": "small.gguf", "bytes": 1,
                      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-                     "needs": {"memoryGiB": 0, "graphics": false},
+                     "needs": {"memoryGiB": 0, "graphicsMiB": 0},
                      "urls": ["https://example.invalid/small.gguf"]}]})");
     }
     return path;
@@ -60,7 +60,7 @@ struct Fixture {
     {
         model = std::make_unique<LocalModel>(QStringLiteral("/bin/true"), catalogue(dir.path()),
                                              dir.filePath(QStringLiteral("models")));
-        model->surveyAs(8, false);
+        model->surveyAs(8, 0);
         Broker::Setup setup;
         setup.engine = QStringLiteral("/bin/true");
         setup.server = server ? pretend.url().toString() : QString();

@@ -7,7 +7,8 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | --- | --- | --- |
 | Open a Helper | Tap it in Search | Enter on it in Search |
 | Act on a Helper | Tap its button | Tab to it, then Enter |
-| Undo a past change | Tap Undo beside a change on What changed | Tab to it, then Enter |
+| Ask Core to do something | Tap Ask | Enter |
+| Undo a past change | Tap Undo beside a change on What changed, then Do it | Tab to it, then Enter, twice |
 | Put a change back | Tap Put back on a settings row | Tab to it, then Enter |
 | Scroll | Drag the Helper | Up and Down |
 | Close | Tap Close or Not now, or close the window | The window's own |
@@ -27,6 +28,20 @@ running, a Helper says its headline as it opens and each time it changes.
 | Input | What happens |
 | --- | --- |
 | Tap or click its button | The Helper does its one job, as it said it would. It first writes what it will change in the notebook, with how to undo it, and shows its progress until it is done. |
+
+## Ask Core to do something
+
+| Input | What happens |
+| --- | --- |
+| Type what you want done and press Enter, or tap or click Ask | It looks first, and lists each thing it looked at. Then its plan shows, one row for each step, or its answer where you asked a question. Nothing has changed yet. |
+| Tap or click one of the examples | Its words go in the field, to change or to ask as they are. |
+| Tap or click See all, under a step that moves more than six files | Every file it would move is named. |
+| Tap or click Do it | Core makes the plan, one step at a time, and says how each one went. |
+| Tap or click Not now | Nothing in the plan is made. On the first download, nothing is fetched. |
+| Tap or click Download | The model comes, once, and is checked. Then what you asked is taken up. |
+| Tap or click Stop | It stops. A step being made is finished first, and none after it is begun. |
+| Tap or click Put back | Everything that job changed goes back, the last change first. |
+| Close the window | The job stops, and a plan you hadn't answered is a no. |
 
 ## Report a problem
 
@@ -55,14 +70,14 @@ running, a Helper says its headline as it opens and each time it changes.
 
 | Input | What happens |
 | --- | --- |
-| Tap or click Undo beside a change, or Undo it, on What changed | Split Rock puts that change back, as its card promised, and marks its line in This computer.md as undone. If a file has changed since, Split Rock leaves it as it is and puts nothing back. Before Undo replaces or removes a file, it keeps a copy in the change's own folder. Undo is offered only while nothing else is being changed. |
+| Tap or click Undo beside a change on What changed, then Do it; or Undo it, at the top | Split Rock puts that change back, as its card promised, and marks its line in This computer.md as undone. If a file has changed since, Split Rock leaves it as it is and puts nothing back. Before Undo replaces or removes a file, it keeps a copy in the change's own folder. Undo is offered only while nothing else is being changed. Undo it, at the top, is for the latest change and acts at once; the top then stays with that change, so a second tap undoes nothing more. Undo on a row asks first. |
 
 ## Put a change back
 
 | Input | What happens |
 | --- | --- |
-| Tap or click Put back on a settings row | The card asks first: what goes back, that What changed keeps it with Undo, and Show details with the exact values. Do it sets the values from before and tells the desktop; Show me how instead opens KDE's page for it; Not now goes back to the list. |
+| Tap or click Put back on a settings row | The card asks first: what goes back, that What changed keeps it with Undo, and Show details with the exact values. Do it sets the values from before and tells the desktop; Show me how instead opens its page in Settings; Not now goes back to the list. |
 | Tap or click Start it again on a stopped service | The card asks first, with what the service said last. Do it starts it again, with the system's password prompt for one of the system's own, and says whether it is running. |
 | Tap or click Go back on a Flathub app | The card asks first. Do it takes the app back to the version it had before that update, with the system's password prompt for an app installed for everyone. |
-| Tap or click Open in Settings | KDE's page for that setting opens. |
+| Tap or click Open in Settings | The page for that setting opens, in Shuffle's Settings where that is installed and in KDE's otherwise. |
 | Tap or click Copy for help | What changed, exactly, with what the computer is, is copied to paste where you ask. The button says Copied for a moment. |

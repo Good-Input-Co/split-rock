@@ -363,8 +363,8 @@ Item {
                 onClicked: page.acted(button.name)
                 settling: changed.running
                 // A second tap meant for the button that was here is not an
-                // answer to the next question.
-                readonly property string is: button.name || ""
+                // answer to the next question, nor one while it was off.
+                readonly property string is: (button.name || "") + (button.off === true ? " off" : "")
                 onIsChanged: changed.restart()
                 Timer { id: changed; interval: 400 }
             }

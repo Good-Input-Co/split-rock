@@ -56,7 +56,7 @@ when to speak is in [docs/CORE.md](docs/CORE.md).
   <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
   <tr><td><b>Open a Helper</b></td><td>Tap it in Search</td><td>None yet</td></tr>
   <tr><td><b>Act on a Helper</b></td><td>Tap its button</td><td>None yet</td></tr>
-  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed</td><td>None yet</td></tr>
+  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed, then Do it</td><td>None yet</td></tr>
   <tr><td><b>Scroll</b></td><td>Drag the Helper</td><td>None yet</td></tr>
   <tr><td><b>Close</b></td><td>Tap Close or Not now, or close the window</td><td>The window's own</td></tr>
 </table>
@@ -157,11 +157,17 @@ names are `update`, `space`, `install`, `uninstall`, `apps`, `changes` and
 Ask answers questions about the computer in plain words, from Search's **Ask**
 tab where Tettegouche is installed. It runs a language model on this computer,
 so nothing you ask leaves it. The model is not part of the download above. The
-first time you use Ask it offers to fetch it: **Qwen3 4B**, an open model under
-the Apache 2.0 licence, one file of about 2.5 GB. Tap **Download** and it comes
-once, is checked against its known fingerprint, and is kept in
+first time you use Ask it offers to fetch the one that fits your computer:
+**Qwen3.5 4B**, about 2.7 GB, or, where there is the memory and the graphics
+chip for it, **Gemma 4 12B**, about 6.7 GB, or **Gemma 4 26B**, about 14.2 GB.
+All are open models under the Apache 2.0 licence. Tap **Download** and it comes once, is checked against its known fingerprint, and is kept in
 `~/.local/share/split-rock/models`. A download that stops carries on where it
 left off. Until it is there, Ask still points you to the Helper that fits.
+
+Good Input Mail can borrow the same model to look for good mail hiding in its trash,
+when you ask in Shuffle's corner. That needs one small model more, **Qwen3 Embedding
+0.6B**, 639 MB, also under Apache 2.0, and asks first. Nothing about your mail leaves
+the computer.
 
 If you'd rather not download it, tap **Codex only**: your questions then go to
 OpenAI's Codex, online, on your own ChatGPT plan, and only when you tap **Ask

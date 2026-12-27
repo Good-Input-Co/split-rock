@@ -202,15 +202,16 @@ Window {
                 Group { text: "The model on this computer" }
                 SettingRow {
                     rowName: "settings-model"
-                    title: settingsWindow.modelName
-                    detail: !askSettings.engine ? "llama.cpp, which runs it, isn't installed. Install it first."
+                    title: askSettings.tooSmall ? "No model for this computer" : settingsWindow.modelName
+                    detail: askSettings.tooSmall ? askSettings.why
+                        : !askSettings.engine ? "llama.cpp, which runs it, isn't installed. Install it first."
                         : settingsWindow.ready ? askSettings.size + " · downloaded"
                         : settingsWindow.downloading ? Math.round(100 * askSettings.progress) + "% of " + askSettings.size
                         : askSettings.state === "failed" && askSettings.problem.length > 0 ? askSettings.problem
                         : askSettings.size.length > 0 ? askSettings.size + " · not downloaded" : "Not downloaded"
                     Pill {
                         objectName: "settings-model-action"
-                        visible: askSettings.engine || settingsWindow.ready
+                        visible: !askSettings.tooSmall && (askSettings.engine || settingsWindow.ready)
                         text: settingsWindow.ready ? "Remove" : settingsWindow.downloading ? "Stop" : "Download"
                         onClicked: settingsWindow.ready ? askSettings.remove()
                             : settingsWindow.downloading ? askSettings.cancelDownload() : askSettings.download()
@@ -236,7 +237,7 @@ Window {
                     rightPadding: 16
                     visible: askSettings.credit.length > 0
                     textFormat: Text.PlainText
-                    text: askSettings.credit
+                    text: askSettings.credit + (askSettings.why.length > 0 ? ". " + askSettings.why : "")
                     color: theme.quiet
                     font.pixelSize: 13
                     wrapMode: Text.Wrap

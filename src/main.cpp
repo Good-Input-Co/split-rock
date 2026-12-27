@@ -3,6 +3,7 @@
 // Split Rock's Helpers: one at a time, each in a window of its own.
 //
 //   split-rock --card NAME [--query TEXT] [--notebook DIR]
+//   split-rock --ask [--question TEXT]
 //   split-rock --codex [--question TEXT]
 //   split-rock --settings
 //   split-rock --health-report
@@ -14,6 +15,10 @@
 // Search open Free up space and the others this way (docs/CORE.md). Split Rock
 // runs once: a second start hands its arguments to the one running and ends.
 // It ends once the last Helper's window has closed.
+//
+// --ask opens Ask Core, the window for a job: what the person wants done, the
+// plan, and their yes (docs/AGENT.md), with the words already asked when
+// --question gives them.
 //
 // --codex opens Ask Codex, the window for the bigger questions Ask hands on
 // (docs/ASK.md, Codex), with the question; with none, it only signs in, as
@@ -35,8 +40,10 @@
 // Free up space cards do, with the cards' own code, and print what they found
 // as one JSON object, for a script such as inputOS's terminal screens. No
 // window and no password, and nothing changes: what clearing or updating needs
-// is the card's (split-rock --card update|space). It ends with 1 when the look
-// couldn't finish or fetch the lists of updates, 2 for anything but update or space.
+// is the card's (split-rock --card update|space). --look changes prints the
+// last two weeks as What changed lists them, for Core's History. It ends with
+// 1 when the look couldn't finish or fetch the lists of updates, 2 for
+// anything but these three.
 //
 // --set-shortcut sets one of the desktop's keyboard shortcuts, as What changed
 // puts one back: COMPONENT and ACTION as the shortcuts file names them, KEYS
@@ -44,6 +51,7 @@
 // desktop holds the shortcuts and writes their file itself, so it is asked on
 // the bus. It ends with 1 when the desktop didn't take it.
 
+#include "agent/Client.h"
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
 #include "app/SpaceCleanup.h"
@@ -51,6 +59,7 @@
 #include "app/Helpers.h"
 #include "app/Notebook.h"
 #include "app/QmlContext.h"
+#include "app/RecentChanges.h"
 #include "codex/Chat.h"
 #include "settings/AskSettings.h"
 #include "desktop/AppIcons.h"
@@ -90,7 +99,7 @@
 namespace {
 
 const QCommandLineOption queryOption(QStringLiteral("query"),
-                                     QStringLiteral("With --card install: what to look for, or to remove."),
+                                     QStringLiteral("With --card install: what to look for, or to remove. With --card changes: the change to open at."),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
@@ -98,8 +107,9 @@ const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("name"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));
+const QCommandLineOption askOption(QStringLiteral("ask"), QStringLiteral("Open Ask Core, with --question, or to type one."));
 const QCommandLineOption questionOption(QStringLiteral("question"),
-                                        QStringLiteral("With --codex: the question Codex takes."),
+                                        QStringLiteral("With --ask or --codex: what is asked."),
                                         QStringLiteral("text"));
 const QCommandLineOption settingsOption(QStringLiteral("settings"), QStringLiteral("Open Split Rock Settings."));
 const QCommandLineOption notebookOption(QStringLiteral("notebook"),
@@ -169,6 +179,8 @@ int lookReport(int argc, char **argv, const char *which)
     };
     splitrock::SystemUpdate update;
     splitrock::SpaceCleanup space;
+    splitrock::ChangeRunner runner;
+    splitrock::RecentChanges recent;
     if (kind == QLatin1String("update")) {
         update.lookOnce([&](const splitrock::SystemUpdate::Plan &plan) {
             if (!plan.unfetched)
@@ -189,8 +201,16 @@ int lookReport(int argc, char **argv, const char *which)
                     {QStringLiteral("needsPassword"), space.needsPassword()}});
         });
         space.check();
+    } else if (kind == QLatin1String("changes")) {
+        recent.setOnlyReads(true);
+        recent.setRecords([&runner] { return runner.records(); });
+        QObject::connect(&recent, &splitrock::Chore::changed, &app, [&] {
+            if (recent.stage() == QLatin1String("ready") || recent.stage() == QLatin1String("nothing"))
+                finish({{QStringLiteral("whole"), recent.whole()}, {QStringLiteral("items"), recent.itemList()}});
+        });
+        recent.check();
     } else {
-        std::fputs("split-rock --look update|space\n", stderr);
+        std::fputs("split-rock --look update|space|changes\n", stderr);
         return 2;
     }
     // The cards' own limits are longer; past these the look has stalled.
@@ -198,6 +218,86 @@ int lookReport(int argc, char **argv, const char *which)
         std::fprintf(stderr, "Split Rock: the %s look didn't finish.\n", which);
         app.quit();
     });
+    app.exec();
+    return code;
+}
+
+// Puts settings back by their names in What changed, or undoes a change made
+// here, for the place in the desktop that shows Core's history (docs/CORE.md
+// § What Core sees). The same change, record and notebook line as from the
+// Helper's card. It takes names only, never a command, and prints how it went
+// as JSON on one line.
+int changeHistory(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    const QStringList arguments = app.arguments();
+    const bool undo = arguments.value(1) == QLatin1String("--undo-change");
+    const QStringList ids = arguments.mid(2);
+    const auto end = [](bool ok, const QString &said, const QString &id) {
+        const QJsonObject printed{{QStringLiteral("version"), 1}, {QStringLiteral("ok"), ok}, {QStringLiteral("said"), said}, {QStringLiteral("id"), id}};
+        std::fputs(QJsonDocument(printed).toJson(QJsonDocument::Compact).constData(), stdout);
+        std::fputs("\n", stdout);
+        return ok ? 0 : 1;
+    };
+    if (ids.isEmpty() || (undo && ids.size() != 1)) {
+        std::fputs("split-rock --put-back ID...\nsplit-rock --undo-change ID\n", stderr);
+        return 2;
+    }
+    splitrock::Notebook notebook(splitrock::Notebook::defaultFolder());
+    QString problem;
+    if (!notebook.prepare(splitrock::DeviceFacts::read(), &problem))
+        qWarning().noquote() << problem;
+
+    splitrock::ChangeRunner runner;
+    int code = 1;
+    if (undo) {
+        const auto record = runner.record(ids.constFirst());
+        if (!record)
+            return end(false, QStringLiteral("That change isn't in the list any more."), {});
+        // One that asks for the password is undone on the Helper's card.
+        if (record->pre > 0 && record->post > record->pre)
+            return end(false, QStringLiteral("Undoing this one needs your password. Open What changed for it."), {});
+        splitrock::RecentChanges recent;
+        recent.setRecords([&runner] { return runner.records(); });
+        if (recent.undoLosesNewer(record->id))
+            return end(false, splitrock::RecentChanges::undoLosesNewerWords(), {});
+        QObject::connect(&runner, &splitrock::ChangeRunner::undone, &app, [&](const splitrock::ChangeRunner::Record &done) {
+            const bool ok = done.status == QLatin1String("undone");
+            notebook.markChange(done.id, ok ? QStringLiteral("Undone %1").arg(QDate::currentDate().toString(Qt::ISODate))
+                                            : QStringLiteral("Undo failed"));
+            code = end(ok, ok ? QString() : QStringLiteral("It couldn't be undone. What changed has the details."), {});
+            app.quit();
+        });
+        QString why;
+        if (!runner.undo(ids.constFirst(), &why))
+            return end(false, why, {});
+        app.exec();
+        return code;
+    }
+
+    splitrock::RecentChanges recent;
+    recent.setOnlyReads(true);
+    // The same list Core's history was made from, or a row's id may differ.
+    recent.setRecords([&runner] { return runner.records(); });
+    QString why;
+    const auto change = recent.putBackAll(ids, &why);
+    if (!change)
+        return end(false, why, {});
+    QObject::connect(&runner, &splitrock::ChangeRunner::made, &app, [&](const splitrock::ChangeRunner::Record &made) {
+        const bool ok = made.status == QLatin1String("done");
+        notebook.markChange(made.id, ok ? QStringLiteral("Done") : QStringLiteral("Failed"));
+        code = end(ok, ok ? QString() : change->title.startsWith(QLatin1String("Put back:"))
+                              ? QStringLiteral("The setting didn't take its old value.")
+                              : QStringLiteral("Not every setting took its old value."),
+                   QStringLiteral("own-") + made.id);
+        app.quit();
+    });
+    const QString made = runner.make(*change, [&notebook](const splitrock::ChangeRunner::Record &record) {
+        return notebook.recordChange(record.id, record.proposal.title, QStringLiteral("Put back from Core's history"),
+                                     record.proposal.undo, QStringLiteral("Making"));
+    });
+    if (made.isEmpty())
+        return end(false, QStringLiteral("It couldn't be written down first, so nothing was changed."), {});
     app.exec();
     return code;
 }
@@ -376,6 +476,8 @@ int main(int argc, char **argv)
             return healthReport(argc, argv, std::strcmp(argv[i], "--health-facts") == 0);
         if (std::strcmp(argv[i], "--set-shortcut") == 0)
             return setShortcut(argc, argv);
+        if (i == 1 && (std::strcmp(argv[i], "--put-back") == 0 || std::strcmp(argv[i], "--undo-change") == 0))
+            return changeHistory(argc, argv);
         if (std::strcmp(argv[i], "--look") == 0)
             return lookReport(argc, argv, i + 1 < argc ? argv[i + 1] : "");
     }
@@ -395,9 +497,9 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Split Rock's Helpers, one at a time."));
     parser.addHelpOption();
-    parser.addOptions({cardOption, queryOption, codexOption, questionOption, settingsOption, notebookOption});
+    parser.addOptions({cardOption, queryOption, askOption, codexOption, questionOption, settingsOption, notebookOption});
     parser.process(app);
-    if (!parser.isSet(cardOption) && !parser.isSet(codexOption) && !parser.isSet(settingsOption)) {
+    if (!parser.isSet(cardOption) && !parser.isSet(askOption) && !parser.isSet(codexOption) && !parser.isSet(settingsOption)) {
         qWarning("Split Rock opens one Helper at a time: split-rock --card NAME. See --help.");
         return 2;
     }
@@ -424,6 +526,8 @@ int main(int argc, char **argv)
 
     splitrock::codex::Chat chat(splitrock::codex::codex(), helpers.changeRunner(), &notebook, {});
 
+    splitrock::agent::Client job(bus);
+
     splitrock::AskSettings askSettings(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                                        + QStringLiteral("/split-rock-corerc"));
 
@@ -432,15 +536,18 @@ int main(int argc, char **argv)
     engine.rootContext()->setContextProperty(QStringLiteral("askSettings"), &askSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("helpers"), &helpers);
     engine.rootContext()->setContextProperty(QStringLiteral("chat"), &chat);
+    engine.rootContext()->setContextProperty(QStringLiteral("job"), &job);
     splitrock::exposeProduct(engine.rootContext());
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qml/ActionWindow.qml")));
     auto *window = qobject_cast<QQuickWindow *>(component.create(engine.rootContext()));
     QQmlComponent codexComponent(&engine, QUrl(QStringLiteral("qrc:/qml/CodexWindow.qml")));
     auto *codexWindow = qobject_cast<QQuickWindow *>(codexComponent.create(engine.rootContext()));
+    QQmlComponent askComponent(&engine, QUrl(QStringLiteral("qrc:/qml/AskWindow.qml")));
+    auto *askWindow = qobject_cast<QQuickWindow *>(askComponent.create(engine.rootContext()));
     QQmlComponent settingsComponent(&engine, QUrl(QStringLiteral("qrc:/qml/SettingsWindow.qml")));
     auto *settingsWindow = qobject_cast<QQuickWindow *>(settingsComponent.create(engine.rootContext()));
-    if (!window || !codexWindow || !settingsWindow) {
-        qWarning().noquote() << component.errorString() << codexComponent.errorString()
+    if (!window || !askWindow || !codexWindow || !settingsWindow) {
+        qWarning().noquote() << component.errorString() << askComponent.errorString() << codexComponent.errorString()
                              << settingsComponent.errorString();
         return 1;
     }
@@ -449,6 +556,11 @@ int main(int argc, char **argv)
         shown->raise();
         shown->requestActivate();
     };
+    // A change too old for Ask Core to put back itself is in What changed.
+    QObject::connect(&job, &splitrock::agent::Client::openChanges, &app, [&] {
+        if (helpers.openChore(QStringLiteral("changes"), {}))
+            showWindow(window);
+    });
     // What Codex hands on: a Helper opens in its own window, and Keep keeps
     // the conversation as a note.
     chat.setHands({[&](const QString &card, const QString &query) {
@@ -478,13 +590,33 @@ int main(int argc, char **argv)
                    [](const QString &token, const std::function<void(const QVariantMap &)> &reply) {
                        askBroker(QStringLiteral("Run"), {token}, reply);
                    }});
+    // While the person's words are with OpenAI, Core's eyes say so. Core is
+    // told only where it runs already.
+    bool toldCore = false;
+    const auto tellCore = [&chat, &toldCore] {
+        const bool sending = chat.phase() == QLatin1String("working");
+        if (!sending && !toldCore)
+            return;
+        toldCore = sending;
+        const qsizetype read = chat.read().size();
+        QDBusMessage say = QDBusMessage::createMethodCall(
+            QStringLiteral("io.github.carlsonjm.splitrock.Core"), QStringLiteral("/Core"),
+            QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("SetSending"));
+        say.setAutoStartService(false);
+        say.setArguments({sending, read == 0   ? QStringLiteral("Your question")
+                                   : read == 1 ? QStringLiteral("Your question and 1 thing it read")
+                                               : QStringLiteral("Your question and %1 things it read").arg(read)});
+        QDBusConnection::sessionBus().send(say);
+    };
+    QObject::connect(&chat, &splitrock::codex::Chat::phaseChanged, &app, tellCore);
+    QObject::connect(&chat, &splitrock::codex::Chat::readChanged, &app, tellCore);
     QObject::connect(&chat, &splitrock::codex::Chat::openPage, &app,
                      [](const QString &page) { QDesktopServices::openUrl(QUrl(page)); });
     // Split Rock ends once its windows have closed, after a moment's grace:
     // one Helper handing over to another closes the window and opens it
     // again. The session bus's next start brings it back.
     const auto done = [&] {
-        return !window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
+        return !window->isVisible() && !askWindow->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
             && !(helpers.changeRunner() && helpers.changeRunner()->busy());
     };
     const auto quitWhenDone = [&] {
@@ -500,7 +632,7 @@ int main(int argc, char **argv)
                 Entry::claim(bus);
         });
     };
-    for (QQuickWindow *each : {window, codexWindow, settingsWindow}) {
+    for (QQuickWindow *each : {window, askWindow, codexWindow, settingsWindow}) {
         QObject::connect(each, &QWindow::visibleChanged, &app, [quitWhenDone](bool visible) {
             if (!visible)
                 quitWhenDone();
@@ -509,8 +641,16 @@ int main(int argc, char **argv)
 
     const auto handle = [&](const QStringList &arguments) {
         QCommandLineParser request;
-        request.addOptions({cardOption, queryOption, codexOption, questionOption, settingsOption, notebookOption});
+        request.addOptions({cardOption, queryOption, askOption, codexOption, questionOption, settingsOption, notebookOption});
         request.parse(arguments);
+        if (request.isSet(askOption)) {
+            // Words that come with it are asked at once; a job under way is
+            // only brought forward.
+            if (request.isSet(questionOption))
+                job.ask(request.value(questionOption));
+            showWindow(askWindow);
+            return;
+        }
         if (request.isSet(codexOption)) {
             chat.begin(request.value(questionOption));
             showWindow(codexWindow);
@@ -543,12 +683,13 @@ int main(int argc, char **argv)
     quitOnSignals(app);
 
     handle(app.arguments());
-    if (!window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible())
+    if (!window->isVisible() && !askWindow->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible())
         return 1; // Nothing opened: an unknown Helper, or one already busy.
     const int code = app.exec();
     // The windows go first, while everything they show is still there.
     delete settingsWindow;
     delete codexWindow;
+    delete askWindow;
     delete window;
     return code;
 }

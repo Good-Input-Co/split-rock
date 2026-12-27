@@ -24,6 +24,9 @@ class AskSettings : public QObject
     Q_PROPERTY(QString size READ size NOTIFY modelChanged)
     Q_PROPERTY(QString credit READ credit NOTIFY modelChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY modelChanged)
+    // Too small for any model, and why this computer gets the one it does.
+    Q_PROPERTY(bool tooSmall READ tooSmall NOTIFY modelChanged)
+    Q_PROPERTY(QString why READ why NOTIFY modelChanged)
     // llama-server, which runs the model, is on this computer.
     Q_PROPERTY(bool engine READ engine NOTIFY modelChanged)
     Q_PROPERTY(bool codexInstalled READ codexInstalled NOTIFY codexChanged)
@@ -46,6 +49,8 @@ public:
     QString size() const { return m_model.value(QStringLiteral("size")).toString(); }
     QString credit() const { return m_model.value(QStringLiteral("credit")).toString(); }
     QString problem() const { return m_model.value(QStringLiteral("problem")).toString(); }
+    bool tooSmall() const { return m_model.value(QStringLiteral("tooSmall")).toBool(); }
+    QString why() const { return m_model.value(QStringLiteral("why")).toString(); }
     bool engine() const { return m_model.value(QStringLiteral("engine"), true).toBool(); }
     bool codexInstalled() const { return m_codex.value(QStringLiteral("installed")).toBool(); }
     bool codexSignedIn() const { return m_codex.value(QStringLiteral("signedIn")).toBool(); }

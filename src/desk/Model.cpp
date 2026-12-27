@@ -123,6 +123,58 @@ void Model::complete(const QJsonArray &messages, const QJsonObject &schema, int 
     }, timeLimit);
 }
 
+// Why a reply ended early, or empty when it didn't.
+static QString endedEarly(QNetworkReply *reply)
+{
+    if (reply->property("cancelled").toBool())
+        return QStringLiteral("cancelled");
+    if (reply->property("looping").toBool())
+        return QStringLiteral("looping");
+    if (reply->property("timedOut").toBool())
+        return QStringLiteral("The model took too long.");
+    if (reply->error() != QNetworkReply::NoError)
+        return reply->errorString();
+    return {};
+}
+
+void Model::turn(const QJsonArray &messages, const QJsonArray &tools, int slot, int maxTokens, const Said &done, int timeLimit)
+{
+    if (m_reply) {
+        done({}, QStringLiteral("busy"), false);
+        return;
+    }
+    QNetworkReply *reply = send(QStringLiteral("/v1/chat/completions"),
+                                {{QStringLiteral("messages"), messages},
+                                 {QStringLiteral("tools"), tools},
+                                 {QStringLiteral("tool_choice"), QStringLiteral("auto")},
+                                 {QStringLiteral("parallel_tool_calls"), true},
+                                 {QStringLiteral("temperature"), 0.2},
+                                 {QStringLiteral("seed"), 7},
+                                 {QStringLiteral("max_tokens"), maxTokens},
+                                 {QStringLiteral("stream"), false},
+                                 {QStringLiteral("cache_prompt"), true},
+                                 {QStringLiteral("id_slot"), slot},
+                                 {QStringLiteral("chat_template_kwargs"), QJsonObject{{QStringLiteral("enable_thinking"), false}}}},
+                                timeLimit);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, done] {
+        reply->deleteLater();
+        if (m_reply == reply)
+            m_reply = nullptr;
+        const QString error = endedEarly(reply);
+        const QByteArray body = reply->readAll();
+        if (!error.isEmpty()) {
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            done({}, status > 0 && !body.isEmpty() ? QString::fromUtf8(body.left(400)) : error, status > 0 && error != QLatin1String("cancelled"));
+            return;
+        }
+        const QJsonArray choices = QJsonDocument::fromJson(body).object().value(QStringLiteral("choices")).toArray();
+        if (choices.isEmpty())
+            done({}, QStringLiteral("The engine's answer couldn't be read."), true);
+        else
+            done(choices.first().toObject().value(QStringLiteral("message")).toObject(), {}, true);
+    });
+}
+
 QNetworkReply *Model::send(const QString &path, const QJsonObject &body, int timeLimit)
 {
     QUrl url = m_server;
@@ -138,20 +190,6 @@ QNetworkReply *Model::send(const QString &path, const QJsonObject &body, int tim
     connect(limit, &QTimer::timeout, reply, [reply] { reply->setProperty("timedOut", true); reply->abort(); });
     limit->start(timeLimit > 0 ? timeLimit : m_timeLimit);
     return reply;
-}
-
-// Why a reply ended early, or empty when it didn't.
-static QString endedEarly(QNetworkReply *reply)
-{
-    if (reply->property("cancelled").toBool())
-        return QStringLiteral("cancelled");
-    if (reply->property("looping").toBool())
-        return QStringLiteral("looping");
-    if (reply->property("timedOut").toBool())
-        return QStringLiteral("The model took too long.");
-    if (reply->error() != QNetworkReply::NoError)
-        return reply->errorString();
-    return {};
 }
 
 void Model::post(const QString &path, const QJsonObject &body,
