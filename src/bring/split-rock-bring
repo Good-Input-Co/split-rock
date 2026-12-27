@@ -915,19 +915,23 @@ def own_items(person, made):
         items[-1]["loose"] = True
 
     if person["kind"] == "windows":
-        clouds = [n for n in folders(path) if n.lower() == "onedrive" or n.lower().startswith("onedrive - ")]
+        online = clouds(path)
         for key, title in titles.items():
             add(key, title, any_case(path, title), here[key])
-            for n, cloud in enumerate(clouds):
+            for n, cloud in enumerate(online):
                 add("{}-onedrive{}".format(key, n or ""), title + " in OneDrive",
                     any_case(os.path.join(path, cloud), title), here[key])
-        for n, cloud in enumerate(clouds):
+        for n, cloud in enumerate(online):
+            if any(True for _ in loose_files(os.path.join(path, cloud))):
+                add("loose-onedrive{}".format(n or ""), "Files outside any folder in OneDrive", os.path.join(path, cloud),
+                    os.path.join(HOME, "OneDrive"), "loose")
+                items[-1]["loose"] = True
             for name in folders(os.path.join(path, cloud)):
                 if name.lower() not in {t.lower() for t in titles.values()} and not name.startswith("."):
                     add("onedrive{}/{}".format(n or "", name), name + " in OneDrive",
                         os.path.join(path, cloud, name), os.path.join(HOME, "OneDrive", name), "other")
         for name in folders(path):
-            if name.lower() not in SKIP_WINDOWS and not name.startswith(".") and name not in clouds \
+            if name.lower() not in SKIP_WINDOWS and not name.startswith(".") and name not in online \
                     and name.lower() not in {t.lower() for t in titles.values()}:
                 add("folder/" + name, name, os.path.join(path, name), os.path.join(HOME, name), "other")
         add("fonts", "Fonts you added", below(path, "AppData", "Local", "Microsoft", "Windows", "Fonts"),
@@ -1408,6 +1412,11 @@ def stays(person, root):
     def has(*places):
         return any(below(path, *p.split("/")) if windows else inside(path, p) for p in places)
     system = person["system"]
+    away = moved_away(person) if windows else []
+    if away:
+        say_of("{}, kept somewhere else".format(in_words([title for title, _ in away])),
+               "Windows had {} at {}, not on this drive. Copy what you need from there in Files.".format(
+                   "it" if len(away) == 1 else "them", in_words([to for _, to in away])))
     browsers = list(dict.fromkeys(title for title, _ in browser_homes(person)))
     if browsers:
         main = default_browser(person)
@@ -1434,6 +1443,23 @@ def stays(person, root):
         say_of("Virtual machines and containers", "They stay where they are.")
     say_of("Programs' own settings", "Each one starts fresh, and asks you to sign in again." if windows else
            "Each one starts fresh, and asks you to sign in again. So does anything else in hidden folders, such as terminal settings and scripts.")
+    return out
+
+
+# Where Windows writes down which folder each of these is.
+SHELL_FOLDERS = (("Desktop", "Desktop"), ("Documents", "Personal"), ("Downloads", "{374DE290-123F-4565-9164-39C4925E467B}"),
+                 ("Pictures", "My Pictures"), ("Music", "My Music"), ("Videos", "My Video"))
+
+
+def moved_away(person):
+    """(title, where) of each usual folder the person had Windows keep on
+    another drive, or on another computer."""
+    settings, out = Registry(below(person["path"], "NTUSER.DAT")), []
+    for title, name in SHELL_FOLDERS:
+        to = settings.words(r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", name)
+        # The drive a Windows started from is always its own C:.
+        if re.match(r"[abd-z]:|\\\\", to, re.I):
+            out.append((title, plain(to.replace("\\", "\u29f5"), "another drive", 80).replace("\u29f5", "\\")))
     return out
 
 
@@ -1482,6 +1508,9 @@ def walk(source):
 WINDOWS_OWN = {"windows", "program files", "program files (x86)", "programdata", "users", "perflogs", "recovery",
                "system volume information", "config.msi", "msocache", "documents and settings", "intel", "amd", "nvidia",
                "boot", "esd", "onedrivetemp"}
+WINDOWS_OWN_FILES = {"pagefile.sys", "hiberfil.sys", "swapfile.sys", "dumpstack.log", "dumpstack.log.tmp", "bootmgr", "bootnxt",
+                     "bootsect.bak", "boottel.dat", "autoexec.bat", "config.sys", "io.sys", "msdos.sys", "boot.ini", "ntldr",
+                     "ntdetect.com", "autorun.inf"}
 
 
 LINUX_OWN = {"bin", "boot", "dev", "efi", "etc", "home", "lib", "lib32", "lib64", "lost+found", "media", "mnt", "nix", "opt", "proc", "root",
@@ -1550,8 +1579,26 @@ def apart(person):
     settings and data."""
     if person["kind"] == "saved":
         return []
-    skipped = SKIP_WINDOWS - {"onedrive"} if person["kind"] == "windows" else {"snap"}
-    return [n for n in folders(person["path"]) if n.startswith(".") or n.lower() in skipped]
+    if person["kind"] != "windows":
+        return [n for n in folders(person["path"]) if n.startswith(".") or n == "snap"]
+    skipped = SKIP_WINDOWS - {"onedrive"}
+    # Windows shows a name that starts with a dot like any other.
+    return [n for n in folders(person["path"]) if n.startswith(".") or n.lower() in skipped] + dotted_files(person["path"]) \
+        + [os.path.join(cloud, n) for cloud in clouds(person["path"])
+           for n in [f for f in folders(os.path.join(person["path"], cloud)) if f.startswith(".")] + dotted_files(os.path.join(person["path"], cloud))]
+
+
+def dotted_files(folder):
+    try:
+        with os.scandir(folder) as entries:
+            return sorted(e.name for e in entries if e.name.startswith(".") and e.name.lower() not in LEAVE and e.is_file(follow_symlinks=False))
+    except OSError:
+        return []
+
+
+def clouds(home):
+    """Each OneDrive kept in a Windows home, their own and a workplace's."""
+    return [n for n in folders(home) if n.lower() == "onedrive" or n.lower().startswith("onedrive - ")]
 
 
 def elsewhere(root):
@@ -1564,6 +1611,12 @@ def elsewhere(root):
         return sorted(set(found))
     found = [n for n in folders(root) if n.lower() not in WINDOWS_OWN and not n.startswith(("$", "."))]
     public = any_case(any_case(root, "Users"), "Public")
+    try:
+        with os.scandir(root) as entries:
+            found += sorted(e.name for e in entries if not e.name.startswith(("$", ".", "~$")) and e.is_file(follow_symlinks=False)
+                            and e.name.lower() not in WINDOWS_OWN_FILES | LEAVE)
+    except OSError:
+        pass
     if public and any(info and stat.S_ISREG(info.st_mode) and not rel.lower().endswith(".lnk") for _, rel, info in walk(public)):
         found.append("Users/Public")
     return found
@@ -1686,7 +1739,30 @@ def beside(name, system, n):
     stem, dot, end = name.rpartition(".")
     if not stem or len(end) > 8 or " " in end:
         stem, dot, end = name, "", ""
-    return "{} (from {}{}){}{}".format(stem, system, " %d" % n if n > 1 else "", dot, end)
+    mark = " (from {}{}){}{}".format(system, " %d" % n if n > 1 else "", dot, end)
+    return (stem if len(os.fsencode(stem + mark)) <= NAME_LIMIT else cut(stem, 230 - len(os.fsencode(mark)))) + mark
+
+
+# The longest name a file here can have, in bytes. Windows counts letters
+# instead, so a long name in most alphabets is too long here.
+NAME_LIMIT = 255
+
+
+def cut(words, most):
+    return os.fsencode(words)[:most].decode("utf-8", "ignore").rstrip()
+
+
+def fitted(name, most=NAME_LIMIT):
+    """The name, made shorter if it is too long to be one here: its start, a
+    mark of its own so that two never become one, and what kind of file it is."""
+    if len(os.fsencode(name)) <= most:
+        return name
+    stem, dot, end = name.rpartition(".")
+    if not stem or len(os.fsencode(end)) > 20 or " " in end:
+        stem, dot, end = name, "", ""
+    tail = "\u2026 {}{}{}".format(hashlib.sha256(os.fsencode(name)).hexdigest()[:6], dot, end)
+    # Short of the limit, so there is room for the Trash's own ending.
+    return cut(stem, min(most, 230) - len(os.fsencode(tail))) + tail
 
 
 class Copy:
@@ -1699,7 +1775,7 @@ class Copy:
         self.total, self.done, self.told = total, 0, 0.0
         self.copied = self.already = self.renamed = 0
         self.first_beside = self.title = ""
-        self.left = []
+        self.left, self.shortened = [], []
         self.part, self.private = None, False
 
     def note(self, **line):
@@ -1793,7 +1869,9 @@ class Copy:
         if os.path.basename(path) != os.path.basename(target):
             self.renamed += 1
             self.first_beside = self.first_beside or os.path.basename(path)
-        self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
+        # A drive may not hold every time there is: what it kept is what Undo
+        # goes by.
+        self.noted(path)
 
     def plain_words(self, path, rel, target, info):
         """Copies only what KEY_WORDS keeps of a settings file, and says so."""
@@ -1853,7 +1931,9 @@ class Copy:
             for old, new in moved.items():
                 if rel.startswith(old + "/"):
                     target = new + rel[len(old):]
-            target = os.path.join(item["to"], target)
+            target = os.path.join(item["to"], *map(fitted, target.split("/")))
+            if rel and fitted(os.path.basename(rel)) != os.path.basename(rel):
+                self.shortened.append((path, fitted(os.path.basename(rel))))
             try:
                 if info is None:
                     raise PermissionError(13, "it can't be read from your account")
@@ -1891,7 +1971,7 @@ class Copy:
             except OSError as error:
                 if error.errno == 28:
                     raise Refused("This computer ran out of room. What was copied so far is kept.")
-                self.left.append((path, error.strerror or str(error)))
+                self.left.append((path, "it's inside too many folders to be reached" if error.errno == errno.ENAMETOOLONG else error.strerror or str(error)))
         for rel, to in saved_links(item) if "listed" in item and item["id"] != "app/keys" else ():
             self.link(os.path.join(source, rel), rel, os.path.join(item["to"], rel), to)
 
@@ -2055,10 +2135,14 @@ def copy_with(root, who, wanted, made):
             listed += ["\n"] * bool(listed) + ["Never saved to the USB drive:\n"] + [line + "\n" for line in unsaved]
         if listed:
             write_text(os.path.join(record, "Not copied.txt"), "".join(listed))
+    if work.shortened:
+        write_text(os.path.join(record, "Shorter names.txt"), "".join(
+            "{}\n    is now called {}\n".format(os.path.relpath(p, person["path"]), name) for p, name in work.shortened))
     waiting = came_over(person, root) if not problem and person["kind"] == "saved" else []
     work.tell("", force=True)
     say(result="stopped" if problem else "done", why=problem, id=ident, copied=work.copied, already=work.already,
         beside=work.renamed, example=work.first_beside, left=len(work.left), unsaved=unsaved_count, waiting=waiting,
+        shortened=len(work.shortened), names=os.path.join(record, "Shorter names.txt") if work.shortened else "",
         list=os.path.join(record, "Not copied.txt") if listed else "")
 
 
@@ -2815,6 +2899,20 @@ def apply():
     say(applied=results)
 
 
+def short_enough(path):
+    """The Trash adds an ending of its own to a name, and leaves a file alone
+    when that makes it too long: such a file gets a shorter name first."""
+    folder, name = os.path.split(path)
+    to = os.path.join(folder, fitted(name, 230))
+    if to == path or os.path.lexists(to):
+        return path
+    try:
+        os.rename(path, to)
+    except OSError:
+        return path
+    return to
+
+
 def undo(ident):
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}(-\d+)?", ident) or not os.path.isdir(os.path.join(KEPT, ident)):
         raise Refused("That isn't something that was brought over.")
@@ -2883,7 +2981,7 @@ def undo(ident):
         kept += sum(any(p.startswith(w) for w in whole) for p in files)
         files = [p for p in files if not any(p.startswith(w) for w in whole)]
     for start in range(0, len(files), 200):
-        batch = files[start:start + 200]
+        batch = [short_enough(path) for path in files[start:start + 200]]
         run("gio", "trash", "--", *batch)
         gone += sum(not os.path.lexists(p) for p in batch)
         kept += sum(os.path.lexists(p) for p in batch)

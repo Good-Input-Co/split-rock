@@ -117,6 +117,28 @@ PlsjVliZRWUG13zLvcx6vx3e+rHlp/Q7dNo6Skc7ooYX7DHWcbbODYXn9+9ibYz7L3sBGTr08tvnN9KP
 24zk0AMAAA
 """
 
+# The same with Documents kept in D:\Documents, Pictures on another computer,
+# the desktop in OneDrive and Music where it always is.
+HIVE_MOVED = """
+H4sIAAAAAAACA+2bPUwUQRTH36KIgOh5EIPGYo8PtTBqaSxE5COgIBfAj4LC81i49Zbdze4e+BH1
+ShMbEi0wUUOihaWNCRZGGhNiNKHTklgYTCysjLHwfG/29nbPGww2RuP7kdl5O/PmvZnZheQ/WRxt
+cqJKAaCycnP5fsOjVwqaUA0+ZKtkHPLtMejAnzE4DaegC2sPHNAhDVlhT4GNdTf0QC90os8AjALz
+t/Li8uFvvAsMwzAMwzAMwzD/B5kLuimMWNgWnAOQPV8oFMzsflD3Hr8btC3WAFQVffsaAdClQDbV
++WK9S5JrC5a2trbk8NDo0IG+/jPUtvS9UHCzADSOSj2W3QqdNWy8QwcOMcUf2wSU8xPUibtm2Il3
+ij+JajqfSJBd10z3+Yp2iX/rGv6tRf8O2Fbmr4b+sYp2nJ3w9+daHadrXZPvG21bM26Z7wa6/OxT
+Hgf3fSu/uwzDMAzDMAzDMMxv6v9Yuf6P4ut/tUz/kyYtynL4HJPr/7gk1mYsI9aEN5NytKCN0hoZ
+BVQ00k3fP0rzxcJ857bL88nkcC2WQT3tWC4mDeaLvpRvFmPueQM3HkvyzUbyLa2Rb7ckXw2Ws7o5
+bs24pTyA4299uHZQti7qC85R8qo8j+yx0Fq7co6jmd4ZzXF1ywzXlcGY97+0X5eti/qCdc3H5fl2
+SPJtwjKa0aY0N3xe7zDWqddOWrYu6gsoFKGOJ3H/jCfIS7Rg2Vi06ewniQuyzJShX9HKntcxHDt6
+6GHuK94voL2M9XR2O43NK8UYVHfatnva1Qb0yYwn5rzO93ihcf3vVQPtv2V6jmWoyZSpGXi/KuZZ
+Bas4t2dv7z0P3mfZc1iNy/dnqbFyf8j1ROT96tbcrGfZpX05j2MenHz/kvZlGe13Yl9qxZivjf76
+qJxNGUYyZWtOMdYT9OuCI+JLHhc0cPA6BklIgSdq+qbHgxy2a6JnAHuyaKuQAQvbacwBuAg2TPr7
+V89/SxmGYRiGYRjmn9D/6u/p/6iOhIRcN7Wtof97LtmG5ZRkSEk3qTiHp7dtJdCVczK9plbqJtJ9
+sUSlbiIdezSioVATOupIRjMMtdcyxlFllp8HzGHsunz8Ks1nH8azsSxi2dfi+/m6ajPQdw3JRKir
+Ar0a5F1Bv26hq7pRJ6VRKU2hUjJRS7mROPVC985F4gxeVpN62ss5Wug3hlFM1F2kv2yhuzwsoU4L
+8k1na8RaVxL+eYIS0YkL2N+OGm8EemAYxw3DEPRCP+q5HmjHSEOYQcO50n9xTKNF8ybFlxW57NJ+
+B+vfQ2tuCfPgvAdzrp4O/JZ/qSsHhXIkbRmQb+DfQYZhGIZhGIZhmD/BD/GtwokAQAAA
+"""
 
 GB = 1024 ** 3
 
@@ -901,6 +923,49 @@ class Bring(unittest.TestCase):
         self.assertEqual(person["apart"], ["AppData", "Favorites"])
         self.bring("copy", str(self.root), "Pat", "loose")
         self.assertEqual((self.home / "todo.txt").read_text(), "mine")
+
+    def test_names_too_long_for_here_are_made_shorter_and_listed(self):
+        user = self.windows()
+        folder, one, two = "п" * 130, "写" * 200 + "一.docx", "写" * 200 + "二.docx"
+        # No folder this test can make holds such names, so they are only made.
+        spec = runpy.run_path(str(BRING), run_name="bring")
+        fitted, beside = spec["fitted"], spec["beside"]
+        names = [fitted(n) for n in (folder, one, two)]
+        self.assertEqual(len(set(names)), 3)
+        for name in names + [beside(one, "Windows", 3), beside("a" * 250 + ".txt", "Windows", 1)]:
+            self.assertLessEqual(len(os.fsencode(name)), 240)
+        self.assertTrue(names[1].startswith("写写写") and names[1].endswith(".docx"))
+        self.assertTrue(beside("a" * 250 + ".txt", "Windows", 1).endswith("a (from Windows).txt"))
+        self.assertEqual(fitted("b" * 251 + ".txt"), "b" * 251 + ".txt")
+        # One already as long as it may be, and different here.
+        put(user / "Documents" / ("b" * 251 + ".txt"), "old")
+        put(self.home / "Documents" / ("b" * 251 + ".txt"), "mine")
+        done = self.bring("copy", str(self.root), "Pat", "documents")
+        self.assertEqual((done["beside"], done["left"], done["shortened"]), (1, 0, 0))
+        self.assertEqual((self.home / "Documents" / done["example"]).read_text(), "old")
+
+    def test_every_file_in_onedrive_comes_and_the_rest_is_named(self):
+        user = self.windows()
+        put(user / "OneDrive/budget.xlsx", "sums")
+        put(user / "OneDrive/.849C9593/x")
+        put(user / "OneDrive/desktop.ini")
+        put(user / "OneDrive/Letters/a.txt", "dear")
+        put(user / ".gitconfig")
+        put(self.root / "notes.docx")
+        put(self.root / "pagefile.sys")
+        person = self.person()
+        self.assertEqual(person["apart"], ["AppData", ".gitconfig", "OneDrive/.849C9593"])
+        self.assertEqual(self.bring("look", str(self.root))["elsewhere"], ["notes.docx"])
+        self.bring("copy", str(self.root), "Pat", "loose-onedrive", "onedrive/Letters")
+        self.assertEqual(sorted(str(p.relative_to(self.home / "OneDrive")) for p in (self.home / "OneDrive").rglob("*")),
+                         ["Letters", "Letters/a.txt", "budget.xlsx"])
+
+    def test_folders_kept_on_another_drive_are_said(self):
+        user = self.windows()
+        (user / "NTUSER.DAT").write_bytes(gzip.decompress(base64.b64decode(HIVE_MOVED)))
+        self.assertEqual(self.person()["stays"][0], {
+            "title": "Documents and Pictures, kept somewhere else",
+            "detail": "Windows had them at D:\\Documents and \\\\nas\\photos\\Pat, not on this drive. Copy what you need from there in Files."})
 
     # ---- a drive made to do harm
 

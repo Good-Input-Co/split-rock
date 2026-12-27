@@ -53,8 +53,10 @@ is hidden, with Show beside it.
 
 Each of the usual folders goes to its match here, whatever either system calls
 it, and every other folder the person can see in their home keeps its name.
-From Windows, folders kept in OneDrive come too; a file that was only online is
-listed, not copied. Fonts the person added come too, and each Chrome-like
+From Windows, what is kept in OneDrive comes too, whether in a folder there or
+not; a file that was only online is listed, not copied. A folder that Windows was
+told to keep on another drive (`User Shell Folders`) isn't here to copy, so the
+card says where it was. Fonts the person added come too, and each Chrome-like
 browser's bookmarks as a page that any browser imports.
 
 ### What is asked about
@@ -105,6 +107,11 @@ own. A folder at its top that is a link isn't followed: `look` names it under
 `linked`. Programs' own hidden folders and AppData never come (`apart`), and
 what is on a Windows drive outside the person's folder is only named
 (`elsewhere`). A desktop file never comes able to run.
+
+A name here holds 255 bytes, and Windows allows 255 letters, which in Russian or
+Japanese is two or three times that. A longer name keeps its start and its
+ending, with a mark of its own between; `Shorter names.txt`, beside each bring's
+record, has the old ones.
 
 `Not copied.txt`, beside each bring's record in
 `~/.local/share/split-rock/bring`, names what couldn't come and why. From a USB

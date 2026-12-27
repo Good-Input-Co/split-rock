@@ -853,6 +853,13 @@ void BringOver::finish(const QJsonObject &setup)
                                 example.isEmpty() ? QStringLiteral("The old one is beside yours, with “from %1” in its name").arg(system())
                                                   : QStringLiteral("The old one came in as “%1”").arg(example)));
     }
+    if (const qint64 shorter = m_copied.value(QStringLiteral("shortened")).toInteger(); shorter > 0)
+        m_results.append(result(QStringLiteral("folder"),
+                                shorter == 1 ? QStringLiteral("One name was made shorter")
+                                             : QStringLiteral("%1 were made shorter").arg(counted(shorter, QStringLiteral("name"), QStringLiteral("names"))),
+                                shorter == 1 ? QStringLiteral("It was too long for this computer. The list has the old one")
+                                             : QStringLiteral("They were too long for this computer. The list has the old ones"),
+                                m_copied.value(QStringLiteral("names")).toString()));
     bool said = false;
     qint64 online = 0;
     for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {
