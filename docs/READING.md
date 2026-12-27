@@ -63,7 +63,8 @@ and says so.
 | signal `Changed(a{sv} state)` | The state, when it changes |
 
 Any program the person runs can call these, as with Ask. It gains nothing by it: it
-gets numbers about text it already has.
+gets numbers about text it already has. It could start the download without the
+person's tap, which brings the listed files and nothing else, and sends nothing.
 
 A question has at most 400 letters, a stretch 4,000, a name or subject 1,000, and
 `Meaning` takes at most 80 texts. More is refused, never cut.
