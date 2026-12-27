@@ -338,6 +338,7 @@ qt_add_resources(test_ask_window "ask_window_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Icons.js
         ${PROJECT_SOURCE_DIR}/qml/Pill.qml
         ${PROJECT_SOURCE_DIR}/qml/Fold.qml
+        ${PROJECT_SOURCE_DIR}/qml/KeyLine.qml
         ${PROJECT_SOURCE_DIR}/qml/CardFrame.qml
         ${PROJECT_SOURCE_DIR}/qml/CardHead.qml
         ${PROJECT_SOURCE_DIR}/qml/CardNote.qml
@@ -345,6 +346,7 @@ qt_add_resources(test_ask_window "ask_window_for_test"
         ${PROJECT_SOURCE_DIR}/qml/CardRow.qml
         ${PROJECT_SOURCE_DIR}/qml/WheelScroll.qml
         ${PROJECT_SOURCE_DIR}/qml/WindowBar.qml
+        ${PROJECT_SOURCE_DIR}/qml/HelperMenu.qml
 )
 add_test(NAME test_ask_window COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_ask_window>)
