@@ -46,6 +46,7 @@
 // desktop holds the shortcuts and writes their file itself, so it is asked on
 // the bus. It ends with 1 when the desktop didn't take it.
 
+#include "app/AppInstall.h"
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
 #include "app/SpaceCleanup.h"
@@ -516,6 +517,7 @@ int main(int argc, char **argv)
         qWarning().noquote() << notebookProblem;
 
     splitrock::Helpers helpers;
+    helpers.appInstall()->setLoadsAhead(true);
     helpers.setNotebook(&notebook);
 
     splitrock::codex::Chat chat(splitrock::codex::codex(), helpers.changeRunner(), &notebook, {});

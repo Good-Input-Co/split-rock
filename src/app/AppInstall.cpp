@@ -8,15 +8,21 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QDebug>
 #include <QHash>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
+#include <QTimer>
+#include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
 #include <utility>
+
+#include <signal.h>
+#include <unistd.h>
 
 namespace splitrock {
 
@@ -52,7 +58,9 @@ done
 )SH"
 
 // Run as the person, with what they asked for as $1: the apps the system's
-// shelf and Flathub describe for it, and what is installed already.
+// shelf describes for it, and what is installed already. It ends in "@@ more"
+// where Flathub can be looked through too, which FlathubSearchScript does
+// after: loading its list the first time takes far longer than all of this.
 const QString SearchScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 echo "@@ shelf"
 command -v appstreamcli >/dev/null 2>&1 && appstreamcli search -- "$1" 2>/dev/null
@@ -69,8 +77,6 @@ case $1 in
     done
     ;;
 esac
-echo "@@ flathub"
-command -v flatpak >/dev/null 2>&1 && flatpak search --columns=application,name,description,remotes -- "$1" 2>/dev/null
 echo "@@ installed"
 pacman -Qq 2>/dev/null
 command -v flatpak >/dev/null 2>&1 && flatpak list --app --columns=application 2>/dev/null
@@ -78,7 +84,36 @@ echo "@@ owned"
 pacman -Qqe 2>/dev/null
 command -v flatpak >/dev/null 2>&1 && flatpak list --app --columns=application,name 2>/dev/null
 )SH" SPLITROCK_MENU R"SH(echo "@@ local"
-)SH" SPLITROCK_LOCAL_APPS R"SH(echo "@@ end"
+)SH" SPLITROCK_LOCAL_APPS R"SH(command -v flatpak >/dev/null 2>&1 && echo "@@ more"
+echo "@@ end"
+)SH");
+
+// Run as the person: Flathub's apps for $1, in the columns readSearch takes.
+// Flatpak says "No matches found", and that all is well, when it never got
+// Flathub's list, as without a connection: with no list here and nothing
+// found, this fails instead.
+const QString FlathubSearchScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
+found=$(flatpak search --columns=application,name,description,remotes -- "$1" 2>/dev/null) || exit 1
+printf '%s\n' "$found"
+case $found in
+*"	"*) exit 0 ;;
+esac
+for list in "${XDG_DATA_HOME:-$HOME/.local/share}"/flatpak/appstream/*/*/active/appstream.xml* \
+    /var/lib/flatpak/appstream/*/*/active/appstream.xml*; do
+    [ -s "$list" ] && exit 0
+done
+exit 3
+)SH");
+
+// Run as the person when the card opens: the same search for a word nothing
+// has, so Flatpak brings its list of Flathub's apps up to date before it is
+// needed. It does that once a day. Not on a connection NetworkManager calls
+// metered (1), or guesses is (3), where a search the person asks for still does.
+const QString FlathubListScript = QStringLiteral(R"SH(command -v flatpak >/dev/null 2>&1 || exit 0
+case $(busctl --system get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null) in
+"u 1" | "u 3") exit 0 ;;
+esac
+flatpak search --columns=application -- zzsplitrockzz >/dev/null 2>&1
 )SH");
 
 // Run as the person: removes a web app, $1 its desktop file id, through the
@@ -95,7 +130,7 @@ const QString WebRemoveScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
 file=${XDG_DATA_HOME:-$HOME/.local/share}/applications/$1
 [ -f "$file" ] || exit 0
 shift
-command -v "$1" >/dev/null 2>&1 || { echo "$1 isn't on this computer any more."; exit 1; }
+command -v "$1" >/dev/null 2>&1 || { echo "refused: the browser is gone"; exit 1; }
 echo "Opening the app"
 # A browser already running takes the app over and the command ends at
 # once; otherwise the command is the browser itself, and its ending, however
@@ -139,22 +174,24 @@ shown() {
     esac
 }
 seen=
+closed=
 i=0
 while [ -f "$file" ] && [ $i -lt 240 ]; do
     sleep 1
     i=$((i + 1))
-    if [ -n "$own" ] && ! alive; then sleep 2; break; fi
+    if [ -n "$own" ] && ! alive; then sleep 2; closed=1; break; fi
     shown
     state=$?
     if [ $state -eq 0 ]; then
         seen=1
     elif [ -n "$seen" ] && [ $state -eq 1 ]; then
         sleep 3
+        closed=1
         break
     fi
 done
 if [ -f "$file" ]; then
-    echo "The app was closed without picking Uninstall from its menu, so it stays."
+    [ -n "$closed" ] && echo "refused: closed without Uninstall" || echo "refused: Uninstall wasn't picked in time"
     exit 1
 fi
 echo "Removed"
@@ -164,7 +201,7 @@ echo "Removed"
 // Waydroid only removes one while Android runs, so Android is started for it
 // if it wasn't, and stopped again after.
 const QString AndroidRemoveScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
-command -v waydroid >/dev/null 2>&1 || { echo "Waydroid isn't on this computer any more."; exit 1; }
+command -v waydroid >/dev/null 2>&1 || { echo "refused: Waydroid is gone"; exit 1; }
 running() { waydroid status 2>/dev/null | grep -q '^Session:.*RUNNING'; }
 installed() { waydroid app list 2>/dev/null | grep -qx "packageName: $1"; }
 started=
@@ -174,6 +211,11 @@ if ! running; then
     started=1
     i=0
     while ! running && [ $i -lt 90 ]; do sleep 1; i=$((i + 1)); done
+    if ! running; then
+        waydroid session stop >/dev/null 2>&1
+        echo "refused: Android didn't start"
+        exit 1
+    fi
 fi
 gone=
 i=0
@@ -188,16 +230,57 @@ entry=${XDG_DATA_HOME:-$HOME/.local/share}/applications/waydroid.$1.desktop
 [ -n "$gone" ] && rm -f -- "$entry"
 [ -n "$started" ] && waydroid session stop >/dev/null 2>&1
 if [ -z "$gone" ]; then
-    echo "Android didn't remove it."
+    echo "refused: Android kept it"
     exit 1
 fi
 echo "Removed"
 )SH");
 
 // Run as the person: removes a Flatpak app, $1 its id. Flatpak asks for the
-// password itself when the system's apps need it.
+// password itself when the system's apps need it. Each installation that has
+// it is named: with the app in both the person's and the system's, Flatpak
+// asks which and, unable to, removes nothing. One already gone is done.
 const QString FlathubRemoveScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
-flatpak uninstall -y --noninteractive "$1" 2>&1
+command -v flatpak >/dev/null 2>&1 || { echo "refused: Flatpak is gone"; exit 1; }
+app=$1
+has() { flatpak list "$@" --app --columns=application 2>/dev/null; }
+found=
+gone=
+for where in --user --system; do
+    has $where | grep -qxF -- "$app" || continue
+    found=1
+    flatpak uninstall $where -y --noninteractive "$app" 2>&1 || { [ -n "$gone" ] && echo "refused: only the person's copy went"; exit 1; }
+    gone=1
+done
+# In an installation of another name.
+if [ -z "$found" ] && has | grep -qxF -- "$app"; then
+    flatpak uninstall -y --noninteractive "$app" 2>&1 || exit 1
+fi
+echo "Removed"
+)SH");
+
+// Run as the person: whether what made an app's entry is still here. $1 is
+// web, then the command its entry opens it with, or android. Prints "gone"
+// when it isn't. A Flatpak browser is one of Flatpak's apps, named by the
+// first word after "run" that isn't an option.
+const QString MakerScript = QStringLiteral(R"SH(export LANG=C LC_ALL=C
+if [ "$1" = android ]; then
+    command -v waydroid >/dev/null 2>&1 || echo gone
+    exit 0
+fi
+shift
+command -v "$1" >/dev/null 2>&1 || { echo gone; exit 0; }
+[ "${1##*/}" = flatpak ] && [ "$2" = run ] || exit 0
+shift 2
+for word in "$@"; do
+    case $word in
+    -*) continue ;;
+    esac
+    # Only Flatpak's own word that it isn't installed counts: any other
+    # trouble leaves the browser to be tried.
+    LANGUAGE=C flatpak info "$word" 2>&1 >/dev/null | grep -q 'not installed$' && echo gone
+    exit 0
+done
 )SH");
 
 // Run as the person: a Flathub app, $1 the remote and $2 its id. The
@@ -334,6 +417,30 @@ const QRegularExpression &desktopFileId()
     return id;
 }
 
+// The folders the person's own app entries and icons are in.
+QString dataHome()
+{
+    return qEnvironmentVariable("XDG_DATA_HOME", QDir::homePath() + QStringLiteral("/.local/share"));
+}
+
+// The command an entry opens its app with: the first Exec= under
+// [Desktop Entry], as desktops read it.
+QString entryExec(const QString &path)
+{
+    QFile entry(path);
+    if (!entry.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    bool main = false;
+    while (!entry.atEnd()) {
+        const QString line = QString::fromUtf8(entry.readLine()).trimmed();
+        if (line.startsWith(QLatin1Char('[')))
+            main = line == QLatin1String("[Desktop Entry]");
+        else if (main && line.startsWith(QLatin1String("Exec=")))
+            return line.mid(5);
+    }
+    return {};
+}
+
 // A web app or an Android app, from its "web|android<TAB>id<TAB>name" line,
 // or an empty App when the line is neither or its id is shaped otherwise.
 AppInstall::App localApp(const QString &line)
@@ -448,7 +555,9 @@ QVariantMap AppInstall::App::toMap() const
                                                      : QStringLiteral("image://appicon/")
                                                            + QString::fromLatin1(QUrl::toPercentEncoding(icons.join(QLatin1Char('|'))))},
             {QStringLiteral("installed"), installed},
-            {QStringLiteral("alsoFlathub"), alsoFlathub},
+            {QStringLiteral("gone"), gone},
+            {QStringLiteral("leftover"), !left.isEmpty()},
+            {QStringLiteral("leftIcons"), std::max<qsizetype>(0, left.size() - 1)},
             {QStringLiteral("kb"), kb},
             {QStringLiteral("size"), kb < 0 ? QString() : kb < 1024 ? QStringLiteral("Under 1 MB") : Chore::size(kb)}};
 }
@@ -456,12 +565,15 @@ QVariantMap AppInstall::App::toMap() const
 AppInstall::AppInstall(QObject *parent)
     : Chore(parent)
     , m_searchScript(SearchScript)
+    , m_flathubSearchScript(FlathubSearchScript)
+    , m_flathubListScript(FlathubListScript)
     , m_flathubScript(FlathubScript)
     , m_openScript(OpenScript)
     , m_flathubRemoveScript(FlathubRemoveScript)
     , m_webRemoveScript(WebRemoveScript)
     , m_androidRemoveScript(AndroidRemoveScript)
     , m_ownerScript(OwnerScript)
+    , m_makerScript(MakerScript)
     , m_yoursScript(YoursScript)
     , m_storeProbe([] { return core::AppStore::look().missing(); })
 {
@@ -474,7 +586,8 @@ QString AppInstall::flathubInstallScript()
 
 bool AppInstall::busy() const
 {
-    return repairing() || stage() == QLatin1String("searching") || stage() == QLatin1String("installing")
+    // Waiting for Flathub alone, other words can be asked for.
+    return repairing() || (stage() == QLatin1String("searching") && !m_waiting) || stage() == QLatin1String("installing")
         || stage() == QLatin1String("removing") || stage() == QLatin1String("adding");
 }
 
@@ -592,13 +705,10 @@ QList<AppInstall::App> AppInstall::readSearch(const QString &output, const QStri
         f.icons = {f.package};
         f.installed = installed.contains(f.package);
         // The shelf's copy is kept when both have it.
-        const auto same = std::find_if(apps.begin(), apps.end(), [&f](const App &a) {
-            return a.source == QLatin1String("shelf") && a.name.compare(f.name, Qt::CaseInsensitive) == 0;
-        });
-        if (same != apps.end()) {
-            same->alsoFlathub = true;
+        if (std::any_of(apps.cbegin(), apps.cend(), [&f](const App &a) {
+                return a.source == QLatin1String("shelf") && a.name.compare(f.name, Qt::CaseInsensitive) == 0;
+            }))
             continue;
-        }
         if (std::none_of(apps.cbegin(), apps.cend(), [&f](const App &a) { return a.key == f.key; }))
             apps.append(f);
     }
@@ -1068,6 +1178,11 @@ void AppInstall::removeApp(const QString &desktopId)
 void AppInstall::askToRemove(const App &app)
 {
     m_picked = app;
+    m_picked.left.clear();
+    if (app.source == QLatin1String("web") || app.source == QLatin1String("android")) {
+        askMaker();
+        return;
+    }
     if (app.source != QLatin1String("shelf")) {
         setStage(QStringLiteral("confirm"));
         Q_EMIT changed();
@@ -1090,6 +1205,184 @@ void AppInstall::askToRemove(const App &app)
     });
 }
 
+void AppInstall::askMaker()
+{
+    const bool web = m_picked.source == QLatin1String("web");
+    const QString entry = entryPath(m_picked);
+    const QStringList command = web ? webUninstall(entryExec(entry)) : QStringList();
+    const auto stays = [this](const QString &why, bool listed) {
+        m_why = why;
+        if (!listed)
+            m_results.removeIf([this](const App &a) { return a.key == m_picked.key; });
+        setStage(QStringLiteral("failed"));
+        Q_EMIT changed();
+    };
+    if (web && !QFileInfo::exists(entry) && !QFileInfo(entry).isSymLink()) {
+        m_picked.gone = true;
+        stays(QStringLiteral("Its shortcut isn't in your apps any more, so there was nothing to remove."), false);
+        return;
+    }
+    if (web && command.isEmpty()) {
+        stays(QStringLiteral("The browser that made %1 couldn't be told from its shortcut, so nothing was removed. To remove it, "
+                             "open that browser and uninstall it there.").arg(m_picked.name), true);
+        return;
+    }
+    setStage(QStringLiteral("searching"));
+    Q_EMIT changed();
+    run(asPerson(m_makerScript, QStringList{m_picked.source} + command), 30000, [this, stays](int, const QString &output) {
+        if (output.trimmed() == QLatin1String("gone")) {
+            m_picked.left = leftovers(m_picked);
+            if (m_picked.left.isEmpty()) {
+                stays(goneWords() + QStringLiteral(" Its shortcut isn't an ordinary file of its own, so it was left as it is."), true);
+                return;
+            }
+            qInfo().noquote() << QStringLiteral("%1: what made %2 is gone, %3 files are left").arg(productName(), m_picked.key).arg(m_picked.left.size());
+        }
+        setStage(QStringLiteral("confirm"));
+        Q_EMIT changed();
+    });
+}
+
+QString AppInstall::entryPath(const App &app)
+{
+    const QString name = app.source == QLatin1String("android") ? QStringLiteral("waydroid.%1.desktop").arg(app.package) : app.package;
+    return dataHome() + QStringLiteral("/applications/") + name;
+}
+
+QStringList AppInstall::leftovers(const App &app)
+{
+    // Only an ordinary file: a link's own file is somebody else's to keep.
+    const auto plain = [](const QString &path) {
+        const QFileInfo info(path);
+        return !info.isSymLink() && info.isFile();
+    };
+    const bool web = app.source == QLatin1String("web");
+    const QString entry = entryPath(app);
+    if ((!web && app.source != QLatin1String("android")) || !desktopFileId().match(QFileInfo(entry).fileName()).hasMatch() || !plain(entry))
+        return {};
+    const QString exec = entryExec(entry);
+    if (!web)
+        return execWords(exec).endsWith(app.package) && exec.contains(QLatin1String("waydroid app launch ")) ? QStringList{entry} : QStringList();
+    const QStringList command = webUninstall(exec);
+    if (command.isEmpty())
+        return {};
+    QStringList files{entry};
+    // Its browser names the entry and its icons alike, by the web app's own
+    // 32 letters and the browser's profile. An entry named otherwise goes
+    // alone: icons of that name may be another app's.
+    const QString stem = QFileInfo(entry).fileName().chopped(8);
+    const QString id = command.last().section(QLatin1Char('='), 1);
+    if (!stem.contains(id))
+        return files;
+    static const QRegularExpression size(QStringLiteral("^([0-9]+x[0-9]+(@[0-9]+x?)?|scalable)$"));
+    const QDir theme(dataHome() + QStringLiteral("/icons/hicolor"));
+    for (const QString &folder : theme.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name)) {
+        if (!size.match(folder).hasMatch() || QFileInfo(theme.filePath(folder + QStringLiteral("/apps"))).isSymLink())
+            continue;
+        for (const char *kind : {".png", ".svg"}) {
+            const QString icon = theme.filePath(folder + QStringLiteral("/apps/") + stem + QLatin1String(kind));
+            if (plain(icon))
+                files.append(icon);
+        }
+    }
+    // The same shortcut on the desktop, or opening it at sign-in, where the
+    // person asked the browser for one: only where it opens the same app.
+    const QString config = qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + QStringLiteral("/.config"));
+    for (const QString &folder : {QStandardPaths::writableLocation(QStandardPaths::DesktopLocation), config + QStringLiteral("/autostart")}) {
+        const QString copy = folder + QLatin1Char('/') + stem + QStringLiteral(".desktop");
+        if (plain(copy) && webUninstall(entryExec(copy)) == command)
+            files.append(copy);
+    }
+    return files;
+}
+
+QString AppInstall::goneWords() const
+{
+    return m_picked.source == QLatin1String("web")
+        ? QStringLiteral("The browser that made %1 isn't on this computer any more.").arg(m_picked.name)
+        : QStringLiteral("Waydroid, which runs Android apps, isn't on this computer any more.");
+}
+
+void AppInstall::clearLeftovers()
+{
+    // Looked at again: only what is still there, and still its own, goes.
+    m_picked.left = leftovers(m_picked);
+    ChangeProposal change;
+    change.title = QStringLiteral("Cleared what was left of %1").arg(m_picked.name);
+    change.what = QStringLiteral("Its shortcut and icons");
+    change.why = goneWords();
+    change.files = m_picked.left;
+    change.command = QStringLiteral("rm -f --");
+    for (QString file : std::as_const(m_picked.left))
+        change.command += QStringLiteral(" '") + file.replace(QLatin1Char('\''), QStringLiteral("'\\''")) + QLatin1Char('\'');
+    clearProgress();
+    setNow(QStringLiteral("Clearing its shortcut"));
+    setStage(QStringLiteral("removing"));
+    Q_EMIT changed();
+    m_clearing = m_picked.left.isEmpty() || !m_makeChange ? QString() : m_makeChange(change);
+    if (!m_clearing.isEmpty())
+        return;
+    m_why = m_picked.left.isEmpty()
+        ? QStringLiteral("Nothing was cleared: its shortcut has changed since you were asked.")
+        : QStringLiteral("Nothing was cleared: it couldn't be started with a way back. If another change is being made, try again when it has finished.");
+    setNow(QString());
+    setStage(QStringLiteral("failed"));
+    Q_EMIT changed();
+}
+
+void AppInstall::changeMade(const QString &id, const QString &output)
+{
+    if (m_clearing.isEmpty() || id != m_clearing)
+        return;
+    m_clearing.clear();
+    if (!output.isEmpty())
+        appendLog(output);
+    // The shortcut itself is what kept it in the list.
+    const bool gone = !QFileInfo::exists(entryPath(m_picked));
+    if (!gone)
+        m_why = QStringLiteral("The shortcut of %1 couldn't be cleared, so it stays in your apps.").arg(m_picked.name);
+    finishRemoving(gone, output);
+}
+
+QString AppInstall::whyStays(const QString &output, int exitCode) const
+{
+    const QString name = m_picked.name;
+    const auto says = [&output](const char *words) { return output.contains(QLatin1String(words)); };
+    if (says("refused: the browser is gone") || says("refused: Waydroid is gone"))
+        return goneWords() + QStringLiteral(" Pick %1 again to clear the shortcut it left.").arg(name);
+    if (says("refused: closed without Uninstall"))
+        return QStringLiteral("%1 stays: it was closed before Uninstall was picked from its menu.").arg(name);
+    if (says("refused: Uninstall wasn't picked in time"))
+        return QStringLiteral("%1 stays: Uninstall wasn't picked from its menu in time. Try again when you're ready.").arg(name);
+    if (says("refused: Android didn't start"))
+        return QStringLiteral("%1 stays: Android has to run to remove it, and it didn't start. Open any Android app, then try again.").arg(name);
+    if (says("refused: Android kept it"))
+        return QStringLiteral("%1 stays: Android was asked to remove it and didn't. Try uninstalling it inside Android.").arg(name);
+    if (says("refused: Flatpak is gone"))
+        return QStringLiteral("Flatpak, which keeps Flathub's apps, isn't on this computer any more, so %1 couldn't be removed.").arg(name);
+    if (m_picked.source == QLatin1String("shelf")) {
+        if (says("is part of what the system runs on"))
+            return QStringLiteral("%1 is part of what the system runs on, so it stays.").arg(name);
+        if (says("error: target not found:"))
+            return QStringLiteral("%1 is already gone from this computer, so there was nothing to remove.").arg(name);
+        return whyFailed(output, exitCode, QStringLiteral("Removing %1").arg(name));
+    }
+    // The system's own Flatpak apps ask for the password themselves, and a
+    // prompt that was closed ends in these words.
+    if (says("refused: only the person's copy went"))
+        return QStringLiteral("Your own copy of %1 is removed. The one for everyone on this computer stays: the password prompt was closed, or Flatpak kept it.").arg(name);
+    if (says("not allowed for user"))
+        return QStringLiteral("The password prompt was closed, so nothing was removed.");
+    if (exitCode == -2)
+        return QStringLiteral("Removing %1 couldn't start, so nothing was changed.").arg(name);
+    if (says("Stopped: it was still running"))
+        return QStringLiteral("Removing %1 took too long, so it was stopped.").arg(name);
+    // No system log holds what ran as the person: the card does.
+    return m_picked.source == QLatin1String("flathub") && !output.isEmpty()
+        ? QStringLiteral("Flathub's own tool couldn't remove %1. What it said is under Show what it did.").arg(name)
+        : QStringLiteral("Removing %1 didn't finish, so it may still be in your apps.").arg(name);
+}
+
 void AppInstall::ask()
 {
     if (busy())
@@ -1104,6 +1397,8 @@ void AppInstall::ask()
     clearProgress();
     setStage(QStringLiteral("asking"));
     Q_EMIT changed();
+    if (m_loadsAhead)
+        lookInFlathub(QString());
 }
 
 void AppInstall::search(const QString &query)
@@ -1129,17 +1424,127 @@ void AppInstall::search(const QString &query)
     clearProgress();
     setStage(QStringLiteral("searching"));
     run(asPerson(m_searchScript, {words}), 60000, [this](int, const QString &output) {
-        m_results = readSearch(output, m_query);
-        // Only what is installed can be removed, and never what the system
-        // runs on.
-        if (m_removing)
-            m_results.removeIf([](const App &a) {
-                return !a.installed || (a.source == QLatin1String("android") ? keptByAndroid(a.package) : keptBySystem(a.package));
-            });
+        m_found = output;
+        m_results = searched(output);
         qInfo().noquote() << QStringLiteral("%1: %2 apps found").arg(productName()).arg(m_results.size());
-        setStage(QStringLiteral("results"));
+        if (sections(output).contains(QStringLiteral("more"))) {
+            // These show now; Flathub's go under them once it answers. With
+            // none of these, the card keeps looking.
+            m_flathub = QStringLiteral("looking");
+            m_first = m_results.size();
+            m_waiting = m_results.isEmpty();
+            lookInFlathub(m_query);
+        }
+        if (!m_waiting)
+            setStage(QStringLiteral("results"));
         Q_EMIT changed();
     });
+}
+
+QList<AppInstall::App> AppInstall::searched(const QString &output) const
+{
+    QList<App> apps = readSearch(output, m_query);
+    // Only what is installed can be removed, and never what the system runs on.
+    if (m_removing)
+        apps.removeIf([](const App &a) {
+            return !a.installed || (a.source == QLatin1String("android") ? keptByAndroid(a.package) : keptBySystem(a.package));
+        });
+    return apps;
+}
+
+void AppInstall::lookInFlathub(const QString &words)
+{
+    // One at a time: a second would load the same list beside the first. What
+    // is asked for meanwhile is looked for next, and only the newest.
+    if (m_flathubLook) {
+        if (!words.isEmpty())
+            m_flathubNext = words;
+        return;
+    }
+    QStringList program = words.isEmpty() ? asPerson(m_flathubListScript) : asPerson(m_flathubSearchScript, {words});
+    auto *look = new QProcess(this);
+    m_flathubLook = look;
+    look->setProgram(program.takeFirst());
+    look->setArguments(program);
+    look->setStandardErrorFile(QProcess::nullDevice());
+    look->setChildProcessModifier([] { ::setpgid(0, 0); });
+    const auto ended = [this, look, words](bool ok) {
+        const QString output = QString::fromUtf8(look->readAllStandardOutput());
+        look->disconnect(this);
+        look->deleteLater();
+        m_flathubLook = nullptr;
+        if (!m_flathubNext.isEmpty())
+            lookInFlathub(std::exchange(m_flathubNext, QString()));
+        else if (!words.isEmpty() && words == m_query && m_flathub == QLatin1String("looking"))
+            flathubAnswered(ok, output);
+    };
+    connect(look, &QProcess::finished, this, [ended](int exitCode, QProcess::ExitStatus status) {
+        ended(status == QProcess::NormalExit && exitCode == 0);
+    });
+    connect(look, &QProcess::errorOccurred, this, [ended](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            ended(false);
+    });
+    auto *limit = new QTimer(look);
+    limit->setSingleShot(true);
+    connect(limit, &QTimer::timeout, look, [look] {
+        // One that has ended has no id, and 0 would be Split Rock's own group.
+        if (look->processId() > 0)
+            ::kill(-pid_t(look->processId()), SIGKILL);
+    });
+    limit->start(m_flathubLimit);
+    look->start(QIODevice::ReadOnly);
+}
+
+void AppInstall::flathubAnswered(bool ok, const QString &output)
+{
+    m_flathub = ok ? QStringLiteral("done") : QStringLiteral("failed");
+    // The rows already shown stay where they are, whatever fits better:
+    // someone may be pressing one.
+    // A line of Flathub's own that looks like a section's start isn't one.
+    QStringList lines = output.split(QLatin1Char('\n'));
+    lines.removeIf([](const QString &line) { return line.startsWith(QLatin1String("@@")); });
+    const QList<App> all = ok ? searched(m_found + QStringLiteral("\n@@ flathub\n") + lines.join(QLatin1Char('\n'))) : QList<App>();
+    for (const App &app : all) {
+        if (app.source == QLatin1String("flathub")
+            && std::none_of(m_results.cbegin(), m_results.cend(), [&app](const App &a) { return a.key == app.key; }))
+            m_results.append(app);
+    }
+    qInfo().noquote() << QStringLiteral("%1: Flathub %2, %3 apps in all").arg(productName(), m_flathub).arg(m_results.size());
+    if (std::exchange(m_waiting, false))
+        setStage(QStringLiteral("results"));
+    Q_EMIT changed();
+}
+
+void AppInstall::stopFlathub()
+{
+    m_flathubNext.clear();
+    if (!m_flathubLook)
+        return;
+    QProcess *look = std::exchange(m_flathubLook, nullptr);
+    look->disconnect(this);
+    if (look->processId() > 0)
+        ::kill(-pid_t(look->processId()), SIGTERM);
+    look->kill();
+    look->waitForFinished(1000);
+    look->deleteLater();
+}
+
+void AppInstall::forgetFlathub()
+{
+    m_flathub.clear();
+    m_found.clear();
+    m_first = -1;
+    m_waiting = false;
+}
+
+void AppInstall::close()
+{
+    if (!canClose())
+        return;
+    stopFlathub();
+    forgetFlathub();
+    Chore::close();
 }
 
 QString AppInstall::flathubScript()
@@ -1262,6 +1667,10 @@ void AppInstall::confirmRemove()
 
 void AppInstall::removePicked()
 {
+    if (!m_picked.left.isEmpty()) {
+        clearLeftovers();
+        return;
+    }
     const bool shelf = m_picked.source == QLatin1String("shelf");
     const bool web = m_picked.source == QLatin1String("web");
     const bool android = m_picked.source == QLatin1String("android");
@@ -1269,22 +1678,7 @@ void AppInstall::removePicked()
     // down, so one that can't be told changes nothing.
     QStringList uninstall;
     if (web) {
-        const QString data = qEnvironmentVariable("XDG_DATA_HOME", QDir::homePath() + QStringLiteral("/.local/share"));
-        QFile entry(data + QStringLiteral("/applications/") + m_picked.package);
-        QString exec;
-        if (entry.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            bool main = false;
-            while (!entry.atEnd()) {
-                const QString line = QString::fromUtf8(entry.readLine()).trimmed();
-                if (line.startsWith(QLatin1Char('[')))
-                    main = line == QLatin1String("[Desktop Entry]");
-                else if (main && line.startsWith(QLatin1String("Exec="))) {
-                    exec = line.mid(5);
-                    break;
-                }
-            }
-        }
-        uninstall = webUninstall(exec);
+        uninstall = webUninstall(entryExec(entryPath(m_picked)));
         if (uninstall.isEmpty()) {
             m_why = QStringLiteral("The browser that installed %1 couldn't be told from its entry, so nothing was removed.")
                         .arg(m_picked.name);
@@ -1323,7 +1717,7 @@ void AppInstall::removePicked()
     };
     const auto finished = [this](int exitCode, const QString &output) {
         if (exitCode != 0)
-            m_why = whyFailed(output, exitCode, QStringLiteral("Removing %1").arg(m_picked.name));
+            m_why = whyStays(output, exitCode);
         finishRemoving(exitCode == 0, output);
     };
     if (shelf) {
@@ -1343,11 +1737,10 @@ void AppInstall::removePicked()
 
 void AppInstall::stopWaiting()
 {
-    if (stage() != QLatin1String("removing") || m_picked.source != QLatin1String("web"))
+    if (stage() != QLatin1String("removing") || m_picked.source != QLatin1String("web") || !m_picked.left.isEmpty())
         return;
     stopRunning();
-    const QString data = qEnvironmentVariable("XDG_DATA_HOME", QDir::homePath() + QStringLiteral("/.local/share"));
-    const bool gone = !QFile::exists(data + QStringLiteral("/applications/") + m_picked.package);
+    const bool gone = !QFile::exists(entryPath(m_picked));
     if (!gone)
         m_why = QStringLiteral("%1 stays: Uninstall wasn't picked from its menu.").arg(m_picked.name);
     finishRemoving(gone, QStringLiteral("Stopped waiting for the browser."));
@@ -1390,12 +1783,14 @@ void AppInstall::openApp(const QString &key)
 void AppInstall::leaveStore()
 {
     m_store = false;
+    forgetFlathub();
 }
 
 void AppInstall::askStore()
 {
     if (busy())
         return;
+    forgetFlathub();
     m_store = true;
     m_removing = false;
     m_yours = false;
