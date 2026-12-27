@@ -85,7 +85,7 @@ Item {
         property string last
         onTriggered: {
             // Seconds and sizes that count in the smaller line are not repeated.
-            const words = page.heading + (page.sub !== "" ? ". " + page.sub : "")
+            const words = page.heading + (page.sub === "" ? "" : (/[.?!]$/.test(page.heading) ? " " : ". ") + page.sub)
             const steady = words.replace(/[0-9]+/g, "")
             if (!page.inFront || page.heading === "" || steady === last)
                 return
