@@ -1782,6 +1782,22 @@ private Q_SLOTS:
         QVERIFY(copied.contains(QStringLiteral("plugin: not set to org.kde.plasma.digitalclock")));
         QVERIFY(copied.contains(QStringLiteral("About my computer:")));
         shows(QStringLiteral("changesCard"), QStringLiteral("42c-changes-copied"));
+        // Opened at one change, as from Core's History: its question is asked
+        // at once, and Not now leaves the list with its row marked, once.
+        QVERIFY(c.openChore(QStringLiteral("changes"), QStringLiteral("setting-kwinoutputconfig.json-%1-eDP-1").arg(secs)));
+        QTRY_COMPARE(recent->stage(), QStringLiteral("ready"));
+        changes = find(full, QStringLiteral("changesCard"));
+        QTRY_VERIFY(changes->property("asking").toBool());
+        QMetaObject::invokeMethod(find(full, QStringLiteral("changesNotNow")), "clicked");
+        QTRY_VERIFY(!changes->property("asking").toBool());
+        QCOMPARE(changes->property("marked").toString(), QStringLiteral("setting-kwinoutputconfig.json-%1-eDP-1").arg(secs));
+        QVERIFY(recent->openedAt().isEmpty());
+        shows(QStringLiteral("changesCard"), QStringLiteral("42d-changes-opened-at"));
+        // One with nothing to ask is only marked.
+        QVERIFY(c.openChore(QStringLiteral("changes"), QStringLiteral("own-c1")));
+        QTRY_COMPARE(changes->property("marked").toString(), QStringLiteral("own-c1"));
+        QVERIFY(!changes->property("asking").toBool());
+        changes->setProperty("all", true);
         // The whole card at once, for the screens.
         full->setGeometry(0, 0, 560, 1500);
         shows(QStringLiteral("changesCard"), QStringLiteral("45-changes-whole"));
@@ -1804,6 +1820,91 @@ private Q_SLOTS:
         shows(QStringLiteral("spaceCard"), QStringLiteral("41-space-narrow"));
         space->close();
         QTRY_VERIFY(!full->isVisible());
+    }
+
+    // Undo is one tap for one change. The next change never comes under the
+    // finger: a second tap, however late, undoes nothing, and another
+    // change's own Undo asks first.
+    void aSecondTapNeverUndoesAnotherChange()
+    {
+        QTemporaryDir store;
+        const auto made = [&store](const QString &id, const QString &title, int minutesAgo) {
+            ChangeRunner::Record record;
+            record.id = id;
+            record.made = QDateTime::currentDateTime().addSecs(-60 * minutesAgo);
+            record.status = QStringLiteral("done");
+            record.proposal.title = title;
+            record.proposal.what = title;
+            record.proposal.why = QStringLiteral("You asked for it.");
+            record.proposal.command = QStringLiteral("true");
+            record.proposal.undo = QStringLiteral("true");
+            QDir().mkpath(store.filePath(id));
+            QFile file(store.filePath(id + QStringLiteral("/change.json")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QJsonDocument(record.toJson()).toJson());
+        };
+        made(QStringLiteral("newest"), QStringLiteral("Put back: Blur effect turned off"), 5);
+        made(QStringLiteral("before"), QStringLiteral("Put back: Top left corner"), 6);
+        made(QStringLiteral("first"), QStringLiteral("Put back: Wallpaper changed"), 7);
+        Helpers c(store.path());
+        c.recentChanges()->setLookScript(QStringLiteral("printf '@@ pacman\\n@@ end\\n'"));
+        QTemporaryDir configDir;
+        QTemporaryDir historyDir;
+        c.recentChanges()->setSettingsHistory(historyDir.path(), configDir.path());
+        const auto status = [&c](const QString &id) {
+            for (const ChangeRunner::Record &record : c.changeRunner()->records()) {
+                if (record.id == id)
+                    return record.status;
+            }
+            return QString();
+        };
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        QQuickWindow *full = window.get();
+        full->setGeometry(0, 0, 560, 800);
+        QVERIFY(c.openChore(QStringLiteral("changes")));
+        full->show();
+        QVERIFY(QTest::qWaitForWindowExposed(full));
+        QTRY_VERIFY(isShown(full, QStringLiteral("changesUndoLatest")));
+        QTRY_VERIFY(!find(full, QStringLiteral("changesUndoLatest"))->property("settling").toBool());
+        settle();
+        QQuickItem *button = find(full, QStringLiteral("changesUndoLatest"));
+        const QPoint finger = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+        QTest::mouseClick(full, Qt::LeftButton, {}, finger);
+        // Taps while it is being undone, right after, and well after.
+        QTest::mouseClick(full, Qt::LeftButton, {}, finger);
+        QTRY_COMPARE_WITH_TIMEOUT(status(QStringLiteral("newest")), QStringLiteral("undone"), 10000);
+        QTRY_VERIFY(!c.changing());
+        QQuickItem *heading = find(full, QStringLiteral("changesHeading"));
+        QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("Undone: Put back: Blur effect turned off"));
+        QVERIFY(!isShown(full, QStringLiteral("changesUndoLatest")));
+        settle();
+        shoot(full, QStringLiteral("46-changes-undone"));
+        // On every row too, wherever the list has moved to.
+        QTest::mouseClick(full, Qt::LeftButton, {}, finger);
+        QTRY_COMPARE(c.recentChanges()->stage(), QStringLiteral("ready"));
+        QTest::qWait(600);
+        QVERIFY(!c.changing());
+        QCOMPARE(status(QStringLiteral("before")), QStringLiteral("done"));
+        QCOMPARE(status(QStringLiteral("first")), QStringLiteral("done"));
+
+        // Another is undone from its own row, once it is said yes to.
+        QQuickItem *changes = find(full, QStringLiteral("changesCard"));
+        QTRY_VERIFY(find(full, QStringLiteral("change-own-before")));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("change-own-before")), "clicked");
+        QTRY_VERIFY(changes->property("asking").toBool());
+        QCOMPARE(heading->property("text").toString(), QStringLiteral("Undo it?"));
+        QVERIFY(!c.changing());
+        QCOMPARE(status(QStringLiteral("before")), QStringLiteral("done"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("47-changes-undo-asks"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("changesDoIt")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(status(QStringLiteral("before")), QStringLiteral("undone"), 10000);
+        QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("Undone: Put back: Top left corner"));
+        QVERIFY(!isShown(full, QStringLiteral("changesUndoLatest")));
+        QCOMPARE(status(QStringLiteral("first")), QStringLiteral("done"));
     }
 
     // Each Helper with nothing for the person to do: said plainly, whole at

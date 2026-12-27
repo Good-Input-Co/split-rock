@@ -19,8 +19,23 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <optional>
 
 namespace splitrock::core {
+
+// What `split-rock --look changes` prints, as the list History answers: id,
+// at, day, kind, title, detail, exact, action, actionLabel and way for each.
+// Nothing when it isn't that.
+std::optional<QList<QVariantMap>> readHistoryLook(const QByteArray &printed);
+// How a put back or an Undo ended: what to say when it didn't work, and the
+// change's name in History, for its Undo; empty when nothing was changed.
+struct ChangeEnd {
+    bool ok = false;
+    QString said;
+    QString id;
+};
+// Reads what `split-rock --put-back` or `--undo-change` printed.
+ChangeEnd readChangeEnd(const QByteArray &printed);
 
 // Core, the front desk (docs/CORE.md): it looks at the computer on a schedule,
 // writes what it saw in a logbook the person can read, and tells the desktop's
@@ -110,6 +125,17 @@ public:
         std::function<void(const QString &url)> openUrl;
         // Whether Shuffle is the desktop, for the notice's words.
         std::function<bool()> shuffle = [] { return false; };
+        // Reads what changed on this computer lately, as the What changed
+        // Helper lists it; nothing when it couldn't be read.
+        std::function<void(std::function<void(const std::optional<QList<QVariantMap>> &)> answered)> readHistory;
+        // A desktop's own set-up begins, or is over: what it writes is no
+        // change of the person's (settings/SettingsHistory.h). False when it
+        // is a change all the same, since too many were begun today.
+        std::function<bool(bool begins)> desktopSetUp;
+        // Puts settings back as they were, by their names in the history, or
+        // undoes a change made here, by its record's name.
+        std::function<void(const QStringList &ids, std::function<void(const ChangeEnd &)> ended)> putBack;
+        std::function<void(const QString &record, std::function<void(const ChangeEnd &)> ended)> undoChange;
         // What the app menu calls an app, by its desktop file id.
         std::function<QString(const QString &desktopId)> appName = [](const QString &id) { return core::appName(id); };
     };
@@ -261,6 +287,58 @@ public:
     StorageLimits storageLimits() const;
     UpdatesLimits updatesLimits() const;
 
+    // Core seen from outside (docs/CORE.md § What Core sees).
+    //
+    // Core is awake unless the person switched it off as a whole, [General]
+    // Enabled in the settings file. Closing its eyes stops every look and
+    // takes its facts off the island; Protector, which the register runs,
+    // carries on.
+    bool awake() const;
+    void setAwake(bool on);
+    // The settings file was written by someone else: says so when Core was
+    // switched on or off in it.
+    void noticeAwake();
+    // A look starting and ending: "storage", "updates", "downloads",
+    // "settings" or "health". found is what it saw, for today's list; empty
+    // when there was nothing to write down.
+    void beginLook(const QString &topic);
+    void endLook(const QString &topic, const QString &found);
+    // Today's looks, the latest first: topic, title, found and at. Kept in
+    // memory only; the logbook keeps what mattered.
+    QList<QVariantMap> looks() const;
+    // The desktop's settings were compared with Core's copies: how many
+    // changed now, and how many changes are kept.
+    void seeSettings(int changed, int kept);
+    // Everything Core can see, one entry each, with its value now, what it
+    // is and isn't, and when Core looks.
+    QList<QVariantMap> sees() const;
+    // What changed on this computer in the last two weeks, newest first, as
+    // What changed lists it. Answers what it has; an old list is read again,
+    // and historyChanged follows when it differs.
+    QList<QVariantMap> history();
+    // Something was installed, updated or changed: read again by itself, but
+    // never with the eyes closed. Then only a person asking reads it.
+    void historyMoved();
+    void refreshHistory();
+    static constexpr int HistoryFreshSeconds = 60;
+    // Opens What changed at that change, where the person decides. False for
+    // one not in the list.
+    bool openChange(const QString &id);
+    // The person puts settings back from where they read the history: one
+    // change, one setting in it, or several at once. Only what the history
+    // lists as able to go back is taken, by its name there; changeEnded
+    // follows. False for anything else, and while another is under way.
+    bool putBack(const QStringList &ids);
+    void desktopSetUp(bool begins);
+    // The same for a change made here that Undo takes back without a
+    // password.
+    bool undoChange(const QString &id);
+    // Ask Codex says the person's words are on their way out of the
+    // computer, and what goes with them; and that the answer came.
+    void setSending(bool on, const QString &what);
+    bool sending() const { return m_sending; }
+    QString sendingWhat() const { return m_sendingWhat; }
+
     // Every fact Core has, for the surfaces; none for a topic switched off.
     QList<QVariantMap> facts() const;
     // The person answered a fact: "open", "not-now" or "dismiss". `screen`
@@ -297,6 +375,13 @@ public:
     static constexpr int KeepDays = 90;
 
 Q_SIGNALS:
+    void awakeChanged(bool on);
+    void looking(const QString &topic, bool begun);
+    void historyChanged();
+    // A put back or an Undo is over: what was asked, how it went, and the
+    // name in the history its own Undo takes, empty where there is none.
+    void changeEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo);
+    void sendingChanged(bool on, const QString &what);
     void factChanged(const QVariantMap &fact);
     // The upkeep cards offered changed, as when the app store came or went.
     void actionsChanged();
@@ -449,6 +534,35 @@ private:
     QList<LayoutGroup> m_deskRead;
     QStringList m_layoutsWaiting;
     QString m_layoutsRanIn;
+
+    // What Core shows of itself: whether it was awake when last asked, the
+    // looks under way and today's, when each kind was last looked at, and
+    // the last count of what has no fact of its own (-1 before a look).
+    struct Seen {
+        QString topic;
+        QString found;
+        QDateTime at;
+    };
+    void noteLook(const QString &topic, const QString &found);
+    bool m_awake = true;
+    QStringList m_looking;
+    QList<Seen> m_looks;
+    QHash<QString, QDateTime> m_lookedAt;
+    qint64 m_tidyKb = -1;
+    int m_settingsKept = -1;
+    QHash<QString, int> m_devicesHere;
+    // The facts on the island now, by topic, to take off when its eyes close.
+    QHash<QString, QVariantMap> m_shown;
+    QList<QVariantMap> m_history;
+    QDateTime m_historyAt;
+    bool m_historyReading = false;
+    bool m_historyAgain = false;
+    // A put back or an Undo is under way.
+    bool m_changing = false;
+    // The last put back's name, before the history has it.
+    QString m_madeHere;
+    bool m_sending = false;
+    QString m_sendingWhat;
 };
 
 } // namespace splitrock::core
