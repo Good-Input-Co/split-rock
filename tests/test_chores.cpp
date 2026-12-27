@@ -3156,6 +3156,72 @@ private Q_SLOTS:
         }
     }
 
+    // The list of changes has a limit, and past it only the oldest go: one
+    // just under it, one just over and one far over all keep their newest. One
+    // that can't be read is left as it is.
+    void settingsListKeepsTheNewest()
+    {
+        constexpr qint64 limit = 2 * 1024 * 1024;
+        const QDateTime now(QDate(2026, 12, 27), QTime(10, 0));
+        QByteArray line = QJsonDocument(SettingsChange{now.addDays(-1), QStringLiteral("kwinrc"), QStringLiteral("Plugins"),
+                                                       QStringLiteral("number00000"), QStringLiteral("true"), QStringLiteral("false")}
+                                            .toJson())
+                              .toJson(QJsonDocument::Compact)
+            + '\n';
+        const int full = int(limit / line.size());
+        for (const int many : {full, full + 1, full * 5}) {
+            QTemporaryDir folder;
+            QTemporaryDir config;
+            const QString list = folder.filePath(QStringLiteral("changes.jsonl"));
+            const auto write = [](const QString &path, const QByteArray &text) {
+                QFile file(path);
+                QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+                file.write(text);
+            };
+            const auto choose = [&](const QByteArray &scheme) {
+                write(config.filePath(QStringLiteral("kdeglobals")), "[General]\nColorScheme=" + scheme + '\n');
+            };
+            choose("One");
+            SettingsHistory history(folder.path(), config.path());
+            QVERIFY(history.look(now).isEmpty());
+            QByteArray text;
+            for (int i = 0; i < many; ++i) {
+                QByteArray each = line;
+                text += each.replace("number00000", "number" + QByteArray::number(i).rightJustified(5, '0'));
+            }
+            write(list, text);
+            QCOMPARE(history.count(), std::min(many, full));
+
+            choose("Two");
+            QCOMPARE(history.look(now.addSecs(60)).size(), 1);
+            const QList<SettingsChange> kept = history.changes();
+            QVERIFY2(kept.size() >= full - 1, qPrintable(QString::number(kept.size())));
+            QCOMPARE(kept.constLast().after, QStringLiteral("Two"));
+            QCOMPARE(kept.at(kept.size() - 2).key, QStringLiteral("number%1").arg(many - 1, 5, 10, QLatin1Char('0')));
+            QCOMPARE(history.count(), int(kept.size()));
+            QVERIFY(QFileInfo(list).size() <= limit);
+
+            // Older than 30 days goes, whatever room there is.
+            choose("Three");
+            history.look(now.addDays(30));
+            QCOMPARE(history.changes().size(), 2);
+
+            // One that can't be read is never written over, and what changed
+            // meanwhile is found once it can be. A folder in its place can't
+            // be read by anyone, the administrator either.
+            QVERIFY(QFile::rename(list, list + QStringLiteral(".aside")));
+            QVERIFY(QDir().mkpath(list));
+            choose("Four");
+            QVERIFY(history.look(now.addDays(30).addSecs(20)).isEmpty());
+            QVERIFY(QFileInfo(list).isDir());
+            QVERIFY(QDir().rmdir(list));
+            QVERIFY(QFile::rename(list + QStringLiteral(".aside"), list));
+            QCOMPARE(history.look(now.addDays(30).addSecs(30)).size(), 1);
+            QCOMPARE(history.changes().size(), 3);
+            QCOMPARE(history.changes().constLast().after, QStringLiteral("Four"));
+        }
+    }
+
     // A pointer put back and chosen again a moment later is a change of its
     // own, the newest, and what the put back wrote is no other row.
     void aSettingChosenAgainAfterAPutBackIsListed()

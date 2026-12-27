@@ -965,7 +965,7 @@ int main(int argc, char **argv)
         // found something is said, or the eyes would never be still.
         if (!changed.isEmpty())
             desk.beginLook(QStringLiteral("settings"));
-        desk.seeSettings(int(changed.size()), int(settingsHistory.changes().size()));
+        desk.seeSettings(int(changed.size()), settingsHistory.count());
         if (!changed.isEmpty()) {
             qInfo().noquote() << QStringLiteral("Core: %1 settings changed").arg(changed.size());
             desk.historyMoved();

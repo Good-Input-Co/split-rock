@@ -406,7 +406,8 @@ one is written, five seconds after the last write, and on its usual schedule.
 
 - A key whose value differs from the copy is one change, kept with the time
   and its value before and after in `settings/changes.jsonl`; then the copy is
-  brought up to date. The first look only takes the copies, so a change made
+  brought up to date. The list keeps 30 days and at most 2 MB, about 13,000
+  changes; past that the oldest go first. The first look only takes the copies, so a change made
   before Core began keeping them can only be named by its file, as before.
 - The desktop's own keeping is left out: a file written again with the same
   values, window sizes and places, recent lists, a shortcut's name written
