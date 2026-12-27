@@ -328,7 +328,7 @@ public:
     // never with the eyes closed. Then only a person asking reads it.
     void historyMoved();
     void refreshHistory();
-    static constexpr int HistoryFreshSeconds = 60;
+    static constexpr int HistoryFreshSeconds = 10;
     // Opens What changed at that change, where the person decides. False for
     // one not in the list.
     bool openChange(const QString &id);

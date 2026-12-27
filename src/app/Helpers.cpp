@@ -162,7 +162,9 @@ bool Helpers::openChore(const QString &asked, const QString &query)
 bool Helpers::undoChange(const QString &id)
 {
     QString error;
-    if (!m_runner->undo(id, &error)) {
+    if (m_recent->undoLosesNewer(id))
+        error = RecentChanges::undoLosesNewerWords();
+    if (!error.isEmpty() || !m_runner->undo(id, &error)) {
         qWarning().noquote() << QStringLiteral("%1: couldn't undo %2: %3").arg(productName(), id, error);
         return false;
     }

@@ -92,6 +92,65 @@ class TestChores : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    // What was chosen after a put back is listed above it, in the same file
+    // and within a minute too; the same setting chosen again is a change of
+    // its own, and Undo never takes it away.
+    void aPutBackLosesNoNewerChoice()
+    {
+        QTemporaryDir config;
+        QTemporaryDir folder;
+        const auto write = [&config](const char *blur, const char *night) {
+            QFile file(config.filePath(QStringLiteral("kwinrc")));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QByteArray("[Plugins]\nblurEnabled=") + blur + "\n[NightColor]\nActive=" + night + "\n");
+        };
+        const QDateTime start(QDate::currentDate(), QTime(0, 0));
+        const auto look = [&](int seconds) { SettingsHistory(folder.path(), config.path()).look(start.addSecs(seconds)); };
+        write("true", "false");
+        look(0);
+        write("false", "false");
+        look(10);
+        ChangeRunner::Record back;
+        back.id = QStringLiteral("p1");
+        back.made = start.addSecs(40);
+        back.status = QStringLiteral("done");
+        back.proposal.title = QStringLiteral("Put back: Blur effect turned off");
+        const SettingsChange first = SettingsHistory(folder.path(), config.path()).changes().constFirst();
+        back.proposal.command = SettingRows::command(first, true, QStringLiteral("split-rock"));
+        back.proposal.undo = SettingRows::command(first, false, QStringLiteral("split-rock"));
+        write("true", "false");
+        look(41);
+        write("true", "true");
+        look(60);
+        RecentChanges recent;
+        recent.setSettingsHistory(folder.path(), config.path());
+        recent.setLookScript(QStringLiteral("printf '@@ end\\n'"));
+        recent.setRecords([&back] { return QList<ChangeRunner::Record>{back}; });
+        const auto titles = [&recent] {
+            recent.check();
+            QStringList list;
+            if (QTest::qWaitFor([&recent] { return !recent.busy(); })) {
+                for (const QVariant &item : recent.itemList())
+                    list.append(item.toMap().value(QStringLiteral("title")).toString());
+            }
+            return list;
+        };
+        const QString off = QStringLiteral("Blur effect turned off");
+        const QString night = QStringLiteral("Night Light turned on");
+        QCOMPARE(titles(), (QStringList{night, back.proposal.title, off}));
+        QVERIFY(!recent.undoLosesNewer(QStringLiteral("p1")));
+        QCOMPARE(recent.latestMap().value(QStringLiteral("change")).toString(), QStringLiteral("p1"));
+
+        write("false", "true");
+        look(90);
+        QCOMPARE(titles().size(), 3);
+        QVERIFY(titles().constFirst().contains(QStringLiteral("and 1 more")));
+        QVERIFY(recent.undoLosesNewer(QStringLiteral("p1")));
+        QCOMPARE(recent.notice(), RecentChanges::undoLosesNewerWords());
+        QCOMPARE(recent.itemList().value(1).toMap().value(QStringLiteral("action")).toString(), QString());
+        QCOMPARE(recent.latestMap(), QVariantMap());
+    }
+
     void initTestCase()
     {
         // Only ever the test's own home.
@@ -2465,9 +2524,12 @@ private Q_SLOTS:
             order.append(item.id);
         }
         QVERIFY(look.restorePoints);
-        // Today first: the restart the update waits for, then the change made
-        // from a card, then the rest, newest first.
-        QCOMPARE(order.mid(0, 2), (QStringList{QStringLiteral("restart"), QStringLiteral("own-c1")}));
+        // Today first: the restart the update waits for, then everything by
+        // its time, a change made from a card too.
+        QCOMPARE(order.constFirst(), QStringLiteral("restart"));
+        QVERIFY(order.contains(QStringLiteral("own-c1")));
+        for (qsizetype i = 2; i < look.items.size(); ++i)
+            QVERIFY2(look.items.at(i).day < look.items.at(i - 1).day || look.items.at(i).when <= look.items.at(i - 1).when, qPrintable(order.at(i)));
         QCOMPARE(byId.value(QStringLiteral("own-c1")).action, QStringLiteral("undo"));
         QCOMPARE(byId.value(QStringLiteral("own-c1")).change, QStringLiteral("c1"));
         // Put back already: nothing to undo.
@@ -3117,6 +3179,237 @@ private Q_SLOTS:
             QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Colloid"));
             QCOMPARE(SettingRows::sides(left).was, QStringLiteral("Nothing"));
         }
+    }
+
+    // A pointer put back and chosen again a moment later is a change of its
+    // own, the newest, and what the put back wrote is no other row.
+    void aSettingChosenAgainAfterAPutBackIsListed()
+    {
+        QTemporaryDir config;
+        QTemporaryDir folder;
+        const auto wear = [&config](const char *pointer) {
+            QFile file(config.filePath(QStringLiteral("kcminputrc")));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QByteArray("[Mouse]\ncursorTheme=") + pointer + "\n");
+        };
+        const QDateTime start(QDate::currentDate(), QTime(0, 0));
+        const auto look = [&](int seconds) { SettingsHistory(folder.path(), config.path()).look(start.addSecs(seconds)); };
+        wear("Shuffle");
+        look(0);
+        wear("Shuffle-Ink");
+        look(10);
+        QList<ChangeRunner::Record> records;
+        RecentChanges recent;
+        recent.setSettingsHistory(folder.path(), config.path());
+        recent.setOnlyReads(true);
+        recent.setLookScript(QStringLiteral("printf '@@ end\\n'"));
+        recent.setRecords([&records] { return records; });
+        const auto listed = [&recent] {
+            recent.check();
+            if (!QTest::qWaitFor([&recent] { return !recent.busy(); }))
+                return QStringList{QStringLiteral("busy")};
+            QStringList titles;
+            for (const QVariant &item : recent.itemList())
+                titles.append(item.toMap().value(QStringLiteral("title")).toString() + QLatin1Char('|')
+                              + item.toMap().value(QStringLiteral("action")).toString());
+            return titles;
+        };
+        const QString chosen = QStringLiteral("Pointer changed from %1 to %2|putback")
+                                   .arg(SettingRows::sides(SettingsChange{start, QStringLiteral("kcminputrc"), QStringLiteral("Mouse"),
+                                                                          QStringLiteral("cursorTheme"), QStringLiteral("Shuffle"),
+                                                                          QStringLiteral("Shuffle-Ink"), true, true}).was,
+                                        QStringLiteral("Shuffle Ink"));
+        QCOMPARE(listed(), QStringList{chosen});
+
+        // Put back five minutes later, as Core's corner does.
+        ChangeRunner::Record back;
+        back.id = QStringLiteral("p1");
+        back.made = start.addSecs(300);
+        back.status = QStringLiteral("done");
+        back.proposal.title = QStringLiteral("Put back: Pointer");
+        const SettingsChange first = SettingsHistory(folder.path(), config.path()).changes().constFirst();
+        back.proposal.command = SettingRows::command(first, true, QStringLiteral("split-rock"));
+        back.proposal.undo = SettingRows::command(first, false, QStringLiteral("split-rock"));
+        records = {back};
+        wear("Shuffle");
+        look(301);
+        const QString putBack = QStringLiteral("Put back: Pointer|undo");
+        QCOMPARE(listed(), (QStringList{putBack, chosen.chopped(7)}));
+        // Chosen again twenty seconds after that.
+        wear("Shuffle-Ink");
+        look(320);
+        // The put back has no Undo any more, which would take that away.
+        QVERIFY(!recent.undoLosesNewer(QStringLiteral("p0")));
+        QCOMPARE(listed(), (QStringList{chosen, putBack.chopped(4), chosen}));
+        QVERIFY(recent.undoLosesNewer(QStringLiteral("p1")));
+        QCOMPARE(recent.notice(), RecentChanges::undoLosesNewerWords());
+        QCOMPARE(recent.latestMap(), QVariantMap());
+        QCOMPARE(recent.itemList().value(1).toMap().value(QStringLiteral("way")).toString(),
+                 QStringLiteral("You chose something else since, so Undo is gone. The newer change has its own way back."));
+
+        // An undone one says so, and leaves nothing blank.
+        records.first().status = QStringLiteral("undone");
+        records.first().undone = start.addSecs(900);
+        listed();
+        QCOMPARE(recent.itemList().value(1).toMap().value(QStringLiteral("way")).toString(),
+                 QStringLiteral("You undid it, so there is nothing left to put back."));
+    }
+
+    // The same within two minutes of the first choice, as on the Tablet: the
+    // put back stands between two choices and joins neither.
+    void choicesAroundAPutBackStayApart()
+    {
+        const QDateTime start(QDate::currentDate(), QTime(0, 0));
+        const auto pointer = [&start](int seconds) {
+            return SettingsChange{start.addSecs(seconds), QStringLiteral("kcminputrc"), QStringLiteral("Mouse"), QStringLiteral("cursorTheme"),
+                                  QStringLiteral("Shuffle-Ink"), QStringLiteral("capitaine"), true, true};
+        };
+        const QList<SettingRow> rows = SettingRows::rows({pointer(0), pointer(68)}, QString(), {}, {start.addSecs(23)});
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.constFirst().when, start.addSecs(68));
+    }
+
+    // Another setting of the same file, changed within a minute of a put
+    // back, is the person's own; the put back stays undoable, and is no longer
+    // their last change once a minute has gone by.
+    void aPutBackHidesNoOtherSetting()
+    {
+        QTemporaryDir config;
+        QTemporaryDir folder;
+        const auto write = [&config](const char *icons, const char *font) {
+            QFile file(config.filePath(QStringLiteral("kdeglobals")));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QByteArray("[General]\nfont=") + font + "\n[Icons]\nTheme=" + icons + "\n");
+        };
+        const QDateTime start(QDate::currentDate(), QTime(0, 0));
+        const auto look = [&](int seconds) { SettingsHistory(folder.path(), config.path()).look(start.addSecs(seconds)); };
+        write("One", "Noto Sans,10");
+        look(0);
+        write("Two", "Noto Sans,10");
+        look(10);
+        ChangeRunner::Record back;
+        back.id = QStringLiteral("p1");
+        back.made = start.addSecs(300);
+        back.status = QStringLiteral("done");
+        back.proposal.title = QStringLiteral("Put back: Icons");
+        const SettingsChange first = SettingsHistory(folder.path(), config.path()).changes().constFirst();
+        back.proposal.command = SettingRows::command(first, true, QStringLiteral("split-rock"));
+        back.proposal.undo = SettingRows::command(first, false, QStringLiteral("split-rock"));
+        write("One", "Noto Sans,10");
+        look(301);
+        write("One", "Inter,10");
+        look(330);
+        RecentChanges recent;
+        recent.setSettingsHistory(folder.path(), config.path());
+        recent.setOnlyReads(true);
+        recent.setLookScript(QStringLiteral("printf '@@ end\\n'"));
+        recent.setRecords([&back] { return QList<ChangeRunner::Record>{back}; });
+        const auto titles = [&recent] {
+            recent.check();
+            QStringList list;
+            if (QTest::qWaitFor([&recent] { return !recent.busy(); })) {
+                for (const QVariant &item : recent.itemList())
+                    list.append(item.toMap().value(QStringLiteral("title")).toString());
+            }
+            return list;
+        };
+        QCOMPARE(titles(), (QStringList{QStringLiteral("Font changed"), QStringLiteral("Put back: Icons"),
+                                        QStringLiteral("Icons changed from One to Two")}));
+        QVERIFY(!recent.undoLosesNewer(QStringLiteral("p1")));
+        QCOMPARE(recent.latestMap().value(QStringLiteral("change")).toString(), QStringLiteral("p1"));
+        write("One", "Hack,10");
+        look(900);
+        QCOMPARE(titles().size(), 4);
+        QCOMPARE(recent.latestMap(), QVariantMap());
+    }
+
+    // Shuffle's colors go back with its whole look, by its own tool, where the
+    // look is set up; the panels' style between dark and light is no setting
+    // of its own.
+    void shufflesColorsGoBackWithTheLook()
+    {
+        QTemporaryDir home;
+        QTemporaryDir folder;
+        const QByteArray path = qgetenv("PATH");
+        const QByteArray state = qgetenv("XDG_STATE_HOME");
+        const auto restore = qScopeGuard([&] {
+            qputenv("PATH", path);
+            if (state.isNull())
+                qunsetenv("XDG_STATE_HOME");
+            else
+                qputenv("XDG_STATE_HOME", state);
+        });
+        qputenv("PATH", (home.path() + QLatin1Char(':')).toUtf8() + path);
+        qputenv("XDG_STATE_HOME", home.path().toUtf8());
+        const QDateTime start(QDate::currentDate(), QTime(0, 0));
+        const SettingsChange colors{start.addSecs(10), QStringLiteral("kdeglobals"), QStringLiteral("General"), QStringLiteral("ColorScheme"),
+                                    QStringLiteral("ShuffleDark"), QStringLiteral("ShuffleLight"), true, true};
+        const auto to = [&colors](bool before) { return SettingRows::command(colors, before, QStringLiteral("split-rock")); };
+        QCOMPARE(to(true), QStringLiteral("plasma-apply-colorscheme 'ShuffleDark'"));
+        QFile tool(home.filePath(QStringLiteral("shuffle-setup")));
+        QVERIFY(tool.open(QIODevice::WriteOnly));
+        tool.write("#!/bin/sh\n");
+        tool.close();
+        QVERIFY(tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        // There, and not set up.
+        QCOMPARE(to(true), QStringLiteral("plasma-apply-colorscheme 'ShuffleDark'"));
+        QVERIFY(QDir(home.path()).mkpath(QStringLiteral("shuffle/appearance")));
+        QFile kept(home.filePath(QStringLiteral("shuffle/appearance/backup.json")));
+        QVERIFY(kept.open(QIODevice::WriteOnly));
+        kept.close();
+        QCOMPARE(to(true), QStringLiteral("shuffle-setup look dark"));
+        QCOMPARE(to(false), QStringLiteral("shuffle-setup look light"));
+        SettingsChange others = colors;
+        others.before = QStringLiteral("BreezeDark");
+        QCOMPARE(SettingRows::command(others, true, QString()), QStringLiteral("plasma-apply-colorscheme 'BreezeDark'"));
+
+        const auto style = [&start](const char *before, const char *after) {
+            return SettingRows::words(SettingsChange{start, QStringLiteral("plasmarc"), QStringLiteral("Theme"), QStringLiteral("name"),
+                                                     QString::fromLatin1(before), QString::fromLatin1(after), true, true}).meaningful;
+        };
+        QVERIFY(!style("shuffle-color", "shuffle-light-color"));
+        QVERIFY(!style("shuffle-light", "shuffle"));
+        QVERIFY(style("shuffle", "shuffle-color"));
+        QVERIFY(style("shuffle", "default"));
+
+        // What the look wrote beside the colors is no row of its own, and an
+        // icon pack chosen right after is one.
+        const auto write = [&folder](const char *scheme, const char *icons) {
+            QFile file(folder.filePath(QStringLiteral("kdeglobals")));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QByteArray("[General]\nColorScheme=") + scheme + "\n[Icons]\nTheme=" + icons + "\n");
+        };
+        QTemporaryDir copies;
+        const auto look = [&](int seconds) { SettingsHistory(copies.path(), folder.path()).look(start.addSecs(seconds)); };
+        write("ShuffleLight", "Tela-light");
+        look(0);
+        write("ShuffleDark", "Tela-dark");
+        look(301);
+        ChangeRunner::Record back;
+        back.id = QStringLiteral("p1");
+        back.made = start.addSecs(300);
+        back.status = QStringLiteral("done");
+        back.proposal.title = QStringLiteral("Put back: Colors");
+        back.proposal.command = to(true);
+        back.proposal.undo = to(false);
+        RecentChanges recent;
+        recent.setSettingsHistory(copies.path(), folder.path());
+        recent.setOnlyReads(true);
+        recent.setLookScript(QStringLiteral("printf '@@ end\\n'"));
+        recent.setRecords([&back] { return QList<ChangeRunner::Record>{back}; });
+        recent.check();
+        QTRY_VERIFY(!recent.busy());
+        QCOMPARE(recent.itemList().size(), 1);
+        write("ShuffleDark", "Two");
+        look(320);
+        recent.check();
+        QTRY_VERIFY(!recent.busy());
+        QCOMPARE(recent.itemList().size(), 2);
+        QVERIFY(recent.itemList().constFirst().toMap().value(QStringLiteral("title")).toString().endsWith(QStringLiteral("to Two")));
+        QVERIFY(!recent.undoLosesNewer(QStringLiteral("p1")));
+        write("ShuffleLight", "Two");
+        look(900);
+        QVERIFY(recent.undoLosesNewer(QStringLiteral("p1")));
     }
 
     // What changed opens a setting in Shuffle's Settings where that is

@@ -124,6 +124,26 @@ QString pointerFolder(const QString &id)
     return setFolder(id, QStringLiteral("cursors"));
 }
 
+// The look of Shuffle's that a color scheme belongs to, "dark" or "light".
+QString lookOf(const QString &scheme)
+{
+    return scheme == QLatin1String("ShuffleDark") ? QStringLiteral("dark") : scheme == QLatin1String("ShuffleLight") ? QStringLiteral("light") : QString();
+}
+// Shuffle's own tool wears a look whole, the panels' style, the icons and the
+// wallpaper's light with the colors; Plasma's changes the colors alone. It
+// needs the look set up, which this file of its own says.
+bool wearsLooks()
+{
+    const QString state = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation);
+    return !QStandardPaths::findExecutable(QStringLiteral("shuffle-setup")).isEmpty()
+        && QFileInfo::exists(state + QStringLiteral("/shuffle/appearance/backup.json"));
+}
+
+bool isColors(const SettingsChange &c)
+{
+    return c.file == QLatin1String("kdeglobals") && c.group == QLatin1String("General") && c.key == QLatin1String("ColorScheme");
+}
+
 // The name a set gives itself, or its folder's in words. A set may be a
 // stranger's: only a plain file of a sensible size is read, and a name of a
 // sensible length taken.
@@ -137,8 +157,18 @@ QString setName(const QString &folder, const QString &id)
             const QByteArray text = line.trimmed();
             if (text.startsWith('['))
                 own = text == "[Icon Theme]";
-            else if (own && text.startsWith("Name=") && text.size() > 5)
-                return QString::fromUtf8(text.mid(5)).simplified().left(60);
+            else if (own && text.startsWith("Name=") && text.size() > 5) {
+                const QString name = QString::fromUtf8(text.mid(5)).simplified().left(60);
+                if (name.isEmpty() || name != name.toLower())
+                    return name.isEmpty() ? themeName(id) : name;
+                // With no capital in it, as "char-white", it is most often
+                // the folder's: Char White, as Shuffle's Settings shows it.
+                static const QRegularExpression gap(QStringLiteral("[-_ ]+"));
+                QStringList words = name.split(gap, Qt::SkipEmptyParts);
+                for (QString &word : words)
+                    word = capitalised(word);
+                return words.isEmpty() ? name : words.join(QLatin1Char(' '));
+            }
         }
     }
     return themeName(id);
@@ -666,6 +696,13 @@ SettingRows::Words SettingRows::words(const SettingsChange &c)
                                                                                         c.after.section(QLatin1Char(','), 0, 1))};
     }
 
+    // Between Shuffle's dark style and its light one it is the look that
+    // changed, which the colors say, and it goes back with them.
+    static const QRegularExpression shuffles(QStringLiteral("^shuffle(-light)?(-color)?$"));
+    if (c.file == QLatin1String("plasmarc") && c.group == QLatin1String("Theme") && c.key == QLatin1String("name")
+        && shuffles.match(c.before).hasMatch() && shuffles.match(c.after).hasMatch()
+        && c.before.contains(QLatin1String("-light")) != c.after.contains(QLatin1String("-light")))
+        return {{}, {}, false};
     if (c.file == QLatin1String("plasmarc") && c.group == QLatin1String("Theme") && c.key == QLatin1String("name"))
         return {themeChange(QStringLiteral("Plasma style"), c), {}};
 
@@ -1093,6 +1130,8 @@ QString SettingRows::command(const SettingsChange &c, bool before, const QString
                                          .arg(color.at(2), 2, 16, QLatin1Char('0'))
                                          .arg(quoted(value));
         }
+        if (isColors(c) && !lookOf(value).isEmpty() && wearsLooks())
+            return QStringLiteral("shuffle-setup look %1").arg(lookOf(value));
         if (c.key == QLatin1String("ColorScheme") && !value.isEmpty() && !value.startsWith(QLatin1Char('-')))
             return QStringLiteral("plasma-apply-colorscheme %1").arg(quoted(value));
     }
@@ -1132,7 +1171,46 @@ QString SettingRows::command(const SettingsChange &c, bool before, const QString
     return QStringLiteral("kwriteconfig6 --file %1 --notify --delete").arg(at) + drawn;
 }
 
-QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const QString &program, const Current &current)
+bool SettingRows::sets(const QString &command, const SettingsChange &c)
+{
+    if (isColors(c))
+        return command.contains(QLatin1String("plasma-apply-colorscheme '")) || command.contains(QLatin1String("shuffle-setup look "));
+    // The way to either value, up to the value.
+    static const QString program = QStringLiteral("split-rock");
+    const QString either = SettingRows::command(c, false, program);
+    const QString way = either.isEmpty() ? SettingRows::command(c, true, program) : either;
+    static const QRegularExpression named(QStringLiteral(
+        R"(^(?:kwriteconfig6 .*? (?=--notify)|kscreen-doctor '.*\.(?:scale|mode|rotation)\.|plasma-apply-wallpaperimage ))"));
+    if (c.file == Shortcuts) {
+        const QString at = way.mid(way.indexOf(QLatin1String("--set-shortcut")));
+        const QString component = c.group.startsWith(QLatin1String("services][")) ? c.group.mid(10) : c.group;
+        const QString what = QStringLiteral("--set-shortcut %1 %2 ").arg(quoted(component), quoted(c.key));
+        return at.startsWith(what) && command.contains(what);
+    }
+    const QString what = named.match(way).captured();
+    return !what.isEmpty() && command.contains(what);
+}
+
+bool SettingRows::writes(const QString &command, const SettingsChange &c)
+{
+    if (!sets(command, c))
+        return false;
+    if (isColors(c)) {
+        return c.isSet && (command.contains(QStringLiteral("plasma-apply-colorscheme %1").arg(quoted(c.after)))
+                           || (!lookOf(c.after).isEmpty() && command.contains(QStringLiteral("shuffle-setup look %1").arg(lookOf(c.after)))));
+    }
+    QString way = SettingRows::command(c, false, QStringLiteral("split-rock"));
+    // What follows the writing, the reading back and the notices, may have
+    // been another in an earlier version.
+    if (way.startsWith(QLatin1String("kwriteconfig6 ")))
+        way = way.section(QStringLiteral(" && "), 0, 0);
+    if (c.file == Shortcuts)
+        way = way.mid(way.indexOf(QLatin1String("--set-shortcut")));
+    return !way.isEmpty() && command.contains(way);
+}
+
+QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const QString &program, const Current &current,
+                                    const QList<QDateTime> &between)
 {
     QList<SettingsChange> sorted;
     for (const SettingsChange &change : changes) {
@@ -1175,9 +1253,15 @@ QList<SettingRow> SettingRows::rows(const QList<SettingsChange> &changes, const 
     QList<QList<SettingsChange>> groups;
     for (const SettingsChange &change : std::as_const(sorted)) {
         bool joined = false;
+        // Something was put back in between, which is a row of its own: what
+        // comes after it is another change, not more of the one before.
+        const auto parted = [&between, &change](const SettingsChange &last) {
+            return std::any_of(between.cbegin(), between.cend(), [&](const QDateTime &at) { return last.when <= at && at <= change.when; });
+        };
         for (qsizetype i = groups.size() - 1; i >= 0; --i) {
             QList<SettingsChange> &group = groups[i];
-            if (place(group.constLast()) == place(change) && group.constLast().when.secsTo(change.when) <= 120) {
+            if (place(group.constLast()) == place(change) && group.constLast().when.secsTo(change.when) <= 120
+                && !parted(group.constLast())) {
                 // The same setting changed again: one change, from the first
                 // value to the last.
                 auto again = std::find_if(group.begin(), group.end(), [&change](const SettingsChange &c) {

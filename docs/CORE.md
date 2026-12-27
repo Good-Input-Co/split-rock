@@ -453,7 +453,7 @@ each other, and each row has the way back that is known to work on it:
 
 | Way back | For | What it does |
 | --- | --- | --- |
-| Put back | A screen's scale, resolution and turn; keyboard shortcuts; windows and effects; window rules; keyboard layouts; power; screen lock; notifications; default apps; the color scheme and accent; the icons; the pointer and its size; the wallpaper | A change from a card of Split Rock's own, after the person's yes, with Undo: KDE's own tools set the values from before and the desktop is told |
+| Put back | A screen's scale, resolution and turn; keyboard shortcuts; windows and effects; window rules; keyboard layouts; power; screen lock; notifications; default apps; the color scheme and accent; the icons; the pointer and its size; the wallpaper | A change from a card of Split Rock's own, after the person's yes, with Undo: KDE's own tools set the values from before and the desktop is told. Shuffle's own colors go back with its whole look, by Shuffle's own tool. Undo is gone once a setting it holds was changed again since, so it never takes a newer choice away |
 | Open in Settings | Fonts, the mouse and touchpad, Bluetooth and the rest | Its page opens in Shuffle's Settings where that is installed, and in KDE's otherwise; the row says what it was |
 | Copy for help | Panels and widgets | Everything that changed, exactly, with what the computer is |
 
@@ -590,7 +590,7 @@ works the same with nothing showing it.
   thing found again moves its line up.
 - `History` is What changed's own list, read by `split-rock --look changes`,
   which only reads: 45 seconds after Core starts, when a setting changes, when
-  the package log settles, and when someone asks and the list is over a minute
+  the package log settles, and when someone asks and the list is over ten seconds
   old. It can't say which app changed a setting, since the files don't.
 - `PutBack` runs `split-rock --put-back` with the names alone, and it is the same
   change as Put back on What changed's card: written down first, guarded, kept

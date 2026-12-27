@@ -249,6 +249,10 @@ int changeHistory(int argc, char **argv)
         // One that asks for the password is undone on the Helper's card.
         if (record->pre > 0 && record->post > record->pre)
             return end(false, QStringLiteral("Undoing this one needs your password. Open What changed for it."), {});
+        splitrock::RecentChanges recent;
+        recent.setRecords([&runner] { return runner.records(); });
+        if (recent.undoLosesNewer(record->id))
+            return end(false, splitrock::RecentChanges::undoLosesNewerWords(), {});
         QObject::connect(&runner, &splitrock::ChangeRunner::undone, &app, [&](const splitrock::ChangeRunner::Record &done) {
             const bool ok = done.status == QLatin1String("undone");
             notebook.markChange(done.id, ok ? QStringLiteral("Undone %1").arg(QDate::currentDate().toString(Qt::ISODate))
@@ -265,6 +269,8 @@ int changeHistory(int argc, char **argv)
 
     splitrock::RecentChanges recent;
     recent.setOnlyReads(true);
+    // The same list Core's history was made from, or a row's id may differ.
+    recent.setRecords([&runner] { return runner.records(); });
     QString why;
     const auto change = recent.putBackAll(ids, &why);
     if (!change)
