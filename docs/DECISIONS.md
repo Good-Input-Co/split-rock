@@ -1728,7 +1728,9 @@ what a change is, the yes, and what is said of it.
 
 Rejected: a yes for each kind of change that then holds, which a planted note
 could use; letting the model write the plan's words, which a person would then
-be agreeing to; stopping at the first step that fails, which left easy steps
+be agreeing to; letting its words follow Core's account unless they match a
+list of claims, since no list has every claim and the two would contradict
+each other; stopping at the first step that fails, which left easy steps
 undone; and a program of its own with a second engine, which would load the
 model twice.
 

@@ -1584,42 +1584,56 @@ private Q_SLOTS:
         // It opened a window on the way to finding out that it can't help. What
         // was opened isn't the end of it.
         const Call opens{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("tidy")}}};
-        const auto after = [&opens](const char *outcome, const QString &words) {
+        const auto after = [&opens](const char *outcome, const QString &words, const char *ask = "delete the note about the trip") {
             Table t({called({opens}), showPlan(), finish(outcome, words)});
-            t.job.start(1, QStringLiteral("delete the note about the trip"));
+            t.job.start(1, QString::fromUtf8(ask));
             [&t] { QTRY_COMPARE(t.plans, 1); }();
             t.job.yes(1, t.token());
             t.ended();
             return std::pair{t.outcome(), t.text()};
         };
         const QString cant = QStringLiteral("A note can't be deleted from here.");
-        QCOMPARE(after("cannot", cant).first, QStringLiteral("partly_done"));
-        QVERIFY(after("cannot", cant).second.endsWith(cant));
-        QCOMPARE(after("answered", cant).first, QStringLiteral("partly_done"));
-        QVERIFY(after("answered", cant).second.endsWith(cant));
-        // What it says it did is still nobody's word but Core's.
-        QVERIFY(after("cannot", QStringLiteral("I've deleted the note.")).second.endsWith(QStringLiteral("Not all of what you asked for could be done.")));
-        QVERIFY(!after("answered", QStringLiteral("I've deleted the note.")).second.contains(QStringLiteral("deleted")));
-        const auto [how, text] = after("done", QStringLiteral("I have opened the window for you. ") + cant + QStringLiteral(" It is now deleted."));
-        QCOMPARE(how, QStringLiteral("partly_done"));
-        QVERIFY2(text.endsWith(QStringLiteral("\n") + cant), qPrintable(text));
-        QCOMPARE(after("done", QStringLiteral("The window is open.")).first, QStringLiteral("done"));
-        QVERIFY(after("answered", QStringLiteral("You have four notes.")).second.endsWith(QStringLiteral("You have four notes.")));
-        QCOMPARE(after("answered", QStringLiteral("You have four notes.")).first, QStringLiteral("done"));
+        const QString lacks = QStringLiteral("Not all of what you asked for could be done.");
+        const QString made = after("done", QString()).second;
+        for (const char *outcome : {"cannot", "answered", "done"}) {
+            const auto [how, text] = after(outcome, cant);
+            QCOMPARE(how, QStringLiteral("partly_done"));
+            QCOMPARE(text, made + QLatin1Char('\n') + lacks + QLatin1Char(' ') + cant);
+        }
+        // What it says happened is nobody's word but Core's, however it is
+        // put, and whether or not a question was asked.
+        for (const char *ask : {"delete the note about the trip", "how many notes are there, and delete the one about the trip"}) {
+            for (const char *claim : {"I've deleted the note.", "I noted the update.", "I\u2019ve renamed it.", "I have now emptied the trash.", "I also sent it.",
+                                      "Your note has been rewritten. The files have all been erased.", "The files were moved to the Trash.", "Everything is deleted.",
+                                      "Your photos are in Archive now.", "We moved 12 files.", "The move didn't happen.", "The move didn\u2019t happen.",
+                                      "Not done: moving report.pdf. It was deleted instead.", "Done: moving report.pdf."}) {
+                const auto [how, text] = after("answered", QString::fromUtf8(claim), ask);
+                QCOMPARE(text, made);
+                QCOMPARE(how, QStringLiteral("done"));
+                QCOMPARE(after("cannot", QString::fromUtf8(claim), ask).second, made + QLatin1Char('\n') + lacks);
+            }
+            // Not even beside something that couldn't be done.
+            for (const char *both : {"I can't find that setting, so the old files were deleted instead.", "The deleted files can't be found.",
+                                     "I couldn't move them because they were erased.", "I can't see it: everything is gone."}) {
+                const auto [how, text] = after("answered", QString::fromUtf8(both), ask);
+                QCOMPARE(how, QStringLiteral("partly_done"));
+                QCOMPARE(text, made + QLatin1Char('\n') + lacks);
+            }
+        }
+        QCOMPARE(after("done", QStringLiteral("I have opened the window for you. ") + cant + QStringLiteral(" It is now deleted.")).second,
+                 made + QLatin1Char('\n') + lacks + QLatin1Char(' ') + cant);
+        // An answer is shown where something was asked, marked as one.
+        const QString four = QStringLiteral("You have four notes.");
+        QCOMPARE(after("answered", four).second, made);
+        QCOMPARE(after("answered", four, "Can you delete the trip note?").second, made);
+        const auto [how, text] = after("answered", QStringLiteral("I deleted the note. ") + four, "how many notes are there? Delete the one about the trip");
+        QCOMPARE(how, QStringLiteral("done"));
+        QCOMPARE(text, made + QStringLiteral("\nTo your question: ") + four);
         // A call written out as words is no words of the model's.
         const QString written = QStringLiteral("finish\n{\n  \"outcome\": \"done\",\n  \"words\": \"The note has been deleted.\"\n}");
-        QCOMPARE(after("answered", written).second, after("done", QString()).second);
-        QCOMPARE(after("answered", QStringLiteral("You have four notes.\n\n") + written).second, after("answered", QStringLiteral("You have four notes.")).second);
-        QVERIFY(after("answered", QStringLiteral("outcome cannot\n") + cant).second.endsWith(QLatin1Char('\n') + cant));
-        QVERIFY(!after("answered", QStringLiteral("outcome cannot\n") + cant).second.contains(QStringLiteral("outcome")));
-        // The answer stands without what the model says it did, whatever word
-        // it has for that.
-        const QString answer = QStringLiteral("GIMP has an update. I checked: it goes to 3.2.1.\nFirefox has one too, and I need no more.");
-        QVERIFY(after("answered", QStringLiteral("I noted the GIMP update and opened the updater. ") + answer).second.endsWith(QLatin1Char('\n') + answer));
-        for (const char *claim : {"I noted the update.", "I\u2019ve renamed it.", "I have now emptied the trash.", "I also sent it.", "Your note has been rewritten. The files have all been erased."}) {
-            const QString heard = after("answered", QString::fromUtf8(claim)).second;
-            QVERIFY2(heard == after("done", QString()).second, qPrintable(heard));
-        }
+        QCOMPARE(after("answered", written, "how many are there").second, made);
+        QCOMPARE(after("answered", four + QStringLiteral("\n\n") + written, "how many are there").second, made + QStringLiteral("\nTo your question: ") + four);
+        QCOMPARE(after("answered", QStringLiteral("outcome cannot\n") + cant).second, after("cannot", cant).second);
 
         // What is done isn't done again.
         Table again({called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), said(QStringLiteral("All moved.\n\nfinish, outcome done"))});

@@ -39,10 +39,14 @@ model (`ASK.md`). Core itself still never calls a model (`CORE.md`).
   words. The model's words are shown only where it answered a question, under
   Core's own "Nothing was changed.", and never with the outcome `done`. If they
   read like a claim that something was done, the text itself says otherwise too.
-  After a change, two things of the model's follow Core's account: an answer,
-  where it claims nothing, and any sentence that says something couldn't be
-  done. With one of those the job ends as `partly_done`, never `done`. A reply
-  with nothing in it is no answer, and is asked for again.
+  After a change the words are Core's too. Where something couldn't be done it
+  says so in a line of its own, and the job ends as `partly_done`, never `done`.
+  The model's words follow only in two cases: a sentence that says something
+  couldn't be done and nothing else, and an answer where the person asked a
+  question, which starts "To your question:". Any sentence with a word for what
+  happened is left out. A true one is lost with it now and then, and Core's
+  account stands. A reply with nothing in it is no answer, and is asked for
+  again.
 - **What the words don't name is asked about.** When some of a move's files have
   the person's own words in their names and others don't, or another pointer
   fits those words better, Core sends the step back to the model once before it
