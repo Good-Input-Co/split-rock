@@ -10,7 +10,13 @@ HelperPage {
     readonly property var job: helpers.recent
     readonly property string stage: card.job.stage
     readonly property var items: card.job.items
-    readonly property var latest: card.job.latest
+    // The change at the top, with Undo beside it: the latest, until the
+    // person undoes one. Then it stays that one, however it went, so that a
+    // second tap never lands on another. Any other is undone from its row,
+    // which asks first.
+    property string undid: ""
+    readonly property var latest: card.undid === "" ? card.job.latest : card.items.find(item => item.change === card.undid) || ({})
+    readonly property bool undone: card.undid !== "" && card.latest.undone === true
     property bool all: false
     // One day alone, picked on the calendar, as yyyy-MM-dd.
     property string day: ""
@@ -42,9 +48,6 @@ HelperPage {
 
     function act(item) {
         switch (item.action) {
-        case "undo":
-            helpers.undoChange(item.change)
-            break
         case "restore":
             helpers.openChore("restore")
             break
@@ -57,6 +60,7 @@ HelperPage {
         case "restart":
             card.job.restart()
             break
+        case "undo":
         case "putback":
         case "start":
         case "goback":
@@ -77,12 +81,20 @@ HelperPage {
         }
     }
 
+    function undo(change) {
+        if (helpers.undoChange(change))
+            card.undid = change
+    }
+
     function doIt() {
         const item = card.confirming
         card.confirming = null
-        if (item.action === "putback")
+        if (item.action === "undo")
+            card.undo(item.change)
+        else if (item.action === "putback") {
+            card.undid = ""
             helpers.putBack(item.id)
-        else if (item.action === "start")
+        } else if (item.action === "start")
             card.job.startAgain(item.id)
         else if (item.action === "goback")
             card.job.goBack(item.id)
@@ -91,9 +103,32 @@ HelperPage {
     onStageChanged: {
         if (card.stage !== "ready")
             card.confirming = null
-        if (card.stage === "looking")
+        if (card.stage === "looking") {
             card.day = ""
+            card.undid = ""
+        }
+        if (card.stage === "ready")
+            card.showOpenedAt()
     }
+
+    // The change the card was opened at, as from Core's History: its question
+    // is asked at once where it has one, and its row stands out in the list.
+    property string marked: ""
+    function showOpenedAt() {
+        const id = card.job.openedAt
+        if (id === "")
+            return
+        card.job.shownOpenedAt()
+        const at = card.job.items.findIndex(item => item.id === id)
+        if (at < 0)
+            return
+        card.marked = id
+        if (at >= 8)
+            card.all = true
+        if (["putback", "start", "goback"].includes(card.job.items[at].action))
+            card.act(card.job.items[at])
+    }
+    Component.onCompleted: if (card.stage === "ready") card.showOpenedAt()
 
     headingName: "changesHeading"
     heading: card.asking ? card.confirming.confirmTitle
@@ -101,6 +136,9 @@ HelperPage {
            : card.stage === "working" ? card.job.now
            : card.stage === "nothing" ? (card.job.whole ? "Nothing changed lately" : "Not everything was looked at")
            : card.day !== "" && card.picked.length > 0 ? card.picked[0].day
+           : card.undone && card.latest.title !== undefined ? "Undone: " + card.latest.title
+           : card.undid !== "" && helpers.changing ? "Undoing: " + card.latest.title
+           : card.undid !== "" && card.latest.title !== undefined ? "Not undone: " + card.latest.title
            : card.latest.title !== undefined ? "Your last change: " + card.latest.title
            : "The last two weeks"
     sub: card.asking ? card.confirming.confirmSub
@@ -108,6 +146,7 @@ HelperPage {
        : card.stage === "working" ? "This takes a moment. What changed looks again when it's done."
        : card.stage === "nothing" ? (card.job.whole ? "No updates, installs, settings or stopped services in the last two weeks." : "Nothing was found in what was.")
        : card.day !== "" ? (card.picked.length === 1 ? "1 change." : card.picked.length + " changes.")
+       : card.undone && card.latest.title !== undefined ? "It is as it was before. Everything else from the last two weeks is here, each with its own way back."
        : card.latest.title !== undefined ? card.latest.day + ". Undo puts it back as it was. Everything else from the last two weeks is here too."
        : "Newest first. Each has its way back."
     working: !card.still
@@ -124,7 +163,7 @@ HelperPage {
         if (card.day !== "")
             return [{ name: "changesEveryDay", text: "Show every day" }, close]
         const again = { name: "changesAgain", text: "Look again" }
-        return card.stage === "ready" && card.latest.title !== undefined
+        return card.stage === "ready" && card.latest.action === "undo"
             ? [{ name: "changesUndoLatest", text: "Undo it", main: true, off: helpers.changing }, again, close] : [again, close]
     }
     onActed: name => {
@@ -136,7 +175,7 @@ HelperPage {
             return
         case "changesNotNow": card.confirming = null; return
         case "changesEveryDay": card.day = ""; return
-        case "changesUndoLatest": return helpers.undoChange(card.latest.change)
+        case "changesUndoLatest": return card.undo(card.latest.change)
         case "changesAgain": return card.job.check()
         case "changesClose": return card.job.close()
         }
@@ -227,6 +266,12 @@ HelperPage {
                 CardRow {
                     required property var modelData
                     objectName: "change-" + modelData.id
+                    border.width: card.marked === modelData.id ? 2 : 0
+                    border.color: theme.accent
+                    Component.onCompleted: {
+                        if (border.width > 0)
+                            Qt.callLater(row => card.reveal(row, 0, row.height), this)
+                    }
                     // A change with no way back is copied, to ask someone about.
                     readonly property bool asks: modelData.action === "ask" && modelData.help !== ""
                     readonly property bool canAct: modelData.action !== "" && modelData.action !== "ask"
