@@ -857,8 +857,8 @@ int main(int argc, char **argv)
     QObject::connect(&every, &QTimer::timeout, &desk, measureTidy);
     QObject::connect(&downloadsSettled, &QTimer::timeout, &desk, measureTidy);
 
-    // The desktop's settings: compared with Core's copies a few seconds after
-    // a file stops changing, and with each look at the drive. A settings
+    // The desktop's settings: compared with Core's copies five seconds after
+    // a file changes, and with each look at the drive. A settings
     // file is replaced when written, not edited, so the folder is watched,
     // and each file again whenever it comes back.
     const QString settingsFolder = parser.isSet(folderOption) ? parser.value(folderOption) + QStringLiteral("/settings")
@@ -888,8 +888,14 @@ int main(int argc, char **argv)
             qInfo().noquote() << QStringLiteral("Core: %1 settings changed").arg(changed.size());
         watchSettings();
     };
-    QObject::connect(&desktopWatcher, &QFileSystemWatcher::directoryChanged, &desk, [&settingsSettled] { settingsSettled.start(); });
-    QObject::connect(&desktopWatcher, &QFileSystemWatcher::fileChanged, &desk, [&settingsSettled] { settingsSettled.start(); });
+    // Started once and not anew: programs save beside the settings all day
+    // long, and a folder that never rests would never be compared.
+    const auto settle = [&settingsSettled] {
+        if (!settingsSettled.isActive())
+            settingsSettled.start();
+    };
+    QObject::connect(&desktopWatcher, &QFileSystemWatcher::directoryChanged, &desk, settle);
+    QObject::connect(&desktopWatcher, &QFileSystemWatcher::fileChanged, &desk, settle);
     QObject::connect(&settingsSettled, &QTimer::timeout, &desk, compareSettings);
     QObject::connect(&every, &QTimer::timeout, &desk, compareSettings);
     QTimer::singleShot(std::chrono::seconds(15), &desk, compareSettings);

@@ -394,8 +394,52 @@ QString RecentChanges::settingsName(const QString &file)
     return names.value(file);
 }
 
+// The running desktop writes these files itself, and more beside: a screen's
+// place with its scale, or a wallpaper's address in its own way.
+static bool byDesktop(const SettingsChange &change)
+{
+    static const QStringList written{QStringLiteral("kwinoutputconfig.json"), QStringLiteral("kglobalshortcutsrc"),
+                                     QStringLiteral("plasma-org.kde.plasma.desktop-appletsrc")};
+    return written.contains(change.file);
+}
+
+// Whether a change of the settings was written by putting one back here, or
+// by that one's Undo. nullopt where the files can't tell: then only the time
+// says it.
+static std::optional<bool> writtenByPutBack(const SettingsChange &change, const ChangeRunner::Record &record)
+{
+    if (!record.proposal.title.startsWith(QLatin1String("Put back")))
+        return std::nullopt;
+    const auto near = [&change](const QDateTime &at) { return at.isValid() && qAbs(at.secsTo(change.when)) <= 60; };
+    const auto by = [&change](const QString &command) {
+        return SettingRows::writes(command, change);
+    };
+    if ((near(record.made) && by(record.proposal.command)) || (near(record.undone) && by(record.proposal.undo)))
+        return true;
+    if (byDesktop(change) && (near(record.made) || near(record.undone)))
+        return std::nullopt;
+    return false;
+}
+
+// Whether a setting that a change made here has been changed again since, so
+// that undoing it would take the newer choice away.
+static bool changedSince(const ChangeRunner::Record &record, const QList<SettingsChange> &changes)
+{
+    if (record.status != QLatin1String("done") || !record.made.isValid())
+        return false;
+    QMap<QString, SettingsChange> last;
+    for (const SettingsChange &change : changes) {
+        // What the desktop makes of a value takes it a moment.
+        if (record.made.secsTo(change.when) >= (byDesktop(change) ? 60 : 0) && SettingRows::sets(record.proposal.command, change))
+            last.insert(change.file + QLatin1Char('/') + change.group + QLatin1Char('/') + change.key, change);
+    }
+    return std::any_of(last.cbegin(), last.cend(), [&record](const SettingsChange &change) {
+        return !SettingRows::writes(record.proposal.command, change);
+    });
+}
+
 RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<ChangeRunner::Record> &records, const QDateTime &now,
-                                            const QList<SettingRow> &settings, const QDateTime &keptSince)
+                                            const QList<SettingRow> &settings, const QDateTime &keptSince, const QSet<QString> &newer)
 {
     const QMap<QString, QStringList> found = sections(output);
     const QDate today = now.toLocalTime().date();
@@ -426,7 +470,10 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         } else {
             item.detail = QStringLiteral("Made from a card you approved, at %1").arg(SettingRows::timeWords(record.made));
         }
-        if (record.canUndo()) {
+        const bool again = newer.contains(record.id);
+        if (again)
+            item.detail = QStringLiteral("Changed again since");
+        if (record.canUndo() && !again) {
             item.action = QStringLiteral("undo");
             item.actionLabel = QStringLiteral("Undo");
         }
@@ -793,6 +840,9 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         const bool own = std::any_of(records.cbegin(), records.cend(), [&row](const ChangeRunner::Record &record) {
             const QString touched = record.proposal.command + QLatin1Char(' ') + record.proposal.undo;
             const SettingsChange &c = row.changes.constFirst();
+            // Chosen again right after a put back, it is the person's own.
+            if (const std::optional<bool> wrote = writtenByPutBack(c, record))
+                return *wrote;
             const bool same = touched.contains(c.file)
                 || (c.file == QLatin1String("kwinoutputconfig.json") && touched.contains(QLatin1String("kscreen-doctor")))
                 || (c.file == QLatin1String("kglobalshortcutsrc") && touched.contains(QLatin1String("--set-shortcut")))
@@ -1007,11 +1057,8 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         }
     }
 
-    // Newest day first; within a day, a restart first, then changes made from
-    // cards, then the rest newest first.
-    const auto rank = [](const Item &item) {
-        return item.kind == QLatin1String("restart") ? 0 : item.kind == QLatin1String("own") ? 1 : 2;
-    };
+    // Newest day first; within a day, a restart first, then newest first.
+    const auto rank = [](const Item &item) { return item.kind == QLatin1String("restart") ? 0 : 1; };
     std::stable_sort(look.items.begin(), look.items.end(), [&rank](const Item &a, const Item &b) {
         if (a.day != b.day)
             return a.day > b.day;
@@ -1031,9 +1078,38 @@ QVariantList RecentChanges::itemList() const
     return list;
 }
 
+bool RecentChanges::undoLosesNewer(const QString &change)
+{
+    readSettings();
+    if (!m_since.contains(change))
+        return false;
+    if (stage() == QLatin1String("ready")) {
+        m_look = readLook(m_lastOutput, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
+                          m_settings, m_keptSince, m_since);
+        settle();
+        m_notice = undoLosesNewerWords();
+        Q_EMIT changed();
+    }
+    return true;
+}
+
+QString RecentChanges::undoLosesNewerWords()
+{
+    return QStringLiteral("Nothing was undone: you chose something else since.");
+}
+
 QVariantMap RecentChanges::latestMap() const
 {
+    // With a setting changed after it, it isn't the last. The desktop may
+    // write some of its own in the first minute.
+    QDateTime newest;
     for (const Item &item : m_look.items) {
+        if (item.kind == QLatin1String("settings") && item.action != QLatin1String("ask") && (!newest.isValid() || item.when > newest))
+            newest = item.when;
+    }
+    for (const Item &item : m_look.items) {
+        if (item.kind == QLatin1String("own") && newest.isValid() && item.when.secsTo(newest) > 60)
+            return {};
         if (item.kind == QLatin1String("own") && item.action == QLatin1String("undo"))
             return item.toMap(QDate::currentDate());
     }
@@ -1081,7 +1157,24 @@ void RecentChanges::readSettings()
         *set = keys.contains(change.key);
         return keys.value(change.key);
     };
-    m_settings = SettingRows::rows(history.changes(QDateTime::currentDateTime().addDays(-Days)), program, current);
+    // What a put back wrote is its own row, so it neither joins what the
+    // person changes next nor cancels it out.
+    QList<SettingsChange> changes = history.changes(QDateTime::currentDateTime().addDays(-Days));
+    const QList<ChangeRunner::Record> records = m_records ? m_records() : QList<ChangeRunner::Record>();
+    m_since.clear();
+    QList<QDateTime> between;
+    for (const ChangeRunner::Record &record : records) {
+        if (changedSince(record, changes))
+            m_since.insert(record.id);
+        if (record.proposal.title.startsWith(QLatin1String("Put back")))
+            between << record.made << record.undone;
+    }
+    changes.removeIf([&records](const SettingsChange &change) {
+        return std::any_of(records.cbegin(), records.cend(), [&change](const ChangeRunner::Record &record) {
+            return writtenByPutBack(change, record).value_or(false);
+        });
+    });
+    m_settings = SettingRows::rows(changes, program, current, between);
 }
 
 void RecentChanges::check()
@@ -1095,7 +1188,7 @@ void RecentChanges::check()
         m_lastOutput = output + QLatin1Char('\n') + registerLook();
         readSettings();
         m_look = readLook(m_lastOutput, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
-                          m_settings, m_keptSince);
+                          m_settings, m_keptSince, m_since);
         settle();
     });
 }
@@ -1119,7 +1212,7 @@ void RecentChanges::refreshOwn()
         return;
     readSettings();
     m_look = readLook(m_lastOutput, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
-                      m_settings, m_keptSince);
+                      m_settings, m_keptSince, m_since);
     settle();
 }
 
@@ -1167,7 +1260,7 @@ void RecentChanges::finishJob(const QString &said)
         m_lastOutput = output + QLatin1Char('\n') + registerLook();
         readSettings();
         m_look = readLook(m_lastOutput, m_records ? m_records() : QList<ChangeRunner::Record>(), QDateTime::currentDateTime(),
-                          m_settings, m_keptSince);
+                          m_settings, m_keptSince, m_since);
         settle();
         // Beside what the job came to, that the fresh look was cut short.
         m_notice = m_look.whole ? said : QStringList{said, m_notice}.join(QLatin1Char(' ')).trimmed();

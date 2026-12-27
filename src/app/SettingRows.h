@@ -57,8 +57,10 @@ public:
     // minutes of each other make one row. program: Split Rock itself, which
     // sets a keyboard shortcut back. Changes nobody made, such as a shortcut's
     // name written again, make no row.
+    // between: when something was put back, which parts what came before from
+    // what came after.
     static QList<SettingRow> rows(const QList<SettingsChange> &changes, const QString &program,
-                                  const Current &current = {});
+                                  const Current &current = {}, const QList<QDateTime> &between = {});
 
     // One change in words: the title, what it was and is, and whether it
     // reads as something a person did. Exposed for tests.
@@ -73,6 +75,11 @@ public:
     // The command that sets one change to its value before, or after; empty
     // when none is known to work live.
     static QString command(const SettingsChange &change, bool before, const QString &program);
+
+    // Whether a command of one of these ways back sets this change's setting,
+    // whatever to; and whether it sets it to what it is after the change.
+    static bool sets(const QString &command, const SettingsChange &change);
+    static bool writes(const QString &command, const SettingsChange &change);
     // What tells the running desktop to read a file again after it is
     // written; empty when writing it is enough.
     static QString reload(const QString &file);
