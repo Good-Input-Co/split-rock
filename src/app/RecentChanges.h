@@ -7,6 +7,7 @@
 
 #include <QDate>
 #include <QDateTime>
+#include <QSet>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -83,6 +84,8 @@ public:
         QString confirmTitle;
         // A change from a card that has been undone.
         bool undone = false;
+        // One with a setting chosen again since, so it can't be undone.
+        bool since = false;
         QString confirmSub;
         QStringList confirmLines;
         bool password = false;
@@ -163,9 +166,15 @@ public:
     // card's list, newest first.
     // settings: the settings that changed, as rows, since Core began keeping
     // copies at keptSince; before then a settings file can only be named.
+    // newer: the records of changes with a setting that was changed again
+    // since, which Undo would take away.
     static Look readLook(const QString &output, const QList<ChangeRunner::Record> &records,
                          const QDateTime &now = QDateTime::currentDateTime(), const QList<SettingRow> &settings = {},
-                         const QDateTime &keptSince = {});
+                         const QDateTime &keptSince = {}, const QSet<QString> &newer = {});
+    // Whether undoing this change would take a newer choice away, by the
+    // settings as they are now; the list then says so.
+    bool undoLosesNewer(const QString &change);
+    static QString undoLosesNewerWords();
     // The parts a person notices among packages that were updated, as
     // "the Plasma desktop 6.7.4", most noticeable first.
     static QStringList noticeable(const QMap<QString, QString> &updated);
@@ -206,6 +215,7 @@ private:
     bool m_onlyReads = false;
     Look m_look;
     QList<SettingRow> m_settings;
+    QSet<QString> m_since;
     QDateTime m_keptSince;
     QString m_historyFolder;
     QString m_configHome;
