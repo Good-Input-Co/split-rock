@@ -2441,9 +2441,12 @@ private Q_SLOTS:
             order.append(item.id);
         }
         QVERIFY(look.restorePoints);
-        // Today first: the restart the update waits for, then the change made
-        // from a card, then the rest, newest first.
-        QCOMPARE(order.mid(0, 2), (QStringList{QStringLiteral("restart"), QStringLiteral("own-c1")}));
+        // Today first: the restart the update waits for, then everything by
+        // its time, a change made from a card too.
+        QCOMPARE(order.constFirst(), QStringLiteral("restart"));
+        QVERIFY(order.contains(QStringLiteral("own-c1")));
+        for (qsizetype i = 2; i < look.items.size(); ++i)
+            QVERIFY2(look.items.at(i).day < look.items.at(i - 1).day || look.items.at(i).when <= look.items.at(i - 1).when, qPrintable(order.at(i)));
         QCOMPARE(byId.value(QStringLiteral("own-c1")).action, QStringLiteral("undo"));
         QCOMPARE(byId.value(QStringLiteral("own-c1")).change, QStringLiteral("c1"));
         // Put back already: nothing to undo.
@@ -3093,6 +3096,73 @@ private Q_SLOTS:
             QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Colloid"));
             QCOMPARE(SettingRows::sides(left).was, QStringLiteral("Nothing"));
         }
+    }
+
+    // A pointer put back and chosen again a moment later is a change of its
+    // own, the newest, and what the put back wrote is no other row.
+    void aSettingChosenAgainAfterAPutBackIsListed()
+    {
+        QTemporaryDir config;
+        QTemporaryDir folder;
+        const auto wear = [&config](const char *pointer) {
+            QFile file(config.filePath(QStringLiteral("kcminputrc")));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QByteArray("[Mouse]\ncursorTheme=") + pointer + "\n");
+        };
+        const QDateTime start(QDate::currentDate(), QTime(0, 0));
+        const auto look = [&](int seconds) { SettingsHistory(folder.path(), config.path()).look(start.addSecs(seconds)); };
+        wear("Shuffle");
+        look(0);
+        wear("Shuffle-Ink");
+        look(10);
+        QList<ChangeRunner::Record> records;
+        RecentChanges recent;
+        recent.setSettingsHistory(folder.path(), config.path());
+        recent.setOnlyReads(true);
+        recent.setLookScript(QStringLiteral("printf '@@ end\\n'"));
+        recent.setRecords([&records] { return records; });
+        const auto listed = [&recent] {
+            recent.check();
+            if (!QTest::qWaitFor([&recent] { return !recent.busy(); }))
+                return QStringList{QStringLiteral("busy")};
+            QStringList titles;
+            for (const QVariant &item : recent.itemList())
+                titles.append(item.toMap().value(QStringLiteral("title")).toString() + QLatin1Char('|')
+                              + item.toMap().value(QStringLiteral("action")).toString());
+            return titles;
+        };
+        const QString chosen = QStringLiteral("Pointer changed from %1 to %2|putback")
+                                   .arg(SettingRows::sides(SettingsChange{start, QStringLiteral("kcminputrc"), QStringLiteral("Mouse"),
+                                                                          QStringLiteral("cursorTheme"), QStringLiteral("Shuffle"),
+                                                                          QStringLiteral("Shuffle-Ink"), true, true}).was,
+                                        QStringLiteral("Shuffle Ink"));
+        QCOMPARE(listed(), QStringList{chosen});
+
+        // Put back five minutes later, as Core's corner does.
+        ChangeRunner::Record back;
+        back.id = QStringLiteral("p1");
+        back.made = start.addSecs(300);
+        back.status = QStringLiteral("done");
+        back.proposal.title = QStringLiteral("Put back: Pointer");
+        const SettingsChange first = SettingsHistory(folder.path(), config.path()).changes().constFirst();
+        back.proposal.command = SettingRows::command(first, true, QStringLiteral("split-rock"));
+        back.proposal.undo = SettingRows::command(first, false, QStringLiteral("split-rock"));
+        records = {back};
+        wear("Shuffle");
+        look(301);
+        const QString putBack = QStringLiteral("Put back: Pointer|undo");
+        QCOMPARE(listed(), (QStringList{putBack, chosen.chopped(7)}));
+        // Chosen again twenty seconds after that.
+        wear("Shuffle-Ink");
+        look(320);
+        QCOMPARE(listed(), (QStringList{chosen, putBack, chosen}));
+
+        // An undone one says so, and leaves nothing blank.
+        records.first().status = QStringLiteral("undone");
+        records.first().undone = start.addSecs(900);
+        listed();
+        QCOMPARE(recent.itemList().value(1).toMap().value(QStringLiteral("way")).toString(),
+                 QStringLiteral("You undid it, so there is nothing left to put back."));
     }
 
     // What changed opens a setting in Shuffle's Settings where that is

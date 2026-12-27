@@ -266,6 +266,8 @@ int changeHistory(int argc, char **argv)
 
     splitrock::RecentChanges recent;
     recent.setOnlyReads(true);
+    // The same list Core's history was made from, or a row's id may differ.
+    recent.setRecords([&runner] { return runner.records(); });
     QString why;
     const auto change = recent.putBackAll(ids, &why);
     if (!change)
