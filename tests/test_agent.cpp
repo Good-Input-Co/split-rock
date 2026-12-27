@@ -1610,6 +1610,8 @@ private Q_SLOTS:
         const QString written = QStringLiteral("finish\n{\n  \"outcome\": \"done\",\n  \"words\": \"The note has been deleted.\"\n}");
         QCOMPARE(after("answered", written).second, after("done", QString()).second);
         QCOMPARE(after("answered", QStringLiteral("You have four notes.\n\n") + written).second, after("answered", QStringLiteral("You have four notes.")).second);
+        QVERIFY(after("answered", QStringLiteral("outcome cannot\n") + cant).second.endsWith(QLatin1Char('\n') + cant));
+        QVERIFY(!after("answered", QStringLiteral("outcome cannot\n") + cant).second.contains(QStringLiteral("outcome")));
         // The answer stands without what the model says it did, whatever word
         // it has for that.
         const QString answer = QStringLiteral("GIMP has an update. I checked: it goes to 3.2.1.\nFirefox has one too, and I need no more.");

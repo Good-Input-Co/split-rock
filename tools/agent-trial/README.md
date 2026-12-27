@@ -49,8 +49,13 @@ regrade.py --misses RESULTS/*.json             # mark finished runs again, and r
 
 The first `wide` runs found five marks that called a right answer wrong, and
 that the pretend Notes couldn't find "15th". Both are corrected, and every
-model marked again. They also found five faults of Core's own, mended in the
-loop that ships; the counts to go by are from before those mends.
+model marked again. They also found five faults of Core's own, since mended.
+
+| Model | `last` and `wide`, of 100, before the mends | `wide`, of 77, after |
+|---|---|---|
+| Gemma 4 12B | 92 | the 7 jobs the mends concern: all right |
+| Gemma 4 26B-A4B | 90 | 70, from 67 |
+| Qwen3.5 4B | 87 | the 7 jobs the mends concern: 2 right, the rest its own misses |
 
 A mark is a pattern over free text, so read the misses. When a pattern is
 wrong, correct it in `tasks.py` and mark every model again.

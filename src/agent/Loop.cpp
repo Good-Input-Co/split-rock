@@ -77,7 +77,8 @@ QString tidy(const QString &words)
     QString clean = desk::withoutThinking(words);
     // The window shows plain text, so the marks for bold go.
     static const QRegularExpression bold(QStringLiteral("\\*\\*([^*\\n]+)\\*\\*"));
-    return clean.remove(call).replace(bold, QStringLiteral("\\1")).trimmed();
+    static const QRegularExpression outcome(QStringLiteral("^\\s*outcome\\W*(?:done|partly_done|answered|cannot|gave_up)\\W*$\\n?"), QRegularExpression::MultilineOption);
+    return clean.remove(call).remove(outcome).replace(bold, QStringLiteral("\\1")).trimmed();
 }
 
 // Words that say something was done here: the front desk's own test, and
