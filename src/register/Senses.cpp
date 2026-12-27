@@ -10,6 +10,8 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
+#include <QProcess>
+#include <QSet>
 #include <QRegularExpression>
 
 #include <unistd.h>
@@ -235,6 +237,61 @@ bool installedProgram(const QString &program)
         || full.startsWith(QLatin1String("/var/lib/flatpak/"));
 }
 
+QString ourPackageOf(const QString &path, const QString &systemRoot, const QString &fileSha256)
+{
+    const QString root = QDir::cleanPath(systemRoot.isEmpty() ? QStringLiteral("/") : systemRoot);
+    const QString prefix = root == QLatin1String("/") ? QStringLiteral("/") : root + QLatin1Char('/');
+    const QString full = QDir::cleanPath(path);
+    if (!full.startsWith(prefix))
+        return {};
+    const QString rel = full.mid(prefix.size());
+    // Only the system's autostart folder: a service link is judged by where
+    // it points (startupEntries), and nothing in a home is a package's.
+    if (!rel.startsWith(QLatin1String("etc/xdg/autostart/")) || rel.contains(QLatin1Char('\n')))
+        return {};
+    QFile list(prefix + QStringLiteral("usr/share/inputos/offered"));
+    if (!list.open(QIODevice::ReadOnly))
+        return {};
+    QSet<QString> ours;
+    for (const QByteArray &raw : list.readAll().split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (!line.isEmpty() && !line.startsWith(QLatin1Char('#')))
+            ours.insert(line);
+    }
+    const QString local = prefix + QStringLiteral("var/lib/pacman/local");
+    const QString want = fileSha256;
+    for (const QString &record : QDir(local).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        // NAME-VERSION-RELEASE: the name is all before the last two dashes.
+        const int b = record.lastIndexOf(QLatin1Char('-'));
+        const int a = b > 0 ? record.lastIndexOf(QLatin1Char('-'), b - 1) : -1;
+        if (a <= 0 || !ours.contains(record.left(a)))
+            continue;
+        QFile files(local + QLatin1Char('/') + record + QStringLiteral("/files"));
+        if (!files.open(QIODevice::ReadOnly) || !files.readAll().split('\n').contains(rel.toUtf8()))
+            continue;
+        // Its own record says what the file holds: unchanged, or not ours.
+        QProcess unzip;
+        unzip.start(QStringLiteral("gzip"), {QStringLiteral("-dc"), QStringLiteral("--"),
+                                             local + QLatin1Char('/') + record + QStringLiteral("/mtree")});
+        if (!unzip.waitForFinished(10000) || unzip.exitCode() != 0)
+            return {};
+        QString escaped;
+        for (const QChar c : rel)
+            escaped += (c.unicode() <= 32 || c == QLatin1Char('\\') || c == QLatin1Char('#'))
+                           ? QStringLiteral("\\%1").arg(uint(c.unicode()), 3, 8, QLatin1Char('0'))
+                           : QString(c);
+        const QByteArray start = "./" + escaped.toUtf8() + ' ';
+        for (const QByteArray &line : unzip.readAllStandardOutput().split('\n')) {
+            if (!line.startsWith(start))
+                continue;
+            const int at = line.indexOf(" sha256digest=");
+            return at >= 0 && line.mid(at + 14, 64) == want.toLatin1() ? record.left(a) : QString();
+        }
+        return {};
+    }
+    return {};
+}
+
 QList<StartupEntry> startupEntries(const QList<Home> &homes, const QString &systemRoot)
 {
     QList<StartupEntry> found;
@@ -297,7 +354,8 @@ QList<StartupEntry> startupEntries(const QList<Home> &homes, const QString &syst
         for (const QString &path : files(home.home + QStringLiteral("/.config/plasma-workspace/env"), {QStringLiteral("*.sh")})) {
             const QByteArray bytes = readPlain(path);
             found.append(StartupEntry{path, QStringLiteral("user"), uid, QFileInfo(path).fileName(),
-                                      QStringLiteral("/bin/sh ") + path, sha256(bytes), onlySetsVariables(bytes)});
+                                      QStringLiteral("/bin/sh ") + path, sha256(bytes),
+                                      onlySetsVariables(bytes) || bytes == bringSignInScript()});
         }
         wanted(home.home + QStringLiteral("/.config/systemd/user"), QStringLiteral("user"), uid);
     }
@@ -422,6 +480,13 @@ QString familyOf(const QString &path)
     if (path.contains(QLatin1String("/keyrings/")) || path.contains(QLatin1String("/kwalletd/")))
         return QStringLiteral("keyring");
     return QStringLiteral("browser");
+}
+
+QByteArray bringSignInScript()
+{
+    return "# Split Rock: puts what was brought over in place, once.\n"
+           "if [ -x '" SPLIT_ROCK_BRING "' ]; then /usr/bin/timeout -k 10 20 '" SPLIT_ROCK_BRING
+           "' apply >/dev/null 2>&1 || true; fi\n";
 }
 
 bool onlySetsVariables(const QByteArray &script)

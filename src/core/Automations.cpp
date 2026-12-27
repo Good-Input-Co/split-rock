@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "core/Automations.h"
+#include "settings/SettingsFile.h"
 
 #include <QSettings>
 
@@ -41,7 +42,7 @@ QString setKey(const QStringList &apps)
 
 QList<Automation> readAutomations(const QString &settingsFile)
 {
-    QSettings settings(settingsFile, QSettings::IniFormat);
+    QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     QList<std::pair<int, Automation>> found;
     for (const QString &group : settings.childGroups()) {
         if (!group.startsWith(GroupPrefix))
@@ -73,17 +74,22 @@ QList<Automation> readAutomations(const QString &settingsFile)
 Automation addAutomation(const QString &settingsFile, const QStringList &apps, const QStringList &names,
                          const QDateTime &added)
 {
-    QSettings settings(settingsFile, QSettings::IniFormat);
+    if (!settingsKeep(settingsFile))
+        return {};
+    QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     int next = 1;
     for (const QString &group : settings.childGroups()) {
         if (group.startsWith(GroupPrefix))
             next = std::max(next, group.mid(GroupPrefix.size()).toInt() + 1);
     }
-    Automation automation{GroupPrefix + QString::number(next), apps, names, true, added};
+    QStringList kept;
+    for (const QString &name : names)
+        kept.append(keptWords(name));
+    Automation automation{GroupPrefix + QString::number(next), apps, kept, true, added};
     settings.beginGroup(automation.group);
     settings.setValue(QStringLiteral("Kind"), QStringLiteral("open-together"));
     settings.setValue(QStringLiteral("Apps"), apps);
-    settings.setValue(QStringLiteral("Names"), names);
+    settings.setValue(QStringLiteral("Names"), kept);
     settings.setValue(QStringLiteral("Enabled"), true);
     settings.setValue(QStringLiteral("Added"), added.toUTC().toString(Qt::ISODate));
     settings.endGroup();

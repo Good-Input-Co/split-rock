@@ -12,6 +12,7 @@
 #include <QFileSystemWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -525,6 +526,25 @@ void Protector::lookAtStartup()
                                          QStringLiteral("%1 sets settings at sign-in").arg(entry.name.left(200))}});
             continue;
         }
+        // A file one of inputOS's own packages put there, unchanged (an app
+        // the stick or an update installs, as Clock's): recorded, not said.
+        // Anything a package from outside that list brings is still said.
+        if (entry.where == QLatin1String("system")) {
+            const QString ours = ourPackageOf(entry.path, m_options.systemRoot, entry.sha256);
+            if (!ours.isEmpty()) {
+                if (counted(QStringLiteral("-1|startup|noted")) <= MaxPerHour)
+                    m_record->write(QJsonObject{{QStringLiteral("id"), m_record->newId()},
+                                                {QStringLiteral("kind"), QStringLiteral("protector")},
+                                                {QStringLiteral("step"), QStringLiteral("noted")},
+                                                {QStringLiteral("rule"), QStringLiteral("startup")},
+                                                {QStringLiteral("for"), -1},
+                                                {QStringLiteral("path"), entry.path.left(4096)},
+                                                {QStringLiteral("title"),
+                                                 QStringLiteral("%1 starts with the computer (came with %2)")
+                                                     .arg(entry.name.left(200), ours.left(200))}});
+                continue;
+            }
+        }
         const QString program = programOf(entry.command);
         const bool installed = installedProgram(program);
         QJsonObject alert{{QStringLiteral("rule"), QStringLiteral("startup")},
@@ -685,7 +705,7 @@ void Protector::lookAtUpkeep()
                                 newest.isValid()
                                     ? QStringLiteral("The newest is from %1, so a file changed or deleted since then can't "
                                                      "be brought back from Protector.")
-                                          .arg(newest.toLocalTime().toString(QStringLiteral("d MMM, HH:mm")))
+                                          .arg(QLocale::c().toString(newest.toLocalTime(), QStringLiteral("d MMM, h:mm ap")))
                                     : QStringLiteral("There are none yet, so a file changed or deleted can't be brought back "
                                                      "from Protector.")}};
             if (copiesFailed)
@@ -717,7 +737,17 @@ void Protector::lookAtUpkeep()
     // with no package manager running. A restore point holds the lock of the
     // change it was taken for: started from one, an older lock came with it.
     const QFileInfo lock(m_options.pacmanLock);
-    if (lock.exists() && lock.lastModified().secsTo(now) > 600 && !cameWithRestorePoint(lock.lastModified(), m_options.proc)
+    // One kept for good that still starts by its number can be written to, and
+    // is as any other computer.
+    const auto keptForGood = [this] {
+        QString root;
+        quick({QStringLiteral("btrfs"), QStringLiteral("property"), QStringLiteral("get"), QStringLiteral("-ts"),
+               QStringLiteral("/"), QStringLiteral("ro")},
+              &root);
+        return root.trimmed() == QLatin1String("ro=false");
+    };
+    if (lock.exists() && lock.lastModified().secsTo(now) > 600
+        && (!cameWithRestorePoint(lock.lastModified(), m_options.proc) || keptForGood())
         && !packageManagerRunning(m_options.proc, m_options.procOwner)) {
         wrong.insert(QStringLiteral("update-cut"),
                      QJsonObject{{QStringLiteral("level"), QStringLiteral("island")},
@@ -1588,7 +1618,10 @@ QJsonObject Protector::readSwitches() const
     const bool tight = tightenable && link.isSymLink() && link.symLinkTarget() != QLatin1String("/dev/null");
     return QJsonObject{
         {QStringLiteral("firewall"), QJsonObject{{QStringLiteral("on"), firewall}, {QStringLiteral("available"), ufw}}},
-        {QStringLiteral("remoteLogin"), QJsonObject{{QStringLiteral("on"), remote}, {QStringLiteral("available"), sshd}}},
+        // Keys only while Protector's own settings are there: a server left
+        // running without them (0.2.test3 R6) may take passwords.
+        {QStringLiteral("remoteLogin"), QJsonObject{{QStringLiteral("on"), remote}, {QStringLiteral("available"), sshd},
+                                                    {QStringLiteral("keysOnly"), QFileInfo::exists(root + QStringLiteral("/etc/ssh/sshd_config.d/00-split-rock.conf"))}}},
         {QStringLiteral("tightening"), QJsonObject{{QStringLiteral("on"), tight}, {QStringLiteral("available"), tightenable}}},
     };
 }

@@ -6,6 +6,7 @@
 #include "core/Devices.h"
 #include "core/Health.h"
 #include "core/Layouts.h"
+#include "core/SavedThings.h"
 #include "core/Storage.h"
 #include "core/Trial.h"
 #include "core/Updates.h"
@@ -26,6 +27,15 @@ namespace splitrock::core {
 // at, day, kind, title, detail, exact, action, actionLabel and way for each.
 // Nothing when it isn't that.
 std::optional<QList<QVariantMap>> readHistoryLook(const QByteArray &printed);
+// How a put back or an Undo ended: what to say when it didn't work, and the
+// change's name in History, for its Undo; empty when nothing was changed.
+struct ChangeEnd {
+    bool ok = false;
+    QString said;
+    QString id;
+};
+// Reads what `split-rock --put-back` or `--undo-change` printed.
+ChangeEnd readChangeEnd(const QByteArray &printed);
 
 // Core, the front desk (docs/CORE.md): it looks at the computer on a schedule,
 // writes what it saw in a logbook the person can read, and tells the desktop's
@@ -56,6 +66,10 @@ public:
         // Opens an upkeep card by its name, such as "space", with what the
         // person typed for the cards that take it.
         std::function<void(const QString &card, const QString &query)> openCard;
+        // Things an install saved to a USB drive, not brought over yet.
+        std::function<SavedThings()> savedThings = [] { return SavedThings(); };
+        // Whether the desktop is being set up, or welcoming the person.
+        std::function<Welcome()> welcome = [] { return Welcome::None; };
         // Whether KDE's settings page by that name, such as kcm_bluetooth,
         // is installed, and opening it.
         std::function<bool(const QString &page)> hasSettings = [](const QString &) { return true; };
@@ -90,6 +104,8 @@ public:
         // switched on to start with the system, or is running now. The
         // Helpers row lists Protector only then (docs/REGISTER.md).
         std::function<bool()> protectorHere = [] { return true; };
+        // Whether this computer has the program that writes a problem report.
+        std::function<bool()> reportHere;
         // Whether this computer takes restore points.
         std::function<bool()> takesPoints = [] { return true; };
         // The running kernel, when an update removed its modules so new
@@ -112,6 +128,14 @@ public:
         // Reads what changed on this computer lately, as the What changed
         // Helper lists it; nothing when it couldn't be read.
         std::function<void(std::function<void(const std::optional<QList<QVariantMap>> &)> answered)> readHistory;
+        // A desktop's own set-up begins, or is over: what it writes is no
+        // change of the person's (settings/SettingsHistory.h). False when it
+        // is a change all the same, since too many were begun today.
+        std::function<bool(bool begins)> desktopSetUp;
+        // Puts settings back as they were, by their names in the history, or
+        // undoes a change made here, by its record's name.
+        std::function<void(const QStringList &ids, std::function<void(const ChangeEnd &)> ended)> putBack;
+        std::function<void(const QString &record, std::function<void(const ChangeEnd &)> ended)> undoChange;
         // What the app menu calls an app, by its desktop file id.
         std::function<QString(const QString &desktopId)> appName = [](const QString &id) { return core::appName(id); };
     };
@@ -172,6 +196,19 @@ public:
     // news once, at the ticker; the first time Core looks at a kind, what is
     // already there is known without a word.
     void seeDevices(DeviceKind kind, const QList<Device> &present);
+    // The file systems on the drives here now, by their own numbers: opens
+    // Bring your things when the drive an install saved things to is there at
+    // sign-in, or goes in later.
+    void seeFilesystems(const QStringList &present);
+    // Asked every few seconds while openWaits(): opens the card once nothing
+    // is in its way.
+    void openWaiting();
+    bool openWaits() const { return m_bringWaits; }
+    // The card ended by itself, as when the desktop restarted under it,
+    // before the person was done: it opens again, twice at most.
+    void savedCardFell();
+    // Whether something saved still waits for its drive.
+    bool awaitsSavedThings() const;
     // Whether the Devices topic is switched on.
     bool watchesDevices() const;
 
@@ -287,6 +324,15 @@ public:
     // Opens What changed at that change, where the person decides. False for
     // one not in the list.
     bool openChange(const QString &id);
+    // The person puts settings back from where they read the history: one
+    // change, one setting in it, or several at once. Only what the history
+    // lists as able to go back is taken, by its name there; changeEnded
+    // follows. False for anything else, and while another is under way.
+    bool putBack(const QStringList &ids);
+    void desktopSetUp(bool begins);
+    // The same for a change made here that Undo takes back without a
+    // password.
+    bool undoChange(const QString &id);
     // Ask Codex says the person's words are on their way out of the
     // computer, and what goes with them; and that the answer came.
     void setSending(bool on, const QString &what);
@@ -305,7 +351,8 @@ public:
     // in the order the row shows them. They act only after the person's
     // yes, on the card. Add the app store leads them where the computer
     // has no app store. Protector is left out where it isn't set up.
-    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true, bool takesPoints = true);
+    static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true, bool takesPoints = true,
+                                      bool reportHere = false);
     // The cards as this computer has them now.
     QList<QVariantMap> offeredActions() const;
     // Looks again whether the computer has an app store, and says so when
@@ -331,6 +378,9 @@ Q_SIGNALS:
     void awakeChanged(bool on);
     void looking(const QString &topic, bool begun);
     void historyChanged();
+    // A put back or an Undo is over: what was asked, how it went, and the
+    // name in the history its own Undo takes, empty where there is none.
+    void changeEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo);
     void sendingChanged(bool on, const QString &what);
     void factChanged(const QVariantMap &fact);
     // The upkeep cards offered changed, as when the app store came or went.
@@ -430,6 +480,20 @@ private:
     // looked at; the kind it spoke of last, which a tap on the ticker opens.
     QHash<QString, QStringList> m_devicesKnown;
     QString m_deviceSpoken;
+    // The drive with saved things: whether the drives were listed yet, and
+    // whether it was among them.
+    bool m_filesystemsSeen = false;
+    bool m_savedHere = false;
+    // The card is to open once nothing is in its way: since when, whether at
+    // sign-in, how many looks found the way clear, and whether the ticker
+    // has said it meanwhile.
+    bool m_bringWaits = false;
+    bool m_bringAtSignIn = false;
+    bool m_bringSaid = false;
+    int m_bringClear = 0;
+    int m_bringFell = 0;
+    QDateTime m_bringSince;
+    void waitToBring(bool atSignIn);
 
     // What Do Not Disturb kept from the island, and since when; what came in
     // the last time it ended, and how often Focus has spoken.
@@ -493,6 +557,10 @@ private:
     QDateTime m_historyAt;
     bool m_historyReading = false;
     bool m_historyAgain = false;
+    // A put back or an Undo is under way.
+    bool m_changing = false;
+    // The last put back's name, before the history has it.
+    QString m_madeHere;
     bool m_sending = false;
     QString m_sendingWhat;
 };

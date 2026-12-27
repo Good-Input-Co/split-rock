@@ -1,11 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Split Rock
-GenericName=Helpers
-Comment=Look after this computer, one Helper at a time
+Name=Helpers
+Comment=Updates, space, health and repairs for this computer
 Exec=@SPLIT_ROCK_PROGRAM@ --card health
 Icon=io.github.carlsonjm.SplitRock
 Categories=Utility;System;
-NoDisplay=true
+Keywords=Split Rock;Upkeep;Maintenance;
 StartupNotify=true
 SingleMainWindow=true

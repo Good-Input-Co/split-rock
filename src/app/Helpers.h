@@ -2,7 +2,10 @@
 #pragma once
 
 #include "app/AppInstall.h"
+#include "app/BringOver.h"
 #include "app/HealthCheck.h"
+#include "app/PcCheck.h"
+#include "app/ProblemReport.h"
 #include "app/ProtectorHelper.h"
 #include "app/RecentChanges.h"
 #include "app/RestorePoints.h"
@@ -19,7 +22,7 @@ class Notebook;
 
 // Split Rock's Helpers, Core's temporary cards (src/app/Chore.h): updating the
 // computer, freeing up space, installing or removing an app, restore points,
-// the health check, what changed and tidying up Downloads. One is open at a time,
+// the health check, Check this PC, Report a problem, what changed and tidying up Downloads. One is open at a time,
 // in a window of its own (qml/ActionWindow.qml).
 //
 // Each Helper writes what it is about to change in the notebook, with how to
@@ -35,7 +38,10 @@ class Helpers : public QObject
     Q_PROPERTY(QObject *recent READ recentObject CONSTANT)
     Q_PROPERTY(QObject *health READ healthObject CONSTANT)
     Q_PROPERTY(QObject *protector READ protectorObject CONSTANT)
+    Q_PROPERTY(QObject *pc READ pcObject CONSTANT)
+    Q_PROPERTY(QObject *report READ reportObject CONSTANT)
     Q_PROPERTY(QObject *tidy READ tidyObject CONSTANT)
+    Q_PROPERTY(QObject *bring READ bringObject CONSTANT)
     // The Helper open now, by its name, or empty; and whether one is looking
     // or changing something, when no other may start.
     Q_PROPERTY(QString chore READ chore NOTIFY choreChanged)
@@ -60,6 +66,7 @@ public:
     HealthCheck *healthCheck() const { return m_health; }
     RecentChanges *recentChanges() const { return m_recent; }
     TidyUp *tidyUp() const { return m_tidy; }
+    BringOver *bringOver() const { return m_bring; }
     ChangeRunner *changeRunner() const { return m_runner; }
     QObject *systemUpdateObject() const { return m_update; }
     QObject *spaceObject() const { return m_space; }
@@ -69,7 +76,12 @@ public:
     QObject *healthObject() const { return m_health; }
     QObject *protectorObject() const { return m_protector; }
     ProtectorHelper *protectorHelper() const { return m_protector; }
+    PcCheck *pcCheck() const { return m_pc; }
+    QObject *pcObject() const { return m_pc; }
+    ProblemReport *problemReport() const { return m_report; }
+    QObject *reportObject() const { return m_report; }
     QObject *tidyObject() const { return m_tidy; }
+    QObject *bringObject() const { return m_bring; }
 
     QString chore() const;
     bool choreBusy() const;
@@ -103,7 +115,10 @@ private:
     RecentChanges *m_recent = nullptr;
     HealthCheck *m_health = nullptr;
     ProtectorHelper *m_protector = nullptr;
+    PcCheck *m_pc = nullptr;
+    ProblemReport *m_report = nullptr;
     TidyUp *m_tidy = nullptr;
+    BringOver *m_bring = nullptr;
 };
 
 } // namespace splitrock
