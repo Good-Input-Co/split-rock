@@ -33,6 +33,9 @@ For the colours only, keeping everything else: `plasma-apply-colorscheme <name>`
 
 Both apply at once to the running desktop. Never edit kdeglobals by hand.
 
+Neither changes the size of anything. If the person wants bigger text or
+windows, this skill can't do it: say so, and give no command.
+
 ## Undo
 
 Split Rock writes the undo for these two itself, putting back the whole look

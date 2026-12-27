@@ -25,6 +25,7 @@ done | sort -u
 
 `plasma-apply-cursortheme <name>`, with a name exactly as listed above. It
 applies at once. An empty theme setting means the default, breeze_cursors.
+breeze_cursors is the black pointer and Breeze_Light is the white one.
 
 "Easier to see" usually means a darker or larger pointer on a light screen, or
 a lighter one on a dark screen: choose from what is installed, and say which
