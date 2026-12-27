@@ -253,9 +253,8 @@ HelperPage {
                     width: (parent.width - 8 * (parent.columns - 1)) / parent.columns
                     height: Math.max(card.two ? 132 : 72, tileWords.implicitHeight + (card.two ? 72 : 24))
                     radius: theme.cardRadius
-                    color: choiceArea.pressed ? theme.line : choiceArea.containsMouse ? theme.chip : theme.key
-                    border.width: modelData.picked ? 2 : 0
-                    border.color: theme.text
+                    // One that can't be picked is only read, so it lies flat.
+                    color: modelData.ok ? "transparent" : theme.key
                     opacity: modelData.ok ? 1 : 0.6
                     activeFocusOnTab: modelData.ok
                     Accessible.role: Accessible.RadioButton
@@ -266,6 +265,20 @@ HelperPage {
                     Accessible.onPressAction: if (modelData.ok) card.job.pickDrive(modelData.device)
                     Keys.onReturnPressed: card.job.pickDrive(modelData.device)
                     Keys.onSpacePressed: card.job.pickDrive(modelData.device)
+                    KeyFace {
+                        visible: choice.modelData.ok
+                        anchors.fill: parent
+                        hovered: choiceArea.containsMouse
+                        pressed: choiceArea.pressed
+                    }
+                    Rectangle {
+                        visible: choice.modelData.picked
+                        anchors.fill: parent
+                        radius: choice.radius
+                        color: "transparent"
+                        border.width: 2
+                        border.color: theme.text
+                    }
                     MouseArea {
                         id: choiceArea
                         anchors.fill: parent
@@ -323,7 +336,7 @@ HelperPage {
     Tile {
         visible: card.stage === "none" && !card.job.replacing && card.job.drives.some(d => d.picked && !d.open)
         title: "Have a backup already?"
-        TileRow { objectName: "backupLook"; icon: Icons.search; opens: true; title: "Look for it on " + card.drive; detail: "Opens the drive. The files on it stay as they are"; onClicked: card.job.lookOnDrive() }
+        TileRow { objectName: "backupLook"; icon: Icons.search; opens: true; raised: true; title: "Look for it on " + card.drive; detail: "Opens the drive. The files on it stay as they are"; onClicked: card.job.lookOnDrive() }
     }
     Tile {
         visible: (card.stage === "none" || (card.stage === "running" && !card.job.elsewhere)) && card.job.parts.length > 0
@@ -400,7 +413,7 @@ HelperPage {
             id: days
             width: parent.width
             columns: card.two ? 2 : 1
-            columnSpacing: 8
+            spacing: 8
             Repeater {
                 model: card.stage === "home" ? card.job.dates.slice(0, card.older ? undefined : 6) : []
                 TileRow {
@@ -411,6 +424,7 @@ HelperPage {
                     title: modelData.title
                     detail: modelData.detail
                     opens: true
+                    raised: true
                     onClicked: card.job.pickDate(modelData.date)
                 }
             }
@@ -423,10 +437,10 @@ HelperPage {
         Item {
             visible: card.job.dates.length > 6
             width: parent.width
-            height: 48
+            height: 44
             Pill {
                 objectName: "backupOlder"
-                x: 8; y: 6
+                y: 8
                 implicitHeight: 36
                 text: card.older ? "Show fewer" : "Show older dates"
                 onClicked: card.older = !card.older
@@ -464,10 +478,11 @@ HelperPage {
     Tile {
         visible: card.stage === "home"
         title: "Looking after it"
-        TileRow { objectName: "backupCheck"; icon: Icons.shield; opens: true; title: "Check every file"; detail: card.job.checkedWords !== "" ? card.job.checkedWords : "Reads the whole backup, which can take a while"; onClicked: card.job.checkEveryFile() }
-        TileRow { objectName: "backupNewPassword"; icon: Icons.key; opens: true; title: "Change the password"; detail: "Works from this computer, even if you forgot the old one"; onClicked: card.job.askNewPassword() }
-        TileRow { objectName: "backupOther"; icon: Icons.drive; opens: true; title: "Use another drive"; detail: "This one keeps what it has"; onClicked: card.job.useAnother() }
-        TileRow { objectName: "backupEndHome"; icon: Icons.stop; opens: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
+        gap: 8
+        TileRow { objectName: "backupCheck"; icon: Icons.shield; opens: true; raised: true; title: "Check every file"; detail: card.job.checkedWords !== "" ? card.job.checkedWords : "Reads the whole backup, which can take a while"; onClicked: card.job.checkEveryFile() }
+        TileRow { objectName: "backupNewPassword"; icon: Icons.key; opens: true; raised: true; title: "Change the password"; detail: "Works from this computer, even if you forgot the old one"; onClicked: card.job.askNewPassword() }
+        TileRow { objectName: "backupOther"; icon: Icons.drive; opens: true; raised: true; title: "Use another drive"; detail: "This one keeps what it has"; onClicked: card.job.useAnother() }
+        TileRow { objectName: "backupEndHome"; icon: Icons.stop; opens: true; raised: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
     }
     Tile {
         visible: card.stage === "safe"
@@ -500,8 +515,9 @@ HelperPage {
     Tile {
         visible: card.stage === "away"
         title: "Can't find the drive?"
-        TileRow { objectName: "backupOtherAway"; icon: Icons.drive; opens: true; title: "Start again on another one"; detail: "If the old one turns up, its files can still be got back"; onClicked: card.job.useAnother() }
-        TileRow { objectName: "backupEndAway"; icon: Icons.stop; opens: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
+        gap: 8
+        TileRow { objectName: "backupOtherAway"; icon: Icons.drive; opens: true; raised: true; title: "Start again on another one"; detail: "If the old one turns up, its files can still be got back"; onClicked: card.job.useAnother() }
+        TileRow { objectName: "backupEndAway"; icon: Icons.stop; opens: true; raised: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
     }
     Tile {
         visible: card.stage === "ending"
@@ -560,7 +576,7 @@ HelperPage {
     Tile {
         visible: ["cut", "full", "damaged"].indexOf(card.stage) >= 0
         title: "Don't want it any more?"
-        TileRow { objectName: "backupEndOther"; icon: Icons.stop; opens: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
+        TileRow { objectName: "backupEndOther"; icon: Icons.stop; opens: true; raised: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
     }
 
     // ------------------------------------------------ getting files back
