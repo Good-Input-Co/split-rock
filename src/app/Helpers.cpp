@@ -55,6 +55,20 @@ Helpers::Helpers(const QString &store, QObject *parent)
             m_notebook->markChange(record.id, ok ? QStringLiteral("Done") : QStringLiteral("Failed"));
         Q_EMIT changesChanged();
         m_recent->putBackDone(record);
+        m_install->changeMade(record.id, record.output);
+    });
+    // Clearing what a gone browser left is a change to the person's own
+    // files, with its Undo.
+    m_install->setMakeChange([this](const ChangeProposal &change) {
+        const QString id = m_runner->make(change, [this](const ChangeRunner::Record &record) {
+            if (!m_notebook)
+                return true;
+            return m_notebook->recordChange(record.id, record.proposal.title, QStringLiteral("Asked for on a card of %1's own").arg(productName()),
+                                            QStringLiteral("Press Undo in What changed"), QStringLiteral("Making"));
+        });
+        if (!id.isEmpty())
+            Q_EMIT changesChanged();
+        return id;
     });
 }
 
@@ -149,7 +163,7 @@ bool Helpers::openChore(const QString &asked, const QString &query)
     else if (name == QLatin1String("report"))
         m_report->check();
     else if (name == QLatin1String("changes"))
-        m_recent->check();
+        m_recent->checkAt(query);
     else if (name == QLatin1String("tidy"))
         m_tidy->check();
     else if (name == QLatin1String("bring"))
@@ -162,7 +176,9 @@ bool Helpers::openChore(const QString &asked, const QString &query)
 bool Helpers::undoChange(const QString &id)
 {
     QString error;
-    if (!m_runner->undo(id, &error)) {
+    if (m_recent->undoLosesNewer(id))
+        error = RecentChanges::undoLosesNewerWords();
+    if (!error.isEmpty() || !m_runner->undo(id, &error)) {
         qWarning().noquote() << QStringLiteral("%1: couldn't undo %2: %3").arg(productName(), id, error);
         return false;
     }
@@ -174,7 +190,10 @@ bool Helpers::putBack(const QString &id)
 {
     if (choreBusy() || m_runner->busy())
         return false;
-    const std::optional<ChangeProposal> change = m_recent->putBack(id);
+    if (!m_recent->putBack(id))
+        return false;
+    // Read afresh, so Undo brings back what the setting is now.
+    const std::optional<ChangeProposal> change = m_recent->putBackAll({id});
     if (!change)
         return false;
     const QString made = m_runner->make(*change, [this](const ChangeRunner::Record &record) {
