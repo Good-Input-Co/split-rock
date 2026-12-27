@@ -75,6 +75,9 @@ Job::Job(Mind *mind, Sight *sight, Hands *hands, QObject *parent)
         if (held) {
             m_kept.state = QStringLiteral("ended");
             m_kept.result = result;
+            // An answer can hold what a note does.
+            if (!neverWrittenReason(words).isEmpty())
+                m_kept.result.insert(QStringLiteral("text"), QStringLiteral("The answer has what looks like a password or a code in it, and those are never written down. Ask again to see it."));
             save();
         } else if (m_keeping) {
             m_store->drop(m_kept.key);

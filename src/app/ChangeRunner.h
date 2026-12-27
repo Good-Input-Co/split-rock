@@ -103,7 +103,8 @@ public:
         m_carries = carries;
         m_askRegister = false;
     }
-    // How long a change may run before it is stopped.
+    // How long a change may run before it is stopped. For one that moves
+    // files, how long it may stand still.
     void setTimeLimit(int milliseconds) { m_timeLimit = milliseconds; }
 
     bool busy() const { return m_process != nullptr || m_finishing; }
@@ -119,11 +120,12 @@ public:
     // Calls then once nothing a change started is running any more. When this
     // program is killed, the change's shell goes with it, but the one command
     // it was on, such as the move of a large file, can still be finishing. It
-    // is waited for, and stopped where it takes too long. A change being put
-    // back is asked for apart: what it started when it was made, such as a
+    // is waited for, and stopped once it has stood still for a while. A copy
+    // that is still growing isn't. The unfinished copy of a file is cleared.
+    // A change being put back is asked for apart: what it started when it was made, such as a
     // window it opened, isn't part of that and is left alone.
     void whenOver(const QString &id, bool puttingBack, const std::function<void()> &then);
-    // How long that is, for tests.
+    // How long it may stand still, for tests.
     void setPatience(int milliseconds) { m_patience = milliseconds; }
 
     // Settles a change that was cut off while it was being made, once its
@@ -154,9 +156,10 @@ private:
     // it and its check are done; empty when there is no system bus to filter.
     QString startSystemBus();
     void stopSystemBus();
-    // id is the change it is part of, which everything it starts is marked
-    // with.
-    void run(const QStringList &program, int timeLimit, std::function<void(int exitCode, const QString &output)> done, const QString &id = {});
+    // mark is what everything it starts is marked with, for a change or its
+    // way back. halves are the unfinished copies it may leave.
+    void run(const QStringList &program, int timeLimit, std::function<void(int exitCode, const QString &output)> done, const QString &mark = {},
+             const QStringList &halves = {});
     // Runs the desktop's reload, then the check, as the person, and hands
     // on the check's output.
     void afterChange(const ChangeProposal &change, bool withCheck, std::function<void(const QString &checked)> done);

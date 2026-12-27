@@ -33,6 +33,11 @@ struct ChangeProposal {
     // The person's own files the command changes: copied aside first, and put
     // back by Undo.
     QStringList files;
+    // Set for a change that moves files, and never by an assistant: the names
+    // a file has while it is being copied to another drive (halfOf). Such a
+    // change has as long as its copying goes on, and what it leaves of these
+    // is cleared.
+    QStringList halves;
     // One of Split Rock's own upkeep cards to open instead of a command:
     // update, space, install, restore, health or changes. query
     // is what the person asked to install, for install.
@@ -41,6 +46,11 @@ struct ChangeProposal {
 
     static constexpr const char *Program = "split-rock-change";
     static QStringList cards();
+
+    // The name, beside where it is going, for the unfinished copy of a file
+    // that comes from the path from. No file of the person's has one.
+    static QString halfOf(const QString &from, const QString &folder);
+    static bool isHalf(const QString &path);
 
     // The proposal as the stand-in received it.
     static std::optional<ChangeProposal> fromJson(const QByteArray &json, QString *error = nullptr);

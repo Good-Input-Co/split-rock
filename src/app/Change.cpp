@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/Change.h"
 
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -203,6 +204,18 @@ QString ChangeProposal::elevation() const
     return {};
 }
 
+QString ChangeProposal::halfOf(const QString &from, const QString &folder)
+{
+    const QByteArray name = QCryptographicHash::hash(from.toUtf8(), QCryptographicHash::Sha256).toHex().left(16);
+    return folder + QStringLiteral("/.split-rock-") + QString::fromLatin1(name) + QStringLiteral(".part");
+}
+
+bool ChangeProposal::isHalf(const QString &path)
+{
+    static const QRegularExpression shape(QStringLiteral("\\A/.*/\\.split-rock-[0-9a-f]{16}\\.part\\z"), QRegularExpression::DotMatchesEverythingOption);
+    return shape.match(path).hasMatch();
+}
+
 QJsonObject ChangeProposal::toJson() const
 {
     QJsonObject object{{QStringLiteral("title"), title},
@@ -213,6 +226,8 @@ QJsonObject ChangeProposal::toJson() const
             {QStringLiteral("check"), check},
             {QStringLiteral("admin"), admin},
             {QStringLiteral("files"), QJsonArray::fromStringList(files)}};
+    if (!halves.isEmpty())
+        object.insert(QStringLiteral("halves"), QJsonArray::fromStringList(halves));
     if (!card.isEmpty())
         object.insert(QStringLiteral("card"), card);
     if (!query.isEmpty())

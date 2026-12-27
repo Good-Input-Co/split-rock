@@ -127,11 +127,17 @@ How that holds:
   program, but the one command it was on can still be finishing, such as the
   move of a large file. Everything a change starts carries the change's id in
   its environment, and everything that puts one back a mark of its own. Core
-  waits up to 20 seconds for it, and then stops it.
+  waits for it, and stops it once it has stood still for 20 seconds. A copy
+  that still grows isn't standing still.
+- **Half a file never has the file's name.** To another drive a file has to be
+  copied. Until all of it is there it is called `.split-rock-` and 16 letters
+  and digits, then `.part`, and the first one is removed last. What is left of
+  a copy that was stopped is deleted. A move in ordinary use is stopped only
+  after 2 minutes without getting anywhere, however long it takes in all.
 - **The next model is told what is settled**, and any of it asked for again is
   refused.
-- **Not kept**: a job another program asked for, and one whose words hold a
-  password or a key. Closing the window stops those, once the step being made
+- **Not kept**: a job another program asked for, one whose words hold a
+  password or a key, and an answer that has one in it. Closing the window stops those, once the step being made
   is finished.
 
 ## The model a computer gets

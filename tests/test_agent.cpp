@@ -955,6 +955,18 @@ private Q_SLOTS:
         QCOMPARE(run(QStringLiteral("a, please"), {}), 1);
         QCOMPARE(QFileInfo(dir.filePath(QStringLiteral("jobs"))).permissions() & (QFile::ReadGroup | QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther), QFile::Permissions());
 
+        // Nor is an answer with one in it, though the job is.
+        {
+            Table answer({finish("answered", QStringLiteral("The password is hunter22"))});
+            answer.job.keepIn(&kept);
+            answer.job.prepare(1, QStringLiteral("what is on the router"), {});
+            answer.job.leave(1);
+            answer.job.start(1, QStringLiteral("what is on the router"));
+            QVERIFY(answer.ended());
+            QCOMPARE(kept.all().first().state, QStringLiteral("ended"));
+            QVERIFY(kept.all().first().result.value(QStringLiteral("text")).toString().startsWith(QStringLiteral("The answer has what looks like")));
+        }
+
         // A step that can't be written down isn't made.
         Table t({called({setting("a")}), showPlan(), finish("done", QString())});
         QTemporaryDir gone;
@@ -1146,6 +1158,11 @@ private Q_SLOTS:
         // that it can't move a file after the person has said no.
         QTest::newRow("the second still going") << QStringLiteral("b") << QStringLiteral("sleep 2") << 1 << 2;
         QTest::newRow("the second never done") << QStringLiteral("b") << QStringLiteral("sleep 4") << 1 << 1;
+        // On its way to another drive, which mv alone can't do in one go. The
+        // copy takes far longer than Core's patience, and is waited for while
+        // it grows. One that stands still is stopped, and no half is left.
+        QTest::newRow("the second still being copied") << QStringLiteral("b") << QStringLiteral("copy 1 2 3 4 5 6 7 8") << 1 << 2;
+        QTest::newRow("the second copy standing still") << QStringLiteral("b") << QStringLiteral("copy") << 1 << 1;
     }
     void aMoveCutOffPartway()
     {
@@ -1159,8 +1176,18 @@ private Q_SLOTS:
         for (const char *name : {"a.pdf", "b.pdf", "c.pdf"})
             put(QStringLiteral("Downloads/") + QLatin1String(name), name);
         const QString folder = at(QStringLiteral("stand-in"));
-        put(QStringLiteral("stand-in/mv"), "#!/bin/sh\ncase \"$*\" in *Downloads/" + file.toUtf8() + ".pdf*Papers*) echo > '" + at(QStringLiteral("stuck")).toUtf8() + "'; " + stuck.toUtf8() + " ;; esac\nexec /usr/bin/mv \"$@\"\n");
-        QFile::setPermissions(folder + QStringLiteral("/mv"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const bool copied = stuck.startsWith(QLatin1String("copy"));
+        const QByteArray mark = "echo > '" + at(QStringLiteral("stuck")).toUtf8() + "'; ";
+        const QByteArray which = "#!/bin/sh\ncase \"$*\" in *Downloads/" + file.toUtf8() + ".pdf*Papers*) ";
+        put(QStringLiteral("stand-in/mv"), which + (copied ? QByteArray("exit 1") : mark + stuck.toUtf8()) + " ;; esac\nexec /usr/bin/mv \"$@\"\n");
+        // Its last word but one is the file, and its last the half copy.
+        put(QStringLiteral("stand-in/cp"), which + "for half; do :; done; echo > \"$half\"; " + mark + "for n in" + stuck.mid(4).toUtf8()
+                + "; do sleep 0.4; echo >> \"$half\"; done; " + (stuck == QLatin1String("copy") ? "sleep 60" : ":") + " ;; esac\nexec /usr/bin/cp \"$@\"\n");
+        for (const char *name : {"/mv", "/cp"})
+            QFile::setPermissions(folder + QLatin1String(name), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const auto halves = [this] {
+            return QDir(at(QStringLiteral("Papers"))).entryList({QStringLiteral(".split-rock-*")}, QDir::Files | QDir::Hidden).size();
+        };
         const KeptJobs kept(at(QStringLiteral(".jobs")));
         const auto there = [this] { return int(QDir(at(QStringLiteral("Papers"))).entryList(QDir::Files).size()); };
         const QByteArray before = qgetenv("PATH");
@@ -1176,6 +1203,7 @@ private Q_SLOTS:
             QVERIFY(job->yes(1, planned.first().at(1).toMap().value(QStringLiteral("token")).toString()));
             QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(at(QStringLiteral("stuck"))) && there() == moved, 10000);
             qputenv("PATH", before);
+            QCOMPARE(halves(), copied ? 1 : 0);
             // The program is gone, with what it was running.
             job.reset();
             m_hands.reset();
@@ -1183,7 +1211,7 @@ private Q_SLOTS:
         }
         m_runner = std::make_unique<ChangeRunner>(at(QStringLiteral(".changes")));
         // Longer than the one that ends, and shorter than those that don't.
-        m_runner->setPatience(found > moved ? 20000 : 500);
+        m_runner->setPatience(found > moved && !copied ? 20000 : 1000);
         QCOMPARE(m_runner->records().size(), 1);
         QCOMPARE(m_runner->records().first().status, QStringLiteral("making"));
         Eyes::Setup setup;
@@ -1201,6 +1229,7 @@ private Q_SLOTS:
         QVERIFY(job.pickUp(1, kept.all().first()));
         QTRY_COMPARE_WITH_TIMEOUT(planned.size(), 1, 10000);
         QCOMPARE(there(), found);
+        QCOMPARE(halves(), 0);
         if (file == QLatin1String("b")) {
             QTest::qWait(4500);
             QCOMPARE(there(), found);
@@ -1550,6 +1579,8 @@ private Q_SLOTS:
         const QString folder = at(QStringLiteral("stand-in"));
         put(QStringLiteral("stand-in/mv"), "#!/bin/sh\ncase \"$*\" in *Downloads/c.pdf*Papers*) echo 'the drive is full' >&2; exit 1 ;; esac\nexec /usr/bin/mv \"$@\"\n");
         QFile::setPermissions(folder + QStringLiteral("/mv"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        put(QStringLiteral("stand-in/cp"), "#!/bin/sh\necho 'the drive is full' >&2; exit 1\n");
+        QFile::setPermissions(folder + QStringLiteral("/cp"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         const QByteArray before = qgetenv("PATH");
         qputenv("PATH", folder.toUtf8() + ':' + before);
         const Made made = make(step);

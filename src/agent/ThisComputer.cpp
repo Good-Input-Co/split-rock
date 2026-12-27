@@ -706,10 +706,10 @@ void ThisComputersHands::settleNow(const Step &step, const QString &ref, const s
             made = there == takes.size() && there > 0;
             some = there > 0;
         }
-        m_runner->settle(ref, made, [done, made, some, setting, count, notMade](const std::optional<ChangeRunner::Record> &settled) {
+        m_runner->settle(ref, made, [done, made, some, setting, one = takes.size() == 1, count, notMade](const std::optional<ChangeRunner::Record> &settled) {
             const QString back = settled && settled->canUndo() ? settled->id : QString();
             if (made)
-                done({QStringLiteral("done"), setting ? QStringLiteral("It was cut off, and it had been made.") : QStringLiteral("It was cut off, and every file had been moved."), back});
+                done({QStringLiteral("done"), setting ? QStringLiteral("It was cut off, and it had been made.") : one ? QStringLiteral("It was cut off, and the file had been moved.") : QStringLiteral("It was cut off, and every file had been moved."), back});
             else if (some)
                 done({QStringLiteral("partly"), QStringLiteral("It was cut off partway: %1.").arg(count), back});
             else

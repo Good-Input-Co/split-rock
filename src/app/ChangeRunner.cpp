@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <csignal>
 
+#include <sys/syscall.h>
 #include <unistd.h>
 
 namespace splitrock {
@@ -42,10 +43,16 @@ QString backOf(const QString &id)
     return id + QStringLiteral("/back");
 }
 
+bool isMarked(pid_t pid, const QString &id)
+{
+    // Another person's can't be read.
+    QFile environment(QStringLiteral("/proc/%1/environ").arg(pid));
+    return environment.open(QIODevice::ReadOnly) && environment.readAll().split('\0').contains(QByteArray(Mark) + '=' + id.toUtf8());
+}
+
 // The person's programs that a change started and that are still running.
 QList<pid_t> runningFor(const QString &id)
 {
-    const QByteArray mark = QByteArray(Mark) + '=' + id.toUtf8();
     QList<pid_t> found;
     const QStringList all = QDir(QStringLiteral("/proc")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
     for (const QString &name : all) {
@@ -53,12 +60,58 @@ QList<pid_t> runningFor(const QString &id)
         const int pid = name.toInt(&number);
         if (!number || pid <= 1 || pid == getpid())
             continue;
-        // Another person's can't be read.
-        QFile environment(QStringLiteral("/proc/%1/environ").arg(pid));
-        if (environment.open(QIODevice::ReadOnly) && environment.readAll().split('\0').contains(mark))
+        if (isMarked(pid, id))
             found.append(pid);
     }
     return found;
+}
+
+// Ends what a change left running.
+void endAll(const QString &id)
+{
+    for (const pid_t pid : runningFor(id)) {
+        // Held, and looked at again, so that a number given to another program
+        // in between isn't the one that is ended.
+        const int held = static_cast<int>(::syscall(SYS_pidfd_open, pid, 0));
+        if (held < 0)
+            continue;
+        if (isMarked(pid, id))
+            ::syscall(SYS_pidfd_send_signal, held, SIGKILL, nullptr, 0);
+        ::close(held);
+    }
+}
+
+// Whether a change that moves files is getting anywhere: its unfinished copies
+// grow or go, or what it runs waits on a drive.
+class Progress
+{
+public:
+    bool moved(const QString &id, const QStringList &halves)
+    {
+        QByteArray now;
+        for (const QString &half : halves)
+            now += QByteArray::number(QFileInfo(half).exists() ? QFileInfo(half).size() : -1) + ' ';
+        const bool changed = now != std::exchange(m_was, now);
+        return changed || std::ranges::any_of(runningFor(id), [](pid_t pid) {
+            QFile stat(QStringLiteral("/proc/%1/stat").arg(pid));
+            if (!stat.open(QIODevice::ReadOnly))
+                return false;
+            // The state follows the name, which can hold anything.
+            const QByteArray line = stat.readAll();
+            return line.mid(line.lastIndexOf(')') + 2, 1) == "D";
+        });
+    }
+
+private:
+    QByteArray m_was;
+};
+
+void clear(const QStringList &halves)
+{
+    for (const QString &half : halves) {
+        if (ChangeProposal::isHalf(half) && QFileInfo(half).isFile())
+            QFile::remove(half);
+    }
 }
 
 // The T keeps the digits in short runs, so the notebook's check for card
@@ -143,6 +196,11 @@ ChangeRunner::Record ChangeRunner::Record::fromJson(const QJsonObject &object)
     r.made = QDateTime::fromString(object.value(QStringLiteral("made")).toString(), Qt::ISODate).toLocalTime();
     r.proposal = ChangeProposal::fromJson(QJsonDocument(object.value(QStringLiteral("proposal")).toObject()).toJson())
                      .value_or(ChangeProposal{});
+    // Only here: an assistant's own proposal has none.
+    for (const QJsonValue &half : object.value(QStringLiteral("proposal")).toObject().value(QStringLiteral("halves")).toArray()) {
+        if (ChangeProposal::isHalf(half.toString()))
+            r.proposal.halves.append(half.toString());
+    }
     r.status = object.value(QStringLiteral("status")).toString();
     r.exitCode = object.value(QStringLiteral("exitCode")).toInt(-1);
     r.output = object.value(QStringLiteral("output")).toString();
@@ -441,7 +499,7 @@ QString ChangeRunner::make(const ChangeProposal &change, const std::function<boo
             stopSystemBus();
             Q_EMIT made(record);
         });
-    }, record.id);
+    }, record.id, change.halves);
     return record.id;
 }
 
@@ -530,31 +588,36 @@ bool ChangeRunner::undo(const QString &id, QString *error)
             } else {
                 finish(exitCode == 0, output);
             }
-        }, backOf(r.id));
+        }, backOf(r.id), r.proposal.halves);
     return true;
 }
 
 void ChangeRunner::whenOver(const QString &id, bool puttingBack, const std::function<void()> &then)
 {
     const QString mark = puttingBack ? backOf(id) : id;
+    const std::optional<Record> found = id.isEmpty() ? std::nullopt : record(id);
+    const QStringList halves = found ? found->proposal.halves : QStringList();
     if (id.isEmpty() || runningFor(mark).isEmpty()) {
+        clear(halves);
         then();
         return;
     }
     auto *watch = new QTimer(this);
     watch->setInterval(200);
-    connect(watch, &QTimer::timeout, this, [this, watch, mark, then, since = QDeadlineTimer(m_patience)] {
-        const QList<pid_t> left = runningFor(mark);
-        if (!left.isEmpty()) {
-            if (since.hasExpired()) {
-                for (const pid_t pid : left)
-                    ::kill(pid, SIGKILL);
-            }
+    connect(watch, &QTimer::timeout, this, [this, watch, mark, halves, then, progress = Progress(), since = QDeadlineTimer(m_patience)]() mutable {
+        if (!runningFor(mark).isEmpty()) {
+            if (progress.moved(mark, halves))
+                since.setRemainingTime(m_patience);
+            else if (since.hasExpired())
+                endAll(mark);
             return;
         }
         watch->stop();
         watch->deleteLater();
-        then();
+        clear(halves);
+        // Copied: this function goes with the timer.
+        const auto next = then;
+        next();
     });
     watch->start();
 }
@@ -691,26 +754,46 @@ void ChangeRunner::afterChange(const ChangeProposal &change, bool withCheck, std
     run({Shell, QStringLiteral("-c"), reload}, 20000, [checking](int, const QString &) { checking(); });
 }
 
-void ChangeRunner::run(const QStringList &program, int timeLimit, std::function<void(int, const QString &)> done, const QString &id)
+void ChangeRunner::run(const QStringList &program, int timeLimit, std::function<void(int, const QString &)> done, const QString &mark,
+                       const QStringList &halves)
 {
     m_process = new QProcess(this);
-    if (!id.isEmpty()) {
+    if (!mark.isEmpty()) {
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-        environment.insert(QLatin1String(Mark), id);
+        environment.insert(QLatin1String(Mark), mark);
         m_process->setProcessEnvironment(environment);
     }
     m_process->setProcessChannelMode(QProcess::MergedChannels);
     m_process->setProgram(program.first());
     m_process->setArguments(program.mid(1));
     QProcess *process = m_process;
-    connect(process, &QProcess::finished, this, [this, process, done](int exitCode, QProcess::ExitStatus status) {
+    connect(process, &QProcess::finished, this, [this, process, done, mark, halves](int exitCode, QProcess::ExitStatus status) {
         QString output = QString::fromUtf8(process->readAll()).trimmed();
         if (process->property("timedOut").toBool())
             output += QStringLiteral("%1Stopped: it was still running when its time was up.")
                           .arg(output.isEmpty() ? QString() : QStringLiteral("\n"));
-        m_process = nullptr;
-        process->deleteLater();
-        done(status == QProcess::NormalExit ? exitCode : -1, output);
+        const auto over = [this, process, done, output, code = status == QProcess::NormalExit ? exitCode : -1] {
+            m_process = nullptr;
+            process->deleteLater();
+            done(code, output);
+        };
+        if (halves.isEmpty() || !process->property("timedOut").toBool()) {
+            over();
+            return;
+        }
+        // Its shell is gone, and the copy it was on may not be. Nothing is
+        // said of the change before that is over and its half copy cleared.
+        auto *last = new QTimer(process);
+        connect(last, &QTimer::timeout, process, [last, mark, halves, over] {
+            if (!runningFor(mark).isEmpty()) {
+                endAll(mark);
+                return;
+            }
+            last->stop();
+            clear(halves);
+            over();
+        });
+        last->start(50);
     });
     connect(process, &QProcess::errorOccurred, this, [this, process, done](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)
@@ -727,6 +810,16 @@ void ChangeRunner::run(const QStringList &program, int timeLimit, std::function<
         process->setProperty("timedOut", true);
         process->kill();
     });
+    if (!halves.isEmpty()) {
+        // One that moves files has as long as it takes, while it gets
+        // anywhere: a large film on its way to a slow drive is no fault.
+        auto *watch = new QTimer(process);
+        connect(watch, &QTimer::timeout, limit, [limit, mark, halves, progress = Progress()]() mutable {
+            if (limit->isActive() && progress.moved(mark, halves))
+                limit->start();
+        });
+        watch->start(std::min(1000, timeLimit / 4));
+    }
     connect(process, &QProcess::started, limit, [limit, timeLimit] { limit->start(timeLimit); });
     process->start();
     process->closeWriteChannel();

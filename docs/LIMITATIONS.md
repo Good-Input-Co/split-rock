@@ -31,8 +31,9 @@ What Split Rock does not do yet, and what it will not do.
   yet on a person's computer.
 - A job that was cut off is offered again when Ask Core opens. Nothing says so
   at the next sign-in, and a change cut off in the middle isn't in What changed
-  until then. A large file being copied to another drive at that moment may
-  leave part of itself there; the original stays where it was.
+  until then. If the computer is shut down while a large file is being
+  copied to another drive, a hidden part of it stays there until Ask Core
+  opens; the original stays where it was.
 - Ask's front desk was tuned on Qwen3 4B. Its questions have been run on
   Qwen3.5 4B, not yet on the two larger models.
 - A job can put back only what Core changed. For any other change it points to

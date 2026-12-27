@@ -532,7 +532,9 @@ as the administrator (see "No card runs a command as the administrator"); the
 person's own files named in `files` are copied aside first. Each change is kept
 with its outcome in Split Rock's own storage and written under Changes in
 `This computer.md`, and the assistant is told how it went. A change still
-running after two minutes is stopped and recorded as not done. The assistant is told
+running after two minutes is stopped and recorded as not done, except one of
+Core's own that moves files, which has as long as its copying goes on. The
+assistant is told
 that its sandbox cannot see the person's windows or running programs, so it asks
 the person whether something they can only see worked. Its sandbox cannot reach
 the running desktop either, so Split Rock runs the proposal's `check` as the

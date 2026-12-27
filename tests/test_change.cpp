@@ -503,6 +503,47 @@ private Q_SLOTS:
         QVERIFY(!runner.busy());
     }
 
+    // One that moves files has as long as its copy grows. When that stands
+    // still it is stopped, and nothing says how it went before the copy itself
+    // is over and what there is of it cleared.
+    void aCopyThatGrowsIsNotStopped()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ChangeRunner runner(dir.filePath(QStringLiteral("changes")));
+        runner.setTimeLimit(800);
+        QSignalSpy made(&runner, &ChangeRunner::made);
+        ChangeProposal change;
+        change.title = QStringLiteral("Move");
+        const QString half = ChangeProposal::halfOf(QStringLiteral("/film"), dir.path());
+        QVERIFY(ChangeProposal::isHalf(half));
+        change.halves = {half};
+        change.command = QStringLiteral("for n in 1 2 3 4 5 6 7 8; do sleep 0.3; echo >> '%1'; done; rm '%1'").arg(half);
+        runner.make(change);
+        QTRY_COMPARE_WITH_TIMEOUT(made.size(), 1, 10000);
+        QCOMPARE(made.last().first().value<ChangeRunner::Record>().status, QStringLiteral("done"));
+
+        // The one doing the copying has outlived its shell.
+        const QString late = dir.filePath(QStringLiteral("late"));
+        change.command = QStringLiteral("echo > '%1'; (sleep 4; echo > '%2') && true").arg(half, late);
+        runner.make(change);
+        QTRY_COMPARE_WITH_TIMEOUT(made.size(), 2, 10000);
+        const auto record = made.last().first().value<ChangeRunner::Record>();
+        QCOMPARE(record.status, QStringLiteral("failed"));
+        QVERIFY(record.output.contains(QStringLiteral("Stopped")));
+        QVERIFY(!QFileInfo::exists(half));
+        QTest::qWait(3500);
+        QVERIFY(!QFileInfo::exists(late));
+
+        // It is in the record, and only ever a name of Core's own.
+        QCOMPARE(runner.record(record.id)->proposal.halves, QStringList{half});
+        for (const char *other : {"/files/film.mkv", "/files/.split-rock-0123.part", "/files/.split-rock-0123456789abcdef.part/film.mkv", ".split-rock-0123456789abcdef.part"})
+            QVERIFY2(!ChangeProposal::isHalf(QLatin1String(other)), other);
+        QJsonObject said = change.toJson();
+        QVERIFY(said.contains(QStringLiteral("halves")));
+        QVERIFY(ChangeProposal::fromJson(QJsonDocument(said).toJson())->halves.isEmpty());
+    }
+
     // Whatever brings it, a proposal that reaches for the administrator is
     // never made, and nothing runs.
     void aCardNeverRunsAsTheAdministrator()
