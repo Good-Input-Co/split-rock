@@ -106,7 +106,8 @@ Files lying loose in the home folder, outside any other, are an item of their
 own. A folder at its top that is a link isn't followed: `look` names it under
 `linked`. Programs' own hidden folders and AppData never come (`apart`), and
 what is on a Windows drive outside the person's folder is only named
-(`elsewhere`). A desktop file never comes able to run.
+(`elsewhere`). What someone kept in a folder that
+stays, such as Contacts, is said in `stays` too. A desktop file never comes able to run.
 
 A file gets its name only once all of it is on this computer's drive, many at a
 time, and nothing is called done before that. A power cut leaves no empty file
@@ -135,6 +136,7 @@ Windows is the main case. Besides the folders:
 | What | How it comes |
 | --- | --- |
 | Bookmarks from Chrome, Edge, Brave, Vivaldi, Opera and Firefox | A page in Documents that any browser imports |
+| Internet Explorer's Favorites | The same kind of page |
 | Sticky Notes | Notes in Gooseberry's own folder |
 | Fonts the person added | Their fonts here, under "From Windows" |
 | Dark or light | The look, asked of Shuffle's own setup |
