@@ -106,8 +106,10 @@ Files lying loose in the home folder, outside any other, are an item of their
 own. A folder at its top that is a link isn't followed: `look` names it under
 `linked`. Programs' own hidden folders and AppData never come (`apart`), and
 what is on a Windows drive outside the person's folder is only named
-(`elsewhere`). What someone kept in a folder that
-stays, such as Contacts, is said in `stays` too. A desktop file never comes able to run.
+(`elsewhere`). What someone kept in a folder that stays,
+such as Contacts, is said in `stays` too. Where OneDrive keeps Documents under
+Windows' own language, Windows' settings say which folder it is. A desktop file
+never comes able to run.
 
 A file gets its name only once all of it is on this computer's drive, many at a
 time, and nothing is called done before that. A power cut leaves no empty file
