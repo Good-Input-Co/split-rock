@@ -2436,7 +2436,11 @@ class Projects:
         return self.kept.get(self.key(path))
 
     def __setitem__(self, path, target):
-        self.kept[self.key(path)] = target
+        if self.kept.get(self.key(path)) != target:
+            self.kept[self.key(path)] = target
+            # At once: after a power cut it is what tells this project, half
+            # here, from another of its name.
+            write_text(PROJECTS, json.dumps(self.kept))
 
 
 def words(size):
