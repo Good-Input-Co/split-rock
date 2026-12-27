@@ -362,6 +362,14 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
     QStringList makes;
     for (QString at = to; at != m_setup.home && !QFileInfo::exists(at); at = QFileInfo(at).path())
         makes.prepend(at);
+    // Asked to rename a file, a small model gives the new name as the folder,
+    // and the file would end up inside a folder that is called like a file.
+    if (const QString ending = QFileInfo(to).suffix(); !makes.isEmpty() && !ending.isEmpty()) {
+        for (const QString &name : std::as_const(names)) {
+            if (QFileInfo(name).suffix().compare(ending, Qt::CaseInsensitive) == 0)
+                return refuse(QStringLiteral("There is no folder called %1, and a file can't be given a new name here. If that is what was asked for, say that it can't be done.").arg(said(to)));
+        }
+    }
 
     ChangeProposal p;
     p.why = QStringLiteral("You asked for it.");

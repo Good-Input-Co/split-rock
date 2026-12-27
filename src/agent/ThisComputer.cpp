@@ -209,7 +209,12 @@ QJsonValue Eyes::overview(const QVariant &sees) const
         const QString id = seen.value(QStringLiteral("id")).toString();
         if (id == QLatin1String("settings") || id == QLatin1String("focus") || !seen.value(QStringLiteral("on")).toBool())
             continue;
-        now.insert(seen.value(QStringLiteral("title")).toString().toLower(), seen.value(QStringLiteral("value")).toString());
+        QString says = seen.value(QStringLiteral("value")).toString();
+        // Only how many, so a model that isn't told where to look guesses.
+        static const QRegularExpression some(QStringLiteral("^[1-9][0-9]* problems?$"));
+        if (id == QLatin1String("health") && some.match(says).hasMatch())
+            says += QStringLiteral(". health_check says what");
+        now.insert(seen.value(QStringLiteral("title")).toString().toLower(), says);
     }
     // The battery, as the kernel says it.
     for (const QString &name : QDir(QStringLiteral("/sys/class/power_supply")).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {

@@ -169,13 +169,14 @@ class CoreStandIn : public QObject
     Q_CLASSINFO("D-Bus Interface", "io.github.carlsonjm.SplitRock.Core")
 
 public:
-    QList<QVariantMap> changes;
+    QList<QVariantMap> changes, sees;
     QStringList back, undone;
     bool works = true;
     int notYet = 0;
 
 public Q_SLOTS:
     QList<QVariantMap> History() { return changes; }
+    QList<QVariantMap> Sees() { return sees; }
     bool PutBack(const QStringList &ids)
     {
         back += ids;
@@ -1334,6 +1335,17 @@ private Q_SLOTS:
         QCOMPARE(settle(back, QStringLiteral("core")).went, QStringLiteral("unsure"));
         QVERIFY(core.back.isEmpty());
 
+        // "1 problem" says where to read which one it is.
+        const auto health = [&](const char *says) {
+            core.sees = {{{QStringLiteral("id"), QStringLiteral("health")}, {QStringLiteral("title"), QStringLiteral("Health")}, {QStringLiteral("on"), true}, {QStringLiteral("value"), QLatin1String(says)}}};
+            QJsonValue now;
+            m_eyes->look(QStringLiteral("core_overview"), {}, [&now](const QJsonValue &seen) { now = seen; });
+            [&] { QTRY_VERIFY(!now.isNull()); }();
+            return now.toObject().value(QStringLiteral("health")).toString();
+        };
+        QCOMPARE(health("1 problem"), QStringLiteral("1 problem. health_check says what"));
+        QCOMPARE(health("All good"), QStringLiteral("All good"));
+
         // A note: only the very same words are it.
         BrokerStandIn broker;
         QVERIFY(bus.registerObject(QStringLiteral("/Broker"), &broker, QDBusConnection::ExportAllSlots));
@@ -1446,6 +1458,27 @@ private Q_SLOTS:
         t.job.start(1, QStringLiteral("bigger pointer"));
         QTRY_COMPARE(t.plans, 1);
         QCOMPARE(t.plan.value(QStringLiteral("steps")).toList().size(), 1);
+    }
+
+    // A new name isn't a folder: "rename beach.jpg to lake.jpg" once put the
+    // picture inside a new folder called lake.jpg.
+    void aNewNameIsNotAFolder()
+    {
+        openHome();
+        for (const char *name : {"beach.jpg", "lease.pdf"})
+            put(QStringLiteral("Downloads/") + QLatin1String(name));
+        put(QStringLiteral("Old.jpg/dog.jpg"));
+        const Changes changes({QStringLiteral(PROJECT_DIR "/skills/plasma"), m_home->path()});
+        const auto why = [&changes](const char *match, const char *to) {
+            return changes.move(QStringLiteral("Downloads"), QLatin1String(match), QLatin1String(to)).refused;
+        };
+        QVERIFY(why("beach.jpg", "Downloads/lake.jpg").contains(QStringLiteral("new name")));
+        QVERIFY(why("*", "Pictures/Lake.JPG").contains(QStringLiteral("new name")));
+        // A folder that is there, whatever it is called, and a new one that
+        // only has a dot in it.
+        QCOMPARE(why("beach.jpg", "Old.jpg"), QString());
+        QCOMPARE(why("beach.jpg", "Trip 1.5"), QString());
+        QCOMPARE(why("lease.pdf", "Papers"), QString());
     }
 
     // Files the person's words don't name are asked about once, before a plan

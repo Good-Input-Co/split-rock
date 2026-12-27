@@ -85,7 +85,7 @@ them, before the model is asked anything.
 | Step | What it does | Put back |
 | --- | --- | --- |
 | A setting | Light or dark, the pointer's look and size, what opens at sign-in, the power profile | From the window, or What changed |
-| Moving files | By name or pattern, up to 100, between the person's own folders. Never replaces a file | The same |
+| Moving files | By name or pattern, up to 100, between the person's own folders. Never replaces a file, and never renames one | The same |
 | A new note | Shown whole in the plan | In Notes |
 | Putting back an earlier change | One Core made, as the person, or a setting it found changed, through its own `PutBack` (`CORE.md`). One that needs a password goes back from What changed | The same |
 | Opening a layout, or a Helper | Installing, removing, updating and clearing space stay with the Helpers, each with its own yes | |
