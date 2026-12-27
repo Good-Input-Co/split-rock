@@ -19,12 +19,20 @@ installed=(
     /usr/share/dbus-1/services/io.github.carlsonjm.splitrock.Broker.service
     /usr/lib/systemd/user/split-rock-core.service
     /etc/xdg/autostart/io.github.carlsonjm.splitrock.Core.desktop
+    /usr/share/applications/io.github.carlsonjm.SplitRock.Settings.desktop
+    /usr/lib/systemd/system/split-rock-register.service
+    /usr/lib/udev/rules.d/90-split-rock-bring.rules
+    /usr/share/dbus-1/system-services/io.github.carlsonjm.splitrock.Register.service
+    /usr/share/dbus-1/system.d/io.github.carlsonjm.splitrock.Register.conf
+    /usr/share/polkit-1/actions/io.github.carlsonjm.splitrock.admin.policy
+    /usr/share/polkit-1/actions/io.github.carlsonjm.splitrock.protector.policy
 )
 folders=(
     /usr/lib/split-rock
     /usr/share/split-rock/guide/plasma
     /usr/share/split-rock/tour/plasma
     /usr/share/split-rock/skills/plasma
+    /usr/share/split-rock/protector
 )
 # And whatever the build folder's list adds, from a build newer than this list.
 if [[ -f $manifest ]]; then
@@ -63,6 +71,11 @@ if ((${#present[@]} == 0)) && [[ -z ${removed_by_key:-} ]]; then
     exit 1
 fi
 if ((${#present[@]} > 0)); then
+    # The register runs for the whole computer; it ends before its program goes.
+    if [[ " ${present[*]} " == *" /usr/lib/systemd/system/split-rock-register.service "* ]]; then
+        sudo systemctl stop split-rock-register.service >/dev/null 2>&1 || true
+        stopped_register=true
+    fi
     sudo rm -rf -- "${present[@]}"
 fi
 # The folders install.sh made for Split Rock's own files, once empty.
@@ -77,6 +90,9 @@ systemctl --user stop split-rock-core.service >/dev/null 2>&1 || true
 pkill -x -u "$(id -u)" split-rock-ask >/dev/null 2>&1 || true
 pkill -x -u "$(id -u)" split-rock-broker >/dev/null 2>&1 || true
 pkill -x -u "$(id -u)" split-rock-core >/dev/null 2>&1 || true
+if [[ -n ${stopped_register:-} ]]; then
+    sudo systemctl daemon-reload >/dev/null 2>&1 || true
+fi
 systemctl --user daemon-reload >/dev/null 2>&1 || true
 kbuildsycoca6 >/dev/null 2>&1 || true
 
