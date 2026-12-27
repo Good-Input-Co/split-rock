@@ -1949,3 +1949,26 @@ decided this on 26 December.
 
 Rejected: shipping it on a reading of the terms, which could break people's
 sign-in later or put their accounts at risk.
+
+## Mail borrows the model, and gets a number
+
+Mail's look through its trash uses the model Core has (`READING.md`). It hands over one
+stretch of one email at a time and gets a number, never words the model made up. The
+sentence shown is the email's own, checked in code.
+
+Why: anyone can write an email. A model that only gives a number has nothing to be
+talked into. On 23 new questions over 583 made-up
+emails, Qwen3.5 4B found the right one for 13 of the 15 that had one, and showed nothing
+for 5 of the 8 that had none.
+
+Rejected: letting the model answer in words about someone's mail, or move mail; a second
+large model in Mail; asking it for more words to search by, which missed emails that said
+the same thing another way.
+
+## A small second model, offered with the first look
+
+Finding by meaning needs a model of another kind, Qwen3 Embedding 0.6B (639 MB). It is
+offered only by what needs it, in one ask with Ask's own model when both are missing.
+
+Rejected: EmbeddingGemma, half the size and as good, for its licence's conditions; reading
+every email with the large model, which takes minutes for each question.

@@ -22,6 +22,7 @@ Paths are from the repository root.
 | `docs/REPORT.md` | Report a problem: what it asks, what it saves, and what holds |
 | `docs/ASK.md` | Ask on this computer: the front desk in front of the model, its download, its fence and its bus interface; and Codex, for the bigger questions, in its own window |
 | `docs/AGENT.md` | Core's jobs: what the model may look at and put in a plan, the yes, which model a computer gets, Ask Core's window and its bus interface |
+| `docs/READING.md` | Core's model, lent to Mail to look through its trash: what goes in, what comes out, who goes first and its bus interface |
 | `docs/REGISTER.md` | The register: the system service that runs the Helpers' jobs before sign-in and keeps one record; and Protector, its watch |
 | `docs/BRING.md` | Bringing files and a desktop setup over from another system: what comes, what never does, and what holds |
 | `docs/BROKER.md` | The broker: the models for the Good Input apps that ask, such as Mail, what holds, and its bus interface |

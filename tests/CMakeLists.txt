@@ -111,6 +111,14 @@ target_compile_definitions(test_ask PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}")
 add_test(NAME test_ask COMMAND ${DBUS_RUN_SESSION}
     --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_ask>)
 set_tests_properties(test_ask PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 60)
+
+# The model lent to Mail, on the same kind of bus.
+add_executable(test_reading test_reading.cpp)
+target_link_libraries(test_reading PRIVATE splitrock_reading Qt6::Test)
+target_compile_definitions(test_reading PRIVATE PROJECT_DIR="${PROJECT_SOURCE_DIR}")
+add_test(NAME test_reading COMMAND ${DBUS_RUN_SESSION}
+    --config-file=${CMAKE_CURRENT_SOURCE_DIR}/bus/private-bus.conf -- $<TARGET_FILE:test_reading>)
+set_tests_properties(test_reading PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMENT}" TIMEOUT 60)
 # The Health check's Battery row, against a power supply folder of its own and
 # a stand-in UPower on a bus of its own.
 add_executable(test_battery test_battery.cpp)

@@ -164,6 +164,11 @@ All are open models under the Apache 2.0 licence. Tap **Download** and it comes 
 `~/.local/share/split-rock/models`. A download that stops carries on where it
 left off. Until it is there, Ask still points you to the Helper that fits.
 
+Good Input Mail can borrow the same model to look for good mail hiding in its trash,
+when you ask in Shuffle's corner. That needs one small model more, **Qwen3 Embedding
+0.6B**, 639 MB, also under Apache 2.0, and asks first. Nothing about your mail leaves
+the computer.
+
 If you'd rather not download it, tap **Codex only**: your questions then go to
 OpenAI's Codex, online, on your own ChatGPT plan, and only when you tap **Ask
 Codex**. To change your mind, open **Split Rock Settings** from the app

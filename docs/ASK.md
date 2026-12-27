@@ -132,7 +132,8 @@ and A question about this computer is answered, not refused):
 - It downloads only when a surface asks with `DownloadModel`, after the
   person's tap, into `split-rock/models` in the person's data folder. A
   download that stops carries on where it stopped.
-- `RemoveModel` deletes it again.
+- `RemoveModel` deletes it again, and with it the small one Mail borrows
+  (`READING.md`).
 - The model runs on a graphics chip with room for it, and on the processor
   otherwise. Intel's older built-in graphics (HD, UHD and Iris) are never
   used: llama.cpp's Vulkan on them mixed questions together and doubled
