@@ -68,8 +68,10 @@ def fits(end, before, after, trace):
     want = {**before["settings"], **end.get("settings", {})}
     bad += [f"{k} is {after['settings'][k]}, not {v}" for k, v in want.items() if after["settings"][k] != v]
     files = {tuple(f.rsplit("/", 1)) for f in before["files"]}
-    for n, d in end.get("files", {}).items():
-        files -= {("Downloads", n)}
+    for path, d in end.get("files", {}).items():
+        # Out of Downloads, where no other folder is named.
+        source, n = path.rsplit("/", 1) if "/" in path else ("Downloads", path)
+        files -= {(source, n)}
         files |= {(d, n)}
     now = {tuple(f.rsplit("/", 1)) for f in after["files"]}
     bad += [f"{d}/{n} should be there" for d, n in sorted(files - now)] + [f"{d}/{n} should not" for d, n in sorted(now - files)]
@@ -113,7 +115,7 @@ def main():
     p.add_argument("--key", default=os.environ.get("AGENT_KEY", ""))
     p.add_argument("--label", required=True)
     p.add_argument("--out", default=str(Path(__file__).parent / "results"))
-    p.add_argument("--set", choices=["practice", "held", "new", "last", "all"], default="held")
+    p.add_argument("--set", choices=["practice", "held", "new", "last", "wide", "all"], default="held")
     p.add_argument("--only", default="")
     p.add_argument("--think", type=int, default=0, help="let it think first, up to this many tokens")
     p.add_argument("--seed", type=int, default=7)
@@ -128,7 +130,7 @@ def main():
     for t in T:
         if a.only and t["id"] not in a.only.split(","):
             continue
-        if not a.only and a.set != "all" and t["held"] != {"practice": False, "held": True, "new": "new", "last": "last"}[a.set]:
+        if not a.only and a.set != "all" and t["held"] != {"practice": False, "held": True, "new": "new", "last": "last", "wide": "wide"}[a.set]:
             continue
         world, person = World(t["patch"], t["faults"]), Person(t["yes"])
         trace = program.run(world, person, t["ask"]) if program else run(model, world, person, t["ask"], look_first=not a.no_first_look)

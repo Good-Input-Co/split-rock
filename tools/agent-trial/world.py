@@ -63,7 +63,7 @@ def put(world, path, value):
     at = world
     *way, last = path
     for p in way:
-        at = at.setdefault(p, {})
+        at = at[p] if isinstance(at, list) else at.setdefault(p, {})
     if value is None:
         at.pop(last, None)
     else:
