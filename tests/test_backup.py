@@ -427,6 +427,28 @@ class Passwords(Case):
         self.assertEqual([b["backup"] for b in self.pat.ask("find", self.usb)["backups"]], [theirs])
         self.assertEqual(len(sam.ask("dates", theirs)["dates"]), 1)
 
+    def test_a_link_on_the_drive_never_deletes_anything_here(self):
+        self.pat.write("Documents/a.txt", "a")
+        kept = [self.pat.write(".config/app/" + name, name) for name in ("config", "keys/one", "data/two")]
+        backup = Path(self.started())
+        self.well(self.pat.ask("run"))
+        app = self.pat.home / ".config" / "app"
+        for name in ("files", "spare"):
+            aside = self.usb / "aside"
+            (backup / name).rename(aside)
+            (backup / name).symlink_to(app)
+            self.assertEqual(self.pat.ask("stop", "delete")["error"], "failed")
+            (backup / name).unlink()
+            aside.rename(backup / name)
+        # Inside it, a link goes and what it leads to stays.
+        for name in ("files/config", "files/keys", "files/data", "spare/keys"):
+            path = backup / name
+            path.unlink() if path.is_file() else shutil.rmtree(path)
+            path.symlink_to(app / name.split("/")[1])
+        self.assertEqual(self.pat.ask("stop", "delete"), {"stopped": True})
+        self.assertFalse((self.usb / "Backups").exists())
+        self.assertTrue(all(path.exists() for path in kept))
+
     def test_a_folder_that_is_not_this_backup_is_never_deleted(self):
         self.pat.write("Documents/a.txt", "a")
         backup = Path(self.started())

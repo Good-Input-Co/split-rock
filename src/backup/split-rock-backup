@@ -1286,9 +1286,11 @@ def stop(how=""):
 
 def refuse_not_ours(backup, note):
     """Only the folder that was made for this backup is ever deleted: straight
-    inside Backups, no link, and holding the backup this computer knows."""
+    inside Backups, no link, and holding the backup this computer knows. A drive
+    somebody else has held can have links on it that lead back to this computer."""
     base = os.path.dirname(backup)
-    if os.path.basename(base) != "Backups" or os.path.realpath(backup) != backup or about(backup).get("id") != note["id"]:
+    if os.path.basename(base) != "Backups" or os.path.realpath(backup) != backup or about(backup).get("id") != note["id"] \
+            or any(os.path.islink(os.path.join(backup, name)) for name in ("files", "spare")):
         raise Refused("failed", "The folder on the drive can't be told for sure to be this backup, so nothing was deleted. "
                       "You can stop without deleting it.")
     refuse_unwritable(backup)
@@ -1299,15 +1301,23 @@ def delete(backup):
     is still there, or can't be seen to have gone."""
     base = os.path.dirname(backup)
     drive = os.path.dirname(base)
-    was = os.stat(drive).st_dev
+    try:
+        was = os.stat(drive).st_dev
+    except OSError:
+        return backup
     # Without these it is no backup any more, should the rest be cut short:
     # nobody is offered files from half of one.
-    for name in ("about.json", os.path.join("files", "config"), "spare", os.path.join("files", "keys")):
-        path = os.path.join(backup, name)
-        try:
-            shutil.rmtree(path) if os.path.isdir(path) else os.unlink(path)
-        except OSError:
-            pass
+    for folder, name in ((backup, "about.json"), (os.path.join(backup, "files"), "config"), (backup, "spare"),
+                         (os.path.join(backup, "files"), "keys")):
+        path = os.path.join(folder, name)
+        with contextlib.suppress(OSError):
+            # Never through a link: what it leads to isn't the backup.
+            if os.path.realpath(folder) != folder:
+                continue
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
     shutil.rmtree(backup, ignore_errors=True)
     try:
         # Pulled out halfway, it isn't there to be seen either.
@@ -1441,8 +1451,11 @@ def daily():
             except Refused as refused:
                 # One that came out just now is only away.
                 if refused.why == "closed":
-                    remember(note, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-                             failed="closed")
+                    with one_at_a_time():
+                        # Unless the person has stopped backups in the meantime.
+                        if remembered() == note:
+                            remember(note, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                                     failed="closed")
                 raise
         Quiet.steps = True
         with awake(True):
