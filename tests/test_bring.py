@@ -3,7 +3,9 @@
 CachyOS lays out its drive, and a Windows one. Everything happens in folders of
 the test's own; no drive is opened."""
 import base64
+import contextlib
 import gzip
+import io
 import json
 import os
 import re
@@ -967,6 +969,32 @@ class Bring(unittest.TestCase):
             "title": "Documents and Pictures, kept somewhere else",
             "detail": "Windows had them at D:\\Documents and \\\\nas\\photos\\Pat, not on this drive. Copy what you need from there in Files."})
 
+    def test_a_drive_that_was_pulled_out_is_not_a_damaged_one(self):
+        spec = runpy.run_path(str(BRING), run_name="bring")
+        blocks = self.base / "blocks"
+        (blocks / "sda1/slaves").mkdir(parents=True)
+        (blocks / "dm-0/slaves").mkdir(parents=True)
+        (blocks / "dm-0/slaves/sda1").symlink_to(blocks / "sda1")
+        spec["Drive"].number.__globals__["BLOCKS"] = str(blocks)
+        put(self.root / "a.txt")
+        drive = spec["Drive"](str(self.root))
+        drive.disks = {}
+        drive.add("dm-0")
+        self.assertEqual(sorted(drive.disks), ["dm-0", "sda1"])
+        self.assertFalse(drive.gone())
+        drive.check()
+        # The lock over it stays a while after the drive itself went.
+        shutil.move(blocks / "sda1", blocks / "was")
+        with self.assertRaises(spec["Refused"]) as said:
+            drive.check()
+        self.assertIn("carries on from here", str(said.exception))
+        # Another drive in its place is not the same one.
+        (blocks / "sda1/slaves").mkdir(parents=True)
+        self.assertTrue(drive.gone())
+        drive.disks = {}
+        shutil.rmtree(self.root)
+        self.assertTrue(drive.gone())
+
     # ---- a drive made to do harm
 
     def test_two_files_of_one_size_and_time_both_come(self):
@@ -1082,6 +1110,46 @@ class Bring(unittest.TestCase):
         work.communicate()
         self.assertEqual(self.bring("copy", str(self.root), "test")["copied"], 1)
         self.assertEqual([p.name for p in (self.home / "Videos").iterdir()], ["a.bin"])
+
+    def test_a_name_comes_only_after_what_is_in_it(self):
+        """A power cut can leave a new name with nothing in it, so files wait
+        under names of their own until the drive has them."""
+        put(self.old / "Documents/a.txt", "one")
+        put(self.old / "Documents/deep/b.txt", "two")
+        os.utime(self.old / "Documents/deep", (1000000000, 1000000000))
+        # What such a cut left behind goes, whoever wrote it down.
+        put(self.home / "Documents/deep/.0123456789abcdef.split-rock-part", "half")
+        spec = runpy.run_path(str(BRING), run_name="bring")
+        names, said, real = spec["Copy"].settle.__globals__, [], spec["on_the_drive"]
+
+        def waited(places):
+            said.append(sorted(p.name for p in (self.home / "Documents").rglob("*") if p.is_file()))
+            real(places)
+        names.update(HOME=str(self.home), KEPT=str(self.home / ".kept"), PROJECTS=str(self.home / ".kept/projects.json"),
+                     USER_DIRS=str(self.home / "none"), on_the_drive=waited)
+        held = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, held)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            names["copy"](str(self.root), "test", ["documents"])
+        self.assertEqual(json.loads(out.getvalue().strip().split("\n")[-1])["copied"], 2)
+        self.assertTrue(said and all(re.fullmatch(r"\.[0-9a-f]{16}\.split-rock-part", n) for n in said[0]), said)
+        self.assertEqual(sorted(p.name for p in (self.home / "Documents").rglob("*")), ["a.txt", "b.txt", "deep"])
+        # The folder was here already, so its own time stays as it is now.
+        self.assertGreater((self.home / "Documents/deep").stat().st_mtime, 1000000001)
+
+    def test_folders_keep_their_time_and_a_cut_short_bring_can_be_undone(self):
+        put(self.old / "Pictures/2009/a.jpg", "one")
+        os.utime(self.old / "Pictures/2009", (1250000000, 1250000000))
+        self.bring("copy", str(self.root), "test", "pictures")
+        self.assertEqual(int((self.home / "Pictures/2009").stat().st_mtime), 1250000000)
+        path = self.old / "Videos/a.bin"
+        path.parent.mkdir()
+        path.write_bytes(os.urandom(200 * 1024 * 1024))
+        work = subprocess.Popen([str(BRING), "copy", str(self.root), "test", "videos"], stdout=subprocess.PIPE, text=True, env=self.env())
+        work.stdout.readline()
+        work.kill()
+        work.communicate()
+        self.assertEqual([b["items"] for b in self.bring("brought")["brought"]], [["Videos"], ["Pictures"]])
 
     # ---- kept on a USB drive
 

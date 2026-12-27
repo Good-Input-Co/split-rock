@@ -108,6 +108,12 @@ own. A folder at its top that is a link isn't followed: `look` names it under
 what is on a Windows drive outside the person's folder is only named
 (`elsewhere`). A desktop file never comes able to run.
 
+A file gets its name only once all of it is on this computer's drive, many at a
+time, and nothing is called done before that. A power cut leaves no empty file
+under a real name, and what it left half made goes at the next try. A drive that
+is pulled out ends the copying with `gone`, and the card asks for it again; one
+that is only damaged in places has those files listed.
+
 A name here holds 255 bytes, and Windows allows 255 letters, which in Russian or
 Japanese is two or three times that. A longer name keeps its start and its
 ending, with a mark of its own between; `Shorter names.txt`, beside each bring's
