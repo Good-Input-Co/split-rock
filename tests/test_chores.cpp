@@ -3052,6 +3052,36 @@ private Q_SLOTS:
         QVERIFY(bring->stage().isEmpty());
     }
 
+    // A drive pulled out before the copying is asked for again, never gone on
+    // with as if its things were missing.
+    void aPulledOutDriveIsAskedForAgain()
+    {
+        OldComputer old;
+        QVERIFY(old.make());
+        Helpers h;
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        const auto open = [bring] {
+            bring->openDrive(QStringLiteral("/dev/old"));
+            bring->unlock(QStringLiteral("right"));
+        };
+        open();
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(QDir().rename(old.path(QStringLiteral("drive")), old.path(QStringLiteral("out"))));
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("drives"), 15000);
+        QVERIFY2(bring->problem().contains(QStringLiteral("Connect it and start again")), qPrintable(bring->problem()));
+        QVERIFY(QDir().rename(old.path(QStringLiteral("out")), old.path(QStringLiteral("drive"))));
+        open();
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(bring->problem().isEmpty());
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
+    }
+
     // What an install saved from Windows, brought in from its USB drive, with
     // the apps that do its programs' jobs.
     void bringingThingsInFromAUsbDrive()

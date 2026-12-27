@@ -744,6 +744,12 @@ void BringOver::start()
             report(m_id, false, QStringLiteral("Bringing things over stopped"), why);
             // Back where it can be started again, which carries on.
             m_problem = why;
+            // A drive that was pulled out has to be found and opened again.
+            if (answer.value(QStringLiteral("gone")).toBool()) {
+                setStage(QStringLiteral("looking"));
+                letGo([this](bool) { find(); });
+                return;
+            }
             setStage(QStringLiteral("files"));
         });
 }
