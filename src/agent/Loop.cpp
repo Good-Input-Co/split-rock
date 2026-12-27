@@ -89,6 +89,20 @@ bool saysDone(const QString &words)
     return desk::claimsDone(words) || did.match(words).hasMatch();
 }
 
+// The sentences that say something couldn't be done, and claim nothing.
+QString saysNot(const QString &words)
+{
+    static const QRegularExpression between(QStringLiteral("(?<=[.!?])\\s+|\\n+"));
+    static const QRegularExpression cant(QStringLiteral("\\b(can(no|'|\u2019)t|can not|could(n('|\u2019)t| not)|unable to|not able to|no way to)\\b"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    QStringList kept;
+    for (const QString &sentence : words.split(between, Qt::SkipEmptyParts)) {
+        if (cant.match(sentence).hasMatch() && !saysDone(sentence))
+            kept.append(sentence.trimmed());
+    }
+    return kept.join(QLatin1Char(' '));
+}
+
 // What a refused change was about, so that a later try at the same thing
 // takes its place.
 QString about(const QString &tool, const QVariantMap &args)
@@ -441,6 +455,15 @@ void Loop::took(const Mind::Turn &given)
         show(QStringLiteral("said"));
         return;
     }
+    if (words.isEmpty() && m_made.isEmpty()) {
+        // Nothing at all is no answer.
+        fault(QStringLiteral("said nothing"));
+        m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")},
+                                      {QStringLiteral("content"), QStringLiteral("(Core) You said nothing, and nothing was done. If the person asked for a change, call the tool "
+                                                                                 "that makes it. If they asked a question, call finish with answered and say the answer.")}});
+        turn();
+        return;
+    }
     if (unlooked(words)) {
         m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + NotLooked}});
         turn();
@@ -501,6 +524,11 @@ void Loop::nextCall()
             m_doubted = true;
             result(name, refused(QStringLiteral("Nothing was changed: you added no change to a plan. If the person asked for a change, call the "
                                                 "tool that makes it. If they asked a question, finish with answered.")));
+            return;
+        }
+        if (outcome == QLatin1String("answered") && words.isEmpty() && m_plan.isEmpty() && m_made.isEmpty()) {
+            fault(QStringLiteral("said nothing"));
+            result(name, refused(QStringLiteral("Say the answer in words.")));
             return;
         }
         if (!m_plan.isEmpty() && outcome != QLatin1String("cannot")) {
@@ -731,7 +759,7 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
         // the way to it, unless it says something was done.
         if (m_leftOut.isEmpty() || (outcome == QLatin1String("answered") && !claims && !words.isEmpty())) {
             if (!claims)
-                return {outcome, words};
+                return {outcome, words.isEmpty() ? QStringLiteral("I couldn't do this. ") + nothing : words};
             // Never "done" where nothing was: its words are an answer at most.
             if (words.isEmpty())
                 return {QStringLiteral("cannot"), nothing};
@@ -765,6 +793,19 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
         line(QStringLiteral("refused"), undone.what, undone.why);
     m_changed = done || some;
     QStringList rest;
+    // The model's words never say what was done. They do say what wasn't: it
+    // may have opened a window on the way to finding out that it can't help,
+    // or answered a question besides.
+    if (done && !m_saidNo) {
+        const QString cant = saysNot(words);
+        const bool fellShort = outcome == QLatin1String("cannot") || !cant.isEmpty();
+        const bool answers = outcome == QLatin1String("cannot") || outcome == QLatin1String("answered");
+        if (const QString kept = answers && !saysDone(words) ? words : cant; !kept.isEmpty())
+            rest.append(kept);
+        else if (fellShort)
+            rest.append(QStringLiteral("Not all of what you asked for could be done."));
+        whole = whole && !fellShort;
+    }
     if (m_saidNo)
         rest.append(QStringLiteral("You said no to the rest."));
     if (!done && !some)

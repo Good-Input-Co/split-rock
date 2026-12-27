@@ -1528,6 +1528,45 @@ private Q_SLOTS:
         QCOMPARE(stuck.computer.made.size(), 2);
         QCOMPARE(stuck.outcome(), QStringLiteral("cannot"));
 
+        // Nothing at all is no answer. It is asked once more, and one that
+        // only ever says nothing ends as given up.
+        Table silent({said({}), finish("answered", QString()), finish("answered", QStringLiteral("There are three."))});
+        silent.job.start(1, QStringLiteral("how many are there"));
+        QVERIFY(silent.ended());
+        QCOMPARE(silent.outcome(), QStringLiteral("answered"));
+        QCOMPARE(silent.text(), QStringLiteral("There are three."));
+        Table mute({said({}), said({}), said({}), said({}), said({}), said({}), said({}), said({})});
+        mute.job.start(1, QStringLiteral("how many are there"));
+        QVERIFY(mute.ended());
+        QCOMPARE(mute.outcome(), QStringLiteral("gave_up"));
+        QVERIFY(!mute.text().isEmpty());
+
+        // It opened a window on the way to finding out that it can't help. What
+        // was opened isn't the end of it.
+        const Call opens{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("tidy")}}};
+        const auto after = [&opens](const char *outcome, const QString &words) {
+            Table t({called({opens}), showPlan(), finish(outcome, words)});
+            t.job.start(1, QStringLiteral("delete the note about the trip"));
+            [&t] { QTRY_COMPARE(t.plans, 1); }();
+            t.job.yes(1, t.token());
+            t.ended();
+            return std::pair{t.outcome(), t.text()};
+        };
+        const QString cant = QStringLiteral("A note can't be deleted from here.");
+        QCOMPARE(after("cannot", cant).first, QStringLiteral("partly_done"));
+        QVERIFY(after("cannot", cant).second.endsWith(cant));
+        QCOMPARE(after("answered", cant).first, QStringLiteral("partly_done"));
+        QVERIFY(after("answered", cant).second.endsWith(cant));
+        // What it says it did is still nobody's word but Core's.
+        QVERIFY(after("cannot", QStringLiteral("I've deleted the note.")).second.endsWith(QStringLiteral("Not all of what you asked for could be done.")));
+        QVERIFY(!after("answered", QStringLiteral("I've deleted the note.")).second.contains(QStringLiteral("deleted")));
+        const auto [how, text] = after("done", QStringLiteral("I have opened the window for you. ") + cant + QStringLiteral(" It is now deleted."));
+        QCOMPARE(how, QStringLiteral("partly_done"));
+        QVERIFY2(text.endsWith(QStringLiteral("\n") + cant), qPrintable(text));
+        QCOMPARE(after("done", QStringLiteral("The window is open.")).first, QStringLiteral("done"));
+        QVERIFY(after("answered", QStringLiteral("You have four notes.")).second.endsWith(QStringLiteral("You have four notes.")));
+        QCOMPARE(after("answered", QStringLiteral("You have four notes.")).first, QStringLiteral("done"));
+
         // What is done isn't done again.
         Table again({called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), said(QStringLiteral("All moved.\n\nfinish, outcome done"))});
         again.job.start(1, QStringLiteral("move my papers"));
