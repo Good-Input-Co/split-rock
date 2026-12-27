@@ -313,7 +313,28 @@ QString RecentChanges::Item::way() const
         {QStringLiteral("protector"), QStringLiteral("Protector has the rest.")},
         {QStringLiteral("ask"), QStringLiteral("There is no automatic way back for this one.")},
     };
+    if (action.isEmpty() && kind == QLatin1String("own"))
+        return undone ? QStringLiteral("You undid it, so there is nothing left to put back.")
+                      : QStringLiteral("It can't be undone from here.");
     return ways.value(action);
+}
+
+// Whether a change of the settings was written by putting one back here, or
+// by that one's Undo. nullopt where it can't be told from the values: then
+// only the time says it.
+static std::optional<bool> writtenByPutBack(const SettingsChange &change, const ChangeRunner::Record &record)
+{
+    if (!record.proposal.title.startsWith(QLatin1String("Put back")))
+        return std::nullopt;
+    const auto near = [&change](const QDateTime &at) { return at.isValid() && qAbs(at.secsTo(change.when)) <= 60; };
+    const bool made = near(record.made);
+    const bool undone = near(record.undone);
+    if (!made && !undone)
+        return false;
+    const QString wrote = SettingRows::command(change, false, QStringLiteral("split-rock"));
+    if (!wrote.startsWith(QLatin1String("kwriteconfig6 ")))
+        return std::nullopt;
+    return (made && record.proposal.command.contains(wrote)) || (undone && record.proposal.undo.contains(wrote));
 }
 
 RecentChanges::RecentChanges(QObject *parent)
@@ -863,6 +884,9 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         const bool own = std::any_of(records.cbegin(), records.cend(), [&row](const ChangeRunner::Record &record) {
             const QString touched = record.proposal.command + QLatin1Char(' ') + record.proposal.undo;
             const SettingsChange &c = row.changes.constFirst();
+            // Chosen again right after a put back, it is the person's own.
+            if (const std::optional<bool> wrote = writtenByPutBack(c, record))
+                return *wrote;
             const bool same = touched.contains(c.file)
                 || (c.file == QLatin1String("kwinoutputconfig.json") && touched.contains(QLatin1String("kscreen-doctor")))
                 || (c.file == QLatin1String("kglobalshortcutsrc") && touched.contains(QLatin1String("--set-shortcut")))
@@ -1091,11 +1115,8 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         }
     }
 
-    // Newest day first; within a day, a restart first, then changes made from
-    // cards, then the rest newest first.
-    const auto rank = [](const Item &item) {
-        return item.kind == QLatin1String("restart") ? 0 : item.kind == QLatin1String("own") ? 1 : 2;
-    };
+    // Newest day first; within a day, a restart first, then newest first.
+    const auto rank = [](const Item &item) { return item.kind == QLatin1String("restart") ? 0 : 1; };
     std::stable_sort(look.items.begin(), look.items.end(), [&rank](const Item &a, const Item &b) {
         if (a.day != b.day)
             return a.day > b.day;
@@ -1200,7 +1221,16 @@ void RecentChanges::readSettings()
         history.look(QDateTime::currentDateTime());
     m_keptSince = history.keptSince();
     const QString program = m_program.isEmpty() ? QCoreApplication::applicationFilePath() : m_program;
-    m_settings = SettingRows::rows(history.changes(QDateTime::currentDateTime().addDays(-Days)), program, currentValues(history));
+    // What a put back wrote is its own row, so it neither joins what the
+    // person changes next nor cancels it out.
+    QList<SettingsChange> changes = history.changes(QDateTime::currentDateTime().addDays(-Days));
+    const QList<ChangeRunner::Record> records = m_records ? m_records() : QList<ChangeRunner::Record>();
+    changes.removeIf([&records](const SettingsChange &change) {
+        return std::any_of(records.cbegin(), records.cend(), [&change](const ChangeRunner::Record &record) {
+            return writtenByPutBack(change, record).value_or(false);
+        });
+    });
+    m_settings = SettingRows::rows(changes, program, currentValues(history));
 }
 
 void RecentChanges::check()
