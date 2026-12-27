@@ -942,7 +942,7 @@ def own_items(person, made):
         items[-1]["loose"] = True
 
     if person["kind"] == "windows":
-        online = clouds(path)
+        online, renamed = clouds(path), renamed_folders(path)
         for key, title in titles.items():
             add(key, title, any_case(path, title), here[key])
             for n, cloud in enumerate(online):
@@ -955,12 +955,15 @@ def own_items(person, made):
                 items[-1]["loose"] = True
             for name in folders(os.path.join(path, cloud)):
                 if name.lower() not in {t.lower() for t in titles.values()} and not name.startswith("."):
-                    add("onedrive{}/{}".format(n or "", name), name + " in OneDrive",
-                        os.path.join(path, cloud, name), os.path.join(HOME, "OneDrive", name), "other")
+                    key = renamed.get((cloud + "/" + name).lower())
+                    add("onedrive{}/{}".format(n or "", name), name + " in OneDrive", os.path.join(path, cloud, name),
+                        here[key] if key else os.path.join(HOME, "OneDrive", name), "folder" if key else "other")
         for name in folders(path):
             if name.lower() not in SKIP_WINDOWS and not name.startswith(".") and name not in online \
                     and name.lower() not in {t.lower() for t in titles.values()}:
-                add("folder/" + name, name, os.path.join(path, name), os.path.join(HOME, name), "other")
+                key = renamed.get(name.lower())
+                add("folder/" + name, name, os.path.join(path, name), here[key] if key else os.path.join(HOME, name),
+                    "folder" if key else "other")
         add("fonts", "Fonts you added", below(path, "AppData", "Local", "Microsoft", "Windows", "Fonts"),
             os.path.join(DATA, "fonts", "From Windows"), "other")
         return items + made_items(person, made)
@@ -1491,6 +1494,19 @@ def moved_away(person):
         # The drive a Windows started from is always its own C:.
         if re.match(r"[abd-z]:|\\\\", to, re.I):
             out.append((title, plain(to.replace("\\", "\u29f5"), "another drive", 80).replace("\u29f5", "\\")))
+    return out
+
+
+def renamed_folders(home):
+    """{the folder inside the home, in small letters: which usual one it is}:
+    where OneDrive keeps them it names them in Windows' own language, so a
+    German's Documents is OneDrive/Dokumente."""
+    settings, out = Registry(below(home, "NTUSER.DAT")), {}
+    for title, name in SHELL_FOLDERS:
+        to = settings.words(r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", name)
+        inside = re.fullmatch(r"(?:%USERPROFILE%|C:\\Users\\[^\\]+)\\(.+?)\\?", to, re.I)
+        if inside:
+            out.setdefault(inside[1].replace("\\", "/").lower(), title.lower())
     return out
 
 
