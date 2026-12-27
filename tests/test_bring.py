@@ -987,6 +987,19 @@ class Bring(unittest.TestCase):
             "title": "Documents and Pictures, kept somewhere else",
             "detail": "Windows had them at D:\\Documents and \\\\nas\\photos\\Pat, not on this drive. Copy what you need from there in Files."})
 
+    def test_a_project_cut_short_carries_on_where_it_was(self):
+        put(self.old / "Projects/app/.git/HEAD", "old")
+        (self.old / "Projects/app/big.bin").write_bytes(os.urandom(200 * 1024 * 1024))
+        put(self.old / "Projects/app/z.c", "old")
+        work = subprocess.Popen([str(BRING), "copy", str(self.root), "test"], stdout=subprocess.PIPE, text=True, env=self.env())
+        work.stdout.readline()
+        work.kill()
+        work.communicate()
+        self.assertTrue((self.home / "Projects/app").is_dir())
+        self.bring("copy", str(self.root), "test")
+        self.assertEqual([p.name for p in (self.home / "Projects").iterdir()], ["app"])
+        self.assertEqual(sorted(p.name for p in (self.home / "Projects/app").iterdir()), [".git", "big.bin", "z.c"])
+
     def test_a_drive_that_was_pulled_out_is_not_a_damaged_one(self):
         spec = runpy.run_path(str(BRING), run_name="bring")
         blocks = self.base / "blocks"
