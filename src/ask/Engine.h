@@ -8,10 +8,19 @@
 #include <QPointer>
 #include <QProcess>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 
 namespace splitrock::ask {
+
+// How a model is run when it isn't to answer in words: llama-server's own
+// arguments in place of Ask's, and the memory another model beside it is
+// using, which the system counts as free until it is needed.
+struct EngineShape {
+    QStringList arguments;
+    qint64 beside = 0;
+};
 
 // llama-server, started inside the fence (Fence.h) on a free local port with a
 // key only Ask knows, so no other program on the computer can use the model.
@@ -26,7 +35,7 @@ public:
 
     // The engine program and the model file, and how many of the model's
     // layers go to the graphics chip: "99" for all, "0" for none.
-    void start(const QString &engine, const QString &model, const QString &layers);
+    void start(const QString &engine, const QString &model, const QString &layers, const EngineShape &shape = {});
     // A llama-server already running instead, for tests and trials.
     void use(const QUrl &server);
     void stop();

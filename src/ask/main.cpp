@@ -6,9 +6,11 @@
 // call, and it ends on its own after a while with nothing to answer, which
 // gives the model's memory back. Core's own jobs, what the person asks to be
 // done, run here too, beside the one engine (docs/AGENT.md). Core itself never
-// calls a model.
+// calls a model. Mail borrows the model here to look through its trash
+// (docs/READING.md).
 //
-//   split-rock-ask [--settings FILE] [--models DIR] [--server URL] [--idle MINUTES]
+//   split-rock-ask [--settings FILE] [--models DIR] [--server URL] [--meanings URL]
+//                  [--idle MINUTES]
 //   split-rock-ask --framing
 //   split-rock-ask --trial --server URL
 //   split-rock-ask --agent-trial --server URL
@@ -18,6 +20,7 @@
 // --models    where the model is kept (default: split-rock/models in the
 //             person's data folder)
 // --server    a llama-server already running, instead of starting one
+// --meanings  the same, for the small model that finds mail by meaning
 // --idle      minutes with nothing to answer before it ends (default: 10)
 // --framing   prints the words and shape the model sorts asks with, and the
 //             Helpers it may name, then ends (tools/desk-trial)
@@ -41,6 +44,7 @@
 #include "codex/Agent.h"
 #include "desk/Model.h"
 #include "guide/GuideLibrary.h"
+#include "reading/Reading.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -195,6 +199,9 @@ int main(int argc, char **argv)
                                           QStringLiteral("DIR"));
     const QCommandLineOption serverOption(QStringLiteral("server"), QStringLiteral("A llama-server already running."),
                                           QStringLiteral("URL"));
+    const QCommandLineOption meaningsOption(QStringLiteral("meanings"),
+                                            QStringLiteral("A llama-server already running the model that finds by meaning."),
+                                            QStringLiteral("URL"));
     const QCommandLineOption idleOption(QStringLiteral("idle"),
                                         QStringLiteral("Minutes with nothing to answer before it ends."),
                                         QStringLiteral("MINUTES"), QStringLiteral("10"));
@@ -202,7 +209,7 @@ int main(int argc, char **argv)
     const QCommandLineOption trialOption(QStringLiteral("trial"), QStringLiteral("Answer the trial's asks from standard input."));
     const QCommandLineOption agentTrialOption(QStringLiteral("agent-trial"),
                                               QStringLiteral("Run Core's jobs against a pretend computer."));
-    parser.addOptions({settingsOption, modelsOption, serverOption, idleOption, framingOption, trialOption,
+    parser.addOptions({settingsOption, modelsOption, serverOption, meaningsOption, idleOption, framingOption, trialOption,
                        agentTrialOption});
     parser.process(app);
 
@@ -236,7 +243,13 @@ int main(int argc, char **argv)
         return trial(asking, QUrl(setup.server));
     }
 
-    model.survey();
+    // The one small model that finds mail by meaning, in a list of its own, so
+    // that it is offered only where mail is looked through.
+    LocalModel meanings(engine, beside(QStringLiteral("meaning.json"), QStringLiteral(SPLIT_ROCK_INSTALLED_MEANING)), models);
+    const double memory = LocalModel::memoryGiB();
+    const int graphics = LocalModel::graphicsMiB(LocalModel::listDevices(engine));
+    model.surveyAs(memory, graphics);
+    meanings.surveyAs(memory, graphics);
     QDBusConnection bus = QDBusConnection::sessionBus();
     ChangeRunner runner;
     agent::Eyes::Setup sees;
@@ -256,7 +269,10 @@ int main(int argc, char **argv)
     agent::AgentService jobs(&agent, sees.program);
     ask::AskService service(&asking, &model, setup.codex,
                             beside(QStringLiteral("split-rock"), QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM)));
-    if (!bus.isConnected() || !service.publish(bus) || !jobs.publish(bus)
+    reading::Reading reading(&asking, &model, &meanings, [&agent] { return agent.busy(); });
+    if (parser.isSet(meaningsOption))
+        reading.useMeanings(QUrl(parser.value(meaningsOption)));
+    if (!bus.isConnected() || !service.publish(bus) || !jobs.publish(bus) || !reading.publish(bus)
         || !bus.registerService(QLatin1String(ask::AskService::Service))) {
         // Another Ask already answers, or there is no bus to answer on.
         return 0;
@@ -272,9 +288,12 @@ int main(int argc, char **argv)
     QObject::connect(&asking, &ask::Ask::modelChanged, &idle, restart);
     QObject::connect(&agent, &agent::Agent::ended, &idle, restart);
     QObject::connect(&agent, &agent::Agent::putBackEnded, &idle, restart);
+    QObject::connect(&reading, &reading::Reading::used, &idle, restart);
     QObject::connect(&idle, &QTimer::timeout, &app, [&] {
-        const QString state = model.state();
-        if (asking.busy() || agent.busy() || state == QLatin1String("downloading") || state == QLatin1String("verifying")) {
+        const auto coming = [](const LocalModel &one) {
+            return one.state() == QLatin1String("downloading") || one.state() == QLatin1String("verifying");
+        };
+        if (asking.busy() || agent.busy() || reading.busy() || coming(model) || coming(meanings)) {
             idle.start();
             return;
         }

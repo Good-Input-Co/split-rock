@@ -57,7 +57,7 @@ Engine::~Engine()
     stop();
 }
 
-void Engine::start(const QString &engine, const QString &model, const QString &layers)
+void Engine::start(const QString &engine, const QString &model, const QString &layers, const EngineShape &shape)
 {
     if (m_up || m_starting)
         return;
@@ -71,7 +71,7 @@ void Engine::start(const QString &engine, const QString &model, const QString &l
         return;
     }
     // Started without room, it would push the person's own apps out of memory.
-    if (const qint64 needed = needs(QFileInfo(model).size()), free = freeNow(); free >= 0 && free < needed) {
+    if (const qint64 needed = needs(QFileInfo(model).size()) + shape.beside, free = freeNow(); free >= 0 && free < needed) {
         fail(QStringLiteral("The model needs about %1 GB of memory free, and there is %2 GB just now. Close an app or two, then ask again.")
                  .arg(double(needed) / 1e9, 0, 'f', 1).arg(double(free) / 1e9, 0, 'f', 1));
         return;
@@ -125,18 +125,19 @@ void Engine::start(const QString &engine, const QString &model, const QString &l
         environment.insert(QStringLiteral("GGML_VK_VISIBLE_DEVICES"), QStringLiteral("-1"));
     }
     m_process->setProcessEnvironment(environment);
-    m_process->start(fence, fenced(engine,
-                                   {QStringLiteral("--model"), model,
-                                    QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
-                                    QStringLiteral("--port"), QString::number(port),
-                                    QStringLiteral("--api-key"), m_key,
-                                    // Three slots: Ask's sorting, its answers, and Core's jobs.
-                                    QStringLiteral("--ctx-size"), QStringLiteral("24576"),
-                                    QStringLiteral("--parallel"), QStringLiteral("3"),
-                                    QStringLiteral("--jinja"),
-                                    QStringLiteral("--no-webui"),
-                                    QStringLiteral("--n-gpu-layers"), layers},
-                                   room));
+    QStringList arguments{QStringLiteral("--model"), model,
+                          QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
+                          QStringLiteral("--port"), QString::number(port),
+                          QStringLiteral("--api-key"), m_key,
+                          QStringLiteral("--no-webui"),
+                          QStringLiteral("--n-gpu-layers"), layers};
+    if (shape.arguments.isEmpty())
+        // Three slots: Ask's sorting, its answers, and Core's jobs.
+        arguments << QStringLiteral("--ctx-size") << QStringLiteral("24576") << QStringLiteral("--parallel") << QStringLiteral("3")
+                  << QStringLiteral("--jinja");
+    else
+        arguments << shape.arguments;
+    m_process->start(fence, fenced(engine, arguments, room));
     m_process->closeWriteChannel();
     waitForHealth();
 }

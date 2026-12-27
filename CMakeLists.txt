@@ -268,19 +268,26 @@ add_library(splitrock_asking STATIC src/agent/Client.cpp)
 target_include_directories(splitrock_asking PUBLIC src)
 target_link_libraries(splitrock_asking PUBLIC splitrock_tools Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_asking PRIVATE -Wall -Wextra)
+# The model lent to Mail, for looking through its trash (docs/READING.md).
+add_library(splitrock_reading STATIC src/reading/Reading.cpp)
+target_include_directories(splitrock_reading PUBLIC src)
+target_link_libraries(splitrock_reading PUBLIC splitrock_ask Qt6::Core Qt6::DBus Qt6::Network)
+target_compile_options(splitrock_reading PRIVATE -Wall -Wextra)
 qt_add_executable(split-rock-ask src/ask/main.cpp src/agent/Trial.cpp)
-target_link_libraries(split-rock-ask PRIVATE splitrock_ask splitrock_agent)
+target_link_libraries(split-rock-ask PRIVATE splitrock_ask splitrock_agent splitrock_reading)
 target_compile_definitions(split-rock-ask PRIVATE
     # Where Shuffle's own build of llama.cpp puts llama-server.
     SPLIT_ROCK_ENGINE_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/engine"
     SPLIT_ROCK_INSTALLED_MODELS="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/models.json"
+    SPLIT_ROCK_INSTALLED_MEANING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/meaning.json"
     # The program that opens Ask Codex.
     SPLIT_ROCK_INSTALLED_PROGRAM="${CMAKE_INSTALL_FULL_BINDIR}/split-rock")
 install(TARGETS split-rock-ask RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 # The models it may download, beside the program in a build and installed
 # beside it otherwise, with the licence of the model the person downloads.
 configure_file(data/models.json ${CMAKE_CURRENT_BINARY_DIR}/models.json COPYONLY)
-install(FILES data/models.json DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+configure_file(data/meaning.json ${CMAKE_CURRENT_BINARY_DIR}/meaning.json COPYONLY)
+install(FILES data/models.json data/meaning.json DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 install(FILES data/licences/Apache-2.0.txt DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock/licences)
 install(DIRECTORY skills/plasma DESTINATION ${CMAKE_INSTALL_DATADIR}/split-rock/skills USE_SOURCE_PERMISSIONS)
 set(SPLIT_ROCK_ASK_PROGRAM "${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-ask")
