@@ -10,7 +10,13 @@ HelperPage {
     readonly property var job: helpers.recent
     readonly property string stage: card.job.stage
     readonly property var items: card.job.items
-    readonly property var latest: card.job.latest
+    // The change at the top, with Undo beside it: the latest, until the
+    // person undoes one. Then it stays that one, however it went, so that a
+    // second tap never lands on another. Any other is undone from its row,
+    // which asks first.
+    property string undid: ""
+    readonly property var latest: card.undid === "" ? card.job.latest : card.items.find(item => item.change === card.undid) || ({})
+    readonly property bool undone: card.undid !== "" && card.latest.undone === true
     property bool all: false
     // One day alone, picked on the calendar, as yyyy-MM-dd.
     property string day: ""
@@ -42,9 +48,6 @@ HelperPage {
 
     function act(item) {
         switch (item.action) {
-        case "undo":
-            helpers.undoChange(item.change)
-            break
         case "restore":
             helpers.openChore("restore")
             break
@@ -57,6 +60,7 @@ HelperPage {
         case "restart":
             card.job.restart()
             break
+        case "undo":
         case "putback":
         case "start":
         case "goback":
@@ -77,12 +81,20 @@ HelperPage {
         }
     }
 
+    function undo(change) {
+        if (helpers.undoChange(change))
+            card.undid = change
+    }
+
     function doIt() {
         const item = card.confirming
         card.confirming = null
-        if (item.action === "putback")
+        if (item.action === "undo")
+            card.undo(item.change)
+        else if (item.action === "putback") {
+            card.undid = ""
             helpers.putBack(item.id)
-        else if (item.action === "start")
+        } else if (item.action === "start")
             card.job.startAgain(item.id)
         else if (item.action === "goback")
             card.job.goBack(item.id)
@@ -91,8 +103,10 @@ HelperPage {
     onStageChanged: {
         if (card.stage !== "ready")
             card.confirming = null
-        if (card.stage === "looking")
+        if (card.stage === "looking") {
             card.day = ""
+            card.undid = ""
+        }
         if (card.stage === "ready")
             card.showOpenedAt()
     }
@@ -123,6 +137,9 @@ HelperPage {
            : card.stage === "working" ? language.say(card.job.now)
            : card.stage === "nothing" ? (card.job.whole ? qsTr("Nothing changed lately") : qsTr("Not everything was looked at"))
            : card.day !== "" && card.picked.length > 0 ? language.say(card.picked[0].day)
+           : card.undone && card.latest.title !== undefined ? qsTr("Undone: %1").arg(language.say(card.latest.title))
+           : card.undid !== "" && helpers.changing ? qsTr("Undoing: %1").arg(language.say(card.latest.title))
+           : card.undid !== "" && card.latest.title !== undefined ? qsTr("Not undone: %1").arg(language.say(card.latest.title))
            : card.latest.title !== undefined ? qsTr("Your last change: %1").arg(language.say(card.latest.title))
            : qsTr("The last two weeks")
     sub: card.asking ? language.say(card.confirming.confirmSub)
@@ -130,6 +147,7 @@ HelperPage {
        : card.stage === "working" ? qsTr("This takes a moment. What changed looks again when it's done.")
        : card.stage === "nothing" ? (card.job.whole ? qsTr("No updates, installs, settings or stopped services in the last two weeks.") : qsTr("Nothing was found in what was."))
        : card.day !== "" ? (card.picked.length === 1 ? qsTr("1 change.") : qsTr("%1 changes.").arg(card.picked.length))
+       : card.undone && card.latest.title !== undefined ? qsTr("It is as it was before. Everything else from the last two weeks is here, each with its own way back.")
        : card.latest.title !== undefined ? qsTr("%1. Undo puts it back as it was. Everything else from the last two weeks is here too.").arg(language.say(card.latest.day))
        : qsTr("Newest first. Each has its way back.")
     working: !card.still
@@ -146,7 +164,7 @@ HelperPage {
         if (card.day !== "")
             return [{ name: "changesEveryDay", text: qsTr("Show every day") }, close]
         const again = { name: "changesAgain", text: qsTr("Look again") }
-        return card.stage === "ready" && card.latest.title !== undefined
+        return card.stage === "ready" && card.latest.action === "undo"
             ? [{ name: "changesUndoLatest", text: qsTr("Undo it"), main: true, off: helpers.changing }, again, close] : [again, close]
     }
     onActed: name => {
@@ -158,7 +176,7 @@ HelperPage {
             return
         case "changesNotNow": card.confirming = null; return
         case "changesEveryDay": card.day = ""; return
-        case "changesUndoLatest": return helpers.undoChange(card.latest.change)
+        case "changesUndoLatest": return card.undo(card.latest.change)
         case "changesAgain": return card.job.check()
         case "changesClose": return card.job.close()
         }

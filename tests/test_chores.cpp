@@ -2963,7 +2963,7 @@ private Q_SLOTS:
         now[QStringLiteral("Timeout")] = QStringLiteral("5");
         QVERIFY(!SettingRows::putBack({first}, program, current, &why));
         QCOMPARE(why, QStringLiteral("It is as it was already."));
-        QVERIFY(!SettingRows::putBack({blur, setting("kcminputrc", "Mouse", "cursorTheme", "breeze", "Bibata", 0)}, program, {}, &why));
+        QVERIFY(!SettingRows::putBack({blur, setting("kcminputrc", "Libinput", "PointerAcceleration", "0.2", "0.4", 0)}, program, {}, &why));
         QVERIFY2(why.endsWith(QLatin1String("can't be put back from here.")), qPrintable(why));
         const SettingsChange wallpaper = setting("plasma-org.kde.plasma.desktop-appletsrc", "Containments][1][Wallpaper][org.kde.image][General",
                                                  "Image", "file:///nowhere/lake.jpg", "file:///nowhere/hills.jpg", 0);
@@ -2983,6 +2983,170 @@ private Q_SLOTS:
         QCOMPARE(SettingRows::sides(wallpaper).wasValue, QString());
         // A scheme writes every colour out; only its name is a change.
         QVERIFY(!SettingRows::words(setting("kdeglobals", "Colors:Button", "BackgroundNormal", "1,2,3", "4,5,6", 0)).meaningful);
+    }
+
+    // Icon packs and pointers go back as other settings do, under the names
+    // Shuffle's Settings gives them, and so do the screen's corners.
+    void iconsPointersAndCornersGoBackByName()
+    {
+        QTemporaryDir place;
+        const auto keep = [](const char *name) {
+            const bool had = qEnvironmentVariableIsSet(name);
+            const QByteArray was = qgetenv(name);
+            return qScopeGuard([=] { had ? qputenv(name, was) : qunsetenv(name); });
+        };
+        const auto home = keep("HOME");
+        const auto data = keep("XDG_DATA_HOME");
+        const auto dirs = keep("XDG_DATA_DIRS");
+        const auto path = keep("PATH");
+        const auto file = [&place](const QString &name, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(place.filePath(name)).path());
+            QFile out(place.filePath(name));
+            QVERIFY(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            out.write(text);
+            out.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        for (const auto &[id, name] : std::initializer_list<std::pair<const char *, const char *>>{
+                 {"system/icons/Colloid", "Colloid"}, {"system/icons/Colloid-Dark", "Colloid-Dark"}, {"system/icons/oxygen", "Oxygen"},
+                 {"own/icons/Papirus", "Papirus"}, {"own/icons/Papirus-Dark", "Papirus-Dark"},
+                 {"home/.icons/Shuffle", "Shuffle"}, {"home/.icons/Shuffle-Ink", "Shuffle Ink"}}) {
+            file(QLatin1String(id) + QStringLiteral("/index.theme"),
+                 QByteArray("[Desktop Entry]\nName=Not this\n[Icon Theme]\nName=") + name + "\n[other]\nName=Nor this\n");
+        }
+        for (const char *id : {"home/.icons/Shuffle", "home/.icons/Shuffle-Ink"})
+            QDir().mkpath(place.filePath(QLatin1String(id) + QStringLiteral("/cursors")));
+        file(QStringLiteral("bin/shuffle-settings"), "#!/bin/sh\n");
+        qputenv("HOME", place.filePath(QStringLiteral("home")).toLocal8Bit());
+        qputenv("XDG_DATA_HOME", place.filePath(QStringLiteral("own")).toLocal8Bit());
+        qputenv("XDG_DATA_DIRS", place.filePath(QStringLiteral("system")).toLocal8Bit());
+        qputenv("PATH", place.filePath(QStringLiteral("bin")).toLocal8Bit() + ':' + qgetenv("PATH"));
+
+        const QString program = QStringLiteral("/usr/bin/split-rock");
+        const QDateTime at(QDate(2026, 12, 26), QTime(17, 5));
+        const auto setting = [&at](const char *file, const char *group, const char *key, const QString &before, const QString &after) {
+            return SettingsChange{at, QLatin1String(file), QLatin1String(group), QLatin1String(key), before, after, !before.isNull(), !after.isNull()};
+        };
+        const auto icons = [&setting](const char *before, const char *after) {
+            return setting("kdeglobals", "Icons", "Theme", QString::fromUtf8(before), QString::fromUtf8(after));
+        };
+        const SettingsChange pack = icons("Colloid-Dark", "oxygen");
+        QCOMPARE(SettingRows::words(pack).title, QStringLiteral("Icons changed from Shuffle to Oxygen"));
+        QCOMPARE(SettingRows::name(pack), QStringLiteral("Icons"));
+        QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Shuffle"));
+        QCOMPARE(SettingRows::words(icons("oxygen", "Papirus-Dark")).title, QStringLiteral("Icons changed from Oxygen to Papirus"));
+        QCOMPARE(SettingRows::words(icons("Colloid-Dark", "Colloid")).title,
+                 QStringLiteral("Icons changed from Shuffle, dark to Shuffle, light"));
+        // One no longer here goes by its folder.
+        QCOMPARE(SettingRows::sides(icons("Gone-Pack", "oxygen")).was, QStringLiteral("Gone Pack"));
+
+        const SettingsChange pointer = setting("kcminputrc", "Mouse", "cursorTheme", QStringLiteral("Shuffle"), QStringLiteral("Shuffle-Ink"));
+        const SettingsChange size = setting("kcminputrc", "Mouse", "cursorSize", QStringLiteral("32"), QStringLiteral("48"));
+        QCOMPARE(SettingRows::words(pointer).title, QStringLiteral("Pointer changed from Shuffle to Shuffle Ink"));
+        QCOMPARE(SettingRows::name(pointer), QStringLiteral("Pointer"));
+        QCOMPARE(SettingRows::name(size), QStringLiteral("Pointer size"));
+
+        // On What changed and in Core's list alike: put back, not a page.
+        QCOMPARE(SettingRows::rows({pack}, program).constFirst().way, QStringLiteral("putback"));
+        QCOMPARE(SettingRows::rows({pointer, size}, program).constFirst().way, QStringLiteral("putback"));
+
+        // What it runs, with KDE's own tools: the value written and read
+        // back, then the desktop told.
+        file(QStringLiteral("bin/kwriteconfig6"),
+             "#!/bin/sh\necho \"write $*\" >>\"$HOME/trace\"\nfor last; do :; done; echo \"$last\" >\"$HOME/value\"\n");
+        file(QStringLiteral("bin/kreadconfig6"), "#!/bin/sh\ncat \"$HOME/value\"\n");
+        file(QStringLiteral("bin/dbus-send"), "#!/bin/sh\necho \"send $*\" >>\"$HOME/trace\"\n");
+        file(QStringLiteral("bin/gdbus"), "#!/bin/sh\necho \"notice $*\" >>\"$HOME/trace\"\n");
+        const auto ran = [&place](const QString &command) {
+            QFile::remove(place.filePath(QStringLiteral("home/trace")));
+            const int code = QProcess::execute(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), command});
+            QFile traced(place.filePath(QStringLiteral("home/trace")));
+            return code == 0 && traced.open(QIODevice::ReadOnly) ? QString::fromUtf8(traced.readAll()) : QStringLiteral("failed");
+        };
+        QString why;
+        const auto backIcons = SettingRows::putBack({pack}, program, {}, &why);
+        QVERIFY2(backIcons, qPrintable(why));
+        QVERIFY2(backIcons->elevation().isEmpty(), qPrintable(backIcons->elevation()));
+        QString said = ran(backIcons->command);
+        QVERIFY2(said.startsWith(QLatin1String("write --file kdeglobals --group Icons --key Theme --notify -- Colloid-Dark\n")), qPrintable(said));
+        QCOMPARE(said.count(QLatin1String("org.kde.KIconLoader.iconChanged")), 6);
+        QVERIFY2(said.contains(QLatin1String("/kdeglobals")), qPrintable(said));
+        QVERIFY(ran(backIcons->undo).contains(QLatin1String("-- oxygen\n")));
+
+        const auto backPointer = SettingRows::putBack({pointer, size}, program, {}, &why);
+        QVERIFY2(backPointer, qPrintable(why));
+        said = ran(backPointer->command);
+        QVERIFY2(said.contains(QLatin1String("--key cursorTheme --notify -- Shuffle\n")), qPrintable(said));
+        QVERIFY2(said.contains(QLatin1String("--key cursorSize --notify -- 32\n")), qPrintable(said));
+        QCOMPARE(said.count(QLatin1String("notifyChange int32:5")), 1);
+        QVERIFY2(said.trimmed().endsWith(QLatin1String("notifyChange int32:5 int32:0")), qPrintable(said));
+        // One that wasn't written is said to have failed.
+        file(QStringLiteral("bin/kreadconfig6"), "#!/bin/sh\necho other\n");
+        QCOMPARE(ran(backIcons->command), QStringLiteral("failed"));
+
+        // A name that could lead elsewhere is never written, and one that is
+        // gone from the computer is said so.
+        for (const char *name : {"-x", "../up", ".hidden", ""})
+            QVERIFY2(SettingRows::command(icons(name, "oxygen"), true, program).isEmpty(), name);
+        QVERIFY(!SettingRows::putBack({icons("Gone-Pack", "oxygen")}, program, {}, &why));
+        QCOMPARE(why, QStringLiteral("The icons from before, Gone Pack, aren't on this computer any more."));
+        QVERIFY(!SettingRows::putBack({setting("kcminputrc", "Mouse", "cursorTheme", QStringLiteral("Bibata"), QStringLiteral("Shuffle"))},
+                                      program, {}, &why));
+        QCOMPARE(why, QStringLiteral("The pointer from before, Bibata, isn't on this computer any more."));
+
+        // The corners, as Settings names them; what an effect lost to one
+        // goes back with it and never leads the row.
+        const SettingsChange right = setting("kwinrc", "ElectricBorders", "TopRight", QStringLiteral("None"), QStringLiteral("ShowDesktop"));
+        QCOMPARE(SettingRows::words(right).title, QStringLiteral("Top right corner changed from Nothing to Show desktop"));
+        QCOMPARE(SettingRows::name(right), QStringLiteral("Top right corner"));
+        QCOMPARE(SettingRows::sides(right).now, QStringLiteral("Show desktop"));
+        const SettingsChange left = setting("kwinrc", "ElectricBorders", "TopLeft", QString(), QStringLiteral("LockScreen"));
+        QCOMPARE(SettingRows::words(left).title, QStringLiteral("Top left corner changed from Table to Lock the screen"));
+        QCOMPARE(SettingRows::sides(left).was, QStringLiteral("Table"));
+        const SettingsChange overview = setting("kwinrc", "Effect-overview", "BorderActivate", QString(), QStringLiteral("9"));
+        QCOMPARE(SettingRows::words(overview).title, QStringLiteral("Corner for Overview changed from Top left corner to None"));
+        QCOMPARE(SettingRows::name(overview), QStringLiteral("Corner for Overview"));
+        const SettingRow corner = SettingRows::rows({overview, left}, program).constFirst();
+        QCOMPARE(corner.title, QStringLiteral("Top left corner changed from Table to Lock the screen and 1 more"));
+        QCOMPARE(corner.way, QStringLiteral("putback"));
+        QCOMPARE(corner.page, QStringLiteral("kcm_kwinscreenedges"));
+        QVERIFY(corner.putBack.command.contains(QLatin1String("--key 'BorderActivate'")));
+
+        // Without Shuffle, Colloid is Colloid and no corner has a Table.
+        QFile::remove(place.filePath(QStringLiteral("bin/shuffle-settings")));
+        if (QStandardPaths::findExecutable(QStringLiteral("shuffle-settings")).isEmpty()) {
+            QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Colloid"));
+            QCOMPARE(SettingRows::sides(left).was, QStringLiteral("Nothing"));
+        }
+    }
+
+    // What changed opens a setting in Shuffle's Settings where that is
+    // installed, and in KDE's otherwise.
+    void aSettingOpensInShufflesSettingsWhereItIs()
+    {
+        QTemporaryDir bin;
+        const QByteArray was = qgetenv("PATH");
+        const auto back = qScopeGuard([&was] { qputenv("PATH", was); });
+        const QString trace = bin.filePath(QStringLiteral("trace"));
+        for (const char *name : {"shuffle-settings", "systemsettings"}) {
+            QFile tool(bin.filePath(QLatin1String(name)));
+            QVERIFY(tool.open(QIODevice::WriteOnly));
+            tool.write(QByteArray("#!/bin/sh\necho ") + name + " \"$@\" >'" + trace.toUtf8() + ".new' && mv '" + trace.toUtf8() + ".new' '"
+                       + trace.toUtf8() + "'\n");
+            tool.close();
+            QVERIFY(tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        }
+        qputenv("PATH", bin.path().toLocal8Bit() + ':' + was);
+        const auto opened = [&trace] {
+            QFile file(trace);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+        };
+        RecentChanges recent;
+        recent.openSettings(QStringLiteral("kcm_fonts"));
+        QTRY_COMPARE(opened(), QStringLiteral("shuffle-settings --module kcm_fonts"));
+        QVERIFY(QFile::remove(trace));
+        QVERIFY(QFile::remove(bin.filePath(QStringLiteral("shuffle-settings"))));
+        recent.openSettings(QStringLiteral("kcm_fonts"));
+        QTRY_COMPARE(opened(), QStringLiteral("systemsettings kcm_fonts"));
     }
 
     // A desktop's own set-up is no change of the person's: what they changed

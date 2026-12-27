@@ -97,6 +97,8 @@ void Said::add(const QByteArray &note, const QString &english, const QString &tr
     }
     literal(english.mid(from));
     pattern.closed = from < english.size();
+    static const QRegularExpression leads(QStringLiteral("\\A[^%]+: %1\\z"));
+    pattern.leads = leads.match(english).hasMatch();
     pattern.shape = QRegularExpression(QStringLiteral("\\A") + shape + QStringLiteral("\\z"),
                                        QRegularExpression::DotMatchesEverythingOption);
     m_patterns.append(pattern);
@@ -105,8 +107,11 @@ void Said::add(const QByteArray &note, const QString &english, const QString &tr
 void Said::ready(const QLocale &locale)
 {
     m_locale = locale;
-    // The one with the most words of its own fits best.
-    std::stable_sort(m_patterns.begin(), m_patterns.end(), [](const Pattern &a, const Pattern &b) { return a.words > b.words; });
+    // "Put back: Blur effect turned off" is something put back, not an effect
+    // called "Put back: Blur". Then the one with the most words of its own.
+    std::stable_sort(m_patterns.begin(), m_patterns.end(), [](const Pattern &a, const Pattern &b) {
+        return a.leads != b.leads ? a.leads : a.words > b.words;
+    });
 }
 
 QString Said::say(const QString &text) const

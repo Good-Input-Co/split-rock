@@ -94,6 +94,8 @@ Backup
 Open Backup
 
 [src/app/RecentChanges.cpp]
+Undo it?
+%1, made %2 at %3. <- %1, made %2 at %3.%4
 ~ on %1 <- on 
 ~ the Plasma desktop
 ~ the Plasma desktop %1 <- the Plasma desktop
@@ -299,8 +301,6 @@ Night Light: %1
 ~ Icons
 Accent color changed
 Font changed
-Pointer: %1 to %2
-Pointer size: %1 to %2
 Keyboard layouts changed
 ~ Plugged in
 ~ On low battery
@@ -343,8 +343,33 @@ Default app for %1 changed
 ~ Night Light <- Night Light turned %1
 ~ Shortcut for %1
 ~ Accent color <- Accent color changed
-~ Pointer <- Pointer: %1 to %2
-~ Pointer size <- Pointer size: %1 to %2
+~ Pointer
+~ Pointer size
+~ %1, dark <- , dark
+~ %1, light <- , light
+~ Top edge
+~ Top right corner
+~ Right edge
+~ Bottom right corner
+~ Bottom edge
+~ Bottom left corner
+~ Left edge
+~ Top left corner
+~ top edge <- Top edge
+~ top right corner <- Top right corner
+~ right edge <- Right edge
+~ bottom right corner <- Bottom right corner
+~ bottom edge <- Bottom edge
+~ bottom left corner <- Bottom left corner
+~ left edge <- Left edge
+~ top left corner <- Top left corner
+~ Nothing
+~ Table
+~ Lock the screen
+~ Activity manager
+~ None
+~ Overview <- Effect-overview
+Corner for %1 changed from %2 to %3
 ~ Keyboard layouts <- Keyboard layouts changed
 ~ Locking by itself <- Locking by itself turned %1
 ~ Locking after sleep <- Locking after sleep turned %1
@@ -353,6 +378,8 @@ Default app for %1 changed
 ~ %1, the %2 <- %1, the %2 after %3
 %1 can't be put back from here.
 The wallpaper from before, %1, isn't on this computer any more.
+The icons from before, %1, aren't on this computer any more.
+The pointer from before, %1, isn't on this computer any more.
 It is as it was already.
 Put back: %1
 Put back %1 settings

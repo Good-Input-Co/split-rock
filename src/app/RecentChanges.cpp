@@ -295,6 +295,7 @@ QVariantMap RecentChanges::Item::toMap(const QDate &today) const
             {QStringLiteral("confirmSub"), confirmSub},
             {QStringLiteral("confirmLines"), confirmLines},
             {QStringLiteral("password"), password},
+            {QStringLiteral("undone"), undone},
             {QStringLiteral("parts"), parts},
             {QStringLiteral("settings"), settings}};
 }
@@ -438,6 +439,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         item.kind = QStringLiteral("own");
         item.title = record.proposal.title;
         item.change = record.id;
+        item.undone = record.status == QLatin1String("undone");
         // The person's own Put back, from here or from Core's corner, says so.
         const bool back = record.proposal.title.startsWith(QLatin1String("Put back"));
         item.password = record.pre > 0 && record.post > record.pre;
@@ -457,6 +459,10 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
         if (record.canUndo()) {
             item.action = QStringLiteral("undo");
             item.actionLabel = QStringLiteral("Undo");
+            item.confirmTitle = QStringLiteral("Undo it?");
+            item.confirmSub = QStringLiteral("%1, made %2 at %3.%4")
+                                  .arg(item.title, onDay(item.day, today), SettingRows::timeWords(record.made),
+                                       item.password ? QStringLiteral(" Needs your password.") : QString());
         }
         look.items.append(item);
     }
@@ -1372,8 +1378,13 @@ void RecentChanges::openSettings(const QString &page)
     static const QRegularExpression shape(QStringLiteral("^kcm_[a-z0-9_]+$"));
     if (!shape.match(page).hasMatch())
         return;
+    // Shuffle's Settings, where it is installed, opens its own page for one
+    // of KDE's, or KDE's where it has none.
+    const QString shuffle = QStandardPaths::findExecutable(QStringLiteral("shuffle-settings"));
     const QString settings = QStandardPaths::findExecutable(QStringLiteral("systemsettings"));
-    if (!settings.isEmpty())
+    if (!shuffle.isEmpty())
+        QProcess::startDetached(shuffle, {QStringLiteral("--module"), page});
+    else if (!settings.isEmpty())
         QProcess::startDetached(settings, {page});
     else
         QProcess::startDetached(QStringLiteral("kcmshell6"), {page});

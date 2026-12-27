@@ -101,6 +101,15 @@ private slots:
         row("what a look found", "92% full", "Zu 92\u00a0% voll");
         row("a new drive", "New drive, SanDisk Ultra", "Neues Laufwerk, SanDisk Ultra");
         row("a setting's name", "Built-in screen scale", "Eingebauter Bildschirm: Skalierung");
+        row("something put back", "Put back: Blur effect turned off", "Zurückgesetzt: Effekt Blur ausgeschaltet");
+        row("a pointer", "Pointer changed from Breeze to Nordzy", "Zeiger: von Breeze zu Nordzy");
+        row("a pointer's size", "Pointer size changed from 24 to 48", "Zeigergröße: von 24 zu 48");
+        row("half of an icon pack", "Icons changed from Shuffle, dark to Shuffle, light", "Symbole: von Shuffle, dunkel zu Shuffle, hell");
+        row("a corner", "Top right corner changed from Nothing to Show desktop", "Ecke oben rechts: von Nichts zu Arbeitsfläche anzeigen");
+        row("an effect's corners", "Corner for Overview changed from Top left corner, bottom edge to None",
+            "Ecke für Übersicht geändert: vorher Ecke oben links, unterer Rand, jetzt Keine");
+        row("a question", "Pointer set to Nordzy, made today at 10:42 am. Needs your password.",
+            "Zeiger: jetzt Nordzy, vorgenommen heute um 10:42. Braucht Ihr Passwort.");
         row("a switch", "On", "An");
         row("a color", "Teal", "Petrol");
         row("a delay's name", "Plugged in, the screen turns off", "Am Netz: Bildschirm geht aus");

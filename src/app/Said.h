@@ -50,6 +50,8 @@ private:
         bool word = false;
         // It ends in its own words, not in a place.
         bool closed = false;
+        // Its own words, a colon and a place for all the rest.
+        bool leads = false;
     };
 
     // Each is null for a text it doesn't know.

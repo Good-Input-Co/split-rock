@@ -14,11 +14,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: qml/ActionWindow.qml qml/UpdateCard.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml qml/UpdateCard.qml
 msgid "Update"
 msgstr "Actualizar"
 
-#: qml/ActionWindow.qml qml/ReportCard.qml qml/SpaceCard.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml qml/ReportCard.qml qml/SpaceCard.qml
 msgid "Free up space"
 msgstr "Liberar espacio"
 
@@ -26,11 +26,11 @@ msgstr "Liberar espacio"
 msgid "Add the app store"
 msgstr "Añadir la tienda de apps"
 
-#: qml/ActionWindow.qml qml/InstallCard.qml qml/SpaceCard.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml qml/InstallCard.qml qml/SpaceCard.qml
 msgid "Your apps"
 msgstr "Tus apps"
 
-#: qml/ActionWindow.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml
 msgid "Install a new app"
 msgstr "Instalar una app nueva"
 
@@ -38,39 +38,39 @@ msgstr "Instalar una app nueva"
 msgid "Remove an app"
 msgstr "Eliminar una app"
 
-#: qml/ActionWindow.qml qml/ReportCard.qml qml/UpdateCard.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml qml/ReportCard.qml qml/UpdateCard.qml
 msgid "Restore points"
 msgstr "Puntos de restauración"
 
-#: qml/ActionWindow.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml
 msgid "Health check"
 msgstr "Revisión de salud"
 
-#: qml/ActionWindow.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml
 msgid "Protector"
 msgstr "Protector"
 
-#: qml/ActionWindow.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml
 msgid "Check this PC"
 msgstr "Comprobar este PC"
 
-#: qml/ActionWindow.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml
 msgid "Report a problem"
 msgstr "Informar de un problema"
 
-#: qml/ActionWindow.qml qml/InstallCard.qml qml/UpdateCard.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml qml/InstallCard.qml qml/UpdateCard.qml
 msgid "What changed"
 msgstr "Qué ha cambiado"
 
-#: qml/ActionWindow.qml qml/SpaceCard.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml qml/SpaceCard.qml
 msgid "Tidy up Downloads"
 msgstr "Ordenar Descargas"
 
-#: qml/ActionWindow.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml
 msgid "Bring your things"
 msgstr "Traer tus cosas"
 
-#: qml/ActionWindow.qml
+#: qml/ActionWindow.qml qml/HelperMenu.qml
 msgid "Backup"
 msgstr "Copia de seguridad"
 
@@ -1243,6 +1243,18 @@ msgid "Nothing changed lately"
 msgstr "Nada ha cambiado últimamente"
 
 #: qml/ChangesCard.qml
+msgid "Undone: %1"
+msgstr "Deshecho: %1"
+
+#: qml/ChangesCard.qml
+msgid "Undoing: %1"
+msgstr "Deshaciendo: %1"
+
+#: qml/ChangesCard.qml
+msgid "Not undone: %1"
+msgstr "No se ha deshecho: %1"
+
+#: qml/ChangesCard.qml
 msgid "Your last change: %1"
 msgstr "Tu último cambio: %1"
 
@@ -1273,6 +1285,10 @@ msgstr "%1 cambios."
 #: qml/ChangesCard.qml
 msgid "1 change."
 msgstr "1 cambio."
+
+#: qml/ChangesCard.qml
+msgid "It is as it was before. Everything else from the last two weeks is here, each with its own way back."
+msgstr "Está como antes. Aquí está todo lo demás de las dos últimas semanas, cada cosa con su forma de volver atrás."
 
 #: qml/ChangesCard.qml
 msgid "%1. Undo puts it back as it was. Everything else from the last two weeks is here too."
@@ -4019,6 +4035,16 @@ msgid "Open Backup"
 msgstr "Abrir Copia de seguridad"
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Undo it?"
+msgstr "¿Deshacerlo?"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1, made %2 at %3."
+msgstr "%1, hecho %2 a las %3."
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "on %1"
 msgstr "el %1"
@@ -5035,16 +5061,6 @@ msgstr "Fuente cambiada"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
-msgid "Pointer: %1 to %2"
-msgstr "Puntero: %1, ahora %2"
-
-#: src/app/said.txt
-msgctxt "said by a Helper"
-msgid "Pointer size: %1 to %2"
-msgstr "Tamaño del puntero: %1, ahora %2"
-
-#: src/app/said.txt
-msgctxt "said by a Helper"
 msgid "Keyboard layouts changed"
 msgstr "Distribuciones de teclado cambiadas"
 
@@ -5265,6 +5281,131 @@ msgstr "Tamaño del puntero"
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
+msgid "%1, dark"
+msgstr "%1, oscuro"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "%1, light"
+msgstr "%1, claro"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Top edge"
+msgstr "Borde superior"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Top right corner"
+msgstr "Esquina superior derecha"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Right edge"
+msgstr "Borde derecho"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Bottom right corner"
+msgstr "Esquina inferior derecha"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Bottom edge"
+msgstr "Borde inferior"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Bottom left corner"
+msgstr "Esquina inferior izquierda"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Left edge"
+msgstr "Borde izquierdo"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Top left corner"
+msgstr "Esquina superior izquierda"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "top edge"
+msgstr "borde superior"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "top right corner"
+msgstr "esquina superior derecha"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "right edge"
+msgstr "borde derecho"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "bottom right corner"
+msgstr "esquina inferior derecha"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "bottom edge"
+msgstr "borde inferior"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "bottom left corner"
+msgstr "esquina inferior izquierda"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "left edge"
+msgstr "borde izquierdo"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "top left corner"
+msgstr "esquina superior izquierda"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Nothing"
+msgstr "Nada"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Table"
+msgstr "Mesa"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Lock the screen"
+msgstr "Bloquear la pantalla"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Activity manager"
+msgstr "Gestor de actividades"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "None"
+msgstr "Ninguna"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Overview"
+msgstr "Vista general"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Corner for %1 changed from %2 to %3"
+msgstr "Esquina para %1 cambiada: antes %2, ahora %3"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
 msgid "Keyboard layouts"
 msgstr "Distribuciones de teclado"
 
@@ -5302,6 +5443,16 @@ msgstr "No se puede restablecer desde aquí: %1."
 msgctxt "said by a Helper"
 msgid "The wallpaper from before, %1, isn't on this computer any more."
 msgstr "El fondo de pantalla anterior, %1, ya no está en este ordenador."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The icons from before, %1, aren't on this computer any more."
+msgstr "Los iconos anteriores, %1, ya no están en este ordenador."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The pointer from before, %1, isn't on this computer any more."
+msgstr "El puntero anterior, %1, ya no está en este ordenador."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
