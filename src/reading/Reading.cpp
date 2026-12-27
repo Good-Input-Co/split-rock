@@ -94,17 +94,10 @@ Reading::Reading(ask::Ask *asking, LocalModel *model, LocalModel *meanings, cons
     }
     for (LocalModel *one : {m_model, m_meanings}) {
         connect(one, &LocalModel::changed, this, [this] {
-            fetchNext();
             Q_EMIT used();
             Q_EMIT Changed(State());
         });
     }
-    // What the person removes in Settings is the whole of it.
-    connect(m_model, &LocalModel::removed, this, [this] {
-        m_fetching = false;
-        m_engine.stop();
-        m_meanings->remove();
-    });
 }
 
 Reading::~Reading() = default;
@@ -121,81 +114,51 @@ void Reading::useMeanings(const QUrl &server)
     m_server = server;
 }
 
+bool Reading::weighs() const
+{
+    return m_ask->served() || !m_model->answersWith().isEmpty();
+}
+
+bool Reading::finds() const
+{
+    return !m_server.isEmpty() || m_meanings->isReady();
+}
+
 QVariantMap Reading::State()
 {
-    const auto here = [this](LocalModel *model) { return model == m_model ? m_ask->served() || !model->answersWith().isEmpty()
-                                                                         : !m_server.isEmpty() || model->isReady(); };
-    QStringList names;
-    double bytes = 0, got = 0;
-    QString state = QStringLiteral("ready"), problem;
-    for (LocalModel *model : {m_model, m_meanings}) {
-        if (here(model))
-            continue;
-        names.append(model->name());
-        bytes += double(model->choice().bytes);
-        got += double(model->choice().bytes) * model->progress();
-        if (state == QLatin1String("ready") || state == QLatin1String("missing"))
-            state = model->state();
-        if (problem.isEmpty())
-            problem = model->problem();
-    }
-    if (m_fetching && state == QLatin1String("missing"))
-        state = QStringLiteral("downloading");
+    const QString state = finds() ? QStringLiteral("ready") : m_meanings->state();
     const bool getting = state == QLatin1String("downloading") || state == QLatin1String("verifying");
     const QString why = !m_ask->enabled() ? QStringLiteral("off")
-        : m_model->tooSmall() && !m_ask->served() ? QStringLiteral("small")
+        : m_meanings->tooSmall() && m_server.isEmpty() ? QStringLiteral("small")
         : !m_ask->hasEngine() ? QStringLiteral("noengine")
-        : names.isEmpty() ? QString()
+        : finds() ? QString()
         : getting ? QStringLiteral("getting") : QStringLiteral("nomodel");
-    const double gb = bytes / 1e9;
     return {{QStringLiteral("ready"), why.isEmpty()},
             {QStringLiteral("why"), why},
+            {QStringLiteral("weighs"), why.isEmpty() && weighs()},
             {QStringLiteral("kind"), m_meanings->choice().id},
-            {QStringLiteral("names"), names},
-            {QStringLiteral("size"), names.isEmpty() ? QString() : QStringLiteral("%1 GB").arg(std::max(gb, 0.1), 0, 'f', 1)},
+            {QStringLiteral("name"), m_meanings->name()},
+            {QStringLiteral("size"), QStringLiteral("%1 GB").arg(double(m_meanings->choice().bytes) / 1e9, 0, 'f', 1)},
             {QStringLiteral("state"), state},
-            {QStringLiteral("progress"), bytes > 0 ? got / bytes : 1.0},
-            {QStringLiteral("problem"), problem}};
+            {QStringLiteral("progress"), m_meanings->progress()},
+            {QStringLiteral("problem"), m_meanings->problem()}};
 }
 
 void Reading::Download()
 {
-    if (!m_ask->enabled() || !m_ask->hasEngine() || m_model->tooSmall())
-        return;
-    m_fetching = true;
-    fetchNext();
-    Q_EMIT Changed(State());
-}
-
-void Reading::fetchNext()
-{
-    if (!m_fetching)
-        return;
-    // The small one first: it is here in a moment, and one that fails ends it.
-    for (LocalModel *model : {m_meanings, m_model}) {
-        if (model->isReady() || (model == m_model && !model->answersWith().isEmpty()))
-            continue;
-        if (model->state() == QLatin1String("failed") && model->property("asked").toBool()) {
-            model->setProperty("asked", false);
-            m_fetching = false;
-            return;
-        }
-        if (model->state() == QLatin1String("missing") || model->state() == QLatin1String("failed")) {
-            model->setProperty("asked", true);
-            // Not from inside its own signal.
-            QMetaObject::invokeMethod(model, &LocalModel::download, Qt::QueuedConnection);
-        }
-        return;
-    }
-    m_fetching = false;
+    if (m_ask->enabled() && m_ask->hasEngine() && !m_meanings->tooSmall())
+        m_meanings->download();
 }
 
 void Reading::StopDownload()
 {
-    m_fetching = false;
     m_meanings->cancel();
-    m_model->cancel();
-    Q_EMIT Changed(State());
+}
+
+void Reading::Remove()
+{
+    m_engine.stop();
+    m_meanings->remove();
 }
 
 double Reading::Likely(const QString &question, const QString &who, const QString &subject, const QString &stretch)
@@ -274,10 +237,7 @@ void Reading::add(Request request)
         refuse(request, QStringLiteral("Too much is waiting."));
         return;
     }
-    const bool ready = request.what == What::Meaning
-        ? !m_server.isEmpty() || m_meanings->isReady()
-        : m_ask->served() || !m_model->answersWith().isEmpty();
-    if (!m_ask->enabled() || !m_ask->hasEngine() || !ready) {
+    if (!m_ask->enabled() || !m_ask->hasEngine() || !(request.what == What::Meaning ? finds() : weighs())) {
         refuse(request, QStringLiteral("There is no model to read with."));
         return;
     }

@@ -106,8 +106,6 @@ public:
 
 Q_SIGNALS:
     void changed();
-    // The person removed it, not that it was never here.
-    void removed();
 
 private:
     void setState(const QString &state, const QString &problem = QString());

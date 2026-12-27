@@ -78,9 +78,10 @@ public:
 
 public Q_SLOTS:
     Q_SCRIPTABLE uint ProtocolVersion() const { return Version; }
-    // ready, and why it isn't: small, off, noengine, nomodel or getting. kind
-    // names the small model. For the one ask before a download: names, size
-    // (both together, only what is missing), state, progress and problem.
+    // ready: mail can be found by meaning, with the small model alone; and why
+    // not: small, off, noengine, nomodel or getting. weighs: Ask's own model is
+    // here too, so Likely and Sentence answer. kind is the small model's id;
+    // name, size, state, progress and problem are of its download.
     Q_SCRIPTABLE QVariantMap State();
     // From 0 to 1: does this email answer the question?
     Q_SCRIPTABLE double Likely(const QString &question, const QString &who, const QString &subject, const QString &stretch);
@@ -88,9 +89,11 @@ public Q_SLOTS:
     Q_SCRIPTABLE QString Sentence(const QString &question, const QString &who, const QString &subject, const QString &stretch);
     // What each text means: a question, or stretches of mail.
     Q_SCRIPTABLE QByteArrayList Meaning(bool question, const QStringList &texts);
-    // Only after the person's tap, which is the caller's to ask for.
+    // The small model, and never Ask's own. Only after the person's tap, which
+    // is the caller's to ask for.
     Q_SCRIPTABLE void Download();
     Q_SCRIPTABLE void StopDownload();
+    Q_SCRIPTABLE void Remove();
 
 Q_SIGNALS:
     Q_SCRIPTABLE void Changed(const QVariantMap &state);
@@ -113,7 +116,8 @@ private:
     void done(const QByteArray &reply, const QString &problem);
     void refuse(const Request &request, const QString &why);
     void drop(const QString &caller);
-    void fetchNext();
+    bool weighs() const;
+    bool finds() const;
 
     ask::Ask *m_ask;
     LocalModel *m_model;
@@ -127,7 +131,6 @@ private:
     QList<Request> m_waiting;
     Request m_current;
     bool m_replying = false;
-    bool m_fetching = false;
     QPointer<QNetworkReply> m_reply;
     QTimer m_again;
     QTimer m_rest;

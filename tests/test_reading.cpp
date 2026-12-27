@@ -305,16 +305,30 @@ private Q_SLOTS:
         m_words.holding = false;
     }
 
+    void theSmallModelIsEnoughToFind()
+    {
+        begin(false);
+        m_reading->useMeanings(m_meanings.url());
+        const QVariantMap state = m_reading->State();
+        QCOMPARE(state.value(QStringLiteral("ready")).toBool(), true);
+        QCOMPARE(state.value(QStringLiteral("weighs")).toBool(), false);
+        const QDBusPendingCall answer = call("Likely", email());
+        QVERIFY(ended(answer));
+        QVERIFY(answer.isError());
+        begin();
+        QCOMPARE(m_reading->State().value(QStringLiteral("weighs")).toBool(), true);
+    }
+
     void withoutAModelItSaysWhatItNeeds()
     {
         begin(false);
         const QVariantMap state = m_reading->State();
         QCOMPARE(state.value(QStringLiteral("ready")).toBool(), false);
         QCOMPARE(state.value(QStringLiteral("why")).toString(), QStringLiteral("nomodel"));
-        // One ask names both files and what they come to together.
-        QCOMPARE(state.value(QStringLiteral("names")).toStringList(), (QStringList{m_model->name(), m_small->name()}));
-        QCOMPARE(state.value(QStringLiteral("size")).toString(),
-                 QStringLiteral("%1 GB").arg(double(m_model->choice().bytes + m_small->choice().bytes) / 1e9, 0, 'f', 1));
+        // The one ask is for the small model, never for Ask's own.
+        QCOMPARE(state.value(QStringLiteral("name")).toString(), m_small->name());
+        QCOMPARE(state.value(QStringLiteral("size")).toString(), QStringLiteral("0.6 GB"));
+        QCOMPARE(state.value(QStringLiteral("weighs")).toBool(), false);
         const QDBusPendingCall answer = call("Likely", email());
         QVERIFY(ended(answer));
         QVERIFY(answer.isError());

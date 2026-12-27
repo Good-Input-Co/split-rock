@@ -380,7 +380,6 @@ void LocalModel::remove()
     removeEarlier();
     m_progress = 0;
     setState(QStringLiteral("missing"));
-    Q_EMIT removed();
 }
 
 } // namespace splitrock
