@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 
@@ -962,6 +963,23 @@ class Bring(unittest.TestCase):
         self.assertEqual(sorted(str(p.relative_to(self.home / "OneDrive")) for p in (self.home / "OneDrive").rglob("*")),
                          ["Letters", "Letters/a.txt", "budget.xlsx"])
 
+    def test_old_favorites_come_and_what_stays_is_said(self):
+        user = self.windows()
+        put(user / "Favorites/Money/Bank & co.url", "[DEFAULT]\nBASEURL=x\n[InternetShortcut]\nURL=https://bank.example/?a=1&b=2\n")
+        put(user / "Favorites/odd.url", "[InternetShortcut]\nURL=javascript:alert(1)\n")
+        put(user / "Contacts/desktop.ini")
+        put(user / "Links/Desktop.lnk")
+        titles = lambda: [s["title"] for s in self.person()["stays"]]
+        self.assertNotIn("Contacts", " ".join(titles()))
+        put(user / "Contacts/May.contact")
+        put(user / ".minecraft-notes")
+        self.assertIn("Contacts and .minecraft-notes", titles())
+        self.bring("copy", str(self.root), "Pat", "bookmarks/internet explorer")
+        page = (self.home / "Documents/Bookmarks from Internet Explorer.html").read_text()
+        self.assertIn('<A HREF="https://bank.example/?a=1&amp;b=2">Bank &amp; co</A>', page)
+        self.assertIn("<H3>Money</H3>", page)
+        self.assertNotIn("javascript", page)
+
     def test_folders_kept_on_another_drive_are_said(self):
         user = self.windows()
         (user / "NTUSER.DAT").write_bytes(gzip.decompress(base64.b64decode(HIVE_MOVED)))
@@ -1148,6 +1166,15 @@ class Bring(unittest.TestCase):
         self.assertEqual(rows(), [(5300, 5000)])
         # The room set aside for the record is given back.
         self.assertEqual([p for p in self.home.rglob("room")], [])
+
+    def test_a_packed_file_is_not_taken_for_one_only_online(self):
+        online = runpy.run_path(str(BRING), run_name="bring")["only_online"]
+        put(self.old / "packed.txt", "words " * 2000)
+        put(self.old / "empty.bin", "\0" * 9000)
+        looks = types.SimpleNamespace(st_size=9000, st_blocks=0)
+        self.assertFalse(online(self.old / "packed.txt", looks, "windows"))
+        self.assertTrue(online(self.old / "empty.bin", looks, "windows"))
+        self.assertFalse(online(self.old / "empty.bin", looks, "linux"))
 
     def test_folders_keep_their_time_and_a_cut_short_bring_can_be_undone(self):
         put(self.old / "Pictures/2009/a.jpg", "one")
