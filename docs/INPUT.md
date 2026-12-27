@@ -70,7 +70,7 @@ running, a Helper says its headline as it opens and each time it changes.
 
 | Input | What happens |
 | --- | --- |
-| Tap or click Undo beside a change, or Undo it, on What changed | Split Rock puts that change back, as its card promised, and marks its line in This computer.md as undone. If a file has changed since, Split Rock leaves it as it is and puts nothing back. Before Undo replaces or removes a file, it keeps a copy in the change's own folder. Undo is offered only while nothing else is being changed. Undo it, at the top, is for the latest change and acts at once; the top then stays with that change, so a second tap undoes nothing more. Undo on a row asks first. |
+| Tap or click Undo beside a change on What changed, then Do it; or Undo it, at the top | Split Rock puts that change back, as its card promised, and marks its line in This computer.md as undone. If a file has changed since, Split Rock leaves it as it is and puts nothing back. Before Undo replaces or removes a file, it keeps a copy in the change's own folder. Undo is offered only while nothing else is being changed. Undo it, at the top, is for the latest change and acts at once; the top then stays with that change, so a second tap undoes nothing more. Undo on a row asks first. |
 
 ## Put a change back
 
