@@ -52,12 +52,12 @@ QString counted(qint64 count, const QString &one, const QString &many)
 }
 
 // "Heroic and Lutris", "Heroic, Lutris and 3 more".
-QString listed(const QStringList &names)
+QString listed(const QStringList &names, int most = 4)
 {
     if (names.size() < 2)
         return names.value(0);
-    if (names.size() > 4)
-        return QStringLiteral("%1 and %2 more").arg(names.mid(0, 3).join(QStringLiteral(", "))).arg(names.size() - 3);
+    if (names.size() > most)
+        return QStringLiteral("%1 and %2 more").arg(names.mid(0, most - 1).join(QStringLiteral(", "))).arg(names.size() - most + 1);
     return QStringLiteral("%1 and %2").arg(names.mid(0, names.size() - 1).join(QStringLiteral(", ")), names.last());
 }
 
@@ -522,6 +522,7 @@ QVariantList BringOver::parts() const
     return out;
 }
 
+// Whoever erases the old drive next has only this to go by, so many are named.
 QString BringOver::outside() const
 {
     QStringList said;
@@ -530,9 +531,9 @@ QString BringOver::outside() const
         linked.append(each.toString());
     if (!linked.isEmpty())
         said.append(linked.size() == 1 ? QStringLiteral("%1 is a link to somewhere else, so it isn't here.").arg(linked.first())
-                                       : QStringLiteral("%1 are links to somewhere else, so they aren't here.").arg(listed(linked)));
+                                       : QStringLiteral("%1 are links to somewhere else, so they aren't here.").arg(listed(linked, 12)));
     if (!m_elsewhere.isEmpty())
-        said.append(QStringLiteral("Outside your own folder, the old drive also has %1. Copy what you need from it in Files.").arg(listed(m_elsewhere)));
+        said.append(QStringLiteral("Outside your own folder, the old drive also has %1. Copy what you need from it in Files.").arg(listed(m_elsewhere, 12)));
     return said.join(QLatin1Char(' '));
 }
 
