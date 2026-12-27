@@ -1917,6 +1917,7 @@ gets Gemma 4 26B. One with 24 GB and a graphics chip that can use 10 GB gets
 Gemma 4 12B. Any other with 8 GB or more gets Qwen3.5 4B, and one with less
 gets none and is told so. Ask answers with the same model, so there is one on
 the computer. This takes the place of one model for every computer.
+The product owner chose the 26B on 26 December.
 
 Why: of 23 jobs through Core itself, the 26B and the 12B did all and the 4B 22,
 where a job that led to a fix in Core was run again. On a tablet with a Ryzen
