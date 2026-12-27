@@ -25,9 +25,10 @@ function birch(x, y, h, winter) {
     const u = h / 100
     const crown = winter ? "" : Draw.dot(x - 14 * u, y - 62 * u, 15 * u, "{lf}") + Draw.dot(x + 14 * u, y - 66 * u, 16 * u, "{l2}")
         + Draw.dot(x, y - 82 * u, 19 * u, "{lf}")
-        + Draw.shape(`M${x + 4 * u} ${y - 101 * u}a${19 * u} ${19 * u} 0 0 1 ${6 * u} ${36 * u}q${6 * u} ${-20 * u} ${-6 * u} ${-36 * u}z`, "{l2}")
-    return Draw.line(`M${x} ${y}q${2 * u} ${-40 * u} 0 ${-78 * u}M${x} ${y - 44 * u}l${17 * u} ${-22 * u}M${x + u} ${y - 34 * u}l${-17 * u} ${-22 * u}M${x} ${y - 60 * u}l${10 * u} ${-20 * u}M${x} ${y - 64 * u}l${-9 * u} ${-18 * u}`, "{bk}", 3.4 * u)
-        + Draw.line(`M${x - u} ${y - 14 * u}h${3 * u}M${x} ${y - 26 * u}h${2.5 * u}M${x - u} ${y - 40 * u}h${2.5 * u}`, K.woodZ, 1.5 * u)
+        + Draw.shape(`M${x + 4 * u} ${y - 100.57 * u}a${19 * u} ${19 * u} 0 0 1 ${14.6 * u} ${22.45 * u}l${1.4 * u} ${4.12 * u} ${-7 * u} ${11 * u} ${-3 * u} ${-2.84 * u}q${6 * u} ${-20 * u} ${-6 * u} ${-34.73 * u}z`, "{l2}")
+    // The trunk leans a little, so its branches and marks start on its middle.
+    return Draw.line(`M${x} ${y}q${2 * u} ${-40 * u} 0 ${-78 * u}M${x + u} ${y - 44 * u}l${16 * u} ${-22 * u}M${x + u} ${y - 34 * u}l${-17 * u} ${-22 * u}M${x + 0.7 * u} ${y - 60 * u}l${9.3 * u} ${-20 * u}M${x + 0.6 * u} ${y - 64 * u}l${-9.6 * u} ${-18 * u}`, "{bk}", 3.4 * u)
+        + Draw.line(`M${x - 0.37 * u} ${y - 14 * u}h${1.9 * u}M${x - 0.07 * u} ${y - 26 * u}h${1.9 * u}M${x + 0.05 * u} ${y - 40 * u}h${1.9 * u}`, K.woodZ, 1.5 * u)
         + crown
 }
 
@@ -49,7 +50,8 @@ const LIGHTS = Draw.shape("M-980 60Q-600 10-300 52T140 30 520 62 1380 20V70Q800 
     + Draw.shape("M-980 30Q-500-10-200 24T260 2 700 30 1380-6V24Q900 60 700 62T260 36-200 58-980 66z", "#8C7BE0", 'opacity="0.34"')
 
 const SUN = Draw.dot(0, 0, 19, "{sun}")
-const MOON = Draw.dot(0, 0, 16, "#F4EFDC") + Draw.shape("M3 -15.7a16 16 0 0 1 0 31.4 20 20 0 0 0 0 -31.4z", "#D8D2BC")
+// The shaded side lies under the lit one, and each has its own part of the rim.
+const MOON = Draw.shape("M3 -15.716A16 16 0 0 1 3 15.716z", "#D8D2BC") + Draw.shape("M3 -15.716A16 16 0 1 0 3 15.716A20.4 20.4 0 0 0 3 -15.716z", "#F4EFDC")
 
 function cloud(x, y, k) {
     return Draw.shape(`M${x} ${y}a${9 * k} ${9 * k} 0 0 1 ${10 * k} ${-12 * k}a${15 * k} ${15 * k} 0 0 1 ${28 * k} ${-2 * k}a${10 * k} ${10 * k} 0 0 1 ${14 * k} ${14 * k}z`, "{cl}")
@@ -73,7 +75,10 @@ const GULLS = gull(70, 84, 1) + gull(94, 74, 0.8) + gull(-120, 60, 1) + gull(520
 const WATER = Draw.shape("M-900 182V166L-500 150-260 164-90 146 40 160 130 150 240 168 330 160V182z", "{hl}")
     + Draw.rect(LEFT, 180, RIGHT - LEFT, 300, "{lk}")
 const RIPPLES = Draw.line("M40 200h50M120 212h34M-60 214h60M170 196h26M70 230h44M-190 200h50M-330 218h70M-520 204h60", "{rp}", 2.5)
-const BOAT = Draw.shape("M84 192h34l-6 8H90z", K.woodX) + Draw.shape("M100 189v-32q16 12 17 32z", K.ghost) + Draw.shape("M97 189v-26q-10 12-12 26z", K.coralL)
+// In winter they keep clear of the ice, however far they sway.
+const RIPPLES_BY_ICE = Draw.line("M40 200h50M112 212h34M-70 202h60M170 196h26M170 226h40M-190 200h50M-330 218h70M-520 204h60", "{rp}", 2.5)
+const BOAT = Draw.shape("M99.2 193v-36.6q16.8 12 17.8 36.6z", K.ghost) + Draw.shape("M97.8 193v-30.6q-11 12-12.8 30.6z", K.coralL)
+    + Draw.rect(97.2, 154, 2.6, 39, K.woodX) + Draw.shape("M84 192h34l-6 8H90z", K.woodX)
 const ICE = ["M20 206h44l8 5-10 4H12z", "M100 222h36l10 5-14 5H92z", "M-120 212h70l10 6-20 5h-70z", "M170 206h24l6 4-8 3h-26z"].map(d => Draw.shape(d, "{sw}")).join("")
 
 // Where the lighthouse's lamp is, for its beam.
@@ -83,7 +88,7 @@ const BEAM = `<defs><linearGradient id="fade" gradientUnits="userSpaceOnUse" x1=
     + Draw.shape("M0 0L-1096 -133V115z", "url(#fade)")
 
 function lighthouse(winter) {
-    return '<g transform="translate(384 138)">' + Draw.rect(-52, -24, 34, 24, "#D9A15F") + Draw.rect(-29, -42, 7, 12, "#A8452F")
+    return '<g transform="translate(384 138)">' + Draw.rect(-52, -24, 34, 24, "#D9A15F") + Draw.rect(-29, -42, 7, 14, "#A8452F")
         + Draw.shape("M-56-24-35-38-14-24z", K.coralD) + (winter ? Draw.shape("M-56-24-35-38-14-24l-6-1-15-8-14 8z", "{sw}") : "")
         + Draw.rect(-42, -16, 8, 9, "{wn}") + Draw.shape("M-17 0-13-50H13L17 0z", "#E9C27C") + Draw.shape("M4 0 3-50H13L17 0z", "#C99A52")
         + Draw.rect(-5, -38, 7, 10, "{wn}") + Draw.rect(-5, -18, 7, 9, "{wn}") + Draw.rect(-17, -55, 34, 6, K.ink)
