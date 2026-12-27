@@ -1606,6 +1606,10 @@ private Q_SLOTS:
         QCOMPARE(after("done", QStringLiteral("The window is open.")).first, QStringLiteral("done"));
         QVERIFY(after("answered", QStringLiteral("You have four notes.")).second.endsWith(QStringLiteral("You have four notes.")));
         QCOMPARE(after("answered", QStringLiteral("You have four notes.")).first, QStringLiteral("done"));
+        // A call written out as words is no words of the model's.
+        const QString written = QStringLiteral("finish\n{\n  \"outcome\": \"done\",\n  \"words\": \"The note has been deleted.\"\n}");
+        QCOMPARE(after("answered", written).second, after("done", QString()).second);
+        QCOMPARE(after("answered", QStringLiteral("You have four notes.\n\n") + written).second, after("answered", QStringLiteral("You have four notes.")).second);
         // The answer stands without what the model says it did, whatever word
         // it has for that.
         const QString answer = QStringLiteral("GIMP has an update. I checked: it goes to 3.2.1.\nFirefox has one too, and I need no more.");
