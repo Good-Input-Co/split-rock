@@ -145,7 +145,8 @@ bool Backup::busy() const
 {
     static const QSet<QString> working{QStringLiteral("looking"), QStringLiteral("starting"), QStringLiteral("closing"),
                                        QStringLiteral("making"), QStringLiteral("checking"), QStringLiteral("changing"),
-                                       QStringLiteral("opening"), QStringLiteral("bringing"), QStringLiteral("undoing")};
+                                       QStringLiteral("opening"), QStringLiteral("bringing"), QStringLiteral("undoing"),
+                                       QStringLiteral("stopping")};
     return working.contains(stage()) || (stage() == QLatin1String("running") && !m_elsewhere);
 }
 
@@ -990,6 +991,46 @@ void Backup::changePassword(const QString &password)
         moveOn(QStringLiteral("home"));
         loadDates();
     }, password);
+}
+
+void Backup::askToEnd()
+{
+    static const QSet<QString> from{QStringLiteral("home"), QStringLiteral("away"), QStringLiteral("cut"), QStringLiteral("full"),
+                                    QStringLiteral("damaged")};
+    if (from.contains(stage()))
+        moveOn(QStringLiteral("ending"));
+}
+
+void Backup::end(bool withFiles)
+{
+    if (stage() != QLatin1String("ending"))
+        return;
+    // By its name now: the card is about no drive once this is done.
+    const QString from = drive();
+    say({});
+    moveOn(QStringLiteral("stopping"));
+    QStringList arguments{QStringLiteral("stop")};
+    if (withFiles && here())
+        arguments.append(QStringLiteral("delete"));
+    ask(arguments, [this, from, deleted = arguments.size() > 1](const QJsonObject &answer) {
+        if (answer.contains(QStringLiteral("error"))) {
+            fail(answer);
+            return;
+        }
+        const QString left = text(answer, "left").section(QLatin1Char('/'), -1);
+        say(!left.isEmpty() ? QStringLiteral("Backups have stopped, but part of the old one is still on %1. In Files, delete “%2” from its Backups folder.").arg(from, left)
+            : deleted ? QStringLiteral("Backups have stopped, and the one on %1 is deleted.").arg(from)
+                      : QStringLiteral("Backups have stopped. The one on %1 stays, and its password still opens it.").arg(from), !left.isEmpty());
+        m_status = {};
+        m_dates = {};
+        m_room = 0;
+        m_measured = {};
+        m_device.clear();
+        m_replacing = false;
+        // Not offered straight back.
+        m_passedBy = true;
+        findDrives(false);
+    });
 }
 
 // -------------------------------------------------------------- getting back

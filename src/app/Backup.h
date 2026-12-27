@@ -31,7 +31,7 @@ namespace splitrock {
 //
 // Its stages: looking; none and password (setting up), starting; running;
 // home, safe, away, cut, full, damaged (how the backup is); closing, making,
-// checking, change, changing; found, open, opening (a backup from elsewhere);
+// checking, change, changing, ending (asked to stop for good), stopping; found, open, opening (a backup from elsewhere);
 // pick, bringing, back, undoing; or failed.
 class Backup : public Chore
 {
@@ -197,6 +197,10 @@ public:
     Q_INVOKABLE void useAnother();
     Q_INVOKABLE void askNewPassword();
     Q_INVOKABLE void changePassword(const QString &password);
+    // No more backups from this computer. What is on the drive stays, or is
+    // deleted with it while the drive is in.
+    Q_INVOKABLE void askToEnd();
+    Q_INVOKABLE void end(bool withFiles);
     // A backup from elsewhere: on to its password, and opening it.
     Q_INVOKABLE void getThemBack();
     Q_INVOKABLE void open(const QString &password);

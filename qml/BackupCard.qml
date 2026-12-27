@@ -21,12 +21,16 @@ HelperPage {
     property bool older: false
     property bool copied: false
     property bool shown: false
+    // Whether what is on the drive goes too, once backups stop.
+    property bool wipe: false
 
     readonly property var icons: ({ pictures: Icons.image, videos: Icons.play, documents: Icons.file, music: Icons.music, desktop: Icons.monitor,
                                     downloads: Icons.download, settings: Icons.sliders, folder: Icons.folder })
 
     onStageChanged: {
         copied = false
+        if (stage === "ending")
+            wipe = false
         if (stage !== "changing" && stage !== "starting") {
             first.text = again.text = ""
             shown = false
@@ -43,7 +47,7 @@ HelperPage {
     function upper(words) { return words.charAt(0).toUpperCase() + words.slice(1) }
     readonly property string lastWords: job.lastDay === "" ? "" : job.lastDay + ", " + job.lastTime
 
-    working: ["looking", "starting", "closing", "making", "checking", "changing", "opening", "undoing"].indexOf(stage) >= 0
+    working: ["looking", "starting", "closing", "making", "checking", "changing", "opening", "undoing", "stopping"].indexOf(stage) >= 0
              || ((stage === "running" || stage === "bringing") && job.share <= 0)
     share: (stage === "running" || stage === "bringing") && job.share > 0 ? job.share : -1
     shareWords: job.progressWords
@@ -66,6 +70,8 @@ HelperPage {
         case "checking": return "Checking every file"
         case "change": return "Change the password"
         case "changing": return "Changing the password"
+        case "ending": return "Stop backing up here?"
+        case "stopping": return wipe ? "Deleting the backup" : "Stopping"
         case "found": return "Your files are here"
         case "open": return "Type its password"
         case "opening": return "Opening the backup"
@@ -95,6 +101,8 @@ HelperPage {
         case "damaged": return drive + " may be wearing out. Your files on this computer are fine."
         case "checking": return "It reads the whole backup and compares it. You can keep working."
         case "change": return "The new one opens the backup from now on, and the old one doesn't."
+        case "ending": return "Nothing starts by itself again, even with " + drive + " plugged in. Your files on this computer stay as they are."
+        case "stopping": return wipe ? "Leave " + drive + " in until it's done." : ""
         case "found": return drive + " has a backup" + (job.replacing ? "." : " with files in it. Bring them to this computer?")
         case "open": return "The one you picked when you made the backup."
         case "pick": return "From " + job.dateWords + ". Nothing you have here is replaced."
@@ -124,6 +132,7 @@ HelperPage {
                             : [{ name: "backupAnother", text: "Use another drive", main: true }, { name: "backupNow", text: "Try again" }]
         case "damaged": return [{ name: "backupAnother", text: "Use another drive", main: true }, { name: "backupClose", text: "Not now" }]
         case "change": return [{ name: "backupChange", text: "Change it", main: true, off: !typed }, { name: "backupBack", text: "Back" }]
+        case "ending": return [{ name: "backupEnd", text: wipe ? "Stop and delete it" : "Stop backing up", main: true }, { name: "backupBack", text: "Back" }]
         case "found": return [{ name: "backupGet", text: "Get them back", main: true }, { name: "backupPass", text: "Not now" }]
         case "open": return [{ name: "backupOpen", text: "Open it", main: true, off: secret.text === "" }, { name: "backupBack", text: "Back" }]
         case "pick": return [{ name: "backupBring", text: "Bring them back", main: true, off: !job.anything }, { name: "backupBack", text: "Back" }]
@@ -145,6 +154,7 @@ HelperPage {
         case "backupAgain": return job.back()
         case "backupNow": return job.backUp()
         case "backupStop": return job.stop()
+        case "backupEnd": return job.end(wipe)
         case "backupUnplug": return job.unplug()
         case "backupRoom": return job.makeRoom()
         case "backupAnother": return job.useAnother()
@@ -171,6 +181,7 @@ HelperPage {
             case "running": return "run"
             case "home": case "safe": case "closing": case "checking": case "change": case "changing": case "found": case "open": return "done"
             case "away": return "away"
+            case "ending": return card.job.here ? "done" : "away"
             case "cut": return card.job.here ? "run" : "cut"
             case "full": case "making": return "full"
             case "damaged": return "bad"
@@ -456,6 +467,7 @@ HelperPage {
         TileRow { objectName: "backupCheck"; icon: Icons.shield; opens: true; title: "Check every file"; detail: card.job.checkedWords !== "" ? card.job.checkedWords : "Reads the whole backup, which can take a while"; onClicked: card.job.checkEveryFile() }
         TileRow { objectName: "backupNewPassword"; icon: Icons.key; opens: true; title: "Change the password"; detail: "Works from this computer, even if you forgot the old one"; onClicked: card.job.askNewPassword() }
         TileRow { objectName: "backupOther"; icon: Icons.drive; opens: true; title: "Use another drive"; detail: "This one keeps what it has"; onClicked: card.job.useAnother() }
+        TileRow { objectName: "backupEndHome"; icon: Icons.stop; opens: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
     }
     Tile {
         visible: card.stage === "safe"
@@ -489,6 +501,14 @@ HelperPage {
         visible: card.stage === "away"
         title: "Can't find the drive?"
         TileRow { objectName: "backupOtherAway"; icon: Icons.drive; opens: true; title: "Start again on another one"; detail: "If the old one turns up, its files can still be got back"; onClicked: card.job.useAnother() }
+        TileRow { objectName: "backupEndAway"; icon: Icons.stop; opens: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
+    }
+    Tile {
+        visible: card.stage === "ending"
+        title: "The backup on " + card.drive
+        TileRow { objectName: "backupEndKeep"; visible: card.job.here; ticked: card.wipe ? 0 : 2; title: "Keep it"; detail: "Its password still opens it, here or on another computer. Nothing else does"; onClicked: card.wipe = false }
+        TileRow { objectName: "backupEndDelete"; visible: card.job.here; ticked: card.wipe ? 2 : 0; title: "Delete it"; detail: "Every date in it goes, and can't be got back. Everything else on the drive stays"; onClicked: card.wipe = true }
+        TileRow { visible: !card.job.here; icon: Icons.drive; title: "It stays on the drive"; detail: "Its password still opens it. To delete it as well, plug the drive in first" }
     }
     Tile {
         visible: card.stage === "cut"
@@ -535,6 +555,12 @@ HelperPage {
         visible: card.stage === "damaged"
         facts: [{ icon: Icons.drive, title: "Start on a new drive", detail: "A first backup of everything, on a drive you trust" },
                 { icon: Icons.history, title: "Keep this one for now", detail: "What is whole in it can still be got back" }]
+    }
+
+    Tile {
+        visible: ["cut", "full", "damaged"].indexOf(card.stage) >= 0
+        title: "Don't want it any more?"
+        TileRow { objectName: "backupEndOther"; icon: Icons.stop; opens: true; title: "Stop backing up here"; detail: "Nothing starts by itself again"; onClicked: card.job.askToEnd() }
     }
 
     // ------------------------------------------------ getting files back

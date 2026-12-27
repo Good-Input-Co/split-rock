@@ -59,6 +59,11 @@ Whatever stops one is written down, even before the first file is copied, so
 `status` can tell the card how the last one went and why it stopped. Until a backup is set up
 the timer starts nothing.
 
+A person stops it with "Stop backing up here". The note and this computer's key
+go, so the timer has nothing to do whatever is plugged in. The backup on the drive
+stays and opens with its password, or is deleted if they pick that. Then only its own
+folder goes, and only when it says it is this computer's backup.
+
 ## What holds
 
 - **A backup cut short costs nothing that was finished.** Pulling the drive,

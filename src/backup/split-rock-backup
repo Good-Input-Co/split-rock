@@ -27,8 +27,9 @@ goes, and that nothing here is ever replaced when it comes back.
   split-rock-backup check [all]           reads the backup through for damage;
                                           all reads every byte
   split-rock-backup remove DATE...        takes old dates out, to make room
-  split-rock-backup stop                  forgets the backup here; what is on
-                                          the drive stays
+  split-rock-backup stop [delete]         forgets the backup here, so nothing
+                                          runs again; what is on the drive
+                                          stays, or with delete, goes too
   split-rock-backup find FOLDER           the backups on the drive open there
   split-rock-backup dates BACKUP          when it was made
   split-rock-backup look BACKUP DATE [FOLDER]
@@ -1258,14 +1259,67 @@ def set_password():
     say(changed=True, old_opens=left > 0)
 
 
-def stop():
+def stop(how=""):
+    """No more backups from here. Whatever goes wrong with deleting the one on
+    the drive, nothing runs again, and what is left is named."""
+    if how not in ("", "delete"):
+        raise Refused("failed")
+    left = ""
     with one_at_a_time():
         note = remembered()
         if note:
-            for path in (key_path(note["id"]), NOTE):
+            backup = ""
+            if how:
+                backup = here(note)
+                if not backup:
+                    raise Refused("away", drive=note.get("label", ""))
+                refuse_not_ours(backup, note)
+            # The note first: without it the daily backup has nothing to do.
+            for path in (NOTE, key_path(note["id"])):
                 if os.path.exists(path):
                     os.unlink(path)
-    say(stopped=True)
+            shutil.rmtree(os.path.join(COPIES, note["id"]), ignore_errors=True)
+            if backup:
+                left = delete(backup)
+    say(stopped=True, **({"left": left} if left else {}))
+
+
+def refuse_not_ours(backup, note):
+    """Only the folder that was made for this backup is ever deleted: straight
+    inside Backups, no link, and holding the backup this computer knows."""
+    base = os.path.dirname(backup)
+    if os.path.basename(base) != "Backups" or os.path.realpath(backup) != backup or about(backup).get("id") != note["id"]:
+        raise Refused("failed", "The folder on the drive can't be told for sure to be this backup, so nothing was deleted. "
+                      "You can stop without deleting it.")
+    refuse_unwritable(backup)
+
+
+def delete(backup):
+    """Takes a backup off its drive, and answers with its folder if some of it
+    is still there, or can't be seen to have gone."""
+    base = os.path.dirname(backup)
+    drive = os.path.dirname(base)
+    was = os.stat(drive).st_dev
+    # Without these it is no backup any more, should the rest be cut short:
+    # nobody is offered files from half of one.
+    for name in ("about.json", os.path.join("files", "config"), "spare", os.path.join("files", "keys")):
+        path = os.path.join(backup, name)
+        try:
+            shutil.rmtree(path) if os.path.isdir(path) else os.unlink(path)
+        except OSError:
+            pass
+    shutil.rmtree(backup, ignore_errors=True)
+    try:
+        # Pulled out halfway, it isn't there to be seen either.
+        if gone(drive, was) or os.path.lexists(backup):
+            return backup
+        # Only when nothing else is in it, such as another computer's backup.
+        with contextlib.suppress(OSError):
+            os.rmdir(base)
+        all_down(drive)
+    except OSError:
+        return backup
+    return ""
 
 
 # -------------------------------------------------------------- backing up
@@ -2064,13 +2118,13 @@ def size():
 JOBS = {"drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1), "size": (size, 0, 0),
         "start": (start, 1, 2), "use": (carry_on, 1, 2), "run": (run_backup, 0, 0), "daily": (daily, 0, 0),
         "status": (status, 0, 0),
-        "password": (set_password, 0, 0), "stop": (stop, 0, 0), "dates": (dates, 1, 1), "undo": (undo, 1, 1),
+        "password": (set_password, 0, 0), "stop": (stop, 0, 1), "dates": (dates, 1, 1), "undo": (undo, 1, 1),
         "check": (lambda how="": check(how == "all"), 0, 1), "remove": (lambda *d: remove(d), 1, 999),
         "find": (lambda folder: say(backups=backups_on(folder)), 1, 1),
         "weigh": (weigh, 2, 2),
         "look": (lambda backup, date, folder="": look(backup, date, folder), 2, 3),
         "restore": (lambda backup, date, *paths: restore(backup, date, paths), 2, 9999)}
-AWAKE = {"run", "restore", "remove", "check"}
+AWAKE = {"run", "restore", "remove", "check", "stop"}
 
 
 @contextlib.contextmanager

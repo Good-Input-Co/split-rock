@@ -1967,3 +1967,16 @@ from one to another meant going back to Search.
 Rejected: an entry for each, a dozen in a list of a person's own apps; and the
 Helpers' own words on the entry, such as update, which would list it beside the
 Helper itself in Search.
+
+## Backups can be stopped for good, and the backup deleted with them
+
+"Stop backing up here" forgets the backup on this computer, so the timer has
+nothing to start. What is on the drive stays unless the person picks Delete it,
+and then only that backup's own folder goes.
+
+Why: a drive lent for one backup, or sold on, would otherwise go on being
+written to every day it is in, and nobody should have to find a folder by hand
+to be rid of it.
+
+Rejected: deleting it by itself, since it may be the only copy there is; and
+switching the system's timer off, which another update could switch on again.

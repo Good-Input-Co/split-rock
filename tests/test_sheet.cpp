@@ -744,6 +744,39 @@ private Q_SLOTS:
         QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
         QVERIFY(!asked().contains(QStringLiteral("instead")));
 
+        // Stopping for good: back out of it, keep what is on the drive, or
+        // delete it, which has to be picked first.
+        press("backupEndHome");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("ending"));
+        look(QStringLiteral("12b-ending"), QStringLiteral("backupEnd"));
+        press("backupBack");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        QVERIFY(!asked().contains(QStringLiteral("[\"stop\"")));
+        const auto stopFor = [&](bool wipe) {
+            say(QStringLiteral("stop"), {{{QStringLiteral("stopped"), true}}});
+            backup->askToEnd();
+            QTRY_COMPARE(backup->stage(), QStringLiteral("ending"));
+            if (wipe) {
+                QMetaObject::invokeMethod(find(full, QStringLiteral("backupEndDelete")), "clicked");
+                look(QStringLiteral("12c-ending-delete"), QStringLiteral("backupEnd"));
+            }
+            press("backupEnd");
+            QTRY_COMPARE(backup->stage(), QStringLiteral("none"));
+            QCOMPARE(asked().contains(QStringLiteral("[\"stop\", \"delete\"]")), wipe);
+            QVERIFY(backup->note().contains(wipe ? QStringLiteral("is deleted") : QStringLiteral("its password still opens it")));
+        };
+        stopFor(false);
+        status({});
+        backup->close();
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        stopFor(true);
+        look(QStringLiteral("12d-stopped"), QStringLiteral("backupUse"));
+        status({});
+        backup->close();
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+
         // Files back: a folder opened, one thing in it left out.
         const auto item = [GB](const char *name, bool isFolder, double much = 0) {
             return QJsonObject{{QStringLiteral("name"), QLatin1String(name)}, {QStringLiteral("kind"), isFolder ? QStringLiteral("dir") : QStringLiteral("file")},
