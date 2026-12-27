@@ -1695,8 +1695,8 @@ def only_online(path, info, kind):
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as file:
             return not file.read(1 << 16).strip(b"\0")
-    except OSError:
-        return True
+    except OSError as error:
+        return error.errno != errno.EOPNOTSUPP
 
 
 def here_already(item, rel, info):
@@ -1917,7 +1917,7 @@ def unread(person):
 
 def why_not(error):
     return {errno.EIO: DAMAGED, errno.ENAMETOOLONG: "it's inside too many folders to be reached",
-            errno.EOPNOTSUPP: "only Windows can open it, since it's encrypted there. Decrypt it in Windows first"}.get(error.errno) \
+            errno.EOPNOTSUPP: "only Windows can open it, since it's encrypted or packed there. Copy it to a USB drive from Windows"}.get(error.errno) \
         or error.strerror or str(error)
 
 
