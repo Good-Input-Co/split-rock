@@ -963,6 +963,23 @@ class Bring(unittest.TestCase):
         self.assertEqual((done["beside"], done["left"], done["shortened"]), (1, 0, 0))
         self.assertEqual((self.home / "Documents" / done["example"]).read_text(), "old")
 
+    def test_a_name_the_trash_would_not_take_is_put_back(self):
+        long = "b" * 240 + ".txt"
+        put(self.old / "Documents" / long, "old")
+        done = self.bring("copy", str(self.root), "test")
+        put(self.base / "bin/gio", "#!/bin/sh\nexit 1\n")
+        (self.base / "bin/gio").chmod(0o755)
+        env = dict(self.env(), PATH="{}:{}".format(self.base / "bin", os.environ["PATH"]))
+        said = subprocess.run([str(BRING), "undo", done["id"]], capture_output=True, text=True, env=env).stdout
+        undone = json.loads(said.strip().split("\n")[-1])
+        self.assertEqual((undone["trashed"], undone["kept"]), (0, 1))
+        self.assertTrue((self.home / "Documents" / long).is_file())
+
+    def test_what_an_old_bring_left_half_made_stays_there(self):
+        put(self.old / "Documents/a.txt")
+        put(self.old / "Documents/.0123456789abcdef.split-rock-part", "hal")
+        self.assertEqual(self.bring("copy", str(self.root), "test")["copied"], 1)
+
     def test_every_file_in_onedrive_comes_and_the_rest_is_named(self):
         user = self.windows()
         put(user / "OneDrive/budget.xlsx", "sums")

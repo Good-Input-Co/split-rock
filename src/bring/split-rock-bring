@@ -34,6 +34,7 @@ are replaced are copied aside first.
 Every answer is one line of JSON; copy also prints a line as it goes. What is
 found and what is never brought: docs/BRING.md.
 """
+import contextlib
 import ctypes
 import errno
 import hashlib
@@ -468,7 +469,7 @@ def any_case(folder, name):
 def plain(words, otherwise, most=40):
     """A name read off a drive, as it may stand in a file's name or a line of
     settings here."""
-    words = re.sub(r"\s+", " ", re.sub(r"[/\\\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]", " ", words)).strip(" .")
+    words = re.sub(r"\s+", " ", re.sub(r"[/\\\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]", " ", words)).strip(" .")
     return words[:most].strip(" .") or otherwise
 
 
@@ -1547,6 +1548,9 @@ def walk(source):
                 continue
             if stat.S_ISDIR(info.st_mode):
                 inner.append(name)
+            elif HALF.fullmatch(entry.name):
+                # What a bring over there was cut off in.
+                continue
             yield entry.path, name, info
         waiting += reversed(inner)
 
@@ -2032,7 +2036,9 @@ class Copy:
             path = os.path.join(folder, beside(name, self.system, n) if n else name)
             if path in self.held:
                 if same_file(source, self.held[path][0], info, os.lstat(self.held[path][0])):
-                    return None
+                    # Only once that one has its name is this one here too.
+                    self.settle()
+                    continue
                 n += 1
                 continue
             try:
@@ -3286,8 +3292,12 @@ def undo(ident):
     for start in range(0, len(files), 200):
         batch = [short_enough(path) for path in files[start:start + 200]]
         run("gio", "trash", "--", *batch)
-        gone += sum(not os.path.lexists(p) for p in batch)
-        kept += sum(os.path.lexists(p) for p in batch)
+        for path, short in zip(files[start:start + 200], batch):
+            if short != path and os.path.lexists(short) and not os.path.lexists(path):
+                with contextlib.suppress(OSError):
+                    os.rename(short, path)
+        gone += sum(not os.path.lexists(p) for p in files[start:start + 200])
+        kept += sum(os.path.lexists(p) for p in files[start:start + 200])
     def empty():
         for path in reversed(made):
             try:
