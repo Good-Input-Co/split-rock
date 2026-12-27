@@ -734,7 +734,8 @@ private Q_SLOTS:
         QCOMPARE(update.plan().system, 6);
         update.setQuickLookScript(QStringLiteral("printf '@@ system\\n@@ community\\n@@ apps\\n@@ end\\n'"));
         update.check();
-        QTRY_COMPARE(update.stage(), QStringLiteral("nothing"));
+        // An old list never says nothing waits: the card looks on, then says it couldn't check.
+        QCOMPARE(update.stage(), QStringLiteral("looking"));
         QTRY_COMPARE(update.stage(), QStringLiteral("unfetched"));
     }
 
@@ -838,6 +839,20 @@ private Q_SLOTS:
         QCOMPARE(again.stage(), QStringLiteral("rechecking"));
         QTRY_COMPARE_WITH_TIMEOUT(again.stage(), QStringLiteral("done"), 10000);
         QVERIFY(updated.exists());
+
+        // The old list says nothing waits: that isn't said until the fresh
+        // look agrees (0.2.test6 E11 said "up to date", then "1 update").
+        SystemUpdate unsure;
+        unsure.setElevate({});
+        unsure.setLookScript(QStringLiteral("sleep 1; cat <<'LOOK'\n") + look + QStringLiteral("\nLOOK"));
+        unsure.setQuickLookScript(QStringLiteral("printf '@@ system\\n@@ community\\n@@ apps\\n@@ end\\n'"));
+        unsure.check();
+        for (int i = 0; i < 12; ++i) {
+            QTest::qWait(50);
+            QCOMPARE(unsure.stage(), QStringLiteral("looking"));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(unsure.stage(), QStringLiteral("ready"), 5000);
+        QCOMPARE(unsure.plan().system, 6);
 
         // No lists fetched yet: the card looks the long way, as before.
         SystemUpdate first;
