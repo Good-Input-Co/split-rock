@@ -583,6 +583,13 @@ private Q_SLOTS:
         // A note can't close the mark that says it is only a note.
         QCOMPARE(first.count(QStringLiteral("</tool_result>")), 2);
         QCOMPARE(t.text(), QStringLiteral("Your drive is 91% full."));
+        // What Core looked up is a look: an answer from it isn't sent back for
+        // the words "need to".
+        Table up({finish("answered", QStringLiteral("Yes, you need to get up early: you leave at 7."))});
+        up.job.start(1, QStringLiteral("do I need to get up early on the 15th"));
+        QVERIFY(up.ended());
+        QCOMPARE(up.model.heard.size(), 1);
+        QVERIFY(up.text().contains(QStringLiteral("at 7")));
     }
 
     void neverSaysItDidWhatItDidNot()
@@ -1599,6 +1606,14 @@ private Q_SLOTS:
         QCOMPARE(after("done", QStringLiteral("The window is open.")).first, QStringLiteral("done"));
         QVERIFY(after("answered", QStringLiteral("You have four notes.")).second.endsWith(QStringLiteral("You have four notes.")));
         QCOMPARE(after("answered", QStringLiteral("You have four notes.")).first, QStringLiteral("done"));
+        // The answer stands without what the model says it did, whatever word
+        // it has for that.
+        const QString answer = QStringLiteral("GIMP has an update. I checked: it goes to 3.2.1.\nFirefox has one too, and I need no more.");
+        QVERIFY(after("answered", QStringLiteral("I noted the GIMP update and opened the updater. ") + answer).second.endsWith(QLatin1Char('\n') + answer));
+        for (const char *claim : {"I noted the update.", "I\u2019ve renamed it.", "I have now emptied the trash.", "I also sent it.", "Your note has been rewritten. The files have all been erased."}) {
+            const QString heard = after("answered", QString::fromUtf8(claim)).second;
+            QVERIFY2(heard == after("done", QString()).second, qPrintable(heard));
+        }
 
         // What is done isn't done again.
         Table again({called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), said(QStringLiteral("All moved.\n\nfinish, outcome done"))});

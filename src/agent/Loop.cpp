@@ -35,13 +35,14 @@ What holds:
 
 const QString NotLooked = QStringLiteral(
     "You have not looked at anything yet. If one of your tools could show it, such as settings, history, notes, files or "
-    "apps, call it now. If none of them could, call finish with cannot and say so.");
+    "apps, call it now. If none of them could, call finish with cannot and say so. If what Core looked up for you above "
+    "already answers it, say the whole answer again.");
 
 // How a model gives up, or asks the person, before it has looked.
 const QRegularExpression &givesUp()
 {
     static const QRegularExpression words(
-        QStringLiteral("\\?|can('|’)?(no)?t\\b|not able|unable|(don('|’)t|do not) (have|know)|need (to|more|you)|no (way|tool|access)"),
+        QStringLiteral("\\?|can('|’)?(no)?t\\b|not able|unable|(don('|’)t|do not) (have|know)|(?<!you )(?<!you'll )need (to|more|you)|no (way|tool|access)"),
         QRegularExpression::CaseInsensitiveOption);
     return words;
 }
@@ -79,28 +80,37 @@ QString tidy(const QString &words)
     return clean.remove(call).replace(bold, QStringLiteral("\\1")).trimmed();
 }
 
-// Words that say something was done here: the front desk's own test, and what a
-// job's tools do besides.
+// Words that say something was done here: the front desk's own test, and
+// anything else "I" did, or that has been done, but looking.
 bool saysDone(const QString &words)
 {
     static const QRegularExpression did(
-        QStringLiteral("\\A\\W*(done|all (done|set))\\b|\\bi('ve| have)? (moved|saved|put|cleared|cleaned|tidied)\\b|\\b(has|have) been (moved|saved|put back)\\b"),
+        QStringLiteral("\\A\\W*(done|all (done|set))\\b"
+                       "|\\bi(['\u2019]ve| have| also| just| then| now| successfully)* (?!(look|check|search|scann|notic|list|need|want|tri|ask)ed\\b|need\\b)"
+                       "([a-z]+ed|put|set|made|wrote|written|sent|took|taken|got|did|ran|began|left|cut|built|undid|undone)\\b"
+                       "|\\b(has|have) (now |also |just |all )*been (?!(look|check|search)ed\\b)([a-z]+ed|put|set|made|(re)?written|sent|taken|undone)\\b"),
         QRegularExpression::CaseInsensitiveOption);
     return desk::claimsDone(words) || did.match(words).hasMatch();
 }
 
-// The sentences that say something couldn't be done, and claim nothing.
-QString saysNot(const QString &words)
+// The sentences that claim nothing was done, line by line as they came. With
+// onlyCant, just those that say something couldn't be.
+QString unclaimed(const QString &words, bool onlyCant)
 {
-    static const QRegularExpression between(QStringLiteral("(?<=[.!?])\\s+|\\n+"));
+    static const QRegularExpression between(QStringLiteral("(?<=[.!?])\\s+"));
     static const QRegularExpression cant(QStringLiteral("\\b(can(no|'|\u2019)t|can not|could(n('|\u2019)t| not)|unable to|not able to|no way to)\\b"),
                                          QRegularExpression::CaseInsensitiveOption);
-    QStringList kept;
-    for (const QString &sentence : words.split(between, Qt::SkipEmptyParts)) {
-        if (cant.match(sentence).hasMatch() && !saysDone(sentence))
-            kept.append(sentence.trimmed());
+    QStringList lines;
+    for (const QString &line : words.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        QStringList kept;
+        for (const QString &sentence : line.split(between, Qt::SkipEmptyParts)) {
+            if (!saysDone(sentence) && (!onlyCant || cant.match(sentence).hasMatch()))
+                kept.append(sentence.trimmed());
+        }
+        if (!kept.isEmpty())
+            lines.append(kept.join(QLatin1Char(' ')));
     }
-    return kept.join(QLatin1Char(' '));
+    return lines.join(onlyCant ? QLatin1Char(' ') : QLatin1Char('\n'));
 }
 
 // What a refused change was about, so that a later try at the same thing
@@ -797,10 +807,10 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
     // may have opened a window on the way to finding out that it can't help,
     // or answered a question besides.
     if (done && !m_saidNo) {
-        const QString cant = saysNot(words);
+        const QString cant = unclaimed(words, true);
         const bool fellShort = outcome == QLatin1String("cannot") || !cant.isEmpty();
         const bool answers = outcome == QLatin1String("cannot") || outcome == QLatin1String("answered");
-        if (const QString kept = answers && !saysDone(words) ? words : cant; !kept.isEmpty())
+        if (const QString kept = answers ? unclaimed(words, false) : cant; !kept.isEmpty())
             rest.append(kept);
         else if (fellShort)
             rest.append(QStringLiteral("Not all of what you asked for could be done."));

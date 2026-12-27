@@ -182,6 +182,8 @@ class World:
             to, ending = self.folder(a["to"]), a["to"].rpartition(".")[2].lower()
             if "." in a["to"] and to not in w["files"] and any(n.lower().endswith("." + ending) for n in fnmatch.filter(w["files"][d], a["match"])):
                 return f"There is no folder called {to}, and a file can't be given a new name here. If that is what was asked for, say that it can't be done."
+        if name == "notes_create" and not a["text"].strip():
+            return "The note has no words."
         if name == "notes_create" and a.get("folder", "").lower() not in FOLDERS:
             return f"Notes has no folder called {a['folder']}. Folders: Home, Travel, or none."
         if name == "layouts_open" and a["name"] not in w["layouts"]:
