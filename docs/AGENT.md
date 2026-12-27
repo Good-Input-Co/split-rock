@@ -17,11 +17,13 @@ model (`ASK.md`). Core itself still never calls a model (`CORE.md`).
   which acts only on the person's yes.
 - **The yes is to one plan.** Each plan comes with a token made for it. The
   token is spent before the first step, so it works once, and it is worth
-  nothing for the next plan, after a stop, or once 30 minutes have gone by.
+  nothing for the next plan, after a stop, or once 30 minutes have gone by. It
+  is never written down.
 - **Only whoever asked can answer.** The job belongs to the program that
   started it, by its own address on the bus. Another program's yes is refused,
   and only the one that asked is told anything. When it closes, an open plan
-  is a no.
+  is a no, except for Ask Core's own window, whose jobs are kept (A job that is
+  cut off, below).
 - **What another program asks says so.** A program the person runs can start a
   job of its own and answer its own plan. That gives it nothing it couldn't do
   itself, but it isn't the person asking, so What changed says "Asked through"
@@ -92,6 +94,46 @@ A move that stops partway says how many files were moved, and can be put back.
 A step that fails doesn't stop the others, unless they count on it, as moving
 files on from a folder the failed step was to fill.
 
+## A job that is cut off
+
+A job asked in Ask Core's own window outlives the window, and Ask's program.
+
+- **Closing the window** leaves the job to go on. What the person said yes to
+  is made. A plan they haven't answered waits for them, without holding the
+  model in memory. When there is something for them, a notice says so, and
+  nothing about what they asked. The window has it when it opens again.
+- **When the program stops**, as it does when the computer is shut down,
+  nothing goes on by itself. The next time Ask Core opens it settles what was
+  cut off, works out again what is left, and shows that as a plan with a token
+  of its own, for one tap on Go on. A step that isn't quite what the person had
+  said yes to says so. One that no longer fits is left alone.
+
+How that holds:
+
+- **It is written down as it goes**, in `split-rock/jobs` in the person's data
+  folder: their words, what was looked at, and each step with how it went. Only
+  they can read it. It holds no yes and no token. It is deleted once the window
+  has shown how the job ended, and after 14 days if nobody comes back.
+- **A step is written down before it is begun, and again just before it runs**,
+  with the change's own record. If it can't be, the step isn't made. So a step
+  without the second mark never ran, and one with it may have.
+- **A step that may have run is never run again.** Core looks at what is there:
+  the change's record, the setting as it reads now, which of the files are
+  where they were to go, whether Core still offers the put back, whether Notes
+  has the note word for word. Files not moved yet become a step of their own.
+  Where nothing can tell, the step ends as `unsure`: "It was cut off, and Core
+  can't tell whether it was done."
+- **Nothing is still running when Core looks.** A change's shell dies with the
+  program, but the one command it was on can still be finishing, such as the
+  move of a large file. Everything a change starts carries the change's id in
+  its environment, and everything that puts one back a mark of its own. Core
+  waits up to 20 seconds for it, and then stops it.
+- **The next model is told what is settled**, and any of it asked for again is
+  refused.
+- **Not kept**: a job another program asked for, and one whose words hold a
+  password or a key. Closing the window stops those, once the step being made
+  is finished.
+
 ## The model a computer gets
 
 `data/models.json`, larger first. A computer gets the first it can run, and is
@@ -124,7 +166,10 @@ things back work as ever. Ask answers with the same model.
 `split-rock --ask` opens Ask Core, with or without Shuffle. With `--question`
 the words are asked at once. It goes from the words to the looks, the plan with
 Do it and Not now, each step as it is made, and how it went with Put back.
-Closing it stops the job; a step being made is finished, and none after it.
+Stop finishes the step being made, and begins none after it. Closing the
+window leaves the job to go on. Opened again, it shows the job it left, or one
+that was cut off, with Go on and Leave it. Words asked while an earlier job is
+under way wait in the field until that one is over.
 
 ## On the bus
 
@@ -137,6 +182,8 @@ Ask's name, `io.github.carlsonjm.splitrock.Ask`, object `/Agent`, interface
 | `Yes(u id, s plan) → b` | Makes the plan with that token. False, and nothing happens, for any other |
 | `No(u id, s plan) → b` | Turns it down |
 | `Stop(u id) → b` | Stops the job |
+| `Leave(u id) → b` | The window closes and its program stays. A job of Ask Core's own window goes on; any other stops |
+| `Open() → a{sv}` | For Ask Core's own window alone, by its program; empty for any other, and where there is none. The job it left or that was cut off, which is then the caller's: `id`, `words`, `looks`, and `state`: `starting`, `looking` or `making`, with `before` and `steps`; `ended`, with `result`; or `checking`, and `Planned` follows |
 | `PutBack(u id) → b` | Puts back everything the job changed, the last first. False once Ask's program has ended: What changed has them |
 
 Each signal goes only to the program that asked.
@@ -145,9 +192,9 @@ Each signal goes only to the program that asked.
 | --- | --- |
 | `Starting(u id)` | The model is being loaded |
 | `Looked(u id, s what)` | A look, in words for the person |
-| `Planned(u id, a{sv} plan)` | `token`, and `steps`, each with `words`, `names` (every file, where the words name only the first six) and `kind` (`change`, `back`, `note`, `open`, `window`) |
-| `Making(u id, i step)`, `Made(u id, i step, a{sv} result)` | A step begins; how it went: `went` (`done`, `failed`, `skipped`) and `says` |
-| `Ended(u id, a{sv} result)` | `outcome` (`answered`, `done`, `partly_done`, `cannot`, `gave_up`, `stopped`), `changed`, `text`, the same apart as `changes` and `besides`, `canPutBack`; and `needsModel`, `needsEngine`, `tooSmall` or `off` where there is nothing to do it with |
+| `Planned(u id, a{sv} plan)` | `token`, and `steps`, each with `words`, `names` (every file, where the words name only the first six) and `kind` (`change`, `back`, `note`, `open`, `window`), and `kept`, whether the job outlives the window. For one picked up again also `before`, the steps that are settled, and `cutOff`; a step that differs from what was said yes to has `changed`. `steps` is empty where nothing is left but to see whether that was all |
+| `Making(u id, i step)`, `Made(u id, i step, a{sv} result)` | A step begins; how it went: `went` (`done`, `failed`, `skipped`, or `unsure` after a cut) and `says` |
+| `Ended(u id, a{sv} result)` | `outcome` (`answered`, `done`, `partly_done`, `cannot`, `gave_up`, `stopped`, or `set_down`, where it waits for `Open`), `changed`, `text`, the same apart as `changes` and `besides`, `canPutBack`; and `needsModel`, `needsEngine`, `tooSmall` or `off` where there is nothing to do it with |
 | `PutBackEnded(u id, a{sv} result)` | `ok` and `text` |
 
 ## The trial

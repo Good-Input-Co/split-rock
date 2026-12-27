@@ -1730,6 +1730,24 @@ be agreeing to; stopping at the first step that fails, which left easy steps
 undone; and a program of its own with a second engine, which would load the
 model twice.
 
+## A job outlives its window, and goes on after a restart only on a tap
+
+A job asked in Ask Core's own window is written down as it goes. Closing the
+window leaves it to finish what the person said yes to, or to wait with its
+plan. After a restart nothing is made until the person opens Ask Core and taps
+Go on, and that is a new yes, to what is left as it stands now. A step that
+may have run is settled by looking, and never run again (`AGENT.md`, A job
+that is cut off).
+
+Why: a yes was to a plan for the computer as it was. Hours later the files, the
+settings and the person may have moved on. And a second note or a second move
+does more harm than a step that is said to be in doubt.
+
+Rejected: going on by itself at the next sign-in, with nobody watching; keeping
+the yes, which anything that can write the file could then use; making a step
+again when in doubt; and keeping jobs other programs asked for, which would let
+a plan nobody in the window has seen wait there for a tap.
+
 ## A model by what the computer can run
 
 A computer with 48 GB of memory or more and a graphics chip that can use 18 GB

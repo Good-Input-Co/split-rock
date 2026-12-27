@@ -8,6 +8,7 @@
 #include "agent/AgentService.h"
 #include "agent/Client.h"
 #include "agent/Computer.h"
+#include "agent/Kept.h"
 #include "ask/Ask.h"
 #include "ask/AskService.h"
 #include "ask/LocalModel.h"
@@ -27,7 +28,9 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QSignalSpy>
 #include <QTest>
+#include <QTimer>
 
 using namespace splitrock;
 
@@ -61,6 +64,9 @@ class Pretend : public agent::Sight, public agent::Hands
 public:
     QStringList made, back;
     QString fails;
+    // The program is cut off just after this step is made.
+    QString cut;
+    std::function<void()> gone;
 
     QStringList offers() const override
     {
@@ -84,14 +90,24 @@ public:
         }
         done({{}, {}, {tool, args, words(tool, args), {{QStringLiteral("names"), names}}}});
     }
-    void make(const agent::Step &step, const QString &, const std::function<void(const agent::Made &)> &done) override
+    void make(const agent::Step &step, const QString &, const Mark &mark, const std::function<void(const agent::Made &)> &done) override
     {
+        if (!mark(QStringLiteral("record")))
+            return;
         made.append(step.words);
+        if (!cut.isEmpty() && step.words.startsWith(cut)) {
+            QTimer::singleShot(0, gone);
+            return;
+        }
         if (!fails.isEmpty() && step.words.startsWith(fails))
             done({QStringLiteral("failed"), QStringLiteral("It was tried, and it did not take."), {}});
         else
             done({QStringLiteral("done"), step.tool == QLatin1String("files_move") ? QStringLiteral("Checked: 14 of 14 are there.")
                       : QStringLiteral("Checked: %1.").arg(step.args.value(QStringLiteral("value")).toString()), step.words});
+    }
+    void settle(const agent::Step &step, const QString &, const std::function<void(const agent::Made &)> &done) override
+    {
+        done(made.contains(step.words) ? agent::Made{QStringLiteral("done"), QStringLiteral("It was cut off, and it had been made."), step.words} : agent::Made{});
     }
     void putBack(const QString &change, const std::function<void(const QString &)> &done) override
     {
@@ -171,6 +187,7 @@ class TestAskWindow : public QObject
         Pretend computer;
         std::unique_ptr<LocalModel> model;
         std::unique_ptr<ask::Ask> asking;
+        agent::KeptJobs kept{dir.filePath(QStringLiteral("jobs"))};
         std::unique_ptr<agent::Agent> agent;
         std::unique_ptr<agent::AgentService> service;
         std::unique_ptr<ask::AskService> askService;
@@ -189,12 +206,7 @@ class TestAskWindow : public QObject
             setup.server = served ? engine.url() : QString();
             setup.settings = dir.filePath(QStringLiteral("rc"));
             asking = std::make_unique<ask::Ask>(model.get(), setup);
-            agent = std::make_unique<agent::Agent>(asking.get(), model.get(), &computer, &computer);
-            QDBusConnection program = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("program"));
-            service = std::make_unique<agent::AgentService>(agent.get(), QCoreApplication::applicationFilePath());
-            askService = std::make_unique<ask::AskService>(asking.get(), model.get(), codex::Agent{}, QString());
-            const bool up = service->publish(program) && askService->publish(program)
-                && program.registerService(QLatin1String(ask::AskService::Service));
+            const bool up = startProgram();
             job = std::make_unique<agent::Client>(QDBusConnection::sessionBus());
             qml = std::make_unique<QQmlApplicationEngine>();
             qml->rootContext()->setContextProperty(QStringLiteral("job"), job.get());
@@ -212,10 +224,34 @@ class TestAskWindow : public QObject
         {
             window.reset();
             qml.reset();
+            stopProgram();
+        }
+        // Ask's program, which can be gone and started again under the window.
+        bool startProgram()
+        {
+            agent = std::make_unique<agent::Agent>(asking.get(), model.get(), &computer, &computer);
+            agent->keepIn(&kept);
+            QDBusConnection program = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("program"));
+            service = std::make_unique<agent::AgentService>(agent.get(), QCoreApplication::applicationFilePath());
+            askService = std::make_unique<ask::AskService>(asking.get(), model.get(), codex::Agent{}, QString());
+            return service->publish(program) && askService->publish(program)
+                && program.registerService(QLatin1String(ask::AskService::Service));
+        }
+        void stopProgram()
+        {
             QDBusConnection program(QStringLiteral("program"));
             program.unregisterService(QLatin1String(ask::AskService::Service));
             program.unregisterObject(QLatin1String(agent::AgentService::Path));
             program.unregisterObject(QLatin1String(ask::AskService::Path));
+            service.reset();
+            askService.reset();
+            agent.reset();
+        }
+        // As the person opens Ask Core.
+        void open()
+        {
+            window->show();
+            job->open();
         }
         QString words() const { return shown(window->contentItem()); }
         QString phase() const { return job->phase(); }
@@ -303,13 +339,99 @@ private Q_SLOTS:
         QVERIFY(d.words().contains(QStringLiteral("You said no. Nothing was changed.")));
         QVERIFY(!find(d.window->contentItem(), QStringLiteral("ask-yes")));
 
-        // Closing the window with a plan open is a no too.
+        // Closing the window with a plan open changes nothing either, and the
+        // plan is there when they come back.
         d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan()};
         d.type(QStringLiteral("dark mode, then"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         d.window->close();
         QTRY_VERIFY(!d.agent->busy());
         QVERIFY(d.computer.made.isEmpty());
+        d.open();
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("dark mode, then")));
+        QVERIFY(d.words().contains(QStringLiteral("1 step, if you say yes")));
+        QVERIFY(d.computer.made.isEmpty());
+        QVERIFY(d.tap("ask-no"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("You said no. Nothing was changed.")));
+        QVERIFY(d.kept.all().isEmpty());
+    }
+
+    // The computer shut down with the job half done. The window says where it
+    // stopped, and nothing more is made before Go on.
+    void goesOnWhereItStopped()
+    {
+        Desk d;
+        d.computer.cut = QStringLiteral("Move 14");
+        d.computer.gone = [&d] { d.stopProgram(); };
+        d.engine.turns = {called({move("*.pdf", "Downloads", "Documents/Papers"), setting("look", "colours", "BreezeDark"), setting("pointer", "size", "32")}), showPlan()};
+        d.type(QStringLiteral("Put the PDFs in Papers, turn on dark mode and make the pointer bigger"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.tap("ask-yes"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("setDown"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("It was cut off.")));
+        d.shoot(QStringLiteral("10-cut-off"));
+        d.window->close();
+        QCOMPARE(d.phase(), QStringLiteral("asking"));
+        d.computer.cut.clear();
+        QVERIFY(d.startProgram());
+        d.open();
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("Go on where it stopped?")));
+        QVERIFY(d.words().contains(QStringLiteral("It stopped partway. 2 steps are left.")));
+        QVERIFY(d.words().contains(QStringLiteral("it had been made")));
+        QCOMPARE(d.computer.made.size(), 1);
+        d.shoot(QStringLiteral("11-go-on"));
+        d.engine.turns = {finish("done", QString())};
+        QVERIFY(d.tap("ask-yes"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QCOMPARE(d.computer.made.size(), 3);
+        QVERIFY(d.words().contains(QStringLiteral("Done")));
+        QVERIFY(d.words().contains(QStringLiteral("it had been made")));
+        QVERIFY(d.tap("ask-put-back"));
+        QTRY_VERIFY(d.words().contains(QStringLiteral("Put back as it was")));
+        QCOMPARE(d.computer.back.size(), 3);
+    }
+
+    // Closed as it works, it is finished all the same, and the window has how
+    // it went when it opens again. New words meanwhile wait their turn.
+    void finishesWithTheWindowClosed()
+    {
+        Desk d;
+        QSignalSpy waiting(d.agent.get(), &agent::Agent::waiting);
+        d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan(), finish("done", QString())};
+        d.type(QStringLiteral("dark mode"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.job->kept());
+        QVERIFY(d.tap("ask-yes"));
+        d.window->close();
+        QTRY_COMPARE_WITH_TIMEOUT(waiting.size(), 1, 5000);
+        QCOMPARE(waiting.first().first().toString(), QStringLiteral("done"));
+        QCOMPARE(d.computer.made.size(), 1);
+        d.open();
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("dark mode")));
+        QVERIFY(d.words().contains(QStringLiteral("Colours: Breeze Light to Breeze Dark")));
+        QVERIFY(d.tap("ask-put-back"));
+        QTRY_VERIFY(d.words().contains(QStringLiteral("Put back as it was")));
+
+        // Closed as it looks, with the engine held, and asked something new.
+        d.window->close();
+        d.engine.hold = true;
+        d.job->ask(QStringLiteral("a first thing"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("looking"), 5000);
+        QTRY_VERIFY(!d.kept.all().isEmpty());
+        QTest::qWait(100);
+        d.job->end();
+        d.window->show();
+        d.job->ask(QStringLiteral("a second thing"));
+        QTRY_VERIFY(d.words().contains(QStringLiteral("a first thing")));
+        QCOMPARE(d.phase(), QStringLiteral("looking"));
+        QVERIFY(d.tap("ask-stop"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QTRY_VERIFY(find(d.window->contentItem(), QStringLiteral("ask-field")));
+        QCOMPARE(find(d.window->contentItem(), QStringLiteral("ask-field"))->property("text").toString(), QStringLiteral("a second thing"));
     }
 
     void saysWhatDidNotTake()
@@ -398,9 +520,26 @@ private Q_SLOTS:
         d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan()};
         d.type(QStringLiteral("dark mode"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
-        QDBusConnection(QStringLiteral("program")).unregisterService(QLatin1String(ask::AskService::Service));
+        d.stopProgram();
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("setDown"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("Waiting for you")));
+        // Nothing is begun again by itself, and the plan is still there.
+        QVERIFY(d.startProgram());
+        QTest::qWait(100);
+        QCOMPARE(d.phase(), QStringLiteral("setDown"));
+        QVERIFY(d.tap("ask-again"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.computer.made.isEmpty());
+
+        // Where nothing was kept, it says that.
+        d.stopProgram();
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("setDown"), 5000);
+        for (const agent::Kept &job : d.kept.all())
+            d.kept.drop(job.key);
+        QVERIFY(d.startProgram());
+        QVERIFY(d.tap("ask-again"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
-        QVERIFY(d.words().contains(QStringLiteral("It stopped. Nothing was changed.")));
+        QVERIFY(d.words().contains(QStringLiteral("nothing left of it")));
     }
 };
 

@@ -33,6 +33,8 @@
 
 #include "agent/Agent.h"
 #include "agent/AgentService.h"
+#include "agent/Kept.h"
+#include "agent/Notice.h"
 #include "agent/ThisComputer.h"
 #include "agent/Trial.h"
 #include "ask/Ask.h"
@@ -253,6 +255,8 @@ int main(int argc, char **argv)
     agent::Eyes eyes(sees, &runner);
     agent::ThisComputersHands hands(&eyes, &runner, bus);
     agent::Agent agent(&asking, &model, &eyes, &hands);
+    const agent::KeptJobs kept;
+    agent.keepIn(&kept);
     agent::AgentService jobs(&agent, sees.program);
     ask::AskService service(&asking, &model, setup.codex,
                             beside(QStringLiteral("split-rock"), QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM)));
@@ -261,6 +265,11 @@ int main(int argc, char **argv)
         // Another Ask already answers, or there is no bus to answer on.
         return 0;
     }
+
+    // A job whose window has closed says when it has something for the person.
+    agent::Notice notice(bus, sees.program);
+    QObject::connect(&agent, &agent::Agent::waiting, &notice, &agent::Notice::tell);
+    QObject::connect(&agent, &agent::Agent::opened, &notice, &agent::Notice::takeBack);
 
     // Ends once nothing has been asked or downloaded for a while.
     QTimer idle;

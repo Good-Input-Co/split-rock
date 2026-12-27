@@ -22,7 +22,10 @@ Window {
 
     readonly property string phase: job.phase
     readonly property bool fresh: phase === "asking"
-    readonly property bool thinking: phase === "looking" || phase === "starting"
+    readonly property bool thinking: phase === "looking" || phase === "starting" || phase === "checking"
+    // What is left of a job that was cut off, and how much of it is settled.
+    readonly property bool pickingUp: phase === "plan" && job.cutOff
+    readonly property int left: job.steps.filter(s => !s.went).length
     readonly property var made: phase === "ended" || phase === "puttingBack" ? (job.result.changes || []) : []
     // What a step is, as its row says it before the yes.
     readonly property var kinds: ({
@@ -39,6 +42,12 @@ Window {
     onActiveChanged: if (active && field.visible) field.forceActiveFocus()
     onPhaseChanged: if (field.visible && active) field.forceActiveFocus()
 
+    // Words asked while an earlier job came first wait in the field for it.
+    Connections {
+        target: job
+        function onWordsKept(words) { field.text = words }
+    }
+
     function count(n, one, many) {
         return n === 1 ? "1 " + one : n + " " + many
     }
@@ -50,7 +59,11 @@ Window {
         case "downloading": return "Downloading " + modelName
         case "starting": return "Getting ready"
         case "looking": return "Looking first"
-        case "plan": return count(job.steps.length, "step", "steps") + ", if you say yes"
+        case "checking": return "Seeing where it stopped"
+        case "setDown": return "Waiting for you"
+        case "plan":
+            if (pickingUp) return "Go on where it stopped?"
+            return count(job.steps.length, "step", "steps") + ", if you say yes"
         case "making": return "Doing it"
         case "puttingBack": return "Putting it back"
         }
@@ -71,8 +84,14 @@ Window {
         case "downloading": return "Your words wait here until it's done."
         case "starting": return "The first ask takes a moment longer."
         case "looking": return "Nothing changes while it looks."
-        case "plan": return "Nothing has changed yet."
-        case "making": return "One step at a time, each one checked."
+        case "checking": return "Nothing changes while it looks."
+        case "plan":
+            if (!pickingUp) return "Nothing has changed yet."
+            if (job.steps.length === 0) return "It stopped before it had a plan. Nothing was changed."
+            if (left === 0) return "It stopped as it checked whether that was everything."
+            if (left === job.steps.length) return "It stopped before the first step. Nothing has changed yet."
+            return "It stopped partway. " + count(left, "step is", "steps are") + " left."
+        case "making": return "One step at a time, each one checked." + (job.kept ? " You can close this window." : "")
         }
         // Core's own word on it, above whatever the model answered.
         if (phase === "ended" && job.result.outcome === "answered" && !job.result.changed) return "Nothing was changed."
@@ -105,6 +124,7 @@ Window {
             CardHead {
                 headingObjectName: "ask-heading"
                 icon: askWindow.phase === "needsModel" || askWindow.phase === "downloading" ? Icons.download
+                    : askWindow.pickingUp || askWindow.phase === "setDown" ? Icons.history
                     : askWindow.phase === "plan" || askWindow.phase === "making" ? Icons.sliders
                     : askWindow.phase === "puttingBack" || askWindow.putBack ? Icons.undo
                     : askWindow.phase === "ended" ? (job.result.outcome === "done" || job.result.outcome === "answered" ? Icons.check : Icons.alert)
@@ -208,11 +228,12 @@ Window {
                     CardRow {
                         required property var modelData
                         objectName: "ask-step"
-                        icon: modelData.went === "done" ? Icons.check : modelData.went === "failed" || modelData.went === "skipped" ? Icons.alert
+                        icon: modelData.went === "done" ? Icons.check : modelData.went && modelData.went !== "making" ? Icons.alert
                             : askWindow.kinds[modelData.kind] ? askWindow.kinds[modelData.kind].icon : Icons.sliders
-                        tone: modelData.went === "done" ? theme.good : modelData.went === "failed" ? theme.warn : theme.accent
+                        tone: modelData.went === "done" ? theme.good : modelData.went && modelData.went !== "making" ? theme.warn : theme.accent
                         title: modelData.words
                         detail: modelData.says ? modelData.says : modelData.went === "making" ? "Now" : askWindow.phase === "making" ? "Next"
+                            : modelData.changed ? "This isn't quite what you said yes to. Read it again."
                             : askWindow.kinds[modelData.kind] ? askWindow.kinds[modelData.kind].says : ""
                         list: (modelData.names || []).join("\n")
                         listTitle: "See all " + (modelData.names || []).length + " files"
@@ -239,7 +260,7 @@ Window {
             }
             Text {
                 objectName: "ask-says"
-                visible: askWindow.phase === "ended" && text !== ""
+                visible: (askWindow.phase === "ended" || askWindow.phase === "setDown") && text !== ""
                 width: frame.innerWidth
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
@@ -355,16 +376,23 @@ Window {
                 onClicked: job.download()
             }
             Pill {
+                objectName: "ask-again"
+                visible: askWindow.phase === "setDown"
+                filled: true
+                text: "Look again"
+                onClicked: job.open()
+            }
+            Pill {
                 objectName: "ask-yes"
                 visible: askWindow.phase === "plan"
                 filled: true
-                text: "Do it"
+                text: job.cutOff ? "Go on" : "Do it"
                 onClicked: job.yes()
             }
             Pill {
                 objectName: "ask-no"
                 visible: askWindow.phase === "plan" || askWindow.phase === "needsModel"
-                text: "Not now"
+                text: askWindow.pickingUp ? "Leave it" : "Not now"
                 onClicked: askWindow.phase === "plan" ? job.no() : job.notNow()
             }
             Pill {

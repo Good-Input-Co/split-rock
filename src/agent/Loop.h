@@ -28,6 +28,8 @@ public:
         QString error;
         // The engine is gone, or the person said stop: no use asking again.
         bool over = false;
+        // There was no engine to be had in the first place.
+        bool absent = false;
     };
     virtual ~Mind() = default;
     virtual void turn(const QJsonArray &messages, const QJsonArray &tools, const std::function<void(const Turn &)> &done) = 0;
@@ -54,6 +56,16 @@ public:
     Loop(Mind *mind, Sight *sight, QObject *parent = nullptr);
 
     void start(const QString &ask);
+    // Goes on with a job that was cut off, with how each step went so far.
+    // The model is told what is settled, and none of it can be asked for
+    // again.
+    void resume(const QString &ask, const QList<std::pair<Step, Made>> &made);
+    // Ends one that was cut off, with Core's account of it: outcome is done
+    // where nothing was left, cannot where the person turned down the rest,
+    // or stopped.
+    void leave(const QString &ask, const QList<std::pair<Step, Made>> &made, const QString &outcome);
+    // Lets go of the job without an end: it is kept, to be picked up again.
+    void setDown();
     // The person stopped it, or the engine went. Nothing more is asked or
     // said; what was made stays, and ended says so.
     void stop();
@@ -62,6 +74,8 @@ public:
     void answer(bool yes, const QList<Made> &made);
 
     bool running() const { return m_running; }
+    // Whether it ended because the engine went, not because it was over.
+    bool cutOff() const { return m_cutOff; }
     int turns() const { return m_turns; }
     QJsonArray messages() const { return m_messages; }
     QStringList faults() const { return m_faultWords; }
@@ -97,6 +111,7 @@ private:
         QString why;
     };
 
+    void begin(const QString &ask);
     void lookFirst();
     void turn();
     void took(const Mind::Turn &turn);
@@ -123,6 +138,9 @@ private:
     QJsonArray m_native;
 
     bool m_running = false;
+    bool m_cutOff = false;
+    // What a resumed job had settled already.
+    qsizetype m_before = 0;
     // Raised whenever a job starts or ends, so an answer that comes in late
     // is let go.
     int m_generation = 0;

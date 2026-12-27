@@ -68,12 +68,16 @@ uint AgentService::Start(const QString &words)
 {
     const QString by = caller();
     const uint id = m_agent->start(words, by, through(by));
-    if (id != 0) {
-        m_callers.insert(id, by);
-        if (!m_watch.watchedServices().contains(by))
-            m_watch.addWatchedService(by);
-    }
+    if (id != 0)
+        watch(id, by);
     return id;
+}
+
+void AgentService::watch(uint id, const QString &by)
+{
+    m_callers.insert(id, by);
+    if (!m_watch.watchedServices().contains(by))
+        m_watch.addWatchedService(by);
 }
 
 bool AgentService::Yes(uint id, const QString &plan)
@@ -94,6 +98,27 @@ bool AgentService::Stop(uint id)
 bool AgentService::PutBack(uint id)
 {
     return m_agent->putBack(id, caller());
+}
+
+bool AgentService::Leave(uint id)
+{
+    const bool left = m_agent->leave(id, caller());
+    if (left)
+        m_callers.remove(id);
+    return left;
+}
+
+QVariantMap AgentService::Open()
+{
+    // The person's words, and what was found and done for them, are theirs:
+    // no other program is told of a job, or can answer it.
+    const QString by = caller();
+    if (!through(by).isEmpty())
+        return {};
+    const QVariantMap job = m_agent->open(by);
+    if (const uint id = job.value(QStringLiteral("id")).toUInt(); id != 0)
+        watch(id, by);
+    return job;
 }
 
 } // namespace splitrock::agent

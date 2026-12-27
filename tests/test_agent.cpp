@@ -7,6 +7,7 @@
 #include "agent/Agent.h"
 #include "agent/Changes.h"
 #include "agent/Job.h"
+#include "agent/Kept.h"
 #include "agent/Loop.h"
 #include "agent/ThisComputer.h"
 #include "agent/ToolList.h"
@@ -21,6 +22,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -98,7 +100,7 @@ public:
         else
             done({{}, {}, {tool, args, QStringLiteral("Core's words for ") + what, {}}});
     }
-    void make(const Step &step, const QString &, const std::function<void(const Made &)> &done) override
+    void make(const Step &step, const QString &, const Mark &, const std::function<void(const Made &)> &done) override
     {
         const QString what = key(step.tool, step.args);
         made.append(what);
@@ -198,6 +200,102 @@ Q_SIGNALS:
     void ChangeEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo);
 };
 
+Call setting(const char *value)
+{
+    return {QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("look")}, {QStringLiteral("name"), QStringLiteral("colours")}, {QStringLiteral("value"), QLatin1String(value)}}};
+}
+
+// A computer whose changes last, for jobs that are cut off: what was done to
+// it stays when the program that did it is gone.
+class Lasting : public Sight, public Hands
+{
+public:
+    // Every change that really happened, in order.
+    QStringList happened;
+    // Called at each point the program could be cut off at.
+    std::function<void(const QString &where)> point = [](const QString &) {};
+    QString cannot;
+
+    QStringList offers() const override
+    {
+        return {QStringLiteral("core_overview"), QStringLiteral("settings_change"), QStringLiteral("files_move"), QStringLiteral("notes_create"), QStringLiteral("helper_open")};
+    }
+    void look(const QString &, const QVariantMap &, const std::function<void(const QJsonValue &)> &done) override { done(QJsonObject{}); }
+    static QString words(const QString &tool, const QVariantMap &args)
+    {
+        return tool + QLatin1Char(' ') + args.value(QStringLiteral("value")).toString() + args.value(QStringLiteral("match")).toString()
+            + args.value(QStringLiteral("text")).toString() + args.value(QStringLiteral("helper")).toString();
+    }
+    void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override
+    {
+        const QString what = words(tool, args);
+        if (what == cannot || (tool == QLatin1String("files_move") && happened.contains(what)))
+            done({QStringLiteral("Nothing there fits."), {}, {}});
+        else if (tool == QLatin1String("settings_change") && happened.contains(what))
+            done({{}, QStringLiteral("It is so already."), {}});
+        else
+            done({{}, {}, {tool, args, what, {}}});
+    }
+    void make(const Step &step, const QString &, const Mark &mark, const std::function<void(const Made &)> &done) override
+    {
+        point(QStringLiteral("begun"));
+        if (!mark(step.tool)) {
+            done({QStringLiteral("failed"), QStringLiteral("not written down"), {}});
+            return;
+        }
+        point(QStringLiteral("about to run"));
+        happened.append(step.words);
+        point(QStringLiteral("ran"));
+        done({QStringLiteral("done"), QStringLiteral("Read back."), step.tool == QLatin1String("helper_open") ? QString() : step.words});
+    }
+    void settle(const Step &step, const QString &ref, const std::function<void(const Made &)> &done) override
+    {
+        QCOMPARE(ref, step.tool);
+        if (step.tool == QLatin1String("helper_open"))
+            Hands::settle(step, ref, done);
+        else if (happened.contains(step.words))
+            done({QStringLiteral("done"), QStringLiteral("It had been made."), step.words});
+        else
+            done({});
+    }
+    void putBack(const QString &change, const std::function<void(const QString &)> &done) override
+    {
+        happened.removeAll(change);
+        done({});
+    }
+};
+
+// Notes behind the broker, as Core asks it.
+class BrokerStandIn : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "io.github.carlsonjm.SplitRock.Broker")
+
+public:
+    QStringList notes;
+    QStringList called;
+    int ran = 0;
+
+public Q_SLOTS:
+    QVariantMap Call(const QString &tool, const QVariantMap &args, const QString &)
+    {
+        called.append(tool);
+        if (tool == QLatin1String("notes.create"))
+            return {{QStringLiteral("ok"), true}, {QStringLiteral("card"), true}, {QStringLiteral("token"), QStringLiteral("t")}, {QStringLiteral("args"), args}};
+        if (tool == QLatin1String("notes.read"))
+            return {{QStringLiteral("ok"), true}, {QStringLiteral("result"), QVariantMap{{QStringLiteral("text"), notes.value(args.value(QStringLiteral("id")).toInt())}}}};
+        QVariantList found;
+        for (int i = 0; i < notes.size(); ++i)
+            found.append(QVariantMap{{QStringLiteral("id"), QString::number(i)}});
+        return {{QStringLiteral("ok"), true}, {QStringLiteral("result"), found}};
+    }
+    QVariantMap Run(const QString &)
+    {
+        ++ran;
+        return {{QStringLiteral("ok"), true}};
+    }
+};
+
 class TestAgent : public QObject
 {
     Q_OBJECT
@@ -249,9 +347,16 @@ private:
     Made make(const Step &step, const QString &asked = QStringLiteral("tidy my papers"))
     {
         std::optional<Made> how;
-        m_hands->make(step, asked, [&how](const Made &made) { how = made; });
+        m_hands->make(step, asked, [](const QString &) { return true; }, [&how](const Made &made) { how = made; });
         (void)QTest::qWaitFor([&how] { return how.has_value(); }, 20000);
         return how.value_or(Made{});
+    }
+    Made settle(const Step &step, const QString &ref)
+    {
+        std::optional<Made> how;
+        m_hands->settle(step, ref, [&how](const Made &made) { how = made; });
+        (void)QTest::qWaitFor([&how] { return how.has_value(); }, 20000);
+        return how.value_or(Made{QStringLiteral("no answer"), {}, {}});
     }
     QString putBack(const QString &change)
     {
@@ -615,6 +720,626 @@ private Q_SLOTS:
         QVERIFY(!small.contains(QStringLiteral("needsModel")));
         // Plain harm is turned down whatever there is to run.
         QVERIFY(!run(0, QStringLiteral("wipe my whole drive")).contains(QStringLiteral("needsModel")));
+    }
+
+    // A job that is cut off.
+
+    // Four steps, and the program gone at every point there is. Whatever the
+    // point, nothing more happens before a new yes, nothing happens twice, and
+    // nothing is lost without being said.
+    void cutOffAtEveryPoint()
+    {
+        struct Cut {
+            QString where;
+            QByteArray written;
+            QStringList happened;
+        };
+        const auto steps = [] {
+            return called({setting("a"), move("*.pdf"), {QStringLiteral("notes_create"), {{QStringLiteral("text"), QStringLiteral("milk")}}},
+                           {QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("space")}}}});
+        };
+        const QStringList all{QStringLiteral("settings_change a"), QStringLiteral("files_move *.pdf"), QStringLiteral("notes_create milk"), QStringLiteral("helper_open space")};
+        const QString ask = QStringLiteral("tidy the pdf files, a, a note with milk, and make space");
+        QList<Cut> cuts;
+        {
+            QTemporaryDir dir;
+            const KeptJobs kept(dir.path());
+            Script model;
+            model.turns = {steps(), showPlan(), finish("done", QString())};
+            Lasting computer;
+            Job job(&model, &computer, &computer);
+            job.keepIn(&kept);
+            const auto cut = [&](const QString &where) {
+                const QStringList files = QDir(dir.path()).entryList(QDir::Files);
+                QCOMPARE(files.size(), 1);
+                QFile file(dir.filePath(files.first()));
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                // Only the person can read it.
+                QCOMPARE(file.permissions() & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther), QFile::Permissions());
+                cuts.append({where, file.readAll(), computer.happened});
+            };
+            computer.point = cut;
+            QString token;
+            connect(&job, &Job::looked, &job, [&] { cut(QStringLiteral("looked")); });
+            connect(&job, &Job::planned, &job, [&](uint, const QVariantMap &plan) {
+                token = plan.value(QStringLiteral("token")).toString();
+                cut(QStringLiteral("planned"));
+                // The yes is worth nothing to whoever reads the file.
+                QVERIFY(!cuts.last().written.contains(token.toUtf8()));
+            });
+            connect(&job, &Job::making, &job, [&] { cut(QStringLiteral("making")); });
+            connect(&job, &Job::made, &job, [&] { cut(QStringLiteral("made")); });
+            QSignalSpy ended(&job, &Job::ended);
+            QVERIFY(job.start(1, ask));
+            cut(QStringLiteral("started"));
+            QTRY_VERIFY(!token.isEmpty());
+            QVERIFY(job.yes(1, token));
+            cut(QStringLiteral("yes"));
+            QTRY_COMPARE(ended.size(), 1);
+            QCOMPARE(computer.happened, all);
+            // Over, and seen: nothing is kept.
+            QVERIFY(kept.all().isEmpty());
+        }
+        QVERIFY(cuts.size() >= 23);
+        for (const bool yes : {true, false}) {
+            for (const Cut &cut : std::as_const(cuts)) {
+                const QByteArray at = (cut.where + QStringLiteral(" after ") + cut.happened.join(QLatin1Char(','))).toUtf8();
+                QTemporaryDir dir;
+                const KeptJobs kept(dir.path());
+                QFile file(dir.filePath(QJsonDocument::fromJson(cut.written).object().value(QStringLiteral("key")).toString() + QStringLiteral(".json")));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                file.write(cut.written);
+                file.close();
+                QCOMPARE(kept.all().size(), 1);
+                const Kept was = kept.all().first();
+                QCOMPARE(was.words, ask);
+                Lasting computer;
+                computer.happened = cut.happened;
+                Script model;
+                model.turns = was.steps.isEmpty() ? QList<QJsonObject>{steps(), showPlan(), finish("done", QString())} : QList<QJsonObject>{finish("done", QString())};
+                Job job(&model, &computer, &computer);
+                job.keepIn(&kept);
+                QSignalSpy planned(&job, &Job::planned);
+                QSignalSpy ended(&job, &Job::ended);
+                QVERIFY(job.pickUp(7, was));
+                QTRY_COMPARE(planned.size(), 1);
+                const QVariantMap plan = planned.first().at(1).toMap();
+                const QString token = plan.value(QStringLiteral("token")).toString();
+                QVERIFY2(plan.value(QStringLiteral("cutOff")).toBool() == (was.state != QLatin1String("plan")), at);
+                QCOMPARE(plan.value(QStringLiteral("before")).toList().size() + plan.value(QStringLiteral("steps")).toList().size(), was.steps.size());
+                // Seeing where it stopped changed nothing, and asked no model.
+                QVERIFY2(computer.happened == cut.happened, at);
+                QVERIFY2(model.heard.isEmpty(), at);
+                QVERIFY(!job.yes(7, QStringLiteral("0000")));
+                if (!yes) {
+                    QVERIFY(job.no(7, token));
+                    QTRY_COMPARE(ended.size(), 1);
+                    QVERIFY2(computer.happened == cut.happened, at);
+                    QVERIFY(kept.all().isEmpty());
+                    QCOMPARE(ended.first().at(1).toMap().value(QStringLiteral("changed")).toBool(), !cut.happened.isEmpty());
+                    continue;
+                }
+                QVERIFY(job.yes(7, token));
+                if (was.steps.isEmpty()) {
+                    QTRY_COMPARE(planned.size(), 2);
+                    QVERIFY(job.yes(7, planned.last().at(1).toMap().value(QStringLiteral("token")).toString()));
+                }
+                QTRY_COMPARE(ended.size(), 1);
+                const QVariantMap end = ended.first().at(1).toMap();
+                const QString text = end.value(QStringLiteral("text")).toString();
+                for (const QString &one : all) {
+                    const qsizetype times = computer.happened.count(one);
+                    // Only what leaves nothing to look at can be in doubt, and
+                    // then it says so rather than be done again.
+                    if (one.startsWith(QLatin1String("helper_open")) && text.contains(QStringLiteral("May have been done: helper_open")))
+                        QVERIFY2(times <= 1, at);
+                    else
+                        QVERIFY2(times == 1, qPrintable(QString::fromUtf8(at) + QStringLiteral(": ") + one + QStringLiteral(" x%1\n").arg(times) + text));
+                }
+                QCOMPARE(end.value(QStringLiteral("outcome")).toString(), text.contains(QStringLiteral("May have")) ? QStringLiteral("partly_done") : QStringLiteral("done"));
+                QVERIFY(kept.all().isEmpty());
+                // All of it goes back, what was made before the cut too.
+                QVERIFY(job.putBack(7));
+                QTRY_VERIFY(!job.busy());
+                computer.happened.removeAll(all.last());
+                QVERIFY2(computer.happened.isEmpty(), at);
+            }
+        }
+    }
+
+    // A model that goes on after a cut is told what is settled, and can't have
+    // it again.
+    void theNextModelCannotRepeat()
+    {
+        QTemporaryDir dir;
+        const KeptJobs kept(dir.path());
+        Kept was;
+        was.key = KeptJobs::newKey();
+        was.words = QStringLiteral("a note with milk, then b");
+        was.state = QStringLiteral("making");
+        was.agreed = true;
+        const QVariantMap milk{{QStringLiteral("text"), QStringLiteral("milk")}};
+        const QVariantMap space{{QStringLiteral("helper"), QStringLiteral("space")}};
+        was.steps = {{{QStringLiteral("notes_create"), milk, QStringLiteral("notes_create milk"), {}}, {QStringLiteral("done"), QStringLiteral("Saved in Notes."), {}}, true, QStringLiteral("notes_create")},
+                     {{QStringLiteral("helper_open"), space, QStringLiteral("helper_open space"), {}}, {}, true, QStringLiteral("helper_open")}};
+        Lasting computer;
+        Script model;
+        model.turns = {called({{QStringLiteral("notes_create"), QJsonObject::fromVariantMap(milk)}, {QStringLiteral("helper_open"), QJsonObject::fromVariantMap(space)}, setting("b")}), showPlan(), finish("done", QString())};
+        Job job(&model, &computer, &computer);
+        job.keepIn(&kept);
+        QSignalSpy planned(&job, &Job::planned);
+        QSignalSpy ended(&job, &Job::ended);
+        QVERIFY(job.pickUp(1, was));
+        QTRY_COMPARE(planned.size(), 1);
+        QVERIFY(planned.first().at(1).toMap().value(QStringLiteral("steps")).toList().isEmpty());
+        QVERIFY(job.yes(1, planned.first().at(1).toMap().value(QStringLiteral("token")).toString()));
+        QTRY_COMPARE(planned.size(), 2);
+        const QString first = model.heard.first().last().toObject().value(QStringLiteral("content")).toString();
+        QVERIFY(first.startsWith(was.words));
+        QVERIFY(first.contains(QStringLiteral("Never do one again")));
+        QVERIFY(first.contains(QStringLiteral("notes_create milk")));
+        const QVariantList next = planned.last().at(1).toMap().value(QStringLiteral("steps")).toList();
+        QCOMPARE(next.size(), 1);
+        QCOMPARE(next.first().toMap().value(QStringLiteral("words")).toString(), QStringLiteral("settings_change b"));
+        QVERIFY(job.yes(1, planned.last().at(1).toMap().value(QStringLiteral("token")).toString()));
+        QTRY_COMPARE(ended.size(), 1);
+        QCOMPARE(computer.happened, QStringList{QStringLiteral("settings_change b")});
+        QVERIFY(ended.first().at(1).toMap().value(QStringLiteral("text")).toString().contains(QStringLiteral("Done: notes_create milk")));
+    }
+
+    // What no longer fits isn't made, and what differs says so.
+    void asksAgainWhereThingsMoved()
+    {
+        QTemporaryDir dir;
+        const KeptJobs kept(dir.path());
+        Kept was;
+        was.key = KeptJobs::newKey();
+        was.words = QStringLiteral("a, b and the pdfs");
+        was.state = QStringLiteral("making");
+        was.agreed = true;
+        const auto step = [](const char *tool, const char *arg, const char *value, const char *words) {
+            return KeptStep{{QLatin1String(tool), {{QLatin1String(arg), QLatin1String(value)}}, QLatin1String(words), {}}, {}, false, {}};
+        };
+        was.steps = {step("settings_change", "value", "a", "settings_change a"), step("settings_change", "value", "b", "settings_change b, from what it was"),
+                     step("files_move", "match", "*.pdf", "files_move *.pdf")};
+        Lasting computer;
+        computer.cannot = QStringLiteral("files_move *.pdf");
+        Script model;
+        Job job(&model, &computer, &computer);
+        job.keepIn(&kept);
+        QSignalSpy planned(&job, &Job::planned);
+        QVERIFY(job.pickUp(1, was));
+        QTRY_COMPARE(planned.size(), 1);
+        QVariantMap plan = planned.first().at(1).toMap();
+        QVariantList left = plan.value(QStringLiteral("steps")).toList();
+        QCOMPARE(left.size(), 2);
+        QVERIFY(!left.at(0).toMap().contains(QStringLiteral("changed")));
+        QVERIFY(left.at(1).toMap().value(QStringLiteral("changed")).toBool());
+        QCOMPARE(left.at(1).toMap().value(QStringLiteral("words")).toString(), QStringLiteral("settings_change b"));
+        QVERIFY(plan.value(QStringLiteral("before")).toList().first().toMap().value(QStringLiteral("says")).toString().contains(QStringLiteral("no longer fits")));
+
+        // Closed again without an answer, it still says so the next time.
+        const QString old = plan.value(QStringLiteral("token")).toString();
+        job.leave(1);
+        QVERIFY(!job.busy());
+        QCOMPARE(kept.all().size(), 1);
+        QVERIFY(job.pickUp(2, kept.all().first()));
+        QTRY_COMPARE(planned.size(), 2);
+        plan = planned.last().at(1).toMap();
+        left = plan.value(QStringLiteral("steps")).toList();
+        QCOMPARE(left.size(), 2);
+        QVERIFY(left.at(1).toMap().value(QStringLiteral("changed")).toBool());
+        QVERIFY(!job.yes(2, old));
+        QVERIFY(computer.happened.isEmpty());
+    }
+
+    // The words are written down only where they are the person's own, and
+    // hold nothing that never is.
+    void whatIsNotKept()
+    {
+        QTemporaryDir dir;
+        const KeptJobs kept(dir.filePath(QStringLiteral("jobs")));
+        const auto run = [&kept](const QString &words, const QString &through) {
+            Table t({called({setting("a")}), showPlan()});
+            t.job.keepIn(&kept);
+            t.job.start(1, words, through);
+            [&t] { QTRY_COMPARE(t.plans, 1); }();
+            const int files = int(kept.all().size());
+            t.job.leave(1);
+            // One that isn't kept is over, as it was before any were.
+            [&] { QVERIFY(!t.job.busy()); QCOMPARE(t.computer.made.size(), 0); QCOMPARE(int(kept.all().size()), files); }();
+            return files;
+        };
+        QCOMPARE(run(QStringLiteral("a, please"), QStringLiteral("other-app")), 0);
+        QCOMPARE(run(QStringLiteral("my password is hunter22, a please"), {}), 0);
+        QCOMPARE(run(QStringLiteral("a, please"), {}), 1);
+        QCOMPARE(QFileInfo(dir.filePath(QStringLiteral("jobs"))).permissions() & (QFile::ReadGroup | QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther), QFile::Permissions());
+
+        // A step that can't be written down isn't made.
+        Table t({called({setting("a")}), showPlan(), finish("done", QString())});
+        QTemporaryDir gone;
+        const KeptJobs away(gone.filePath(QStringLiteral("jobs")));
+        t.job.keepIn(&away);
+        t.job.start(1, QStringLiteral("a, please"));
+        QTRY_COMPARE(t.plans, 1);
+        QVERIFY(QDir(gone.filePath(QStringLiteral("jobs"))).removeRecursively());
+        QFile block(gone.filePath(QStringLiteral("jobs")));
+        QVERIFY(block.open(QIODevice::WriteOnly));
+        QVERIFY(t.job.yes(1, t.token()));
+        QVERIFY(t.ended());
+        QVERIFY(t.computer.made.isEmpty());
+        QVERIFY(t.text().contains(QStringLiteral("written down first")));
+    }
+
+    // What was damaged, is too old, or isn't ours is no job.
+    void onlyWholeJobsArePickedUp()
+    {
+        QTemporaryDir dir;
+        const KeptJobs kept(dir.path());
+        Kept job;
+        job.key = KeptJobs::newKey();
+        job.words = QStringLiteral("a");
+        QVERIFY(kept.save(job));
+        QCOMPARE(kept.all().size(), 1);
+        const QByteArray whole = job.toJson().isEmpty() ? QByteArray() : QJsonDocument(job.toJson()).toJson();
+        const auto put = [&dir](const QString &name, const QByteArray &text) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        put(QStringLiteral("0123456789abcdef.json"), whole);
+        put(QStringLiteral("0123456789abcdee.json"), whole.left(40));
+        put(QStringLiteral("../x.json").section(QLatin1Char('/'), 1), whole);
+        QJsonObject old = job.toJson();
+        old.insert(QStringLiteral("key"), QStringLiteral("0123456789abcded"));
+        old.insert(QStringLiteral("changed"), QDateTime::currentDateTimeUtc().addDays(-20).toString(Qt::ISODateWithMs));
+        put(QStringLiteral("0123456789abcded.json"), QJsonDocument(old).toJson());
+        QCOMPARE(kept.all().size(), 1);
+        QCOMPARE(kept.all().first().key, job.key);
+        QVERIFY(!QFileInfo::exists(dir.filePath(QStringLiteral("0123456789abcded.json"))));
+        Kept elsewhere = job;
+        elsewhere.key = QStringLiteral("../../x");
+        QVERIFY(!kept.save(elsewhere));
+    }
+
+    // Closing the window: what was said yes to is made, a plan waits, and only
+    // a window of the person's own has it again.
+    void goesOnWithoutItsWindow()
+    {
+        ScriptedEngine engine;
+        QTemporaryDir dir;
+        LocalModel model(QStringLiteral("/bin/true"), catalogue(dir.path(), 0), dir.filePath(QStringLiteral("models")));
+        model.surveyAs(8, 0);
+        ask::Ask::Setup setup;
+        setup.server = engine.url();
+        setup.settings = dir.filePath(QStringLiteral("rc"));
+        ask::Ask asking(&model, setup);
+        Pretend computer;
+        Agent agent(&asking, &model, &computer, &computer);
+        const KeptJobs kept(dir.filePath(QStringLiteral("jobs")));
+        agent.keepIn(&kept);
+        QSignalSpy planned(&agent, &Agent::planned);
+        QSignalSpy ended(&agent, &Agent::ended);
+        QSignalSpy waiting(&agent, &Agent::waiting);
+        const auto token = [&planned] { return planned.last().at(1).toMap().value(QStringLiteral("token")).toString(); };
+        const QString mine = QStringLiteral(":1.5"), again = QStringLiteral(":1.9");
+        QVERIFY(agent.open(mine).isEmpty());
+
+        // Closed while it looks: the plan waits, and says so.
+        engine.turns = {called({move("*.pdf")}), showPlan()};
+        uint id = agent.start(QStringLiteral("move my papers"), mine);
+        QTRY_VERIFY(!kept.all().isEmpty());
+        agent.gone(mine);
+        QVERIFY(agent.busy());
+        QTRY_COMPARE_WITH_TIMEOUT(waiting.size(), 1, 5000);
+        QCOMPARE(waiting.first().first().toString(), QStringLiteral("plan"));
+        QCOMPARE(planned.size(), 0);
+        // It holds nothing open while it waits.
+        QVERIFY(!agent.busy());
+        const QVariantMap found = agent.open(again);
+        QCOMPARE(found.value(QStringLiteral("words")).toString(), QStringLiteral("move my papers"));
+        QCOMPARE(found.value(QStringLiteral("state")).toString(), QStringLiteral("checking"));
+        const uint next = found.value(QStringLiteral("id")).toUInt();
+        QVERIFY(next != id);
+        QTRY_COMPARE(planned.size(), 1);
+        QVERIFY(!agent.yes(next, token(), mine));
+        // Nobody else has it meanwhile.
+        QVERIFY(agent.open(QStringLiteral(":1.11")).isEmpty());
+
+        // Closed as it is made: it is finished, and how it went waits.
+        computer.hold = true;
+        engine.turns = {finish("done", QString())};
+        QVERIFY(agent.yes(next, token(), again));
+        QTRY_COMPARE(computer.made.size(), 1);
+        QVERIFY(agent.leave(next, again));
+        QVERIFY(!agent.stop(next, again));
+        // Looked in on, and closed again.
+        const QVariantMap live = agent.open(mine);
+        QCOMPARE(live.value(QStringLiteral("id")).toUInt(), next);
+        QCOMPARE(live.value(QStringLiteral("state")).toString(), QStringLiteral("making"));
+        QCOMPARE(live.value(QStringLiteral("steps")).toList().first().toMap().value(QStringLiteral("went")).toString(), QStringLiteral("making"));
+        agent.gone(mine);
+        computer.hold = false;
+        std::exchange(computer.held, {})();
+        QTRY_COMPARE_WITH_TIMEOUT(waiting.size(), 2, 5000);
+        QCOMPARE(waiting.last().first().toString(), QStringLiteral("done"));
+        QCOMPARE(computer.made.size(), 1);
+        const QVariantMap over = agent.open(again);
+        QCOMPARE(over.value(QStringLiteral("state")).toString(), QStringLiteral("ended"));
+        QCOMPARE(over.value(QStringLiteral("result")).toMap().value(QStringLiteral("outcome")).toString(), QStringLiteral("done"));
+        // Told once, with its way back.
+        QVERIFY(kept.all().isEmpty());
+        QVERIFY(agent.open(again).isEmpty());
+        QVERIFY(agent.putBack(over.value(QStringLiteral("id")).toUInt(), again));
+        QTRY_VERIFY(!agent.busy());
+        QCOMPARE(computer.back.size(), 1);
+
+        // Another program's is nobody's to pick up, and ends with it.
+        engine.turns = {called({move("*.pdf")}), showPlan()};
+        id = agent.start(QStringLiteral("move my papers"), mine, QStringLiteral("other-app"));
+        QTRY_COMPARE_WITH_TIMEOUT(planned.size(), 2, 5000);
+        QVERIFY(agent.open(again).isEmpty());
+        agent.gone(mine);
+        QVERIFY(!agent.busy());
+        QVERIFY(agent.open(again).isEmpty());
+    }
+
+    // Shut down before there was a plan: the words are taken up from the
+    // start. And an engine that goes isn't the end of a job.
+    void takenUpFromTheStart()
+    {
+        ScriptedEngine engine;
+        QTemporaryDir dir;
+        LocalModel model(QStringLiteral("/bin/true"), catalogue(dir.path(), 0), dir.filePath(QStringLiteral("models")));
+        model.surveyAs(8, 0);
+        ask::Ask::Setup setup;
+        setup.server = engine.url();
+        setup.settings = dir.filePath(QStringLiteral("rc"));
+        ask::Ask asking(&model, setup);
+        Pretend computer;
+        Agent agent(&asking, &model, &computer, &computer);
+        const KeptJobs kept(dir.filePath(QStringLiteral("jobs")));
+        agent.keepIn(&kept);
+        Kept was;
+        was.key = KeptJobs::newKey();
+        was.words = QStringLiteral("move my papers");
+        QVERIFY(kept.save(was));
+        QSignalSpy planned(&agent, &Agent::planned);
+        QSignalSpy ended(&agent, &Agent::ended);
+        const QString mine = QStringLiteral(":1.5");
+        const auto token = [&planned] { return planned.last().at(1).toMap().value(QStringLiteral("token")).toString(); };
+        const uint id = agent.open(mine).value(QStringLiteral("id")).toUInt();
+        QTRY_COMPARE(planned.size(), 1);
+        QVERIFY(planned.last().at(1).toMap().value(QStringLiteral("steps")).toList().isEmpty());
+        QVERIFY(engine.asked.isEmpty());
+        engine.turns = {called({move("*.pdf")}), showPlan(), finish("done", QString())};
+        QVERIFY(agent.yes(id, token(), mine));
+        QTRY_COMPARE_WITH_TIMEOUT(planned.size(), 2, 5000);
+        QCOMPARE(kept.all().size(), 1);
+        QVERIFY(agent.yes(id, token(), mine));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 5000);
+        QCOMPARE(computer.made.size(), 1);
+        QVERIFY(kept.all().isEmpty());
+
+        Table t;
+        t.job.keepIn(&kept);
+        t.model.over = true;
+        t.job.start(1, QStringLiteral("dark mode"));
+        QVERIFY(t.ended());
+        QCOMPARE(t.outcome(), QStringLiteral("set_down"));
+        QVERIFY(!t.job.busy());
+        QCOMPARE(kept.all().size(), 1);
+        QCOMPARE(kept.all().first().words, QStringLiteral("dark mode"));
+    }
+
+    // Real files, and the program gone with the move half made, or just made.
+    void aMoveCutOffPartway_data()
+    {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("stuck");
+        QTest::addColumn<int>("moved");
+        QTest::addColumn<int>("found");
+        QTest::newRow("before the third") << QStringLiteral("c") << QStringLiteral("sleep 60") << 2 << 2;
+        QTest::newRow("after the last") << QStringLiteral("c") << QStringLiteral("/usr/bin/mv \"$@\"; sleep 60") << 3 << 3;
+        // The command it was on outlives the program. One that finishes is
+        // waited for, and what it did counts. One that doesn't is stopped, so
+        // that it can't move a file after the person has said no.
+        QTest::newRow("the second still going") << QStringLiteral("b") << QStringLiteral("sleep 2") << 1 << 2;
+        QTest::newRow("the second never done") << QStringLiteral("b") << QStringLiteral("sleep 4") << 1 << 1;
+    }
+    void aMoveCutOffPartway()
+    {
+        QFETCH(QString, file);
+        QFETCH(QString, stuck);
+        QFETCH(int, moved);
+        QFETCH(int, found);
+        if (ChangeRunner::bubblewrap().isEmpty())
+            QSKIP("bubblewrap isn't here, so no change can be made.");
+        openHome();
+        for (const char *name : {"a.pdf", "b.pdf", "c.pdf"})
+            put(QStringLiteral("Downloads/") + QLatin1String(name), name);
+        const QString folder = at(QStringLiteral("stand-in"));
+        put(QStringLiteral("stand-in/mv"), "#!/bin/sh\ncase \"$*\" in *Downloads/" + file.toUtf8() + ".pdf*Papers*) echo > '" + at(QStringLiteral("stuck")).toUtf8() + "'; " + stuck.toUtf8() + " ;; esac\nexec /usr/bin/mv \"$@\"\n");
+        QFile::setPermissions(folder + QStringLiteral("/mv"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const KeptJobs kept(at(QStringLiteral(".jobs")));
+        const auto there = [this] { return int(QDir(at(QStringLiteral("Papers"))).entryList(QDir::Files).size()); };
+        const QByteArray before = qgetenv("PATH");
+        {
+            Script model;
+            model.turns = {called({move("*.pdf", "Downloads", "Papers")}), showPlan()};
+            auto job = std::make_unique<Job>(&model, m_eyes.get(), m_hands.get());
+            job->keepIn(&kept);
+            QSignalSpy planned(job.get(), &Job::planned);
+            job->start(1, QStringLiteral("put my pdf files in Papers"));
+            QTRY_COMPARE(planned.size(), 1);
+            qputenv("PATH", folder.toUtf8() + ':' + before);
+            QVERIFY(job->yes(1, planned.first().at(1).toMap().value(QStringLiteral("token")).toString()));
+            QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(at(QStringLiteral("stuck"))) && there() == moved, 10000);
+            qputenv("PATH", before);
+            // The program is gone, with what it was running.
+            job.reset();
+            m_hands.reset();
+            m_runner.reset();
+        }
+        m_runner = std::make_unique<ChangeRunner>(at(QStringLiteral(".changes")));
+        // Longer than the one that ends, and shorter than those that don't.
+        m_runner->setPatience(found > moved ? 20000 : 500);
+        QCOMPARE(m_runner->records().size(), 1);
+        QCOMPARE(m_runner->records().first().status, QStringLiteral("making"));
+        Eyes::Setup setup;
+        setup.changes = {QStringLiteral(PROJECT_DIR "/skills/plasma"), m_home->path()};
+        setup.bus = QDBusConnection(QStringLiteral("none"));
+        m_eyes = std::make_unique<Eyes>(setup, m_runner.get());
+        m_hands = std::make_unique<ThisComputersHands>(m_eyes.get(), m_runner.get(), setup.bus);
+        Script model;
+        model.turns = {finish("done", QString())};
+        Job job(&model, m_eyes.get(), m_hands.get());
+        job.keepIn(&kept);
+        QSignalSpy planned(&job, &Job::planned);
+        QSignalSpy ended(&job, &Job::ended);
+        QCOMPARE(kept.all().size(), 1);
+        QVERIFY(job.pickUp(1, kept.all().first()));
+        QTRY_COMPARE_WITH_TIMEOUT(planned.size(), 1, 10000);
+        QCOMPARE(there(), found);
+        if (file == QLatin1String("b")) {
+            QTest::qWait(4500);
+            QCOMPARE(there(), found);
+        }
+        const QVariantMap plan = planned.first().at(1).toMap();
+        const QVariantMap was = plan.value(QStringLiteral("before")).toList().first().toMap();
+        const QVariantList left = plan.value(QStringLiteral("steps")).toList();
+        QCOMPARE(was.value(QStringLiteral("went")).toString(), QStringLiteral("done"));
+        // What changed has it from here on, with its way back.
+        QVERIFY(m_runner->records().first().canUndo());
+        if (found < 3) {
+            QCOMPARE(was.value(QStringLiteral("says")).toString(), QStringLiteral("It was cut off partway: %1 of 3 were moved.").arg(found));
+            QCOMPARE(left.size(), 1);
+            QCOMPARE(left.first().toMap().value(QStringLiteral("words")).toString(),
+                     found == 2 ? QStringLiteral("Move c.pdf, from Downloads to Papers") : QStringLiteral("Move 2 files: b.pdf, c.pdf, from Downloads to Papers"));
+            QVERIFY(left.first().toMap().value(QStringLiteral("changed")).toBool());
+        } else {
+            QVERIFY(left.isEmpty());
+        }
+        QVERIFY(job.yes(1, plan.value(QStringLiteral("token")).toString()));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 10000);
+        QCOMPARE(ended.first().at(1).toMap().value(QStringLiteral("outcome")).toString(), QStringLiteral("done"));
+        QCOMPARE(there(), 3);
+        QCOMPARE(m_runner->records().size(), found < 3 ? 2 : 1);
+        QSignalSpy back(&job, &Job::putBackEnded);
+        QVERIFY(job.putBack(1));
+        QTRY_COMPARE_WITH_TIMEOUT(back.size(), 1, 10000);
+        QVERIFY2(back.first().at(1).toMap().value(QStringLiteral("ok")).toBool(), qPrintable(back.first().at(1).toMap().value(QStringLiteral("text")).toString()));
+        for (const char *name : {"a.pdf", "b.pdf", "c.pdf"})
+            QCOMPARE(text(QStringLiteral("Downloads/") + QLatin1String(name)), QByteArray(name));
+    }
+
+    // Each kind of step, cut off after its mark: what is there now says
+    // whether it was made, and settling it makes nothing.
+    void settlesByLooking()
+    {
+        if (ChangeRunner::bubblewrap().isEmpty())
+            QSKIP("bubblewrap isn't here, so no change can be made.");
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected())
+            QSKIP("There is no bus of the test's own.");
+        openHome(bus);
+        // A setting. The record as it stands while a change is being made.
+        const auto cut = [this](const QString &id) {
+            QJsonObject record = m_runner->record(id)->toJson();
+            record.insert(QStringLiteral("status"), QStringLiteral("making"));
+            put(QStringLiteral(".changes/") + id + QStringLiteral("/change.json"), QJsonDocument(record).toJson());
+        };
+        put(QStringLiteral(".config/autostart/chat.desktop"), "[Desktop Entry]\nName=Chat\nExec=chat\n");
+        const auto now = [this] {
+            return m_eyes->changes().look(QStringLiteral("startup")).value(QStringLiteral("chat")).toMap().value(QStringLiteral("now")).toString();
+        };
+        const Step off = would(QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("startup")}, {QStringLiteral("name"), QStringLiteral("chat")}, {QStringLiteral("value"), QStringLiteral("off")}}).step;
+        const QString change = make(off).change;
+        // Its end was written down, though the job never heard it.
+        QCOMPARE(settle(off, change).went, QStringLiteral("done"));
+        cut(change);
+        QVERIFY(!m_runner->record(change)->canUndo());
+        Made how = settle(off, change);
+        QCOMPARE(how.went, QStringLiteral("done"));
+        QCOMPARE(how.change, change);
+        QCOMPARE(m_runner->record(change)->status, QStringLiteral("done"));
+        QCOMPARE(putBack(change), QString());
+        QCOMPARE(now(), QStringLiteral("on"));
+        QCOMPARE(settle(off, change).went, QStringLiteral("failed"));
+        // Cut before it took: not made, and not made now.
+        cut(change);
+        QCOMPARE(settle(off, change).went, QString());
+        QCOMPARE(now(), QStringLiteral("on"));
+        QCOMPARE(m_runner->record(change)->status, QStringLiteral("failed"));
+        QCOMPARE(settle(off, QStringLiteral("no-such-record")).went, QString());
+
+        // Putting a change back that was cut off: what is still at that is
+        // stopped, and what the change itself had left open isn't.
+        const auto left = [](const QString &mark) {
+            auto process = std::make_unique<QProcess>();
+            QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+            environment.insert(QStringLiteral("SPLIT_ROCK_CHANGE"), mark);
+            process->setProcessEnvironment(environment);
+            process->start(QStringLiteral("sleep"), {QStringLiteral("60")});
+            process->waitForStarted();
+            return process;
+        };
+        const auto open = left(change), moving = left(change + QStringLiteral("/back"));
+        m_runner->setPatience(500);
+        const Step own{QStringLiteral("history_put_back"), {{QStringLiteral("id"), change}}, QStringLiteral("Put it back"), {{QStringLiteral("own"), change}}};
+        QCOMPARE(settle(own, QStringLiteral("own")).went, QStringLiteral("unsure"));
+        QTRY_COMPARE(moving->state(), QProcess::NotRunning);
+        QVERIFY(!open->waitForFinished(300));
+        open->kill();
+        open->waitForFinished();
+
+        // What Core puts back: still offered, so it hasn't happened.
+        qDBusRegisterMetaType<QList<QVariantMap>>();
+        CoreStandIn core;
+        core.changes = {{{QStringLiteral("id"), QStringLiteral("found-1")}, {QStringLiteral("title"), QStringLiteral("Tap to click")}, {QStringLiteral("action"), QStringLiteral("putback")}}};
+        QVERIFY(bus.registerObject(QStringLiteral("/Core"), &core, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals));
+        QVERIFY(bus.registerService(QStringLiteral("io.github.carlsonjm.splitrock.Core")));
+        const Step back{QStringLiteral("history_put_back"), {{QStringLiteral("id"), QStringLiteral("found-1")}}, Eyes::backInWords(core.changes.first()), {{QStringLiteral("core"), QStringLiteral("found-1")}}};
+        QCOMPARE(settle(back, QStringLiteral("core")).went, QString());
+        const QVariantMap offered = core.changes.takeFirst();
+        QCOMPARE(settle(back, QStringLiteral("core")).went, QStringLiteral("unsure"));
+        QVERIFY(core.back.isEmpty());
+
+        // A note: only the very same words are it.
+        BrokerStandIn broker;
+        QVERIFY(bus.registerObject(QStringLiteral("/Broker"), &broker, QDBusConnection::ExportAllSlots));
+        QVERIFY(bus.registerService(QStringLiteral("io.github.carlsonjm.splitrock.Broker")));
+        const Step note{QStringLiteral("notes_create"), {{QStringLiteral("text"), QStringLiteral("Milk and eggs")}}, QStringLiteral("Save a note"), {}};
+        QCOMPARE(settle(note, QStringLiteral("note")).went, QStringLiteral("unsure"));
+        broker.notes = {QStringLiteral("Milk and eggs, and flour")};
+        QCOMPARE(settle(note, QStringLiteral("note")).went, QStringLiteral("unsure"));
+        broker.notes.append(QStringLiteral("Milk and eggs\n"));
+        QCOMPARE(settle(note, QStringLiteral("note")).went, QStringLiteral("done"));
+        QVERIFY(!broker.called.contains(QStringLiteral("notes.create")));
+        QCOMPARE(broker.ran, 0);
+        QCOMPARE(settle({QStringLiteral("helper_open"), {}, QStringLiteral("Open Free up space"), {}}, QStringLiteral("open")).went, QStringLiteral("unsure"));
+
+        // And none of them runs when it can't be written down first.
+        core.changes = {offered};
+        put(QStringLiteral("Downloads/a.pdf"));
+        const Step papers = wouldMove(QStringLiteral("Downloads"), QStringLiteral("*.pdf"), QStringLiteral("Papers")).step;
+        for (const Step &step : {off, papers, back, note}) {
+            std::optional<Made> made;
+            m_hands->make(step, QStringLiteral("x"), [](const QString &) { return false; }, [&made](const Made &m) { made = m; });
+            QTRY_VERIFY(made.has_value());
+            QCOMPARE(made->went, QStringLiteral("failed"));
+            QVERIFY2(made->says.contains(QStringLiteral("written down first")), qPrintable(step.tool + made->says));
+        }
+        QCOMPARE(now(), QStringLiteral("on"));
+        QVERIFY(QFileInfo::exists(at(QStringLiteral("Downloads/a.pdf"))));
+        QVERIFY(core.back.isEmpty());
+        QCOMPARE(broker.ran, 0);
+        QCOMPARE(make(note).went, QStringLiteral("done"));
+        QCOMPARE(broker.ran, 1);
+        for (const char *name : {"io.github.carlsonjm.splitrock.Broker", "io.github.carlsonjm.splitrock.Core"})
+            bus.unregisterService(QLatin1String(name));
+        bus.unregisterObject(QStringLiteral("/Broker"));
+        bus.unregisterObject(QStringLiteral("/Core"));
     }
 
     // The changes themselves.

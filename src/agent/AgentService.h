@@ -39,6 +39,12 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool Stop(uint id);
     // Puts back everything that job changed.
     Q_SCRIPTABLE bool PutBack(uint id);
+    // The window closes, and its program stays. A job asked in Ask Core's own
+    // window goes on, and any other stops.
+    Q_SCRIPTABLE bool Leave(uint id);
+    // For Ask Core's own window alone: the job it left, or that was cut off
+    // (Agent::open).
+    Q_SCRIPTABLE QVariantMap Open();
 
 Q_SIGNALS:
     Q_SCRIPTABLE void Starting(uint id);
@@ -52,6 +58,7 @@ Q_SIGNALS:
 private:
     QString caller() const;
     QString through(const QString &caller) const;
+    void watch(uint id, const QString &by);
     void send(const char *signal, uint id, const QVariantList &arguments);
 
     Agent *m_agent;

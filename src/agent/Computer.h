@@ -22,7 +22,8 @@ struct Step {
 
 // How one step went.
 struct Made {
-    // done, failed or skipped.
+    // done, failed, skipped, or unsure where it was cut off and nothing here
+    // can tell whether it was made.
     QString went;
     // What Core read back, or why not.
     QString says;
@@ -58,8 +59,19 @@ public:
 class Hands
 {
 public:
+    // Called just before a step runs, with what is about to: a change's own
+    // record, or the kind of thing it is. It is written down first, so that
+    // after a cut the step can be settled. When it gives false, it couldn't
+    // be, and the step isn't made.
+    using Mark = std::function<bool(const QString &ref)>;
+
     virtual ~Hands() = default;
-    virtual void make(const Step &step, const QString &asked, const std::function<void(const Made &)> &done) = 0;
+    virtual void make(const Step &step, const QString &asked, const Mark &mark, const std::function<void(const Made &)> &done) = 0;
+    // What became of a step that was cut off after its mark. It only looks at
+    // what is there, and never makes the step again: went is done, partly,
+    // where the rest is still to be made, unsure, where nothing here can
+    // tell, or empty where it wasn't made.
+    virtual void settle(const Step &, const QString &, const std::function<void(const Made &)> &done) { done({QStringLiteral("unsure"), {}, {}}); }
     // Puts back one change made here; why is empty when it was.
     virtual void putBack(const QString &change, const std::function<void(const QString &why)> &done) = 0;
 };

@@ -22,12 +22,19 @@ class Client : public QObject
 {
     Q_OBJECT
     // asking (nothing asked yet), needsModel, downloading, starting, looking,
-    // plan, making, ended or puttingBack.
+    // plan, making, ended or puttingBack; checking, while Core sees where a
+    // job that was cut off had come to; and setDown, for one that waits to be
+    // picked up again.
     Q_PROPERTY(QString phase READ phase NOTIFY changed)
     Q_PROPERTY(QString words READ words NOTIFY changed)
     Q_PROPERTY(QStringList looks READ looks NOTIFY changed)
     // The plan before the person, or being made: words, kind, went and says.
     Q_PROPERTY(QVariantList steps READ steps NOTIFY changed)
+    // Whether the plan is what is left of a job that was cut off. steps then
+    // begins with those that are settled.
+    Q_PROPERTY(bool cutOff READ cutOff NOTIFY changed)
+    // Whether the job goes on when the window closes.
+    Q_PROPERTY(bool kept READ kept NOTIFY changed)
     // How it ended (Agent.h).
     Q_PROPERTY(QVariantMap result READ result NOTIFY changed)
     // The model, as Ask describes it: name, size, credit, why, progress,
@@ -41,12 +48,16 @@ public:
     QString words() const { return m_words; }
     QStringList looks() const { return m_looks; }
     QVariantList steps() const { return m_steps; }
+    bool cutOff() const { return m_cutOff; }
+    bool kept() const { return m_kept; }
     QVariantMap result() const { return m_result; }
     QVariantMap model() const { return m_model; }
     bool working() const;
 
     // Starts on the person's words; with none, it only stands ready.
     Q_INVOKABLE void ask(const QString &words);
+    // Shows the job the window left, or one that was cut off, if there is one.
+    Q_INVOKABLE void open();
     Q_INVOKABLE void yes();
     Q_INVOKABLE void no();
     Q_INVOKABLE void stop();
@@ -54,7 +65,8 @@ public:
     // Each only after the person's tap.
     Q_INVOKABLE void download();
     Q_INVOKABLE void notNow();
-    // The window closed: nothing is left half asked.
+    // The window closed. A job under way goes on without it, or stops where
+    // it isn't one that is kept.
     Q_INVOKABLE void end();
 
 Q_SIGNALS:
@@ -62,6 +74,9 @@ Q_SIGNALS:
     void modelChanged();
     // What was made is too long ago to go back from here; What changed has it.
     void openChanges();
+    // An earlier job came first, so these words weren't asked: the window
+    // keeps them for after it.
+    void wordsKept(const QString &words);
 
 private Q_SLOTS:
     void onStarting(uint id);
@@ -77,6 +92,9 @@ private:
     void setPhase(const QString &phase);
     void begin();
     bool mine(uint id);
+    void clear();
+    void adopt(const QVariantMap &job);
+    void ended();
     void finish(const QString &outcome, const QString &text);
     void call(const QString &path, const QString &method, const QVariantList &arguments,
               const std::function<void(const QVariant &answer, bool ok)> &done = {});
@@ -88,9 +106,17 @@ private:
     uint m_id = 0;
     // Asked for, and its number not yet here.
     bool m_opening = false;
+    // Whether there is an earlier job has been asked, and not answered yet;
+    // and words asked meanwhile.
+    bool m_finding = false;
+    QString m_next;
     QStringList m_looks;
     QString m_plan;
     QVariantList m_steps;
+    // How many of the steps were settled before this plan.
+    int m_before = 0;
+    bool m_cutOff = false;
+    bool m_kept = false;
     QVariantMap m_result;
     QVariantMap m_model;
 };

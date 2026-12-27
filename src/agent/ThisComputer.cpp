@@ -19,6 +19,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <algorithm>
+#include <memory>
 #include <utility>
 
 namespace splitrock::agent {
@@ -76,6 +78,9 @@ constexpr Helper Helpers[] = {
     {"uninstall", "install", "Remove an app"}, {"tidy", "tidy", "Tidy up Downloads"},    {"health", "health", "Health check"},
     {"changes", "changes", "What changed"},    {"restore", "restore", "Restore points"},
 };
+
+// Nothing runs that couldn't be written down first.
+const QString NotWritten = QStringLiteral("It couldn't be written down first, so it wasn't made.");
 
 // A change Core itself made, which goes back through it.
 constexpr char ByCore[] = "core:";
@@ -380,7 +385,7 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
         QStringList takes;
         for (const QString &name : worked.names)
             takes.append(worked.from + QLatin1Char('/') + name);
-        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("takes"), takes}, {QStringLiteral("choices"), worked.choices}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
+        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("takes"), takes}, {QStringLiteral("into"), worked.to}, {QStringLiteral("choices"), worked.choices}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
         return;
     }
     if (tool == QLatin1String("history_put_back")) {
@@ -488,7 +493,7 @@ ThisComputersHands::ThisComputersHands(const Eyes *eyes, ChangeRunner *runner, c
     });
 }
 
-void ThisComputersHands::run(const ChangeProposal &change, const std::function<void(const Made &)> &done)
+void ThisComputersHands::run(const ChangeProposal &change, const Mark &mark, const std::function<void(const Made &)> &done)
 {
     if (m_made || m_undone || m_runner->busy()) {
         done({QStringLiteral("failed"), QStringLiteral("Another change is still being made."), {}});
@@ -505,13 +510,14 @@ void ThisComputersHands::run(const ChangeProposal &change, const std::function<v
         done({QStringLiteral("failed"),
               QStringLiteral("It was tried, and it did not take.") + (why.isEmpty() ? QString() : QStringLiteral(" The computer said: ") + why), change});
     };
-    if (m_runner->make(change).isEmpty()) {
+    bool written = true;
+    if (m_runner->make(change, [&mark, &written](const ChangeRunner::Record &record) { return written = mark(record.id); }).isEmpty()) {
         m_made = {};
-        done({QStringLiteral("failed"), QStringLiteral("It wasn't made, since it couldn't be made safely here."), {}});
+        done({QStringLiteral("failed"), written ? QStringLiteral("It wasn't made, since it couldn't be made safely here.") : NotWritten, {}});
     }
 }
 
-void ThisComputersHands::make(const Step &step, const QString &asked, const std::function<void(const Made &)> &done)
+void ThisComputersHands::make(const Step &step, const QString &asked, const Mark &mark, const std::function<void(const Made &)> &done)
 {
     const auto arg = [&step](const char *name) { return step.args.value(QLatin1String(name)).toString(); };
     const auto held = [&step](const char *name) { return step.hold.value(QLatin1String(name)).toString(); };
@@ -539,7 +545,7 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
             change.why = QStringLiteral("Asked through %1").arg(through) + (shown ? QStringLiteral(": “%1”").arg(words) : QStringLiteral("."));
         else if (shown)
             change.why = QStringLiteral("You asked: “%1”").arg(words);
-        run(change, [done, worked, setting](Made made) {
+        run(change, mark, [done, worked, setting](Made made) {
             if (made.went == QLatin1String("failed") && !setting && !made.change.isEmpty()) {
                 // Some may have moved before the one that didn't.
                 const qsizetype there = std::count_if(worked.names.cbegin(), worked.names.cend(), [&worked](const QString &name) {
@@ -557,11 +563,15 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
     if (const QString id = held("core"); step.tool == QLatin1String("history_put_back") && !id.isEmpty()) {
         // The history is read again: the same change, with the same way back,
         // or nothing.
-        ask(this, m_bus, CorePlace, QStringLiteral("History"), {}, 15000, [this, id, words = step.words, failed, done](const QVariant &value, const QString &) {
+        ask(this, m_bus, CorePlace, QStringLiteral("History"), {}, 15000, [this, id, words = step.words, mark, failed, done](const QVariant &value, const QString &) {
             for (const QVariant &each : value.toList()) {
                 const QVariantMap change = each.toMap();
                 if (change.value(QStringLiteral("id")).toString() != id || Eyes::backInWords(change) != words)
                     continue;
+                if (!mark(QStringLiteral("core"))) {
+                    failed(NotWritten);
+                    return;
+                }
                 coreChange(QStringLiteral("PutBack"), QStringList{id}, [failed, done](bool ok, const QString &said, const QString &undo) {
                     if (ok)
                         done({QStringLiteral("done"), QStringLiteral("Put back."), undo.isEmpty() ? QString() : QLatin1String(ByCore) + undo});
@@ -575,6 +585,10 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
         return;
     }
     if (step.tool == QLatin1String("history_put_back")) {
+        if (!mark(QStringLiteral("own"))) {
+            failed(NotWritten);
+            return;
+        }
         putBack(held("own"), [done](const QString &why) {
             done(why.isEmpty() ? Made{QStringLiteral("done"), QStringLiteral("Put back."), {}} : Made{QStringLiteral("failed"), why, {}});
         });
@@ -588,7 +602,7 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
             args.insert(QStringLiteral("folder"), arg("folder").trimmed());
         const QDBusConnection bus = m_bus;
         ask(this, bus, BrokerPlace, QStringLiteral("Call"), {QStringLiteral("notes.create"), args, QStringLiteral("core")}, 15000,
-            [this, bus, args, failed, done](const QVariant &value, const QString &problem) {
+            [this, bus, args, mark, failed, done](const QVariant &value, const QString &problem) {
                 const QVariantMap card = value.toMap();
                 if (!problem.isEmpty() || !card.value(QStringLiteral("card")).toBool()) {
                     const QString why = card.value(QStringLiteral("problem")).toString();
@@ -597,6 +611,10 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
                 }
                 if (card.value(QStringLiteral("args")).toMap().value(QStringLiteral("text")) != args.value(QStringLiteral("text"))) {
                     failed(QStringLiteral("Notes would have written something else, so nothing was saved."));
+                    return;
+                }
+                if (!mark(QStringLiteral("note"))) {
+                    failed(NotWritten);
                     return;
                 }
                 ask(this, bus, BrokerPlace, QStringLiteral("Run"), {card.value(QStringLiteral("token"))}, 15000,
@@ -609,6 +627,10 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
                             done({QStringLiteral("done"), QStringLiteral("Saved in Notes."), {}});
                     });
             });
+        return;
+    }
+    if ((step.tool == QLatin1String("layouts_open") || step.tool == QLatin1String("helper_open")) && !mark(QStringLiteral("open"))) {
+        failed(NotWritten);
         return;
     }
     if (step.tool == QLatin1String("layouts_open")) {
@@ -630,6 +652,136 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const std:
         return;
     }
     failed(QStringLiteral("That isn't offered here."));
+}
+
+void ThisComputersHands::settle(const Step &step, const QString &ref, const std::function<void(const Made &)> &done)
+{
+    // The last command of a change can outlive the program that ran it, so
+    // nothing is looked at until it is over.
+    const bool change = step.tool == QLatin1String("settings_change") || step.tool == QLatin1String("files_move");
+    const QString id = change ? ref : ref == QLatin1String("own") ? step.hold.value(QStringLiteral("own")).toString() : QString();
+    m_runner->whenOver(id, !change, [this, step, ref, done] { settleNow(step, ref, done); });
+}
+
+void ThisComputersHands::settleNow(const Step &step, const QString &ref, const std::function<void(const Made &)> &done)
+{
+    const auto held = [&step](const char *name) { return step.hold.value(QLatin1String(name)).toString(); };
+    const Made notMade;
+    const auto unsure = [](const QString &says) { return Made{QStringLiteral("unsure"), QStringLiteral("It was cut off, and Core can't tell whether it was done. ") + says, {}}; };
+    const bool setting = step.tool == QLatin1String("settings_change");
+    if (setting || step.tool == QLatin1String("files_move")) {
+        const std::optional<ChangeRunner::Record> record = m_runner->record(ref);
+        // The record is written before anything runs, so without one nothing
+        // did.
+        if (!record) {
+            done(notMade);
+            return;
+        }
+        const QString way = record->canUndo() ? record->id : QString();
+        if (record->status == QLatin1String("undone")) {
+            done({QStringLiteral("failed"), QStringLiteral("It was put back since."), {}});
+            return;
+        }
+        // How many of the files are where they were to go, and not where they
+        // were.
+        const QStringList takes = step.hold.value(QStringLiteral("takes")).toStringList();
+        const QString into = held("into");
+        const qsizetype there = std::count_if(takes.cbegin(), takes.cend(), [&into](const QString &path) {
+            return !into.isEmpty() && !QFileInfo::exists(path) && QFileInfo::exists(into + QLatin1Char('/') + path.section(QLatin1Char('/'), -1));
+        });
+        const QString count = QStringLiteral("%1 of %2 were moved").arg(there).arg(takes.size());
+        if (record->status != QLatin1String("making")) {
+            // Its end was written down, though not in the job.
+            if (record->status == QLatin1String("done"))
+                done({QStringLiteral("done"), record->checked.trimmed().isEmpty() ? QStringLiteral("Made.") : QStringLiteral("Checked: %1.").arg(record->checked.trimmed().left(200)), way});
+            else
+                done({QStringLiteral("failed"), setting ? QStringLiteral("It was tried, and it did not take.") : QStringLiteral("It stopped partway: %1.").arg(count), way});
+            return;
+        }
+        bool made = false, some = false;
+        if (setting) {
+            const auto arg = [&step](const char *name) { return step.args.value(QLatin1String(name)).toString(); };
+            made = !m_eyes->changes().setting(arg("area"), arg("name"), arg("value")).already.isEmpty();
+        } else {
+            made = there == takes.size() && there > 0;
+            some = there > 0;
+        }
+        m_runner->settle(ref, made, [done, made, some, setting, count, notMade](const std::optional<ChangeRunner::Record> &settled) {
+            const QString back = settled && settled->canUndo() ? settled->id : QString();
+            if (made)
+                done({QStringLiteral("done"), setting ? QStringLiteral("It was cut off, and it had been made.") : QStringLiteral("It was cut off, and every file had been moved."), back});
+            else if (some)
+                done({QStringLiteral("partly"), QStringLiteral("It was cut off partway: %1.").arg(count), back});
+            else
+                done(notMade);
+        });
+        return;
+    }
+    if (step.tool == QLatin1String("history_put_back") && ref == QLatin1String("own")) {
+        const std::optional<ChangeRunner::Record> record = m_runner->record(held("own"));
+        if (record && record->status == QLatin1String("undone"))
+            done({QStringLiteral("done"), QStringLiteral("Put back."), {}});
+        else if (record && record->status == QLatin1String("undoFailed"))
+            done({QStringLiteral("failed"), QStringLiteral("Not all of it could be put back."), {}});
+        else
+            done(unsure(QStringLiteral("What changed has it, with its way back.")));
+        return;
+    }
+    if (step.tool == QLatin1String("history_put_back")) {
+        // Core makes this one, and goes on when this program stops. Where it
+        // still offers the same way back, it hasn't happened.
+        ask(this, m_bus, CorePlace, QStringLiteral("History"), {}, 15000, [id = held("core"), words = step.words, unsure, notMade, done](const QVariant &value, const QString &) {
+            for (const QVariant &each : value.toList()) {
+                const QVariantMap change = each.toMap();
+                if (change.value(QStringLiteral("id")).toString() == id && change.value(QStringLiteral("action")).toString() == QLatin1String("putback")
+                    && Eyes::backInWords(change) == words) {
+                    done(notMade);
+                    return;
+                }
+            }
+            done(unsure(QStringLiteral("What changed has it.")));
+        });
+        return;
+    }
+    if (step.tool == QLatin1String("notes_create")) {
+        settleNote(step.args.value(QStringLiteral("text")).toString().trimmed(), done);
+        return;
+    }
+    done(unsure(QStringLiteral("It only opens a window, so you can open it yourself.")));
+}
+
+void ThisComputersHands::settleNote(const QString &text, const std::function<void(const Made &)> &done)
+{
+    // Only the very same words are the note. Anything less, and it may still
+    // have been saved and changed since, so it isn't saved a second time.
+    const Made unsure{QStringLiteral("unsure"), QStringLiteral("It was cut off, and Core didn't find the note. Look in Notes before you ask for it again."), {}};
+    const QString words = text.simplified().section(QLatin1Char(' '), 0, 5).left(200);
+    const auto notes = [this](const QString &tool, const QVariantMap &args, const std::function<void(const QVariant &)> &found) {
+        ask(this, m_bus, BrokerPlace, QStringLiteral("Call"), {tool, args, QStringLiteral("core")}, 15000,
+            [found](const QVariant &value, const QString &) { found(value.toMap().value(QStringLiteral("result"))); });
+    };
+    notes(QStringLiteral("notes.search"), {{QStringLiteral("words"), words}}, [notes, text, unsure, done](const QVariant &value) {
+        QStringList ids;
+        for (const QVariant &note : value.toList().mid(0, 10))
+            ids.append(note.toMap().value(QStringLiteral("id")).toString());
+        auto look = std::make_shared<std::function<void(qsizetype)>>();
+        *look = [notes, text, unsure, done, ids, look](qsizetype i) {
+            if (i >= ids.size()) {
+                const auto last = std::exchange(*look, {});
+                done(unsure);
+                return;
+            }
+            notes(QStringLiteral("notes.read"), {{QStringLiteral("id"), ids.at(i)}}, [text, done, look, i](const QVariant &note) {
+                if (note.toMap().value(QStringLiteral("text")).toString().trimmed() == text) {
+                    const auto last = std::exchange(*look, {});
+                    done({QStringLiteral("done"), QStringLiteral("It was cut off, and the note is in Notes."), {}});
+                } else {
+                    (*look)(i + 1);
+                }
+            });
+        };
+        (*look)(0);
+    });
 }
 
 void ThisComputersHands::coreChange(const QString &method, const QVariant &what, const std::function<void(bool, const QString &, const QString &)> &done)

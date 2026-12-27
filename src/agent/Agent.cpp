@@ -25,12 +25,33 @@ LocalMind::~LocalMind() = default;
 void LocalMind::use(std::unique_ptr<desk::Model> model)
 {
     m_model = std::move(model);
+    if (const auto waits = std::exchange(m_waits, {}))
+        waits(m_model != nullptr);
+}
+
+void LocalMind::sleep(const std::function<void()> &wake)
+{
+    m_model.reset();
+    m_wake = wake;
+}
+
+void LocalMind::none()
+{
+    if (const auto waits = std::exchange(m_waits, {}))
+        waits(false);
 }
 
 void LocalMind::turn(const QJsonArray &messages, const QJsonArray &tools, const std::function<void(const Turn &)> &done)
 {
     if (!m_model) {
-        done({{}, QStringLiteral("There is no model."), true});
+        const Turn never{{}, QStringLiteral("There is no model."), true, true};
+        if (!m_wake) {
+            done(never);
+            return;
+        }
+        m_waits = [this, messages, tools, done, never](bool there) { there ? turn(messages, tools, done) : done(never); };
+        // Asked for once.
+        std::exchange(m_wake, {})();
         return;
     }
     m_model->turn(messages, tools, JobSlot, MostWords, [done](const QJsonObject &message, const QString &error, bool answered) {
@@ -40,6 +61,7 @@ void LocalMind::turn(const QJsonArray &messages, const QJsonArray &tools, const 
 
 void LocalMind::cancel()
 {
+    none();
     if (m_model)
         m_model->cancel();
 }
@@ -56,15 +78,22 @@ Agent::Agent(ask::Ask *ask, LocalModel *model, Sight *sight, Hands *hands, QObje
     connect(&m_job, &Job::made, this, &Agent::made);
     connect(&m_job, &Job::ended, this, &Agent::ended);
     connect(&m_job, &Job::putBackEnded, this, &Agent::putBackEnded);
+    connect(&m_job, &Job::waiting, this, &Agent::waiting);
     ask::Engine *engine = m_ask->engine();
     connect(engine, &ask::Engine::up, this, [this] {
         if (const uint id = std::exchange(m_waiting, 0))
             begin(id);
+        else if (m_mind.waits())
+            m_mind.use(std::make_unique<desk::Model>(m_ask->engine()->url(), m_ask->engine()->key()));
     });
     connect(engine, &ask::Engine::down, this, [this](const QString &why) {
         // A turn under way ends by itself as its connection does.
-        if (const uint id = std::exchange(m_waiting, 0))
+        if (const uint id = std::exchange(m_waiting, 0)) {
+            m_job.neverBegan(id);
             finish(id, QStringLiteral("cannot"), why + QStringLiteral(" Nothing was changed."));
+        } else {
+            m_mind.none();
+        }
     });
     connect(m_model, &LocalModel::changed, this, [this] {
         // The model was removed in the middle of a job.
@@ -90,6 +119,12 @@ uint Agent::start(const QString &words, const QString &by, const QString &throug
     m_by.insert(id, by);
     m_words = words.trimmed().left(2000);
     m_through = through;
+    attempt(id);
+    return id;
+}
+
+void Agent::attempt(uint id)
+{
     m_waiting = id;
     // Said once the caller has the number.
     QMetaObject::invokeMethod(this, [this, id] {
@@ -143,10 +178,12 @@ uint Agent::start(const QString &words, const QString &by, const QString &throug
             m_waiting = 0;
             begin(id);
         } else if (m_waiting == id) {
+            // The words are kept from here on: loading a large model takes a
+            // while, and the window may be gone by the end of it.
+            m_job.prepare(id, m_words, m_through);
             Q_EMIT starting(id);
         }
     }, Qt::QueuedConnection);
-    return id;
 }
 
 void Agent::begin(uint id)
@@ -157,7 +194,17 @@ void Agent::begin(uint id)
 
 bool Agent::yes(uint id, const QString &plan, const QString &by)
 {
-    return mine(id, by) && m_job.yes(id, plan);
+    if (!mine(id, by))
+        return false;
+    // Cut off before there was anything to say yes to: the person's words are
+    // taken up from the start, under the same number.
+    if (const QString words = m_job.startOver(id, plan); !words.isEmpty()) {
+        m_words = words;
+        m_through.clear();
+        attempt(id);
+        return true;
+    }
+    return m_job.yes(id, plan);
 }
 
 bool Agent::no(uint id, const QString &plan, const QString &by)
@@ -171,6 +218,7 @@ bool Agent::stop(uint id, const QString &by)
         return false;
     if (m_waiting == id) {
         m_waiting = 0;
+        m_job.forget();
         finish(id, QStringLiteral("stopped"), QStringLiteral("Stopped. Nothing was changed."));
         return true;
     }
@@ -185,13 +233,87 @@ bool Agent::putBack(uint id, const QString &by)
     return mine(id, by) && m_job.putBack(id);
 }
 
+bool Agent::leave(uint id, const QString &by)
+{
+    if (!mine(id, by))
+        return false;
+    if (m_job.keeps(id))
+        m_job.leave(id);
+    else
+        stop(id, by);
+    m_by.remove(id);
+    return true;
+}
+
 void Agent::gone(const QString &by)
 {
-    for (const uint id : {m_waiting, m_job.current()}) {
-        if (mine(id, by))
-            stop(id, by);
-    }
+    for (const uint id : {m_waiting, m_job.current()})
+        leave(id, by);
     m_by.removeIf([&by](const auto &it) { return it.value() == by; });
+}
+
+void Agent::keepIn(const KeptJobs *kept)
+{
+    m_kept = kept;
+    m_job.keepIn(kept);
+}
+
+QVariantMap Agent::open(const QString &by)
+{
+    if (!m_kept || by.isEmpty() || !m_ask->enabled())
+        return {};
+    if (const uint id = m_waiting != 0 ? m_waiting : m_job.current()) {
+        // One under way that nobody watches is theirs again. One somebody
+        // does, or that another program asked for, isn't.
+        if (!m_job.keeps(id) || (m_by.contains(id) && m_by.value(id) != by))
+            return {};
+        m_by.insert(id, by);
+        m_job.back();
+        QVariantMap job = m_job.snapshot();
+        job.insert(QStringLiteral("id"), id);
+        Q_EMIT opened();
+        return job;
+    }
+    const QList<Kept> jobs = m_job.busy() ? QList<Kept>() : m_kept->all();
+    if (jobs.isEmpty())
+        return {};
+    const Kept &job = jobs.first();
+    const uint id = ++m_next;
+    m_by.insert(id, by);
+    Q_EMIT opened();
+    QVariantMap shown{{QStringLiteral("id"), id}, {QStringLiteral("words"), job.words}, {QStringLiteral("looks"), job.looks}};
+    if (job.state == QLatin1String("ended")) {
+        // Told now, so it isn't kept any more. What it changed is in What
+        // changed.
+        m_job.recall(id, job);
+        m_kept->drop(job.key);
+        shown.insert(QStringLiteral("state"), QStringLiteral("ended"));
+        shown.insert(QStringLiteral("result"), job.result);
+        return shown;
+    }
+    m_mind.sleep([this] { wake(); });
+    m_job.pickUp(id, job);
+    shown.insert(QStringLiteral("state"), QStringLiteral("checking"));
+    return shown;
+}
+
+void Agent::wake()
+{
+    // Once the job has been picked up and what was left of it made.
+    QMetaObject::invokeMethod(this, [this] {
+        if (!m_mind.waits())
+            return;
+        if (!m_ask->served() && !m_model->isReady())
+            m_model->survey();
+        if (!m_ask->enabled() || (!m_ask->served() && !m_model->isReady()) || !m_ask->startEngine(m_model->path())) {
+            m_mind.none();
+            return;
+        }
+        if (m_ask->engine()->isUp())
+            m_mind.use(std::make_unique<desk::Model>(m_ask->engine()->url(), m_ask->engine()->key()));
+        else
+            Q_EMIT starting(m_job.current());
+    }, Qt::QueuedConnection);
 }
 
 } // namespace splitrock::agent

@@ -116,6 +116,23 @@ public:
     // can't be.
     bool undo(const QString &id, QString *error = nullptr);
 
+    // Calls then once nothing a change started is running any more. When this
+    // program is killed, the change's shell goes with it, but the one command
+    // it was on, such as the move of a large file, can still be finishing. It
+    // is waited for, and stopped where it takes too long. A change being put
+    // back is asked for apart: what it started when it was made, such as a
+    // window it opened, isn't part of that and is left alone.
+    void whenOver(const QString &id, bool puttingBack, const std::function<void()> &then);
+    // How long that is, for tests.
+    void setPatience(int milliseconds) { m_patience = milliseconds; }
+
+    // Settles a change that was cut off while it was being made, once its
+    // maker has looked at what is there: done, or stopped partway. Nothing of
+    // it runs again but the desktop's reload and its check. The record then
+    // has its way back, and shows like any other. settled is given it, or
+    // nothing where there is no such change to settle.
+    void settle(const QString &id, bool done, const std::function<void(const std::optional<Record> &)> &settled);
+
     QList<Record> records() const;
     std::optional<Record> record(const QString &id) const;
 
@@ -137,7 +154,9 @@ private:
     // it and its check are done; empty when there is no system bus to filter.
     QString startSystemBus();
     void stopSystemBus();
-    void run(const QStringList &program, int timeLimit, std::function<void(int exitCode, const QString &output)> done);
+    // id is the change it is part of, which everything it starts is marked
+    // with.
+    void run(const QStringList &program, int timeLimit, std::function<void(int exitCode, const QString &output)> done, const QString &id = {});
     // Runs the desktop's reload, then the check, as the person, and hands
     // on the check's output.
     void afterChange(const ChangeProposal &change, bool withCheck, std::function<void(const QString &checked)> done);
@@ -152,6 +171,7 @@ private:
     QProcess *m_proxy = nullptr;
     QString m_proxySocket;
     int m_timeLimit = 120000;
+    int m_patience = 20000;
     QProcess *m_process = nullptr;
     // The change's own command is done, and the desktop's reload or the check
     // is still running.

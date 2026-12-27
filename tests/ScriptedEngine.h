@@ -49,6 +49,8 @@ class ScriptedEngine : public QObject
 public:
     QList<QJsonObject> turns;
     QList<QJsonObject> asked;
+    // Never answers, as a model that is still working it out.
+    bool hold = false;
 
     ScriptedEngine()
     {
@@ -65,6 +67,10 @@ public:
                         return;
                     if (length > 0)
                         asked.append(QJsonDocument::fromJson(all.mid(end + 4)).object());
+                    if (hold && length > 0) {
+                        m_heard.remove(socket);
+                        return;
+                    }
                     const QJsonObject message = turns.isEmpty() || length == 0 ? said(QStringLiteral("Done.")) : turns.takeFirst();
                     const QByteArray body = QJsonDocument(QJsonObject{{QStringLiteral("choices"), QJsonArray{QJsonObject{{QStringLiteral("message"), message}}}}}).toJson();
                     m_heard.remove(socket);

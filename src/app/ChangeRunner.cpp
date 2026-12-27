@@ -5,6 +5,7 @@
 #include "app/Product.h"
 
 #include <QCryptographicHash>
+#include <QDeadlineTimer>
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QDir>
@@ -13,6 +14,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -21,12 +23,43 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <csignal>
+
+#include <unistd.h>
 
 namespace splitrock {
 
 namespace {
 
 const QString Shell = QStringLiteral("/bin/sh");
+
+// In the environment of everything a change starts, with the change's id.
+constexpr char Mark[] = "SPLIT_ROCK_CHANGE";
+
+// What is started to put a change back has a mark of its own.
+QString backOf(const QString &id)
+{
+    return id + QStringLiteral("/back");
+}
+
+// The person's programs that a change started and that are still running.
+QList<pid_t> runningFor(const QString &id)
+{
+    const QByteArray mark = QByteArray(Mark) + '=' + id.toUtf8();
+    QList<pid_t> found;
+    const QStringList all = QDir(QStringLiteral("/proc")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &name : all) {
+        bool number = false;
+        const int pid = name.toInt(&number);
+        if (!number || pid <= 1 || pid == getpid())
+            continue;
+        // Another person's can't be read.
+        QFile environment(QStringLiteral("/proc/%1/environ").arg(pid));
+        if (environment.open(QIODevice::ReadOnly) && environment.readAll().split('\0').contains(mark))
+            found.append(pid);
+    }
+    return found;
+}
 
 // The T keeps the digits in short runs, so the notebook's check for card
 // numbers never mistakes an ID for one.
@@ -408,7 +441,7 @@ QString ChangeRunner::make(const ChangeProposal &change, const std::function<boo
             stopSystemBus();
             Q_EMIT made(record);
         });
-    });
+    }, record.id);
     return record.id;
 }
 
@@ -497,8 +530,57 @@ bool ChangeRunner::undo(const QString &id, QString *error)
             } else {
                 finish(exitCode == 0, output);
             }
-        });
+        }, backOf(r.id));
     return true;
+}
+
+void ChangeRunner::whenOver(const QString &id, bool puttingBack, const std::function<void()> &then)
+{
+    const QString mark = puttingBack ? backOf(id) : id;
+    if (id.isEmpty() || runningFor(mark).isEmpty()) {
+        then();
+        return;
+    }
+    auto *watch = new QTimer(this);
+    watch->setInterval(200);
+    connect(watch, &QTimer::timeout, this, [this, watch, mark, then, since = QDeadlineTimer(m_patience)] {
+        const QList<pid_t> left = runningFor(mark);
+        if (!left.isEmpty()) {
+            if (since.hasExpired()) {
+                for (const pid_t pid : left)
+                    ::kill(pid, SIGKILL);
+            }
+            return;
+        }
+        watch->stop();
+        watch->deleteLater();
+        then();
+    });
+    watch->start();
+}
+
+void ChangeRunner::settle(const QString &id, bool done, const std::function<void(const std::optional<Record> &)> &settled)
+{
+    std::optional<Record> found = busy() ? std::nullopt : record(id);
+    if (!found || found->status != QLatin1String("making")) {
+        settled(std::nullopt);
+        return;
+    }
+    Record r = *found;
+    for (Copy &c : r.copies)
+        c.after = stateOf(c.original);
+    r.status = done ? QStringLiteral("done") : QStringLiteral("failed");
+    r.output = QStringLiteral("It was cut off while it was being made, and settled afterwards.");
+    save(r);
+    qInfo().noquote() << QStringLiteral("%1: change %2 was cut off, and is settled as %3").arg(productName(), r.id, r.status);
+    m_finishing = true;
+    afterChange(r.proposal, true, [this, r, settled](const QString &checked) mutable {
+        m_finishing = false;
+        r.checked = checked;
+        save(r);
+        stopSystemBus();
+        settled(r);
+    });
 }
 
 QList<ChangeRunner::Record> ChangeRunner::records() const
@@ -609,9 +691,14 @@ void ChangeRunner::afterChange(const ChangeProposal &change, bool withCheck, std
     run({Shell, QStringLiteral("-c"), reload}, 20000, [checking](int, const QString &) { checking(); });
 }
 
-void ChangeRunner::run(const QStringList &program, int timeLimit, std::function<void(int, const QString &)> done)
+void ChangeRunner::run(const QStringList &program, int timeLimit, std::function<void(int, const QString &)> done, const QString &id)
 {
     m_process = new QProcess(this);
+    if (!id.isEmpty()) {
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QLatin1String(Mark), id);
+        m_process->setProcessEnvironment(environment);
+    }
     m_process->setProcessChannelMode(QProcess::MergedChannels);
     m_process->setProgram(program.first());
     m_process->setArguments(program.mid(1));

@@ -563,9 +563,11 @@ int main(int argc, char **argv)
         request.parse(arguments);
         if (request.isSet(askOption)) {
             // Words that come with it are asked at once; a job under way is
-            // only brought forward.
+            // only brought forward, and one the window left is shown again.
             if (request.isSet(questionOption))
                 job.ask(request.value(questionOption));
+            else
+                job.open();
             showWindow(askWindow);
             return;
         }

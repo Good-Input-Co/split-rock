@@ -72,7 +72,8 @@ class ThisComputersHands : public QObject, public Hands
 public:
     ThisComputersHands(const Eyes *eyes, ChangeRunner *runner, const QDBusConnection &bus, QObject *parent = nullptr);
 
-    void make(const Step &step, const QString &asked, const std::function<void(const Made &)> &done) override;
+    void make(const Step &step, const QString &asked, const Mark &mark, const std::function<void(const Made &)> &done) override;
+    void settle(const Step &step, const QString &ref, const std::function<void(const Made &)> &done) override;
     void putBack(const QString &change, const std::function<void(const QString &)> &done) override;
 
 private Q_SLOTS:
@@ -80,7 +81,9 @@ private Q_SLOTS:
     void coreEnded(const QStringList &ids, bool ok, const QString &said, const QString &undo);
 
 private:
-    void run(const ChangeProposal &change, const std::function<void(const Made &)> &done);
+    void run(const ChangeProposal &change, const Mark &mark, const std::function<void(const Made &)> &done);
+    void settleNow(const Step &step, const QString &ref, const std::function<void(const Made &)> &done);
+    void settleNote(const QString &text, const std::function<void(const Made &)> &done);
     // Core's own PutBack and UndoChange, for a change it found by itself.
     void coreChange(const QString &method, const QVariant &what, const std::function<void(bool ok, const QString &said, const QString &undo)> &done);
     void askCore(const QString &method, const QVariant &what, int tries);

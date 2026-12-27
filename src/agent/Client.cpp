@@ -45,21 +45,26 @@ Client::Client(const QDBusConnection &bus, QObject *parent)
     hear("PutBackEnded", SLOT(onPutBackEnded(uint, QVariantMap)));
     m_bus.connect(Service, AskPath, AskInterface, QStringLiteral("ModelChanged"), this, SLOT(onModel(QVariantMap)));
     connect(&m_watch, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
+        const bool under = working() || m_opening;
         m_id = 0;
-        m_opening = false;
-        if (m_phase == QLatin1String("making") || m_phase == QLatin1String("puttingBack"))
+        m_opening = m_finding = false;
+        if (m_phase == QLatin1String("puttingBack")) {
             finish(QStringLiteral("stopped"), QStringLiteral("It stopped partway. What was made is in What changed, with a way back."));
-        else if (working())
-            finish(QStringLiteral("stopped"), QStringLiteral("It stopped. Nothing was changed. You can ask again."));
-        else if (m_phase == QLatin1String("downloading"))
+        } else if (under) {
+            // The job is written down, and nothing is begun again by itself.
+            m_plan.clear();
+            m_result = {{QStringLiteral("outcome"), QStringLiteral("set_down")}, {QStringLiteral("text"), QStringLiteral("It was cut off. Core can look at where it stopped, and go on from there.")}};
+            setPhase(QStringLiteral("setDown"));
+        } else if (m_phase == QLatin1String("downloading")) {
             setPhase(QStringLiteral("needsModel"));
+        }
     });
 }
 
 bool Client::working() const
 {
     static const QStringList phases{QStringLiteral("starting"), QStringLiteral("looking"), QStringLiteral("plan"), QStringLiteral("making"),
-                                    QStringLiteral("puttingBack")};
+                                    QStringLiteral("puttingBack"), QStringLiteral("checking")};
     return phases.contains(m_phase);
 }
 
@@ -83,15 +88,27 @@ void Client::call(const QString &path, const QString &method, const QVariantList
     });
 }
 
-void Client::ask(const QString &words)
+void Client::clear()
 {
-    if (working() || m_opening)
-        return;
-    m_words = words.trimmed();
+    m_id = 0;
     m_looks.clear();
     m_steps.clear();
     m_result.clear();
     m_plan.clear();
+    m_before = 0;
+    m_cutOff = m_kept = false;
+}
+
+void Client::ask(const QString &words)
+{
+    if (working() || m_opening)
+        return;
+    if (m_finding) {
+        m_next = words;
+        return;
+    }
+    m_words = words.trimmed();
+    clear();
     if (m_words.isEmpty()) {
         setPhase(QStringLiteral("asking"));
         return;
@@ -101,20 +118,85 @@ void Client::ask(const QString &words)
 
 void Client::begin()
 {
-    m_id = 0;
-    m_looks.clear();
-    m_result.clear();
+    clear();
     m_opening = true;
     setPhase(QStringLiteral("looking"));
-    call(AgentPath, QStringLiteral("Start"), {m_words}, [this](const QVariant &id, bool ok) {
+    call(AgentPath, QStringLiteral("Start"), {m_words}, [this](const QVariant &given, bool ok) {
+        const uint id = ok ? given.toUInt() : 0;
         const bool wasOpening = std::exchange(m_opening, false);
-        if (m_id != 0 || !wasOpening)
+        if (m_id != 0)
             return;
-        m_id = ok ? id.toUInt() : 0;
-        if (m_id == 0)
-            finish(QStringLiteral("cannot"), ok ? QStringLiteral("Another job is still under way. Ask again once it's finished.")
-                                                : QStringLiteral("The part that does this isn't answering. Nothing was changed."));
+        if (!wasOpening) {
+            // The window closed before the number was here.
+            if (id != 0)
+                call(AgentPath, QStringLiteral("Leave"), {id});
+            return;
+        }
+        m_id = id;
+        if (m_id != 0)
+            return;
+        if (!ok) {
+            finish(QStringLiteral("cannot"), QStringLiteral("The part that does this isn't answering. Nothing was changed."));
+            return;
+        }
+        // Another is under way. If it is one this window left, it is shown,
+        // and the new words are kept for after it.
+        m_opening = true;
+        call(AgentPath, QStringLiteral("Open"), {}, [this](const QVariant &job, bool) {
+            if (!std::exchange(m_opening, false))
+                return;
+            if (job.toMap().isEmpty()) {
+                finish(QStringLiteral("cannot"), QStringLiteral("Another job is still under way. Ask again once it's finished."));
+                return;
+            }
+            const QString words = m_words;
+            adopt(job.toMap());
+            Q_EMIT wordsKept(words);
+        });
     });
+}
+
+void Client::open()
+{
+    const bool again = m_phase == QLatin1String("setDown");
+    if (m_finding || m_opening || (!again && m_phase != QLatin1String("asking")))
+        return;
+    m_finding = true;
+    if (again)
+        setPhase(QStringLiteral("checking"));
+    call(AgentPath, QStringLiteral("Open"), {}, [this, again](const QVariant &job, bool) {
+        if (!std::exchange(m_finding, false))
+            return;
+        const QString next = std::exchange(m_next, {});
+        if (!job.toMap().isEmpty()) {
+            adopt(job.toMap());
+            if (!next.isEmpty())
+                Q_EMIT wordsKept(next);
+        } else if (!next.isEmpty()) {
+            ask(next);
+        } else if (again) {
+            finish(QStringLiteral("stopped"), QStringLiteral("There is nothing left of it to go on with. If anything was made, What changed has it, with a way back."));
+        }
+    });
+}
+
+void Client::adopt(const QVariantMap &job)
+{
+    clear();
+    m_id = job.value(QStringLiteral("id")).toUInt();
+    m_words = job.value(QStringLiteral("words")).toString();
+    m_looks = job.value(QStringLiteral("looks")).toStringList();
+    m_kept = true;
+    const QString state = job.value(QStringLiteral("state")).toString();
+    if (state == QLatin1String("ended")) {
+        m_result = job.value(QStringLiteral("result")).toMap();
+        ended();
+        return;
+    }
+    const QVariantList before = job.value(QStringLiteral("before")).toList();
+    m_before = int(before.size());
+    m_steps = before + job.value(QStringLiteral("steps")).toList();
+    setPhase(state);
 }
 
 bool Client::mine(uint id)
@@ -153,7 +235,11 @@ void Client::onPlanned(uint id, const QVariantMap &given)
         return;
     const QVariantMap plan = plain(given);
     m_plan = plan.value(QStringLiteral("token")).toString();
-    m_steps = plan.value(QStringLiteral("steps")).toList();
+    const QVariantList before = plan.value(QStringLiteral("before")).toList();
+    m_before = int(before.size());
+    m_steps = before + plan.value(QStringLiteral("steps")).toList();
+    m_cutOff = plan.value(QStringLiteral("cutOff")).toBool();
+    m_kept = plan.value(QStringLiteral("kept")).toBool();
     setPhase(QStringLiteral("plan"));
 }
 
@@ -186,6 +272,7 @@ void Client::stop()
 
 void Client::onMaking(uint id, int step)
 {
+    step += m_before;
     if (!mine(id) || step < 0 || step >= m_steps.size())
         return;
     QVariantMap now = m_steps.at(step).toMap();
@@ -196,6 +283,7 @@ void Client::onMaking(uint id, int step)
 
 void Client::onMade(uint id, int step, const QVariantMap &given)
 {
+    step += m_before;
     if (!mine(id) || step < 0 || step >= m_steps.size())
         return;
     QVariantMap now = m_steps.at(step).toMap();
@@ -214,8 +302,17 @@ void Client::onEnded(uint id, const QVariantMap &given)
     if (!mine(id))
         return;
     m_opening = false;
-    m_plan.clear();
     m_result = plain(given);
+    ended();
+}
+
+void Client::ended()
+{
+    m_plan.clear();
+    if (m_result.value(QStringLiteral("outcome")) == QLatin1String("set_down")) {
+        setPhase(QStringLiteral("setDown"));
+        return;
+    }
     if (m_result.value(QStringLiteral("needsModel")).toBool()) {
         // The words are kept for once it is here.
         call(AskPath, QStringLiteral("Model"), {}, [this](const QVariant &model, bool ok) {
@@ -291,15 +388,14 @@ void Client::onModel(const QVariantMap &given)
 
 void Client::end()
 {
-    // A download goes on by itself, as Settings shows it.
-    stop();
-    m_id = 0;
-    m_opening = false;
+    // A job goes on without the window, and so does a download, as Settings
+    // shows it.
+    if (m_id != 0 && working())
+        call(AgentPath, QStringLiteral("Leave"), {m_id});
+    m_opening = m_finding = false;
+    m_next.clear();
     m_words.clear();
-    m_looks.clear();
-    m_steps.clear();
-    m_result.clear();
-    m_plan.clear();
+    clear();
     setPhase(QStringLiteral("asking"));
 }
 

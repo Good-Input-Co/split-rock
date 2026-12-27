@@ -256,10 +256,45 @@ Loop::Loop(Mind *mind, Sight *sight, QObject *parent)
 
 void Loop::start(const QString &ask)
 {
+    begin(ask);
+    lookFirst();
+}
+
+void Loop::resume(const QString &ask, const QList<std::pair<Step, Made>> &made)
+{
+    begin(ask);
+    m_made = made;
+    m_before = made.size();
+    m_planned = !made.isEmpty();
+    lookFirst();
+}
+
+void Loop::leave(const QString &ask, const QList<std::pair<Step, Made>> &made, const QString &outcome)
+{
+    begin(ask);
+    m_made = made;
+    m_saidNo = outcome == QLatin1String("cannot");
+    end(outcome, {});
+}
+
+void Loop::setDown()
+{
+    if (!m_running)
+        return;
+    m_running = false;
+    m_waiting = false;
+    ++m_generation;
+    m_mind->cancel();
+}
+
+void Loop::begin(const QString &ask)
+{
     if (m_running)
         stop();
     ++m_generation;
     m_running = true;
+    m_cutOff = false;
+    m_before = 0;
     m_ask = ask.trimmed();
     m_plan.clear();
     m_shown.clear();
@@ -281,7 +316,6 @@ void Loop::start(const QString &ask)
         m_list.narrow(QStringLiteral("area"), areas, m_sight->areasSay());
     m_native = m_list.forTheModel();
     m_messages = {QJsonObject{{QStringLiteral("role"), QStringLiteral("system")}, {QStringLiteral("content"), Framing}}};
-    lookFirst();
 }
 
 void Loop::lookFirst()
@@ -305,6 +339,17 @@ void Loop::lookFirst()
             QString content = m_ask;
             if (!seen->isEmpty())
                 content += QStringLiteral("\n\n(Core looked first)\n") + seen->join(QLatin1Char('\n'));
+            if (m_before > 0) {
+                QJsonArray steps;
+                for (const auto &[step, went] : std::as_const(m_made)) {
+                    steps.append(QJsonObject{{QStringLiteral("step"), inWords(step)},
+                                             {QStringLiteral("went"), went.went == QLatin1String("unsure") ? QStringLiteral("cut off: nobody can tell") : went.went},
+                                             {QStringLiteral("says"), went.says}});
+                }
+                content += QStringLiteral("\n\n(Core) This job was cut off, and goes on now. These steps are settled. Never do one again:\n")
+                    + material(QStringLiteral("show_plan"), steps)
+                    + QStringLiteral("\nIf the person asked for something that isn't among them, do that now. If not, call finish with done.");
+            }
             m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), content}});
             // Let go of itself once this call is over.
             QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
@@ -362,7 +407,11 @@ void Loop::fault(const QString &what)
 void Loop::took(const Mind::Turn &given)
 {
     if (given.over) {
-        end(QStringLiteral("gave_up"), {});
+        // A job picked up again needed the model only to see whether anything
+        // was left. Without one, Core's account is the end of it.
+        const bool settled = given.absent && m_before > 0;
+        m_cutOff = !settled;
+        end(settled ? QStringLiteral("done") : QStringLiteral("gave_up"), {});
         return;
     }
     if (!given.error.isEmpty()) {
@@ -522,6 +571,11 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
     if (std::any_of(m_made.cbegin(), m_made.cend(), [&made](const auto &m) { return m.second.went == QLatin1String("done") && keyOf(m.first.tool, m.first.args) == made; })) {
         m_repeatTurn = m_turns;
         result(tool, QJsonObject{{QStringLiteral("note"), QStringLiteral("That was done just now, and checked. Finish, or do what is left.")}});
+        return;
+    }
+    if (std::any_of(m_made.cbegin(), m_made.cend(), [&made](const auto &m) { return m.second.went == QLatin1String("unsure") && keyOf(m.first.tool, m.first.args) == made; })) {
+        m_repeatTurn = m_turns;
+        result(tool, refused(QStringLiteral("That was cut off just now, and may have been done. Don't do it again: the person is told. Finish, or do what is left.")));
         return;
     }
     const int generation = m_generation;
@@ -687,6 +741,7 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
     static const QHash<QString, QString> marks{{QStringLiteral("done"), QStringLiteral("Done: ")},
                                                {QStringLiteral("failed"), QStringLiteral("Not done: ")},
                                                {QStringLiteral("skipped"), QStringLiteral("Not tried: ")},
+                                               {QStringLiteral("unsure"), QStringLiteral("May have been done: ")},
                                                {QStringLiteral("refused"), QStringLiteral("Not done: ")}};
     const auto line = [this](const QString &went, const QString &what, const QString &says) {
         m_changes.append(QVariantMap{{QStringLiteral("went"), went}, {QStringLiteral("words"), what}, {QStringLiteral("says"), says}});
@@ -704,7 +759,7 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
         line(went.went, inWords(step), went.says);
         whole = false;
         // One that stopped halfway still changed something.
-        some = some || !went.change.isEmpty();
+        some = some || !went.change.isEmpty() || went.went == QLatin1String("unsure");
     }
     for (const auto &[what, undone] : std::as_const(m_leftOut))
         line(QStringLiteral("refused"), undone.what, undone.why);

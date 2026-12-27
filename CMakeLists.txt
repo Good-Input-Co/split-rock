@@ -191,7 +191,9 @@ add_library(splitrock_agent STATIC
     src/agent/AgentService.cpp
     src/agent/Changes.cpp
     src/agent/Job.cpp
+    src/agent/Kept.cpp
     src/agent/Loop.cpp
+    src/agent/Notice.cpp
     src/agent/ThisComputer.cpp
     src/agent/ToolList.cpp
 )

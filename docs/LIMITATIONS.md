@@ -27,10 +27,14 @@ What Split Rock does not do yet, and what it will not do.
   trial against the real model was before it became a program of its own;
   `tools/desk-trial/` runs it again on a computer that has the model.
 - Core's jobs have been run with real models against a pretend computer, and
-  with a scripted model against real files and settings, not yet both together
-  on a person's computer. How long a plan takes on one isn't measured yet.
-- Ask's front desk was tuned on Qwen3 4B. Its 144 questions have not been run
-  yet on the two models that take its place.
+  with one real model against real files and settings on a test account, not
+  yet on a person's computer.
+- A job that was cut off is offered again when Ask Core opens. Nothing says so
+  at the next sign-in, and a change cut off in the middle isn't in What changed
+  until then. A large file being copied to another drive at that moment may
+  leave part of itself there; the original stays where it was.
+- Ask's front desk was tuned on Qwen3 4B. Its questions have been run on
+  Qwen3.5 4B, not yet on the two larger models.
 - A job can put back only what Core changed. For any other change it points to
   What changed.
 - Ask and the broker each load the model for themselves, so an app that writes
