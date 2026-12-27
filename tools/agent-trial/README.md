@@ -47,6 +47,11 @@ cloud/one.sh LABEL gemma4 e4b-qat              # fetch, run and mark one model
 regrade.py --misses RESULTS/*.json             # mark finished runs again, and read each miss
 ```
 
+The first `wide` runs found five marks that called a right answer wrong, and
+that the pretend Notes couldn't find "15th". Both are corrected, and every
+model marked again. They also found four faults of Core's own, mended in the
+loop that ships; the counts to go by are from before those mends.
+
 A mark is a pattern over free text, so read the misses. When a pattern is
 wrong, correct it in `tasks.py` and mark every model again.
 

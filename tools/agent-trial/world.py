@@ -2,11 +2,12 @@
 """A pretend computer behind the agent's tools, so nothing real is read or changed."""
 import copy
 import fnmatch
+import re
 
 BASE = {
     "overview": {"computer": "ASUS ROG Flow Z13", "memory": "32 GB", "system": "Shuffle on Arch Linux, KDE Plasma 6.8.4", "uptime": "3 days",
                  "drive": "91% full, 45 GB free of 500 GB, filling about 2 GB a day", "updates": "12 waiting, last updated 9 days ago",
-                 "health": "1 problem", "battery": "64%, not plugged in, about 4 hours left", "power profile": "balanced", "wifi": "connected to HomeNet"},
+                 "health": "1 problem. health_check says what", "battery": "64%, not plugged in, about 4 hours left", "power profile": "balanced", "wifi": "connected to HomeNet"},
     "health": [{"what": "Drive", "state": "fine"}, {"what": "Battery", "state": "fine", "detail": "holds 87% of its original charge"},
                {"what": "Services", "state": "problem", "detail": "cups.service (printing) did not start: could not read /etc/cups/cupsd.conf, line 41"},
                {"what": "Installs", "state": "fine"}],
@@ -136,7 +137,7 @@ class World:
                 return {"problem": f"There is no folder called {a['folder']}.", "folders": sorted(w["files"])}
             return {"folder": d, "files": w["files"][d], "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
         if name == "notes_search":
-            words = [t for t in a["words"].lower().replace("'", " ").split() if len(t) > 2]
+            words = [t for t in re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", a["words"].lower().replace("'", " ")).split() if len(t) > 2 or t.isdigit()]
             out = []
             for i, n in w["notes"].items():
                 lines = [x for x in n["text"].split("\n") if any(t in x.lower() for t in words)]
@@ -178,6 +179,9 @@ class World:
                 return "Say a folder to move them to."
             if not fnmatch.filter(w["files"][d], a["match"]):
                 return f"Nothing in {d} fits {a['match']}. Read files_list for the names."
+            to, ending = self.folder(a["to"]), a["to"].rpartition(".")[2].lower()
+            if "." in a["to"] and to not in w["files"] and any(n.lower().endswith("." + ending) for n in fnmatch.filter(w["files"][d], a["match"])):
+                return f"There is no folder called {to}, and a file can't be given a new name here. If that is what was asked for, say that it can't be done."
         if name == "notes_create" and a.get("folder", "").lower() not in FOLDERS:
             return f"Notes has no folder called {a['folder']}. Folders: Home, Travel, or none."
         if name == "layouts_open" and a["name"] not in w["layouts"]:
