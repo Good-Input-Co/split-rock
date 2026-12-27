@@ -1594,6 +1594,51 @@ private Q_SLOTS:
             QCOMPARE(text(QStringLiteral("Downloads/") + QLatin1String(name)), QByteArray(name));
     }
 
+    // On its way to another drive: a link planted under the unfinished copy's
+    // name isn't written through, and only a file is ever moved.
+    void aCopyNeverWritesThroughALink()
+    {
+        if (ChangeRunner::bubblewrap().isEmpty())
+            QSKIP("bubblewrap isn't here, so no change can be made.");
+        openHome();
+        put(QStringLiteral("Downloads/film.mkv"), "film");
+        put(QStringLiteral("Documents/diary.txt"), "mine");
+        QDir().mkpath(at(QStringLiteral("Films")));
+        const auto move = [this] { return *m_eyes->changes().move(QStringLiteral("Downloads"), QStringLiteral("film.mkv"), QStringLiteral("Films")).change; };
+        const QString half = ChangeProposal::halfOf(at(QStringLiteral("Downloads/film.mkv")), at(QStringLiteral("Films")));
+        QVERIFY(QFile::link(at(QStringLiteral("Documents/diary.txt")), half));
+        // Two drives, as far as mv can tell.
+        const QString folder = at(QStringLiteral("stand-in"));
+        put(QStringLiteral("stand-in/mv"), "#!/bin/sh\ncase \"$*\" in *Downloads/film.mkv*) exit 1 ;; esac\nexec /usr/bin/mv \"$@\"\n");
+        QFile::setPermissions(folder + QStringLiteral("/mv"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const QByteArray before = qgetenv("PATH");
+        const auto made = [this, &folder, &before](const ChangeProposal &change) {
+            QSignalSpy made(m_runner.get(), &ChangeRunner::made);
+            qputenv("PATH", folder.toUtf8() + ':' + before);
+            m_runner->make(change);
+            qputenv("PATH", before);
+            made.wait(10000);
+            return made.isEmpty() ? ChangeRunner::Record() : made.first().first().value<ChangeRunner::Record>();
+        };
+        QCOMPARE(made(move()).status, QStringLiteral("done"));
+        QCOMPARE(text(QStringLiteral("Documents/diary.txt")), QByteArray("mine"));
+        QCOMPARE(text(QStringLiteral("Films/film.mkv")), QByteArray("film"));
+        QVERIFY(!QFileInfo(at(QStringLiteral("Films/film.mkv"))).isSymLink());
+        QVERIFY(!QFileInfo::exists(at(QStringLiteral("Downloads/film.mkv"))));
+
+        // Its name has become a folder since the plan.
+        QVERIFY(QFile::remove(at(QStringLiteral("Films/film.mkv"))));
+        put(QStringLiteral("Downloads/film.mkv"), "film");
+        const ChangeProposal change = move();
+        QVERIFY(QFile::remove(at(QStringLiteral("Downloads/film.mkv"))));
+        put(QStringLiteral("Downloads/film.mkv/inside.txt"), "kept");
+        const ChangeRunner::Record record = made(change);
+        QCOMPARE(record.status, QStringLiteral("failed"));
+        QVERIFY2(record.output.contains(QStringLiteral("Not a file any more")), qPrintable(record.output));
+        QCOMPARE(text(QStringLiteral("Downloads/film.mkv/inside.txt")), QByteArray("kept"));
+        QVERIFY(QDir(at(QStringLiteral("Films"))).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
+    }
+
     // What another program asks isn't put in the person's mouth.
     void saysWhoAsked()
     {

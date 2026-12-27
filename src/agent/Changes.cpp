@@ -385,12 +385,14 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
     // and the first one goes last. none-fail: a file that turned up there
     // meanwhile is never replaced. cp also fails where the other drive can't
     // hold all that a file has besides what is in it, and that is no reason
-    // to stop. Each file is a shell of its own, which outlives this program and
+    // to stop. It never writes through what stands under its own name, such as
+    // a link to another file. Each file is a shell of its own, which outlives this program and
     // finishes its file, or clears it.
     const QString move = QStringLiteral(
-        "move() ( mv -T --no-copy --update=none-fail -- \"$1\" \"$2\" 2>/dev/null && return 0; "
-        "if [ -e \"$2\" ] || [ -L \"$2\" ]; then echo \"Already there: $2\"; return 1; fi; rm -f -- \"$3\"; "
-        "if { cp -T -a -- \"$1\" \"$3\" || cmp -s -- \"$1\" \"$3\"; } && mv -T --no-copy --update=none-fail -- \"$3\" \"$2\"; then "
+        "move() ( if [ ! -f \"$1\" ] || [ -L \"$1\" ]; then echo \"Not a file any more: $1\"; return 1; fi; "
+        "mv -T --no-copy --update=none-fail -- \"$1\" \"$2\" 2>/dev/null && return 0; "
+        "if [ -e \"$2\" ] || [ -L \"$2\" ]; then echo \"Already there: $2\"; return 1; fi; "
+        "if { cp -T -a --remove-destination -- \"$1\" \"$3\" || { [ ! -L \"$3\" ] && cmp -s -- \"$1\" \"$3\"; }; } && mv -T --no-copy --update=none-fail -- \"$3\" \"$2\"; then "
         "rm -f -- \"$1\" && return 0; rm -f -- \"$2\"; return 1; fi; rm -f -- \"$3\"; return 1; ); ");
     QString back = move + QStringLiteral("left=0; back() { if [ -f \"$2\" ]; then move \"$2\" \"$1\" \"$3\" || left=1; "
                                   "elif [ ! -f \"$1\" ]; then echo \"Not there any more: $2\"; left=1; fi; }; ");
