@@ -143,6 +143,21 @@ Ar0a5F1Bv26hq7pRJ6VRKU2hUjJRS7mROPVC985F4gxeVpN62ss5Wug3hlFM1F2kv2yhuzwsoU4L
 8k1na8RaVxL+eYIS0YkL2N+OGm8EemAYxw3DEPRCP+q5HmjHSEOYQcO50n9xTKNF8ybFlxW57NJ+
 B+vfQ2tuCfPgvAdzrp4O/JZ/qSsHhXIkbRmQb+DfQYZhGIZhGIZhmD/BD/GtwokAQAAA
 """
+# The same, with OneDrive keeping Dokumente and Eigene Bilder on a German's PC.
+HIVE_GERMAN = (
+    "H4sIAAAAAAAC/+2bTWwbRRTHn9uGfBFwnQgF1MMmTUsOqLi3igNtEztKIWmsJP04+IBxtrHZze5qd53yIcBHJC6V4BAkiiLBgWMvSOGA6AUpQiDlRo8RBxQk"
+    "DpxQxaHm/2a9Xrseo4ZDBeL9oud5O/Nm3szsJtJ/1vHN9RtHU0Rs+x/s3R754vsUXOqjCPYNdi5EfpHO46dIV+gyzaIMyacqlclS/gZ5KHOUpzm6iJgFWiXh"
+    "38q3g+f+lF0QBEEQBEEQBEH4f1B5veooJ53UxecA7G83Gg3HeoGM52c+ievu9hMdacbOjxIhpME+l/Vm+Zwm15OwqampwvLS6tKZ+UtXuW73QaMRWETcj20Y"
+    "diLFZw3HPuYDh3Qq6jtGnPM3GlJX4/QsrlLRJPr4fGKC/aFxvq531WviT/aIP9mMP09Pd8QbSXy6qx6zU/HRXPsy/Dk0FsW21/UctyP2KH88HNM5Dvb9KXl2"
+    "BUEQBEEQBEEQhEPq/3Sn/m8n0v9Gh/5nTdqU5fR7Wq//M5qxBmAr7o3wZsk34zpOa1dSZMApjz34VZsvneS7flyfTyeHB2GL1bLvBkgazxexnO8Wxjz9I73/"
+    "pSbfrbZ8uz3yndDk64ddqzpr7s2glYfQ/8Nf3n1Rty5ui89R6oY+j+628Fpna75vOuFV0w+qrpOsq4Ixb/9x6j3durgtXtd2Rp/vGU2+J2CrFXPDDJL7dQ9j"
+    "Xf7BL+vWxW0xjSbccCcTnfHEeZlJ2LGmz2c/BSzIdUp29W2z435dQN/V7Oe1+7jegb+HctM6zn3rqeYYXF70vOBKYC5U1yuhmvMjPsc7o4/+XI3w/rtO6Lu2"
+    "USg5po3rAzXPI3SAuX3906ffxM+z7j4cZPT7szvavT8c+krb85UzAyt0vda+vIY+n73683e8L3vw76l9GVR97o9G62O7VrLtQskz/eZYdxA3Sy+pb/IEZJKP"
+    "zyIVqEShKvk7PSHVUG+qlgW0WPANqpCLeu5zht4gj9aj/RuWv6WCIAiCIAiC8J/Q/8bh9H+7jqQJvW6a6qH/8296tuu3ZEhLNxmYw1cfealYV27p9JrRrZv4"
+    "ZbmR7dZNrGPn2zQUNKFvrFRM2zbmXHsNKrPzPGALYw/VM+/wG/5prMmD3YVNT0Zx07BNa4D4ew2FiURXxXo1zstTzCldlYNOKkMpbUApOdBSQds4w0r3brWN"
+    "s/iWUaiWw5pvJnFF/DjQXay/PKW7Qlii0+J8m1Y/vYxyfyI6T0i16UTeg1PQeCuUp2X0W6YlmqNL0HN51Bdx5WB+OfVfHJvweN6s+CyVy2vtd7z+07zmySQP"
+    "5r1YC6rlOC7L2rinrlxUypG1ZUx9RH4HBUEQBEEQBEEQHpv+z/bW/6yPs2jfho2fjd8vDtAM2q5nEx34sA7eQdxhdacL1Zno5ejNbZRvWOnY3Wxvvfz37zO7"
+    "s+XhratM/E5zBlc2ral+Efsqb6Srz53t1tX/ZH06XV2X7/ELgiAIgiAIgiAIj4G/AJBCKWwAUAAA")
 
 GB = 1024 ** 3
 
@@ -987,6 +1002,16 @@ class Bring(unittest.TestCase):
         self.assertEqual(self.person()["stays"][0], {
             "title": "Documents and Pictures, kept somewhere else",
             "detail": "Windows had them at D:\\Documents and \\\\nas\\photos\\Pat, not on this drive. Copy what you need from there in Files."})
+
+    def test_a_german_pcs_documents_in_onedrive_come_to_documents(self):
+        user = self.windows()
+        (user / "NTUSER.DAT").write_bytes(gzip.decompress(base64.b64decode(HIVE_GERMAN)))
+        put(user / "OneDrive/Dokumente/Brief.txt", "hallo")
+        put(user / "OneDrive/Eigene Bilder/See.jpg", "see")
+        put(user / "OneDrive/Rezepte/Suppe.txt", "suppe")
+        self.bring("copy", str(self.root), "Pat")
+        for name in ("Documents/Brief.txt", "Pictures/See.jpg", "OneDrive/Rezepte/Suppe.txt"):
+            self.assertTrue((self.home / name).is_file(), name)
 
     def test_a_project_cut_short_carries_on_where_it_was(self):
         put(self.old / "Projects/app/.git/HEAD", "old")
