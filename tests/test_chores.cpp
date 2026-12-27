@@ -3068,12 +3068,12 @@ private Q_SLOTS:
             return setting("kdeglobals", "Icons", "Theme", QString::fromUtf8(before), QString::fromUtf8(after));
         };
         const SettingsChange pack = icons("Colloid-Dark", "oxygen");
-        QCOMPARE(SettingRows::words(pack).title, QStringLiteral("Icons changed from Shuffle to Oxygen"));
+        QCOMPARE(SettingRows::words(pack).title, QStringLiteral("Icons changed from Colloid to Oxygen"));
         QCOMPARE(SettingRows::name(pack), QStringLiteral("Icons"));
-        QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Shuffle"));
+        QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Colloid"));
         QCOMPARE(SettingRows::words(icons("oxygen", "Papirus-Dark")).title, QStringLiteral("Icons changed from Oxygen to Papirus"));
         QCOMPARE(SettingRows::words(icons("Colloid-Dark", "Colloid")).title,
-                 QStringLiteral("Icons changed from Shuffle, dark to Shuffle, light"));
+                 QStringLiteral("Icons changed from Colloid, dark to Colloid, light"));
         // One no longer here goes by its folder.
         QCOMPARE(SettingRows::sides(icons("Gone-Pack", "oxygen")).was, QStringLiteral("Gone Pack"));
 
@@ -3149,10 +3149,9 @@ private Q_SLOTS:
         QCOMPARE(corner.page, QStringLiteral("kcm_kwinscreenedges"));
         QVERIFY(corner.putBack.command.contains(QLatin1String("--key 'BorderActivate'")));
 
-        // Without Shuffle, Colloid is Colloid and no corner has a Table.
+        // Without Shuffle no corner has a Table.
         QFile::remove(place.filePath(QStringLiteral("bin/shuffle-settings")));
         if (QStandardPaths::findExecutable(QStringLiteral("shuffle-settings")).isEmpty()) {
-            QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Colloid"));
             QCOMPARE(SettingRows::sides(left).was, QStringLiteral("Nothing"));
         }
     }
