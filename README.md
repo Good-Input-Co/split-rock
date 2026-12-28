@@ -92,7 +92,7 @@ There are three ways to open a Helper:
   <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
   <tr><td><b>Open a Helper</b></td><td>Tap it in Search</td><td>Enter on it in Search</td></tr>
   <tr><td><b>Act on a Helper</b></td><td>Tap its button</td><td>Tab to it, then Enter</td></tr>
-  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed</td><td>Tab to it, then Enter</td></tr>
+  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed, then Do it</td><td>Tab to it, then Enter</td></tr>
   <tr><td><b>Scroll</b></td><td>Drag the Helper</td><td>Up and Down</td></tr>
   <tr><td><b>Close</b></td><td>Tap Close or Not now, or close the window</td><td>Your own shortcut for closing a window</td></tr>
 </table>

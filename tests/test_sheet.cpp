@@ -1102,6 +1102,68 @@ private Q_SLOTS:
         QTRY_VERIFY(!isShown(window.get(), QStringLiteral("helperMenuNote")));
     }
 
+    // Flathub's apps come in under the first ones: a row being pressed stays
+    // the same row, in the same place.
+    void flathubsAppsComeInUnderTheFirstOnes()
+    {
+        QTemporaryDir store;
+        const QString go = store.filePath(QStringLiteral("go"));
+        Helpers c(store.path());
+        AppInstall *install = c.appInstall();
+        install->setElevate({});
+        install->setStoreProbe([] { return false; });
+        install->setSearchScript(QStringLiteral(
+            "cat <<'EOF'\n@@ shelf\nIdentifier: org.libreoffice.LibreOffice [desktop-application]\nName: LibreOffice\n"
+            "Summary: The office suite: documents, sheets and slides\nPackage: libreoffice-fresh\n---\n"
+            "Identifier: org.kde.calligra [desktop-application]\nName: Calligra\nSummary: Office apps made by KDE\nPackage: calligra\n---\n"
+            "@@ installed\n@@ owned\n@@ more\n@@ end\nEOF"));
+        install->setFlathubSearchScript(QStringLiteral(
+            "while [ ! -e '%1' ]; do sleep 0.05; done\n"
+            "printf 'org.onlyoffice.desktopeditors\\tONLYOFFICE\\tOffice suite for documents, sheets and slides\\tflathub\\n"
+            "org.libreoffice.LibreOffice\\tLibreOffice\\tThe office suite\\tflathub\\n"
+            "com.example.Slides\\tOffice Slides\\tSlides for the office\\tflathub\\n'").arg(go));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        QVERIFY(c.openChore(QStringLiteral("install"), QStringLiteral("office")));
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QTRY_COMPARE(install->stage(), QStringLiteral("results"));
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("flathubLooking")));
+        QPointer<QQuickItem> row = find(window.get(), QStringLiteral("install-1"));
+        QVERIFY(row);
+        QTest::qWait(300);
+        const QRectF before(row->mapToScene(QPointF()), row->size());
+        shoot(window.get(), QStringLiteral("33c-install-flathub-looking"));
+        QFile file(go);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("flathubResults")));
+        QTest::qWait(300);
+        QVERIFY(!isShown(window.get(), QStringLiteral("flathubLooking")));
+        QVERIFY(row && row == find(window.get(), QStringLiteral("install-1")));
+        QCOMPARE(QRectF(row->mapToScene(QPointF()), row->size()), before);
+        QVERIFY(find(window.get(), QStringLiteral("install-3")));
+        shoot(window.get(), QStringLiteral("33d-install-flathub-came"));
+
+        // Nothing more there says so.
+        install->setFlathubSearchScript(QStringLiteral("true"));
+        install->search(QStringLiteral("office"));
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("flathubNote")));
+        shoot(window.get(), QStringLiteral("33e-install-flathub-nothing"));
+        // With none from the shelf, the page says it is Flathub's turn.
+        QVERIFY(QFile::remove(go));
+        install->setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install->setFlathubSearchScript(QStringLiteral("sleep 30"));
+        install->search(QStringLiteral("office"));
+        QTRY_COMPARE(install->flathub(), QStringLiteral("looking"));
+        QCOMPARE(install->stage(), QStringLiteral("searching"));
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("stillLooking")));
+        QVERIFY(isShown(window.get(), QStringLiteral("installField")));
+        shoot(window.get(), QStringLiteral("33f-install-only-flathub"));
+        c.appInstall()->close();
+    }
+
     // A look can take minutes and changes nothing, so the window's own close
     // button works through it, at once, and the Helper opens again after.
     void aHelperClosesWhileItOnlyLooks()
@@ -1323,6 +1385,35 @@ private Q_SLOTS:
         shows(QStringLiteral("installCard"), QStringLiteral("51-your-apps-confirm"));
         install->back();
         QCOMPARE(install->stage(), QStringLiteral("results"));
+        // A web app whose browser is gone: a yes clears what it left, and
+        // What changed has its Undo.
+        const QString web = QStringLiteral("chrome-abcdefghijklmnopabcdefghijklmnop-Profile_1");
+        const QString left = AppInstall::entryPath(*std::find_if(install->results().cbegin(), install->results().cend(),
+                                                                 [](const AppInstall::App &a) { return a.source == QLatin1String("web"); }));
+        const QString icon = QFileInfo(left).path() + QStringLiteral("/../icons/hicolor/48x48/apps/%1.png").arg(web);
+        QVERIFY(QDir().mkpath(QFileInfo(left).path()) && QDir().mkpath(QFileInfo(icon).path()));
+        QFile entry(left), drawing(icon);
+        QVERIFY(entry.open(QIODevice::WriteOnly) && drawing.open(QIODevice::WriteOnly));
+        entry.write("[Desktop Entry]\nName=YouTube\nExec=split-rock-no-such-browser \"--profile-directory=Profile 1\" "
+                    "--app-id=abcdefghijklmnopabcdefghijklmnop\n");
+        drawing.write("png");
+        entry.close();
+        drawing.close();
+        install->remove(QStringLiteral("web:%1.desktop").arg(web));
+        QTRY_COMPARE(install->stage(), QStringLiteral("confirm"));
+        QTRY_VERIFY(isShown(full, QStringLiteral("leftoverParts")));
+        shows(QStringLiteral("installCard"), QStringLiteral("51b-your-apps-leftover"));
+        install->confirmRemove();
+        QTRY_COMPARE_WITH_TIMEOUT(install->stage(), QStringLiteral("removed"), 10000);
+        QVERIFY(!QFile::exists(left) && !QFile::exists(icon));
+        shows(QStringLiteral("installCard"), QStringLiteral("51c-your-apps-leftover-cleared"));
+        // A failure that says what happened.
+        install->listYours();
+        QTRY_COMPARE(install->stage(), QStringLiteral("results"));
+        install->remove(QStringLiteral("web:%1.desktop").arg(web));
+        QTRY_COMPARE(install->stage(), QStringLiteral("failed"));
+        QCOMPARE(find(full, QStringLiteral("installHeading"))->property("text").toString(), QStringLiteral("YouTube is already gone"));
+        shows(QStringLiteral("installCard"), QStringLiteral("51d-your-apps-already-gone"));
         install->close();
 
         // Tidy up Downloads, from Free up space's last row: the groups, one
@@ -1782,6 +1873,22 @@ private Q_SLOTS:
         QVERIFY(copied.contains(QStringLiteral("plugin: not set to org.kde.plasma.digitalclock")));
         QVERIFY(copied.contains(QStringLiteral("About my computer:")));
         shows(QStringLiteral("changesCard"), QStringLiteral("42c-changes-copied"));
+        // Opened at one change, as from Core's History: its question is asked
+        // at once, and Not now leaves the list with its row marked, once.
+        QVERIFY(c.openChore(QStringLiteral("changes"), QStringLiteral("setting-kwinoutputconfig.json-%1-eDP-1").arg(secs)));
+        QTRY_COMPARE(recent->stage(), QStringLiteral("ready"));
+        changes = find(full, QStringLiteral("changesCard"));
+        QTRY_VERIFY(changes->property("asking").toBool());
+        QMetaObject::invokeMethod(find(full, QStringLiteral("changesNotNow")), "clicked");
+        QTRY_VERIFY(!changes->property("asking").toBool());
+        QCOMPARE(changes->property("marked").toString(), QStringLiteral("setting-kwinoutputconfig.json-%1-eDP-1").arg(secs));
+        QVERIFY(recent->openedAt().isEmpty());
+        shows(QStringLiteral("changesCard"), QStringLiteral("42d-changes-opened-at"));
+        // One with nothing to ask is only marked.
+        QVERIFY(c.openChore(QStringLiteral("changes"), QStringLiteral("own-c1")));
+        QTRY_COMPARE(changes->property("marked").toString(), QStringLiteral("own-c1"));
+        QVERIFY(!changes->property("asking").toBool());
+        changes->setProperty("all", true);
         // The whole card at once, for the screens.
         full->setGeometry(0, 0, 560, 1500);
         shows(QStringLiteral("changesCard"), QStringLiteral("45-changes-whole"));
@@ -1804,6 +1911,91 @@ private Q_SLOTS:
         shows(QStringLiteral("spaceCard"), QStringLiteral("41-space-narrow"));
         space->close();
         QTRY_VERIFY(!full->isVisible());
+    }
+
+    // Undo is one tap for one change. The next change never comes under the
+    // finger: a second tap, however late, undoes nothing, and another
+    // change's own Undo asks first.
+    void aSecondTapNeverUndoesAnotherChange()
+    {
+        QTemporaryDir store;
+        const auto made = [&store](const QString &id, const QString &title, int minutesAgo) {
+            ChangeRunner::Record record;
+            record.id = id;
+            record.made = QDateTime::currentDateTime().addSecs(-60 * minutesAgo);
+            record.status = QStringLiteral("done");
+            record.proposal.title = title;
+            record.proposal.what = title;
+            record.proposal.why = QStringLiteral("You asked for it.");
+            record.proposal.command = QStringLiteral("true");
+            record.proposal.undo = QStringLiteral("true");
+            QDir().mkpath(store.filePath(id));
+            QFile file(store.filePath(id + QStringLiteral("/change.json")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QJsonDocument(record.toJson()).toJson());
+        };
+        made(QStringLiteral("newest"), QStringLiteral("Put back: Blur effect turned off"), 5);
+        made(QStringLiteral("before"), QStringLiteral("Put back: Top left corner"), 6);
+        made(QStringLiteral("first"), QStringLiteral("Put back: Wallpaper changed"), 7);
+        Helpers c(store.path());
+        c.recentChanges()->setLookScript(QStringLiteral("printf '@@ pacman\\n@@ end\\n'"));
+        QTemporaryDir configDir;
+        QTemporaryDir historyDir;
+        c.recentChanges()->setSettingsHistory(historyDir.path(), configDir.path());
+        const auto status = [&c](const QString &id) {
+            for (const ChangeRunner::Record &record : c.changeRunner()->records()) {
+                if (record.id == id)
+                    return record.status;
+            }
+            return QString();
+        };
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        QQuickWindow *full = window.get();
+        full->setGeometry(0, 0, 560, 800);
+        QVERIFY(c.openChore(QStringLiteral("changes")));
+        full->show();
+        QVERIFY(QTest::qWaitForWindowExposed(full));
+        QTRY_VERIFY(isShown(full, QStringLiteral("changesUndoLatest")));
+        QTRY_VERIFY(!find(full, QStringLiteral("changesUndoLatest"))->property("settling").toBool());
+        settle();
+        QQuickItem *button = find(full, QStringLiteral("changesUndoLatest"));
+        const QPoint finger = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+        QTest::mouseClick(full, Qt::LeftButton, {}, finger);
+        // Taps while it is being undone, right after, and well after.
+        QTest::mouseClick(full, Qt::LeftButton, {}, finger);
+        QTRY_COMPARE_WITH_TIMEOUT(status(QStringLiteral("newest")), QStringLiteral("undone"), 10000);
+        QTRY_VERIFY(!c.changing());
+        QQuickItem *heading = find(full, QStringLiteral("changesHeading"));
+        QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("Undone: Put back: Blur effect turned off"));
+        QVERIFY(!isShown(full, QStringLiteral("changesUndoLatest")));
+        settle();
+        shoot(full, QStringLiteral("46-changes-undone"));
+        // On every row too, wherever the list has moved to.
+        QTest::mouseClick(full, Qt::LeftButton, {}, finger);
+        QTRY_COMPARE(c.recentChanges()->stage(), QStringLiteral("ready"));
+        QTest::qWait(600);
+        QVERIFY(!c.changing());
+        QCOMPARE(status(QStringLiteral("before")), QStringLiteral("done"));
+        QCOMPARE(status(QStringLiteral("first")), QStringLiteral("done"));
+
+        // Another is undone from its own row, once it is said yes to.
+        QQuickItem *changes = find(full, QStringLiteral("changesCard"));
+        QTRY_VERIFY(find(full, QStringLiteral("change-own-before")));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("change-own-before")), "clicked");
+        QTRY_VERIFY(changes->property("asking").toBool());
+        QCOMPARE(heading->property("text").toString(), QStringLiteral("Undo it?"));
+        QVERIFY(!c.changing());
+        QCOMPARE(status(QStringLiteral("before")), QStringLiteral("done"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("47-changes-undo-asks"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("changesDoIt")), "clicked");
+        QTRY_COMPARE_WITH_TIMEOUT(status(QStringLiteral("before")), QStringLiteral("undone"), 10000);
+        QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("Undone: Put back: Top left corner"));
+        QVERIFY(!isShown(full, QStringLiteral("changesUndoLatest")));
+        QCOMPARE(status(QStringLiteral("first")), QStringLiteral("done"));
     }
 
     // Each Helper with nothing for the person to do: said plainly, whole at

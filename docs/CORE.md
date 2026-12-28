@@ -59,8 +59,9 @@ are still in the code and no longer do anything.
   `[Windows] Enabled=false`, `[Tidy] Enabled=false`,
   `[Devices] Enabled=false`, `[Focus] Enabled=false`,
   `[WorkspaceMemory] Enabled=false`, `[Automations] Enabled=false`). Core
-  neither watches nor offers a topic that is switched off. Core writes only the
-  person's saved layouts to this file.
+  neither watches nor offers a topic that is switched off. Core writes only two
+  things to this file: the person's saved layouts, and `[General] Enabled` when
+  they close or open its eyes (What Core sees, below).
 - Core starts at sign-in, from `io.github.carlsonjm.splitrock.Core.desktop` in
   the system's autostart folder, so it keeps its schedule whether or not
   anything has asked for it yet. A second start ends at once.
@@ -416,7 +417,8 @@ usual schedule.
 - **A change** is a key whose value differs from the copy. Core keeps it with the
   time and both values in `settings/changes.jsonl`, then updates the copy. The
   first look only takes the copies, so an earlier change can only be named by its
-  file.
+  file. The list keeps 30 days and at most 2 MB, about 13,000 changes. Past that,
+  the oldest go first.
 - **Left out:** a file written again with the same values, window sizes and
   places, recent lists, a shortcut's name written again, and a panel's size and
   place. For panels, only adding or removing a widget or a panel, and the
@@ -424,13 +426,24 @@ usual schedule.
 - Core reads the settings and writes only its own folder. If Core is switched off
   as a whole, it keeps no copies.
 
+**A desktop that sets itself up,** as Shuffle does, says so with `DesktopSetUp` before
+and after. Core copies what the settings became, but lists no change, because putting
+part of it back would leave half a desktop. The desktop's own way off is the way back.
+
+- This covers the set-up, the minute after it, and the first minute of the next
+  sign-in.
+- What the person changed before the set-up is kept.
+- A set-up that never says it's over ends after 15 minutes.
+- Only the first four in a day are left out. After that, Core lists changes as always,
+  and the logbook says so.
+
 What changed puts changes in one place within two minutes of each other on one
 row. Each row has the way back that works for it:
 
 | Way back | For | What it does |
 | --- | --- | --- |
-| Put back | A screen's scale, resolution and turn; keyboard shortcuts; windows and effects; window rules; keyboard layouts; power; screen lock; notifications; default apps; the wallpaper | After the person's yes, KDE's own tools set the values from before and the desktop is told. This is a change too, with Undo |
-| Open in Settings | The look, pointer and touchpad, Bluetooth and the rest | KDE's page for it opens. The row says what it was |
+| Put back | A screen's scale, resolution and turn; keyboard shortcuts; windows and effects; window rules; keyboard layouts; power; screen lock; notifications; default apps; the color scheme and accent; the icons; the pointer and its size; the wallpaper | After the person's yes, KDE's own tools set the values from before and the desktop is told. This is a change too, with Undo, until one of its settings is changed again. Shuffle's own colors go back with its whole look, by Shuffle's own tool |
+| Open in Settings | Fonts, the mouse and touchpad, Bluetooth and the rest | Its page opens in Shuffle's Settings, or in KDE's if Shuffle's isn't installed. The row says what it was |
 | Copy for help | Panels and widgets | Copies everything that changed, exactly, with what the computer is |
 
 If a setting is already back as it was, its row says so and offers nothing.
@@ -508,6 +521,19 @@ A **fact** is what Core knows now about one topic.
 | `LayoutsChanged()` | A layout was saved, removed or switched |
 | `ActionsChanged()` | The list from `Actions` changed, as when the app store came or went. Ask for it again |
 | `LayoutOpened(s id, i placed, i missed, as missedNames)` | A layout's run is over: how many apps went to their place, how many didn't, and their names |
+| `Awake() → b`, `SetAwake(b)`, `AwakeChanged(b)` | Whether Core looks at all, as `[General] Enabled` says. Switching it writes that key (What Core sees, below) |
+| `Looking(s topic, b begun)` | A look began or ended |
+| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look) |
+| `Looks() → aa{sv}` | Today's looks, the latest first: `topic`, `title`, `found` and `at` |
+| `History() → aa{sv}` | What changed in the last two weeks, newest first (The history, below) |
+| `HistoryChanged()` | What `History` returns changed. Ask for it again |
+| `OpenChange(s id) → b` | Opens What changed at that change, where the person decides. False for one not in the list |
+| `PutBack(as ids) → b` | Puts settings back as they were. Each id is a change whose `action` is `putback`, or a setting inside one. False for anything else, and while another is under way |
+| `UndoChange(s id) → b` | Takes back a change made here, by its `id`, where `action` is `undo` and no password is needed |
+| `ChangeEnded(as ids, b ok, s said, s undo)` | A put back or an Undo is over. `said` is why it didn't work. `undo` is the `id` to give `UndoChange` to bring back what was put back |
+| `DesktopSetUp(b begins)` | A desktop's own set-up is about to write its settings, or has finished (Settings copies, above). It hides nothing already in the history, and changes no setting |
+| `SetSending(b on, s what)` | Only Ask Codex calls it. True means the person's words are on their way to OpenAI, and `what` goes with them. False means the answer is in. Only the caller that said true can end it, by saying false or by ending |
+| `Sending() → a{sv}`, `SendingChanged(b on, s what)` | Whether words are leaving now: `on` and `what` |
 
 `Act` takes these actions:
 
@@ -543,6 +569,68 @@ too, with the topic `protector` and Protector's own words.
 | `icon` | `s` | An icon name from the icon theme |
 | `actionText` | `s` | What the button says, such as `Free up space`, `Check for updates`, `Health check`, `Find Zoom`, `See them`, `Open Protector` or `Add key` |
 | `keywords` | `as` | The words Search finds it by |
+
+## What Core sees
+
+A desktop can show Core itself: when it looks, what it can see, and what changed on the
+computer. Shuffle's bottom left corner does, as two eyes. Core works the same if nothing
+shows it.
+
+**Looks.** `Looking` is sent only when Core really looks:
+
+- at the drive, for updates, or at the size of Downloads and the Desktop
+- at the desktop's settings, or over the computer's health
+- when a device it hasn't seen comes in
+
+It isn't sent when Core judges an old look again, or finds the settings as they were.
+Programs write beside those files all day. `Looks` is kept in memory for today only, and
+the logbook keeps what mattered. If Core finds the same thing again, its line moves up.
+
+**What it can see.** `Sees` lists it all, with what Core can't tell. None of it is a window,
+the screen, a key pressed, a web page or a message. A topic that's switched off says "Not
+looking". Protector is listed only if the register is set up.
+
+**Closing its eyes.** `SetAwake(false)` stops every look and takes Core's islands down. The
+history is then read only when someone asks for it. Protector carries on, with its own
+switch. Opening the eyes looks again at once.
+
+**Ask Codex** says when the person's words leave the computer. That happens only while Codex
+answers something they asked.
+
+### The history
+
+`History` is What changed's own list, read by `split-rock --look changes`, which only reads.
+Core reads it:
+
+- 45 seconds after it starts
+- when a setting changes, or the package log stops changing
+- when someone asks and the list is over ten seconds old
+
+It can't say which app changed a setting, because the files don't.
+
+| Key | What it is |
+| --- | --- |
+| `id`, `at`, `day`, `kind`, `title`, `detail` | Which change, when, and what to call it |
+| `exact` (`as`) | The exact values |
+| `action`, `actionLabel`, `password` (`b`), `way` | The way back, what its button says, whether it needs a password, and the way back in words |
+| `parts` (`as`) | Everything an update, an install or a removal brought. Each has its name, the version before and the version after, with tabs between. Those a person knows come first |
+| `settings` (`aa{sv}`) | Each setting in the change (below) |
+
+Each entry in `settings` has `id`, `title` and `name`, the setting's name alone. It also has:
+
+- `was` and `now`, in words
+- `putBack` (`b`), whether it can go back
+- `back` (`b`), whether it's already as it was
+- `show`, if the two can be drawn: `wallpaper`, `scale`, `color` or `keys`, with `wasValue`
+  and `nowValue`
+
+`PutBack` runs `split-rock --put-back` with the names alone. It's the same change as Put
+back on What changed's card: written down first, and kept with its Undo and a line of its
+own in the history.
+
+- Undo brings back what each setting was a moment before, so a later change isn't lost.
+- If a setting changed more than once among those named, it goes back to the oldest value.
+- Core tries every one, and says which failed.
 
 ## Actions from Search
 

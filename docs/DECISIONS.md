@@ -13,9 +13,9 @@ Shuffle for Plasma is the desktop that bundles them all.
 | --- | --- |
 | The rules | [Who it's for](#the-person-is-leaving-decades-of-windows) · [Unusual devices](#keeping-an-unusual-device-working-is-a-core-job) · [Cards](#nothing-changes-without-a-card) · [Undo](#every-system-change-is-recorded-with-its-undo) · [Passwords](#administrator-rights-only-through-the-systems-prompt) · [Named jobs](#the-administrator-runs-only-split-rocks-own-named-jobs) · [No administrator commands](#no-card-runs-a-command-as-the-administrator) · [Running to the end](#a-change-the-person-approved-runs-to-the-end) · [Open source](#open-component-desktop-extras-outside) · [C++ and Qt](#written-in-c-and-qt-like-the-rest-of-the-suite) |
 | Updates and restore points | [Update](#the-update-card-updates-the-computer) · [Updates held back](#an-update-something-holds-back-says-so) · [Restore points](#restore-points-say-whose-they-are) · [No restore point](#a-change-stops-when-its-restore-point-cant-be-taken) |
-| Space, apps and health | [The upkeep Helpers](#upkeep-has-cards-of-its-own) · [Removing packages](#a-package-is-removed-only-by-name-after-the-person-saw-it) · [Removing apps](#apps-are-removed-from-the-app-card) · [Your apps](#your-apps-lists-only-what-the-person-added-and-removes-one-at-a-time) · [Downloads](#tidy-up-downloads-moves-to-the-trash-and-ticks-only-the-plainly-safe) · [Health](#health-looks-once-a-week-and-a-problem-is-copied-for-help) · [Battery](#the-batterys-wear-is-a-health-row) |
+| Space, apps and health | [The upkeep Helpers](#upkeep-has-cards-of-its-own) · [Removing packages](#a-package-is-removed-only-by-name-after-the-person-saw-it) · [Finding apps](#a-search-for-apps-shows-each-source-as-it-answers) · [Removing apps](#apps-are-removed-from-the-app-card) · [Your apps](#your-apps-lists-only-what-the-person-added-and-removes-one-at-a-time) · [Downloads](#tidy-up-downloads-moves-to-the-trash-and-ticks-only-the-plainly-safe) · [Health](#health-looks-once-a-week-and-a-problem-is-copied-for-help) · [Battery](#the-batterys-wear-is-a-health-row) |
 | What changed | [One place to start](#recovery-starts-from-what-changed) · [Putting back](#what-changed-says-each-change-and-puts-it-back-right-there) · [Names](#what-changed-names-apps-and-counts-the-rest) |
-| Core | [A program of its own](#core-lives-in-split-rock-as-a-program-of-its-own) · [Windows installers](#a-windows-installer-gets-one-island-and-the-helpers-know-windowss-words) · [New devices](#a-new-device-gets-one-ticker-line-that-opens-its-settings) · [Do Not Disturb](#when-do-not-disturb-ends-focus-says-once-what-came-in) · [Reopening apps](#plasma-reopens-your-apps-at-sign-in) · [Order in Search](#the-helpers-stand-in-the-order-they-are-used) · [Add the app store](#add-the-app-store-is-offered-while-its-missing) |
+| Core | [A program of its own](#core-lives-in-split-rock-as-a-program-of-its-own) · [Core's eyes](#core-says-when-it-looks-and-can-be-told-to-stop) · [Windows installers](#a-windows-installer-gets-one-island-and-the-helpers-know-windowss-words) · [New devices](#a-new-device-gets-one-ticker-line-that-opens-its-settings) · [Do Not Disturb](#when-do-not-disturb-ends-focus-says-once-what-came-in) · [Reopening apps](#plasma-reopens-your-apps-at-sign-in) · [Order in Search](#the-helpers-stand-in-the-order-they-are-used) · [Add the app store](#add-the-app-store-is-offered-while-its-missing) |
 | Look and windows | [Look](#the-helpers-follow-itasca) · [Windows](#a-helper-stays-an-ordinary-window) · [Placing windows](#window-arrangement-is-requested-never-done-directly) · [App icon](#the-app-icon-keeps-an-icon-themes-margin) · [Names on screen](#the-names-on-screen) · [Pictures](#a-helpers-picture-shows-only-what-is-true) · [Page layout](#a-helpers-picture-stands-across-the-top-in-every-shape) · [One launcher entry](#one-entry-in-the-launcher-and-every-helper-under-its-name) |
 | The notebook and the guide | [The notebook](#the-notebook-is-a-plain-folder) · [Local](#split-rock-is-local-each-computer-learns-its-own-device) · [The guide](#the-guides-entries-plain-files-in-shared-folders-one-per-problem) · [The tour](#the-tour-is-written-like-the-guide) · [The chat](#genies-chat-is-gone) |
 | Ask, Codex and the broker | [Ask](#ask-on-this-computer) · [The first answer](#asks-first-card-says-what-it-downloads-and-offers-codex-only) · [What it refuses](#a-question-about-this-computer-is-answered-not-refused) · [Settings skills](#the-assistant-opens-settings-skills-from-a-shelf) · [Codex](#codex-comes-back-in-a-window-of-its-own-in-a-tighter-fence) · [Accounts](#each-agent-owns-its-sign-in-and-billing) · [The broker](#the-broker-is-a-program-of-its-own-and-apps-do-their-own-actions) · [Apps' tools](#apps-describe-their-tools-in-a-file-the-broker-checks-every-call) |
@@ -363,6 +363,37 @@ dropping unused parts from the card, which is the only place the person can see 
 **We decided against** letting the local model write the removal, which it can't do
 safely, and a separate Remove an app Helper.
 
+Some apps weren't installed from a package:
+
+- **A web app** is removed by the browser that made it.
+- **An Android app** is removed by Waydroid, the program that runs it.
+
+If that browser or Waydroid is gone, the card says so before the yes. The yes then clears
+what was left behind: the app's shortcut, its icons, and its copies on the desktop and at
+sign-in. Each goes only if its name and command are that app's, and a link is never
+followed. They're copied first, so What changed has the Undo.
+
+If a removal fails, the card says why: nobody chose Uninstall, Android didn't start, or the
+password prompt was closed.
+
+**We decided against** opening a browser that's no longer there, and sending the person to
+the system's log, which says nothing about it.
+
+## A search for apps shows each source as it answers
+
+Install an app shows the system's own apps as soon as they're found, and says it's still
+looking in Flathub. Flathub's apps then go under them, in a group of their own, however
+well they match. If Flathub can't be searched, the card says so.
+
+Opening the card brings Flathub's list up to date, except on a metered connection. Closing
+it stops that.
+
+**Why:** the first Flathub search of a day fetches its list of apps, which took 17 seconds
+on a new computer. The system's own list answers in one to three.
+
+**We decided against** one list with the best match first. Rows would move while someone
+reaches for them.
+
 ## Your apps lists only what the person added, and removes one at a time
 
 Your apps lists the apps the person installed on purpose, from the system's packages or
@@ -453,7 +484,9 @@ A settings change shows the values before and after, from Core's copies of the s
 files (`CORE.md` § Settings copies). The way back is on the row:
 
 - **Put back** sets the values from before, after a yes, with Undo. It's only for settings
-  proven to take effect at once. The rest open KDE's page.
+  proven to take effect at once. The rest open their page in Settings.
+- **Undo it**, at the top, acts at once and then stays with the change it undid. It used to
+  move on to the next change under the finger, so a double tap undid two.
 - **Start it again**, for a service that stopped, with what it said last.
 - **Go back**, for a Flathub app whose earlier version Flathub still keeps.
 - **Copy for help**, for a system update with no restore point: every version, old to new,
@@ -501,6 +534,26 @@ Helper then shows.
 
 **We decided against** a repository of its own, putting it in Shuffle's private repository,
 and letting a model interpret what Core finds.
+
+## Core says when it looks, and can be told to stop
+
+Core tells the desktop when a look begins and ends, what it can and can't see, today's looks
+and what changed lately. Shuffle shows this in the bottom left corner, as two eyes. One
+switch closes them, and every look stops. Protector stays on guard, because it has a switch
+of its own.
+
+What a desktop's own set-up writes isn't listed as a change. One tap on Put back would leave
+half of that desktop.
+
+**Why:** you can trust a program that watches in the background when you can see it watch,
+see what it holds, and stop it.
+
+**We decided against:**
+
+- A sign that moves to look alive, which says nothing true.
+- Stopping Protector with the same switch, which could leave someone open to harm without
+  meaning to.
+- Calling Core an AI, which it isn't.
 
 ## A Windows installer gets one island, and the Helpers know Windows's words
 

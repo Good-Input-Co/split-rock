@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
+#include "app/Change.h"
 #include "app/Chore.h"
 
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <functional>
 
 namespace splitrock {
@@ -59,6 +61,12 @@ class AppInstall : public Chore
     // This computer lacks Discover, Flatpak or Flathub, as last looked.
     Q_PROPERTY(bool storeMissing READ storeMissing NOTIFY changed)
 
+    // How looking through Flathub goes, after the system's own shelf has
+    // answered: "looking", "done", "failed", or empty when it isn't looked
+    // through. Its apps go after the first ones, which don't move.
+    Q_PROPERTY(QString flathub READ flathub NOTIFY changed)
+    Q_PROPERTY(int first READ first NOTIFY changed)
+
 public:
     struct App {
         QString key;
@@ -76,13 +84,19 @@ public:
         // appstream or Flatpak id, its package (src/desktop/AppIcons.h).
         QStringList icons;
         bool installed = false;
-        bool alsoFlathub = false;
         // The room it takes, in kilobytes; -1 when unknown.
         qint64 kb = -1;
+        // What is left of a web app or an Android app whose browser, or
+        // Waydroid, is gone: its entry first, then its icons. Set once the
+        // person asks to remove it, and empty for every other app.
+        QStringList left;
+        // Found already gone when it came to removing it.
+        bool gone = false;
         QVariantMap toMap() const;
     };
 
     explicit AppInstall(QObject *parent = nullptr);
+    ~AppInstall() override { stopFlathub(); }
 
     // An app made for GNOME, by its id, its name or its description.
     static bool madeForGnome(const App &app);
@@ -90,6 +104,9 @@ public:
     bool busy() const override;
     bool onlyLooking() const override;
     QString query() const { return m_query; }
+    QString flathub() const { return m_flathub; }
+    int first() const { return m_first < 0 ? int(m_results.size()) : int(std::min(m_first, m_results.size())); }
+    Q_INVOKABLE void close() override;
     QList<App> results() const { return m_results; }
     QVariantList resultList() const;
     QVariantMap pickedMap() const { return m_picked.toMap(); }
@@ -151,6 +168,11 @@ public:
     // Android's own apps inside Waydroid, such as its Settings, which
     // Android itself won't remove.
     static bool keptByAndroid(const QString &package);
+    // The files a web app's browser, or Waydroid, made for that one app and
+    // nothing else: its entry, its icons, and its shortcut on the desktop or
+    // at sign-in. Empty when the entry is a link or isn't that app's.
+    static QStringList leftovers(const App &app);
+    static QString entryPath(const App &app);
     // The command that asks a web app's browser to remove it, from the
     // Exec= line of the app's entry, read by the desktop entry's own quoting
     // rules: the browser's own command, its profile and --app-id=, which
@@ -172,6 +194,16 @@ public:
     static qint64 totalKb(const QList<App> &apps);
 
     void setSearchScript(const QString &script) { m_searchScript = script; }
+    void setFlathubSearchScript(const QString &script, int limit = 90000)
+    {
+        m_flathubSearchScript = script;
+        m_flathubLimit = limit;
+    }
+    // Whether opening the card brings Flathub's list up to date, so the first
+    // search doesn't wait for it. Off unless the program asks: a test doesn't
+    // reach for the network.
+    void setLoadsAhead(bool loads) { m_loadsAhead = loads; }
+    void setFlathubListScript(const QString &script) { m_flathubListScript = script; }
     // The script that installs a Flatpak app as the person: $1 the remote, $2
     // the app's id. Bring your things adds apps with it too.
     static QString flathubScript();
@@ -183,6 +215,12 @@ public:
     void setFlathubRemoveScript(const QString &script) { m_flathubRemoveScript = script; }
     void setWebRemoveScript(const QString &script) { m_webRemoveScript = script; }
     void setAndroidRemoveScript(const QString &script) { m_androidRemoveScript = script; }
+    void setMakerScript(const QString &script) { m_makerScript = script; }
+    // Makes a change to the person's own files, copied aside first, with its
+    // Undo on What changed (app/ChangeRunner.h): its id, or empty when it
+    // wasn't started. changeMade() is told once it ends.
+    void setMakeChange(std::function<QString(const ChangeProposal &change)> make) { m_makeChange = std::move(make); }
+    void changeMade(const QString &id, const QString &output);
     void setOwnerScript(const QString &script) { m_ownerScript = script; }
     void setYoursScript(const QString &script) { m_yoursScript = script; }
     // Whether the computer lacks the app store; core/AppStore.h otherwise.
@@ -198,11 +236,27 @@ private:
     // Waits for the yes to remove app, once the administrator's helper has
     // said, read only, that the system doesn't run on it.
     void askToRemove(const App &app);
+    // The same for a web app or an Android app, once it is known whether what
+    // made it is still here to remove it. When it isn't, the yes is to clear
+    // what is left.
+    void askMaker();
+    void clearLeftovers();
+    QString goneWords() const;
+    // Why removing an app didn't, in plain words.
+    QString whyStays(const QString &output, int exitCode) const;
     void finish(bool ok, const QString &output);
     void finishRemoving(bool ok, const QString &output);
     void finishStore(bool ok, const QString &output);
     // Leaves Add the app store, as another way in is taken.
     void leaveStore();
+    // What the search printed, as rows for what the card does.
+    QList<App> searched(const QString &output) const;
+    // Looks through Flathub for words beside whatever else runs, or, for no
+    // words, only brings its list up to date.
+    void lookInFlathub(const QString &words);
+    void flathubAnswered(bool ok, const QString &output);
+    void stopFlathub();
+    void forgetFlathub();
 
     QString m_query;
     QList<App> m_results;
@@ -215,6 +269,19 @@ private:
     bool m_storeMissing = false;
     std::function<bool()> m_storeProbe;
 
+    // The first search's output, which Flathub's is read with.
+    QString m_found;
+    QString m_flathub;
+    qsizetype m_first = -1;
+    // Nothing was found yet, so the card waits for Flathub.
+    bool m_waiting = false;
+    bool m_loadsAhead = false;
+    int m_flathubLimit = 90000;
+    QProcess *m_flathubLook = nullptr;
+    QString m_flathubNext;
+    QString m_flathubSearchScript;
+    QString m_flathubListScript;
+
     QString m_searchScript;
     QString m_flathubScript;
     QString m_openScript;
@@ -222,6 +289,10 @@ private:
     QString m_webRemoveScript;
     QString m_androidRemoveScript;
     QString m_ownerScript;
+    QString m_makerScript;
+    std::function<QString(const ChangeProposal &)> m_makeChange;
+    // The change that clears what is left, while it is made.
+    QString m_clearing;
     QString m_yoursScript;
 };
 
