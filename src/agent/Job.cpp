@@ -162,7 +162,7 @@ std::optional<Talk::Exchange> Job::setAside(uint id)
     // may be made already.
     if (id == 0 || id != m_current || m_token.isEmpty() || m_making || m_pickedUp)
         return std::nullopt;
-    const Talk::Exchange told{m_ask, m_loop.found(), m_loop.note(), m_loop.shownCalls()};
+    const Talk::Exchange told = m_loop.exchange(m_ask, m_loop.found());
     m_loop.setDown(true);
     forget();
     return told;

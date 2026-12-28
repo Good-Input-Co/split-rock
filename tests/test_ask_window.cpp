@@ -288,8 +288,8 @@ private Q_SLOTS:
     {
         if (qEnvironmentVariable("SPLIT_ROCK_LOOK") == QLatin1String("dark")) {
             QPalette dark;
-            dark.setColor(QPalette::Window, QColor(0x1d, 0x19, 0x28));
-            dark.setColor(QPalette::WindowText, QColor(0xf6, 0xf5, 0xfa));
+            dark.setColor(QPalette::Window, QColor(0x14, 0x14, 0x14));
+            dark.setColor(QPalette::WindowText, QColor(0xff, 0xff, 0xff));
             QGuiApplication::setPalette(dark);
         }
     }

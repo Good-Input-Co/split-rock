@@ -199,6 +199,14 @@ QString Changes::folderFor(const QString &words, bool missing, QString *problem)
         name = name.mid(2);
     else if (name == QLatin1String("~"))
         name.clear();
+    // Asked to put photos with the others, a small model makes a new folder
+    // called Photos beside Pictures.
+    static const QHash<QString, QString> meant{{QStringLiteral("photos"), QStringLiteral("Pictures")}, {QStringLiteral("images"), QStringLiteral("Pictures")},
+                                               {QStringLiteral("movies"), QStringLiteral("Videos")}, {QStringLiteral("docs"), QStringLiteral("Documents")},
+                                               {QStringLiteral("songs"), QStringLiteral("Music")}};
+    const QString top = name.section(QLatin1Char('/'), 0, 0);
+    if (const QString other = meant.value(top.toLower()); !other.isEmpty() && !QFileInfo::exists(m_setup.home + QLatin1Char('/') + top) && QFileInfo(m_setup.home + QLatin1Char('/') + other).isDir())
+        name = other + name.mid(top.size());
     const QString path = QDir::cleanPath(QDir::isAbsolutePath(name) ? name : m_setup.home + QLatin1Char('/') + name);
     if (path != m_setup.home && !path.startsWith(m_setup.home + QLatin1Char('/')))
         return fail(QStringLiteral("%1 isn't one of your own folders.").arg(words.left(80)));
@@ -273,12 +281,14 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
 
     ChangeProposal p;
     p.why = QStringLiteral("You asked for it.");
+    QString so;
     if (area == QLatin1String("look")) {
         const auto set = [](const QString &scheme) {
             return QStringLiteral("plasma-apply-colorscheme %1 && [ \"$(kreadconfig6 --file kdeglobals --group General --key ColorScheme --default BreezeLight)\" = %1 ]").arg(quoted(scheme));
         };
         const QStringList schemes = Appearance::current().schemes;
         p.title = QStringLiteral("Colours: %1 to %2").arg(called(schemes, was), called(schemes, value));
+        so = QStringLiteral("Your colours are %1 now.").arg(called(schemes, value));
         p.command = set(value);
         p.undo = set(was);
         p.check = QStringLiteral("kreadconfig6 --file kdeglobals --group General --key ColorScheme --default BreezeLight");
@@ -294,12 +304,14 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
         const bool sizes = name == QLatin1String("size");
         p.title = sizes ? QStringLiteral("Pointer size: %1 to %2").arg(was, value)
                         : QStringLiteral("Pointer: %1 to %2").arg(called(look.cursors, was), called(look.cursors, value));
+        so = sizes ? QStringLiteral("Your pointer is size %1 now.").arg(value) : QStringLiteral("Your pointer is %1 now.").arg(called(look.cursors, value));
         p.command = set(sizes ? theme : value, sizes ? value : size);
         p.undo = set(theme, size);
         p.check = QStringLiteral("kreadconfig6 --file kcminputrc --group Mouse --key %1").arg(sizes ? QStringLiteral("cursorSize") : QStringLiteral("cursorTheme"));
     } else if (area == QLatin1String("power")) {
         const auto set = [](const QString &profile) { return QStringLiteral("powerprofilesctl set %1").arg(quoted(profile)); };
         p.title = QStringLiteral("Power: %1 to %2").arg(was, value);
+        so = QStringLiteral("Power is on %1 now.").arg(value);
         p.command = set(value);
         p.undo = set(was);
         p.check = QStringLiteral("powerprofilesctl get");
@@ -314,13 +326,15 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
         p.check = script + QStringLiteral("state ") + quoted(name);
     }
     p.what = p.title;
+    if (so.isEmpty())
+        so = p.title + QLatin1Char('.');
     // Where the makers say what each is, such as which pointer is the white one.
     QVariantMap choices;
     if (const QVariantMap says = setting.value(QStringLiteral("what they look like")).toMap(); !says.isEmpty()) {
         for (const QString &each : can)
             choices.insert(each, says.value(each));
     }
-    return {p, {}, {}, was, {}, {}, {}, choices};
+    return {p, {}, {}, was, {}, {}, {}, choices, so};
 }
 
 Changes::Worked Changes::move(const QString &fromWords, const QString &match, const QString &toWords, const QString &but) const
@@ -335,8 +349,10 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
         return refuse(problem);
     if (from == to)
         return {{}, {}, QStringLiteral("What is in %1 is already there.").arg(said(to)), {}, {}, {}, {}, {}};
-    const QRegularExpression fits(QRegularExpression::wildcardToRegularExpression(match),
-                                  QRegularExpression::CaseInsensitiveOption);
+    QList<QRegularExpression> fits;
+    // "*.jpg, *.png" is both.
+    for (const QString &each : QFileInfo::exists(from + QLatin1Char('/') + match) ? QStringList{match} : match.split(QLatin1Char(','), Qt::SkipEmptyParts))
+        fits.append(QRegularExpression(QRegularExpression::wildcardToRegularExpression(each.trimmed()), QRegularExpression::CaseInsensitiveOption));
     // A download still coming in is left to finish.
     static const QStringList unfinished{QStringLiteral("part"), QStringLiteral("crdownload"), QStringLiteral("tmp")};
     const QStringList all = QDir(from).entryList(QDir::Files | QDir::NoSymLinks, QDir::Name);
@@ -360,7 +376,7 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
     QStringList names, taken, left;
     int unreadable = 0;
     for (const QString &name : all) {
-        if (!fits.match(name).hasMatch() || unfinished.contains(QFileInfo(name).suffix().toLower()))
+        if (std::none_of(fits.cbegin(), fits.cend(), [&name](const QRegularExpression &each) { return each.match(name).hasMatch(); }) || unfinished.contains(QFileInfo(name).suffix().toLower()))
             continue;
         if (!readsPlainly(name)) {
             ++unreadable;
@@ -449,7 +465,8 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
         + QStringLiteral("/\"$f\" ] && n=$((n+1)); done; echo \"$n of %1 are there\"").arg(names.size());
     const QString stood = from + QLatin1Char('\0') + to + QLatin1Char('\0') + names.join(QLatin1Char('\0'));
     return {p, {}, {}, QString::fromLatin1(QCryptographicHash::hash(stood.toUtf8(), QCryptographicHash::Sha256).toHex()),
-            names, from, to, {}};
+            names, from, to, {},
+            names.size() == 1 ? QStringLiteral("%1 is in %2 now.").arg(names.first(), said(to)) : QStringLiteral("%1 files are in %2 now.").arg(names.size()).arg(said(to))};
 }
 
 } // namespace splitrock::agent

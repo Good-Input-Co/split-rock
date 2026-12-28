@@ -4,6 +4,7 @@
 #include "agent/Agent.h"
 #include "agent/Computer.h"
 #include "agent/Job.h"
+#include "agent/ThisComputer.h"
 #include "desk/Model.h"
 
 #include <QElapsedTimer>
@@ -60,9 +61,12 @@ public:
     void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override
     {
         const QJsonObject got = asked("would", tool, args);
+        // A change's title, turned round by Core's own rule.
+        const Eyes::Back back = got.contains(QStringLiteral("title")) ? Eyes::otherWay(got.value(QStringLiteral("title")).toString()) : Eyes::Back{};
         done({got.value(QStringLiteral("refused")).toString(), got.value(QStringLiteral("already")).toString(),
-              {tool, args, got.value(QStringLiteral("words")).toString(), {{QStringLiteral("name"), got.value(QStringLiteral("name")).toString()}, {QStringLiteral("takes"), got.value(QStringLiteral("takes")).toVariant().toStringList()},
-                                                                           {QStringLiteral("choices"), got.value(QStringLiteral("choices")).toVariant()}}}});
+              {tool, args, back.would + got.value(QStringLiteral("words")).toString(),
+               {{QStringLiteral("so"), back.so + got.value(QStringLiteral("so")).toString()}, {QStringLiteral("name"), got.value(QStringLiteral("name")).toString()},
+                {QStringLiteral("takes"), got.value(QStringLiteral("takes")).toVariant().toStringList()}, {QStringLiteral("choices"), got.value(QStringLiteral("choices")).toVariant()}}}});
     }
     void make(const Step &step, const QString &, const Mark &, const std::function<void(const Made &)> &done) override
     {
@@ -115,7 +119,7 @@ int trial(const QUrl &server)
             QTimer::singleShot(0, &job, [&job, id, yes, token] { yes ? job.yes(id, token) : job.no(id, token); });
         });
         QObject::connect(&job, &Job::ended, &loop, [&](uint, const QVariantMap &result) {
-            talk.add({ask, result.value(QStringLiteral("text")).toString(), job.loop().note()});
+            talk.add(job.loop().exchange(ask, result.value(QStringLiteral("text")).toString()));
             say({{QStringLiteral("want"), QStringLiteral("nothing")},
                  {QStringLiteral("outcome"), result.value(QStringLiteral("outcome")).toString()},
                  {QStringLiteral("words"), result.value(QStringLiteral("text")).toString()},

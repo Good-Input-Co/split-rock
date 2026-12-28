@@ -407,6 +407,43 @@ void Eyes::history(const std::function<void(const QVariantList &)> &done)
     call("core", QStringLiteral("History"), {}, [done](const QVariant &value, const QString &) { done(value.toList()); });
 }
 
+QString Eyes::inShort(const QStringList &opens, const QStringList &stays)
+{
+    return QStringLiteral("These open at sign-in: %1. These don't: %2. There are no others.")
+        .arg(opens.isEmpty() ? QStringLiteral("none") : opens.join(QStringLiteral(", ")), stays.isEmpty() ? QStringLiteral("none") : stays.join(QStringLiteral(", ")));
+}
+
+Eyes::Back Eyes::otherWay(const QString &title)
+{
+    // "Put back: scale 175% to 200%" reads as the change itself, and does the
+    // opposite. So each says where it ends up.
+    static const QRegularExpression moved(QStringLiteral("\\AMoved (.+) to (.+)\\z"));
+    if (const auto m = moved.match(title); m.hasMatch()) {
+        static const QRegularExpression several(QStringLiteral("\\A\\d+ files\\z"));
+        const bool many = several.match(m.captured(1)).hasMatch();
+        return {QStringLiteral("Put %1 back where %2, out of %3").arg(m.captured(1), many ? QStringLiteral("they were") : QStringLiteral("it was"), m.captured(2)),
+                QStringLiteral("%1 %2.").arg(m.captured(1), many ? QStringLiteral("are back where they were") : QStringLiteral("is back where it was"))};
+    }
+    static const QString no = QStringLiteral(" no longer opens at sign-in"), yes = QStringLiteral(" opens at sign-in");
+    if (title.endsWith(no))
+        return {title.chopped(no.size()) + QStringLiteral(" opens at sign-in again"), title.chopped(no.size()) + QStringLiteral(" opens at sign-in again.")};
+    if (title.endsWith(yes))
+        return {title.chopped(yes.size()) + no, title.chopped(yes.size()) + no + QLatin1Char('.')};
+    static const QRegularExpression turned(QStringLiteral("\\A(.+) turned (on|off)\\z"));
+    if (const auto m = turned.match(title); m.hasMatch()) {
+        const QString to = m.captured(2) == QLatin1String("on") ? QStringLiteral("off") : QStringLiteral("on");
+        return {QStringLiteral("%1 turned back %2").arg(m.captured(1), to), QStringLiteral("%1 is back %2.").arg(m.captured(1), to)};
+    }
+    // "Built-in screen: scale 175% to 200%", with what it is ahead of the two.
+    static const QRegularExpression values(QStringLiteral("\\A([^:]+: )((?:\\p{Ll}+ )*)(\\S.*?) to (\\S.*)\\z"));
+    if (const auto m = values.match(title); m.hasMatch()) {
+        const QString about = m.captured(1) + m.captured(2);
+        return {QStringLiteral("%1%2 back to %3").arg(about, m.captured(4), m.captured(3)),
+                about + (m.captured(2).isEmpty() ? QStringLiteral("back to %1.") : QStringLiteral("is back to %1.")).arg(m.captured(3))};
+    }
+    return {QStringLiteral("Undo this: ") + title, QStringLiteral("This is undone: ") + title + QLatin1Char('.')};
+}
+
 QString Eyes::backInWords(const QVariantMap &change)
 {
     // Each setting by its name and the value it returns to, where Core says
@@ -419,10 +456,13 @@ QString Eyes::backInWords(const QVariantMap &change)
         if (setting.value(QStringLiteral("putBack")).toBool() && !name.isEmpty() && !was.isEmpty())
             back.append(QStringLiteral("%1 goes back to %2").arg(name.left(80), was.left(80)));
     }
-    QString way = back.isEmpty() ? change.value(QStringLiteral("way")).toString().simplified() : back.join(QStringLiteral(", "));
+    const QString title = change.value(QStringLiteral("title")).toString();
+    if (!back.isEmpty())
+        return back.join(QStringLiteral(", ")) + QStringLiteral(". This undoes: ") + title;
+    QString way = change.value(QStringLiteral("way")).toString().simplified();
     if (way.endsWith(QLatin1Char('.')))
         way.chop(1);
-    return QStringLiteral("Put back: ") + change.value(QStringLiteral("title")).toString() + (way.isEmpty() ? QString() : QStringLiteral(". ") + way);
+    return otherWay(title).would + (way.isEmpty() ? QString() : QStringLiteral(". ") + way);
 }
 
 void Eyes::look(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done)
@@ -451,7 +491,18 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
             done(list);
         });
     } else if (tool == QLatin1String("settings_look")) {
-        done(QJsonObject::fromVariantMap(m_changes.look(args.value(QStringLiteral("area")).toString())));
+        QVariantMap now = m_changes.look(args.value(QStringLiteral("area")).toString());
+        // A small model counts one that is on among those that are off.
+        if (args.value(QStringLiteral("area")) == QLatin1String("startup") && !now.contains(QStringLiteral("problem"))) {
+            QStringList opens, stays;
+            for (auto it = now.cbegin(); it != now.cend(); ++it) {
+                const QVariantMap app = it->toMap();
+                const QString is = app.value(QStringLiteral("is")).toString();
+                (app.value(QStringLiteral("now")) == QLatin1String("on") ? opens : stays).append((is.isEmpty() ? it.key() : is).left(60));
+            }
+            now.insert(QStringLiteral("in short"), inShort(opens, stays));
+        }
+        done(QJsonObject::fromVariantMap(now));
     } else if (tool == QLatin1String("fault_look")) {
         // Not "area", which is narrowed to the settings this computer has.
         const QString area = args.value(QStringLiteral("part")).toString();
@@ -533,7 +584,7 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
         QStringList takes;
         for (const QString &name : worked.names)
             takes.append(worked.from + QLatin1Char('/') + name);
-        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("takes"), takes}, {QStringLiteral("into"), worked.to}, {QStringLiteral("choices"), worked.choices}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
+        done({{}, {}, {tool, args, worked.change->what, {{QStringLiteral("seen"), worked.seen}, {QStringLiteral("takes"), takes}, {QStringLiteral("into"), worked.to}, {QStringLiteral("choices"), worked.choices}, {QStringLiteral("so"), worked.so}, {QStringLiteral("names"), worked.names.size() > Changes::NamesInWords ? worked.names : QStringList()}}}});
         return;
     }
     if (tool == QLatin1String("history_put_back")) {
@@ -550,11 +601,11 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
                 const std::optional<ChangeRunner::Record> record = m_runner ? m_runner->record(own(id)) : std::nullopt;
                 const bool asThePerson = record && record->pre <= 0 && record->proposal.elevation().isEmpty();
                 if (action == QLatin1String("undo") && asThePerson) {
-                    done({{}, {}, {tool, args, QStringLiteral("Put back: ") + title, {{QStringLiteral("own"), own(id)}}}});
+                    done({{}, {}, {tool, args, otherWay(title).would, {{QStringLiteral("own"), own(id)}, {QStringLiteral("so"), otherWay(title).so}}}});
                 } else if (action == QLatin1String("putback") && !change.value(QStringLiteral("password")).toBool()) {
                     // A setting someone changed, which Core found and can put
                     // back: its words for the way back, whole.
-                    done({{}, {}, {tool, args, Eyes::backInWords(change), {{QStringLiteral("core"), id}}}});
+                    done({{}, {}, {tool, args, Eyes::backInWords(change), {{QStringLiteral("core"), id}, {QStringLiteral("so"), otherWay(title).so}}}});
                 } else if (!action.isEmpty()) {
                     done(refuse(QStringLiteral("That one goes back from What changed, on the person's own tap: open it with helper_open, changes.")));
                 } else {
@@ -602,7 +653,7 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
         }
         const QString folder = arg("folder").trimmed();
         // The whole note, as it will be written.
-        done({{}, {}, {tool, args, QStringLiteral("Save a note%1: “%2”").arg(folder.isEmpty() ? QString() : QStringLiteral(" in ") + folder, text), {}}});
+        done({{}, {}, {tool, args, QStringLiteral("New note%1: “%2”").arg(folder.isEmpty() ? QString() : QStringLiteral(" in ") + folder, text), {{QStringLiteral("so"), QStringLiteral("The note is saved.")}}}});
         return;
     }
     if (tool == QLatin1String("layouts_open")) {
@@ -613,7 +664,7 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
                 const QVariantMap layout = each.toMap();
                 const QString called = layout.value(QStringLiteral("name")).toString();
                 if (called.compare(name, Qt::CaseInsensitive) == 0) {
-                    done({{}, {}, {tool, args, QStringLiteral("Open the layout ") + called, {{QStringLiteral("id"), layout.value(QStringLiteral("id"))}}}});
+                    done({{}, {}, {tool, args, QStringLiteral("Open the layout ") + called, {{QStringLiteral("id"), layout.value(QStringLiteral("id"))}, {QStringLiteral("so"), QStringLiteral("Your %1 layout is open.").arg(called)}}}});
                     return;
                 }
                 names.append(called);
@@ -638,6 +689,7 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
             const bool asks = apps || (id == QLatin1String("fix") && !app.isEmpty());
             done({{}, {}, {tool, args, asks ? QStringLiteral("Open %1, for %2").arg(name, app) : QStringLiteral("Open %1").arg(name),
                            {{QStringLiteral("opens"), QLatin1String(helper.opens)},
+                            {QStringLiteral("so"), QStringLiteral("%1 is open, and nothing is done yet. You finish it there.").arg(name)},
                             {QStringLiteral("query"), !asks ? QString() : id == QLatin1String("uninstall") ? QStringLiteral("uninstall ") + app : app}}}});
             return;
         }

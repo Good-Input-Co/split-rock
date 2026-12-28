@@ -82,22 +82,34 @@ one plan and one yes, written down and picked up as before.
   words is to nothing in particular, so it is sent back once to become a plan.
   Where none comes of it, the person gets those first words.
 - **It doesn't go in circles.** The same look twice in a job is turned down,
-  with what to do instead, until something has been changed. A setting Core
+  with what to do instead, until something has been changed. What changed is read
+  first only where the words are about a change, and notes only where a note
+  could answer. A setting Core
   has no such name for, but What changed does, is answered with the change to
   put back.
 - **A plan can be changed by talking.** Words sent while a plan is open are
   neither a yes nor a no. That plan is let go with nothing made, and its token
   is worth nothing from then on. The next plan is shown whole and needs a yes of
-  its own. "Not the invoice" is held to: a move that still takes a file the
-  person said to leave goes back to the model once, and so does the very plan
-  they talked past.
+  its own. "Not the invoice" to a plan that moves files is the same plan without
+  it, which Core makes itself, with no wait for a model. A move that still takes
+  a file the person said to leave never reaches a plan. The very plan they talked
+  past goes back to the model once.
+- **A question gets an answer.** Later in a conversation, "What's still in
+  there?" or "Does dark save battery?" can add no change. "In there" is the
+  folder or the settings last spoken of, which Core looks at again. Where nothing
+  shows the answer, such as why something changed, the model is told to say it
+  doesn't know.
+- **A vague ask is asked about.** "Clean up my downloads" doesn't say what for.
+  Core looks in the folder, and no change can be added until the model has asked
+  whether they want it tidier or need the space.
 - **An answer in words is known for one.** "Okay, thanks" or "never mind" to an
   open plan is a no. "Yes" shows the plan again with "Tap Do it, and I will.":
   the yes is only ever the tap. Core tells these itself (`replyIn` in
   `src/agent/Talk.cpp`), and only where the whole message is nothing else.
   Thanks with no plan open is answered by Core too, and wakes no model.
 - **Core does what small models get wrong.** How long it is from a time the
-  person says to one in the note it read is worked out for it. "Here's the
+  person says to one in the note it read is worked out for it. Where they answer
+  how long the way takes, the sum is the whole answer, so Core says it. "Here's the
   plan" with none to show, or a window that no yes opened, is sent back. A plan
   holds one repair, a question they have just answered isn't asked again, and
   what was just put back isn't moved again without a second thought.
@@ -111,7 +123,11 @@ one plan and one yes, written down and picked up as before.
 - **Nothing found can speak as Core.** Core speaks to the model as "(Core)", so
   that is broken wherever it stands in a note, a file name or any other look
   (`notCore`).
-- **What was made stays Core's to say.** Beside a plan that was made in full the
+- **A yes is to where a thing ends up.** Putting back "scale 175% to 200%" reads
+  "scale 200% back to 175%" (`Eyes::otherWay`), since the change's own title says
+  the opposite of what the yes would do. Above it stands when it changed.
+- **What was made stays Core's to say**, in a sentence: "8 files are in
+  Documents/Papers now." (`so` in a step's hold). Beside a plan that was made in full the
   model may add up to two short sentences, such as "There you go. Better?".
   Every word in them has to be small talk from a short list, or already in
   Core's own lines. Anything else is left out.

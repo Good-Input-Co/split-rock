@@ -95,6 +95,8 @@ public:
     // The calls behind the plan that is open, or that was made, for the talk to
     // hold.
     QJsonArray shownCalls() const;
+    // All of it, for the talk.
+    Talk::Exchange exchange(const QString &ask, const QString &heard) const;
     // Whether anything was made, as Core knows it, whatever the model says.
     bool changed() const { return m_changed; }
 
@@ -152,6 +154,11 @@ private:
     // person, before it had looked at anything.
     bool unlooked(const QString &words);
     bool offers(const QString &words);
+    // "Not the invoice", said to a plan that moves files: the same plan without
+    // it, which needs no model. False where the words say anything else.
+    bool withoutThose();
+    // What stands above a plan that puts one change back: when it changed.
+    QString whenItChanged() const;
     // Putting back a change when nothing said is about it, or about anything
     // having changed: a small model takes the latest one.
     QString nobodyMeant(const Step &step) const;
@@ -193,6 +200,12 @@ private:
     QList<std::pair<Step, Made>> m_made;
     // What Core's history said last in this job.
     QJsonArray m_history;
+    // The note Core read them, whole.
+    QString m_read;
+    // The last folder or settings looked at.
+    QVariantMap m_place;
+    // The folder they want cleaned up, where they haven't said what for.
+    QString m_cleans;
     QVariantList m_changes;
     QString m_besides;
     QString m_found;
@@ -200,6 +213,10 @@ private:
     // doesn't put the same one before them again unread.
     QStringList m_past;
     QStringList m_pastNext;
+    // The same plan's steps, and whether the one now shown is Core's own.
+    QList<Step> m_pastSteps;
+    QList<Step> m_pastStepsNext;
+    bool m_byCore = false;
     bool m_changed = false;
     bool m_saidNo = false;
     bool m_planned = false;

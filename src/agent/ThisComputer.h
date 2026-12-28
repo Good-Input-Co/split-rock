@@ -56,6 +56,15 @@ public:
     static QString repairInWords(const QString &repair, const QStringList &names);
     // A change Core found by itself, as its step in a plan says it.
     static QString backInWords(const QVariantMap &change);
+    // What putting back a change by this title would do, by where it ends up,
+    // and what is so once it is done.
+    struct Back {
+        QString would;
+        QString so;
+    };
+    static Back otherWay(const QString &title);
+    // Which apps open at sign-in and which don't, in one line.
+    static QString inShort(const QStringList &opens, const QStringList &stays);
 
 private:
     using Answer = std::function<void(const QVariant &value, const QString &problem)>;

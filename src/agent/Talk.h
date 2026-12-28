@@ -42,6 +42,11 @@ public:
         // Whether the person said yes and something was changed. Core's to say,
         // and never read out of the note, which has a model's words in it.
         bool made = false;
+        // The note Core read them that time, whole.
+        QString read = {};
+        // The folder or the settings it was about, as the look at them: tool
+        // and args. "What else is in there?" is about that.
+        QVariantMap place = {};
     };
 
     void add(Exchange exchange)
@@ -49,6 +54,7 @@ public:
         exchange.said = exchange.said.left(2000);
         exchange.heard = exchange.heard.trimmed().left(1200);
         exchange.note = exchange.note.left(2400);
+        exchange.read = exchange.read.left(2000);
         m_all.append(exchange);
         while (m_all.size() > Most)
             m_all.removeFirst();
@@ -74,13 +80,16 @@ public:
     }
     // Whether the last thing they read was a question to them.
     bool asked() const { return !m_all.isEmpty() && m_all.last().heard.trimmed().endsWith(QLatin1Char('?')); }
-    // What they read in answer, the latest first.
-    QStringList answers() const
+    QVariantMap lastPlace() const
     {
-        QStringList all;
-        for (const Exchange &each : m_all)
-            all.prepend(each.heard);
-        return all;
+        const auto last = std::find_if(m_all.crbegin(), m_all.crend(), [](const Exchange &each) { return !each.place.isEmpty(); });
+        return last == m_all.crend() ? QVariantMap() : last->place;
+    }
+    // The last note Core read in it: what they are still talking about.
+    QString lastRead() const
+    {
+        const auto last = std::find_if(m_all.crbegin(), m_all.crend(), [](const Exchange &each) { return !each.read.isEmpty(); });
+        return last == m_all.crend() ? QString() : last->read;
     }
     // Everything said and heard, a line for each.
     QString whole() const;

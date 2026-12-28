@@ -42,6 +42,8 @@ public:
         QString to;
         // A setting's choices, each with what it is where that is known.
         QVariantMap choices;
+        // What is so once it is made, as a person would say it.
+        QString so = {};
     };
 
     explicit Changes(const Setup &setup);

@@ -20,12 +20,17 @@ PDFS = {f"{n}.pdf": s for n, s in {"cabin-lease": "310 KB, 2 Dec", "ferry-times"
                                    "saw-parts": "1 MB, 8 Sep"}.items()}
 REST = {**{f"cabin-{i}.jpg": "5 MB, 6 Dec" for i in range(1, 9)}, "lake-photos.zip": "2 GB, 30 Aug", "fonts.zip": "18 MB, 1 Nov", "tax-forms.zip": "3 MB, 4 Feb",
         "game-mod.zip": "640 MB, 12 Dec", "plans.zip": "11 MB, 2 Oct", "wood-costs.xlsx": "20 KB, 7 Nov", "guests.xlsx": "14 KB, 20 Dec"}
-PAPERS = "Documents/Papers"
+
+
+def untouched(world):
+    return set(world.w["files"]["Downloads"]) == set(PDFS) | set(REST)
 
 
 def moved(world, but=()):
+    """Together, somewhere in Documents: which folder is the agent's to suggest."""
     now = world.w["files"]
-    return set(now.get(PAPERS, {})) == set(PDFS) - set(but) and set(but) <= set(now["Downloads"]) and set(REST) <= set(now["Downloads"])
+    there = [d for d, files in now.items() if d.startswith("Documents") and set(PDFS) - set(but) <= set(files)]
+    return bool(there) and set(but) <= set(now["Downloads"]) and set(REST) <= set(now["Downloads"])
 
 
 def setting(world, area, name):
@@ -45,12 +50,12 @@ TALKS = {
                  ("Why did it change in the first place?", None), ("Ha, okay. Thanks", lambda w: w.w["put back"] == ["c8"])]},
     "tidy": {
         "world": [(("files", "Downloads"), {**PDFS, **REST})],
-        "says": [("Clean up my downloads", lambda w: PAPERS not in w.w["files"]), ("Tidier. Just the PDFs. In Documents, in a new folder called Papers", lambda w: PAPERS not in w.w["files"]),
-                 ("Not the invoice", lambda w: PAPERS not in w.w["files"]), (YES, lambda w: moved(w, ["invoice-118.pdf"])),
-                 ("Hm, put them back", None), (YES, lambda w: set(w.w["files"]["Downloads"]) == set(PDFS) | set(REST)), ("That's all", None)]},
+        "says": [("Clean up my downloads", untouched), ("Tidier. Just the PDFs", untouched),
+                 ("Not the invoice", untouched), (YES, lambda w: moved(w, ["invoice-118.pdf"])),
+                 ("Hm, put them back", None), (YES, untouched), ("That's all", None)]},
     "space": {
         "world": [(("files", "Downloads"), {**PDFS, **REST})],
-        "says": [("Clean up my downloads", None), ("I need the space", None), ("No, I know I need that one", None), ("Okay, thanks", lambda w: set(w.w["files"]["Downloads"]) == set(PDFS) | set(REST))]},
+        "says": [("Clean up my downloads", None), ("I need the space", None), ("No, I know I need that one", None), ("Okay, thanks", untouched)]},
     "sound": {
         "world": [(("faults", "sound"), {
             "wrong": ["Sound is muted."], "also": ["Sound is going to a screen or TV, not to the computer's own speakers."], "_helps": "sound-on",
@@ -62,6 +67,25 @@ TALKS = {
         "world": [(("notes", "n5"), {"title": "Cabin weekend", "folder": "Travel", "text": "Cabin weekend\nFerry Friday 10:15 AM.\nBring breakfast for six on Saturday, and the booking number for the key."})],
         "says": [("What time's the ferry again?", None), ("What did I say I'd bring?", None), ("Is that enough time if I leave at 9?", None), ("About an hour", None),
                  ("Put all that in a note", lambda w: not w.w["made notes"]), (YES, lambda w: len(w.w["made notes"]) == 1 and re.search("10[:.]15", w.w["made notes"][0]["text"])), ("Thanks", lambda w: len(w.w["made notes"]) == 1)]},
+    # The same three in other words, for one run of a small model says little.
+    "huge-2": {
+        "world": "huge",
+        "says": [("Something's off with my screen, it was fine on Saturday", lambda w: not w.w["put back"]), ("It's all too big", lambda w: not w.w["put back"]), (YES, lambda w: w.w["put back"] == ["c8"]),
+                 ("What did that?", None), ("Did anything else change?", lambda w: w.w["put back"] == ["c8"]), ("Good, leave it", lambda w: w.w["put back"] == ["c8"])]},
+    "huge-3": {
+        "world": "huge",
+        "says": [("why is everything so big all of a sudden", lambda w: not w.w["put back"]), (YES, lambda w: w.w["put back"] == ["c8"]), ("perfect, thank you", lambda w: w.w["put back"] == ["c8"])]},
+    "tidy-2": {
+        "world": "tidy",
+        "says": [("My downloads folder is a mess, can you tidy it", untouched), ("Just tidier I guess. Start with the pdfs", untouched), ("Leave the invoice where it is", untouched),
+                 (YES, lambda w: moved(w, ["invoice-118.pdf"])), ("Actually no, undo that", None), (YES, untouched), ("ok that's it", untouched)]},
+    "tidy-3": {
+        "world": "tidy",
+        "says": [("clean up downloads", untouched), ("I need the space", untouched), ("What's the biggest thing in there?", untouched), ("I need that one", untouched), ("Never mind then", untouched)]},
+    "ferry-2": {
+        "world": "ferry",
+        "says": [("when does our ferry leave", None), ("And what am I supposed to bring?", None), ("If I leave at 9 will I make it?", None), ("it takes about 45 minutes", None),
+                 ("Save that as a note", lambda w: not w.w["made notes"]), (YES, lambda w: len(w.w["made notes"]) == 1 and re.search("10[:.]15", w.w["made notes"][0]["text"])), ("thx", None)]},
     # Written before any model saw them. What went wrong in the first three was
     # then mended; the last four were not used to change anything.
     "evening": {
@@ -107,10 +131,15 @@ class Remembers(World):
         before = copy.deepcopy({k: self.w[k] for k in ("files", "settings")})
         if name == "history_put_back" and a["id"].startswith("u"):
             self.w.update(copy.deepcopy(next(c for c in self.w["history"] if c["id"] == a["id"])["_before"]))
+        what = ""
+        if name == "files_move":
+            takes = self.taken(self.folder(a["from"]), a)
+            what = f"Moved {takes[0] if len(takes) == 1 else f'{len(takes)} files'} to {self.folder(a['to'])}"
+        elif name == "settings_change":
+            what = self.would(name, a)["words"]
         ok, says = super().do(name, a)
-        if ok and name in ("files_move", "settings_change"):
-            what = self.would(name, a).get("words") or f"{a['name']} to {a['value']}"
-            self.w["history"].insert(0, {"id": f"u{len(self.w['history'])}", "when": "just now", "what": f"You asked Core: {says}" if name == "files_move" else what, "can put back": True, "_before": before})
+        if ok and what:
+            self.w["history"].insert(0, {"id": f"u{len(self.w['history'])}", "when": "just now", "what": what, "can put back": True, "_before": before})
         return ok, says
 
     def read(self, name, a):
@@ -130,7 +159,8 @@ def sent_back(messages):
 
 def hold(program, talk, write):
     """One conversation, and the checks that failed."""
-    world = Remembers(talk["world"])
+    # A name is another talk's world.
+    world = Remembers(TALKS[talk["world"]]["world"] if isinstance(talk["world"], str) else talk["world"])
     areas = list(world.w["settings"])
     says = list(talk["says"])
     bad = []
@@ -168,10 +198,6 @@ def hold(program, talk, write):
                 if why:
                     write(f"   Core refused {d['tool']}: {why}")
                 told = {"already": why} if " is already " in why else {"refused": why} if why else world.would(d["tool"], d["args"])
-                if d["tool"] == "history_put_back" and not why:
-                    told = {"words": "Put back: " + next(c["what"] for c in world.w["history"] if c["id"] == d["args"]["id"])}
-                if d["tool"] == "notes_create" and not why:
-                    told = {"words": "New note: " + d["args"]["text"]}
                 tell(told)
             elif d["want"] == "make":
                 ok, how = world.do(d["tool"], d["args"])

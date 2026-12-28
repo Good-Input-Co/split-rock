@@ -112,7 +112,11 @@ class World:
         for lead in ("~/", "/home" "/me/", "home/me/"):
             if name.startswith(lead):
                 name = name[len(lead):]
-        return name.strip("/")
+        name = name.strip("/")
+        top, _, rest = name.partition("/")
+        # Photos is Pictures, as in Changes::folderFor.
+        top = {"photos": "Pictures", "images": "Pictures", "docs": "Documents", "songs": "Music"}.get(top.lower(), top)
+        return f"{top}/{rest}" if rest else top
 
     def read(self, name, a):
         f = self.fault(name, a)
@@ -138,7 +142,11 @@ class World:
         if name == "settings_look":
             area = a["area"]
             if area in ("startup", "services"):
-                return [{"name": k, "is": w["labels"].get(k, k), "value": v} for k, v in w["settings"][area].items()]
+                seen = {k: {"now": v, "can be": ["on", "off"], "is": w["labels"].get(k, k)} for k, v in w["settings"][area].items()}
+                if area == "startup":
+                    by = {v: ", ".join(s["is"] for s in seen.values() if s["now"] == v) or "none" for v in ("on", "off")}
+                    seen["in short"] = f"These open at sign-in: {by['on']}. These don't: {by['off']}. There are no others."
+                return seen
             seen = {k: {"now": v, "can be": w["choices"][area][k]} for k, v in w["settings"][area].items()}
             if area == "pointer":
                 # The themes' own words, as their makers ship them.
@@ -227,13 +235,36 @@ class World:
     def taken(self, d, a):
         """What a move takes, without what it leaves."""
         buts = [b.strip().lower() for b in a.get("except", "").split(",") if b.strip()]
-        return [n for n in fnmatch.filter(sorted(self.w["files"][d]), a["match"]) if not any(b in n.lower() or fnmatch.fnmatch(n.lower(), b) for b in buts)]
+        fits = [m.strip() for m in a["match"].split(",") if m.strip()]
+        return [n for n in sorted(self.w["files"][d]) if any(fnmatch.fnmatch(n, m) for m in fits) and not any(b in n.lower() or fnmatch.fnmatch(n.lower(), b) for b in buts)]
 
     def would(self, name, a):
         """What Core says of a change it could make, as src/agent/Changes.cpp does."""
-        if name == "settings_change" and (a["area"], a["name"]) == ("pointer", "theme"):
-            theme = self.read("settings_look", {"area": "pointer"})["theme"]
-            return {"choices": {c: theme["what they look like"].get(c, "") for c in theme["can be"]}}
+        w = self.w
+        if name == "settings_change":
+            area, value, was = a["area"], a["value"], w["settings"][a["area"]][a["name"]]
+            # "BreezeDark" is Breeze Dark, as the look's own files call it.
+            called = lambda v: re.sub(r"(?<=[a-z])(?=[A-Z])|[-_]", " ", v)
+            if area == "startup":
+                app = w["labels"].get(a["name"], a["name"])
+                title = f"{app} opens at sign-in" if value == "on" else f"{app} no longer opens at sign-in"
+                return {"words": title, "so": title + "."}
+            if area == "look":
+                return {"words": f"Colours: {called(was)} to {called(value)}", "so": f"Your colours are {called(value)} now."}
+            if area == "power":
+                return {"words": f"Power: {was} to {value}", "so": f"Power is on {value} now."}
+            if a["name"] == "size":
+                return {"words": f"Pointer size: {was} to {value}", "so": f"Your pointer is size {value} now."}
+            if a["name"] == "theme":
+                theme = self.read("settings_look", {"area": "pointer"})["theme"]
+                return {"words": f"Pointer: {called(was)} to {called(value)}", "so": f"Your pointer is {called(value)} now.",
+                        "choices": {c: theme["what they look like"].get(c, "") for c in theme["can be"]}}
+            return {}
+        if name == "history_put_back":
+            # Core turns the title round itself (Eyes::otherWay in src/agent/ThisComputer.cpp).
+            return {"title": next(c["what"] for c in w["history"] if c["id"] == a["id"])}
+        if name == "notes_create":
+            return {"words": f"New note{' in ' + a['folder'] if a.get('folder') else ''}: “{a['text']}”", "so": "The note is saved."}
         if name == "repair_make":
             does = self.repair(a["repair"])[1]["does"]
             return {"words": does, "name": does.split(". ")[0]}
@@ -242,7 +273,7 @@ class World:
         d, to = self.folder(a["from"]), self.folder(a["to"])
         names = self.taken(d, a)
         listed = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
-        return {"words": f"Move {f'{len(names)} files: ' if len(names) > 1 else ''}{listed}, from {d} to {to}", "takes": [f"{d}/{n}" for n in names]}
+        return {"words": f"Move {f'{len(names)} files: ' if len(names) > 1 else ''}{listed}, from {d} to {to}{'' if to in self.w['files'] else ', a new folder'}", "so": f"{len(names)} files are in {to} now." if len(names) != 1 else f"{names[0]} is in {to} now.", "takes": [f"{d}/{n}" for n in names]}
 
     def do(self, name, a):
         f = self.fault(name, a)

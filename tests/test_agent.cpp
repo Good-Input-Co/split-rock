@@ -770,7 +770,7 @@ private Q_SLOTS:
     void putsBackOnlyWhatIsSpokenOf()
     {
         const auto plans = [](const char *words) {
-            Table t({called({{QStringLiteral("history_put_back"), {{QStringLiteral("id"), QStringLiteral("c9")}}}}), finish("answered", QStringLiteral("Okay."))});
+            Table t({called({{QStringLiteral("core_history"), {}}}), called({{QStringLiteral("history_put_back"), {{QStringLiteral("id"), QStringLiteral("c9")}}}}), finish("answered", QStringLiteral("Okay."))});
             t.computer.tools += {QStringLiteral("core_history"), QStringLiteral("history_put_back")};
             t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c9")}, {QStringLiteral("what"), QStringLiteral("Pointer and touchpad: tap to click turned off")}}});
             t.job.start(1, QString::fromUtf8(words));
@@ -818,10 +818,10 @@ private Q_SLOTS:
         QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 PM.").contains(QStringLiteral("From 21:00 to 22:15 is 1 hour and 15 minutes.")));
         QVERIFY(told("Is 9:30 am fine for the ferry?", "Ferry 2026-12-28 at 14:00").contains(QStringLiteral("From 9:30 to 14:00 is 4 hours and 30 minutes.")));
         QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 AM.").contains(QStringLiteral("only they can say")));
-        for (const auto &[takes, left] : {std::pair("About an hour", "If it takes 1 hour, leaving at 9:00 is 15 minutes early for 10:15."),
-                                          std::pair("an hour and a half", "If it takes 1 hour and 30 minutes, leaving at 9:00 is 15 minutes too late for 10:15."),
-                                          std::pair("half an hour", "If it takes 30 minutes, leaving at 9:00 is 45 minutes early for 10:15."),
-                                          std::pair("1 hour 15 minutes", "If it takes 1 hour and 15 minutes, leaving at 9:00 is exactly in time for 10:15.")}) {
+        for (const auto &[takes, left] : {std::pair("About an hour", "It takes 1 hour, so leaving at 9:00 gets them there at 10:00, 15 minutes early for 10:15."),
+                                          std::pair("an hour and a half", "It takes 1 hour and 30 minutes, so leaving at 9:00 gets them there at 10:30, 15 minutes too late for 10:15."),
+                                          std::pair("half an hour", "It takes 30 minutes, so leaving at 9:00 gets them there at 9:30, 45 minutes early for 10:15."),
+                                          std::pair("1 hour 15 minutes", "It takes 1 hour and 15 minutes, so leaving at 9:00 gets them there at 10:15, exactly in time for 10:15.")}) {
             const QString whole = told(qPrintable(QStringLiteral("Can I make the ferry if I leave at 9? It takes ") + QString::fromUtf8(takes)), "Ferry Friday 10:15 AM.");
             QVERIFY2(whole.contains(QString::fromUtf8(left)), qPrintable(whole));
         }
@@ -830,19 +830,102 @@ private Q_SLOTS:
         QVERIFY(!told("Can I make the ferry if I leave at 9?", "Ferry, 12 seats, 3.50 each").contains(said));
     }
 
-    // The last words name no note, and the time they were told still counts.
-    void theTimeTheyWereToldStands()
+    // The last words name no note, and the one it was in still counts.
+    void theNoteTheyTalkAboutStands()
     {
-        Table t({finish("answered", "Yes.")});
         Talk talk;
-        talk.add({QStringLiteral("When is the ferry?"), QStringLiteral("At 10:15 AM on Friday."), {}});
+        talk.add({QStringLiteral("When is the ferry?"), QStringLiteral("At 10:15 AM on Friday."), {}, {}, false, QStringLiteral("Ferry Friday 10:15 AM.\nBring breakfast.")});
         talk.add({QStringLiteral("Is that enough if I leave at 9?"), QStringLiteral("How long does it take?"), {}});
-        t.job.start(1, QStringLiteral("About an hour"), {}, talk);
-        const QString all = QString::fromUtf8(QJsonDocument(t.model.heard.value(0)).toJson());
-        QVERIFY2(all.contains(QStringLiteral("If it takes 1 hour, leaving at 9:00 is 15 minutes early for 10:15.")), qPrintable(all));
+        const auto heard = [&talk](const char *ask) {
+            Table t({finish("answered", "Yes.")});
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return std::pair(QString::fromUtf8(QJsonDocument(t.model.heard.value(0)).toJson()), t.model.last());
+        };
+        // The sum is the whole answer, so Core says it and asks no model.
+        const auto sum = [&talk](const char *takes) {
+            Table t({finish("answered", "Two hours.")});
+            t.job.start(1, QString::fromUtf8(takes), {}, talk);
+            return t.model.heard.isEmpty() ? t.text() : QString();
+        };
+        QCOMPARE(sum("About an hour"), QStringLiteral("Then you'd get there around 10:00, with 15 minutes to spare."));
+        QCOMPARE(sum("an hour and a half"), QStringLiteral("Then you'd get there around 10:30, 15 minutes too late. You'd have to leave by 8:45."));
+        QCOMPARE(sum("No idea"), QString());
+        const auto [all, last] = heard("About an hour, and that is if there isn't any snow on the road again");
+        QVERIFY2(all.contains(QStringLiteral("so leaving at 9:00 gets them there at 10:00, 15 minutes early for 10:15.")), qPrintable(all));
         QVERIFY(!all.contains(QStringLiteral("is 1 hour and 15 minutes")));
         // Not beside their words, or "put all that in a note" means the sum.
-        QVERIFY(!t.model.last().contains(QStringLiteral("If it takes")));
+        QVERIFY(!last.contains(QStringLiteral("so leaving at")));
+        QVERIFY(heard("What else was I bringing?").first.contains(QStringLiteral("Bring breakfast.")));
+        QVERIFY(!all.contains(QStringLiteral("Bring breakfast.")));
+    }
+
+    // A later question gets an answer, whatever the model reaches for.
+    void aQuestionGetsNoPlan()
+    {
+        Talk talk;
+        talk.add({QStringLiteral("Make it dark"), QStringLiteral("Your colours are Breeze Dark now."), {}, {}, true});
+        const auto plans = [&talk](const char *ask) {
+            Table t({called({setting("BreezeLight")}), finish("answered", QStringLiteral("I don't know."))});
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return t.plans;
+        };
+        for (const char *ask : {"Does dark save battery?", "What\u2019s still in there?", "Okay, why did it change?"})
+            QCOMPARE(plans(ask), 0);
+        for (const char *ask : {"Can you make it light again?", "What about light?", "Light, please"})
+            QCOMPARE(plans(ask), 1);
+    }
+
+    // "What else is in there?" is looked at again, in the place it was about.
+    void looksAgainWhereTheyTalkedOf()
+    {
+        Talk talk;
+        talk.add({QStringLiteral("Spotify can go"), QStringLiteral("Spotify no longer opens at sign-in."), {}, {}, true, {},
+                  {{QStringLiteral("tool"), QStringLiteral("settings_look")}, {QStringLiteral("args"), QVariantMap{{QStringLiteral("area"), QStringLiteral("startup")}}}}});
+        const auto heard = [&talk](const char *ask) {
+            Table t({finish("answered", "Steam.")});
+            t.computer.tools += {QStringLiteral("settings_look"), QStringLiteral("notes_search")};
+            t.computer.seen.insert(QStringLiteral("settings_look"), QJsonObject{{QStringLiteral("in short"), QStringLiteral("These open at sign-in: Steam.")}});
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return t.model.last();
+        };
+        QVERIFY2(heard("What else is in there?").contains(QStringLiteral("These open at sign-in: Steam.")), qPrintable(heard("What else is in there?")));
+        QVERIFY(!heard("How much battery have I got?").contains(QStringLiteral("These open at sign-in")));
+        QCOMPARE(replyIn(QStringLiteral("No, leave those")), Reply::Leaves);
+        QCOMPARE(replyIn(QStringLiteral("Leave those in Papers")), Reply::Neither);
+    }
+
+    // "Clean up my downloads" says nothing of what for, so that is asked.
+    void asksWhatCleaningIsFor()
+    {
+        const auto run = [](const char *ask) {
+            Table t({called({setting("BreezeDark")}), called({Call{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("Mostly photos. Tidier, or do you need the space?")}}}})});
+            t.computer.tools += QStringLiteral("files_list");
+            t.job.start(1, QString::fromUtf8(ask));
+            return std::pair(t.plans, t.model.last());
+        };
+        const auto [none, told] = run("Clean up my downloads");
+        QCOMPARE(none, 0);
+        for (const char *ask : {"Clean up my downloads, I need the space", "Tidy the PDFs in Downloads", "Make it dark"})
+            QCOMPARE(run(ask).first, 1);
+    }
+
+    // The yes is to where a thing ends up, never to the change it undoes.
+    void saysWhereItEndsUp()
+    {
+        const auto says = [](const char *title, const char *would, const char *so) {
+            const Eyes::Back back = Eyes::otherWay(QString::fromUtf8(title));
+            QCOMPARE(back.would, QString::fromUtf8(would));
+            QCOMPARE(back.so, QString::fromUtf8(so));
+        };
+        says("Built-in screen: scale 175% to 200%", "Built-in screen: scale 200% back to 175%", "Built-in screen: scale is back to 175%.");
+        says("Power: balanced to performance", "Power: performance back to balanced", "Power: back to balanced.");
+        says("Colours: Breeze Light to Breeze Dark", "Colours: Breeze Dark back to Breeze Light", "Colours: back to Breeze Light.");
+        says("Spotify no longer opens at sign-in", "Spotify opens at sign-in again", "Spotify opens at sign-in again.");
+        says("Steam opens at sign-in", "Steam no longer opens at sign-in", "Steam no longer opens at sign-in.");
+        says("Blur effect turned off", "Blur effect turned back on", "Blur effect is back on.");
+        says("Moved 8 files to Documents/Papers", "Put 8 files back where they were, out of Documents/Papers", "8 files are back where they were.");
+        says("Moved a.pdf to Taxes", "Put a.pdf back where it was, out of Taxes", "a.pdf is back where it was.");
+        says("Something else", "Undo this: Something else", "This is undone: Something else.");
     }
 
     // Made, and no help: never told as if it had done what was asked.
@@ -1256,7 +1339,7 @@ private Q_SLOTS:
         QCOMPARE(heard.at(2).toObject().value(QStringLiteral("content")).toString(), QStringLiteral("Done: Move 2 files."));
         // What Core did is Core's word, and comes before the new words.
         const QString next = heard.at(3).toObject().value(QStringLiteral("content")).toString();
-        QVERIFY(next.startsWith(QStringLiteral("(Core) Core made it.")));
+        QVERIFY(next.contains(QStringLiteral("(Core) Core made it.")));
         QVERIFY(next.contains(QStringLiteral("The person says now:\nwhere are they?")));
 
         // Core's account of what was made is Core's in the talk, too: a small
@@ -1430,6 +1513,35 @@ private Q_SLOTS:
         QVERIFY(!wrote().contains(QStringLiteral("lease")));
     }
 
+    // "Not the invoice" to a plan is the same plan without it, with no model.
+    void theSamePlanWithoutOne()
+    {
+        openHome();
+        for (const char *name : {"invoice-april.pdf", "lease.pdf", "scan.pdf"})
+            put(QStringLiteral("Downloads/") + QLatin1String(name));
+        for (const auto &[words, core] : {std::pair("Not the invoice", true), std::pair("okay, but leave the invoice where it is", true), std::pair("Not Papers, put them in Bills", false)}) {
+            Script model;
+            model.turns = {called({move("*.pdf", "Downloads", "Papers")}), showPlan(), finish("answered", QStringLiteral("Hm."))};
+            Job job(&model, m_eyes.get(), m_hands.get());
+            QVariantMap plan;
+            connect(&job, &Job::planned, &job, [&plan](uint, const QVariantMap &shown) { plan = shown; });
+            job.start(1, QStringLiteral("Put the PDFs in Papers"));
+            QVERIFY(QTest::qWaitFor([&plan] { return !plan.isEmpty(); }, 5000));
+            const auto asked = model.heard.size();
+            plan.clear();
+            const auto aside = job.setAside(1);
+            QVERIFY(aside);
+            Talk talk;
+            talk.add(*aside);
+            job.start(2, QLatin1String(words), {}, talk);
+            (void)QTest::qWaitFor([&] { return !plan.isEmpty() || model.heard.size() > asked; }, 5000);
+            QCOMPARE(model.heard.size() == asked, core);
+            const QString step = plan.value(QStringLiteral("steps")).toList().value(0).toMap().value(QStringLiteral("words")).toString();
+            QCOMPARE(step.startsWith(QStringLiteral("Move 2 files: lease.pdf, scan.pdf")), core);
+            job.stop(2);
+        }
+    }
+
     void whatIsToStay()
     {
         openHome();
@@ -1437,9 +1549,10 @@ private Q_SLOTS:
             put(QStringLiteral("Downloads/") + QLatin1String(name));
         Talk talk;
         talk.add({QStringLiteral("Put the PDFs in Papers"), {}, {}});
-        const auto run = [this, &talk](const char *ask, const char *match) {
+        QString words;
+        const auto run = [this, &talk, &words](const char *ask, const char *match) {
             Script model;
-            model.turns = {called({move(match, "Downloads", "Papers")}), called({move("lease.pdf", "Downloads", "Papers")}), showPlan()};
+            model.turns = {called({move(match, "Downloads", "Papers")}), called({move(match, "Downloads", "Papers")}), called({move("lease.pdf", "Downloads", "Papers")}), showPlan()};
             Job job(&model, m_eyes.get(), m_hands.get());
             QVariantMap plan;
             connect(&job, &Job::planned, &job, [&plan](uint, const QVariantMap &shown) { plan = shown; });
@@ -1447,10 +1560,13 @@ private Q_SLOTS:
             (void)QTest::qWaitFor([&plan] { return !plan.isEmpty(); }, 5000);
             QString heard = model.heard.size() > 1 ? model.heard.at(1).last().toObject().value(QStringLiteral("content")).toString() : QString();
             job.stop(2);
+            words = plan.value(QStringLiteral("steps")).toList().value(0).toMap().value(QStringLiteral("words")).toString();
             return heard;
         };
         for (const char *ask : {"not the invoice", "yes, but leave the invoice", "everything except the invoice"})
             QVERIFY2(run(ask, "*.pdf").contains(QStringLiteral("The person said to leave invoice-april.pdf where it is")), ask);
+        // However often it is tried.
+        QVERIFY2(!words.isEmpty() && !words.contains(QStringLiteral("invoice")), qPrintable(words));
         QVERIFY(!run("yes, all of them", "*.pdf").contains(QStringLiteral("said to leave")));
         QVERIFY(!run("not the invoice", "scan.pdf").contains(QStringLiteral("said to leave")));
     }
@@ -2351,7 +2467,7 @@ private Q_SLOTS:
         QCOMPARE(end.value(QStringLiteral("outcome")).toString(), QStringLiteral("cannot"));
         QVERIFY(end.value(QStringLiteral("text")).toString().contains(QStringLiteral("so it was left out")));
         // Words that name none of them, or every one, raise nothing.
-        for (const char *ask : {"Put the PDFs in Bills", "Move the lease and the invoices", "Clear my Downloads"}) {
+        for (const char *ask : {"Put the PDFs in Bills", "Move the lease and the invoices", "Clear my Downloads into Bills"}) {
             std::tie(shown, end, heard) = run(QLatin1String(ask), {called({all}), showPlan(), finish("done", QString())});
             QVERIFY2(shown.size() == 1, ask);
         }
@@ -2628,14 +2744,14 @@ private Q_SLOTS:
         QVERIFY(back(QStringLiteral("own-nothing")).refused.contains(QStringLiteral("no change with that id")));
         const Sight::Would w = back(QStringLiteral("own-") + own);
         QCOMPARE(w.refused, QString());
-        QCOMPARE(w.step.words, QStringLiteral("Put back: Moved w2.pdf to Taxes"));
+        QCOMPARE(w.step.words, QStringLiteral("Put w2.pdf back where it was, out of Taxes"));
         QCOMPARE(text(QStringLiteral("Taxes/w2.pdf")), QByteArray("mine"));
         QCOMPARE(make(w.step).went, QStringLiteral("done"));
         QCOMPARE(text(QStringLiteral("Downloads/w2.pdf")), QByteArray("mine"));
 
         // One Core found by itself goes back through Core, and back again.
         const Sight::Would found = back(QStringLiteral("found-1"));
-        QCOMPARE(found.step.words, QStringLiteral("Put back: Moved w2.pdf to Taxes. Tap to click goes back to on"));
+        QCOMPARE(found.step.words, QStringLiteral("Tap to click goes back to on. This undoes: Moved w2.pdf to Taxes"));
         QVERIFY(core.back.isEmpty());
         const Made made = make(found.step);
         QCOMPARE(made.went, QStringLiteral("done"));
