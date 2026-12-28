@@ -157,6 +157,13 @@ private:
     // "Not the invoice", said to a plan that moves files: the same plan without
     // it, which needs no model. False where the words say anything else.
     bool withoutThose();
+    // The change an offer to put one back is about, by its id.
+    QString whichOne() const;
+    // That change as Core's own plan. False where there is no telling which.
+    bool putForward();
+    // The person's own question said back to them, the first time.
+    bool echoes(const QString &words);
+    bool m_echoed = false;
     // What stands above a plan that puts one change back: when it changed.
     QString whenItChanged() const;
     // Putting back a change when nothing said is about it, or about anything
@@ -202,6 +209,7 @@ private:
     QJsonArray m_history;
     // The note Core read them, whole.
     QString m_read;
+    QString m_readId;
     // The last folder or settings looked at.
     QVariantMap m_place;
     // The folder they want cleaned up, where they haven't said what for.

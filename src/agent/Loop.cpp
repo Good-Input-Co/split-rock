@@ -58,6 +58,9 @@ const QString NoPlan = QStringLiteral(
     "There is no plan, and nothing was opened: the person sees nothing to say yes to. Call the tools for the changes they want now, then show_plan. If they "
     "want none, say what you mean without speaking of a plan or a window.");
 
+const QString TheirOwn = QStringLiteral(
+    "Those are their own words back. They asked you: answer from what Core showed you above, in a sentence of your own. If nothing there answers it, say so.");
+
 QString answeredAlready(const QString &ask)
 {
     return QStringLiteral("You asked, and this is their answer: \"%1\". Go by it: if it names what to change, call the tool that changes that, then show_plan. If it is about something else, "
@@ -88,6 +91,9 @@ QList<std::pair<int, bool>> timesIn(const QString &text, bool loose)
                                          QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression at(QStringLiteral("\\b(at|by|around|about|before|after|until|till|from)\\s+\\Z"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression counts(QStringLiteral("\\A\\s*(%|\\p{L})"));
+    // "Leave at 9 and be there by 10" has words after it all the same.
+    static const QRegularExpression sure(QStringLiteral("\\b(at|by)\\s+\\Z"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression percent(QStringLiteral("\\A\\s*%"));
     QList<std::pair<int, bool>> times;
     for (auto it = time.globalMatch(text); it.hasNext();) {
         const QRegularExpressionMatch m = it.next();
@@ -96,7 +102,7 @@ QList<std::pair<int, bool>> timesIn(const QString &text, bool loose)
         // Never "about 9 files".
         const bool bare = m.captured(2).isEmpty() && half.isEmpty();
         if (hour > 23 || (!half.isEmpty() && (hour < 1 || hour > 12))
-            || (bare && (!loose || !at.match(text.left(m.capturedStart())).hasMatch() || counts.match(text.mid(m.capturedEnd())).hasMatch())))
+            || (bare && (!loose || !at.match(text.left(m.capturedStart())).hasMatch() || (sure.match(text.left(m.capturedStart())).hasMatch() ? percent : counts).match(text.mid(m.capturedEnd())).hasMatch())))
             continue;
         if (!half.isEmpty())
             hour = hour % 12 + (half == QLatin1String("p") ? 12 : 0);
@@ -364,7 +370,8 @@ bool onlyAsks(const QString &ask)
 // "Clean up my downloads": the folder, where nothing says what it is for.
 QString cleansWhat(const QString &ask)
 {
-    static const QRegularExpression cleans(QStringLiteral("\\b(clean|tidy|clear|declutter|sort|organi[sz]e)\\b.*\\b(downloads?|documents|pictures|desktop)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression cleans(QStringLiteral("(?=.*\\b(?:clean|tidy|clear|declutter|sort|organi[sz]e|mess|messy)\\b)()\\A.*?\\b(downloads?|documents|pictures|desktop)\\b"),
+                                           QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
     static const QRegularExpression says(QStringLiteral("\\b(space|room|full|storage|into|by|to|only|just|pdfs?|photos?|pictures|images?|zips?|videos?|invoices?|old|big\\w*|large\\w*|files?|icons?)\\b"), QRegularExpression::CaseInsensitiveOption);
     const auto what = cleans.match(ask);
     if (!what.hasMatch() || says.match(QString(ask).remove(what.capturedStart(2), what.capturedLength(2))).hasMatch())
@@ -832,12 +839,13 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_past = std::exchange(m_pastNext, {});
     m_pastSteps = std::exchange(m_pastStepsNext, {});
     m_byCore = false;
-    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = false;
+    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = m_echoed = false;
     m_offered.clear();
     m_leftOut.clear();
     m_seen.clear();
     m_history = {};
     m_read.clear();
+    m_readId.clear();
     m_place.clear();
     m_doubts.clear();
     m_failed.clear();
@@ -962,17 +970,27 @@ void Loop::lookFirst()
                 const bool place = !placeOf(tool, args).isEmpty();
                 if (place)
                     m_place = placeOf(tool, args);
-                (tool == QLatin1String("notes_read") || (place && !m_talk.isEmpty()) ? near : seen)->append(material(tool, found));
-                if (tool == QLatin1String("notes_read"))
+                (tool == QLatin1String("notes_read") || (place && !m_talk.isEmpty()) || (tool == QLatin1String("core_history") && !m_talk.isEmpty() && onlyAsks(m_ask) && ofAChange(m_ask)) ? near : seen)->append(material(tool, found));
+                if (tool == QLatin1String("notes_read")) {
                     m_read = found.toObject().value(QStringLiteral("text")).toString();
+                    m_readId = args.value(QStringLiteral("id")).toString();
+                }
                 m_looked = m_looked || place;
                 Q_EMIT looked(lookInWords(tool, args));
             } else if (found.isArray() && !found.toArray().isEmpty()) {
                 QJsonArray few;
+                // The note they are talking about comes before another that has
+                // the same word in it.
+                const QString last = m_talk.lastReadId();
+                for (const QJsonValue &note : found.toArray()) {
+                    if (!last.isEmpty() && note.toObject().value(QStringLiteral("id")).toString() == last && isAbout(note.toObject(), m_ask))
+                        few = {note};
+                }
                 for (const QJsonValue &note : found.toArray()) {
                     // Once a note is what they talk about, only words of their
                     // own now lead to another: "leave at 9" isn't the trip's.
-                    if (few.size() < 3 && isAbout(note.toObject(), m_talk.lastRead().isEmpty() ? m_talk.lately(m_ask) : m_ask))
+                    if (few.size() < 3 && !few.contains(note) && (few.isEmpty() || few.first().toObject().value(QStringLiteral("id")).toString() != last || last.isEmpty())
+                        && isAbout(note.toObject(), m_talk.lastRead().isEmpty() ? m_talk.lately(m_ask) : m_ask))
                         few.append(note);
                 }
                 if (few.isEmpty()) {
@@ -1079,7 +1097,14 @@ void Loop::took(const Mind::Turn &given)
         turn();
         return;
     }
+    if (echoes(words)) {
+        m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + TheirOwn}});
+        turn();
+        return;
+    }
     if (offers(words)) {
+        if (putForward())
+            return;
         m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + Offered}});
         turn();
         return;
@@ -1165,7 +1190,8 @@ void Loop::nextCall()
             return;
         }
         if (offers(words)) {
-            result(name, refused(Offered));
+            if (!putForward())
+                result(name, refused(Offered));
             return;
         }
         end(outcome, words);
@@ -1178,12 +1204,16 @@ void Loop::nextCall()
             result(name, refused(QStringLiteral("Say the question in words.")));
             return;
         }
+        if (echoes(question)) {
+            result(name, refused(TheirOwn));
+            return;
+        }
         if (offers(question)) {
             // Where the change is in the plan already, that is the question.
-            if (m_plan.isEmpty())
-                result(name, refused(Offered));
-            else
+            if (!m_plan.isEmpty())
                 show(QStringLiteral("asked"));
+            else if (!putForward())
+                result(name, refused(Offered));
             return;
         }
         if (m_plan.isEmpty() && asksAgain(question)) {
@@ -1243,8 +1273,10 @@ void Loop::nextCall()
                 m_history = found.toArray();
             if (!placeOf(name, args).isEmpty())
                 m_place = placeOf(name, args);
-            if (name == QLatin1String("notes_read"))
+            if (name == QLatin1String("notes_read")) {
                 m_read = found.toObject().value(QStringLiteral("text")).toString();
+                m_readId = args.value(QStringLiteral("id")).toString();
+            }
             result(name, name == QLatin1String("fault_look") ? orWhatChanged(found, args.value(QStringLiteral("part")).toString()) : found);
         });
         return;
@@ -1375,7 +1407,8 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
     QVariantMap args = given;
     // A folder for a note is the person's to name, and a model makes one up.
     if (tool == QLatin1String("notes_create") && args.contains(QStringLiteral("folder"))
-        && !wordsOf(m_talk.lately(m_ask)).contains(wordsOf(args.value(QStringLiteral("folder")).toString())))
+        && (args.value(QStringLiteral("folder")).toString().startsWith(QLatin1String("note"), Qt::CaseInsensitive)
+            || !wordsOf(m_talk.lately(m_ask)).contains(wordsOf(args.value(QStringLiteral("folder")).toString()))))
         args.remove(QStringLiteral("folder"));
     const QString made = keyOf(tool, args);
     // Done already in this job, and said yes to once: a second note, or a
@@ -1596,8 +1629,6 @@ bool Loop::unlooked(const QString &words)
     return true;
 }
 
-// Asking whether to make a change, in words that nobody can say yes to: a yes
-// is to a plan. Said once in a job; the same again is let stand.
 QString Loop::whenItChanged() const
 {
     if (m_plan.size() != 1 || m_plan.first().tool != QLatin1String("history_put_back") || m_talk.made())
@@ -1654,11 +1685,14 @@ bool Loop::planless(const QString &words)
     return true;
 }
 
+// Asking whether to make a change, in words that nobody can say yes to: a yes
+// is to a plan. Said once in a job; the same again is let stand.
 bool Loop::offers(const QString &words)
 {
     static const QRegularExpression offer(
         QStringLiteral("\\b(should|shall|can|may|could) i\\b[^.?!]*\\?|\\b(want|like) me to\\b|\\bi('ll| will| can| could)\\b[^.?!]*\\bif you('d| would)? (like|want)\\b|"
-                       "\\bi('ll| will| can| could)( also| then| just)? (put|change|set|switch|turn|move|make|undo|restore|revert|fix|open)\\b"),
+                       "\\bi('ll| will| can| could)( also| then| just)? (put|change|set|switch|turn|move|make|undo|restore|revert|fix|open)\\b|"
+                       "\\b(would you like|do you want) to (put|undo|revert|go back|restore)\\b[^.?!]*\\?"),
         QRegularExpression::CaseInsensitiveOption);
     if (!m_offered.isEmpty() || m_planned || !m_made.isEmpty() || !offer.match(QString(words).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch())
         return false;
@@ -1667,6 +1701,72 @@ bool Loop::offers(const QString &words)
     if (either.match(words).hasMatch())
         return false;
     m_offered = words;
+    return true;
+}
+
+QString Loop::whichOne() const
+{
+    // "I can put that back to 175%" names a change, and a small model doesn't
+    // find the call for it again.
+    static const QRegularExpression back(QStringLiteral("\\b(back|undo|revert|restore)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression apart(QStringLiteral("[^\\p{L}\\p{N}]+"));
+    if (!back.match(m_offered).hasMatch() || !m_list.tool(QStringLiteral("history_put_back")))
+        return {};
+    const auto split = [](const QString &text) {
+        const QStringList all = text.toLower().split(apart, Qt::SkipEmptyParts);
+        return QSet<QString>(all.cbegin(), all.cend());
+    };
+    const QSet<QString> said = split(m_offered);
+    QString best;
+    qsizetype most = 1, second = 0;
+    for (const QJsonValue &value : m_history) {
+        const QJsonObject change = value.toObject();
+        if (!change.value(QStringLiteral("can put back")).toBool())
+            continue;
+        // Its title, and not what Core adds of how it is to live with.
+        const qsizetype fits = (split(change.value(QStringLiteral("what")).toString().section(QStringLiteral(": This made"), 0, 0)) & said).size();
+        if (fits > most) {
+            second = std::exchange(most, fits);
+            best = change.value(QStringLiteral("id")).toString();
+        } else {
+            second = std::max(second, fits);
+        }
+    }
+    return second == most ? QString() : best;
+}
+
+bool Loop::putForward()
+{
+    // An offer to put one change back is a plan with one step, so Core shows
+    // it. The yes is the person's, as with any other.
+    const QVariantMap args{{QStringLiteral("id"), whichOne()}};
+    if (args.first().toString().isEmpty() || !m_plan.isEmpty())
+        return false;
+    const int generation = m_generation;
+    const QString tool = QStringLiteral("history_put_back");
+    m_sight->would(tool, args, [this, args, tool, generation](Sight::Would would) {
+        if (generation != m_generation)
+            return;
+        if (!would.refused.isEmpty() || !would.already.isEmpty()) {
+            end(QStringLiteral("answered"), m_offered);
+            return;
+        }
+        would.step.tool = tool;
+        would.step.args = args;
+        m_plan = {would.step};
+        m_byCore = true;
+        show(QStringLiteral("said"));
+    });
+    return true;
+}
+
+bool Loop::echoes(const QString &words)
+{
+    static const QRegularExpression apart(QStringLiteral("[^\\p{L}\\p{N}]+"));
+    const auto plain = [](const QString &text) { return text.toLower().split(apart, Qt::SkipEmptyParts); };
+    if (m_echoed || plain(m_ask).size() < 3 || plain(words) != plain(m_ask))
+        return false;
+    m_echoed = true;
     return true;
 }
 
@@ -1703,7 +1803,7 @@ Talk::Exchange Loop::exchange(const QString &ask, const QString &heard) const
         else if (step.tool == QLatin1String("files_move"))
             place = placeOf(QStringLiteral("files_list"), {{QStringLiteral("folder"), step.args.value(QStringLiteral("from"))}});
     }
-    return {ask, heard, note(), shownCalls(), changed(), m_read, place};
+    return {ask, heard, note(), shownCalls(), changed(), m_read, place, m_readId};
 }
 
 QString Loop::note() const
@@ -1884,6 +1984,8 @@ void Loop::end(const QString &outcome, const QString &words)
     ++m_generation;
     // No plan came of its offer, so what it first said stands: the person can
     // answer that, and it is mostly better than its second try.
+    if (!m_offered.isEmpty())
+        m_leftOut.removeIf([](const auto &each) { return noSuch().match(each.second.why).hasMatch(); });
     const bool offer = !m_offered.isEmpty() && !m_planned && m_made.isEmpty() && m_leftOut.isEmpty()
         && outcome != QLatin1String("stopped") && !m_cutOff;
     const auto [how, said] = offer ? account(QStringLiteral("asked"), m_offered) : account(outcome, words);

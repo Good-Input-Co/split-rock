@@ -863,6 +863,10 @@ private Q_SLOTS:
         QCOMPARE(sum("an hour and a half"), QStringLiteral("Then you'd get there around 10:30, 15 minutes too late. You'd have to leave by 8:45."));
         QCOMPARE(sum("If I leave at 9 will I make it?"), QStringLiteral("That leaves you 1 hour and 15 minutes. How long does it take you to get there?"));
         QCOMPARE(sum("No idea"), QString());
+        talk = {};
+        talk.add({QStringLiteral("When is the ferry?"), QStringLiteral("At 10:15 AM on Friday."), {}, {}, false, QStringLiteral("Ferry Friday 10:15 AM.\nBring breakfast.")});
+        QVERIFY(sum("If I leave at 9 will I make it?").startsWith(QStringLiteral("That leaves you 1 hour and 15 minutes.")));
+        talk.add({QStringLiteral("Is that enough if I leave at 9?"), QStringLiteral("How long does it take?"), {}});
         const auto [all, last] = heard("About an hour, and that is if there isn't any snow on the road again");
         QVERIFY2(all.contains(QStringLiteral("so leaving at 9:00 gets them there at 10:00, 15 minutes early for 10:15.")), qPrintable(all));
         QVERIFY(!all.contains(QStringLiteral("is 1 hour and 15 minutes")));
@@ -870,6 +874,57 @@ private Q_SLOTS:
         QVERIFY(!last.contains(QStringLiteral("so leaving at")));
         QVERIFY(heard("What else was I bringing?").first.contains(QStringLiteral("Bring breakfast.")));
         QVERIFY(!all.contains(QStringLiteral("Bring breakfast.")));
+    }
+
+    // "What am I to bring?" is of the note they talk about, though another has
+    // the word too; and a note goes in no folder a model made up.
+    void staysWithTheNote()
+    {
+        Talk talk;
+        talk.add({QStringLiteral("When is the ferry?"), QStringLiteral("At 10:15 AM on Friday."), {}, {}, false, QStringLiteral("Ferry Friday 10:15 AM.\nBring breakfast."), {}, QStringLiteral("n5")});
+        const auto read = [&talk](const char *ask) {
+            Table t({called({{QStringLiteral("notes_create"), {{QStringLiteral("text"), QStringLiteral("Skates")}, {QStringLiteral("folder"), QStringLiteral("Notes")}}}}), showPlan()});
+            t.computer.tools += {QStringLiteral("notes_search"), QStringLiteral("notes_read"), QStringLiteral("notes_create")};
+            t.computer.seen.insert(QStringLiteral("notes_search"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("n3")}, {QStringLiteral("title"), QStringLiteral("Duluth")}, {QStringLiteral("line"), QStringLiteral("Bring skates")}},
+                                                                              QJsonObject{{QStringLiteral("id"), QStringLiteral("n5")}, {QStringLiteral("title"), QStringLiteral("Cabin")}, {QStringLiteral("line"), QStringLiteral("Bring breakfast")}}});
+            t.computer.seen.insert(QStringLiteral("notes_read"), QJsonObject{{QStringLiteral("text"), QStringLiteral("The note.")}});
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return std::pair(t.job.loop().exchange({}, {}).readId, t.job.loop().shownCalls());
+        };
+        QCOMPARE(read("What am I supposed to bring?").first, QStringLiteral("n5"));
+        QCOMPARE(read("What about Duluth?").first, QStringLiteral("n3"));
+        QVERIFY(!QJsonDocument(read("Save a note to bring skates").second).toJson().contains("folder"));
+    }
+
+    // "I can put that back to 175%" is a plan, and Core shows it.
+    void anOfferToPutBackIsAPlan()
+    {
+        for (const char *offer : {"The scale went from 175% to 200% yesterday. I can put that back to 175% if you want.", "The screen's scale went to 200%. Would you like to undo that change?"}) {
+            Table t({finish("answered", QString::fromUtf8(offer)), finish("cannot", QString())});
+            t.computer.tools += {QStringLiteral("core_history"), QStringLiteral("history_put_back")};
+            const auto change = [](const char *id, const char *what) {
+                return QJsonObject{{QStringLiteral("id"), QLatin1String(id)}, {QStringLiteral("what"), QLatin1String(what)}, {QStringLiteral("when"), QStringLiteral("yesterday")}, {QStringLiteral("can put back"), true}};
+            };
+            t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{change("c7", "Wallpaper: Lake to Birches"), change("c8", "Built-in screen: scale 175% to 200%: This made everything on it bigger")});
+            t.job.start(1, QStringLiteral("Something's off with my screen"));
+            QCOMPARE(t.plans, 1);
+            t.job.no(1, t.token());
+            QVERIFY(t.ended());
+            QCOMPARE(t.model.heard.size(), 1);
+            QCOMPARE(t.outcome(), QStringLiteral("cannot"));
+            QVERIFY(t.computer.made.isEmpty());
+        }
+    }
+
+    void saysNoQuestionBack()
+    {
+        for (const auto &turns : {QList<QJsonObject>{called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("What else is in there?")}}}}), finish("answered", QStringLiteral("Steam and Discord."))},
+                                  QList<QJsonObject>{finish("answered", QStringLiteral("Steam and Discord."))}}) {
+            Table t(turns);
+            t.computer.tools += QStringLiteral("core_overview");
+            t.job.start(1, QStringLiteral("what else is in there"));
+            QCOMPARE(t.text(), QStringLiteral("Steam and Discord."));
+        }
     }
 
     // A later question gets an answer, whatever the model reaches for.
@@ -918,6 +973,7 @@ private Q_SLOTS:
         };
         const auto [none, told] = run("Clean up my downloads");
         QCOMPARE(none, 0);
+        QCOMPARE(run("My downloads folder is a mess, can you tidy it").first, 0);
         for (const char *ask : {"Clean up my downloads, I need the space", "Tidy the PDFs in Downloads", "Make it dark"})
             QCOMPARE(run(ask).first, 1);
     }

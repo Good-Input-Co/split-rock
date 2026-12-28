@@ -80,7 +80,9 @@ one plan and one yes, written down and picked up as before.
   and nothing waits. The answer starts the next job, with the question in mind.
   "Should I?" is not such a question, nor is "I can put that back": a yes in
   words is to nothing in particular, so it is sent back once to become a plan.
-  Where none comes of it, the person gets those first words.
+  Where the offer names one change in the history that can be put back, Core
+  makes the plan itself. Where none comes of it, the person gets those first
+  words.
 - **It doesn't go in circles.** The same look twice in a job is turned down,
   with what to do instead, until something has been changed. What changed is read
   first only where the words are about a change, and notes only where a note
@@ -110,7 +112,9 @@ one plan and one yes, written down and picked up as before.
 - **Core does what small models get wrong.** How long it is from a time the
   person says to one in the note it read is worked out for it. Where they answer
   how long the way takes, the sum is the whole answer, so Core says it. "Here's the
-  plan" with none to show, or a window that no yes opened, is sent back. A plan
+  plan" with none to show, a window that no yes opened, or the person's own
+  question said back to them, is sent back. Where several notes match, it stays
+  with the one being talked about. A plan
   holds one repair, a question they have just answered isn't asked again, and
   what was just put back isn't moved again without a second thought.
 - **What was found stands above the plan**, in up to three sentences of the

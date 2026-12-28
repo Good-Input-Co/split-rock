@@ -47,6 +47,8 @@ public:
         // The folder or the settings it was about, as the look at them: tool
         // and args. "What else is in there?" is about that.
         QVariantMap place = {};
+        // Which note that was.
+        QString readId = {};
     };
 
     void add(Exchange exchange)
@@ -90,6 +92,11 @@ public:
     {
         const auto last = std::find_if(m_all.crbegin(), m_all.crend(), [](const Exchange &each) { return !each.read.isEmpty(); });
         return last == m_all.crend() ? QString() : last->read;
+    }
+    QString lastReadId() const
+    {
+        const auto last = std::find_if(m_all.crbegin(), m_all.crend(), [](const Exchange &each) { return !each.read.isEmpty(); });
+        return last == m_all.crend() ? QString() : last->readId;
     }
     // Everything said and heard, a line for each.
     QString whole() const;
