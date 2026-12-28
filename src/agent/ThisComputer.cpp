@@ -586,7 +586,7 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
             else if (!look.offered(id, names))
                 done(refuse(QStringLiteral("That repair doesn't fit what is wrong here. Call fault_look with %1 for the ones that do.").arg(area)));
             else
-                done({{}, {}, {tool, args, repairInWords(id, names), {}}});
+                done({{}, {}, {tool, args, repairInWords(id, names), {{QStringLiteral("name"), Repairs::would(id, names).section(QStringLiteral(". "), 0, 0)}}}});
         });
         return;
     }

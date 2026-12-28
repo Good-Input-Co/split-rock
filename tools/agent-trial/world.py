@@ -231,7 +231,8 @@ class World:
             theme = self.read("settings_look", {"area": "pointer"})["theme"]
             return {"choices": {c: theme["what they look like"].get(c, "") for c in theme["can be"]}}
         if name == "repair_make":
-            return {"words": self.repair(a["repair"])[1]["does"]}
+            does = self.repair(a["repair"])[1]["does"]
+            return {"words": does, "name": does.split(". ")[0]}
         if name != "files_move":
             return {}
         d, to = self.folder(a["from"]), self.folder(a["to"])

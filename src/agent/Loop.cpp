@@ -28,7 +28,7 @@ How you talk:
 How you work:
 1. Look first. Never state a fact about this computer, its files or notes that a tool or this conversation did not give you.
    When something is wrong or feels off, first look for a change that fits what they describe, from just before it began. A setting or a screen that changed is felt at once; updates seldom are. Name that one. Leave out problems that have nothing to do with it.
-   When something doesn't work, such as sound, Wi-Fi or a screen, look with fault_look, and offer the first repair it names with repair_make. One repair at a time: Core says after whether it helped.
+   When something doesn't work, such as sound, Wi-Fi or a screen, look with fault_look, and offer the first repair it names with repair_make. If that finds nothing wrong, go by what changed. One repair at a time: Core says after whether it helped.
 2. If what they want could mean different things and a wrong guess would matter, say what you found and ask one short question with ask_person. If one guess is plainly the likely one, make it. If the answer turns on something only they know, such as how long their drive is, ask that instead of assuming.
 3. To change something, call the tools that change things, one call for each change. Nothing happens yet: each joins the plan. Then call show_plan once, and give it what you found. That is how you ask: never ask "should I?" or say you could. The person says yes or no, or tells you what to change. A plan from earlier in the conversation is gone: add its changes again if they still want them.
 4. Read what Core says happened. If a step failed, look again, and try another way once with a new plan, or say plainly what was and was not done.
@@ -299,8 +299,9 @@ QString misfit(const QString &ask, const QString &lately, const Step &step)
     static const QRegularExpression room(QStringLiteral("\\b(space|room|storage|full)\\b"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression tidies(QStringLiteral("\\b(move|put|tid(y|ier)|sort|organi[sz]e|folder)\\b"), QRegularExpression::CaseInsensitiveOption);
     if (step.tool == QLatin1String("files_move") && room.match(lately).hasMatch() && !tidies.match(lately).hasMatch())
-        return QStringLiteral("Moving files gives no space back: they stay on the same drive. Say which are the biggest and how big, and that "
-                              "you can't tell whether they still need them. Only they can delete a file, in Files.");
+        return QStringLiteral("Moving files gives no space back: they stay on the same drive. Don't move any. Call finish with outcome answered, and in "
+                              "two sentences: name the one biggest file with its size, and say you see only names and sizes, so you can't tell "
+                              "whether they still need it. Offer nothing.");
     const QSet<QString> asked = wordsOf(wanted);
     const auto fits = [&asked](const QString &text) { return (wordsOf(text) & asked).size(); };
     if (step.tool == QLatin1String("files_move")) {
@@ -855,7 +856,9 @@ void Loop::nextCall()
         if (m_seen.contains(key)) {
             m_looked = true;
             fault(QStringLiteral("looked again: ") + key.left(120));
-            result(name, refused(QStringLiteral("You have looked at this already, and it says the same as above. What you want isn't in it. Act on what you "
+            // The history often does have it, and saying otherwise is believed.
+            const QString missing = name == QLatin1String("core_history") ? QString() : QStringLiteral("What you want isn't in it. ");
+            result(name, refused(QStringLiteral("You have looked at this already, and it says the same as above. ") + missing + QStringLiteral("Act on what you "
                                                 "have: a change in core_history goes back with history_put_back and its id. Or tell the person what you found.")));
             return;
         }
@@ -867,7 +870,7 @@ void Loop::nextCall()
             m_seen.insert(key);
             if (name == QLatin1String("core_history"))
                 m_history = found.toArray();
-            result(name, found);
+            result(name, name == QLatin1String("fault_look") ? orWhatChanged(found) : found);
         });
         return;
     }
@@ -915,6 +918,22 @@ QString Loop::notWhatWasSaid(const Step &step) const
     return QStringLiteral("That isn't what the two of you talked about. This is, so write what matters of it, in full:\n%1\n").arg(m_talk.whole().right(1500));
 }
 
+QJsonValue Loop::orWhatChanged(const QJsonValue &found) const
+{
+    QJsonObject told = found.toObject();
+    QStringList changed;
+    for (const QJsonValue &value : m_history) {
+        const QJsonObject change = value.toObject();
+        if (changed.size() < 4 && change.value(QStringLiteral("can put back")).toBool())
+            changed.append(QStringLiteral("%1 (%2), id %3").arg(change.value(QStringLiteral("what")).toString().left(200).simplified(),
+                                                               change.value(QStringLiteral("when")).toString(), change.value(QStringLiteral("id")).toString()));
+    }
+    if (told.value(QStringLiteral("wrong")).isArray() || changed.isEmpty() || !m_list.tool(QStringLiteral("history_put_back")))
+        return found;
+    told.insert(QStringLiteral("so it may be one of these changes, which can go back"), QJsonArray::fromStringList(changed));
+    return told;
+}
+
 QString Loop::goesBack(const QVariantMap &args) const
 {
     if (!m_list.tool(QStringLiteral("history_put_back")))
@@ -956,6 +975,13 @@ QString Loop::twice(const Step &step) const
 
 void Loop::addChange(const QString &tool, const QVariantMap &args)
 {
+    // "Okay, thanks" after an offer turns it down, or it was never read.
+    static const QRegularExpression closes(QStringLiteral("\\b(thanks|thank you|cheers|that['\\x{2019}]?s all|forget it|never ?mind|leave (it|that))\\b"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    if (replyIn(m_ask) == Reply::Leaves && closes.match(m_ask).hasMatch()) {
+        result(tool, refused(QStringLiteral("The person is done here, and asked for nothing. Change nothing and open nothing: call finish, answered, with a few friendly words.")));
+        return;
+    }
     const QString made = keyOf(tool, args);
     // Done already in this job, and said yes to once: a second note, or a
     // change put back twice, was never asked for.
@@ -1215,7 +1241,9 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
     bool done = false, some = false, whole = m_leftOut.isEmpty();
     for (const auto &[step, went] : std::as_const(m_made)) {
         if (went.went == QLatin1String("done")) {
-            line(went.went, inWords(step), went.says);
+            // What it would do was read before the yes; now its name will do.
+            const QString name = step.hold.value(QStringLiteral("name")).toString();
+            line(went.went, name.isEmpty() ? inWords(step) : name, went.says);
             done = true;
             // Made, and yet not what the person was after.
             whole = whole && !went.fell;

@@ -662,6 +662,37 @@ private Q_SLOTS:
         QVERIFY(!run("Clean up my downloads", "Just the zips").contains("Moving files gives no space back"));
     }
 
+    // Thanks after an offer isn't a yes to it.
+    void thanksAsksForNothing()
+    {
+        const auto plans = [](const char *words) {
+            Table t({called({{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("space")}}}}), showPlan(), finish("answered", QStringLiteral("Any time."))});
+            t.job.start(1, QString::fromUtf8(words));
+            return t.plans;
+        };
+        QCOMPARE(plans("Okay, thanks"), 0);
+        QCOMPARE(plans("That’s all"), 0);
+        QCOMPARE(plans("Thanks, now open Free up space"), 1);
+    }
+
+    // A look that finds nothing wrong points at what changed.
+    void nothingWrongPointsAtWhatChanged()
+    {
+        const auto told = [](const QJsonValue &wrong) {
+            Table t({called({{QStringLiteral("fault_look"), {{QStringLiteral("part"), QStringLiteral("desktop")}}}}), finish("answered", QStringLiteral("The screen's size changed yesterday."))});
+            t.computer.tools += {QStringLiteral("core_history"), QStringLiteral("history_put_back"), QStringLiteral("fault_look")};
+            t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c9")}, {QStringLiteral("what"), QStringLiteral("Updated 3 apps")}, {QStringLiteral("can put back"), false}},
+                                                                              QJsonObject{{QStringLiteral("id"), QStringLiteral("c8")}, {QStringLiteral("when"), QStringLiteral("yesterday")}, {QStringLiteral("what"), QStringLiteral("Built-in screen: scale 175% to 200%")}, {QStringLiteral("can put back"), true}}});
+            t.computer.seen.insert(QStringLiteral("fault_look"), QJsonObject{{QStringLiteral("wrong"), wrong}});
+            t.job.start(1, QStringLiteral("My desktop's been weird since yesterday"));
+            return t.model.last();
+        };
+        const QString nothing = told(QStringLiteral("Nothing that Core can see."));
+        QVERIFY2(nothing.contains(QStringLiteral("scale 175% to 200% (yesterday), id c8")), qPrintable(nothing));
+        QVERIFY(!nothing.contains(QStringLiteral("Updated 3 apps (")));
+        QVERIFY(!told(QJsonArray{QStringLiteral("The panels aren't running.")}).contains(QStringLiteral("id c8")));
+    }
+
     // Made, and no help: never told as if it had done what was asked.
     void aRepairThatDidntHelpIsNotDone()
     {
@@ -724,6 +755,7 @@ private Q_SLOTS:
         const Sight::Would plan = would("sound-on");
         QCOMPARE(plan.refused, QString());
         QVERIFY2(plan.step.words.startsWith(QStringLiteral("Turn the sound up. ")), qPrintable(plan.step.words));
+        QCOMPARE(plan.step.hold.value(QStringLiteral("name")).toString(), QStringLiteral("Turn the sound up"));
 
         const auto make = [this](const Step &step, bool written = true) {
             std::optional<Made> got;

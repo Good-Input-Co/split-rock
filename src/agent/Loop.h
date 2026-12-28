@@ -131,6 +131,9 @@ private:
     void nextCall();
     void result(const QString &tool, const QJsonValue &value);
     void show(const QString &shownFor);
+    // A look at what doesn't work that found nothing, with what changed lately
+    // beside it: a setting someone changed is no fault, and is felt as one.
+    QJsonValue orWhatChanged(const QJsonValue &found) const;
     // The change in the history that a setting nobody has may have meant.
     QString goesBack(const QVariantMap &args) const;
     // Why a new note isn't "all that", or empty.
