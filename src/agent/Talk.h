@@ -70,6 +70,8 @@ public:
     {
         return std::any_of(m_all.cbegin(), m_all.cend(), [](const Exchange &each) { return each.note.contains(saidYes()); });
     }
+    // Whether the last thing they read was a question to them.
+    bool asked() const { return !m_all.isEmpty() && m_all.last().heard.trimmed().endsWith(QLatin1Char('?')); }
     // Everything said and heard, a line for each.
     QString whole() const;
     // The person's own last words, and these.

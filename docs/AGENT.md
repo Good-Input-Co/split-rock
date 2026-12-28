@@ -99,8 +99,8 @@ one plan and one yes, written down and picked up as before.
 - **Core does what small models get wrong.** How long it is from a time the
   person says to one in the note it read is worked out for it. "Here's the
   plan" with none to show, or a window that no yes opened, is sent back. A plan
-  holds one repair, and what was just put back isn't moved again without a
-  second thought.
+  holds one repair, a question they have just answered isn't asked again, and
+  what was just put back isn't moved again without a second thought.
 - **What was found stands above the plan**, in up to three sentences of the
   model's, headed "What Ask makes of it": "The biggest is lake-photos.zip, 2 GB.
   I can't tell if you still need it." A sentence that says something is done,

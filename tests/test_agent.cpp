@@ -629,6 +629,8 @@ private Q_SLOTS:
             QCOMPARE(note.computer.looks.contains(QStringLiteral("notes_read")), about);
             QCOMPARE(note.model.heard.first().last().toObject().value(QStringLiteral("content")).toString().contains(QStringLiteral("10:15 AM")), about);
         }
+        QCOMPARE(Loop::tellingWords(QStringLiteral("what was I going to get Sam")), (QStringList{QStringLiteral("sam"), QStringLiteral("going")}));
+        QVERIFY(!Loop::tellingWords(QStringLiteral("Did it work?\nThe one")).contains(QStringLiteral("the")));
         Table slow({finish("answered", QStringLiteral("Spotify opens then."))});
         slow.computer.seen = {{QStringLiteral("notes_search"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("n1")}, {QStringLiteral("title"), QStringLiteral("Router")},
                                                                                       {QStringLiteral("line"), QStringLiteral("It takes a while to restart")}}}}};
@@ -745,6 +747,23 @@ private Q_SLOTS:
         QVERIFY(t.model.last().contains(QStringLiteral("it is back")));
         QCOMPARE(t.plans, 1);
         QCOMPARE(t.outcome(), QStringLiteral("done"));
+    }
+
+    // "Which one?" "Spotify can go." isn't met with "Which one?".
+    void doesNotAskWhatWasJustAnswered()
+    {
+        Talk talk;
+        talk.add({QStringLiteral("This takes forever to start"), QStringLiteral("Which of these takes the longest?"), {}});
+        const auto ask = [] { return called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("Which do you want to remove?")}}}}); };
+        Table t({ask(), called({move("*.pdf")}), showPlan()});
+        t.job.start(1, QStringLiteral("The PDFs can go to Documents"), {}, talk);
+        QCOMPARE(t.plans, 1);
+        QVERIFY(QJsonDocument(t.model.heard.value(1)).toJson().contains("this is their answer"));
+        // It may still not be able to tell.
+        Table still({ask(), ask()});
+        still.job.start(1, QStringLiteral("The usual"), {}, talk);
+        QVERIFY(still.ended());
+        QCOMPARE(still.outcome(), QStringLiteral("asked"));
     }
 
     void oneRepairAtATime()

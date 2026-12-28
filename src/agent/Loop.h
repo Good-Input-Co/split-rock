@@ -154,6 +154,8 @@ private:
     bool offers(const QString &words);
     // Moving again what the person just had put back.
     QString justPutBack(const Step &step) const;
+    // A question on top of a question they have just answered: sent back once.
+    bool asksAgain(const QString &words);
     // It speaks of a plan, and there is none: sent back once.
     bool planless(const QString &words);
     // Said once: what Core turned down and the model never made good.
@@ -209,6 +211,7 @@ private:
     bool m_warned = false;
     bool m_doubted = false;
     bool m_noPlan = false;
+    bool m_askedAgain = false;
     bool m_sentBack = false;
     // What it said where it asked "should I?", in case no plan comes of it.
     QString m_offered;

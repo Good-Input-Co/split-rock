@@ -57,6 +57,12 @@ const QString NoPlan = QStringLiteral(
     "There is no plan, and nothing was opened: the person sees nothing to say yes to. Call the tools for the changes they want now, then show_plan. If they "
     "want none, say what you mean without speaking of a plan or a window.");
 
+QString answeredAlready(const QString &ask)
+{
+    return QStringLiteral("You asked, and this is their answer: \"%1\". Go by it: if it names what to change, call the tool that changes that, then show_plan. If it is about something else, "
+                          "answer that. Ask again only if you still can't tell what they mean.").arg(notCore(ask.left(300)));
+}
+
 // "Here's the plan", with none to show: at the start, or all there is.
 const QRegularExpression &aPlan(bool alone)
 {
@@ -647,7 +653,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_besides.clear();
     m_found.clear();
     m_past = std::exchange(m_pastNext, {});
-    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_sentBack = m_looked = false;
+    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = false;
     m_offered.clear();
     m_leftOut.clear();
     m_seen.clear();
@@ -837,6 +843,11 @@ void Loop::took(const Mind::Turn &given)
         turn();
         return;
     }
+    if (asksAgain(words)) {
+        m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + answeredAlready(m_ask)}});
+        turn();
+        return;
+    }
     if (planless(words)) {
         m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + NoPlan}});
         turn();
@@ -919,6 +930,10 @@ void Loop::nextCall()
             show(QStringLiteral("finish"));
             return;
         }
+        if (asksAgain(words)) {
+            result(name, refused(answeredAlready(m_ask)));
+            return;
+        }
         if (planless(words)) {
             result(name, refused(NoPlan));
             return;
@@ -943,6 +958,10 @@ void Loop::nextCall()
                 result(name, refused(Offered));
             else
                 show(QStringLiteral("asked"));
+            return;
+        }
+        if (m_plan.isEmpty() && asksAgain(question)) {
+            result(name, refused(answeredAlready(m_ask)));
             return;
         }
         if (unlooked(QStringLiteral("?"))) {
@@ -1018,13 +1037,17 @@ QStringList Loop::tellingWords(const QString &text)
         QStringLiteral("doesn"), QStringLiteral("from"), QStringLiteral("with"), QStringLiteral("into"), QStringLiteral("only"), QStringLiteral("like"),
         QStringLiteral("take"), QStringLiteral("thing"), QStringLiteral("never"), QStringLiteral("first"), QStringLiteral("else"), QStringLiteral("every"),
         QStringLiteral("still"), QStringLiteral("those"), QStringLiteral("these"), QStringLiteral("really"), QStringLiteral("good"), QStringLiteral("keep")};
+    // Short words that begin a sentence, and so look like a name.
+    static const QStringList starts = QStringLiteral("the and did was how can you not but may has had who why are all any now too get got put set let our its hey yes for one two new she him her his use try see say ask off out yet").split(QLatin1Char(' '));
     static const QRegularExpression apart(QStringLiteral("[^\\p{L}\\p{N}]+"));
     QStringList words;
     for (QString word : text.split(apart, Qt::SkipEmptyParts)) {
+        // A short word tells only as a name: Sam, or Mom.
+        const bool name = word.size() == 3 && word.at(0).isUpper() && word.at(1).isLower();
         word = word.toLower();
         if (word.size() > 4 && word.endsWith(QLatin1Char('s')) && !word.endsWith(QLatin1String("ss")))
             word.chop(1);
-        if (word.size() < 4 || common.contains(word))
+        if ((word.size() < 4 && (!name || starts.contains(word))) || common.contains(word))
             continue;
         // The latest counts most.
         words.removeAll(word);
@@ -1302,6 +1325,14 @@ QString Loop::justPutBack(const Step &step) const
         || std::none_of(m_made.cbegin(), m_made.cend(), [](const auto &m) { return m.first.tool == QLatin1String("history_put_back") && m.second.went == QLatin1String("done"); }))
         return {};
     return QStringLiteral("The person wanted something put back, and it is back. If that is all they asked for now, call finish with done.");
+}
+
+bool Loop::asksAgain(const QString &words)
+{
+    if (m_askedAgain || m_planned || !m_made.isEmpty() || !m_talk.asked() || m_ask.endsWith(QLatin1Char('?')) || !words.trimmed().endsWith(QLatin1Char('?')))
+        return false;
+    m_askedAgain = true;
+    return true;
 }
 
 bool Loop::planless(const QString &words)
