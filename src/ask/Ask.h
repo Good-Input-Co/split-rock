@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QVariantMap>
 
+#include <functional>
 #include <memory>
 
 namespace splitrock {
@@ -55,6 +56,11 @@ public:
 
     Ask(LocalModel *model, const Setup &setup, QObject *parent = nullptr);
     ~Ask() override;
+
+    // How Core looks at a fault it has repairs for, and says in plain words
+    // what it sees; empty words where it couldn't look.
+    using Look = std::function<void(const QString &area, const std::function<void(const QString &words)> &done)>;
+    void lookWith(const Look &look) { m_look = look; }
 
     bool enabled() const;
     // Whether a bigger question goes straight to Codex where it is signed in:
@@ -124,6 +130,7 @@ private:
 
     LocalModel *m_model;
     Setup m_setup;
+    Look m_look;
     SkillShelf m_shelf;
     Engine m_engine;
     std::unique_ptr<desk::Model> m_client;

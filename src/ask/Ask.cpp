@@ -387,7 +387,26 @@ uint Ask::ask(const QString &question)
             finish({});
             return;
         }
-        begin();
+        // "No sound": Core looks before anyone answers. It needs no model, so
+        // it comes at once, and it says what is so on this computer.
+        const QString area = m_look && !codexOnly() && !desk::Gate::check(m_question) ? desk::faultIn(m_question) : QString();
+        if (area.isEmpty()) {
+            begin();
+            return;
+        }
+        m_look(area, [this, id](const QString &words) {
+            if (m_current != id)
+                return;
+            if (words.isEmpty()) {
+                begin();
+                return;
+            }
+            m_routed = QStringLiteral("looked");
+            m_said = words;
+            m_helpers = {QStringLiteral("fix"), QStringLiteral("changes")};
+            Q_EMIT said(id, m_said);
+            finish({});
+        });
     }, Qt::QueuedConnection);
     return id;
 }
@@ -538,11 +557,12 @@ void Ask::finish(QVariantMap result)
     // An answer isn't the end: every Helper that fits it, and last of all the
     // conversation with Core, which goes on from the same words.
     static const QStringList goesOn{QStringLiteral("answer"), QStringLiteral("card:"), QStringLiteral("skill:"),
-                                    QStringLiteral("tools"), QStringLiteral("handoff:")};
+                                    QStringLiteral("tools"), QStringLiteral("handoff:"), QStringLiteral("looked")};
     const bool answers = std::any_of(goesOn.cbegin(), goesOn.cend(), [this](const QString &how) { return m_routed.startsWith(how); });
     const auto isTrue = [&result](const char *key) { return result.value(QLatin1String(key)).toBool(); };
     if (answers && !isTrue("cancelled") && !isTrue("codexOnly") && !isTrue("needsModel") && result.value(QStringLiteral("problem")).toString().isEmpty()) {
-        m_helpers = desk::waysOn(m_question, m_helpers);
+        if (m_routed != QLatin1String("looked"))
+            m_helpers = desk::waysOn(m_question, m_helpers);
         // The conversation needs a model here, as the answer did.
         if (!m_setup.server.isEmpty() || !m_model->answersWith().isEmpty())
             m_helpers.append(QStringLiteral("talk"));

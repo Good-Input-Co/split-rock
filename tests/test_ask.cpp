@@ -117,6 +117,30 @@ private Q_SLOTS:
         QVERIFY(!result.value(QStringLiteral("handOff")).toBool());
     }
 
+    // "No sound": Core looks and says what it sees, with no model, and there is
+    // more than one way on from it.
+    void looksAtAFaultFirst()
+    {
+        for (const bool model : {true, false}) {
+            Fixture f(model, model);
+            QStringList looked;
+            f.ask->lookWith([&looked](const QString &area, const std::function<void(const QString &)> &done) {
+                looked.append(area);
+                done(area == QLatin1String("sound") ? QStringLiteral("Sound is muted. Core can turn the sound up, and you can undo that.") : QString());
+            });
+            const QVariantMap result = f.answer(QStringLiteral("no sound"));
+            QCOMPARE(looked, QStringList{QStringLiteral("sound")});
+            QCOMPARE(result.value(QStringLiteral("text")).toString(), QStringLiteral("Sound is muted. Core can turn the sound up, and you can undo that."));
+            QCOMPARE(result.value(QStringLiteral("helpers")).toStringList(), QStringList({QStringLiteral("fix"), QStringLiteral("changes")}) + (model ? QStringList{QStringLiteral("talk")} : QStringList()));
+            QVERIFY(f.pretend.asked.isEmpty());
+        }
+        // A look that didn't finish leaves it to the model.
+        Fixture f;
+        f.ask->lookWith([](const QString &, const std::function<void(const QString &)> &done) { done({}); });
+        f.pretend.answers.insert(QStringLiteral("no internet"), QStringLiteral("Try the router."));
+        QCOMPARE(f.answer(QStringLiteral("no internet")).value(QStringLiteral("text")).toString(), QStringLiteral("Try the router."));
+    }
+
     // Each question is asked afresh: none sees the one before it.
     void eachQuestionIsAskedAfresh()
     {

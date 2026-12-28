@@ -561,6 +561,26 @@ private Q_SLOTS:
     // From the Mini's soak, round one: what a buyer met that the desk now
     // puts right.
 
+    // A fault Core can look at itself, and what only sounds like one.
+    void faultsCoreLooksAt()
+    {
+        const auto in = [](const char *words) { return faultIn(QString::fromUtf8(words)); };
+        for (const char *words : {"no sound", "my sound’s gone", "No sound at all from youtube. the volume is up. it was fine yesterday", "I can't hear anything", "the speakers stopped working"})
+            QVERIFY2(in(words) == QLatin1String("sound"), words);
+        for (const char *words : {"wifi keeps dropping every half hour, other devices fine", "My wifi won’t connect", "no internet", "the internet is down and not working"})
+            QVERIFY2(in(words) == QLatin1String("network"), words);
+        for (const char *words : {"bluetooth headphones wont connect, they are sony", "My Bluetooth headphones won't connect", "my headphones keep disconnecting"})
+            QVERIFY2(in(words) == QLatin1String("bluetooth"), words);
+        for (const char *words : {"the printer says offline but its on, its a hp deskjet on the wifi", "it won't print"})
+            QVERIFY2(in(words) == QLatin1String("printing"), words);
+        for (const char *words : {"my second monitor is black", "the other screen doesn't turn on"})
+            QVERIFY2(in(words) == QLatin1String("screens"), words);
+        for (const char *words : {"how do I get my HP printer working, it's on the wifi", "want the screen darker at night, it hurts my eyes", "my laptop screen is cracked in the corner, is that covered by warranty usually",
+                                  "I can't see the mouse pointer on this white screen", "all the writing is tiny on this screen", "turn the sound off", "this thing sounds like a hairdryer", "how do i print just page 3 of a pdf",
+                                  "i forgot my own wifi password, can i see it on the computer since its already connected", "Connect my headphones, they're paired already", "what is a good bluetooth speaker", "make everything dark"})
+            QVERIFY2(in(words).isEmpty(), words);
+    }
+
     // Several ways to solve it, never a wall of them.
     void everyWayOn()
     {

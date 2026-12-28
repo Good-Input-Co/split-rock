@@ -175,6 +175,33 @@ QString helperFor(const QString &question, const QList<std::pair<QString, QStrin
     return {};
 }
 
+QString faultIn(const QString &question)
+{
+    // A fault said of the thing itself. "How do I" asks for steps, and a
+    // screen that is cracked or too bright isn't one Core can look at.
+    static const QString bad = QStringLiteral("(\\b(not|stopped|broke|broken|gone|dead|drops?|dropping|disconnect\\w*|muted|silent|offline|cuts? out|fail\\w*)\\b|\\b(won|doesn|isn|can)['\\x{2019}]?t\\b|"
+                                              "\\b(is|are|went|goes|turned itself) off\\b)");
+    const auto pattern = [](const QString &words) { return QRegularExpression(words, QRegularExpression::CaseInsensitiveOption); };
+    static const QList<std::pair<QString, QRegularExpression>> faults{
+        {QStringLiteral("bluetooth"), pattern(QStringLiteral("\\b(no bluetooth|(bluetooth|headphones|earbuds|airpods|headset)\\b.{0,40}(\\b(won|doesn|can)['\\x{2019}]?t (pair|connect)|\\b(keeps? )?disconnect\\w*)|"
+                                                             "bluetooth\\b.{0,40}%1)").arg(bad))},
+        {QStringLiteral("sound"), pattern(QStringLiteral("\\bno (sound|audio)\\b|\\bcan(no|['\\x{2019}])?t hear (anything|any sound|the (sound|video|music))|\\b(sound|audio|speakers?)\\b(['\\x{2019}]s)?.{0,30}%1|"
+                                                         "\\b(sound|audio|speakers?)['\\x{2019}]s (gone|off|dead)\\b").arg(bad))},
+        {QStringLiteral("printing"), pattern(QStringLiteral("\\b(printer|printing)\\b.{0,40}%1|\\b(can|won)['\\x{2019}]?t print\\b|\\bnothing (prints|comes out of the printer)\\b").arg(bad))},
+        {QStringLiteral("network"), pattern(QStringLiteral("\\bno (wi-?fi|internet)\\b|\\b(wi-?fi|internet)\\b.{0,30}%1|\\bcan(no|['\\x{2019}])?t (get|go) online\\b").arg(bad))},
+        {QStringLiteral("screens"), pattern(QStringLiteral("\\b(second|other|big|external) (screen|monitor|display)\\b.{0,30}(%1|\\b(black|blank|dark)\\b)|\\b(monitor|tv)\\b.{0,20}(\\b(black|blank|no signal)\\b|"
+                                                           "\\b(won|doesn|isn)['\\x{2019}]?t (turn on|come on|show|work|connect))").arg(bad))},
+    };
+    static const QRegularExpression how = pattern(QStringLiteral("\\bhow (do|can|should|would) i\\b|\\bpassword\\b"));
+    if (how.match(question).hasMatch())
+        return {};
+    for (const auto &[area, words] : faults) {
+        if (words.match(question).hasMatch())
+            return area;
+    }
+    return {};
+}
+
 QStringList waysOn(const QString &question, const QStringList &named)
 {
     static const auto pattern = [](const char *words) {

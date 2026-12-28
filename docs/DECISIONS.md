@@ -1874,6 +1874,10 @@ solves a problem the way they want to in that moment: a look by Core, undoing
 it themselves, or having it talked through. Ask used to
 name one Helper and stop there.
 
+A fault Core can look at is looked at first, and the answer is what it saw.
+The model can't see the computer, so it said as much and listed five steps to
+try by hand, a minute later.
+
 Rejected: turning Ask itself into the conversation, since Search closes at a
 tap away and a plan needs a window that stays; a list of every Helper, which
 is what Search already is.

@@ -255,6 +255,9 @@ int main(int argc, char **argv)
     agent::Eyes eyes(sees, &runner);
     agent::ThisComputersHands hands(&eyes, &runner, bus);
     agent::Agent agent(&asking, &model, &eyes, &hands);
+    asking.lookWith([&eyes](const QString &area, const std::function<void(const QString &)> &done) {
+        eyes.fault(area, [done](const Repairs::Look &look) { done(agent::Eyes::faultPlainly(look)); });
+    });
     const agent::KeptJobs kept;
     agent.keepIn(&kept);
     agent::AgentService jobs(&agent, sees.program);

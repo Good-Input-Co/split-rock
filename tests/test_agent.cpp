@@ -701,6 +701,22 @@ private Q_SLOTS:
         }
     }
 
+    // What Ask says of a fault, from what Core saw.
+    void saysAFaultPlainly()
+    {
+        Repairs::Look look;
+        look.area = QStringLiteral("sound");
+        QVERIFY(Eyes::faultPlainly(look).isEmpty());
+        look.whole = true;
+        QCOMPARE(Eyes::faultPlainly(look), QStringLiteral("Core looked at the sound and sees nothing wrong with it. It may be the app you're using, or something that changed lately."));
+        look.problems = {Repairs::Problem{QStringLiteral("muted"), QStringLiteral("Sound is muted."), QString()}};
+        look.offers = {Repairs::Offer{QStringLiteral("sound-on"), {}}};
+        QCOMPARE(Eyes::faultPlainly(look), QStringLiteral("Sound is muted. Core can turn the sound up, and you can undo that."));
+        look.problems = {Repairs::Problem{QStringLiteral("off"), QStringLiteral("It is off."), QStringLiteral("Switch it on.")}};
+        look.offers.clear();
+        QCOMPARE(Eyes::faultPlainly(look), QStringLiteral("It is off. Switch it on."));
+    }
+
     // Nothing here deletes a file, so it isn't offered.
     void offersNoDeleting()
     {

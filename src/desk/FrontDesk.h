@@ -110,6 +110,11 @@ QJsonObject withSkillsOwnUndo(const QJsonObject &card, const QString &skillText)
 // or empty. It needs no model, so it answers before the model is downloaded.
 QString helperFor(const QString &question, const QList<std::pair<QString, QString>> &cards);
 
+// What a plain report of a fault is about, as Fix a problem names it (sound,
+// network, bluetooth, printing or screens), or empty. Core looks there first
+// and answers from what it sees, with no model.
+QString faultIn(const QString &question);
+
 // Every Helper that is a way on from an answer, the ones it named first: a
 // person picks how they want to solve it. At most three.
 QStringList waysOn(const QString &question, const QStringList &named);

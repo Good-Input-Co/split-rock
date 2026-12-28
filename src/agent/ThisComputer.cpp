@@ -267,6 +267,32 @@ QString Eyes::repairInWords(const QString &repair, const QStringList &names)
     return words;
 }
 
+QString Eyes::faultPlainly(const Repairs::Look &look)
+{
+    if (!look.whole)
+        return {};
+    static const QHash<QString, QString> named{{QStringLiteral("sound"), QStringLiteral("the sound")}, {QStringLiteral("network"), QStringLiteral("the Wi-Fi and the internet")},
+                                               {QStringLiteral("bluetooth"), QStringLiteral("Bluetooth")}, {QStringLiteral("printing"), QStringLiteral("printing")},
+                                               {QStringLiteral("screens"), QStringLiteral("the screens")}};
+    // What was read that may be the cause, though it isn't a fault.
+    const QString fact = look.facts.value(0);
+    if (look.problems.isEmpty())
+        return QStringLiteral("Core looked at %1 and sees nothing wrong with it.%2 It may be the app you're using, or something that changed lately.")
+            .arg(named.value(look.area, QStringLiteral("it")), fact.isEmpty() ? QString() : QLatin1Char(' ') + fact);
+    QString words = look.problems.first().words;
+    if (look.problems.size() > 1)
+        words += QLatin1Char(' ') + look.problems.at(1).words;
+    const Repairs::Repair *repair = look.offers.isEmpty() || !look.offers.first().names.isEmpty() ? nullptr : Repairs::find(look.offers.first().repair);
+    if (repair) {
+        const QString does = repair->title.at(0).toLower() + repair->title.mid(1);
+        words += QStringLiteral(" Core can %1%2%3.").arg(does, repair->admin ? QStringLiteral(" with your password") : QString(),
+                                                        repair->undoes ? QStringLiteral(", and you can undo that") : QString());
+    } else if (const QString advice = look.problems.first().advice; !advice.isEmpty()) {
+        words += QLatin1Char(' ') + advice;
+    }
+    return words;
+}
+
 QJsonValue Eyes::faultInWords(const Repairs::Look &look)
 {
     if (!look.whole)

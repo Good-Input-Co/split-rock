@@ -63,6 +63,14 @@ and A question about this computer is answered, not refused):
    yet, such as "help" or a row of keys, and a plain "how do I" ask whose
    answer is a Helper: "how do I update my computer", "how do I uninstall an
    app", "how do I free up space" open that Helper.
+
+   A plain report of a fault, such as "no sound" or "the wifi keeps dropping"
+   (`faultIn`), is looked at before anyone answers. Core reads the sound, the
+   network, Bluetooth, printing or the screens with the look Fix a problem uses
+   (`REPAIRS.md`), and says what is so on this computer: "Sound is muted. Core
+   can turn the sound up, and you can undo that." It changes nothing and needs
+   no model. Fix a problem, What changed and Talk it through follow. `routed`
+   is `looked`. Where the look can't finish, the model answers.
 3. The model sorts the question: an answer, a change and the skill or Helper
    that covers it, or an unsafe ask and its kind. Unsafe is only real harm:
    a scam or a code read out to a caller, a stranger taking control, payment

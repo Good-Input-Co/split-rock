@@ -48,8 +48,14 @@ public:
 
     const Changes &changes() const { return m_changes; }
     const QStringList &mend() const { return m_setup.mend; }
+    // Looks at one area with the program that looks, and reads it as Repairs
+    // does. The eyes hold no Repairs, which could also make one.
+    void fault(const QString &area, const std::function<void(const Repairs::Look &)> &done);
     // What the model is told of a look at what doesn't work.
     static QJsonValue faultInWords(const Repairs::Look &look);
+    // The same for a person, as Ask's answer: what is wrong and what Core can
+    // do about it. Empty where the look didn't finish.
+    static QString faultPlainly(const Repairs::Look &look);
     // The one name a repair takes here, or none.
     static QStringList repairNames(const QVariantMap &args);
     // A repair as the person says yes to it: what it does and its way back.
@@ -73,9 +79,6 @@ private:
     // looked for by the words that say what it is about.
     void findNotes(const QString &words, const std::function<void(const QJsonValue &)> &done);
     void notes(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done);
-    // Looks at one area with the program that looks, and reads it as Repairs
-    // does. The eyes hold no Repairs, which could also make one.
-    void fault(const QString &area, const std::function<void(const Repairs::Look &)> &done);
     void run(const QString &program, const QStringList &arguments, const std::function<void(const QByteArray &)> &done);
     void helperLook(const QStringList &arguments, const std::function<void(const QByteArray &)> &done);
     void history(const std::function<void(const QVariantList &)> &done);
