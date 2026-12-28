@@ -230,7 +230,7 @@
   </action>
   <action id="io.github.carlsonjm.splitrock.admin.package-back">
     <description>Take one part back to an earlier version</description>
-    <message>Your password is needed to take one part back to an earlier version</message>
+    <message>Your password is needed to take one part back to an earlier version. The part and its version are the last words here: $(command_line)</message>
     <icon_name>io.github.carlsonjm.SplitRock</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -242,7 +242,7 @@
   </action>
   <action id="io.github.carlsonjm.splitrock.admin.package-again">
     <description>Put one part in again</description>
-    <message>Your password is needed to put one part in again</message>
+    <message>Your password is needed to put one part in again. The part is the last word here: $(command_line)</message>
     <icon_name>io.github.carlsonjm.SplitRock</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>

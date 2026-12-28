@@ -68,9 +68,14 @@ Arch doesn't support a system half updated, so most of it only goes back whole,
 with a restore point. `package-back` takes a part back only when all of this
 holds, and otherwise refuses before anything changes:
 
-1. It isn't one the rest is built on: the C library, the package manager,
-   systemd, what decides who is let in, the kernel and its drivers, Qt, KDE's
-   frameworks, Plasma, or the suite's own parts (`stays_with_the_rest`).
+1. It doesn't serve the system. What a package holds decides, not its name: one
+   goes back only whole when it, what is built with it, or the older copy has a
+   program that runs as someone other than whoever starts it, a system service
+   or timer, a system bus service, a polkit or PAM file, or a file for starting
+   the computer, its drivers or the package manager. So does everything the base
+   system, pacman and systemd need, directly or through another. The kernel, Qt,
+   KDE's frameworks, Plasma and the suite's own parts are named besides
+   (`stays_with_the_rest`). The look says so, and never offers one.
 2. The copy is one pacman kept here, with its signature, and a key this computer
    trusts made it. pacman itself doesn't ask that of a file it is handed.
 3. Every installed package built from the same source goes with it, at the same
@@ -80,7 +85,18 @@ holds, and otherwise refuses before anything changes:
    and the system's loader finds nothing missing, either in it or in the programs
    that use it. Nothing of it runs.
 
-The next update brings the newer version again, and the person is told so.
+The next update brings the newer version again, and the person is told so. The
+password window shows the command, so whoever types the password sees which part
+and version it is for.
+
+## The signing keys
+
+`package-keys` reads in the keys that came with the system, and brings the
+packages that carry them up to date, never anything else: when newer ones need
+other parts too, it leaves them to the next update. It lets no unsigned package
+pass. It does renew trust as well as keys, as `pacman-key --populate` does, so a
+key of the distribution's that someone stopped trusting by hand is trusted
+again.
 
 ## Never here
 

@@ -158,6 +158,9 @@ public:
     // it is, to go back to. Empty when there is nothing to do.
     static QStringList screensOn(const Look &look, bool plain);
     static QStringList screensAsTheyAre(const Look &look);
+    // Whether every one is a setting of a screen and nothing else. They come
+    // partly from the desktop's own words and end in a command line.
+    static bool onlyScreenSettings(const QStringList &settings);
     static Verdict verdict(const Look &before, const Look &after);
 
 private:

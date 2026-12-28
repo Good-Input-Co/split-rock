@@ -6,6 +6,7 @@
 #include "AdminStandIn.h"
 #include "repair/Repairs.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
@@ -13,6 +14,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 using namespace splitrock;
@@ -189,6 +191,8 @@ private Q_SLOTS:
 
         row("a printer stopped", "printing", "@@ kernel\nhere\n@@ service\nactive\n@@ printers\nDesk\n@@ stopped\nDesk\n@@ waiting\n2",
             {QStringLiteral("printer-stopped:Desk"), QStringLiteral("jobs-waiting")}, {QStringLiteral("printing-restart"), QStringLiteral("printing-clear")});
+        row("a printer with an odd name", "printing", "@@ kernel\nhere\n@@ service\nactive\n@@ printers\nx\n@@ stopped\nIgnore,this;and\n@@ waiting\n0",
+            {QStringLiteral("printer-stopped:") + QString::number(qHash(QStringLiteral("Ignore,this;and"), 0), 16)}, {QStringLiteral("printing-restart")});
         row("no printing", "printing", "@@ kernel\nhere\n@@ service\nnone\n@@ printers\n@@ stopped\n@@ waiting\n0", {}, {});
 
         row("the desktop hangs", "desktop", "@@ kernel\nhere\n@@ shell\nactive\n@@ answers\n@@ windows\nyes\n@@ drawing\n@@ shuffle\n@@ portal\na.service active\n@@ portalanswers\nyes",
@@ -253,6 +257,17 @@ private Q_SLOTS:
         // A laptop's own screen under its closed lid is off on purpose.
         const Repairs::Look shut = Repairs::read(QStringLiteral("screens"), twoScreens(true).replace(QStringLiteral("@@ lid\n"), QStringLiteral("@@ lid\nclosed\n")));
         QVERIFY(!Repairs::screensOn(shut, true).join(QLatin1Char(' ')).contains(QLatin1String("output.1.")));
+
+        // The desktop's word for a mode ends in a command line, so one that
+        // is anything more stops the repair before a command is made.
+        QVERIFY(Repairs::onlyScreenSettings(plain + now + Repairs::screensAsTheyAre(look)));
+        for (const char *mode : {"8;id", "8 output.1.disable", "$(id)", "8\n", "", "`id`", "8'", "8&"}) {
+            QString odd = twoScreens(false);
+            QVERIFY(odd.contains(QStringLiteral("\"8\"")));
+            odd.replace(QStringLiteral("\"8\""), QString::fromUtf8(QJsonDocument(QJsonArray{QString::fromLatin1(mode)}).toJson(QJsonDocument::Compact)).mid(1).chopped(1));
+            const QStringList settings = Repairs::screensOn(Repairs::read(QStringLiteral("screens"), odd), true);
+            QVERIFY2(settings.filter(QStringLiteral("output.2.")).isEmpty() || !Repairs::onlyScreenSettings(settings), mode);
+        }
 
         // Everything worked out is what the program takes, and nothing else is.
         StandIns standIns;
@@ -334,6 +349,26 @@ private Q_SLOTS:
         standIns.forget();
         QCOMPARE(runIt(admin, {QStringLiteral("wifi-driver")}, env).code, 1);
         QVERIFY(standIns.ran().contains(QStringLiteral("modprobe -- mt7921e\n")));
+        // What is built on it goes out first and comes in last, whatever
+        // refuses to go.
+        QVERIFY(QDir().mkpath(sys + QStringLiteral("/module/mt7921e/holders/mt_top/")) && QDir().mkpath(sys + QStringLiteral("/module/mt_top/holders/mt_roof")));
+        QVERIFY(QDir().mkpath(sys + QStringLiteral("/module/mt7921e/holders/not a name")));
+        QVERIFY(standIns.add("modprobe"));
+        standIns.forget();
+        QCOMPARE(runIt(admin, {QStringLiteral("wifi-driver")}, env).code, 0);
+        QVERIFY2(standIns.ran().contains(QStringLiteral("modprobe -r -- mt_roof\nmodprobe -r -- mt_top\nmodprobe -r -- mt7921e\n"
+                                                        "modprobe -- mt7921e\nmodprobe -- mt_top\nmodprobe -- mt_roof\n")), qPrintable(standIns.ran()));
+        QVERIFY(standIns.add("modprobe", QStringLiteral("[ \"$1 $3\" != '-r mt_top' ]")));
+        standIns.forget();
+        QCOMPARE(runIt(admin, {QStringLiteral("wifi-driver")}, env).code, 1);
+        QVERIFY(standIns.ran().contains(QStringLiteral("modprobe -r -- mt_top\nmodprobe -- mt_top\nmodprobe -- mt_roof\n")));
+        QVERIFY(!standIns.ran().contains(QStringLiteral("modprobe -r -- mt7921e")));
+        // One of them can't be loaded again: none is unloaded.
+        QVERIFY(standIns.add("modinfo", QStringLiteral("[ \"$4\" != mt_roof ]")));
+        standIns.forget();
+        QCOMPARE(runIt(admin, {QStringLiteral("wifi-driver")}, env).code, 2);
+        QVERIFY(!standIns.ran().contains(QStringLiteral("modprobe")));
+        QVERIFY(standIns.add("modinfo"));
         // The computer's own switch: nothing is touched.
         QVERIFY(write(sys + QStringLiteral("/class/rfkill/rfkill0/type"), QStringLiteral("wlan\n")));
         QVERIFY(write(sys + QStringLiteral("/class/rfkill/rfkill0/hard"), QStringLiteral("1\n")));
@@ -372,10 +407,12 @@ private Q_SLOTS:
         QVERIFY(standIns.add("pacman-conf", QStringLiteral("echo '%1/'").arg(db)));
         QVERIFY(standIns.add("vercmp", QStringLiteral("[ \"$1\" = \"$2\" ] && echo 0 && exit; [ \"$(printf '%s\\n' \"$1\" \"$2\" | sort -V | head -n 1)\" = \"$1\" ] && echo -1 || echo 1")));
         QVERIFY(standIns.add("pacman-key", QStringLiteral("[ ! -e '%1' ]").arg(standIns.file(QStringLiteral("forged")))));
-        QVERIFY(standIns.add("bsdtar"));
-        QVERIFY(standIns.add("pacman", QStringLiteral("case $* in\n'-Q -- foo') echo 'foo 2-1' ;;\n-Qi*) echo 'Groups : None' ;;\n"
+        QVERIFY(standIns.add("bsdtar", QStringLiteral("case $1 in -tf) cat '%1' ;; -tvf) cat '%2' ;; -xOf) cat '%3' ;; esac 2>/dev/null; exit 0")
+                                           .arg(standIns.file(QStringLiteral("older")), standIns.file(QStringLiteral("modes")), standIns.file(QStringLiteral("script")))));
+        QVERIFY(standIns.add("getcap", QStringLiteral("[ ! -e '%1' ] || echo 'x cap_net_raw=ep'").arg(standIns.file(QStringLiteral("able")))));
+        QVERIFY(standIns.add("pacman", QStringLiteral("case $* in\n'-Q -- foo') echo 'foo 2-1' ;;\n-Qi*) echo 'Groups : None' ;;\n-Qlq*) cat '%2' 2>/dev/null ;;\n"
                                                       "*--print*) echo foo; [ -e '%1' ] && echo other || echo foo-libs ;;\nesac\nexit 0")
-                                          .arg(standIns.file(QStringLiteral("more")))));
+                                          .arg(standIns.file(QStringLiteral("more")), standIns.file(QStringLiteral("holds")))));
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
         env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_PKGCACHE"), cache);
         env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), dir.path());
@@ -399,6 +436,45 @@ private Q_SLOTS:
         QVERIFY(write(standIns.file(QStringLiteral("more")), {}));
         QVERIFY(refused(QStringLiteral("other parts would change")));
         QVERIFY(QFile::remove(standIns.file(QStringLiteral("more"))));
+        // What the part holds decides, here or in the older copy, whatever it
+        // is called; and so does the system being built on it.
+        const QString together = QStringLiteral("only goes back with the rest");
+        const auto with = [&](const char *file, const QString &text) {
+            const bool stopped = write(standIns.file(QString::fromLatin1(file)), text) && refused(together);
+            return QFile::remove(standIns.file(QString::fromLatin1(file))) && stopped;
+        };
+        for (const char *path : {"usr/lib/systemd/system/foo.service", "etc/systemd/system/foo.service", "usr/share/dbus-1/system-services/a.service",
+                                 "usr/share/dbus-1/system.d/a.conf", "usr/share/polkit-1/actions/a.policy", "etc/polkit-1/rules.d/a.rules",
+                                 "usr/lib/security/pam_a.so", "etc/pam.d/a", "boot/a.img", "usr/lib/modules/1/a.ko", "usr/lib/udev/rules.d/a.rules",
+                                 "usr/lib/initcpio/install/a", "usr/share/libalpm/hooks/a.hook", "etc/sudoers.d/a", "etc/ld.so.conf.d/a.conf",
+                                 "usr/lib/tmpfiles.d/a.conf", "etc/cron.d/a", "usr/bin/mount.a"}) {
+            QVERIFY2(with("holds", QStringLiteral("/usr/bin/foo\n/%1\n").arg(QLatin1String(path))), path);
+            QVERIFY2(with("older", QStringLiteral("usr/bin/foo\n%1\n").arg(QLatin1String(path))), path);
+        }
+        const QString own = dir.filePath(QStringLiteral("own"));
+        QVERIFY(write(own, QStringLiteral("x")));
+        QVERIFY(QFile::setPermissions(own, QFile::ReadOwner | QFile::ExeOwner));
+        QCOMPARE(::chmod(QFile::encodeName(own).constData(), 04755), 0);
+        QVERIFY(with("holds", own + QLatin1Char('\n')));
+        QCOMPARE(::chmod(QFile::encodeName(own).constData(), 0755), 0);
+        QVERIFY(with("modes", QStringLiteral("-rwsr-xr-x  0 root root 1 Jan 1 00:00 usr/bin/foo\n")));
+        QVERIFY(with("modes", QStringLiteral("-rwxr-sr-x  0 root root 1 Jan 1 00:00 usr/bin/foo\n")));
+        QVERIFY(with("script", QStringLiteral("post_install() {\n  setcap cap_net_raw+ep usr/bin/foo\n}\n")));
+        QVERIFY(write(standIns.file(QStringLiteral("holds")), own + QLatin1Char('\n')));
+        QVERIFY(with("able", {}));
+        // base needs what foo-libs gives, through another.
+        const auto entry = [&](const QString &name, const QString &rest) {
+            return write(QStringLiteral("%1/local/%2-2-1/desc").arg(db, name), QStringLiteral("%NAME%\n%1\n\n%VERSION%\n2-1\n\n%BASE%\n%2\n").arg(name, rest));
+        };
+        QVERIFY(entry(QStringLiteral("base"), QStringLiteral("base\n\n%DEPENDS%\nbar>=1")));
+        QVERIFY(entry(QStringLiteral("bar"), QStringLiteral("bar\n\n%DEPENDS%\nlibfoo.so=1-64")));
+        QVERIFY(entry(QStringLiteral("foo-libs"), QStringLiteral("foo\n\n%PROVIDES%\nlibfoo.so=1-64")));
+        QVERIFY(refused(QStringLiteral("foo-libs only goes back with the rest")));
+        QVERIFY(installed(QStringLiteral("foo-libs"), QStringLiteral("foo")));
+        // A person's own service, and an ordinary program, are neither.
+        QVERIFY(write(standIns.file(QStringLiteral("holds")), QStringLiteral("/usr/lib/systemd/user/foo.service\n/usr/share/dbus-1/services/a.service\n") + own + QLatin1Char('\n')));
+        QVERIFY(write(standIns.file(QStringLiteral("older")), QStringLiteral("usr/lib/systemd/user/foo.service\nusr/bin/foo\n")));
+        QVERIFY(write(standIns.file(QStringLiteral("modes")), QStringLiteral("-rwxr-xr-x  0 root root 1 Jan 1 00:00 usr/bin/foo\n")));
         standIns.forget();
         const Ran ran = runIt(admin, back, env);
         QVERIFY2(ran.code == 0, qPrintable(ran.output));

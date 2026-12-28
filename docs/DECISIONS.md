@@ -1931,13 +1931,18 @@ wrong after, when nothing looked wrong before either.
 `package-back` takes one package back only from a signed copy kept on this
 computer, together with what was built with it, and only when neither it nor what
 uses it would miss anything. The system's core, the kernel, Qt and Plasma go back
-only whole, with a restore point.
+only whole, with a restore point, and so does whatever runs as the administrator
+or guards it, judged by what the package holds.
 
 Why: one bad part after an update is common, and going back whole gives up every
 other fix with it. But a part taken back alone can stop others from opening, and
 that is found out later, by someone who no longer remembers why.
 
-Rejected: fetching old versions from the internet, which widens where software
+An older service or an older program that runs as the administrator can also
+bring back a hole an update closed.
+
+Rejected: a list of names alone, which missed the package that mounts drives, the
+print service and remote sign-in; fetching old versions from the internet, which widens where software
 comes from; going back without checking what uses it, as pacman allows; and
 holding the part back from later updates, which leaves the system half updated
 for good.

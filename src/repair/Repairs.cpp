@@ -244,10 +244,16 @@ void readPrinting(const Sections &s, Look &look)
         problem(look, QStringLiteral("printing-stopped"), QStringLiteral("The print service isn't running."));
     else if (nothing(s, "printers"))
         look.facts.append(QStringLiteral("No printer is added to this computer."));
-    for (const QString &printer : s.value(QStringLiteral("stopped")))
-        problem(look, QStringLiteral("printer-stopped:") + printer,
-                QStringLiteral("%1 was stopped after something went wrong, and it stays stopped until it's told to go on.").arg(printer),
+    // A printer's name is whatever was typed when it was added, and these words
+    // may be read aloud or handed on: only one that is plainly a name is said.
+    static const QRegularExpression name(QStringLiteral("\\A[A-Za-z0-9._-]{1,48}\\z"));
+    for (const QString &printer : s.value(QStringLiteral("stopped"))) {
+        const bool plain = name.match(printer).hasMatch();
+        problem(look, QStringLiteral("printer-stopped:") + (plain ? printer : QString::number(qHash(printer, 0), 16)),
+                QStringLiteral("%1 was stopped after something went wrong, and it stays stopped until it's told to go on.")
+                    .arg(plain ? QStringLiteral("The printer “%1”").arg(printer) : QStringLiteral("A printer")),
                 QStringLiteral("Check that the printer is on, has paper and is connected."));
+    }
     const int waiting = s.value(QStringLiteral("waiting")).value(0).toInt();
     if (waiting > 0)
         problem(look, QStringLiteral("jobs-waiting"),
@@ -715,6 +721,14 @@ QStringList Repairs::screensAsTheyAre(const Look &look)
     return settings;
 }
 
+bool Repairs::onlyScreenSettings(const QStringList &settings)
+{
+    static const QRegularExpression one(QStringLiteral(
+        "\\Aoutput\\.[0-9]+\\.(?:enable|disable|mode\\.[0-9A-Za-z@x_-]+|position\\.-?[0-9]+,-?[0-9]+|scale\\.[0-9]+(?:\\.[0-9]+)?"
+        "|priority\\.[0-9]+|rotation\\.(?:none|left|right|inverted)|mirror\\.(?:none|[0-9]+))\\z"));
+    return std::all_of(settings.cbegin(), settings.cend(), [](const QString &setting) { return one.match(setting).hasMatch(); });
+}
+
 Repairs::Verdict Repairs::verdict(const Look &before, const Look &after)
 {
     if (!before.whole || !after.whole)
@@ -827,10 +841,13 @@ void Repairs::start()
     const QString mend = m_mend.join(QLatin1Char(' '));
     if (r.area == QLatin1String("screens")) {
         const QStringList settings = screensOn(m_job->outcome.before, r.id == QLatin1String("screens-reset"));
+        const QStringList before = screensAsTheyAre(m_job->outcome.before);
         if (settings.isEmpty())
             return end(Verdict::NotMade, QStringLiteral("There was no screen to turn on, so nothing was changed."));
+        if (!onlyScreenSettings(settings + before))
+            return end(Verdict::NotMade, QStringLiteral("The desktop described a screen in a way this repair doesn't know, so nothing was changed."));
         change.command = mend + QStringLiteral(" screens ") + settings.join(QLatin1Char(' '));
-        change.undo = mend + QStringLiteral(" screens ") + screensAsTheyAre(m_job->outcome.before).join(QLatin1Char(' '));
+        change.undo = mend + QStringLiteral(" screens ") + before.join(QLatin1Char(' '));
     } else {
         change.command = QStringLiteral("%1 %2").arg(mend, r.id);
         if (r.undoes) {

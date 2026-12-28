@@ -712,26 +712,49 @@ wifi_drivers() {
     } 2>/dev/null | sed -n 's|.*/module/\([A-Za-z0-9_]*\)$|\1|p' | sort -u
 }
 
+# A driver after every other that is built on it, which must go first: Intel's
+# iwlwifi can't be unloaded while iwlmvm holds it.
+held_by() {
+    for holder in "$sys/module/$1/holders"/*; do
+        [ -e "$holder" ] || continue
+        holder=${holder##*/}
+        case $holder in *[!A-Za-z0-9_]*) continue ;; esac
+        (held_by "$holder")
+    done
+    printf '%s\n' "$1"
+}
+
 # Unloads one driver and loads it again. Never unloads one that couldn't be
 # loaded after, as when an update replaced the running kernel's drivers and the
 # computer wasn't restarted since: then only a restart helps.
 load_again() {
-    [ -d "$modules/$(uname -r)" ] && modinfo -F filename -- "$1" >/dev/null 2>&1 || refuse "restart first: the drivers for the running kernel are gone"
+    [ -d "$modules/$(uname -r)" ] || refuse "restart first: the drivers for the running kernel are gone"
+    out=$(held_by "$1" | awk '!seen[$0]++')
+    for one in $out; do
+        modinfo -F filename -- "$one" >/dev/null 2>&1 || refuse "restart first: the drivers for the running kernel are gone"
+    done
     trap '' HUP PIPE INT TERM
-    modprobe -r -- "$1"
-    unloaded=$?
-    modprobe -- "$1"
-    loaded=$?
+    unloaded=0
+    in=
+    for one in $out; do
+        in="$one $in"
+        modprobe -r -- "$one" || { unloaded=1; break; }
+    done
+    loaded=0
+    for one in $in; do
+        modprobe -- "$one" || loaded=1
+    done
     trap - HUP PIPE INT TERM
     [ $unloaded -eq 0 ] && [ $loaded -eq 0 ]
 }
 
-# Starts a service again, and says what it said when it won't.
+# Starts a service again. What it said when it won't is the journal's, which
+# not everyone may read, so only how it ended is passed on.
 again() {
     systemctl cat -- "$1" >/dev/null 2>&1 || refuse "$1 isn't on this computer"
     systemctl reset-failed -- "$1" 2>/dev/null
     systemctl restart -- "$1" && systemctl is-active --quiet -- "$1" && return 0
-    journalctl -u "$1" -n 12 -o cat --no-pager -q
+    echo "split-rock-admin: $1 didn't start: $(systemctl show -p Result --value -- "$1" 2>/dev/null)"
     return 1
 }
 
@@ -744,17 +767,73 @@ resume_printers() {
     return 0
 }
 
+# What the system can't do without: everything the base system, the package
+# manager and systemd need, directly or through another, one name a line.
+built_on() {
+    awk '
+        function plain(name) { sub(/[<>=].*/, "", name); return name }
+        FNR == 1 { part = name = "" }
+        /^%.*%$/ { part = $0; next }
+        $0 == "" { part = ""; next }
+        part == "%NAME%" { name = $0; gives[name] = gives[name] " " name }
+        part == "%PROVIDES%" { gives[plain($0)] = gives[plain($0)] " " name }
+        part == "%DEPENDS%" { needs[name] = needs[name] " " plain($0) }
+        END {
+            count = split("base pacman systemd", next_ones, " ")
+            for (i = 1; i <= count; i++) {
+                many = split(gives[next_ones[i]], givers, " ")
+                for (j = 1; j <= many; j++) {
+                    if (givers[j] in seen) continue
+                    seen[givers[j]] = 1
+                    print givers[j]
+                    more = split(needs[givers[j]], wanted, " ")
+                    for (k = 1; k <= more; k++) next_ones[++count] = wanted[k]
+                }
+            }
+        }' "$(package_db)"/local/*/desc 2>/dev/null
+}
+
+# Whether any of the paths given, one a line, is something the system itself
+# runs or reads as the administrator, or starts the computer with. An older one
+# may bring back a hole that was closed, or not fit the newer kernel and systemd.
+runs_the_system() {
+    sed 's|^\./||; s|^/||' | grep -vE '^(usr/lib|etc)/systemd/user' | grep -qE \
+        -e '^(usr/lib|etc)/systemd/' -e '^(usr/share|etc)/dbus-1/system' -e '^(usr/share|etc|usr/lib)/polkit-1/' \
+        -e '^usr/lib/(security|pam\.d|modules|modprobe\.d|modules-load\.d|initcpio|dracut|kernel|udev|sysctl\.d|tmpfiles\.d|sysusers\.d|binfmt\.d)/.' \
+        -e '^etc/(pam\.d|security|sudoers|udev|modprobe\.d|modules-load\.d|mkinitcpio|sysctl|tmpfiles\.d|cron|pacman|ld\.so|ssh)' \
+        -e '^(boot|efi|usr/share/libalpm|usr/lib/firmware/.*-ucode)/.' -e '^usr/bin/(mount|umount|fsck|mkfs)\.'
+}
+
+# Whether an installed package, or the file of an earlier one, holds a program
+# that runs as someone other than whoever starts it, or runs the system.
+serves_the_system() {
+    pacman -Qlq -- "$1" 2>/dev/null | runs_the_system && return 0
+    pacman -Qlq -- "$1" 2>/dev/null | grep -v '/$' | tr '\n' '\0' | xargs -0 -r sh -c '
+        find "$@" -maxdepth 0 -type f -perm /6000 2>/dev/null
+        getcap -- "$@" 2>/dev/null' sh | grep -q .
+}
+kept_one_serves() {
+    bsdtar -tf "$1" 2>/dev/null | runs_the_system && return 0
+    bsdtar -tvf "$1" 2>/dev/null | grep -qiE '^-[rwx-]*s' && return 0
+    bsdtar -xOf "$1" .INSTALL 2>/dev/null | grep -qE 'setcap|chmod +([0-7]?[2-7][0-7]{3}|[ugoa]*[+=][rwx]*s)'
+}
+
 # Why a package can't go back to an earlier version without the rest: what
 # everything else is built on, the kernel with its drivers, the desktop, whose
-# parts only work together, the suite's own, and what decides who is let in.
-# Those go back with a restore point, whole. Nothing for any other.
+# parts only work together, the suite's own, what decides who is let in, and
+# whatever runs as the administrator. Those go back with a restore point,
+# whole. Nothing for any other. The names are only a floor: what a package
+# holds and what is built on it decide.
 stays_with_the_rest() {
     case $1 in
-        linux-firmware*) return 1 ;;
+        linux-firmware*) ;;
         glibc|gcc-libs|libgcc|libstdc++|filesystem|base|bash|coreutils|pacman|pacman-*|*-keyring|systemd*|openssl|dbus*|polkit*|sudo|pam*|shadow|ca-certificates*|linux|linux-*|nvidia*|mkinitcpio*|dracut|limine*|grub|snapper|btrfs-progs|qt6-*|kf6*|plasma*|libplasma|kwin*|kadunce|tettegouche|temperance|gooseberry|split-rock*|shuffle*|inputos*|cachyos-*)
             return 0 ;;
     esac
-    pacman -Qi -- "$1" 2>/dev/null | sed -n 's/^Groups *: //p' | tr -s ' ' '\n' | grep -qxE 'plasma|kf6|qt6'
+    base=${base:-$(built_on)}
+    printf '%s\n' "$base" | grep -qxF -- "$1" && return 0
+    LC_ALL=C pacman -Qi -- "$1" 2>/dev/null | sed -n 's/^Groups *: //p' | tr -s ' ' '\n' | grep -qxE 'plasma|kf6|qt6' && return 0
+    serves_the_system "$1"
 }
 
 package_db() {
@@ -826,13 +905,18 @@ named_libraries() {
     sed -n 's|^.*usr/lib/\(lib[^/]*\.so\.[0-9][0-9]*\)$|\1|p' | sort -u
 }
 
+# The folders a run that was killed left behind.
+clear_asides() {
+    find /var/tmp -mindepth 1 -maxdepth 1 -type d \( -name 'split-rock-check-??????' -o -name 'split-rock-keys-??????' \) \
+        -user "$(id -u)" -mmin +60 -exec rm -rf -- {} + 2>/dev/null
+}
+
 # Unpacks packages to one side and stops where the older ones wouldn't work
 # here, or what uses them wouldn't work with them. Nothing of them runs.
 check_goes_back() {
     asked=$1
     shift
-    find /var/tmp -mindepth 1 -maxdepth 1 -type d -name 'split-rock-check-??????' -user "$(id -u)" -mmin +60 \
-        -exec rm -rf -- {} + 2>/dev/null
+    clear_asides
     apart=$(mktemp -d /var/tmp/split-rock-check-XXXXXX) || refuse "no room to check $asked"
     trap 'rm -rf -- "$apart"' EXIT
     trap 'exit 1' HUP INT TERM PIPE
@@ -1259,6 +1343,7 @@ package-back)
         stays_with_the_rest "$p" && refuse "$p only goes back with the rest of the system"
         f=$(kept_file "$p" "$version") || refuse "no copy of $p $version is kept here"
         pacman-key --verify "$f.sig" "$f" >/dev/null 2>&1 || refuse "the copy of $p $version isn't signed by anyone this computer trusts"
+        kept_one_serves "$f" && refuse "$p $version only goes back with the rest of the system"
         set -- "$@" "$f"
     done
     # These and nothing with them, and nothing that needs the newer ones.
@@ -1294,6 +1379,7 @@ package-keys)
     [ $# -eq 2 ] && is_name "$1" && is_snap "$2" || refuse "package-keys takes a name and 0 or 1"
     not_inside
     check_clock
+    clear_asides
     # The keys that came with the system are read in again, then the packages
     # that carry them are brought up to date by themselves, which is safe as
     # nothing is built on them. Their lists are fetched to one side, so the
@@ -1317,6 +1403,12 @@ package-keys)
             [ "${new%% *}" = "$one" ] && [ "$(vercmp "${new#* }" "$(pacman -Q -- "$one" | cut -d" " -f2)")" -gt 0 ] && set -- "$@" "$one"
         done
         [ $# -gt 0 ] || exit 0
+        # These and nothing they newly need: that would be half an update.
+        plan=$(pacman -Sp --dbpath "$aside" --noconfirm --print-format "%n" -- "$@") || exit 1
+        if [ "$(printf "%s\n" "$plan" | sort)" != "$(printf "%s\n" "$@" | sort)" ]; then
+            echo "split-rock-admin: the newer keys need other parts too, so they come with the next update"
+            exit 0
+        fi
         pacman -Sw --dbpath "$aside" --noconfirm --noprogressbar --color never -- "$@" || exit 1
         files=$(pacman -Sp --dbpath "$aside" --noconfirm --print-format "%l" -- "$@" | sed -n "s|^file://||p")
         [ -n "$files" ] || exit 1
