@@ -74,6 +74,14 @@ public:
     }
     // Whether the last thing they read was a question to them.
     bool asked() const { return !m_all.isEmpty() && m_all.last().heard.trimmed().endsWith(QLatin1Char('?')); }
+    // What they read in answer, the latest first.
+    QStringList answers() const
+    {
+        QStringList all;
+        for (const Exchange &each : m_all)
+            all.prepend(each.heard);
+        return all;
+    }
     // Everything said and heard, a line for each.
     QString whole() const;
     // The person's own last words, and these.

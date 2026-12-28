@@ -152,9 +152,12 @@ QString betweenTimes(const QString &said, const QString &found)
             from = from % 720 + 720;
         if (to == from)
             continue;
-        lines.append(QStringLiteral("From %1 to %2 is %3.").arg(clock(qMin(from, to)), clock(qMax(from, to)), lengthInWords(qAbs(to - from))));
-        if (takes == 0 || to < from)
+        // Both sums at once, and a small model writes the first as how long it
+        // takes.
+        if (takes == 0 || to < from) {
+            lines.append(QStringLiteral("From %1 to %2 is %3.").arg(clock(qMin(from, to)), clock(qMax(from, to)), lengthInWords(qAbs(to - from))));
             continue;
+        }
         const int left = to - from - takes;
         lines.append(QStringLiteral("If it takes %1, leaving at %2 is %3 %4.").arg(lengthInWords(takes), clock(from),
                      left == 0 ? QStringLiteral("exactly in time for") : lengthInWords(qAbs(left)) + (left > 0 ? QStringLiteral(" early for") : QStringLiteral(" too late for")), clock(to)));
@@ -704,8 +707,17 @@ void Loop::lookFirst()
             const QString looked = QStringLiteral("looked at the computer first");
             const QString notes = QStringLiteral("looked in their notes");
             // From the note that was read whole, not from others beside it.
-            if (const QString apart = betweenTimes(m_talk.lately(m_ask), near->filter(QStringLiteral("tool=\"notes_read\"")).join(QLatin1Char('\n'))); !apart.isEmpty())
-                near->append(QStringLiteral("(Core worked it out) ") + apart);
+            QString apart = betweenTimes(m_talk.lately(m_ask), near->filter(QStringLiteral("tool=\"notes_read\"")).join(QLatin1Char('\n')));
+            const bool nearest = !apart.isEmpty();
+            // "About an hour" names no note: the time they were told stands. It
+            // goes further back, or "put all that in a note" means the sum.
+            for (const QStringList told = m_talk.answers(); const QString &one : told) {
+                if (!apart.isEmpty())
+                    break;
+                apart = betweenTimes(m_talk.lately(m_ask), one);
+            }
+            if (!apart.isEmpty())
+                (nearest ? near : seen)->append(QStringLiteral("(Core worked it out) ") + apart);
             content = before(notes, *near, content);
             if (m_talk.isEmpty() || m_messages.size() < 2) {
                 content = before(looked, *seen, content);

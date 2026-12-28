@@ -830,6 +830,21 @@ private Q_SLOTS:
         QVERIFY(!told("Can I make the ferry if I leave at 9?", "Ferry, 12 seats, 3.50 each").contains(said));
     }
 
+    // The last words name no note, and the time they were told still counts.
+    void theTimeTheyWereToldStands()
+    {
+        Table t({finish("answered", "Yes.")});
+        Talk talk;
+        talk.add({QStringLiteral("When is the ferry?"), QStringLiteral("At 10:15 AM on Friday."), {}});
+        talk.add({QStringLiteral("Is that enough if I leave at 9?"), QStringLiteral("How long does it take?"), {}});
+        t.job.start(1, QStringLiteral("About an hour"), {}, talk);
+        const QString all = QString::fromUtf8(QJsonDocument(t.model.heard.value(0)).toJson());
+        QVERIFY2(all.contains(QStringLiteral("If it takes 1 hour, leaving at 9:00 is 15 minutes early for 10:15.")), qPrintable(all));
+        QVERIFY(!all.contains(QStringLiteral("is 1 hour and 15 minutes")));
+        // Not beside their words, or "put all that in a note" means the sum.
+        QVERIFY(!t.model.last().contains(QStringLiteral("If it takes")));
+    }
+
     // Made, and no help: never told as if it had done what was asked.
     void aRepairThatDidntHelpIsNotDone()
     {
