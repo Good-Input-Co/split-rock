@@ -149,6 +149,8 @@ private:
     // person, before it had looked at anything.
     bool unlooked(const QString &words);
     bool offers(const QString &words);
+    // Moving again what the person just had put back.
+    QString justPutBack(const Step &step) const;
     // It speaks of a plan, and there is none: sent back once.
     bool planless(const QString &words);
     // Said once: what Core turned down and the model never made good.

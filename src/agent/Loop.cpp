@@ -54,8 +54,8 @@ const QString Offered = QStringLiteral(
     "of you, then show_plan. If none can, say the same answer again without the offer.");
 
 const QString NoPlan = QStringLiteral(
-    "There is no plan: the person sees nothing to say yes to. Call the tools for the changes they want now, then show_plan. If they "
-    "want none, say what you mean without speaking of a plan.");
+    "There is no plan, and nothing was opened: the person sees nothing to say yes to. Call the tools for the changes they want now, then show_plan. If they "
+    "want none, say what you mean without speaking of a plan or a window.");
 
 // "Here's the plan", with none to show: at the start, or all there is.
 const QRegularExpression &aPlan(bool alone)
@@ -64,6 +64,13 @@ const QRegularExpression &aPlan(bool alone)
     static const QRegularExpression starts(here + QStringLiteral("\\b"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression all(here + QStringLiteral("( now| again)?\\W*\\Z"), QRegularExpression::CaseInsensitiveOption);
     return alone ? all : starts;
+}
+
+// "The Free up space Helper is open", when no yes opened it.
+const QRegularExpression &isOpen()
+{
+    static const QRegularExpression words(QStringLiteral("\\b(helper|window)( now)? is( now| already)? open\\b"), QRegularExpression::CaseInsensitiveOption);
+    return words;
 }
 
 // The times of day in a text, in minutes, and whether each could as well be
@@ -177,7 +184,7 @@ bool saysDone(const QString &words)
     static const QRegularExpression asks(QStringLiteral("\\b(should|shall|can|could|may|do|would|want|which|what|how)\\b[^.?!\\n]*\\?"),
                                          QRegularExpression::CaseInsensitiveOption);
     const QString told = QString(words).remove(asks);
-    return desk::claimsDone(told) || did.match(told).hasMatch();
+    return desk::claimsDone(told) || did.match(told).hasMatch() || isOpen().match(told).hasMatch();
 }
 
 QStringList sentencesOf(const QString &words)
@@ -186,15 +193,17 @@ QStringList sentencesOf(const QString &words)
     return words.trimmed().split(between, Qt::SkipEmptyParts);
 }
 
+QSet<QString> wordsOf(const QString &text);
+
 // What may stand above a plan nobody has said yes to: what was found. Never
 // that something is done, never a promise of what a yes would do or how safe
 // it is, which are Core's to say, and nothing that presses or points
 // elsewhere: a note can put words in a model's mouth.
-QString aboveThePlan(const QString &words)
+QString aboveThePlan(const QString &words, const QString &ask)
 {
     static const QRegularExpression promise(
         QStringLiteral("\\b(safe(ly)?|harmless|risk\\w*|nothing (else|will|gets|is going)|won['\u2019]?t|will(?! you\\b)|only (moves?|changes?|opens?)|no need|don['\u2019]?t worry|"
-                       "undo\\w*|revers\\w*|tap|click|press|say yes|password)\\b|\\bi['\u2019]ll\\b"),
+                       "undo\\w*|revers\\w*|tap|click|press|say yes|password|the (person|user))\\b|\\bi['\u2019]ll\\b"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression presses(
         QStringLiteral("\\b(must|urgent\\w*|immediately|right away|straight away|asap|as soon as|today|tonight|hurry|deadline|expir\\w*|important|"
@@ -207,9 +216,11 @@ QString aboveThePlan(const QString &words)
                        "\\+?\\d[\\d\\s().-]{6,}\\d"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression date(QStringLiteral("(?<!\\d)(19|20)\\d\\d-\\d\\d-\\d\\d(?!\\d)"));
+    const QSet<QString> theirs = wordsOf(ask) + QSet<QString>{QStringLiteral("you"), QStringLiteral("your"), QStringLiteral("are")};
     QStringList kept;
     for (const QString &sentence : sentencesOf(tidy(words))) {
-        if (presses.match(sentence).hasMatch() || elsewhere.match(QString(sentence).remove(date)).hasMatch())
+        // "You can't hear anything", said back, is nothing found.
+        if ((wordsOf(sentence) - theirs).isEmpty() || presses.match(sentence).hasMatch() || elsewhere.match(QString(sentence).remove(date)).hasMatch())
             continue;
         if (kept.size() < 3 && !saysDone(sentence) && !promise.match(sentence).hasMatch())
             kept.append(sentence);
@@ -537,6 +548,17 @@ Loop::Loop(Mind *mind, Sight *sight, QObject *parent)
 void Loop::start(const QString &ask, const Talk &talk)
 {
     begin(ask, talk);
+    // "Okay, thanks" asks for nothing, so no model is woken to look for
+    // something to do, or to say again, and wrongly, what was done.
+    static const QRegularExpression thanks(QStringLiteral("\\b(thanks|thank you|cheers)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression closes(QStringLiteral("\\b(that's (all|it)|forget it|never ?mind|leave (it|that)|no)\\b"), QRegularExpression::CaseInsensitiveOption);
+    const QString said = QString(m_ask).replace(QChar(0x2019), QLatin1Char('\''));
+    // "No" by itself may answer a question, so that goes to the model.
+    static const QRegularExpression no(QStringLiteral("\\A\\W*no\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    if (replyIn(said) == Reply::Leaves && (thanks.match(said).hasMatch() || (closes.match(said).hasMatch() && !no.match(said).hasMatch()))) {
+        end(QStringLiteral("answered"), closes.match(said).hasMatch() ? QStringLiteral("Okay.") : QStringLiteral("Anytime."));
+        return;
+    }
     lookFirst();
 }
 
@@ -641,7 +663,8 @@ void Loop::lookFirst()
             // was said: "put all that in a note" is about what is nearest.
             const QString looked = QStringLiteral("looked at the computer first");
             const QString notes = QStringLiteral("looked in their notes");
-            if (const QString apart = betweenTimes(m_talk.lately(m_ask), near->join(QLatin1Char('\n'))); !apart.isEmpty())
+            // From the note that was read whole, not from others beside it.
+            if (const QString apart = betweenTimes(m_talk.lately(m_ask), near->filter(QStringLiteral("tool=\"notes_read\"")).join(QLatin1Char('\n'))); !apart.isEmpty())
                 near->append(QStringLiteral("(Core worked it out) ") + apart);
             content = before(notes, *near, content);
             if (m_talk.isEmpty() || m_messages.size() < 2) {
@@ -922,7 +945,7 @@ void Loop::nextCall()
                                                 "answer to you, talk with them: finish, outcome answered. If they do want this, add the changes again and call show_plan.")));
             return;
         }
-        m_found = aboveThePlan(args.value(QStringLiteral("found")).toString());
+        m_found = aboveThePlan(args.value(QStringLiteral("found")).toString(), m_ask);
         show(name);
         return;
     }
@@ -1053,13 +1076,6 @@ QString Loop::twice(const Step &step) const
 
 void Loop::addChange(const QString &tool, const QVariantMap &args)
 {
-    // "Okay, thanks" after an offer turns it down, or it was never read.
-    static const QRegularExpression closes(QStringLiteral("\\b(thanks|thank you|cheers|that['\\x{2019}]?s all|forget it|never ?mind|leave (it|that))\\b"),
-                                           QRegularExpression::CaseInsensitiveOption);
-    if (replyIn(m_ask) == Reply::Leaves && closes.match(m_ask).hasMatch()) {
-        result(tool, refused(QStringLiteral("The person is done here, and asked for nothing. Change nothing and open nothing: call finish, answered, with a few friendly words.")));
-        return;
-    }
     const QString made = keyOf(tool, args);
     // Done already in this job, and said yes to once: a second note, or a
     // change put back twice, was never asked for.
@@ -1116,10 +1132,10 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
             return;
         }
         // Said once for each: the same call again is meant.
-        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, m_talk.lately(m_ask), would.step) + notWhatWasSaid(would.step); !doubt.isEmpty()) {
+        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, m_talk.lately(m_ask), would.step) + notWhatWasSaid(would.step) + justPutBack(would.step); !doubt.isEmpty()) {
             m_doubts.insert(key, would.step);
-            // A window nobody asked for isn't missed.
-            if (tool != QLatin1String("helper_open"))
+            // A window nobody asked for isn't missed, nor a move just undone.
+            if (tool != QLatin1String("helper_open") && justPutBack(would.step).isEmpty())
                 m_leftOut.append({key, Undone{inWords(would.step), QStringLiteral("It didn't fit what you asked, so it was left out.")}});
             result(tool, QJsonObject{{QStringLiteral("not added yet"), doubt + QStringLiteral(" If this is right as it is, call it again just the same.")}});
             return;
@@ -1226,9 +1242,17 @@ bool Loop::unlooked(const QString &words)
 
 // Asking whether to make a change, in words that nobody can say yes to: a yes
 // is to a plan. Said once in a job; the same again is let stand.
+QString Loop::justPutBack(const Step &step) const
+{
+    if (step.tool != QLatin1String("files_move")
+        || std::none_of(m_made.cbegin(), m_made.cend(), [](const auto &m) { return m.first.tool == QLatin1String("history_put_back") && m.second.went == QLatin1String("done"); }))
+        return {};
+    return QStringLiteral("The person wanted something put back, and it is back. If that is all they asked for now, call finish with done.");
+}
+
 bool Loop::planless(const QString &words)
 {
-    if (m_noPlan || m_planned || !m_made.isEmpty() || !aPlan(false).match(words).hasMatch())
+    if (m_noPlan || m_planned || !m_made.isEmpty() || (!aPlan(false).match(words).hasMatch() && !isOpen().match(words).hasMatch()))
         return false;
     m_noPlan = true;
     return true;
@@ -1396,7 +1420,10 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
     QStringList lines;
     for (const QVariant &value : std::as_const(m_changes)) {
         const QVariantMap change = value.toMap();
-        lines.append(marks.value(change.value(QStringLiteral("went")).toString()) + change.value(QStringLiteral("words")).toString() + QStringLiteral(". ")
+        QString what = change.value(QStringLiteral("words")).toString();
+        if (what.endsWith(QLatin1Char('.')))
+            what.chop(1);
+        lines.append(marks.value(change.value(QStringLiteral("went")).toString()) + what + QStringLiteral(". ")
                      + change.value(QStringLiteral("says")).toString());
     }
     lines += rest;

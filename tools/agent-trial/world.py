@@ -185,6 +185,8 @@ class World:
                 return f"{a['name']} can be: {', '.join(ok)}."
             if s[a["name"]] == a["value"]:
                 return f"{a['name']} is already {a['value']}."
+        if name == "repair_make" and "print" in a["repair"]:
+            return "That repair needs the password, so the person makes it themselves: call helper_open with fix, about printing."
         if name == "repair_make" and not self.repair(a["repair"]):
             return "That repair doesn't fit what is wrong here. Call fault_look for the ones that do."
         if name == "history_put_back":

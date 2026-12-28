@@ -95,6 +95,12 @@ one plan and one yes, written down and picked up as before.
   open plan is a no. "Yes" shows the plan again with "Tap Do it, and I will.":
   the yes is only ever the tap. Core tells these itself (`replyIn` in
   `src/agent/Talk.cpp`), and only where the whole message is nothing else.
+  Thanks with no plan open is answered by Core too, and wakes no model.
+- **Core does what small models get wrong.** How long it is from a time the
+  person says to one in the note it read is worked out for it. "Here's the
+  plan" with none to show, or a window that no yes opened, is sent back. A plan
+  holds one repair, and what was just put back isn't moved again without a
+  second thought.
 - **What was found stands above the plan**, in up to three sentences of the
   model's, headed "What Ask makes of it": "The biggest is lake-photos.zip, 2 GB.
   I can't tell if you still need it." A sentence that says something is done,

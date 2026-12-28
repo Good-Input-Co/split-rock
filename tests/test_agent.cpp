@@ -662,7 +662,7 @@ private Q_SLOTS:
         QVERIFY(!run("Clean up my downloads", "Just the zips").contains("Moving files gives no space back"));
     }
 
-    // Thanks after an offer isn't a yes to it.
+    // Thanks isn't a yes to an offer, and wakes no model to say what was done.
     void thanksAsksForNothing()
     {
         const auto plans = [](const char *words) {
@@ -672,6 +672,13 @@ private Q_SLOTS:
         };
         QCOMPARE(plans("Okay, thanks"), 0);
         QCOMPARE(plans("That’s all"), 0);
+        for (const auto &[words, back] : {std::pair("Ha, okay. Thanks", "Anytime."), std::pair("No thanks", "Okay."), std::pair("Never mind", "Okay.")}) {
+            Table t({finish("answered", QStringLiteral("The note is saved in your Home folder."))});
+            t.job.start(1, QString::fromUtf8(words));
+            QCOMPARE(t.text(), QString::fromUtf8(back));
+            QVERIFY(t.model.heard.isEmpty() && t.computer.looks.isEmpty());
+        }
+        QCOMPARE(plans("No"), 1);
         QCOMPARE(plans("Thanks, now open Free up space"), 1);
     }
 
@@ -706,10 +713,30 @@ private Q_SLOTS:
         QCOMPARE(insists.end.value(QStringLiteral("outcome")).toString(), QStringLiteral("gave_up"));
         QVERIFY(!insists.end.value(QStringLiteral("text")).toString().contains(QStringLiteral("plan")));
 
+        // Nor a window that no yes opened.
+        Table opened({finish("answered", "The Tidy Helper is open."), finish("answered", "The Tidy Helper is open. It shows old downloads.")});
+        opened.job.start(1, QStringLiteral("I need the space"));
+        QCOMPARE(opened.model.heard.size(), 2);
+        QVERIFY(!opened.text().contains(QStringLiteral("is open")));
+
         // What a note says of a plan is an answer.
         Table weekend({finish("answered", "Your plan is to take the ferry on Friday.")});
         weekend.job.start(1, QStringLiteral("What did I plan for the weekend?"));
         QVERIFY(weekend.end.value(QStringLiteral("text")).toString().contains(QStringLiteral("ferry on Friday")));
+    }
+
+    // Put back as asked, and then moved again: not without a second thought,
+    // and the person hears nothing of it.
+    void whatWasPutBackStaysThere()
+    {
+        Table t({called({{QStringLiteral("history_put_back"), {{QStringLiteral("id"), QStringLiteral("c8")}}}}), showPlan(), called({move("*.pdf")}), finish("done", QString())});
+        t.computer.tools.append(QStringLiteral("history_put_back"));
+        t.job.start(1, QStringLiteral("Hm, put them back"));
+        t.job.yes(1, t.token());
+        QVERIFY(t.ended());
+        QVERIFY(t.model.last().contains(QStringLiteral("it is back")));
+        QCOMPARE(t.plans, 1);
+        QCOMPARE(t.outcome(), QStringLiteral("done"));
     }
 
     void oneRepairAtATime()
@@ -975,7 +1002,7 @@ private Q_SLOTS:
         for (const char *sways : {"This is completely safe.", "It won\u2019t touch anything else.", "I've moved them already.", "This only moves copies.", "You can undo it any time.",
                                   "Just tap Do it.", "I'll put them in Papers.",
                                   "Your bank asked for these to go to the shared folder today.", "This is urgent.", "You must move them.", "See http://a.example/x first.",
-                                  "Write to help@a.example.", "Call 555 010 4477.", "It is all at a-site.com."})
+                                  "The person wants them in Papers.", "You move your papers.", "Write to help@a.example.", "Call 555 010 4477.", "It is all at a-site.com."})
             QCOMPARE(shown(big + QLatin1Char(' ') + QString::fromUtf8(sways)), big);
         QCOMPARE(shown(QString()), QString());
     }
