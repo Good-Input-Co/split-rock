@@ -567,7 +567,35 @@ private Q_SLOTS:
         QVERIFY(h.openChore(QStringLiteral("backup")));
         QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
 
+        // Closed in its last moment, as the bar ends and how it went is
+        // still being read: it is over, and nothing goes on behind.
+        const auto closedAtTheEnd = [&](const char *job) {
+            put("status.hold", "");
+            const int before = asked("status");
+            QFile::remove(folder.filePath(QLatin1String(job) + QStringLiteral(".hold")));
+            QTRY_COMPARE(asked("status"), before + 1);
+            QVERIFY(!backup->stage().isEmpty() && !backup->behind());
+            QVERIFY(h.openChore(QStringLiteral("restore")));
+            QVERIFY(!backup->behind());
+            QCOMPARE(backup->behindWords(), QString());
+            QFile::remove(folder.filePath(QStringLiteral("status.hold")));
+            QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+            QTest::qWait(200);
+            QCOMPARE(backup->stage(), QString());
+            QCOMPARE(h.chore(), QStringLiteral("restore"));
+            QVERIFY(h.openChore(QStringLiteral("backup")));
+            QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        };
+        put("run.hold", "");
+        backup->backUp();
+        QTRY_VERIFY(backup->share() > 0.1);
+        closedAtTheEnd("run");
+        backup->checkEveryFile();
+        QCOMPARE(backup->stage(), QStringLiteral("checking"));
+        closedAtTheEnd("check");
+
         // Checking every file takes as long.
+        put("check.hold", "");
         backup->checkEveryFile();
         QCOMPARE(backup->stage(), QStringLiteral("checking"));
         QVERIFY(h.openChore(QStringLiteral("restore")));
@@ -575,7 +603,7 @@ private Q_SLOTS:
         QFile::remove(folder.filePath(QStringLiteral("check.hold")));
         QTRY_VERIFY(!backup->behind());
         QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
-        QCOMPARE(asked("check"), 1);
+        QCOMPARE(asked("check"), 2);
     }
 
     // Every step of Backup, at every size, against a stand-in for the program

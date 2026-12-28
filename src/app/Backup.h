@@ -282,6 +282,9 @@ private:
     bool m_triedOpening = false;
     bool m_replacing = false;
     bool m_elsewhere = false;
+    // The copying or the checking itself runs. Its stage outlasts it by a
+    // moment, while how it went is read.
+    bool m_long = false;
     // The stage that goes on behind the closed card.
     QString m_behind;
     QString m_note;

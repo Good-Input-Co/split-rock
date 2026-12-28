@@ -172,7 +172,7 @@ void Backup::close()
     if (behind() || !canClose())
         return;
     dropLooks();
-    if (carriesOn()) {
+    if (m_long) {
         // The drive stays open for it.
         m_behind = stage();
         if (!m_plugs.directories().isEmpty())
@@ -209,6 +209,7 @@ void Backup::forget()
 // Core to say and for the card to show when it opens.
 bool Backup::endedBehind()
 {
+    m_long = false;
     if (!behind())
         return false;
     m_behind.clear();
@@ -906,6 +907,7 @@ void Backup::run()
     moveOn(QStringLiteral("running"));
     if (m_measured.isEmpty())
         measure();
+    m_long = true;
     ask({QStringLiteral("run")}, [this, firstOne](const QJsonObject &answer) {
         if (endedBehind())
             return;
@@ -931,7 +933,7 @@ void Backup::run()
             if (halted)
                 m_status.insert(QStringLiteral("failed"), QStringLiteral("full"));
             settle();
-        });
+        }, {}, true);
     });
 }
 
@@ -1005,6 +1007,7 @@ void Backup::checkEveryFile()
         return;
     say({});
     moveOn(QStringLiteral("checking"));
+    m_long = true;
     ask({QStringLiteral("check"), QStringLiteral("all")}, [this](const QJsonObject &answer) {
         if (endedBehind())
             return;
