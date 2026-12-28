@@ -105,7 +105,8 @@ one plan and one yes, written down and picked up as before.
   Core looks in the folder, and no change can be added until the model has asked
   whether they want it tidier or need the space. "I need the space" leads to Free
   up space, never to a window that only moves files. What a folder takes in all
-  is added up by Core, and an offer to delete a file is sent back: nothing here
+  is added up by Core, and "I need that one" gets what else there is big,
+  from Core too. An offer to delete a file is sent back: nothing here
   deletes one.
 - **An answer in words is known for one.** "Okay, thanks" or "never mind" to an
   open plan is a no. "Yes" shows the plan again with "Tap Do it, and I will.":

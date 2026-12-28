@@ -701,6 +701,29 @@ private Q_SLOTS:
         }
     }
 
+    // "I know I need that one": it stays, and Core says what else is big.
+    void whatTheyNeedStays()
+    {
+        const auto says = [](const QJsonObject &files, const char *ask) {
+            Talk talk;
+            talk.add({QStringLiteral("Clean up my downloads"), QStringLiteral("Do you want it tidier, or do you need the space?"), {}, {}, false, {},
+                      {{QStringLiteral("tool"), QStringLiteral("files_list")}, {QStringLiteral("args"), QVariantMap{{QStringLiteral("folder"), QStringLiteral("Downloads")}}}}});
+            talk.add({QStringLiteral("I need the space"), QStringLiteral("lake-photos.zip is 2.0 GB. I can't tell if you still need it."), {}});
+            Table t({finish("answered", QStringLiteral("The model."))});
+            t.computer.tools += QStringLiteral("files_list");
+            t.computer.seen.insert(QStringLiteral("files_list"), QJsonObject{{QStringLiteral("folder"), QStringLiteral("Downloads")}, {QStringLiteral("files"), files}});
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return t.ended() ? t.text() : QString();
+        };
+        const QJsonObject two{{QStringLiteral("a.pdf"), QStringLiteral("3.1 MB, 2 Dec 2026")}, {QStringLiteral("game-mod.zip"), QStringLiteral("640.0 MB, 12 Dec 2026")}, {QStringLiteral("lake-photos.zip"), QStringLiteral("2.0 GB, 30 Aug 2026")}};
+        QCOMPARE(says(two, "No, I know I need that one"), QStringLiteral("Then lake-photos.zip stays. The next biggest is game-mod.zip at 640.0 MB. If you don't need that one, you can delete it in Files."));
+        QCOMPARE(says(two, "I don’t need that one"), QStringLiteral("The model."));
+        QCOMPARE(says(two, "Do I need that one?"), QStringLiteral("The model."));
+        QJsonObject one = two;
+        one.remove(QStringLiteral("game-mod.zip"));
+        QCOMPARE(says(one, "I'm still using it"), QStringLiteral("Then lake-photos.zip stays. The rest of the folder is small, so clearing it wouldn't give much room back."));
+    }
+
     // What Ask says of a fault, from what Core saw.
     void saysAFaultPlainly()
     {

@@ -10,6 +10,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace splitrock::agent {
@@ -383,6 +384,43 @@ bool wantsRoom(const QString &said)
     static const QRegularExpression room(QStringLiteral("\\b(space|room|storage|full)\\b"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression tidies(QStringLiteral("\\b(move|put|tid(y|ier)|sort|organi[sz]e|folder)\\b"), QRegularExpression::CaseInsensitiveOption);
     return room.match(said).hasMatch() && !tidies.match(said).hasMatch();
+}
+
+// "No, I know I need that one": it stays, and room is still wanted.
+bool keepsThat(const QString &ask)
+{
+    static const QRegularExpression keeps(QStringLiteral("\\b(need|want|keep(ing)?|use|using)\\b[^?]*\\b(that|this|it|one)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression other(QStringLiteral("\\?|\\b(don't|do not|gone|delete|move|put|you)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression space(QStringLiteral("\\s+"));
+    const QString said = QString(ask).replace(QChar(0x2019), QLatin1Char('\''));
+    return keeps.match(said).hasMatch() && !other.match(said).hasMatch() && said.split(space, Qt::SkipEmptyParts).size() <= 10;
+}
+
+// A size as a look at a folder gives it, "640 MB, 12 Dec", in bytes.
+double bytesOf(const QString &size)
+{
+    static const QRegularExpression one(QStringLiteral("\\A([\\d.]+) ?(bytes|[KMGT]?B)\\b"));
+    const auto m = one.match(size);
+    static const QStringList units{QStringLiteral("B"), QStringLiteral("KB"), QStringLiteral("MB"), QStringLiteral("GB"), QStringLiteral("TB")};
+    return m.captured(1).toDouble() * std::pow(1024.0, std::max<qsizetype>(0, units.indexOf(m.captured(2))));
+}
+
+// The file they keep, and what is left that takes room. said is what they
+// were told last, where the file is named.
+QString theRest(const QJsonObject &files, const QString &said)
+{
+    QStringList names = files.keys();
+    std::stable_sort(names.begin(), names.end(), [&files](const QString &a, const QString &b) { return bytesOf(files.value(a).toString()) > bytesOf(files.value(b).toString()); });
+    const auto kept = std::find_if(names.cbegin(), names.cend(), [&said](const QString &name) { return said.contains(name); });
+    if (kept == names.cend())
+        return {};
+    const QString stays = QStringLiteral("Then %1 stays.").arg(notCore(*kept));
+    names.removeAll(*kept);
+    // Less than this gives nothing back worth the looking.
+    if (names.isEmpty() || bytesOf(files.value(names.first()).toString()) < 100.0 * 1024 * 1024)
+        return stays + QStringLiteral(" The rest of the folder is small, so clearing it wouldn't give much room back.");
+    return stays + QStringLiteral(" The next biggest is %1 at %2. If you don't need that one, you can delete it in Files.")
+        .arg(notCore(names.first()), files.value(names.first()).toString().section(QLatin1Char(','), 0, 0));
 }
 
 // What core_overview answers by itself.
@@ -871,6 +909,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_leftOut.clear();
     m_seen.clear();
     m_history = {};
+    m_files = {};
     m_read.clear();
     m_readId.clear();
     m_place.clear();
@@ -913,7 +952,9 @@ void Loop::lookFirst()
     static const QRegularExpression there(QStringLiteral("\\b(there|left|else|still|these|those|them)\\b"), QRegularExpression::CaseInsensitiveOption);
     // Core's own question, answered: they need the room.
     const bool room = m_talk.lastHeard().contains(QLatin1String("need the space"), Qt::CaseInsensitive) && m_talk.asked() && wantsRoom(m_ask) && m_list.tool(QStringLiteral("helper_open"));
-    const QVariantMap place = room || (onlyAsks(m_ask) && there.match(m_ask).hasMatch()) ? m_talk.lastPlace() : QVariantMap();
+    // Something of a folder's is to stay, where room is what they are after.
+    const bool keeps = !m_talk.isEmpty() && keepsThat(m_ask) && wantsRoom(m_talk.lately(m_ask)) && m_talk.lastPlace().value(QStringLiteral("tool")).toString() == QLatin1String("files_list");
+    const QVariantMap place = room || keeps || (onlyAsks(m_ask) && there.match(m_ask).hasMatch()) ? m_talk.lastPlace() : QVariantMap();
     if (!place.isEmpty() && m_list.tool(place.value(QStringLiteral("tool")).toString()))
         looks.append({place.value(QStringLiteral("tool")).toString(), place.value(QStringLiteral("args")).toMap()});
     if (m_list.tool(QStringLiteral("notes_search")) && !notForNotes(m_ask) && place.isEmpty())
@@ -922,7 +963,7 @@ void Loop::lookFirst()
     auto near = std::make_shared<QStringList>();
     auto next = std::make_shared<std::function<void(qsizetype)>>();
     const int generation = m_generation;
-    *next = [this, all, seen, near, next, generation, place, slow, room](qsizetype i) {
+    *next = [this, all, seen, near, next, generation, place, slow, room, keeps](qsizetype i) {
         const QList<std::pair<QString, QVariantMap>> &looks = *all;
         if (generation != m_generation)
             return;
@@ -941,6 +982,11 @@ void Loop::lookFirst()
             if (const Sum sum = inTime(m_ask, m_talk.lately(m_ask), m_read.isEmpty() ? m_talk.lastRead() : m_read, m_talk.asked()); !sum.words.isEmpty()) {
                 QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
                 end(sum.asks ? QStringLiteral("asked") : QStringLiteral("answered"), sum.words);
+                return;
+            }
+            if (const QString rest = keeps ? theRest(m_files, m_talk.lastSaid()) : QString(); !rest.isEmpty()) {
+                QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
+                end(QStringLiteral("answered"), rest);
                 return;
             }
             const bool nearest = !apart.isEmpty();
@@ -997,6 +1043,8 @@ void Loop::lookFirst()
             const bool notes = tool == QLatin1String("notes_search");
             if (tool == QLatin1String("core_history"))
                 m_history = found.toArray();
+            if (tool == QLatin1String("files_list"))
+                m_files = found.toObject().value(QStringLiteral("files")).toObject();
             if (!notes) {
                 m_seen.insert(keyOf(tool, args));
                 const bool place = !placeOf(tool, args).isEmpty();

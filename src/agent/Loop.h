@@ -168,6 +168,8 @@ private:
     // Why these words aren't for the person as they stand, or nothing. Each once.
     QString notToSay(const QString &words);
     bool m_toldNoDeleting = false;
+    // The files Core looked at first, by name.
+    QJsonObject m_files;
     bool m_echoed = false;
     // What stands above a plan that puts one change back: when it changed.
     QString whenItChanged() const;

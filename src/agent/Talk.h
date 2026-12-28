@@ -82,6 +82,8 @@ public:
     }
     // Whether the last thing they read was a question to them.
     bool asked() const { return !m_all.isEmpty() && m_all.last().heard.trimmed().endsWith(QLatin1Char('?')); }
+    // All the last exchange said of anything, for a name they point at.
+    QString lastSaid() const { return m_all.isEmpty() ? QString() : m_all.last().heard + QLatin1Char('\n') + m_all.last().note; }
     QString lastHeard() const { return m_all.isEmpty() ? QString() : m_all.last().heard; }
     QVariantMap lastPlace() const
     {
