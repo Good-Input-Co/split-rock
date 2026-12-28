@@ -42,11 +42,11 @@ Reply replyIn(const QString &words)
     // Whole messages only: one word that isn't here, and the model hears it.
     static const QString agrees = QStringLiteral("yes|yeah|yep|yup|sure|do it|do that|go ahead|go on|go for it|please do|sounds good|looks good|perfect");
     static const QString leaves = QStringLiteral("no|nah|nope|not now|never ?mind|leave (it|that|this|them|those|these|everything|the rest)( alone| be| as (it is|they are))?( for now)?|forget it|don't( do (it|that))?|"
-                                                 "thanks|thank you|cheers|that's (all|it)|cancel|stop");
+                                                 "thanks|thank you|thx|ty|cheers|that's (all|it)|cancel|stop");
     static const QString either = QStringLiteral("ok|okay|alright|all right|fine|great|good|cool|please|then|ha|hm+|oh|well|so much|a lot|for now|and|but|just");
     static const QRegularExpression all(QStringLiteral("\\A(?:(?:%1|%2|%3)\\b[\\s,.!]*)+\\z").arg(agrees, leaves, either), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression no(QStringLiteral("\\b(?:%1)\\b").arg(leaves), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression thanks(QStringLiteral("\\b(thanks|thank you|cheers)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression thanks(QStringLiteral("\\b(thanks|thank you|thx|ty|cheers)\\b"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression yes(QStringLiteral("\\b(?:%1)\\b").arg(agrees), QRegularExpression::CaseInsensitiveOption);
     const QString said = words.trimmed().replace(QChar(0x2019), QLatin1Char('\''));
     if (!all.match(said).hasMatch())

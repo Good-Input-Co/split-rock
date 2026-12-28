@@ -439,7 +439,7 @@ Eyes::Back Eyes::otherWay(const QString &title)
     if (const auto m = values.match(title); m.hasMatch()) {
         const QString about = m.captured(1) + m.captured(2);
         return {QStringLiteral("%1%2 back to %3").arg(about, m.captured(4), m.captured(3)),
-                about + (m.captured(2).isEmpty() ? QStringLiteral("back to %1.") : QStringLiteral("is back to %1.")).arg(m.captured(3))};
+                Loop::whose(m.captured(1), m.captured(2)) + (m.captured(1) == QLatin1String("Colours: ") ? QStringLiteral("are back to %1.") : QStringLiteral("is back to %1.")).arg(m.captured(3))};
     }
     return {QStringLiteral("Undo this: ") + title, QStringLiteral("This is undone: ") + title + QLatin1Char('.')};
 }

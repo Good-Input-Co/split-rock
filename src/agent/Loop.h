@@ -102,6 +102,8 @@ public:
 
     // A step as a line for the person.
     static QString inWords(const Step &step);
+    // The beginning of a sentence about a change: "The built-in screen's scale ".
+    static QString whose(const QString &what, const QString &part);
     // What a look was, for the person: "Looked at your notes".
     static QString lookInWords(const QString &tool, const QVariantMap &args);
     // The words that say what it is about, the latest first: "ferry", of

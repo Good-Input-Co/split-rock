@@ -367,6 +367,20 @@ bool onlyAsks(const QString &ask)
     return question.match(said).hasMatch() && !wish.match(said).hasMatch();
 }
 
+// "What did that?" Core keeps what changed and when, and nobody knows more.
+bool asksWhy(const QString &ask)
+{
+    static const QRegularExpression why(QStringLiteral("\\bwhy\\b|\\bhow come\\b|\\b(what|who) (did|caused|made|changed) (that|it|this)\\b"), QRegularExpression::CaseInsensitiveOption);
+    return why.match(ask).hasMatch();
+}
+
+// What core_overview answers by itself.
+bool asksHowItIs(const QString &ask)
+{
+    static const QRegularExpression how(QStringLiteral("\\b(battery|charge\\w*|plugged|space|room|full|updates?|version|computer|memory)\\b"), QRegularExpression::CaseInsensitiveOption);
+    return onlyAsks(ask) && how.match(ask).hasMatch();
+}
+
 // "Clean up my downloads": the folder, where nothing says what it is for.
 QString cleansWhat(const QString &ask)
 {
@@ -708,12 +722,14 @@ void Loop::start(const QString &ask, const Talk &talk)
     begin(ask, talk);
     // "Okay, thanks" asks for nothing, so no model is woken to look for
     // something to do, or to say again, and wrongly, what was done.
-    static const QRegularExpression thanks(QStringLiteral("\\b(thanks|thank you|cheers)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression thanks(QStringLiteral("\\b(thanks|thank you|thx|ty|cheers)\\b"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression closes(QStringLiteral("\\b(that's (all|it)|forget it|never ?mind|leave (it|that)|no)\\b"), QRegularExpression::CaseInsensitiveOption);
     const QString said = QString(m_ask).replace(QChar(0x2019), QLatin1Char('\''));
     // "No" by itself may answer a question, so that goes to the model.
     static const QRegularExpression no(QStringLiteral("\\A\\W*no\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
-    if (replyIn(said) == Reply::Leaves && (thanks.match(said).hasMatch() || (closes.match(said).hasMatch() && !no.match(said).hasMatch()))) {
+    const Reply reply = replyIn(said);
+    // "Perfect, thank you" agrees to nothing where nothing was asked.
+    if ((reply == Reply::Leaves || (reply == Reply::Agrees && !m_talk.asked())) && (thanks.match(said).hasMatch() || (closes.match(said).hasMatch() && !no.match(said).hasMatch()))) {
         end(QStringLiteral("answered"), closes.match(said).hasMatch() ? QStringLiteral("Okay.") : QStringLiteral("Anytime."));
         return;
     }
@@ -870,7 +886,7 @@ void Loop::lookFirst()
     QList<std::pair<QString, QVariantMap>> &looks = *all;
     if (m_list.tool(QStringLiteral("core_overview")))
         looks.append({QStringLiteral("core_overview"), {}});
-    if (m_list.tool(QStringLiteral("core_history")) && ofAChange(m_talk.lately(m_ask)))
+    if (m_list.tool(QStringLiteral("core_history")) && (ofAChange(m_talk.lately(m_ask)) || asksWhy(m_ask)))
         looks.append({QStringLiteral("core_history"), {}});
     m_cleans = m_talk.isEmpty() && m_list.tool(QStringLiteral("files_list")) ? cleansWhat(m_ask) : QString();
     if (!m_cleans.isEmpty())
@@ -906,7 +922,7 @@ void Loop::lookFirst()
             // Further on in a conversation, the computer goes ahead of all that
             // was said: "put all that in a note" is about what is nearest.
             const QString looked = QStringLiteral("looked at the computer first");
-            const QString notes = place.isEmpty() ? QStringLiteral("looked in their notes") : QStringLiteral("looked again just now");
+            const QString notes = !near->filter(QStringLiteral("tool=\"notes_")).isEmpty() ? QStringLiteral("looked in their notes") : QStringLiteral("looked again just now");
             // From the note that was read whole, not from others beside it.
             QString apart = betweenTimes(m_talk.lately(m_ask), near->filter(QStringLiteral("tool=\"notes_read\"")).join(QLatin1Char('\n')));
             if (const Sum sum = inTime(m_ask, m_talk.lately(m_ask), m_read.isEmpty() ? m_talk.lastRead() : m_read, m_talk.asked()); !sum.words.isEmpty()) {
@@ -931,7 +947,7 @@ void Loop::lookFirst()
                 content = QStringLiteral("(Core) What opens at sign-in is the likeliest cause you can see. In one short sentence, name the apps that open then, and ask with ask_person which of them they could do without.\n\n") + content;
             else if (!m_talk.isEmpty() && onlyAsks(m_ask))
                 content = QStringLiteral("(Core) This is a question: answer all of it in words, and add no change. Where nothing you were shown answers it, say you don't know. "
-                                         "Core sees what changed and when, never why.\n\n") + content;
+                                         "Core sees what changed and when, never why.%1\n\n").arg(asksWhy(m_ask) ? QStringLiteral(" They ask what made it change: say you can't tell what did, and then what it was before and when it changed.") : QString()) + content;
             content = before(notes, *near, content);
             if (m_talk.isEmpty() || m_messages.size() < 2) {
                 content = before(looked, *seen, content);
@@ -970,7 +986,8 @@ void Loop::lookFirst()
                 const bool place = !placeOf(tool, args).isEmpty();
                 if (place)
                     m_place = placeOf(tool, args);
-                (tool == QLatin1String("notes_read") || (place && !m_talk.isEmpty()) || (tool == QLatin1String("core_history") && !m_talk.isEmpty() && onlyAsks(m_ask) && ofAChange(m_ask)) ? near : seen)->append(material(tool, found));
+                (tool == QLatin1String("notes_read") || (place && !m_talk.isEmpty()) || (tool == QLatin1String("core_history") && !m_talk.isEmpty() && onlyAsks(m_ask) && (ofAChange(m_ask) || asksWhy(m_ask)))
+                     || (tool == QLatin1String("core_overview") && !m_talk.isEmpty() && asksHowItIs(m_ask)) ? near : seen)->append(material(tool, found));
                 if (tool == QLatin1String("notes_read")) {
                     m_read = found.toObject().value(QStringLiteral("text")).toString();
                     m_readId = args.value(QStringLiteral("id")).toString();
@@ -1336,7 +1353,7 @@ QString Loop::notWhatWasSaid(const Step &step) const
     const QStringList written = tellingWords(step.args.value(QStringLiteral("text")).toString());
     const QStringList said = tellingWords(m_talk.whole() + QLatin1Char('\n') + m_ask);
     const auto known = std::count_if(written.cbegin(), written.cend(), [&said](const QString &word) { return said.contains(word); });
-    if (written.isEmpty() || 2 * known >= written.size())
+    if (written.isEmpty() || 3 * known >= written.size())
         return {};
     return QStringLiteral("That isn't what the two of you talked about. This is, so write what matters of it, in full:\n%1\n").arg(m_talk.whole().right(1500));
 }
@@ -1507,6 +1524,14 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
             return;
         }
         const Step step = would.step;
+        // Moving the files is the tidying: the window for it isn't needed too.
+        const auto tidies = [](const Step &s) { return s.tool == QLatin1String("helper_open") && s.args.value(QStringLiteral("helper")).toString() == QLatin1String("tidy"); };
+        if (tidies(step) && std::any_of(m_plan.cbegin(), m_plan.cend(), [](const Step &s) { return s.tool == QLatin1String("files_move"); })) {
+            result(tool, QJsonObject{{QStringLiteral("note"), QStringLiteral("The move in the plan tidies already, so that window isn't needed. Call show_plan.")}});
+            return;
+        }
+        if (step.tool == QLatin1String("files_move"))
+            m_plan.removeIf(tidies);
         // A second thought about the same setting or the same files takes the
         // first one's place: both could never be made.
         const qsizetype instead = m_plan.removeIf([&step](const Step &s) { return !bothTake(s, step).isEmpty(); });
@@ -1629,6 +1654,18 @@ bool Loop::unlooked(const QString &words)
     return true;
 }
 
+QString Loop::whose(const QString &what, const QString &part)
+{
+    // "Built-in screen: " and "scale " as a person says them. Another screen
+    // goes by its own name.
+    QString owner = what.section(QLatin1Char(':'), 0, 0).trimmed();
+    if (owner == QLatin1String("Built-in screen"))
+        owner = QStringLiteral("The built-in screen");
+    if (owner == QLatin1String("Colours"))
+        owner = QStringLiteral("Your colours");
+    return part.isEmpty() ? owner + QLatin1Char(' ') : QStringLiteral("%1's %2").arg(owner, part);
+}
+
 QString Loop::whenItChanged() const
 {
     if (m_plan.size() != 1 || m_plan.first().tool != QLatin1String("history_put_back") || m_talk.made())
@@ -1637,8 +1674,14 @@ QString Loop::whenItChanged() const
     for (const QJsonValue &value : m_history) {
         const QJsonObject change = value.toObject();
         const auto m = values.match(notCore(change.value(QStringLiteral("what")).toString().simplified()));
-        if (change.value(QStringLiteral("id")).toString() == m_plan.first().args.value(QStringLiteral("id")).toString() && m.hasMatch())
-            return QStringLiteral("%1%2went from %3 to %4. That was %5.").arg(m.captured(1), m.captured(2), m.captured(3), m.captured(4), change.value(QStringLiteral("when")).toString().left(40));
+        if (change.value(QStringLiteral("id")).toString() == m_plan.first().args.value(QStringLiteral("id")).toString() && m.hasMatch()) {
+            const QString when = change.value(QStringLiteral("when")).toString().left(40);
+            static const QRegularExpression near(QStringLiteral("\\A(today|yesterday)\\b ?"), QRegularExpression::CaseInsensitiveOption);
+            const auto day = near.match(when);
+            const QString rest = when.mid(day.capturedLength());
+            return whose(m.captured(1), m.captured(2)) + QStringLiteral("went from %1 to %2").arg(m.captured(3), m.captured(4))
+                + (!day.hasMatch() ? QStringLiteral(". That was %1.").arg(when) : QLatin1Char(' ') + day.captured(1).toLower() + (rest.isEmpty() ? QString() : QStringLiteral(" at ") + rest) + QLatin1Char('.'));
+        }
     }
     return {};
 }

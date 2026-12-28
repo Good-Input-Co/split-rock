@@ -679,7 +679,7 @@ private Q_SLOTS:
         };
         QCOMPARE(plans("Okay, thanks"), 0);
         QCOMPARE(plans("That’s all"), 0);
-        for (const auto &[words, back] : {std::pair("Ha, okay. Thanks", "Anytime."), std::pair("No thanks", "Okay."), std::pair("Never mind", "Okay.")}) {
+        for (const auto &[words, back] : {std::pair("Ha, okay. Thanks", "Anytime."), std::pair("perfect, thank you", "Anytime."), std::pair("thx", "Anytime."), std::pair("No thanks", "Okay."), std::pair("Never mind", "Okay.")}) {
             Table t({finish("answered", QStringLiteral("The note is saved in your Home folder."))});
             t.job.start(1, QString::fromUtf8(words));
             QCOMPARE(t.text(), QString::fromUtf8(back));
@@ -687,6 +687,50 @@ private Q_SLOTS:
         }
         QCOMPARE(plans("No"), 1);
         QCOMPARE(plans("Thanks, now open Free up space"), 1);
+    }
+
+    // Moving the files is the tidying, whichever of the two came first.
+    void aMoveNeedsNoTidyWindow()
+    {
+        const Call window{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("tidy")}}};
+        for (const auto &both : {QList<Call>{move("*.pdf"), window}, QList<Call>{window, move("*.pdf")}}) {
+            Table t({called(both), showPlan()});
+            t.job.start(1, QStringLiteral("Tidier. Just the PDFs"));
+            QCOMPARE(t.steps().size(), 1);
+            QVERIFY2(t.steps().first().contains(QStringLiteral("*.pdf")), qPrintable(t.steps().first()));
+        }
+    }
+
+    // What changed stands above its way back, as a person would say it.
+    void saysWhatChangedAndWhen()
+    {
+        for (const auto &[when, says] : {std::pair("Yesterday", "The built-in screen's scale went from 175% to 200% yesterday."), std::pair("yesterday 18:12", "The built-in screen's scale went from 175% to 200% yesterday at 18:12."),
+                                         std::pair("Monday", "The built-in screen's scale went from 175% to 200%. That was Monday.")}) {
+            Table t({called({{QStringLiteral("history_put_back"), {{QStringLiteral("id"), QStringLiteral("c8")}}}}), showPlan()});
+            t.computer.tools += {QStringLiteral("core_history"), QStringLiteral("history_put_back")};
+            t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c8")}, {QStringLiteral("when"), QLatin1String(when)}, {QStringLiteral("what"), QStringLiteral("Built-in screen: scale 175% to 200%")}, {QStringLiteral("can put back"), true}}});
+            t.job.start(1, QStringLiteral("Everything's huge since yesterday"));
+            QCOMPARE(t.plans, 1);
+            QVERIFY2(QJsonDocument::fromVariant(t.plan).toJson().contains(says), QJsonDocument::fromVariant(t.plan).toJson());
+        }
+    }
+
+    // Later in a talk, what answers a question about the computer is nearest it.
+    void whatAnswersIsNearest()
+    {
+        for (const auto &[words, tool] : {std::pair("How much battery have I got?", "core_overview"), std::pair("What did that?", "core_history")}) {
+            Table t({finish("answered", QStringLiteral("Hello."))});
+            t.computer.tools += {QStringLiteral("core_overview"), QStringLiteral("core_history")};
+            t.computer.seen.insert(QStringLiteral("core_overview"), QJsonObject{{QStringLiteral("battery"), QStringLiteral("64%, discharging")}});
+            t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c8")}, {QStringLiteral("when"), QStringLiteral("yesterday")}, {QStringLiteral("what"), QStringLiteral("Wallpaper: Lake to Birches")}, {QStringLiteral("can put back"), true}}});
+            Talk talk;
+            talk.add({QStringLiteral("hi"), QStringLiteral("Hello."), {}});
+            t.job.start(1, QString::fromUtf8(words), {}, talk);
+            QVERIFY(t.ended());
+            const QString last = t.model.heard.first().last().toObject().value(QStringLiteral("content")).toString();
+            QVERIFY2(last.contains(QLatin1String(tool)) && !last.contains(QStringLiteral("in their notes")), qPrintable(last));
+            QCOMPARE(last.contains(QStringLiteral("say you can't tell what did")), QLatin1String(tool) == QLatin1String("core_history"));
+        }
     }
 
     // A look that finds nothing wrong points at what changed.
@@ -986,9 +1030,9 @@ private Q_SLOTS:
             QCOMPARE(back.would, QString::fromUtf8(would));
             QCOMPARE(back.so, QString::fromUtf8(so));
         };
-        says("Built-in screen: scale 175% to 200%", "Built-in screen: scale 200% back to 175%", "Built-in screen: scale is back to 175%.");
-        says("Power: balanced to performance", "Power: performance back to balanced", "Power: back to balanced.");
-        says("Colours: Breeze Light to Breeze Dark", "Colours: Breeze Dark back to Breeze Light", "Colours: back to Breeze Light.");
+        says("Built-in screen: scale 175% to 200%", "Built-in screen: scale 200% back to 175%", "The built-in screen's scale is back to 175%.");
+        says("Power: balanced to performance", "Power: performance back to balanced", "Power is back to balanced.");
+        says("Colours: Breeze Light to Breeze Dark", "Colours: Breeze Dark back to Breeze Light", "Your colours are back to Breeze Light.");
         says("Spotify no longer opens at sign-in", "Spotify opens at sign-in again", "Spotify opens at sign-in again.");
         says("Steam opens at sign-in", "Steam no longer opens at sign-in", "Steam no longer opens at sign-in.");
         says("Blur effect turned off", "Blur effect turned back on", "Blur effect is back on.");
