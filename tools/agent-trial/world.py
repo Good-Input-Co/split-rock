@@ -249,7 +249,10 @@ class World:
             w["settings"][a["area"]][a["name"]] = a["value"]
             return True, f"{a['name']} is now {a['value']}, read back."
         if name == "repair_make":
-            area, _ = self.repair(a["repair"])
+            fits = self.repair(a["repair"])
+            if not fits:
+                return False, "Nothing it mends is wrong any more, so it wasn't made."
+            area = fits[0]
             w["repaired"].append(a["repair"])
             wrong = " ".join(w["faults"][area]["wrong"])
             if a["repair"] != w["faults"][area]["_helps"]:

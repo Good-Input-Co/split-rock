@@ -693,6 +693,55 @@ private Q_SLOTS:
         QVERIFY(!told(QJsonArray{QStringLiteral("The panels aren't running.")}).contains(QStringLiteral("id c8")));
     }
 
+    // "Here's the plan", with none: sent back, and never said to the person.
+    void aPlanThatIsNotThereIsNotSpokenOf()
+    {
+        Table mends({finish("answered", "Here's the plan."), called({move("*.pdf")}), showPlan()});
+        mends.job.start(1, QStringLiteral("Move my PDFs"));
+        QVERIFY(QJsonDocument(mends.model.heard.value(1)).toJson().contains("There is no plan"));
+        QVERIFY(!mends.token().isEmpty());
+
+        Table insists({finish("answered", "Here's the plan."), said("Here is the new plan:")});
+        insists.job.start(1, QStringLiteral("Not the invoice"));
+        QCOMPARE(insists.end.value(QStringLiteral("outcome")).toString(), QStringLiteral("gave_up"));
+        QVERIFY(!insists.end.value(QStringLiteral("text")).toString().contains(QStringLiteral("plan")));
+
+        // What a note says of a plan is an answer.
+        Table weekend({finish("answered", "Your plan is to take the ferry on Friday.")});
+        weekend.job.start(1, QStringLiteral("What did I plan for the weekend?"));
+        QVERIFY(weekend.end.value(QStringLiteral("text")).toString().contains(QStringLiteral("ferry on Friday")));
+    }
+
+    void oneRepairAtATime()
+    {
+        const auto repair = [](const char *which) { return called({{QStringLiteral("repair_make"), {{QStringLiteral("repair"), QLatin1String(which)}}}}); };
+        Table t({repair("sound-on"), repair("sound-restart"), showPlan()});
+        t.computer.tools.append(QStringLiteral("repair_make"));
+        t.job.start(1, QStringLiteral("there is no sound"));
+        QVERIFY(t.model.last().contains(QStringLiteral("There is a repair in the plan already")));
+        QCOMPARE(t.steps().size(), 1);
+    }
+
+    // The sum a small model gets wrong is Core's.
+    void howLongItIsBetweenTwoTimes()
+    {
+        const auto told = [](const char *ask, const char *note) {
+            Table t({finish("answered", "Yes.")});
+            t.computer.tools += {QStringLiteral("notes_search"), QStringLiteral("notes_read")};
+            t.computer.seen.insert(QStringLiteral("notes_search"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("n1")}, {QStringLiteral("title"), QStringLiteral("Ferry")}, {QStringLiteral("line"), QStringLiteral("Ferry")}}});
+            t.computer.seen.insert(QStringLiteral("notes_read"), QJsonObject{{QStringLiteral("text"), QString::fromUtf8(note)}});
+            t.job.start(1, QString::fromUtf8(ask));
+            return t.model.last();
+        };
+        const QString said = QStringLiteral("(Core worked it out)");
+        QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 AM.").contains(QStringLiteral("From 9:00 to 10:15 is 1 hour and 15 minutes.")));
+        QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 PM.").contains(QStringLiteral("From 21:00 to 22:15 is 1 hour and 15 minutes.")));
+        QVERIFY(told("Is 9:30 am fine for the ferry?", "Ferry 2026-12-28 at 14:00").contains(QStringLiteral("From 9:30 to 14:00 is 4 hours and 30 minutes.")));
+        QVERIFY(!told("Is the ferry about 9 dollars?", "Ferry Friday 10:15 AM.").contains(said));
+        QVERIFY(!told("When is the ferry?", "Ferry Friday 10:15 AM.").contains(said));
+        QVERIFY(!told("Can I make the ferry if I leave at 9?", "Ferry, 12 seats, 3.50 each").contains(said));
+    }
+
     // Made, and no help: never told as if it had done what was asked.
     void aRepairThatDidntHelpIsNotDone()
     {

@@ -53,6 +53,73 @@ const QString Offered = QStringLiteral(
     "Don't ask whether to do it: the plan asks that. If one of your tools can make that change, call it now with what is in front "
     "of you, then show_plan. If none can, say the same answer again without the offer.");
 
+const QString NoPlan = QStringLiteral(
+    "There is no plan: the person sees nothing to say yes to. Call the tools for the changes they want now, then show_plan. If they "
+    "want none, say what you mean without speaking of a plan.");
+
+// "Here's the plan", with none to show: at the start, or all there is.
+const QRegularExpression &aPlan(bool alone)
+{
+    static const QString here = QStringLiteral("\\A\\W*(okay|ok|sure|got it|alright)?\\W*(here['\\x{2019}]?s|here is|this is|see) (the|a|your|my|our)( new| changed| updated)? plan");
+    static const QRegularExpression starts(here + QStringLiteral("\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression all(here + QStringLiteral("( now| again)?\\W*\\Z"), QRegularExpression::CaseInsensitiveOption);
+    return alone ? all : starts;
+}
+
+// The times of day in a text, in minutes, and whether each could as well be
+// twelve hours later. A bare number, as in "at 9", is one only where loose.
+QList<std::pair<int, bool>> timesIn(const QString &text, bool loose)
+{
+    static const QRegularExpression time(QStringLiteral("(?<![\\d:.,/-])(\\d{1,2})(?::([0-5]\\d))?(?![\\d:/-]|[.,]\\d)(?:\\s*([ap])\\.?m\\b\\.?)?"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression at(QStringLiteral("\\b(at|by|around|about|before|after|until|till|from)\\s+\\Z"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression counts(QStringLiteral("\\A\\s*(%|\\p{L})"));
+    QList<std::pair<int, bool>> times;
+    for (auto it = time.globalMatch(text); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        int hour = m.captured(1).toInt();
+        const QString half = m.captured(3).toLower();
+        // Never "about 9 files".
+        const bool bare = m.captured(2).isEmpty() && half.isEmpty();
+        if (hour > 23 || (!half.isEmpty() && (hour < 1 || hour > 12))
+            || (bare && (!loose || !at.match(text.left(m.capturedStart())).hasMatch() || counts.match(text.mid(m.capturedEnd())).hasMatch())))
+            continue;
+        if (!half.isEmpty())
+            hour = hour % 12 + (half == QLatin1String("p") ? 12 : 0);
+        const std::pair<int, bool> one{hour * 60 + m.captured(2).toInt(), half.isEmpty() && hour >= 1 && hour <= 12};
+        if (std::none_of(times.cbegin(), times.cend(), [&one](const auto &t) { return t.first == one.first; }))
+            times.append(one);
+    }
+    return times;
+}
+
+// The sum a small model gets wrong: how long it is from the time a person said
+// to the times in what was found.
+QString betweenTimes(const QString &said, const QString &found)
+{
+    const auto clock = [](int minutes) { return QStringLiteral("%1:%2").arg(minutes / 60).arg(minutes % 60, 2, 10, QLatin1Char('0')); };
+    const auto theirs = timesIn(said, true), there = timesIn(found, false);
+    if (theirs.isEmpty() || there.isEmpty() || there.size() > 3)
+        return {};
+    QStringList lines;
+    for (const auto &[to, either] : there) {
+        // "At 9" is the last one before what was found.
+        int from = theirs.last().first;
+        if (theirs.last().second && !either && from % 720 + 720 <= to)
+            from = from % 720 + 720;
+        if (to == from)
+            continue;
+        const int apart = qAbs(to - from);
+        QStringList length;
+        if (apart >= 60)
+            length.append(apart / 60 == 1 ? QStringLiteral("1 hour") : QStringLiteral("%1 hours").arg(apart / 60));
+        if (apart % 60)
+            length.append(apart % 60 == 1 ? QStringLiteral("1 minute") : QStringLiteral("%1 minutes").arg(apart % 60));
+        lines.append(QStringLiteral("From %1 to %2 is %3.").arg(clock(qMin(from, to)), clock(qMax(from, to)), length.join(QStringLiteral(" and "))));
+    }
+    return lines.join(QLatin1Char(' '));
+}
+
 // How a model gives up, or asks the person, before it has looked.
 const QRegularExpression &givesUp()
 {
@@ -524,7 +591,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_besides.clear();
     m_found.clear();
     m_past = std::exchange(m_pastNext, {});
-    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_sentBack = m_looked = false;
+    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_sentBack = m_looked = false;
     m_offered.clear();
     m_leftOut.clear();
     m_seen.clear();
@@ -574,6 +641,8 @@ void Loop::lookFirst()
             // was said: "put all that in a note" is about what is nearest.
             const QString looked = QStringLiteral("looked at the computer first");
             const QString notes = QStringLiteral("looked in their notes");
+            if (const QString apart = betweenTimes(m_talk.lately(m_ask), near->join(QLatin1Char('\n'))); !apart.isEmpty())
+                near->append(QStringLiteral("(Core worked it out) ") + apart);
             content = before(notes, *near, content);
             if (m_talk.isEmpty() || m_messages.size() < 2) {
                 content = before(looked, *seen, content);
@@ -711,6 +780,11 @@ void Loop::took(const Mind::Turn &given)
         turn();
         return;
     }
+    if (planless(words)) {
+        m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + NoPlan}});
+        turn();
+        return;
+    }
     if (offers(words)) {
         m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + Offered}});
         turn();
@@ -786,6 +860,10 @@ void Loop::nextCall()
         }
         if (!m_plan.isEmpty() && outcome != QLatin1String("cannot")) {
             show(QStringLiteral("finish"));
+            return;
+        }
+        if (planless(words)) {
+            result(name, refused(NoPlan));
             return;
         }
         if (offers(words)) {
@@ -1025,6 +1103,12 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
             result(tool, QJsonObject{{QStringLiteral("refused"), would.refused}, {QStringLiteral("plan"), QStringLiteral("This change is not in it.")}});
             return;
         }
+        // One repair, and a look at whether it helped, before the next.
+        if (tool == QLatin1String("repair_make") && std::any_of(m_plan.cbegin(), m_plan.cend(), [](const Step &s) { return s.tool == QLatin1String("repair_make"); })) {
+            result(tool, QJsonObject{{QStringLiteral("note"), QStringLiteral("There is a repair in the plan already, and one is enough: Core looks at whether it helped, "
+                                                                             "and only then is another worth trying. Call show_plan.")}});
+            return;
+        }
         const QString key = keyOf(tool, args);
         // Trying a third time is only more waiting.
         if (m_failed.value(key) >= 2) {
@@ -1142,6 +1226,14 @@ bool Loop::unlooked(const QString &words)
 
 // Asking whether to make a change, in words that nobody can say yes to: a yes
 // is to a plan. Said once in a job; the same again is let stand.
+bool Loop::planless(const QString &words)
+{
+    if (m_noPlan || m_planned || !m_made.isEmpty() || !aPlan(false).match(words).hasMatch())
+        return false;
+    m_noPlan = true;
+    return true;
+}
+
 bool Loop::offers(const QString &words)
 {
     static const QRegularExpression offer(
@@ -1208,8 +1300,8 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
             return {outcome, QStringLiteral("Stopped. ") + nothing};
         if (m_saidNo)
             return {QStringLiteral("cannot"), QStringLiteral("Okay, I left it alone. ") + nothing};
-        if (outcome == QLatin1String("gave_up"))
-            return {outcome, QStringLiteral("I couldn't finish this. ") + nothing};
+        if (outcome == QLatin1String("gave_up") || (!m_planned && aPlan(true).match(words).hasMatch()))
+            return {QStringLiteral("gave_up"), QStringLiteral("I couldn't finish this. ") + nothing};
         const bool claims = outcome == QLatin1String("done") || outcome == QLatin1String("partly_done") || saysDone(words);
         // A question's answer stands, though a change was tried and refused on
         // the way to it, unless it says something was done.

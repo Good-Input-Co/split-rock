@@ -149,6 +149,8 @@ private:
     // person, before it had looked at anything.
     bool unlooked(const QString &words);
     bool offers(const QString &words);
+    // It speaks of a plan, and there is none: sent back once.
+    bool planless(const QString &words);
     // Said once: what Core turned down and the model never made good.
     QString unsettled();
     void fault(const QString &what);
@@ -201,6 +203,7 @@ private:
     QHash<QString, int> m_failed;
     bool m_warned = false;
     bool m_doubted = false;
+    bool m_noPlan = false;
     bool m_sentBack = false;
     // What it said where it asked "should I?", in case no plan comes of it.
     QString m_offered;
