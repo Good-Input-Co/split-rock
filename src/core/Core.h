@@ -109,6 +109,11 @@ public:
         std::function<bool()> protectorHere = [] { return true; };
         // Whether this computer has the program that writes a problem report.
         std::function<bool()> reportHere;
+        // Whether something came over from another system and is still here.
+        std::function<bool()> thingsCameOver;
+        // Whether the person starts afresh here, as on inputOS, where Shuffle
+        // came with the system and not onto one they already used.
+        std::function<bool()> startsAfresh = [] { return true; };
         // Whether this computer takes restore points.
         std::function<bool()> takesPoints = [] { return true; };
         // The running kernel, when an update removed its modules so new
@@ -375,15 +380,21 @@ public:
     // icon, keywords and more (shown behind the Helpers row's More) each,
     // in the order the row shows them. They act only after the person's
     // yes, on the card. Add the app store leads them where the computer
-    // has no app store. Protector is left out where it isn't set up.
+    // has no app store. Protector is left out where it isn't set up. Bring
+    // your things says aside where the row leaves it out (lookAtBring).
     static QList<QVariantMap> actions(bool storeMissing = false, bool protectorHere = true, bool takesPoints = true,
-                                      bool reportHere = false);
+                                      bool reportHere = false, bool bringAside = false);
     // The cards as this computer has them now.
     QList<QVariantMap> offeredActions() const;
     // Looks again whether the computer has an app store, and says so when
     // that changed; check() does it each time.
     void lookAtAppStore();
     void lookAtProtector();
+    // Bring your things is in the row only while most people may still want
+    // it: on a system they start afresh on, until something came over.
+    void lookAtBring();
+    // Whether the person's things came over and none still wait.
+    bool broughtOver() const;
     // Opens one; query is passed on only to the card that takes it, Install
     // an app. False for an action not listed.
     bool openAction(const QString &id, const QString &query);
@@ -472,6 +483,7 @@ private:
     bool m_storeMissing = false;
     // Protector was set up on the computer when last looked.
     bool m_protectorHere = true;
+    bool m_bringAside = false;
     UpdatesLook m_updatesLook;
     QDateTime m_waitingSince;
     UpdatesFact m_updates;

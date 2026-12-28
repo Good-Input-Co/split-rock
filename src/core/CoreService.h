@@ -40,6 +40,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE QList<QVariantMap> Actions() const;
     Q_SCRIPTABLE bool OpenAction(const QString &id, const QString &query);
     Q_SCRIPTABLE bool RemoveApp(const QString &desktopId);
+    Q_SCRIPTABLE bool BroughtOver() const;
     // The desktop's notifications say Do Not Disturb ended, and how many
     // notifications came in meanwhile.
     Q_SCRIPTABLE void FocusEnded(uint notifications);

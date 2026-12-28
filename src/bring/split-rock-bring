@@ -2388,7 +2388,7 @@ def copy_with(root, who, wanted, made):
         raise Refused("Not enough room: this needs {}, and {} can be used here.".format(words(needed), words(free_room())))
     ident, record = new_bring(person["system"])
     about = {"kind": "files", "system": person["system"], "items": [i["title"] for i in chosen],
-             "save": the_save(person) if person["kind"] == "saved" else None}
+             "save": the_save(person) if person["kind"] == "saved" else None, "whole": False}
     # Now, so that what came before a power cut can be taken back out too.
     write_text(os.path.join(record, "about.json"), json.dumps(about))
     projects = projects_kept()
@@ -2403,7 +2403,7 @@ def copy_with(root, who, wanted, made):
     def stop(*_):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)
-    problem, gone = "", False
+    problem, gone, through = "", False, False
     try:
         for item in chosen:
             if drive.gone():
@@ -2414,6 +2414,7 @@ def copy_with(root, who, wanted, made):
                 projects[UNFINISHED] = [n for n in projects[UNFINISHED] if n not in mine]
         # Too late to stop: only the record is left to write.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        through = True
     except Refused as why:
         problem, gone = str(why), isinstance(why, Gone)
     except KeyboardInterrupt:
@@ -2432,6 +2433,8 @@ def copy_with(root, who, wanted, made):
             problem = problem or str(error)
         work.record.close()
         write_text(PROJECTS, json.dumps(projects))
+        # Only a copy that ran to its end and is on the drive is whole.
+        write_text(os.path.join(record, "about.json"), json.dumps({**about, "whole": through and not problem}))
         unsaved, unsaved_count = never_saved(person)
         listed = ["{}  ({})\n".format(os.path.relpath(p, person["path"]), why) for p, why in work.left]
         if unsaved:

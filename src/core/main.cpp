@@ -668,8 +668,11 @@ int main(int argc, char **argv)
             process->setStandardInputFile(QProcess::nullDevice());
             QObject::connect(process, &QProcess::finished, process, [process, &core](int code, QProcess::ExitStatus status) {
                 process->deleteLater();
-                if (core && (status == QProcess::CrashExit || code != 0))
+                if (!core)
+                    return;
+                if (status == QProcess::CrashExit || code != 0)
                     core->savedCardFell();
+                core->lookAtBring();
             });
             QObject::connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
                 if (error == QProcess::FailedToStart)
@@ -709,6 +712,11 @@ int main(int argc, char **argv)
     hooks.takesPoints = [] { return splitrock::computerTakesPoints(); };
     hooks.reportHere = [] { return QFileInfo(QStringLiteral("/usr/bin/inputos-report")).isExecutable(); };
     hooks.protectorHere = [] { return splitrock::protectorSetUp(); };
+    hooks.startsAfresh = [] { return QSysInfo::productType() == QLatin1String("inputos"); };
+    hooks.thingsCameOver = [] {
+        return thingsCameOver(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                              + QStringLiteral("/split-rock/bring"));
+    };
     hooks.restartNeeded = [] {
         struct utsname running {};
         if (uname(&running) != 0)
@@ -819,6 +827,7 @@ int main(int argc, char **argv)
     // computer has none.
     desk.lookAtAppStore();
     desk.lookAtProtector();
+    desk.lookAtBring();
 
     CoreService offered(&desk);
     offeredService = &offered;
