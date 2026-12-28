@@ -94,6 +94,7 @@ struct Desk {
     QStringList urlsOpened;
     SavedThings savedThings;
     Welcome welcome = Welcome::None;
+    QStringList turnedOff;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -108,6 +109,7 @@ struct Desk {
             ticker.append(summary + QStringLiteral(" | ") + body);
             topics.append(topic);
         };
+        hooks.turnOff = [this](const QString &entry) { turnedOff.append(entry); };
         hooks.openCard = [this](const QString &card, const QString &query) {
             opened.append(query.isEmpty() ? card : card + QStringLiteral(": ") + query);
         };
@@ -1206,7 +1208,7 @@ private Q_SLOTS:
         QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("All good"));
         QVERIFY(d.core->toLookAt().isEmpty());
         d.now = d.now.addDays(4);
-        d.core->healthLooked(QStringLiteral("problem\tservices\tServices\tIt is gone.\tstart-off\n"
+        d.core->healthLooked(QStringLiteral("problem\tservices\tServices\tIt is gone.\tgsr-ui.service\n"
                                             "look\tcrashes\tCrashes\t6 this week.\n"
                                             "look\tpkgcache\tOld copies\tThey take 5.9 GB.\n"
                                             "good\tdrive\tDrive\tIt reports no problems.\n"));
@@ -1218,10 +1220,17 @@ private Q_SLOTS:
         QCOMPARE(items.size(), 3);
         QCOMPARE(items.at(0).value(QStringLiteral("problem")).toBool(), true);
         QCOMPARE(items.at(0).value(QStringLiteral("helper")).toString(), QStringLiteral("health"));
-        QCOMPARE(items.at(0).value(QStringLiteral("button")).toString(), QStringLiteral("Turn it off"));
-        QCOMPARE(items.at(0).value(QStringLiteral("query")).toString(), QStringLiteral("start-off"));
+        QCOMPARE(items.at(0).value(QStringLiteral("entry")).toString(), QStringLiteral("gsr-ui.service"));
         QCOMPARE(items.at(2).value(QStringLiteral("helper")).toString(), QStringLiteral("space"));
-        QVERIFY(items.at(2).value(QStringLiteral("button")).toString().isEmpty());
+        QVERIFY(items.at(2).value(QStringLiteral("entry")).toString().isEmpty());
+        // Only what was found can be turned off, and only by its own call:
+        // words typed in Search open the Helper and no more.
+        QVERIFY(d.core->turnOff(QStringLiteral("gsr-ui.service")));
+        QVERIFY(!d.core->turnOff(QStringLiteral("gsr-ui")));
+        QVERIFY(!d.core->turnOff(QString()));
+        QCOMPARE(d.turnedOff, QStringList{QStringLiteral("gsr-ui.service")});
+        QVERIFY(d.core->openAction(QStringLiteral("health"), QStringLiteral("gsr-ui.service")));
+        QCOMPARE(d.turnedOff.size(), 1);
         // The week starts again from that look.
         d.now = d.now.addDays(HealthEveryDays - 1);
         QVERIFY(!d.core->healthDue());

@@ -102,6 +102,9 @@ const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
                                                    "protector, fix, changes, restore, tidy, bring, pc, report or appstore."),
                                     QStringLiteral("name"));
+const QCommandLineOption turnOffOption(QStringLiteral("turn-off"),
+                                       QStringLiteral("With --card health: an entry that starts a program that is gone, to turn off if the look finds it."),
+                                       QStringLiteral("entry"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));
 const QCommandLineOption questionOption(QStringLiteral("question"),
@@ -500,7 +503,7 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Split Rock's Helpers, one at a time."));
     parser.addHelpOption();
-    parser.addOptions({cardOption, queryOption, codexOption, questionOption, settingsOption, notebookOption});
+    parser.addOptions({cardOption, queryOption, turnOffOption, codexOption, questionOption, settingsOption, notebookOption});
     parser.process(app);
     if (!parser.isSet(cardOption) && !parser.isSet(codexOption) && !parser.isSet(settingsOption)) {
         qWarning("Split Rock opens one Helper at a time: split-rock --card NAME. See --help.");
@@ -644,7 +647,7 @@ int main(int argc, char **argv)
 
     const auto handle = [&](const QStringList &arguments) {
         QCommandLineParser request;
-        request.addOptions({cardOption, queryOption, codexOption, questionOption, settingsOption, notebookOption});
+        request.addOptions({cardOption, queryOption, turnOffOption, codexOption, questionOption, settingsOption, notebookOption});
         request.parse(arguments);
         if (request.isSet(codexOption)) {
             chat.begin(request.value(questionOption));
@@ -660,7 +663,9 @@ int main(int argc, char **argv)
         // A Helper that can't open now (another is busy) still brings the
         // window forward if it is open, so a tap on a notice or the island
         // is never lost.
-        if (!helpers.openChore(request.value(cardOption), request.value(queryOption)) && !window->isVisible())
+        const bool turnsOff = request.value(cardOption) == QLatin1String("health") && request.isSet(turnOffOption);
+        if (!(turnsOff ? helpers.turnOff(request.value(turnOffOption)) : helpers.openChore(request.value(cardOption), request.value(queryOption)))
+            && !window->isVisible())
             return;
         showWindow(window);
     };

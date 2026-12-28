@@ -90,6 +90,11 @@ void CoreService::HealthLooked(const QString &facts)
     m_core->healthLooked(facts);
 }
 
+bool CoreService::TurnOff(const QString &entry)
+{
+    return m_core->turnOff(entry);
+}
+
 void CoreService::ReadHealth()
 {
     m_core->readHealth();

@@ -2764,7 +2764,7 @@ private Q_SLOTS:
         QCOMPARE(item(all, QStringLiteral("services")).detail, QStringLiteral("“GPU Screen Recorder” is gone, but still starts at sign-in."));
         QCOMPARE(item(all, QStringLiteral("services")).state, QStringLiteral("bad"));
         QCOMPARE(item(all, QStringLiteral("services")).actionLabel, QStringLiteral("Turn it off"));
-        QVERIFY(HealthCheck::facts(HealthCheck::readLook(all, Now)).contains(QStringLiteral("at sign-in.\tstart-off\n")));
+        QVERIFY(HealthCheck::facts(HealthCheck::readLook(all, Now)).contains(QStringLiteral("at sign-in.\tgsr-ui.service\n")));
         QCOMPARE(item(look.arg(QString()), QStringLiteral("services")).action, QStringLiteral("ask"));
         QVERIFY(item(look.arg(QString()), QStringLiteral("services")).detail.startsWith(QStringLiteral("One didn't start: ")));
     }
@@ -2803,13 +2803,20 @@ private Q_SLOTS:
         QCOMPARE(asked.size(), 1);
         QCOMPARE(health.said(), QStringLiteral("What it starts is still here."));
         goes = true;
-        health.check(QString(HealthCheck::StartOff));
+        // Another entry than the one the person tapped is left alone.
+        health.check();
+        health.thenTurnOff(QStringLiteral("other.service"));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 1);
+        health.check();
+        health.thenTurnOff(QStringLiteral("gsr-ui.service"));
         QTRY_COMPARE(asked.size(), 2);
         QTRY_COMPARE(health.stage(), QStringLiteral("done"));
         QVERIFY(health.said().startsWith(QStringLiteral("Turned off.")));
         QVERIFY(std::none_of(health.items().cbegin(), health.items().cend(), [](const HealthCheck::Item &item) { return item.action == HealthCheck::StartOff; }));
         // Nothing left to turn off: asked again, it only looks.
-        health.check(QString(HealthCheck::StartOff));
+        health.check();
+        health.thenTurnOff(QStringLiteral("gsr-ui.service"));
         QTRY_COMPARE(health.stage(), QStringLiteral("done"));
         QCOMPARE(asked.size(), 2);
         QCOMPARE(health.said(), QString());

@@ -955,8 +955,8 @@ QString HealthCheck::facts(const QList<Item> &items)
         const auto plain = [](QString text) { return text.replace(QLatin1Char('\t'), QLatin1Char(' ')).replace(QLatin1Char('\n'), QLatin1Char(' ')); };
         out += state + QLatin1Char('\t') + plain(item.id) + QLatin1Char('\t') + plain(item.title) + QLatin1Char('\t')
             + plain(item.detail)
-            // What a list elsewhere can offer in Health check's name.
-            + (item.action == StartOff ? QLatin1Char('\t') + item.action : QString()) + QLatin1Char('\n');
+            // The entry a list elsewhere can offer to turn off.
+            + (item.action == StartOff ? QLatin1Char('\t') + plain(item.question) : QString()) + QLatin1Char('\n');
     }
     return out;
 }
@@ -1037,13 +1037,19 @@ void HealthCheck::openDownloads()
         QProcess::startDetached(QStringLiteral("xdg-open"), {folder});
 }
 
-void HealthCheck::check(const QString &then)
+void HealthCheck::check()
 {
     if (busy())
         return;
     m_said.clear();
-    m_then = then;
+    m_then.clear();
     look(true);
+}
+
+void HealthCheck::thenTurnOff(const QString &entry)
+{
+    if (stage() == QLatin1String("looking"))
+        m_then = entry;
 }
 
 void HealthCheck::turnOff(const QString &entry)
@@ -1092,14 +1098,9 @@ void HealthCheck::look(bool open)
         if (m_quiet)
             return;
         Q_EMIT looked(facts(m_items));
-        if (std::exchange(m_then, QString()) != StartOff)
-            return;
-        for (const Item &item : std::as_const(m_items)) {
-            if (item.action == StartOff) {
-                turnOff(item.question);
-                break;
-            }
-        }
+        const QString asked = std::exchange(m_then, QString());
+        if (!asked.isEmpty())
+            turnOff(asked);
     });
 }
 

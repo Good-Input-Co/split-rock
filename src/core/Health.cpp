@@ -59,8 +59,7 @@ QList<QVariantMap> itemsToLookAt(const HealthLook &look)
                          {QStringLiteral("detail"), item.detail},
                          {QStringLiteral("problem"), problem},
                          {QStringLiteral("helper"), helpers.value(item.id, QStringLiteral("health"))},
-                         {QStringLiteral("button"), item.then.isEmpty() ? QString() : QStringLiteral("Turn it off")},
-                         {QStringLiteral("query"), item.then}});
+                         {QStringLiteral("entry"), item.entry}});
         }
     };
     add(look.problems, true);
@@ -81,7 +80,7 @@ HealthLook readHealthFacts(const QString &output, const QDateTime &at)
         if (!problem && cells.at(0) != QLatin1String("look"))
             continue;
         (problem && !othersSpeakFor(cells.at(1)) ? look.problems : look.others).append({cells.at(1), cells.at(2), cells.at(3),
-             cells.value(4) == QLatin1String("start-off") ? cells.at(4) : QString()});
+             cells.value(4)});
     }
     return look;
 }

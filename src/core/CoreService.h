@@ -72,6 +72,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE QList<QVariantMap> Sees() const;
     Q_SCRIPTABLE QList<QVariantMap> Looks() const;
     Q_SCRIPTABLE QList<QVariantMap> ToLookAt() const;
+    // The button beside an item that ToLookAt gives an entry, and only it.
+    Q_SCRIPTABLE bool TurnOff(const QString &entry);
     // The person opened what Core sees: an old look at the health is taken
     // again, and FactChanged follows where it found something else.
     Q_SCRIPTABLE void ReadHealth();

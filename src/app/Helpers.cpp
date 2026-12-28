@@ -138,6 +138,14 @@ bool Helpers::changing() const
     return m_runner->busy();
 }
 
+bool Helpers::turnOff(const QString &entry)
+{
+    if (!openChore(QStringLiteral("health")))
+        return false;
+    m_health->thenTurnOff(entry);
+    return true;
+}
+
 bool Helpers::openChore(const QString &asked, const QString &query)
 {
     // Removing one app by its desktop file id, Your apps and adding the app
@@ -177,7 +185,7 @@ bool Helpers::openChore(const QString &asked, const QString &query)
     else if (name == QLatin1String("restore"))
         m_restore->check();
     else if (name == QLatin1String("health"))
-        m_health->check(query);
+        m_health->check();
     else if (name == QLatin1String("fix"))
         m_fix->check(query);
     else if (name == QLatin1String("protector"))

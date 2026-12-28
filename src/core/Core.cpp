@@ -1216,10 +1216,22 @@ bool Core::openAction(const QString &id, const QString &query)
         if (isWindowsInstaller(asked) && !programName(asked).isEmpty())
             asked = programName(asked);
         if (m_hooks.openCard)
-            m_hooks.openCard(id, id == QLatin1String("install") || id == QLatin1String("fix") || (id == Health && asked == QLatin1String("start-off")) ? asked : QString());
+            m_hooks.openCard(id, id == QLatin1String("install") || id == QLatin1String("fix") ? asked : QString());
         return true;
     }
     return false;
+}
+
+bool Core::turnOff(const QString &entry)
+{
+    // Only one the last look found, by its whole name.
+    const QList<QVariantMap> items = toLookAt();
+    if (entry.isEmpty() || !m_hooks.turnOff
+        || std::none_of(items.cbegin(), items.cend(), [&entry](const QVariantMap &item) { return item.value(QStringLiteral("entry")).toString() == entry; }))
+        return false;
+    write(QStringLiteral("Health  You asked to turn off %1.").arg(entry));
+    m_hooks.turnOff(entry);
+    return true;
 }
 
 bool Core::removeApp(const QString &desktopId)
@@ -1373,7 +1385,7 @@ void Core::loadAttention()
         for (int i = 0; i < count; ++i) {
             saved.setArrayIndex(i);
             list.append({saved.value(QStringLiteral("Id")).toString(), saved.value(QStringLiteral("Title")).toString(),
-                         saved.value(QStringLiteral("Detail")).toString(), saved.value(QStringLiteral("Then")).toString()});
+                         saved.value(QStringLiteral("Detail")).toString(), saved.value(QStringLiteral("Entry")).toString()});
         }
         saved.endArray();
         return list;
@@ -1447,7 +1459,7 @@ void Core::saveAttention(const QString &topic) const
                 saved.setValue(QStringLiteral("Id"), list.at(i).id);
                 saved.setValue(QStringLiteral("Title"), list.at(i).title);
                 saved.setValue(QStringLiteral("Detail"), list.at(i).detail);
-                saved.setValue(QStringLiteral("Then"), list.at(i).then);
+                saved.setValue(QStringLiteral("Entry"), list.at(i).entry);
             }
             saved.endArray();
         };

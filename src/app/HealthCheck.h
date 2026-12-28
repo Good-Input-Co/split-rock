@@ -74,10 +74,14 @@ public:
 
     QString said() const { return m_said; }
 
-    // Opens the card and looks. With StartOff, for a person who tapped "Turn it
-    // off" in a list elsewhere, it then turns off what it finds of that kind.
     static constexpr QLatin1StringView StartOff{"start-off"};
-    Q_INVOKABLE void check(const QString &then = {});
+    // Opens the card and looks.
+    Q_INVOKABLE void check();
+    // For a person who tapped "Turn it off" beside this entry in a list
+    // elsewhere: once the look under way ends, that one is turned off, where
+    // the look found it, and no other. Only that button leads here, never
+    // words typed or a model's.
+    void thenTurnOff(const QString &entry);
     // Turns off an entry this look found that starts a program that is gone,
     // and looks again.
     Q_INVOKABLE void turnOff(const QString &entry);

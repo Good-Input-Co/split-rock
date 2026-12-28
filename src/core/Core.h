@@ -66,6 +66,8 @@ public:
         // Opens an upkeep card by its name, such as "space", with what the
         // person typed for the cards that take it.
         std::function<void(const QString &card, const QString &query)> openCard;
+        // Opens Health check to turn off this entry, and only this one.
+        std::function<void(const QString &entry)> turnOff;
         // Things an install saved to a USB drive, not brought over yet.
         std::function<SavedThings()> savedThings = [] { return SavedThings(); };
         // Whether the desktop is being set up, or welcoming the person.
@@ -165,6 +167,9 @@ public:
     // The person opened what Core sees. Where the last look is older than
     // HealthReadMinutes it asks for another (healthWanted), read as it comes.
     void readHealth();
+    // The person tapped "Turn it off" beside something toLookAt lists: its
+    // `entry`. False for any other. Search's typed words never come here.
+    bool turnOff(const QString &entry);
     // Everything the last look found to look at, for a surface to list.
     QList<QVariantMap> toLookAt() const;
     // Whether the Health topic is switched on and its weekly look is due.
