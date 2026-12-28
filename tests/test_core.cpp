@@ -1373,7 +1373,7 @@ private Q_SLOTS:
         look(end.addDays(-1));
         QCOMPARE(d.fact(trial).value(QStringLiteral("detail")).toString(),
                  QStringLiteral("Your trial ends on Thu 18 Mar. Without a key, this PC switches to plain KDE Plasma and "
-                                "keeps every app and file. Not now keeps Shuffle a week longer, up to 3 times."));
+                                "keeps every app and file. \"Not now\" keeps Shuffle a week longer, up to 3 times."));
         // inputOS couldn't: the card is back.
         d.putsOff = false;
         QVERIFY(d.core->act(trial, QStringLiteral("not-now")));

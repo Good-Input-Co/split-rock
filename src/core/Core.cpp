@@ -678,8 +678,8 @@ QVariantMap Core::trialFact() const
     const bool ended = m_trial.state == QLatin1String("ended");
     const QString date = QLocale(QLocale::English).toString(m_trial.ends, QStringLiteral("ddd d MMM"));
     const QString putOff = !canPutOff() ? QString()
-        : m_trial.putOffLeft == 1       ? QStringLiteral(" Not now keeps Shuffle a week longer, one last time.")
-                                        : QStringLiteral(" Not now keeps Shuffle a week longer, up to %1 times.").arg(m_trial.putOffLeft);
+        : m_trial.putOffLeft == 1       ? QStringLiteral(" \"Not now\" keeps Shuffle a week longer, one last time.")
+                                        : QStringLiteral(" \"Not now\" keeps Shuffle a week longer, up to %1 times.").arg(m_trial.putOffLeft);
     return {
         {QStringLiteral("topic"), Trial},
         {QStringLiteral("title"), m_trial.licence ? QStringLiteral("Shuffle licence") : QStringLiteral("Shuffle trial")},
