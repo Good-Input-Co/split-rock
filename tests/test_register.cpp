@@ -7,6 +7,7 @@
 // a passwd file, a scanner and an audit log of the test's own. Nothing here
 // reaches the computer's own settings, accounts or audit system.
 
+#include <QDateTime>
 #include "app/Admin.h"
 #include "app/Chore.h"
 #include "register/Authority.h"
@@ -14,6 +15,7 @@
 #include "register/Jobs.h"
 #include "register/Protector.h"
 #include "register/Quarantine.h"
+#include "register/Register.h"
 #include "register/Record.h"
 #include "register/Senses.h"
 #include "register/Upkeep.h"
@@ -77,6 +79,8 @@ class PolkitStandIn : public QObject
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.PolicyKit1.Authority")
 public:
     bool allow = true;
+    // A refusal the person closed the window on, rather than a wrong password.
+    bool dismissed = false;
     QStringList asked;
 
 public Q_SLOTS:
@@ -86,7 +90,10 @@ public Q_SLOTS:
                                                                 uint flags, const QString &)
     {
         asked << action + QLatin1Char(' ') + subject.kind + QLatin1Char(' ') + QString::number(flags);
-        return PolkitResult{allow, false, {}};
+        QMap<QString, QString> details;
+        if (!allow && dismissed)
+            details.insert(QStringLiteral("polkit.dismissed"), QStringLiteral("true"));
+        return PolkitResult{allow, false, details};
     }
 };
 
@@ -127,6 +134,29 @@ private:
     }
 
 private Q_SLOTS:
+    void aLockedAccountIsToldUntilWhen()
+    {
+        // 0.2.test5 U1: three wrong tries lock the account for ten minutes.
+        const QDateTime base = QDateTime::fromString(QStringLiteral("2026-12-26 21:00:00"), QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+        const qint64 t = base.toSecsSinceEpoch();
+        const QString three = QStringLiteral("alex:\nWhen                Type  Source                                           Valid\n"
+                                             "2026-12-26 21:00:00 RHOST                                                   V\n"
+                                             "2026-12-26 21:00:20 RHOST                                                   V\n"
+                                             "2026-12-26 21:00:40 RHOST                                                   V\n");
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QString(), t + 60), t + 40 + 600);
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QString(), t + 700), qint64(0));        // the wait is over
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QStringLiteral("# deny = 3\ndeny = 10\n"), t + 60), qint64(0));
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QStringLiteral("unlock_time = 0\n"), t + 60), qint64(-1));
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QStringLiteral("fail_interval = 30\n"), t + 60), qint64(0));
+        QString notCounted = three;
+        notCounted.replace(QStringLiteral("V\n"), QStringLiteral("I\n"));
+        QCOMPARE(splitrock::reg::Register::lockedUntil(notCounted, QString(), t + 60), qint64(0));
+        QVERIFY(Chore::whyFailed(QStringLiteral("Not allowed: this account is locked until %1.").arg(QDateTime::currentSecsSinceEpoch() + 300), 126, QString())
+                    .startsWith(QStringLiteral("Too many wrong passwords: this account is locked until ")));
+        QVERIFY(Chore::whyFailed(QStringLiteral("Not allowed: this account is locked until an administrator unlocks it."), 126, QString())
+                    .contains(QStringLiteral("an administrator")));
+    }
+
     void initTestCase()
     {
         QVERIFY(m_dir.isValid());
@@ -349,6 +379,20 @@ private Q_SLOTS:
         Record record(m_state + QStringLiteral("/record"));
         QVERIFY(record.entries().first().toObject().value(QStringLiteral("step")).toString() != QLatin1String("asked"));
         QVERIFY(!QString::fromUtf8(QJsonDocument(record.entries()).toJson()).contains(QStringLiteral("refused")));
+        m_polkit.allow = true;
+    }
+
+    // The cards tell a wrong password from a closed window by the line.
+    void aWrongPasswordIsToldFromAClosedWindow()
+    {
+        m_polkit.allow = false;
+        QString output;
+        QCOMPARE(call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output), 126);
+        QVERIFY2(output.contains(QStringLiteral("Not allowed: the password wasn't right.")), qPrintable(output));
+        m_polkit.dismissed = true;
+        QCOMPARE(call({QStringLiteral("update"), QStringLiteral("Split Rock"), QStringLiteral("1")}, &output), 126);
+        QVERIFY2(output.contains(QStringLiteral("Not allowed: the password prompt was closed.")), qPrintable(output));
+        m_polkit.dismissed = false;
         m_polkit.allow = true;
     }
 

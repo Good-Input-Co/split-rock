@@ -3,10 +3,33 @@
 
 #include "app/Product.h"
 
+#include <QAccessible>
 #include <QFile>
 #include <QQmlContext>
+#include <QQmlPropertyMap>
 
 namespace splitrock {
+
+// Whether a screen reader is on, as reader.on: it says aloud what is typed in
+// plain view.
+class ReaderWatch : public QAccessible::ActivationObserver
+{
+public:
+    explicit ReaderWatch(QQmlContext *context)
+        : m_reader(new QQmlPropertyMap(context))
+    {
+        accessibilityActiveChanged(QAccessible::isActive());
+        QAccessible::installActivationObserver(this);
+        context->setContextProperty(QStringLiteral("reader"), m_reader);
+        // It goes with the screens it tells.
+        QObject::connect(m_reader, &QObject::destroyed, [this] { delete this; });
+    }
+    ~ReaderWatch() override { QAccessible::removeActivationObserver(this); }
+    void accessibilityActiveChanged(bool on) override { m_reader->insert(QStringLiteral("on"), on); }
+
+private:
+    QQmlPropertyMap *m_reader;
+};
 
 // What every screen reads besides the Helpers: the name the person sees,
 // the mark drawn from its one file, and what the full view says of this
@@ -20,6 +43,7 @@ inline void exposeProduct(QQmlContext *context)
     context->setContextProperty(QStringLiteral("markPath"), markPath(svg));
     context->setContextProperty(QStringLiteral("computerName"), computerName());
     context->setContextProperty(QStringLiteral("systemName"), systemName());
+    new ReaderWatch(context);
 }
 
 } // namespace splitrock

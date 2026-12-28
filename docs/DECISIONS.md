@@ -976,6 +976,20 @@ packages? [Y/n]" with no one to answer, and a removal failed.
 Rejected: answering the question by feeding "y" to the change, which answers
 every other question it might ask too.
 
+## A search for apps shows each source as it answers
+
+Install an app shows the system's own apps as soon as its shelf answers, and
+says it is still looking in Flathub. Flathub's apps go under them in a group of
+their own, however well they fit, so a row being pressed never moves. When
+Flathub can't be looked through, the card says so instead of finding nothing.
+Opening the card brings Flathub's list up to date, except on a metered
+connection, and closing it stops that.
+
+Why: Flatpak fetches its list of apps on the first search of a day, which took
+17 seconds on a new computer, while the shelf answers in one to three. One list
+ordered by fit would put the best answer first, but only by moving rows someone
+may be reaching for.
+
 ## Apps are removed from the app card
 
 "Uninstall", "remove" or "get rid of" an app opens the app card to remove one,
@@ -995,8 +1009,17 @@ Dolphin), or because another installed package needs it. Any of those says
 why and stays, before a password is asked, and the helper's remove job
 refuses them too.
 
-Rejected: removing from the Do it card alone, which the local model can't
-write safely; and a separate Remove an app tile, which would make the shelf
+A web app is removed by the browser that made it, and an Android app by
+Waydroid. Where that is gone, the card says so before the yes, and the yes
+clears what it left: the app's shortcut, its icons, and its copies on the
+desktop and at sign-in, each only where its name and its command are that
+app's. A link is never followed. They are copied first, and What changed has
+the Undo. A removal that fails says why: nobody picked Uninstall, Android
+didn't start, or the password prompt was closed.
+
+Rejected: opening a browser that is no longer there and pointing at the
+system's log, which says nothing of it; removing from the Do it card alone,
+which the local model can't write safely; and a separate Remove an app tile, which would make the shelf
 seven.
 
 ## This Device: one drawer, and the side follows the card
@@ -1252,7 +1275,9 @@ What changed says what changed, old to new, and offers the way back on the
 row. A settings change is said as it was made, from Core's own copies of the
 settings files (CORE.md, Settings copies), and Put back sets the values from
 before as a change of Split Rock's own, after a yes, with Undo; only where that
-is proven to take effect at once, and the rest open KDE's own page for it. A
+is proven to take effect at once, and the rest open their page in Settings.
+Undo at the top acts at once and then stays with the change it undid: it used
+to move on to the next one, under the finger, and a double tap undid two. A
 background service that stopped working says what it said last and offers
 Start it again; a Flathub app updated from a commit Flathub still keeps offers
 Go back; a system update with no restore point copies every version, old to
@@ -1777,6 +1802,24 @@ Rejected: always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
 
+## Core says when it looks, and can be told to stop
+
+Core tells the desktop when a look begins and ends, everything it can see and
+can't, today's looks, and what changed lately, so a surface can show it as it
+is. One switch closes its eyes: every look stops, and Protector stays on guard,
+since it is the register's and has its own.
+
+Why: a program that watches in the background is trusted when a person can see
+it watch, see what it holds, and stop it. The product owner approved the corner
+that shows this on 26 December.
+
+What a desktop's own set-up writes is not listed as a change, since one tap on
+Put back would leave half of that desktop.
+
+Rejected: a sign that moves to look alive, which says nothing true; stopping
+Protector with the same switch, which would leave a person open to harm without
+meaning it; and calling Core an AI, which it isn't.
+
 ## What inputOS installs itself starts without a word
 
 A system autostart file that one of inputOS's own packages put there (a name
@@ -1794,6 +1837,19 @@ Rejected: quieting any package's file, since anything from the AUR or a
 downloaded package is a package too; and quieting by name, which any file
 can take.
 
+## A problem report is the text that was read
+
+Report a problem saves the very text it showed, less the parts the person
+unticked, as a new file in their Home folder. It sends nothing.
+
+Why: a report is only safe to post in public if the person has read all of
+it. Written by a second look, the file could hold a line that wasn't there
+when they read it.
+
+Rejected: having `inputos-report` write the file itself, for that reason; and
+opening a mail or a web page with the report in it, before there is a place
+that takes them.
+
 ## Check this PC sends only what was read first
 
 Check this PC is one Helper for inputOS and for Shuffle on any other system.
@@ -1809,3 +1865,46 @@ reports from both can be compared.
 Rejected: a separate inputOS app, which Shuffle's people would never get; an
 account to send with; and a number made from the hardware, which would name
 the computer to anyone who has it.
+
+## A Helper's picture shows only what is true
+
+Every Helper has a picture of one house by a lake, and the picture carries that
+Helper's own state: parcels for what an update downloads, layers in a jar for
+what can go, a dog that looks around while the check runs. An amount is drawn
+on one scale that holds in every state and while it moves.
+
+Why: the Helpers are seen every day, and were the plainest windows in the
+suite. A picture that rounds an amount up, or lets one part swell when another
+leaves, says something false in the one place people look first.
+
+Rejected: a picture for its own sake, the same whatever the Helper found; a
+smallest size for small amounts, which made them look bigger than they are; and
+rescaling to what is left, which made one layer grow as another was unticked.
+
+## A Helper's picture stands across the top, in every shape
+
+A Helper's window has one layout: picture, headline, tiles. On a monitor the
+page is as wide as a web page, 1156, in the middle, with a shorter picture;
+nothing moves to another side while a window is sized.
+
+Why: Shuffle's cards are halves, quarters and whole monitors, and are sized all
+day. A picture beside the tiles left both too narrow in a half, and pulled
+apart across a monitor.
+
+Rejected: the picture beside the tiles from a certain width, which jumps from
+one place to another as a card passes it; a page as wide as the monitor, whose
+rows are too long to read across; and a page of 1500 with the tiles in two
+columns, whose picture took half the screen.
+
+## One entry in the launcher, and every Helper under its name
+
+The launcher lists one entry, Helpers, which opens Health check. The name in
+any Helper's window opens the menu of them all, and picking one changes that
+window to it.
+
+Why: without Shuffle's Search the Helpers could not be found at all, and going
+from one to another meant going back to Search.
+
+Rejected: an entry for each, a dozen in a list of a person's own apps; and the
+Helpers' own words on the entry, such as update, which would list it beside the
+Helper itself in Search.

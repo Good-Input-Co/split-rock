@@ -69,6 +69,19 @@ Core::Core(const QString &folder, const QString &settings, Hooks hooks, QObject 
     m_storage = judge(m_samples, storageLimits());
     m_updates = judge(m_updatesLook, m_waitingSince, updatesLimits());
     m_health = judge(m_healthLook);
+    m_awake = awake();
+    connect(this, &Core::factChanged, this, [this](const QVariantMap &fact) {
+        const QString topic = fact.value(QStringLiteral("topic")).toString();
+        if (fact.value(QStringLiteral("attention")).toString() == QLatin1String("island"))
+            m_shown.insert(topic, fact);
+        else if (awake())
+            m_shown.remove(topic);
+    });
+    // What stood on the island when Core last ended stands there still.
+    for (const QVariantMap &fact : facts()) {
+        if (fact.value(QStringLiteral("attention")).toString() == QLatin1String("island"))
+            m_shown.insert(fact.value(QStringLiteral("topic")).toString(), fact);
+    }
 }
 
 bool Core::enabled(const QString &topic) const
@@ -128,13 +141,17 @@ void Core::check()
     lookAtTrial();
     if (!enabled(Storage) || !m_hooks.look)
         return;
+    beginLook(Storage);
     const QDateTime now = m_hooks.now();
     const Sample sample = m_hooks.look(now);
-    if (sample.totalKb <= 0)
+    if (sample.totalKb <= 0) {
+        endLook(Storage, QString());
         return;
+    }
     m_samples.append(sample);
     saveSamples(false);
     judgeStorage(now);
+    endLook(Storage, m_storage.line);
 }
 
 void Core::judgeStorage(const QDateTime &now)
@@ -165,6 +182,7 @@ void Core::judgeStorage(const QDateTime &now)
 
 void Core::reconsider()
 {
+    noticeAwake();
     // Judged again from the looks already taken: a change of settings is no
     // reason to look at the drive.
     if (enabled(Storage))
@@ -186,6 +204,7 @@ void Core::seeUpdates(const UpdatesLook &look)
     if (!enabled(Updates))
         return;
     if (!look.known) {
+        endLook(Updates, QStringLiteral("Couldn’t check, will try again"));
         if (!m_updatesLooked)
             write(QStringLiteral("Updates  Could not check for updates; will try again later."));
         m_updatesLooked = true;
@@ -216,6 +235,7 @@ void Core::seeUpdates(const UpdatesLook &look)
     if (!m_updatesLooked)
         write(QStringLiteral("Updates  First look since starting: %1, %2.").arg(m_updates.line, m_updates.detail));
     m_updatesLooked = true;
+    endLook(Updates, m_updates.line);
     tell(Updates, QStringLiteral("Updates"), spoken, m_updates.line, m_updates.detail);
     hold(QStringLiteral("Updates"), dnd, m_updates.level, spoken);
     // Updated while Core had said nothing yet: the logbook still records it.
@@ -240,6 +260,7 @@ void Core::seeHealth(const HealthLook &look)
     if (!enabled(Health))
         return;
     if (!look.known) {
+        endLook(Health, QStringLiteral("Couldn’t look, will try again"));
         if (!m_healthLooked)
             write(QStringLiteral("Health  Could not look over the computer; will try again later."));
         m_healthLooked = true;
@@ -263,6 +284,7 @@ void Core::seeHealth(const HealthLook &look)
     if (!m_healthLooked)
         write(QStringLiteral("Health  First look since starting: %1, %2.").arg(m_health.line, m_health.detail));
     m_healthLooked = true;
+    endLook(Health, m_health.line);
     tell(Health, QStringLiteral("Health"), spoken, m_health.line, m_health.detail);
     hold(QStringLiteral("Health"), dnd, m_health.level, spoken);
     saveAttention(Health);
@@ -336,6 +358,7 @@ void Core::seeProtector(const QVariantMap &alert)
     // Always an ordinary notification, which every desktop shows, so a
     // desktop without Search's island still hears it.
     write(QStringLiteral("Protector  Told the ticker: %1.").arg(title));
+    noteLook(Protector, title);
     if (m_hooks.notify)
         // Notifications read their body as markup: Protector's words are
         // text, whatever a file's name holds.
@@ -387,6 +410,8 @@ void Core::seeTidy(qint64 kb)
 {
     if (!watchesTidy() || kb < 0)
         return;
+    m_tidyKb = kb;
+    endLook(QStringLiteral("downloads"), QStringLiteral("They hold %1").arg(sizeText(kb)));
     // Tidied since: the next mark is 5 GB above what is left.
     if (kb < m_tidySpokenKb) {
         m_tidySpokenKb = kb;
@@ -413,6 +438,7 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
         return;
     const QString name = deviceKindName(kind);
     const bool first = !m_devicesKnown.contains(name);
+    m_devicesHere.insert(name, int(present.size()));
     QStringList &known = m_devicesKnown[name];
     bool changed = first;
     for (const Device &device : present) {
@@ -424,6 +450,8 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
             continue;
         const QString title = newDeviceTitle(kind);
         write(QStringLiteral("Devices  %1: %2.").arg(title, device.name));
+        beginLook(Devices);
+        endLook(Devices, QStringLiteral("%1, %2").arg(title, device.name));
         // Only when its settings page is there to open; otherwise the
         // logbook alone keeps it.
         if (!m_hooks.hasSettings(deviceSettingsPage(kind)))
@@ -973,7 +1001,7 @@ bool Core::actOn(const QString &topic, const QString &action)
     return true;
 }
 
-QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints)
+QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints, bool reportHere)
 {
     const auto action = [](const char *id, const char *title, const char *sub, const char *icon, bool more,
                            std::initializer_list<const char *> words) {
@@ -1027,6 +1055,13 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
                {"restore", "restore point", "restore points", "snapshot", "go back", "system restore"}),
+    };
+    // Only where the program that writes one is, as on inputOS.
+    if (reportHere)
+        listed.append(action("report", "Report a problem", "What this computer knows, for you to read and send", "document-edit", false,
+                             {"report a problem", "report", "problem", "bug", "report a bug", "feedback", "get help",
+                              "something is wrong", "not working", "problem report", "error report"}));
+    listed += QList<QVariantMap>{
         action("bring", "Bring your things", "Files and setup from another system", "folder-download", false,
                {"bring your things", "bring", "move files", "import", "migrate", "migration", "transfer", "old computer",
                 "from windows", "copy from windows", "from cachyos", "move from another system", "old files"}),
@@ -1039,7 +1074,8 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
 
 QList<QVariantMap> Core::offeredActions() const
 {
-    return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints());
+    return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints(),
+                   m_hooks.reportHere && m_hooks.reportHere());
 }
 
 void Core::lookAtProtector()
@@ -1134,7 +1170,7 @@ bool Core::openAction(const QString &id, const QString &query)
 {
     // Add the app store opens even where it isn't listed: its card says the
     // computer has one already.
-    for (const QVariantMap &action : actions(true, m_protectorHere)) {
+    for (const QVariantMap &action : actions(true, m_protectorHere, true, m_hooks.reportHere && m_hooks.reportHere())) {
         if (action.value(QStringLiteral("id")).toString() != id)
             continue;
         write(QStringLiteral("Search  You opened %1.").arg(action.value(QStringLiteral("title")).toString()));

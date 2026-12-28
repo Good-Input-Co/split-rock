@@ -2,6 +2,7 @@
 #include "app/ProtectorHelper.h"
 
 #include "app/Admin.h"
+#include "app/ProtectorHere.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -31,6 +32,7 @@ QString askRegister(const QString &method)
 
 ProtectorHelper::ProtectorHelper(QObject *parent)
     : Chore(parent)
+    , m_here(protectorSetUp)
     , m_reader(askRegister)
     , m_client{registerProgram()}
 {

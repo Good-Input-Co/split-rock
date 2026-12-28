@@ -88,6 +88,13 @@ QString groupOf(const QString &id)
     return number && n > 0 ? GroupPrefix + QString::number(n) : QString();
 }
 
+// A layout's name. One with a comma, whose quotes an earlier version lost,
+// reads as a list.
+QString nameIn(const QSettings &settings, const QString &key)
+{
+    return settings.value(key).toStringList().join(QStringLiteral(", ")).trimmed();
+}
+
 } // namespace
 
 QVariantMap placeOf(const QVariantMap &group)
@@ -232,7 +239,7 @@ QList<Layout> readLayouts(const QString &settingsFile)
         settings.beginGroup(group);
         Layout layout;
         layout.id = QString::number(n);
-        layout.name = settings.value(QStringLiteral("Name")).toString().trimmed();
+        layout.name = nameIn(settings, QStringLiteral("Name"));
         layout.groups = groupsFromJson(settings.value(QStringLiteral("Groups")).toStringList().join(QLatin1Char(',')));
         layout.atSignIn = settings.value(QStringLiteral("AtSignIn"), false).toBool();
         layout.added = QDateTime::fromString(settings.value(QStringLiteral("Added")).toString(), Qt::ISODate);
@@ -252,7 +259,7 @@ Layout saveLayout(const QString &settingsFile, const QString &name, const QList<
                   const QDateTime &added)
 {
     Layout layout{QString(), keptWords(name.trimmed()), tidyGroups(groups), atSignIn, added, {}};
-    if (layout.name.isEmpty() || layout.groups.isEmpty())
+    if (layout.name.isEmpty() || layout.groups.isEmpty() || !settingsKeep(settingsFile))
         return {};
     QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     int next = 1;
@@ -263,7 +270,7 @@ Layout saveLayout(const QString &settingsFile, const QString &name, const QList<
         next = std::max(next, n + 1);
         // The same name replaces that layout, in its own group.
         if (layout.id.isEmpty()
-            && settings.value(group + QStringLiteral("/Name")).toString().trimmed().compare(layout.name, Qt::CaseInsensitive) == 0)
+            && nameIn(settings, group + QStringLiteral("/Name")).compare(layout.name, Qt::CaseInsensitive) == 0)
             layout.id = QString::number(n);
     }
     if (layout.id.isEmpty())
@@ -288,6 +295,8 @@ Layout saveLayout(const QString &settingsFile, const QString &name, const QList<
 bool removeLayout(const QString &settingsFile, const QString &id)
 {
     const QString group = groupOf(id);
+    if (!settingsKeep(settingsFile))
+        return false;
     QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     if (group.isEmpty() || !settings.childGroups().contains(group))
         return false;
@@ -299,6 +308,8 @@ bool removeLayout(const QString &settingsFile, const QString &id)
 bool setLayoutAtSignIn(const QString &settingsFile, const QString &id, bool on)
 {
     const QString group = groupOf(id);
+    if (!settingsKeep(settingsFile))
+        return false;
     QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     if (group.isEmpty() || !settings.childGroups().contains(group))
         return false;
@@ -310,6 +321,8 @@ bool setLayoutAtSignIn(const QString &settingsFile, const QString &id, bool on)
 bool setLayoutOpened(const QString &settingsFile, const QString &id, const QDateTime &when)
 {
     const QString group = groupOf(id);
+    if (!settingsKeep(settingsFile))
+        return false;
     QSettings settings(soundSettings(settingsFile), QSettings::IniFormat);
     if (group.isEmpty() || !settings.childGroups().contains(group))
         return false;

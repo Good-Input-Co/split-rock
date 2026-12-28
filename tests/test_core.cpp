@@ -19,8 +19,10 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QLockFile>
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDBusPendingCallWatcher>
 #include <QDBusReply>
 #include <QFile>
 #include <QStandardPaths>
@@ -346,6 +348,255 @@ class TestCore : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    // What Core shows of itself (docs/CORE.md § What Core sees).
+    void theEyes()
+    {
+        qRegisterMetaType<QVariantMap>();
+        Desk d;
+        QSignalSpy looking(d.core.get(), &Core::looking);
+        d.look(50);
+        // A look begins, ends, and is written down once with what it found.
+        QCOMPARE(looking.size(), 2);
+        QCOMPARE(looking.at(0), QVariantList({QStringLiteral("storage"), true}));
+        QCOMPARE(looking.at(1), QVariantList({QStringLiteral("storage"), false}));
+        QCOMPARE(d.core->looks().size(), 1);
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("found")).toString(), QStringLiteral("50% full"));
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("Home drive"));
+        // Found the same again: its line moves up, and there is still one.
+        d.look(50);
+        QCOMPARE(d.core->looks().size(), 1);
+        // An end with no beginning says nothing: the settings judge the last
+        // look for updates again, and that is no look.
+        looking.clear();
+        d.updates(3, 1);
+        QCOMPARE(looking.size(), 0);
+        d.core->beginLook(QStringLiteral("updates"));
+        d.updates(3, 1);
+        QCOMPARE(looking.size(), 2);
+        QCOMPARE(d.core->looks().size(), 2);
+        d.core->beginLook(QStringLiteral("settings"));
+        d.core->seeSettings(0, 4);
+        QCOMPARE(d.core->looks().size(), 2); // Nothing changed is not worth a line.
+        // Yesterday's looks are not today's.
+        d.now = d.now.addDays(1);
+        QVERIFY(d.core->looks().isEmpty());
+    }
+
+    void whatCoreSees()
+    {
+        Desk d;
+        d.look(50);
+        d.updates(14, 1);
+        d.core->seeTidy(3 * Gb);
+        d.core->seeDevices(DeviceKind::Drive, {{DeviceKind::Drive, QStringLiteral("a"), QStringLiteral("Backup")}});
+        d.core->beginLook(QStringLiteral("settings"));
+        d.core->seeSettings(1, 4);
+        const auto value = [&d](const char *id, const char *key = "value") {
+            for (const QVariantMap &seen : d.core->sees()) {
+                if (seen.value(QStringLiteral("id")).toString() == QLatin1String(id))
+                    return seen.value(QLatin1String(key)).toString();
+            }
+            return QStringLiteral("missing");
+        };
+        QCOMPARE(value("storage"), QStringLiteral("250 GB free"));
+        QCOMPARE(value("updates"), QStringLiteral("14 waiting"));
+        QCOMPARE(value("downloads"), QStringLiteral("3.0 GB"));
+        QCOMPARE(value("devices"), QStringLiteral("1 connected"));
+        QCOMPARE(value("settings"), QStringLiteral("4 changes kept"));
+        QCOMPARE(value("health"), QStringLiteral("Not looked yet"));
+        QCOMPARE(value("protector"), QStringLiteral("On guard"));
+
+        // Its eyes closed: nothing is looked at but by Protector.
+        QSignalSpy awake(d.core.get(), &Core::awakeChanged);
+        d.core->setAwake(false);
+        QCOMPARE(awake.size(), 1);
+        QCOMPARE(value("storage"), QStringLiteral("Not looking"));
+        QCOMPARE(value("settings"), QStringLiteral("Not looking"));
+        QCOMPARE(value("protector"), QStringLiteral("On guard"));
+        QSignalSpy looking(d.core.get(), &Core::looking);
+        d.look(60);
+        QCOMPARE(looking.size(), 0);
+        // Written once: the settings file's own watcher finds nothing new.
+        d.core->reconsider();
+        QCOMPARE(awake.size(), 1);
+        // Open again: it looks at once.
+        d.core->setAwake(true);
+        QCOMPARE(awake.size(), 2);
+        QCOMPARE(looking.size(), 2);
+        QCOMPARE(value("storage"), QStringLiteral("200 GB free"));
+
+        // Without Protector on the computer there is no word of it.
+        d.protectorHere = false;
+        d.core->check();
+        QCOMPARE(value("protector"), QStringLiteral("missing"));
+    }
+
+    // Closing its eyes takes its own islands down, and leaves Protector's.
+    void closedEyesLeaveTheIsland()
+    {
+        Desk d;
+        d.look(95);
+        d.core->seeProtector({{QStringLiteral("id"), QStringLiteral("1")}, {QStringLiteral("rule"), QStringLiteral("malware")},
+                              {QStringLiteral("level"), QStringLiteral("island")}, {QStringLiteral("title"), QStringLiteral("Set aside")},
+                              {QStringLiteral("body"), QStringLiteral("a.exe")}});
+        QCOMPARE(d.core->facts().size(), 2);
+        QSignalSpy facts(d.core.get(), &Core::factChanged);
+        d.core->setAwake(false);
+        QCOMPARE(facts.size(), 1);
+        const QVariantMap gone = facts.constFirst().constFirst().toMap();
+        QCOMPARE(gone.value(QStringLiteral("topic")).toString(), QStringLiteral("storage"));
+        QCOMPARE(gone.value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        QCOMPARE(d.core->facts().size(), 1);
+        d.core->setAwake(true);
+        QCOMPARE(d.core->facts().size(), 2);
+    }
+
+    void history()
+    {
+        const QByteArray printed = R"({"look":"changes","version":1,"found":{"whole":true,"items":[
+            {"id":"set-1","at":"2026-10-14T21:40:00Z","day":"Yesterday","kind":"settings","title":"Built-in screen: scale 175% to 200%",
+             "detail":"Displays · 9:40 pm · Back as it was","action":"putback","actionLabel":"Put back","way":"The value from before is kept.",
+             "exact":["kwinoutputconfig.json [eDP-1] scale: 1.75 to 2"],"password":false,
+             "parts":["Mesa\t1\t2"],"settings":[{"id":"set-1#eDP-1/scale","title":"Scale","was":"175%","now":"200%","putBack":true},
+                                               {"id":"set-1#eDP-1/hdr","title":"HDR","was":"Off","now":"On","putBack":false}]},
+            {"title":"No id"}]}})";
+        const auto list = readHistoryLook(printed);
+        QVERIFY(list);
+        QCOMPARE(list->size(), 1);
+        QCOMPARE(list->constFirst().value(QStringLiteral("exact")).toStringList().size(), 1);
+        // The time is said once, in "at".
+        QCOMPARE(list->constFirst().value(QStringLiteral("detail")).toString(), QStringLiteral("Displays · Back as it was"));
+        QVERIFY(!readHistoryLook("not json"));
+        QVERIFY(!readHistoryLook(R"({"look":"space","version":1,"found":{}})"));
+
+        Desk d;
+        int reads = 0;
+        std::function<void(const std::optional<QList<QVariantMap>> &)> answer;
+        QStringList put;
+        QStringList undone;
+        std::function<void(const ChangeEnd &)> over;
+        d.wire = [&](Core::Hooks &hooks) {
+            hooks.putBack = [&](const QStringList &ids, std::function<void(const ChangeEnd &)> ended) {
+                put += ids;
+                over = std::move(ended);
+            };
+            hooks.undoChange = [&](const QString &record, std::function<void(const ChangeEnd &)> ended) {
+                undone.append(record);
+                over = std::move(ended);
+            };
+            hooks.readHistory = [&](std::function<void(const std::optional<QList<QVariantMap>> &)> answered) {
+                ++reads;
+                answer = std::move(answered);
+            };
+        };
+        d.make();
+        QSignalSpy changed(d.core.get(), &Core::historyChanged);
+        QVERIFY(d.core->history().isEmpty());
+        // Asked again while it is read: read once more after, never two at once.
+        QVERIFY(d.core->history().isEmpty());
+        QCOMPARE(reads, 1);
+        std::exchange(answer, nullptr)(list);
+        QCOMPARE(reads, 2);
+        std::exchange(answer, nullptr)(list);
+        QCOMPARE(reads, 2);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 2);
+        // An old list is read again, and one that couldn't be read keeps it.
+        d.now = d.now.addSecs(Core::HistoryFreshSeconds);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 3);
+        std::exchange(answer, nullptr)(std::nullopt);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 4);
+        std::exchange(answer, nullptr)(list);
+
+        // With the eyes closed only a person asking reads it.
+        d.core->setAwake(false);
+        d.core->historyMoved();
+        QCOMPARE(reads, 4);
+        d.now = d.now.addSecs(Core::HistoryFreshSeconds);
+        QCOMPARE(d.core->history(), *list);
+        QCOMPARE(reads, 5);
+        std::exchange(answer, nullptr)(list);
+        d.core->setAwake(true);
+        d.core->historyMoved();
+        QCOMPARE(reads, 6);
+        std::exchange(answer, nullptr)(list);
+
+        // A change opens What changed at it, and nothing else does.
+        QVERIFY(d.core->openChange(QStringLiteral("set-1")));
+        QCOMPARE(d.opened, QStringList{QStringLiteral("changes: set-1")});
+        QVERIFY(!d.core->openChange(QStringLiteral("set-2; rm")));
+        QCOMPARE(d.opened.size(), 1);
+
+        // Put back takes only what the history lists as able to go back, one
+        // at a time, and Undo only what was made here.
+        QCOMPARE(d.core->history().constFirst().value(QStringLiteral("parts")).toStringList().size(), 1);
+        QSignalSpy ended(d.core.get(), &Core::changeEnded);
+        QVERIFY(!d.core->putBack({}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1"), QStringLiteral("set-2; rm")}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1#eDP-1/hdr")}));
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c1")));
+        QVERIFY(put.isEmpty());
+        QVERIFY(d.core->putBack({QStringLiteral("set-1#eDP-1/scale")}));
+        QVERIFY(!d.core->putBack({QStringLiteral("set-1")}));
+        QCOMPARE(put, QStringList{QStringLiteral("set-1#eDP-1/scale")});
+        std::exchange(over, nullptr)({true, {}, QStringLiteral("own-c1")});
+        QCOMPARE(ended.size(), 1);
+        QCOMPARE(ended.constFirst().at(3).toString(), QStringLiteral("own-c1"));
+        // The history is read again, and Undo works before it is in.
+        QCOMPARE(reads, 7);
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c2")));
+        QVERIFY(d.core->undoChange(QStringLiteral("own-c1")));
+        QCOMPARE(undone, QStringList{QStringLiteral("c1")});
+        std::exchange(over, nullptr)({true, {}, {}});
+        QCOMPARE(ended.size(), 2);
+        QVERIFY(!d.core->undoChange(QStringLiteral("own-c1")));
+
+        const ChangeEnd end = readChangeEnd(R"({"version":1,"ok":true,"said":"","id":"own-c1"})");
+        QVERIFY(end.ok && end.id == QLatin1String("own-c1"));
+        QVERIFY(!readChangeEnd("killed").ok && !readChangeEnd("killed").said.isEmpty());
+    }
+
+    // The person's words on their way to Codex, until the answer is in or
+    // the program sending them ends.
+    void sending()
+    {
+        Desk d;
+        CoreService service(d.core.get());
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        QVERIFY(service.publish(bus));
+        QSignalSpy changed(&service, &CoreService::SendingChanged);
+        QDBusConnection other = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("codex"));
+        QDBusMessage say = QDBusMessage::createMethodCall(bus.baseService(), QLatin1String(CoreService::Path),
+                                                          QStringLiteral("io.github.carlsonjm.SplitRock.Core"),
+                                                          QStringLiteral("SetSending"));
+        say.setArguments({true, QStringLiteral("Your question")});
+        QVERIFY(other.send(say));
+        QTRY_COMPARE(changed.size(), 1);
+        QVERIFY(service.Sending().value(QStringLiteral("on")).toBool());
+        QCOMPARE(service.Sending().value(QStringLiteral("what")).toString(), QStringLiteral("Your question"));
+        // Another program can't take the sign down.
+        QDBusMessage quiet = QDBusMessage::createMethodCall(bus.baseService(), QLatin1String(CoreService::Path),
+                                                            QStringLiteral("io.github.carlsonjm.SplitRock.Core"),
+                                                            QStringLiteral("SetSending"));
+        quiet.setArguments({false, QString()});
+        QDBusConnection stranger = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("stranger"));
+        QVERIFY(stranger.isConnected());
+        QSignalSpy answered(new QDBusPendingCallWatcher(stranger.asyncCall(quiet), &service), &QDBusPendingCallWatcher::finished);
+        QTRY_COMPARE(answered.size(), 1);
+        QVERIFY(service.Sending().value(QStringLiteral("on")).toBool());
+        stranger = QDBusConnection(QString());
+        QDBusConnection::disconnectFromBus(QStringLiteral("stranger"));
+        other = QDBusConnection(QString());
+        QDBusConnection::disconnectFromBus(QStringLiteral("codex"));
+        QTRY_COMPARE(changed.size(), 2);
+        QVERIFY(!service.Sending().value(QStringLiteral("on")).toBool());
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("Codex"));
+        bus.unregisterObject(QLatin1String(CoreService::Path));
+    }
+
     // Core's look and the Check for updates Helper fetch the package lists
     // into one folder, which outlives a restart.
     // A Protector alert is a notification under Protector's own name and the
@@ -607,6 +858,13 @@ private Q_SLOTS:
             without.append(action.value(QStringLiteral("id")).toString());
         QVERIFY(!without.contains(QStringLiteral("protector")));
         QCOMPARE(without.size(), ids.size() - 1);
+        // Report a problem only where the program that writes one is.
+        QStringList reports;
+        for (const QVariantMap &action : Core::actions(false, true, true, true))
+            reports.append(action.value(QStringLiteral("id")).toString());
+        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("restore")) + 1);
+        QCOMPARE(reports.size(), ids.size() + 1);
+        QVERIFY(!d.core->openAction(QStringLiteral("report"), QString()));
         // As this computer has it: gone from the row and not opened by its
         // words, back once the register is switched on.
         d.protectorHere = false;
@@ -2202,7 +2460,7 @@ private Q_SLOTS:
         // The settings Core reads at the top of the file are untouched.
         QCOMPARE(d.core->notice(), 60);
         QVERIFY(d.logbook().contains(QStringLiteral("Layouts  Saved Coding: 3 apps in 2 groups.")));
-        QVERIFY(d.logbook().contains(QStringLiteral("Layouts  Saved Reading: 1 app in 1 group, opening when you sign in.")));
+        QVERIFY(d.logbook().contains(QStringLiteral("Layouts  Saved Reading: 1 app in 1 group.")));
         QVERIFY(d.logbook().contains(QStringLiteral("Layouts  Removed coding.")));
     }
 
@@ -2282,6 +2540,91 @@ private Q_SLOTS:
         // What needs nothing is left byte for byte.
         for (const QByteArray &whole : {QByteArray("A=\"a, b\\\\\"\nB=c:\\\\d\\\\e\n; \"it's\nC=\"x,\\\\\", y\n"), QByteArray(), QByteArray("[A]\nx=1")})
             QCOMPARE(splitrock::mendedSettings(whole), whole);
+    }
+
+    // 1.2 and before read a file like the last test's as one long name, and the
+    // next save kept it so. The layouts it hid come back beside those saved
+    // since, and nothing is saved over a file that can't be made whole.
+    void layoutsHiddenInANameComeBack()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("split-rock-corerc"));
+        const auto read = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [&path](const QByteArray &text) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+        };
+        const QList<LayoutGroup> groups{{{QStringLiteral("firefox"), QStringLiteral("vlc")}, true}};
+        // As the shipped version left it, after a look was chosen: Layout 3 and
+        // 4 and the health check's switch are in Layout 2's name, and a new
+        // Layout 3 and a second "Film" were saved since.
+        const QByteArray kept = "Groups=\"[{\\\\apps\\\\:[\\\\firefox\\\\,\\\\vlc\\\\],\\\\stack\\\\:true}]\"\n";
+        const QByteArray hidden = "Groups=[{\\\\apps\\\\:[\\\\firefox\\\\\", \\\\vlc\\\\], \"\\\\stack\\\\:true}]\\n";
+        const QByteArray left = "[General]\nNotice=60\n\n[Layout%201]\n" + kept + "Name=Daily\n\n"
+            "[Layout%202]\n" + kept + "Name=\"27\\\\ desk\\nOpened=2026-12-24T10:00:00Z\\n\\n[Layout%203]\\nAtSignIn=true\\n"
+            + hidden + "Name=Work\", \"home\\n\\n[Layout%204]\\n" + hidden + "Name=Film\\n\\n[Health]\\nEnabled=false\\n\\n"
+            "[WorkspaceMemory]\\nAlways=true\"\n\n[Layout%203]\n" + kept + "Name=New one\n\n"
+            "[Layout%204]\nGroups=\"[{\\\\apps\\\\:[\\\\steam\\\\],\\\\stack\\\\:false}]\"\nName=Film\n\n[WorkspaceMemory]\nAlways=false\n";
+        QVERIFY(write(left));
+        const QList<Layout> layouts = readLayouts(path);
+        QStringList names;
+        for (const Layout &layout : layouts) {
+            names.append(layout.id + QLatin1Char(' ') + layout.name);
+            QCOMPARE(layout.groups, layout.id == QLatin1String("4") ? (QList<LayoutGroup>{{{QStringLiteral("steam")}, false}}) : groups);
+        }
+        QCOMPARE(names, (QStringList{QStringLiteral("1 Daily"), QStringLiteral("2 27\u201D desk"), QStringLiteral("3 New one"),
+                                     QStringLiteral("4 Film"), QStringLiteral("5 Work, home"), QStringLiteral("6 Film (2)")}));
+        QVERIFY(layouts.at(1).opened.isValid());
+        QVERIFY(layouts.at(4).atSignIn);
+        {
+            // A switch it hid is set again; one turned since stays as turned.
+            QSettings settings(path, QSettings::IniFormat);
+            QCOMPARE(settings.value(QStringLiteral("Health/Enabled")).toString(), QStringLiteral("false"));
+            QCOMPARE(settings.value(QStringLiteral("WorkspaceMemory/Always")).toBool(), false);
+        }
+        // The file as it was stays beside it, and mending is over in one go.
+        QCOMPARE(read(path + QStringLiteral(".before-mending")), left);
+        const QByteArray mended = read(path);
+        QCOMPARE(splitrock::mendedSettings(mended), mended);
+        QVERIFY(setLayoutOpened(path, QStringLiteral("5"), QDateTime::currentDateTime()));
+        QCOMPARE(readLayouts(path).size(), 6);
+
+        // One saved again since, just as it was, comes back once; a name told
+        // apart takes a number that is free.
+        QByteArray again = left;
+        again.replace("[Layout%203]\n" + kept + "Name=New one\n", "[Layout%203]\n" + QByteArray(kept).replace("\\\\", "\\\"") + "Name=\"Work, home\"\n\n"
+                      "[Layout%208]\nGroups=\"[{\\\\apps\\\\:[\\\\gimp\\\\],\\\\stack\\\\:false}]\"\nName=Film (2)\n");
+        QVERIFY(write(again));
+        names.clear();
+        for (const Layout &layout : readLayouts(path))
+            names.append(layout.name);
+        QCOMPARE(names, (QStringList{QStringLiteral("Daily"), QStringLiteral("27\u201D desk"), QStringLiteral("Work, home"),
+                                     QStringLiteral("Film"), QStringLiteral("Film (2)"), QStringLiteral("Film (3)")}));
+        // A smaller mend later keeps the copy that held them.
+        QVERIFY(write("[Layout%201]\n" + kept + "Name=27\\\" desk\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+        QCOMPARE(read(path + QStringLiteral(".before-mending")), again);
+
+        // A name with a comma whose quotes were lost is still a name.
+        QVERIFY(write("[Layout%201]\n" + kept + "Name=a \\\\b, c\\\\ d\n"));
+        QCOMPARE(readLayouts(path).size(), 1);
+
+        // While the file can't be mended, every save is refused and it stays.
+        QVERIFY(write(left));
+        QLockFile busy(path + QStringLiteral(".lock"));
+        QVERIFY(busy.lock());
+        QVERIFY(saveLayout(path, QStringLiteral("Another"), groups, false, QDateTime::currentDateTime()).id.isEmpty());
+        QVERIFY(!removeLayout(path, QStringLiteral("1")));
+        QVERIFY(!setLayoutAtSignIn(path, QStringLiteral("1"), true));
+        QVERIFY(!setLayoutOpened(path, QStringLiteral("1"), QDateTime::currentDateTime()));
+        QVERIFY(addAutomation(path, {QStringLiteral("a")}, {QStringLiteral("A")}, QDateTime::currentDateTime()).group.isEmpty());
+        QCOMPARE(read(path), left);
+        busy.unlock();
+        QCOMPARE(saveLayout(path, QStringLiteral("Another"), groups, false, QDateTime::currentDateTime()).id, QStringLiteral("7"));
+        QCOMPARE(readLayouts(path).size(), 7);
     }
 
     void aLayoutKeepsWhereEachGroupStood()

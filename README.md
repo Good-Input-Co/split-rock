@@ -22,15 +22,15 @@ For Arch-based KDE Plasma 6, tested on CachyOS with Plasma 6.8.3. Free and open 
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/update-1215.jpg" alt="The Update Helper listing six app updates, with a restore point first"><br><b>Update</b><br>Lists every update before it starts, then runs it with a restore point first.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/space-1215.jpg" alt="Free up space naming crash reports and system logs before clearing them"><br><b>Free up space</b><br>Names everything it would remove before it removes any of it. Tidy up Downloads moves old downloads to the Trash.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/update-1225.jpg" alt="The Update Helper listing six app updates, with a restore point first"><br><b>Update</b><br>Lists every update before it starts, then runs it with a restore point first.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/space-1225.jpg" alt="Free up space naming crash reports, system logs and old app versions before clearing them"><br><b>Free up space</b><br>Names everything it would remove before it removes any of it. Tidy up Downloads moves old downloads to the Trash.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/install-1215.jpg" alt="Install an app finding Stellarium"><br><b>Install or remove an app</b><br>Finds the app for what you need, or removes the one you name. Your apps lists what you added, biggest first.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/health-1215.jpg" alt="Health check results: old copies to look at, services, space and battery fine"><br><b>Health check</b><br>Looks the computer over and says what is fine and what needs a look.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/install-1225.jpg" alt="Install an app finding Stellarium"><br><b>Install or remove an app</b><br>Finds the app for what you need, or removes the one you name. Your apps lists what you added, biggest first.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/health-1225.jpg" alt="Health check results: services, space, updates and restore points all fine"><br><b>Health check</b><br>Looks the computer over and says what is fine and what needs a look.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/changed-1215.jpg" alt="What changed listing recent changes, each with Go back"><br><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/changed-1225.jpg" alt="What changed listing recent changes, each with Go back"><br><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too.</td>
     <td width="50%" valign="top"><b>Core</b><br>A background program with no window. It notices when space runs low, updates have waited too long, a problem turns up, a Windows program lands in Downloads or a new device is plugged in, and says so without nagging.</td>
   </tr>
 </table>
@@ -56,7 +56,7 @@ when to speak is in [docs/CORE.md](docs/CORE.md).
   <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
   <tr><td><b>Open a Helper</b></td><td>Tap it in Search</td><td>None yet</td></tr>
   <tr><td><b>Act on a Helper</b></td><td>Tap its button</td><td>None yet</td></tr>
-  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed</td><td>None yet</td></tr>
+  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed, then Do it</td><td>None yet</td></tr>
   <tr><td><b>Scroll</b></td><td>Drag the Helper</td><td>None yet</td></tr>
   <tr><td><b>Close</b></td><td>Tap Close or Not now, or close the window</td><td>The window's own</td></tr>
 </table>
@@ -101,7 +101,7 @@ Then install what the build needs. Type your password when asked, and answer
 `Y`:
 
 ```bash
-sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative llama-cpp
+sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative qt6-svg llama-cpp
 ```
 
 `llama-cpp` is the engine that runs Ask's model on this computer. Without it,

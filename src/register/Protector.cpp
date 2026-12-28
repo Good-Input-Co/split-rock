@@ -12,6 +12,7 @@
 #include <QFileSystemWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -704,7 +705,7 @@ void Protector::lookAtUpkeep()
                                 newest.isValid()
                                     ? QStringLiteral("The newest is from %1, so a file changed or deleted since then can't "
                                                      "be brought back from Protector.")
-                                          .arg(newest.toLocalTime().toString(QStringLiteral("d MMM, HH:mm")))
+                                          .arg(QLocale::c().toString(newest.toLocalTime(), QStringLiteral("d MMM, h:mm ap")))
                                     : QStringLiteral("There are none yet, so a file changed or deleted can't be brought back "
                                                      "from Protector.")}};
             if (copiesFailed)

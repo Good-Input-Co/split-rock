@@ -41,7 +41,9 @@ class Authority : public QObject
     Q_OBJECT
 
 public:
-    enum class Answer { Allowed, Refused, Unavailable };
+    // Dismissed: the person closed the password window. Refused: it was
+    // answered, and polkit said no (a wrong password, or not allowed).
+    enum class Answer { Allowed, Refused, Dismissed, Unavailable };
 
     // bus: where polkit is, the system bus outside tests.
     explicit Authority(QDBusConnection bus, QObject *parent = nullptr);
