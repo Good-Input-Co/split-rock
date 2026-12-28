@@ -1258,6 +1258,39 @@ private Q_SLOTS:
         QCOMPARE(d.core->toLookAt().constFirst().value(QStringLiteral("helper")).toString(), QStringLiteral("backup"));
     }
 
+    // A backup in trouble counts from the first look Core takes, and in what a
+    // person opens, though the last look over the computer is older than it.
+    void theBackupCountsAsItIsNow()
+    {
+        Desk d;
+        d.backup.known = true;
+        d.backup.drive = QStringLiteral("Samsung T7");
+        d.backup.made = d.backup.last = d.now;
+        d.core->healthLooked(QStringLiteral("look\tcrashes\tCrashes\t6 this week.\n"));
+        QCOMPARE(d.core->toLookAt().size(), 1);
+        QSignalSpy wanted(d.core.get(), &Core::healthWanted);
+        d.backup.damaged = true;
+        d.core->readHealth();
+        QVERIFY(wanted.isEmpty());
+        QCOMPARE(d.core->toLookAt().size(), 2);
+        QCOMPARE(d.core->toLookAt().constLast().value(QStringLiteral("helper")).toString(), QStringLiteral("backup"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("2 to look at"));
+        QVERIFY(d.ticker.isEmpty());
+        // Once, however often it is read, and kept through a restart.
+        d.core->readHealth();
+        d.make();
+        QCOMPARE(d.core->toLookAt().size(), 2);
+        // Put right, it goes at Core's next look.
+        d.backup.damaged = false;
+        d.core->check();
+        QCOMPARE(d.core->toLookAt().size(), 1);
+        // One that went wrong while Core was away counts at its first look.
+        d.backup.damaged = true;
+        d.make();
+        d.core->check();
+        QCOMPARE(d.core->toLookAt().size(), 2);
+    }
+
     // Opening what Core sees takes an old look again, once, and what it finds
     // is read there and not said.
     void anOldLookIsTakenAgainWhenRead()

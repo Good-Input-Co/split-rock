@@ -32,7 +32,7 @@ Item {
         { id: "fix", name: "Fix a problem", icon: Icons.wrench },
         { id: "changes", name: "What changed", icon: Icons.history },
         { id: "restore", name: "Restore points", icon: Icons.undo },
-        { id: "backup", name: "Backup", icon: Icons.box },
+        { id: "backup", name: "Backup", icon: Icons.backup },
         { id: "install", name: "Install a new app", icon: Icons.download },
         { id: "apps", name: "Your apps", icon: Icons.apps },
         { id: "space", name: "Free up space", icon: Icons.drive },
