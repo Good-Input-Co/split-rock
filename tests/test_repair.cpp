@@ -111,6 +111,7 @@ private Q_SLOTS:
         const QString mend = readAll(Mend);
         const QString manual = readAll(QStringLiteral(PROJECT_DIR "/docs/REPAIRS.md"));
         const QMap<QString, QString> jobs{{QStringLiteral("clock-on"), QStringLiteral("clock")},
+                                          {QStringLiteral("servers-first"), QStringLiteral("servers")},
                                           {QStringLiteral("apps-mend-all"), QStringLiteral("flatpak-mend")}};
         QSet<QString> seen;
         for (const Repairs::Repair &r : Repairs::all()) {
@@ -310,6 +311,7 @@ private Q_SLOTS:
             {QStringLiteral("wifi-reset"), QStringLiteral("wlan0")}, {QStringLiteral("wifi-driver"), QStringLiteral("mt7921e")},
             {QStringLiteral("bluetooth-reset"), QStringLiteral("hci0")}, {QStringLiteral("printing-restart"), QStringLiteral("Desk")},
             {QStringLiteral("printing-clear"), QStringLiteral("-a")}, {QStringLiteral("clock")}, {QStringLiteral("clock"), QStringLiteral("2026")},
+            {QStringLiteral("servers")}, {QStringLiteral("servers"), QStringLiteral("https://x.example")}, {QStringLiteral("servers-look"), QStringLiteral("core")},
             {QStringLiteral("flatpak-mend"), QStringLiteral("--user")}, {QStringLiteral("package-versions")},
             {QStringLiteral("package-versions"), QStringLiteral("../x")}, {QStringLiteral("package-keys")}, {QStringLiteral("package-keys"), QStringLiteral("Anyone"), one},
             {QStringLiteral("package-again"), name, one}, {QStringLiteral("package-again"), name, one, QStringLiteral("--overwrite=*")},
@@ -579,6 +581,71 @@ private Q_SLOTS:
         QVERIFY(standIns.ran().endsWith(QStringLiteral("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.10\nwpctl set-mute @DEFAULT_AUDIO_SINK@ 1\n")));
     }
 
+    // Those that are silent or behind go last, none is added or lost, and the
+    // order comes back; not over a list changed since.
+    void serversThatDontAnswerGoLast()
+    {
+        QTemporaryDir dir;
+        const QString etc = dir.filePath(QStringLiteral("etc"));
+        const QString list = etc + QStringLiteral("/pacman.d/mirrorlist");
+        QVERIFY(write(etc + QStringLiteral("/pacman.conf"), QStringLiteral(
+            "[options]\nInclude = /etc/pacman.d/other\n[core]\nInclude = /etc/pacman.d/mirrorlist\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n"
+            "[mine]\nInclude = /etc/pacman.d/alone\n[odd]\nInclude = /etc/pacman.d/../shadow\n[x]\nServer = https://inline.example/x\n")));
+        const QString was = QStringLiteral("# mine\nServer = https://silent.example/$repo/os/$arch\n#Server = https://off.example/$repo\n"
+                                           "Server = https://old.example/$repo/os/$arch\nServer = https://good.example/$repo/os/$arch\n"
+                                           "Server = https://page.example/$repo/os/$arch\n");
+        QVERIFY(write(list, was));
+        QVERIFY(write(etc + QStringLiteral("/pacman.d/alone"), QStringLiteral("Server = https://silent.example/a\n")));
+        StandIns standIns;
+        QVERIFY(standIns.add("curl", QStringLiteral(
+            "for url in \"$@\"; do :; done\n"
+            "case $url in\n"
+            "*good.example/core/os/*/core.db) printf '200|application/octet-stream|Mon, 28 Dec 2026 13:10:32 GMT' ;;\n"
+            "*old.example/*) printf '200|application/octet-stream|Mon, 21 Dec 2026 13:10:32 GMT' ;;\n"
+            "*page.example/*) printf '200|text/html|' ;;\n"
+            "*) printf '000||'; exit 6 ;;\n"
+            "esac")));
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("SPLIT_ROCK_ADMIN_ETC"), etc);
+        environment.insert(QStringLiteral("SPLIT_ROCK_ADMIN_STATE"), dir.filePath(QStringLiteral("state")));
+        environment.insert(QStringLiteral("SPLIT_ROCK_ADMIN_DBLOCK"), dir.filePath(QStringLiteral("lock")));
+        const auto admin = [&](const QStringList &arguments) { return runIt(adminInSource().first(), arguments, environment); };
+        const auto look = [&] {
+            return Repairs::read(QStringLiteral("updates"), QStringLiteral("@@ clock\nNTP=yes\n@@ end\n") + admin({QStringLiteral("servers-look")}).output);
+        };
+        QCOMPARE(admin({QStringLiteral("servers-look")}).output,
+                 QStringLiteral("@@ servers\nmirrorlist\tsilent.example\t1\tsilent\t0\nmirrorlist\told.example\t2\told\t7\n"
+                                "mirrorlist\tgood.example\t3\tgood\t0\nmirrorlist\tpage.example\t4\tsilent\t0\nalone\tsilent.example\t1\tsilent\t0\n@@ end\n"));
+        QCOMPARE(look().problemIds(), QStringList{QStringLiteral("server-silent:silent.example")});
+        QVERIFY(look().offered(QStringLiteral("servers-first"), {}));
+
+        QVERIFY(write(dir.filePath(QStringLiteral("lock")), {}));
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("on")}).code, 2);
+        QFile::remove(dir.filePath(QStringLiteral("lock")));
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("off")}).code, 2);
+        const Ran on = admin({QStringLiteral("servers"), QStringLiteral("on")});
+        QVERIFY2(on.code == 0, qPrintable(on.output));
+        const QStringList now = readAll(list).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        QVERIFY(now.at(2).contains(QStringLiteral("good.example")));
+        QVERIFY(now.at(now.size() - 2).contains(QStringLiteral("silent.example")) && now.last().contains(QStringLiteral("old.example")));
+        QCOMPARE(now.size(), was.split(QLatin1Char('\n'), Qt::SkipEmptyParts).size() + 1);
+        QVERIFY(look().problems.isEmpty());
+        QVERIFY(!look().offered(QStringLiteral("servers-first"), {}));
+        // Nothing is better than the first now.
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("on")}).code, 2);
+        const QString sorted = readAll(list);
+        QVERIFY(write(list, sorted + QStringLiteral("# by hand\n")));
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("off")}).code, 2);
+        QVERIFY(write(list, sorted));
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("off")}).code, 0);
+        QCOMPARE(readAll(list), was);
+
+        // With no answer at all, the internet is the likelier fault.
+        QVERIFY(standIns.add("curl", QStringLiteral("printf '000||'; exit 6")));
+        QCOMPARE(look().problemIds(), QStringList{QStringLiteral("servers-none")});
+        QVERIFY(!look().offered(QStringLiteral("servers-first"), {}));
+    }
+
     // Only an entry of the person's own, that is on, and whose program is gone.
     void whatStartsAGoneProgramIsTurnedOffAndOnAgain()
     {
@@ -597,6 +664,7 @@ private Q_SLOTS:
         }
         // A package's own, turned on by the person.
         QVERIFY(QFile::link(QStringLiteral("/usr/lib/systemd/user/theirs.service"), wants + QStringLiteral("theirs.service")));
+        StandIns standIns;
         const auto entry = [&](const char *name, const QString &lines) {
             return write(starts + QLatin1String(name) + QStringLiteral(".desktop"), QStringLiteral("[Desktop Entry]\nType=Application\n") + lines + QStringLiteral("\n[Desktop Action x]\nExec=/usr/bin/sh\n"));
         };
@@ -605,9 +673,14 @@ private Q_SLOTS:
         QVERIFY(entry("shell", QStringLiteral("Name=Shell\nExec=sh -c /usr/bin/none")));
         QVERIFY(entry("hidden", QStringLiteral("Name=Hidden\nExec=/usr/bin/none\nHidden=true")));
         QVERIFY(entry("gnome", QStringLiteral("Name=Gnome\nExec=/usr/bin/none\nOnlyShowIn=GNOME;")));
+        QVERIFY(entry("notkde", QStringLiteral("Name=Other\nExec=/usr/bin/none\nNotShowIn=KDE;")));
+        // Named without its folder, and only in this session's own path.
+        QVERIFY(standIns.add("only-in-the-path"));
+        QVERIFY(entry("path", QStringLiteral("Name=Path\nExec=only-in-the-path")));
+        QVERIFY(write(config.filePath(QStringLiteral("home/bin/own-bin")), QStringLiteral("x")));
+        QVERIFY(entry("own", QStringLiteral("Name=Own\nExec=own-bin")));
         QVERIFY(entry("home", QStringLiteral("Name=Home\nExec=/home/none/run")));
 
-        StandIns standIns;
         QVERIFY(standIns.add("systemctl", QStringLiteral(
             "case \"$*\" in\n"
             "*is-active*) echo failed ;;\n"
@@ -619,11 +692,12 @@ private Q_SLOTS:
             "esac").arg(units)));
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert(QStringLiteral("XDG_CONFIG_HOME"), config.path());
+        environment.insert(QStringLiteral("HOME"), config.filePath(QStringLiteral("home")));
         const auto look = [&] { return Repairs::read(QStringLiteral("starts"), runIt(Mend, {QStringLiteral("look"), QStringLiteral("starts")}, environment).output); };
         const auto ids = [&] { QStringList all = look().problemIds(); all.sort(); return all; };
         QCOMPARE(ids(), (QStringList{QStringLiteral("gone:Old App.desktop"), QStringLiteral("gone:a\\x2db.service"), QStringLiteral("gone:bare.desktop"), QStringLiteral("gone:gone.service")}));
         QVERIFY(look().offered(QStringLiteral("start-off"), {QStringLiteral("gone.service")}));
-        QCOMPARE(look().problems.at(2).words, QStringLiteral("Old App is gone, but is still set to start when you sign in."));
+        QCOMPARE(look().problems.at(2).words, QStringLiteral("\u201cOld App\u201d is gone, but is still set to start when you sign in."));
 
         const QString mark = QStringLiteral("starts-%1").arg(QCoreApplication::applicationPid());
         for (const char *name : {"here.service", "off.service", "drive.service", "changed.service", "theirs.service", "shell.desktop", "hidden.desktop"})

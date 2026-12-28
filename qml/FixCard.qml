@@ -22,7 +22,7 @@ HelperPage {
     readonly property var seenSigns: ({ volume: Icons.volume, output: Icons.monitor, system: Icons.sliders, service: Icons.sliders, adapter: Icons.microchip,
                                         internet: Icons.globe, bluetooth: Icons.bluetooth, printer: Icons.printer, waiting: Icons.file, screen: Icons.monitor,
                                         shell: Icons.appWindow, windows: Icons.layers, portal: Icons.folder, index: Icons.search, files: Icons.folder,
-                                        cards: Icons.cards, fit: Icons.layers, clock: Icons.watch, lock: Icons.refresh, own: Icons.box, all: Icons.box,
+                                        cards: Icons.cards, fit: Icons.layers, clock: Icons.watch, lock: Icons.refresh, servers: Icons.globe, own: Icons.box, all: Icons.box,
                                         version: Icons.box, gone: Icons.power, before: Icons.history })
 
     headingName: "fixHeading"

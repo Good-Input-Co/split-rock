@@ -217,10 +217,12 @@ QVariantMap FixProblem::describe(const Repairs::Offer &offer) const
     if (!r)
         return {};
     QString title = r->title;
-    if (!offer.names.isEmpty())
-        title = title.arg(r->area == Starts ? offer.names.first().section(QLatin1Char('.'), 0, -2) : nameOf(offer.names.first()));
+    const QString name = r->area == Starts ? offer.names.value(0).section(QLatin1Char('.'), 0, -2) : nameOf(offer.names.value(0));
+    // Both at once, so a name that holds a "%2" stays as it is.
     if (offer.names.size() > 1)
-        title = title.arg(offer.names.at(1));
+        title = title.arg(name, offer.names.at(1));
+    else if (!offer.names.isEmpty())
+        title = title.arg(name);
     // Where no restore point is ever taken, none is promised.
     const bool point = r->point && m_repairs->takesPoints();
     const bool none = r->point && !point;

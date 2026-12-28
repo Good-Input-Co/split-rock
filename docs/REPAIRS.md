@@ -73,6 +73,7 @@ password.
 | `file-index` | KDE's file search index made again | None, and it says so | No |
 | `cards-on` | Shuffle's cards on and loaded | The switch before | No |
 | `clock-on` | The clock sets itself | Off again | Yes |
+| `servers-first` | The download servers that don't answer, or are days behind, last in pacman's lists | The order before | Yes |
 | `package-keys` | The signing keys read in again and renewed | Restore point | Yes |
 | `package-back` | One package, with those built together with it, back to a version kept here | Restore point | Yes |
 | `package-again` | One package again at the version it has | Restore point | Yes |
@@ -121,6 +122,17 @@ holds, and otherwise refuses before anything changes:
 The next update brings the newer version again, and the person is told so. The
 password window shows the command, so whoever types the password sees which part
 and version it is for.
+
+## The download servers
+
+pacman asks the servers of a list in order, and one that answers with an old
+catalogue hides newer updates without an error. The look asks the first eight of
+each list for their catalogue's date. A server is behind when another of the same
+list is three days newer or more. `servers-first` moves those before the first
+good one to the end of the list. It never adds a server, not even a well-known
+one: which servers to trust is the system's or the person's choice. Where no
+server of any list answers, the internet connection is the likelier fault, and
+nothing is offered.
 
 ## The signing keys
 

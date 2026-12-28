@@ -2205,7 +2205,7 @@ private Q_SLOTS:
         const QStringList protectorJobs{QStringLiteral("remote-login"), QStringLiteral("tightening"), QStringLiteral("firewall"), QStringLiteral("home-network")};
         // The jobs that run as the person need no prompt.
         const QStringList asPerson{QStringLiteral("unused"), QStringLiteral("kept"), QStringLiteral("package-versions"),
-                                   QStringLiteral("package-changed")};
+                                   QStringLiteral("package-changed"), QStringLiteral("servers-look")};
         static const QRegularExpression job(QStringLiteral(R"(^([a-z|-]+)\)$)"), QRegularExpression::MultilineOption);
         const qsizetype from = script.indexOf(QStringLiteral("case $job in"));
         QVERIFY(from > 0);

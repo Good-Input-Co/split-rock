@@ -54,6 +54,7 @@ const QList<Job> &jobs()
         admin("printing-restart", "Start printing again"),
         admin("printing-clear", "Throw away every waiting print job"),
         admin("clock", "Change whether the clock sets itself"),
+        admin("servers", "Change which servers updates come from first"),
         admin("package-back", "Take one part back to an earlier version"),
         admin("package-again", "Put one part in again"),
         admin("package-keys", "Renew the keys that show updates are genuine"),

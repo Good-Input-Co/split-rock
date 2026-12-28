@@ -194,15 +194,36 @@ is_gone() {
     case ${1-} in
     /usr/*|/opt/*|/bin/*|/sbin/*)
         [ -e "$1" ] && return 1
+        # /opt can be a drive of its own.
+        case $1 in /opt/*) grep -Eq '^[^#]*[[:space:]]/opt(/|[[:space:]])' /etc/fstab 2>/dev/null && return 1 ;; esac
         folder=${1%/*}
         while [ -n "$folder" ] && [ ! -e "$folder" ]; do folder=${folder%/*}; done
         [ -x "${folder:-/}" ]
         ;;
     ''|*/*) return 1 ;;
     *)
-        for folder in "$HOME/.local/bin" /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /opt/bin /var/lib/flatpak/exports/bin; do
-            [ -e "$folder/$1" ] && return 1
-        done
+        # Named without its folder: found wherever this session, or what
+        # starts its services, looks, and in the usual places besides.
+        command -v -- "$1" >/dev/null 2>&1 && return 1
+        while IFS= read -r folder; do
+            [ -n "$folder" ] && [ -e "$folder/$1" ] && return 1
+        done <<EOF
+$(printf '%s\n' "${PATH-}" "$(timeout 10 systemctl --user show-environment 2>/dev/null | sed -n "s/^PATH=//p" | tr -d "$'\"")" | tr ':' '\n')
+$HOME/.local/bin
+$HOME/bin
+$HOME/.cargo/bin
+$HOME/go/bin
+${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/bin
+/var/lib/flatpak/exports/bin
+/var/lib/snapd/snap/bin
+/usr/local/sbin
+/usr/local/bin
+/usr/local/games
+/usr/sbin
+/usr/bin
+/usr/games
+/opt/bin
+EOF
         return 0
         ;;
     esac
@@ -240,6 +261,7 @@ launcher_gone() {
         /^\[/ { inside = ($0 == "[Desktop Entry]"); next }
         !inside { next }
         /^Hidden[ \t]*=[ \t]*true/ || /^X-GNOME-Autostart-enabled[ \t]*=[ \t]*false/ { off = 1 }
+        /^NotShowIn[ \t]*=/ && /[=; \t]KDE(;|$)/ { off = 1 }
         /^OnlyShowIn[ \t]*=/ && !/[=; \t]KDE(;|$)/ { off = 1 }
         /^Name[ \t]*=/ && name == "" { name = $0; sub(/^[^=]*=[ \t]*/, "", name) }
         /^Exec[ \t]*=/ && run == "" {

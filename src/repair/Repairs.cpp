@@ -57,6 +57,13 @@ Repair system(Repair r, int settle = 6)
     return r;
 }
 
+// The administrator's repairs that are put back by their own job, not by a
+// restore point.
+bool ownWayBack(const QString &repair)
+{
+    return repair == QLatin1String("clock-on") || repair == QLatin1String("servers-first");
+}
+
 // It takes the name of one thing the look found.
 Repair named(Repair r)
 {
@@ -542,6 +549,56 @@ void readCards(const Sections &s, Look &look)
         offer(look, "cards-on");
 }
 
+// The first server of each list, as split-rock-admin servers-look asked it.
+// One that is silent or behind is only a fault where another is well: with
+// none, it is more likely the way there.
+void readServers(const Sections &s, Look &look)
+{
+    QSet<QString> well, told;
+    QList<QStringList> first;
+    for (const QString &line : s.value(QStringLiteral("servers"))) {
+        const QStringList words = line.split(QLatin1Char('\t'));
+        if (words.size() != 5)
+            continue;
+        if (words.at(2) == QLatin1String("1"))
+            first.append(words);
+        if (words.at(3) == QLatin1String("good"))
+            well.insert(words.at(0));
+    }
+    if (first.isEmpty())
+        return;
+    if (well.isEmpty()) {
+        problem(look, QStringLiteral("servers-none"), QStringLiteral("None of the servers updates come from answers."),
+                QStringLiteral("Check that the internet works, then look again."));
+        saw(look, "servers", QStringLiteral("Download servers"), QStringLiteral("None answers"), "bad");
+        return;
+    }
+    bool better = false;
+    for (const QStringList &words : std::as_const(first)) {
+        const QString host = words.at(1).left(80);
+        const bool old = words.at(3) == QLatin1String("old");
+        if (words.at(3) == QLatin1String("good"))
+            continue;
+        const bool another = well.contains(words.at(0));
+        better = better || another;
+        if (std::exchange(told, told + QSet<QString>{host}).contains(host))
+            continue;
+        if (!another) {
+            look.facts.append(QStringLiteral("%1, which some parts come from, doesn't answer now.").arg(host));
+            continue;
+        }
+        problem(look, QStringLiteral("server-%1:%2").arg(words.at(3), host),
+                old ? QStringLiteral("%1, the server updates come from first, is %2 days behind.").arg(host, words.at(4))
+                    : QStringLiteral("%1, the server updates come from first, doesn't answer.").arg(host));
+        saw(look, "servers", QStringLiteral("Download server"),
+            old ? QStringLiteral("%1 is %2 days behind").arg(host, words.at(4)) : QStringLiteral("%1 doesn't answer").arg(host), old ? "warn" : "bad");
+    }
+    if (better)
+        offer(look, "servers-first");
+    else
+        saw(look, "servers", QStringLiteral("Download servers"), QStringLiteral("They answer"), "good");
+}
+
 void readUpdates(const Sections &s, Look &look)
 {
     if (says(s, "before", "yes"))
@@ -564,6 +621,7 @@ void readUpdates(const Sections &s, Look &look)
     saw(look, "lock", QStringLiteral("Updates"),
         says(s, "lock", "yes") ? QStringLiteral("One is running, or was cut off") : QStringLiteral("None is running or cut off"),
         says(s, "lock", "yes") ? "warn" : "good");
+    readServers(s, look);
     offer(look, "package-keys");
 }
 
@@ -593,13 +651,15 @@ void readStarts(const Sections &s, Look &look)
         const QStringList words = line.split(QLatin1Char('\t'));
         if (words.size() < 3 || !isEntry(words.first()) || words.at(1).isEmpty())
             continue;
+        // What the entry calls itself is anyone's words, so it is quoted.
         // "GPU Screen Recorder UI Service" is a program to whoever reads it.
         static const QRegularExpression kind(QStringLiteral("(?:\\.|\\s+)service$"), QRegularExpression::CaseInsensitiveOption);
-        QString name = words.at(2).simplified().remove(kind).left(60);
+        static const QRegularExpression quotes(QStringLiteral("[\"\u201c\u201d\u00ab\u00bb]"));
+        QString name = words.at(2).simplified().remove(kind).remove(quotes).left(60);
         if (name.isEmpty())
             name = spoken(words.first());
         problem(look, QStringLiteral("gone:") + words.first(),
-                QStringLiteral("%1 is gone, but is still set to start when you sign in.").arg(name));
+                QStringLiteral("\u201c%1\u201d is gone, but is still set to start when you sign in.").arg(name));
         saw(look, "gone", name, QStringLiteral("%1 isn't here any more").arg(words.at(1).left(120)), "bad");
         offer(look, "start-off", {words.first()});
     }
@@ -698,6 +758,11 @@ const QList<Repairs::Repair> &Repairs::all()
 
         undone(system(repair("clock-on", "updates", "Let the clock set itself", "Sets the clock from the internet, and keeps it right."), 0),
                "Undo stops it setting itself."),
+        undone(system(repair("servers-first", "updates", "Use the servers that answer",
+                             "Puts the servers that don't answer, or are days behind, last in the lists updates come from. None is added "
+                             "and none taken away."),
+                      0),
+               "Undo puts the lists back in their order."),
         part(repair("package-keys", "updates", "Renew the keys that show updates are genuine",
                     "Reads in again the keys that came with the system and fetches newer ones. Every update is still checked; nothing is "
                     "let through."),
@@ -965,6 +1030,18 @@ void Repairs::lookNow(const QString &area, const QString &package, const Looked 
     const bool one = area == QLatin1String("part");
     const QStringList program = one ? asPersonJob(QStringLiteral("package-versions"), {package})
                                     : m_mend + QStringList{QStringLiteral("look"), area};
+    if (area == QLatin1String("updates")) {
+        // The servers are asked by the administrator's program, run as the
+        // person: it is the one that puts them in order, by the same answers.
+        run(program, 60000,
+            [this, area, done](int, const QString &output) {
+                run(asPersonJob(QStringLiteral("servers-look")), 60000,
+                    [area, output, done](int, const QString &servers) { done(read(area, output + QLatin1Char('\n') + servers)); }, {},
+                    AtTimeLimit::WholeGroup);
+            },
+            {}, AtTimeLimit::WholeGroup);
+        return;
+    }
     run(program, 60000,
         [area, package, one, done](int, const QString &output) { done(one ? readPart(package, output) : read(area, output)); }, {},
         AtTimeLimit::WholeGroup);
@@ -1031,6 +1108,7 @@ void Repairs::start()
 
     if (r.admin) {
         static const QMap<QString, QStringList> jobs{{QStringLiteral("clock-on"), {QStringLiteral("clock"), QStringLiteral("on")}},
+                                                     {QStringLiteral("servers-first"), {QStringLiteral("servers"), QStringLiteral("on")}},
                                                      {QStringLiteral("apps-mend-all"), {QStringLiteral("flatpak-mend")}}};
         QStringList arguments = jobs.value(r.id, {r.id});
         const QString job = arguments.takeFirst();
@@ -1087,6 +1165,8 @@ QString Repairs::whyNot(const QString &output, int exitCode, const Repair &repai
         return QStringLiteral("An update replaced this computer's drivers, so nothing was changed. Restart the computer first.");
     if (why.startsWith(QLatin1String("a switch on this computer")))
         return QStringLiteral("It is turned off by a switch or key on the computer itself, so nothing was changed. Turn it on there.");
+    if (why == QLatin1String("something is installing"))
+        return QStringLiteral("An update or install is running, so nothing was changed. Try again once it is done.");
     if (why == QLatin1String("the clock is wrong"))
         return QStringLiteral("The clock is set to a time in the past, so nothing was changed. Set the clock first.");
     if (why.startsWith(QLatin1String("other parts")))
@@ -1150,7 +1230,7 @@ void Repairs::lookAfter()
             return;
         }
         const Repair &r = m_job->repair;
-        outcome.canPutBack = r.undoes && (!outcome.change.isEmpty() || (outcome.pre >= 0 && outcome.post >= 0) || r.id == QLatin1String("clock-on"));
+        outcome.canPutBack = r.undoes && (!outcome.change.isEmpty() || (outcome.pre >= 0 && outcome.post >= 0) || ownWayBack(r.id));
         if (r.id == QLatin1String("package-back") && look.whole && look.version != m_job->names.value(1))
             return end(Verdict::DidntHelp, QStringLiteral("It ran, but %1 is still at version %2.").arg(m_job->names.first(), look.version));
         switch (now) {
@@ -1201,8 +1281,8 @@ bool Repairs::putBack(const Outcome &outcome, const std::function<void(bool, con
             disconnect(m_runner, &ChangeRunner::undone, this, nullptr);
         return m_puttingBack;
     }
-    const QStringList program = outcome.repair == QLatin1String("clock-on")
-        ? asAdmin(QStringLiteral("clock"), {QStringLiteral("off")})
+    const QStringList program = ownWayBack(outcome.repair)
+        ? asAdmin(outcome.repair == QLatin1String("clock-on") ? QStringLiteral("clock") : QStringLiteral("servers"), {QStringLiteral("off")})
         : asAdmin(QStringLiteral("restore-undo"), {QString::number(outcome.pre), QString::number(outcome.post)});
     m_puttingBack = true;
     run(program, -1, [this, done, title](int exitCode, const QString &output) {
