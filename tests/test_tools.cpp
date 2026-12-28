@@ -83,12 +83,16 @@ private:
 private Q_SLOTS:
     void initTestCase()
     {
+        // With no temporary folder its paths are empty, and an empty path is
+        // the folder the test runs in, which init() would clear.
+        QVERIFY2(m_dir.isValid(), "No temporary folder could be made.");
         QVERIFY(QDBusConnection::sessionBus().isConnected());
         QVERIFY(m_notes.publish(QStringLiteral("notes")));
     }
 
     void init()
     {
+        QVERIFY(m_dir.isValid());
         QDir(own()).removeRecursively();
         QDir(system()).removeRecursively();
         m_notes.asked.clear();

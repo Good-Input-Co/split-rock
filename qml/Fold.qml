@@ -27,6 +27,9 @@ Column {
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: fold.title
+        Accessible.description: fold.open ? "Open" : "Closed"
+        Accessible.onPressAction: fold.open = !fold.open
+        KeyLine { }
         Keys.onReturnPressed: fold.open = !fold.open
         Keys.onSpacePressed: fold.open = !fold.open
         Row {

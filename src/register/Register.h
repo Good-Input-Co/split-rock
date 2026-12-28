@@ -6,6 +6,7 @@
 
 #include <QDBusConnection>
 #include <QDBusContext>
+#include <QDate>
 #include <QHash>
 #include <QJsonObject>
 #include <QDateTime>
@@ -63,6 +64,9 @@ public:
         QStringList launch;
         // What holds off shutdown and sleep while a change runs; none when empty.
         QStringList inhibit;
+        // The kernel's command line, which says whether the computer was
+        // started from a restore point.
+        QString cmdline = QStringLiteral("/proc/cmdline");
     };
 
     Register(Record *record, Authority *authority, Options options, QObject *parent = nullptr);
@@ -128,6 +132,8 @@ private:
 
     void authorize(Run run, const Job &job);
     void begin(Run run, const Job &job);
+    // Writes a note's one line, with no job run and no change held up.
+    void note(const Run &run, const Job &job);
     void line(Run &run, const QString &text);
     void finish(const Run &run, int exitCode);
     // Runs a change on its own and follows it; a change found running at
@@ -150,6 +156,12 @@ private:
     QHash<uint, int> m_asking;
     // Read-only jobs running at once, by account.
     static constexpr int MaxLooks = 2;
+
+    // Notes written today, by account. A note asks for no password, so only
+    // so many a day may cost the record a line.
+    static constexpr int NotesADay = 20;
+    QDate m_notesDay;
+    QHash<uint, int> m_notes;
 
     Record *m_record;
     Authority *m_authority;

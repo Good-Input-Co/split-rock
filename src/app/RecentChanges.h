@@ -7,6 +7,7 @@
 
 #include <QDate>
 #include <QDateTime>
+#include <QSet>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -81,9 +82,21 @@ public:
         QString page;
         QStringList exact;
         QString confirmTitle;
+        // A change from a card that has been undone.
+        bool undone = false;
+        // One with a setting chosen again since, so it can't be undone.
+        bool since = false;
         QString confirmSub;
         QStringList confirmLines;
         bool password = false;
+        // Each part an update, an install or a removal brought, whole: its
+        // name in words, the version before and the version after, between
+        // tabs, those a person knows first.
+        QStringList parts;
+        // Each setting in the row: id, title, name, was, now, show, wasValue and
+        // nowValue (SettingRows::Sides), putBack, whether it goes back on
+        // its own, and back, whether it is as it was already.
+        QVariantList settings;
         // What the way back acts on: the setting's change, the service and
         // whether it is the system's, the Flatpak app, its installation and
         // the commit it came from.
@@ -128,6 +141,10 @@ public:
     // The change that puts a setting's row back, for the Changes list to
     // make; empty when the row has none.
     std::optional<ChangeProposal> putBack(const QString &id) const;
+    // The change that puts these settings back, one, several, or one inside a
+    // row (SettingRows::partId), read afresh from the settings as they are
+    // now; empty, with why, when it can't be. It needs no look first.
+    std::optional<ChangeProposal> putBackAll(const QStringList &ids, QString *why = nullptr);
     // A Put back being made, from the Changes list, and how it went.
     void puttingBack(const QString &id);
     void putBackDone(const ChangeRunner::Record &record);
@@ -149,9 +166,15 @@ public:
     // card's list, newest first.
     // settings: the settings that changed, as rows, since Core began keeping
     // copies at keptSince; before then a settings file can only be named.
+    // newer: the records of changes with a setting that was changed again
+    // since, which Undo would take away.
     static Look readLook(const QString &output, const QList<ChangeRunner::Record> &records,
                          const QDateTime &now = QDateTime::currentDateTime(), const QList<SettingRow> &settings = {},
-                         const QDateTime &keptSince = {});
+                         const QDateTime &keptSince = {}, const QSet<QString> &newer = {});
+    // Whether undoing this change would take a newer choice away, by the
+    // settings as they are now; the list then says so.
+    bool undoLosesNewer(const QString &change);
+    static QString undoLosesNewerWords();
     // The parts a person notices among packages that were updated, as
     // "the Plasma desktop 6.7.4", most noticeable first.
     static QStringList noticeable(const QMap<QString, QString> &updated);
@@ -192,6 +215,7 @@ private:
     bool m_onlyReads = false;
     Look m_look;
     QList<SettingRow> m_settings;
+    QSet<QString> m_since;
     QDateTime m_keptSince;
     QString m_historyFolder;
     QString m_configHome;

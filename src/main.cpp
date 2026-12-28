@@ -52,6 +52,7 @@
 // the bus. It ends with 1 when the desktop didn't take it.
 
 #include "agent/Client.h"
+#include "app/AppInstall.h"
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
 #include "app/SpaceCleanup.h"
@@ -99,11 +100,11 @@
 namespace {
 
 const QCommandLineOption queryOption(QStringLiteral("query"),
-                                     QStringLiteral("With --card install: what to look for, or to remove. With --card changes: the change to open at."),
+                                     QStringLiteral("With --card install: what to look for, or to remove. With --card fix: what has gone wrong. With --card changes: the change to open at."),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
-                                                   "changes, restore or tidy."),
+                                                   "protector, fix, changes, restore, tidy, bring, pc, report or appstore."),
                                     QStringLiteral("name"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));
@@ -154,7 +155,8 @@ int healthReport(int argc, char **argv, bool facts)
         std::fputs("Health check: the look stopped before its end.\n", stderr);
         return 1;
     }
-    const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook());
+    const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook()
+                                                               + splitrock::HealthCheck::securityLook());
     const QString printed = facts ? splitrock::HealthCheck::facts(items) : splitrock::HealthCheck::report(items);
     std::fputs(printed.toUtf8().constData(), stdout);
     return 0;
@@ -218,6 +220,86 @@ int lookReport(int argc, char **argv, const char *which)
         std::fprintf(stderr, "Split Rock: the %s look didn't finish.\n", which);
         app.quit();
     });
+    app.exec();
+    return code;
+}
+
+// Puts settings back by their names in What changed, or undoes a change made
+// here, for the place in the desktop that shows Core's history (docs/CORE.md
+// § What Core sees). The same change, record and notebook line as from the
+// Helper's card. It takes names only, never a command, and prints how it went
+// as JSON on one line.
+int changeHistory(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    const QStringList arguments = app.arguments();
+    const bool undo = arguments.value(1) == QLatin1String("--undo-change");
+    const QStringList ids = arguments.mid(2);
+    const auto end = [](bool ok, const QString &said, const QString &id) {
+        const QJsonObject printed{{QStringLiteral("version"), 1}, {QStringLiteral("ok"), ok}, {QStringLiteral("said"), said}, {QStringLiteral("id"), id}};
+        std::fputs(QJsonDocument(printed).toJson(QJsonDocument::Compact).constData(), stdout);
+        std::fputs("\n", stdout);
+        return ok ? 0 : 1;
+    };
+    if (ids.isEmpty() || (undo && ids.size() != 1)) {
+        std::fputs("split-rock --put-back ID...\nsplit-rock --undo-change ID\n", stderr);
+        return 2;
+    }
+    splitrock::Notebook notebook(splitrock::Notebook::defaultFolder());
+    QString problem;
+    if (!notebook.prepare(splitrock::DeviceFacts::read(), &problem))
+        qWarning().noquote() << problem;
+
+    splitrock::ChangeRunner runner;
+    int code = 1;
+    if (undo) {
+        const auto record = runner.record(ids.constFirst());
+        if (!record)
+            return end(false, QStringLiteral("That change isn't in the list any more."), {});
+        // One that asks for the password is undone on the Helper's card.
+        if (record->pre > 0 && record->post > record->pre)
+            return end(false, QStringLiteral("Undoing this one needs your password. Open What changed for it."), {});
+        splitrock::RecentChanges recent;
+        recent.setRecords([&runner] { return runner.records(); });
+        if (recent.undoLosesNewer(record->id))
+            return end(false, splitrock::RecentChanges::undoLosesNewerWords(), {});
+        QObject::connect(&runner, &splitrock::ChangeRunner::undone, &app, [&](const splitrock::ChangeRunner::Record &done) {
+            const bool ok = done.status == QLatin1String("undone");
+            notebook.markChange(done.id, ok ? QStringLiteral("Undone %1").arg(QDate::currentDate().toString(Qt::ISODate))
+                                            : QStringLiteral("Undo failed"));
+            code = end(ok, ok ? QString() : QStringLiteral("It couldn't be undone. What changed has the details."), {});
+            app.quit();
+        });
+        QString why;
+        if (!runner.undo(ids.constFirst(), &why))
+            return end(false, why, {});
+        app.exec();
+        return code;
+    }
+
+    splitrock::RecentChanges recent;
+    recent.setOnlyReads(true);
+    // The same list Core's history was made from, or a row's id may differ.
+    recent.setRecords([&runner] { return runner.records(); });
+    QString why;
+    const auto change = recent.putBackAll(ids, &why);
+    if (!change)
+        return end(false, why, {});
+    QObject::connect(&runner, &splitrock::ChangeRunner::made, &app, [&](const splitrock::ChangeRunner::Record &made) {
+        const bool ok = made.status == QLatin1String("done");
+        notebook.markChange(made.id, ok ? QStringLiteral("Done") : QStringLiteral("Failed"));
+        code = end(ok, ok ? QString() : change->title.startsWith(QLatin1String("Put back:"))
+                              ? QStringLiteral("The setting didn't take its old value.")
+                              : QStringLiteral("Not every setting took its old value."),
+                   QStringLiteral("own-") + made.id);
+        app.quit();
+    });
+    const QString made = runner.make(*change, [&notebook](const splitrock::ChangeRunner::Record &record) {
+        return notebook.recordChange(record.id, record.proposal.title, QStringLiteral("Put back from Core's history"),
+                                     record.proposal.undo, QStringLiteral("Making"));
+    });
+    if (made.isEmpty())
+        return end(false, QStringLiteral("It couldn't be written down first, so nothing was changed."), {});
     app.exec();
     return code;
 }
@@ -396,6 +478,8 @@ int main(int argc, char **argv)
             return healthReport(argc, argv, std::strcmp(argv[i], "--health-facts") == 0);
         if (std::strcmp(argv[i], "--set-shortcut") == 0)
             return setShortcut(argc, argv);
+        if (i == 1 && (std::strcmp(argv[i], "--put-back") == 0 || std::strcmp(argv[i], "--undo-change") == 0))
+            return changeHistory(argc, argv);
         if (std::strcmp(argv[i], "--look") == 0)
             return lookReport(argc, argv, i + 1 < argc ? argv[i + 1] : "");
     }
@@ -440,6 +524,7 @@ int main(int argc, char **argv)
         qWarning().noquote() << notebookProblem;
 
     splitrock::Helpers helpers;
+    helpers.appInstall()->setLoadsAhead(true);
     helpers.setNotebook(&notebook);
 
     splitrock::codex::Chat chat(splitrock::codex::codex(), helpers.changeRunner(), &notebook, {});

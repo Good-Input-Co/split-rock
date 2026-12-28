@@ -32,11 +32,13 @@
 //
 // Core runs once: a second start ends at once.
 
+#include "app/ProtectorHere.h"
 #include "app/TakesPoints.h"
 #include "core/AppStore.h"
 #include "core/Core.h"
 #include "core/ProtectorWatch.h"
 #include "core/CoreService.h"
+#include "settings/SettingsFile.h"
 #include "settings/SettingsHistory.h"
 
 #include <QCommandLineParser>
@@ -62,8 +64,10 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <algorithm>
 #include <chrono>
 
+#include <pwd.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
@@ -153,6 +157,25 @@ QString splitRockProgram()
     return QStringLiteral(SPLIT_ROCK_INSTALLED_PROGRAM);
 }
 
+// What of this person's a card would open over (welcomeOf). Shuffle leaves an
+// empty file once its Set up has come to the start page.
+Welcome welcomeNow()
+{
+    const QString state = qEnvironmentVariable("XDG_STATE_HOME");
+    const bool reached = QFileInfo::exists((state.isEmpty() ? QDir::homePath() + QStringLiteral("/.local/state") : state)
+                                           + QStringLiteral("/shuffle/start-page-reached"));
+    Welcome found = Welcome::None;
+    const uint me = getuid();
+    for (const QString &pid : QDir(QStringLiteral("/proc")).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (!pid.at(0).isDigit() || QFileInfo(QStringLiteral("/proc/") + pid).ownerId() != me)
+            continue;
+        QFile file(QStringLiteral("/proc/%1/cmdline").arg(pid));
+        if (file.open(QIODevice::ReadOnly))
+            found = std::max(found, welcomeOf(QString::fromLocal8Bit(file.readAll()).split(QChar::Null, Qt::SkipEmptyParts), reached));
+    }
+    return found;
+}
+
 // Notifications Core sent, by id, so a tap on one opens its topic's card.
 class Ticker : public QObject
 {
@@ -192,6 +215,8 @@ public:
             ? Words{QStringLiteral("Downloads"), QStringLiteral("folder-download"), QStringLiteral("Tidy up Downloads")}
             : topic == QLatin1String("memory")
             ? Words{QStringLiteral("Workspace Memory"), QStringLiteral("window-restore"), QStringLiteral("Bring back")}
+            : topic == QLatin1String("bring")
+            ? Words{QStringLiteral("Bring your things"), QStringLiteral("drive-removable-media-usb"), QStringLiteral("Bring them in")}
             : topic == QLatin1String("protector")
             ? Words{QStringLiteral("Protector"), QStringLiteral("security-medium"), QStringLiteral("Open Protector")}
             : Words{QStringLiteral("Storage"), QStringLiteral("drive-harddisk"), QStringLiteral("Free up space")};
@@ -398,6 +423,30 @@ void readHistory(std::function<void(const std::optional<QList<QVariantMap>> &)> 
     process->start(splitRockProgram(), {QStringLiteral("--look"), QStringLiteral("changes")});
 }
 
+// Runs Split Rock's own program to put settings back, or to undo a change,
+// and hands on how it went.
+void changeWith(const QStringList &arguments, std::function<void(const ChangeEnd &)> ended)
+{
+    auto *process = new QProcess(QCoreApplication::instance());
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    // The change is stopped by its own limit, two minutes, long before this.
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    QObject::connect(limit, &QTimer::timeout, process, &QProcess::kill);
+    QObject::connect(process, &QProcess::finished, process, [process, ended] {
+        process->deleteLater();
+        ended(readChangeEnd(process->readAllStandardOutput()));
+    });
+    QObject::connect(process, &QProcess::errorOccurred, process, [process, ended](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        process->deleteLater();
+        ended(readChangeEnd({}));
+    });
+    limit->start(std::chrono::minutes(4));
+    process->start(splitRockProgram(), arguments);
+}
+
 // What the folders hold, folders inside them too, in kilobytes; links are not
 // followed. It stops counting at a hundred thousand files, which is enough to
 // say a folder is big.
@@ -431,9 +480,11 @@ class DeviceWatcher : public QObject
     Q_OBJECT
 
 public:
-    DeviceWatcher(QDBusConnection bus, std::function<void(DeviceKind, const QList<Device> &)> seen)
+    DeviceWatcher(QDBusConnection bus, std::function<void(DeviceKind, const QList<Device> &)> seen,
+                  std::function<void(const QStringList &)> filesystems)
         : m_bus(bus)
         , m_seen(std::move(seen))
+        , m_filesystems(std::move(filesystems))
     {
         qDBusRegisterMetaType<Interfaces>();
         qDBusRegisterMetaType<ManagedObjects>();
@@ -506,6 +557,16 @@ private:
                 present.append(*device);
         }
         m_seen(kind, present);
+        if (!drives)
+            return;
+        // Each file system's own number; nothing is opened to read it.
+        QStringList filesystems;
+        for (const Interfaces &interfaces : reply.value()) {
+            const QString id = interfaces.value(QStringLiteral("org.freedesktop.UDisks2.Block")).value(QStringLiteral("IdUUID")).toString();
+            if (!id.isEmpty())
+                filesystems.append(id);
+        }
+        m_filesystems(filesystems);
     }
 
     QVariant unitProperty(const QDBusObjectPath &unit, const QString &name)
@@ -548,6 +609,7 @@ private:
 
     QDBusConnection m_bus;
     std::function<void(DeviceKind, const QList<Device> &)> m_seen;
+    std::function<void(const QStringList &)> m_filesystems;
     QTimer m_drives;
     QTimer m_bluetooth;
     QTimer m_printers;
@@ -593,7 +655,27 @@ int main(int argc, char **argv)
         return 0;
 
     const QString drive = parser.isSet(driveOption) ? parser.value(driveOption) : QDir::homePath();
-    const auto openCard = [](const QString &card, const QString &query) {
+    Core *core = nullptr;
+    const auto openCard = [&core](const QString &card, const QString &query) {
+        if (card == QLatin1String("bring")) {
+            // Stays when Core goes, as any card does: it has no parent, and
+            // is never deleted while it runs. A desktop that restarts takes
+            // its windows' programs with it, so Core hears of that.
+            auto *process = new QProcess;
+            process->setProcessChannelMode(QProcess::ForwardedChannels);
+            process->setStandardInputFile(QProcess::nullDevice());
+            QObject::connect(process, &QProcess::finished, process, [process, &core](int code, QProcess::ExitStatus status) {
+                process->deleteLater();
+                if (core && (status == QProcess::CrashExit || code != 0))
+                    core->savedCardFell();
+            });
+            QObject::connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
+                if (error == QProcess::FailedToStart)
+                    process->deleteLater();
+            });
+            process->start(splitRockProgram(), {QStringLiteral("--card"), card});
+            return;
+        }
         // The conversation is a window of its own, and goes on from the words.
         const bool talk = card == QLatin1String("talk");
         QStringList arguments = talk ? QStringList{QStringLiteral("--ask")} : QStringList{QStringLiteral("--card"), card};
@@ -602,7 +684,6 @@ int main(int argc, char **argv)
         QProcess::startDetached(splitRockProgram(), arguments);
     };
 
-    Core *core = nullptr;
     CoreService *offeredService = nullptr;
     // Cards, from Kadunce, where it runs: Workspace Memory's saved session
     // and the apps opened together.
@@ -621,16 +702,9 @@ int main(int argc, char **argv)
     };
     hooks.openCard = openCard;
     hooks.appStoreMissing = [] { return AppStore::look().missing(); };
-    // Shuffle installs the register but doesn't switch it on; inputOS does.
     hooks.takesPoints = [] { return splitrock::computerTakesPoints(); };
-    hooks.protectorHere = [] {
-        for (const QString &wants : {QStringLiteral("/etc/systemd/system"), QStringLiteral("/usr/lib/systemd/system")}) {
-            if (QFileInfo::exists(wants + QStringLiteral("/multi-user.target.wants/split-rock-register.service")))
-                return true;
-        }
-        QDBusConnectionInterface *system = QDBusConnection::systemBus().interface();
-        return system && system->isServiceRegistered(QStringLiteral("io.github.carlsonjm.splitrock.Register")).value();
-    };
+    hooks.reportHere = [] { return QFileInfo(QStringLiteral("/usr/bin/inputos-report")).isExecutable(); };
+    hooks.protectorHere = [] { return splitrock::protectorSetUp(); };
     hooks.restartNeeded = [] {
         struct utsname running {};
         if (uname(&running) != 0)
@@ -654,6 +728,16 @@ int main(int argc, char **argv)
         return readTrial(qEnvironmentVariable("SPLIT_ROCK_TRIAL_STATUS", QStringLiteral("/var/lib/inputos/shuffle/status")),
                          today);
     };
+    // What the installer saved to a USB drive before it erased the old
+    // system, by its note, and what this person answered.
+    hooks.savedThings = [] {
+        const passwd *me = getpwuid(getuid());
+        return readSavedThings(qEnvironmentVariable("SPLIT_ROCK_SAVED_THINGS", QStringLiteral("/etc/split-rock/saved-things.json")),
+                               QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                                   + QStringLiteral("/split-rock/bring/saved-things.json"),
+                               me ? QString::fromLocal8Bit(me->pw_name) : QString());
+    };
+    hooks.welcome = [] { return welcomeNow(); };
     hooks.openUrl = [](const QString &url) { QProcess::startDetached(QStringLiteral("xdg-open"), {url}); };
     // Shuffle's bottom surface is the one part every Shuffle install has.
     hooks.shuffle = [] {
@@ -703,7 +787,25 @@ int main(int argc, char **argv)
                                             std::function<void(const LayoutRun &)> done) {
         kadunceLayouts.arrange(groups, std::move(armed), std::move(done));
     };
-    hooks.readHistory = readHistory;
+    // The copies below are compared first, so a setting changed a moment ago
+    // is in the list a person opens.
+    std::function<void()> freshSettings;
+    hooks.readHistory = [&freshSettings](std::function<void(const std::optional<QList<QVariantMap>> &)> answered) {
+        if (freshSettings)
+            freshSettings();
+        readHistory(std::move(answered));
+    };
+    hooks.putBack = [](const QStringList &ids, std::function<void(const ChangeEnd &)> ended) {
+        changeWith(QStringList{QStringLiteral("--put-back")} + ids, std::move(ended));
+    };
+    // The copies below, once there are any.
+    std::function<bool(bool)> settingUp;
+    hooks.desktopSetUp = [&settingUp](bool begins) {
+        return settingUp && settingUp(begins);
+    };
+    hooks.undoChange = [](const QString &record, std::function<void(const ChangeEnd &)> ended) {
+        changeWith({QStringLiteral("--undo-change"), record}, std::move(ended));
+    };
     Core desk(parser.isSet(folderOption) ? parser.value(folderOption) : Core::defaultFolder(),
               parser.isSet(settingsOption) ? parser.value(settingsOption) : Core::defaultSettings(), hooks);
     core = &desk;
@@ -833,14 +935,15 @@ int main(int argc, char **argv)
     QObject::connect(&every, &QTimer::timeout, &desk, measureTidy);
     QObject::connect(&downloadsSettled, &QTimer::timeout, &desk, measureTidy);
 
-    // The desktop's settings: compared with Core's copies a few seconds after
-    // a file stops changing, and with each look at the drive. A settings
+    // The desktop's settings: compared with Core's copies five seconds after
+    // a file changes, and with each look at the drive. A settings
     // file is replaced when written, not edited, so the folder is watched,
     // and each file again whenever it comes back.
     const QString settingsFolder = parser.isSet(folderOption) ? parser.value(folderOption) + QStringLiteral("/settings")
                                                               : splitrock::SettingsHistory::defaultFolder();
     splitrock::SettingsHistory settingsHistory(settingsFolder,
                                                QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+    settingsHistory.setStarted(QDateTime::currentDateTime());
     QFileSystemWatcher desktopWatcher;
     const QString coreSettings = parser.isSet(settingsOption) ? parser.value(settingsOption) : Core::defaultSettings();
     QTimer settingsSettled;
@@ -857,22 +960,44 @@ int main(int argc, char **argv)
     };
     const auto compareSettings = [&desk, &settingsHistory, &watchSettings, coreSettings] {
         // Core switched off as a whole keeps no copies either.
-        if (!QSettings(coreSettings, QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
+        if (!QSettings(splitrock::soundSettings(coreSettings), QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
             return;
         const auto changed = settingsHistory.look(QDateTime::currentDateTime());
         // Programs save beside the settings all day long. Only a look that
         // found something is said, or the eyes would never be still.
         if (!changed.isEmpty())
             desk.beginLook(QStringLiteral("settings"));
-        desk.seeSettings(int(changed.size()), int(settingsHistory.changes().size()));
+        desk.seeSettings(int(changed.size()), settingsHistory.count());
         if (!changed.isEmpty()) {
             qInfo().noquote() << QStringLiteral("Core: %1 settings changed").arg(changed.size());
             desk.historyMoved();
         }
         watchSettings();
     };
-    QObject::connect(&desktopWatcher, &QFileSystemWatcher::directoryChanged, &desk, [&settingsSettled] { settingsSettled.start(); });
-    QObject::connect(&desktopWatcher, &QFileSystemWatcher::fileChanged, &desk, [&settingsSettled] { settingsSettled.start(); });
+    freshSettings = [&settingsHistory, coreSettings] {
+        if (QSettings(splitrock::soundSettings(coreSettings), QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
+            settingsHistory.look(QDateTime::currentDateTime());
+    };
+    settingUp = [&desk, &settingsHistory, coreSettings](bool begins) {
+        if (!QSettings(coreSettings, QSettings::IniFormat).value(QStringLiteral("Enabled"), true).toBool())
+            return false;
+        const QDateTime now = QDateTime::currentDateTime();
+        bool quiet = true;
+        if (begins)
+            quiet = settingsHistory.beginSetUp(now);
+        else
+            settingsHistory.endSetUp(now);
+        desk.historyMoved();
+        return quiet;
+    };
+    // Started once and not anew: programs save beside the settings all day
+    // long, and a folder that never rests would never be compared.
+    const auto settle = [&settingsSettled] {
+        if (!settingsSettled.isActive())
+            settingsSettled.start();
+    };
+    QObject::connect(&desktopWatcher, &QFileSystemWatcher::directoryChanged, &desk, settle);
+    QObject::connect(&desktopWatcher, &QFileSystemWatcher::fileChanged, &desk, settle);
     QObject::connect(&settingsSettled, &QTimer::timeout, &desk, compareSettings);
     QObject::connect(&every, &QTimer::timeout, &desk, compareSettings);
     QTimer::singleShot(std::chrono::seconds(15), &desk, compareSettings);
@@ -885,9 +1010,18 @@ int main(int argc, char **argv)
     // whenever the system bus says something about them changed.
     DeviceWatcher devices(QDBusConnection::systemBus(), [&desk](DeviceKind kind, const QList<Device> &present) {
         desk.seeDevices(kind, present);
+    }, [&desk](const QStringList &filesystems) { desk.seeFilesystems(filesystems); });
+    // A card that waits for the welcome to end; nothing is looked at while
+    // none does.
+    QTimer waiting;
+    waiting.setInterval(std::chrono::seconds(5));
+    QObject::connect(&waiting, &QTimer::timeout, &desk, [&desk] {
+        if (desk.openWaits())
+            desk.openWaiting();
     });
+    waiting.start();
     QTimer::singleShot(std::chrono::seconds(30), &desk, [&devices, &desk] {
-        if (desk.watchesDevices())
+        if (desk.watchesDevices() || desk.awaitsSavedThings())
             devices.start();
     });
     // Game controllers and screens are read from the kernel's own folders,

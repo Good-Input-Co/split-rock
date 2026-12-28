@@ -16,12 +16,15 @@ namespace splitrock {
 // system's own parts.
 QString knownPackageName(const QString &package);
 
-// A look's section of "package<TAB>launcher name" lines, as
-// launcherNamesScript() prints them, read into a map.
+// A look's section of "package<TAB>launcher name<TAB>icon" lines, as
+// launcherNamesScript() prints them, read into a map of the names, and one of
+// the icons.
 QMap<QString, QString> readLauncherNames(const QStringList &lines);
+QMap<QString, QString> readLauncherIcons(const QStringList &lines);
 
 // Shell, run as the person: reads package names from its input, one a line,
-// and prints "package<TAB>name" for each with a launcher installed.
+// and prints "package<TAB>name<TAB>icon" for each with a launcher the menu
+// shows: a hidden one only opens files, or belongs to the system.
 QString launcherNamesScript();
 
 // The name a package is known by: its launcher's, then knownPackageName's;

@@ -51,6 +51,47 @@
 #                                           linked from /etc when on
 #   firewall on|off                         the firewall (ufw), as inputOS sets
 #                                           it: nothing in, everything out
+#   wifi-reset                              Wi-Fi and networking on, and
+#                                           NetworkManager started again
+#   wifi-driver                             the Wi-Fi adapter's driver unloaded
+#                                           and loaded again; which one is read
+#                                           from the system, never told
+#   bluetooth-reset                         Bluetooth on, its service started
+#                                           again, and its driver where the
+#                                           adapter is missing or doesn't answer
+#   printing-restart                        the print service started again, and
+#                                           the printers it had stopped resumed
+#   printing-clear                          every waiting print job thrown away,
+#                                           then as printing-restart
+#   clock on|off                            whether the clock sets itself
+#   servers on|off                          the download servers updates come from
+#                                           that don't answer, or are days
+#                                           behind, put last in their lists; off
+#                                           puts the lists back
+#   servers-look                            how those servers answer (as the
+#                                           person, read only)
+#   package-changed                         the packages with a launcher that
+#                                           changed in the last two weeks and
+#                                           can go back to the version before
+#                                           (as the person, read only)
+#   package-versions PACKAGE                the earlier versions of a package
+#                                           kept here, read only, and needs no
+#                                           password
+#   package-back NAME SNAP PACKAGE VERSION  one package, with those built
+#                                           together with it, back to an
+#                                           earlier version kept here, signed,
+#                                           and only one that can go alone
+#   package-again NAME SNAP PACKAGE         one package again, at the version it
+#                                           has, for files that were damaged
+#   package-keys NAME SNAP                  the keys that show a package is
+#                                           genuine, renewed; none is dropped
+#                                           and no check is turned off
+#   flatpak-mend                            check every system Flathub app, and
+#                                           fetch again what is damaged
+#   home-network on|off UUID NAME           mark a saved Wi-Fi network as home:
+#                                           on inputOS, phones (KDE Connect) can
+#                                           reach this computer on it, from its
+#                                           own addresses only
 #
 # NAME is the name the person knows Split Rock by, which restore points carry;
 # SNAP is 1 to take a restore point before and after, 0 not to; pacman's
@@ -60,6 +101,8 @@
 # they did.
 
 set -u
+# What the base system needs, once it has been worked out (stays_with_the_rest).
+base=
 export LANG=C LC_ALL=C
 # Set only once a restore point of this program's own is taken.
 unset SNAP_PAC_SKIP
@@ -93,6 +136,10 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     run=/run/split-rock-points
     loader=/usr/lib/ld-linux-x86-64.so.2
     trace=LD_TRACE_LOADED_OBJECTS
+    nmhook=/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network
+    guard=/usr/lib/inputos/update-guard
+    sys=/sys
+    modules=/usr/lib/modules
 else
     logs=${SPLIT_ROCK_ADMIN_LOGS:-/var/log}
     pkgcache=${SPLIT_ROCK_ADMIN_PKGCACHE:-/var/cache/pacman/pkg}
@@ -110,11 +157,34 @@ else
     # Where the system's settings folders are, for Protector's switches.
     etc=${SPLIT_ROCK_ADMIN_ETC:-/etc}
     units=${SPLIT_ROCK_ADMIN_UNITS:-/usr/lib/systemd/system}
+    nmhook=${SPLIT_ROCK_ADMIN_NMHOOK:-/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network}
+    # inputOS's keeper of a cut-off update (update-guard).
+    guard=${SPLIT_ROCK_ADMIN_GUARD:-/usr/lib/inputos/update-guard}
+    # What the kernel says of the adapters, and its drivers.
+    sys=${SPLIT_ROCK_ADMIN_SYS:-/sys}
+    modules=${SPLIT_ROCK_ADMIN_MODULES:-/usr/lib/modules}
 fi
 
 is_switch() {
     case ${1-} in on|off) return 0 ;; esac
     return 1
+}
+
+# A NetworkManager connection's UUID, as it writes them.
+is_uuid() {
+    case ${1-} in
+        [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) return 0 ;;
+    esac
+    return 1
+}
+
+# A network's name as the person sees it: 1 to 64 characters, no control
+# characters (so it shows as one plain line in the password prompt).
+is_label() {
+    case ${1-} in
+        ''|*[[:cntrl:]]*) return 1 ;;
+    esac
+    [ ${#1} -le 64 ]
 }
 
 is_snap() {
@@ -127,6 +197,16 @@ is_snap() {
 is_package() {
     case ${1-} in
         ''|-*|.*|*[!a-z0-9@._+-]*) return 1 ;;
+    esac
+    [ ${#1} -le 128 ]
+}
+
+# A package's version as pacman writes it: [epoch:]version-release.
+is_version() {
+    case ${1-} in
+        ''|-*|.*|*[!A-Za-z0-9:._+~-]*) return 1 ;;
+        *-*) ;;
+        *) return 1 ;;
     esac
     [ ${#1} -le 128 ]
 }
@@ -242,7 +322,7 @@ clear_pkgcache() {
     done | grep -oE '[^ /]+\.pkg\.tar(\.[a-z0-9]+)?' | sort -u | while IFS= read -r f; do
         v=${f%%.pkg.tar*}
         v=${v%-*}
-        printf '%s\n' "$installed" | grep -qxF -- "$v" && continue
+        printf '%s\n' "$installed" | grep -xF -- "$v" >/dev/null && continue
         rm -f -- "$pkgcache/$f" "$pkgcache/$f.sig" && echo "removed $f"
     done
     # Folders pacman left from downloads it never finished (download-XXXXXX),
@@ -342,7 +422,7 @@ is_build_input() {
 # suite's own parts, and any package another installed package needs.
 system_part() {
     case $1 in
-        base|filesystem|glibc|bash|coreutils|pacman|sudo|dbus|polkit|mesa|snapper|btrfs-progs|networkmanager|grub|sddm|plasma-login-manager|pipewire|wireplumber|flatpak|konsole|dolphin|systemsettings|kinfocenter|plasma-systemmonitor|kadunce|tettegouche|temperance|gooseberry|linux|linux-*|systemd*|limine*|cachyos-*|split-rock*|shuffle*|pipewire-*|xorg-server*|xdg-desktop-portal*|qt6-*|kf6*|nvidia*|*-firmware|base-*|plasma*|kwin*|breeze*|kde-*|kscreen*|libplasma*|polkit-*|sddm-*)
+        base|filesystem|glibc|bash|coreutils|pacman|sudo|dbus|polkit|mesa|snapper|btrfs-progs|networkmanager|grub|sddm|plasma-login-manager|pipewire|wireplumber|flatpak|konsole|dolphin|systemsettings|kinfocenter|plasma-systemmonitor|kadunce|tettegouche|temperance|gooseberry|linux|linux-*|systemd*|limine*|cachyos-*|split-rock*|shuffle*|pipewire-*|xorg-server*|xdg-desktop-portal*|qt6-*|kf6*|nvidia*|*-firmware|base-*|plasma*|kwin*|breeze*|kde-*|kscreen*|libplasma*|polkit-*|sddm-*|inputos*)
             echo "system"; return 0 ;;
     esac
     info=$(pacman -Qi -- "$1" 2>/dev/null) || return 1
@@ -380,23 +460,72 @@ transaction() {
     not_inside
     trap '' HUP PIPE
     point_before "$desc" "$snap"
+    # On inputOS, a power cut from here until pacman's work is on the drive
+    # starts this restore point by itself: the start-up menu is asked to, and
+    # the request is taken away only after (inputOS update-guard). Where it
+    # can't be asked, the point is no use after a cut: this is the stop for
+    # a restore point that can't be taken, which the person may pass.
+    guarded=
+    if [ -n "$pre" ] && [ -x "$guard" ]; then
+        if ! said=$("$guard" open "$pre" 2>&1); then
+            snapper -c root delete "$pre" >/dev/null 2>&1
+            point_failed
+            refuse "no restore point ($why): the start-up menu can't start it if the power goes: $said"
+        fi
+        guarded=yes
+    fi
     [ -n "$pre" ] && echo "split-rock-pre=$pre"
     : > "$log"
+    # What the guard asked of the start-up menu heads the change's own log,
+    # so a check after a cut can compare it with what the menu started.
+    [ -n "$guarded" ] && [ -n "$said" ] && printf '%s\n' "$said" >> "$log"
     command -v stdbuf >/dev/null 2>&1 && set -- stdbuf -oL "$@"
     if systemd-inhibit --list >/dev/null 2>&1; then
-        systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --who="$desc" --why="$desc" "$@" >"$log" 2>&1 &
+        systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --who="$desc" --why="$desc" "$@" >>"$log" 2>&1 &
     else
-        "$@" >"$log" 2>&1 &
+        "$@" >>"$log" 2>&1 &
     fi
     pid=$!
     tail -n +1 --pid="$pid" -f "$log" 2>/dev/null
     wait "$pid"
     status=$?
+    [ -n "$guarded" ] && "$guard" close >&2
     if [ -n "$pre" ]; then
-        post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$desc") \
-            && echo "split-rock-post=$post"
+        if post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$desc"); then
+            point_pair_kept "$pre" "$post" && echo "split-rock-post=$post"
+        else
+            ended_alone "$pre"
+        fi
     fi
     return $status
+}
+
+# The change ended though the restore point after it couldn't be taken, as on
+# a full drive: the one before says so, so What changed never reads it as cut
+# off.
+ended_alone() {
+    snapper -c root modify --userdata "split-rock-ended=yes" "$1" >/dev/null 2>&1 || true
+}
+
+# Whether a pair of restore points holds a change worth putting back. A change
+# that failed before touching anything, or found nothing to do, leaves only
+# pacman's fetched package lists, its log and its download cache changed: the
+# pair is deleted, and nothing offers to put back what didn't change. A pair
+# whose differences can't be read is kept. awk reads the whole list: one that
+# stops at the first change leaves printf writing to a closed pipe, and, run
+# from Split Rock (which ignores that signal), printf says "write error:
+# Broken pipe" in the update's own log (0.2.test5 B2-late).
+point_pair_kept() {
+    changed=$(snapper -c root status "$1..$2" 2>/dev/null) || return 0
+    printf '%s\n' "$changed" | awk '
+        { path = $0; sub(/^[^ ]+ +/, "", path) }
+        path == "" { next }
+        path ~ "^/var/lib/pacman/sync(/|$)" || path ~ "^/var/log(/|$)" || path ~ "^/var/cache/pacman(/|$)" { next }
+        path == "/var/lib/pacman/db.lck" { next }
+        { found = 1 }
+        END { exit !found }' && return 0
+    snapper -c root delete --sync "$1" "$2" >/dev/null 2>&1 && echo "split-rock-dropped=$1"
+    return 1
 }
 
 # A package source the system lists whose package list was never fetched:
@@ -569,6 +698,349 @@ cannot_open() {
     done
 }
 
+# The repairs of everyday faults (docs/REPAIRS.md).
+
+# Whether a radio of the kind named (wlan or bluetooth) is off by a switch on
+# the computer itself, which no program can turn on.
+switched_off() {
+    for radio in "$sys"/class/rfkill/*; do
+        [ "$(cat "$radio/type" 2>/dev/null)" = "$1" ] && [ "$(cat "$radio/hard" 2>/dev/null)" = 1 ] && return 0
+    done
+    return 1
+}
+
+# The driver of each Wi-Fi adapter, one a line: those that show as a network,
+# and those on the computer's own bus that a driver holds but that stopped
+# showing, as after sleep.
+wifi_drivers() {
+    {
+        for net in "$sys"/class/net/*; do
+            [ -e "$net/phy80211" ] || [ -e "$net/wireless" ] || continue
+            readlink -f -- "$net/device/driver/module"
+        done
+        for device in "$sys"/bus/pci/devices/*; do
+            case $(cat "$device/class" 2>/dev/null) in 0x0280*) readlink -f -- "$device/driver/module" ;; esac
+        done
+    } 2>/dev/null | sed -n 's|.*/module/\([A-Za-z0-9_]*\)$|\1|p' | sort -u
+}
+
+# A driver after every other that is built on it, which must go first: Intel's
+# iwlwifi can't be unloaded while iwlmvm holds it.
+held_by() {
+    for holder in "$sys/module/$1/holders"/*; do
+        [ -e "$holder" ] || continue
+        holder=${holder##*/}
+        case $holder in *[!A-Za-z0-9_]*) continue ;; esac
+        (held_by "$holder")
+    done
+    printf '%s\n' "$1"
+}
+
+# Unloads one driver and loads it again. Never unloads one that couldn't be
+# loaded after, as when an update replaced the running kernel's drivers and the
+# computer wasn't restarted since: then only a restart helps.
+load_again() {
+    [ -d "$modules/$(uname -r)" ] || refuse "restart first: the drivers for the running kernel are gone"
+    out=$(held_by "$1" | awk '!seen[$0]++')
+    for one in $out; do
+        modinfo -F filename -- "$one" >/dev/null 2>&1 || refuse "restart first: the drivers for the running kernel are gone"
+    done
+    trap '' HUP PIPE INT TERM
+    unloaded=0
+    in=
+    for one in $out; do
+        in="$one $in"
+        modprobe -r -- "$one" || { unloaded=1; break; }
+    done
+    loaded=0
+    for one in $in; do
+        modprobe -- "$one" || loaded=1
+    done
+    trap - HUP PIPE INT TERM
+    [ $unloaded -eq 0 ] && [ $loaded -eq 0 ]
+}
+
+# Starts a service again. What it said when it won't is the journal's, which
+# not everyone may read, so only how it ended is passed on.
+again() {
+    systemctl cat -- "$1" >/dev/null 2>&1 || refuse "$1 isn't on this computer"
+    systemctl reset-failed -- "$1" 2>/dev/null
+    systemctl restart -- "$1" && systemctl is-active --quiet -- "$1" && return 0
+    echo "split-rock-admin: $1 didn't start: $(systemctl show -p Result --value -- "$1" 2>/dev/null)"
+    return 1
+}
+
+# The printers the print service stopped after a fault, taking work again.
+resume_printers() {
+    lpstat -p 2>/dev/null | sed -n 's/^printer \([^ ]*\) disabled since .*/\1/p' | while IFS= read -r printer; do
+        case $printer in ''|-*) continue ;; esac
+        cupsenable "$printer" && echo "split-rock-resumed=$printer"
+    done
+    return 0
+}
+
+# What the system can't do without: everything the base system, the package
+# manager and systemd need, directly or through another, one name a line.
+built_on() {
+    awk '
+        function plain(name) { sub(/[<>=].*/, "", name); return name }
+        FNR == 1 { part = name = "" }
+        /^%.*%$/ { part = $0; next }
+        $0 == "" { part = ""; next }
+        part == "%NAME%" { name = $0; gives[name] = gives[name] " " name }
+        part == "%PROVIDES%" { gives[plain($0)] = gives[plain($0)] " " name }
+        part == "%DEPENDS%" { needs[name] = needs[name] " " plain($0) }
+        END {
+            count = split("base pacman systemd", next_ones, " ")
+            for (i = 1; i <= count; i++) {
+                many = split(gives[next_ones[i]], givers, " ")
+                for (j = 1; j <= many; j++) {
+                    if (givers[j] in seen) continue
+                    seen[givers[j]] = 1
+                    print givers[j]
+                    more = split(needs[givers[j]], wanted, " ")
+                    for (k = 1; k <= more; k++) next_ones[++count] = wanted[k]
+                }
+            }
+        }' "$(package_db)"/local/*/desc 2>/dev/null
+}
+
+# Whether any of the paths given, one a line, is something the system itself
+# runs or reads as the administrator, or starts the computer with. An older one
+# may bring back a hole that was closed, or not fit the newer kernel and systemd.
+runs_the_system() {
+    sed 's|^\./||; s|^/||' | grep -vE '^(usr/lib|etc)/systemd/user' | grep -qE \
+        -e '^(usr/lib|etc)/systemd/' -e '^(usr/share|etc)/dbus-1/system' -e '^(usr/share|etc|usr/lib)/polkit-1/' \
+        -e '^usr/lib/(security|pam\.d|modules|modprobe\.d|modules-load\.d|initcpio|dracut|kernel|udev|sysctl\.d|tmpfiles\.d|sysusers\.d|binfmt\.d)/.' \
+        -e '^etc/(pam\.d|security|sudoers|udev|modprobe\.d|modules-load\.d|mkinitcpio|sysctl|tmpfiles\.d|cron|pacman|ld\.so|ssh)' \
+        -e '^(boot|efi|usr/share/libalpm|usr/lib/firmware/.*-ucode)/.' -e '^usr/bin/(mount|umount|fsck|mkfs)\.' \
+        -e '^(etc|usr/lib)/NetworkManager/dispatcher\.d/.' -e '^usr/lib/cups/backend/.' -e '^etc/profile\.d/.'
+}
+
+# Whether an installed package, or the file of an earlier one, holds a program
+# that runs as someone other than whoever starts it, or runs the system.
+serves_the_system() {
+    pacman -Qlq -- "$1" 2>/dev/null | runs_the_system && return 0
+    pacman -Qlq -- "$1" 2>/dev/null | grep -v '/$' | tr '\n' '\0' | xargs -0 -r sh -c '
+        find "$@" -maxdepth 0 -type f -perm /6000 2>/dev/null
+        getcap -- "$@" 2>/dev/null' sh | grep -q .
+}
+kept_one_serves() {
+    bsdtar -tf "$1" 2>/dev/null | runs_the_system && return 0
+    bsdtar -tvf "$1" 2>/dev/null | grep -qiE '^-[rwx-]*s' && return 0
+    bsdtar -xOf "$1" .INSTALL 2>/dev/null | grep -qE 'setcap|chmod +([0-7]?[2-7][0-7]{3}|[ugoa]*[+=][rwx]*s)'
+}
+
+# Why a package can't go back to an earlier version without the rest: what
+# everything else is built on, the kernel with its drivers, the desktop, whose
+# parts only work together, the suite's own, what decides who is let in, and
+# whatever runs as the administrator. Those go back with a restore point,
+# whole. Nothing for any other. The names are only a floor: what a package
+# holds and what is built on it decide.
+stays_with_the_rest() {
+    case $1 in
+        linux-firmware*) ;;
+        glibc|gcc-libs|libgcc|libstdc++|filesystem|base|bash|coreutils|pacman|pacman-*|*-keyring|systemd*|openssl|dbus*|polkit*|sudo|pam*|shadow|ca-certificates*|linux|linux-*|nvidia*|mkinitcpio*|dracut|limine*|grub|snapper|btrfs-progs|qt6-*|kf6*|plasma*|libplasma|kwin*|kadunce|tettegouche|temperance|gooseberry|split-rock*|shuffle*|inputos*|cachyos-*)
+            return 0 ;;
+    esac
+    [ -n "$base" ] || base=$(built_on)
+    printf '%s\n' "$base" | grep -qxF -- "$1" && return 0
+    LC_ALL=C pacman -Qi -- "$1" 2>/dev/null | sed -n 's/^Groups *: //p' | tr -s ' ' '\n' | grep -qxE 'plasma|kf6|qt6' && return 0
+    serves_the_system "$1"
+}
+
+package_db() {
+    dbpath=$(pacman-conf DBPath 2>/dev/null) || dbpath=
+    dbpath=${dbpath:-/var/lib/pacman/}
+    printf '%s\n' "${dbpath%/}"
+}
+
+installed_version() {
+    pacman -Q -- "$1" 2>/dev/null | awk 'NR == 1 { print $2 }'
+}
+
+# The installed packages built together with the one named, itself among them,
+# one name a line: those of the same source at the same version. One without
+# the others is a half of something.
+built_with() {
+    awk -v want="$1" '
+        FNR == 1 { n = v = "" }
+        $0 == "%NAME%" { getline n }
+        $0 == "%VERSION%" { getline v }
+        $0 == "%BASE%" { getline b; name[++count] = n; from[count] = b " " v; if (n == want) mine = b " " v }
+        END { for (i = 1; i <= count; i++) if (from[i] == mine) print name[i] }' "$(package_db)"/local/*/desc 2>/dev/null
+}
+
+# The file kept here of a package at a version, with its signature beside it.
+kept_file() {
+    for f in "$pkgcache/$1-$2-any.pkg.tar."* "$pkgcache/$1-$2-x86_64"*.pkg.tar.*; do
+        case $f in *.sig|*.part) continue ;; esac
+        [ -f "$f" ] && [ ! -L "$f" ] && [ -f "$f.sig" ] && [ ! -L "$f.sig" ] && printf '%s\n' "$f" && return 0
+    done
+    return 1
+}
+
+# Every earlier version kept here of a package, newest first.
+earlier_versions() {
+    for f in "$pkgcache/$1-"*.pkg.tar.*.sig; do
+        f=${f##*/}
+        f=${f%.pkg.tar.*}
+        f=${f%-*}
+        v=${f#"$1"-}
+        # What is left is version-release; more dashes are another package.
+        case $v in *-*-*) continue ;; esac
+        is_version "$v" && [ "$(vercmp "$v" "$2")" -lt 0 ] && kept_file "$1" "$v" >/dev/null && printf '%s\n' "$v"
+    done | sort -u | sort -rV
+}
+
+# The first program installed here that wouldn't start with the libraries
+# unpacked in $1 in place of the ones here, of those the packages named after
+# it hold; nothing when all would. Read, never run, as cannot_open does; one
+# that doesn't start now either is passed over.
+would_not_open() {
+    aside=$1
+    shift
+    pacman -Qlq -- "$@" 2>/dev/null | grep -E '^/usr/(bin/[^/]+|lib/[^/]*\.so[^/]*)$' | sort -u | head -n 400 | while IFS= read -r f; do
+        head -c 4 "$f" 2>/dev/null | grep -q ELF || continue
+        "$loader" --verify "$f" >/dev/null 2>&1
+        case $? in 0|2) ;; *) continue ;; esac
+        case $f in /usr/bin/*) wrong="version .* not found|undefined symbol|=> not found" ;; *) wrong="version .* not found" ;; esac
+        missing=$(env "$trace=1" LD_WARN=yes LD_BIND_NOW=yes "$loader" --library-path "$aside/usr/lib" "$f" 2>&1 | grep -E "$wrong" | head -n 1)
+        [ -n "$missing" ] || continue
+        env "$trace=1" LD_WARN=yes LD_BIND_NOW=yes "$loader" "$f" 2>&1 | grep -qE "$wrong" && continue
+        echo "$f"
+        break
+    done
+}
+
+# The libraries other programs name that a folder tree has, by their names.
+named_libraries() {
+    sed -n 's|^.*usr/lib/\(lib[^/]*\.so\.[0-9][0-9]*\)$|\1|p' | sort -u
+}
+
+# The folders a run that was killed left behind.
+clear_asides() {
+    find /var/tmp -mindepth 1 -maxdepth 1 -type d \( -name 'split-rock-check-??????' -o -name 'split-rock-keys-??????' \) \
+        -user "$(id -u)" -mmin +60 -exec rm -rf -- {} + 2>/dev/null
+}
+
+# Unpacks packages to one side and stops where the older ones wouldn't work
+# here, or what uses them wouldn't work with them. Nothing of them runs.
+check_goes_back() {
+    asked=$1
+    shift
+    clear_asides
+    apart=$(mktemp -d /var/tmp/split-rock-check-XXXXXX) || refuse "no room to check $asked"
+    trap 'rm -rf -- "$apart"' EXIT
+    trap 'exit 1' HUP INT TERM PIPE
+    for f in "$@"; do
+        said=$(bsdtar -xf "$f" -C "$apart" --exclude '.*' 2>&1) && continue
+        case $said in *"No space left"*|*"Disk quota"*) refuse "no room to check $asked" ;; esac
+        refuse "couldn't check $asked: $said"
+    done
+    users=$(for p in $together; do
+        LC_ALL=C pacman -Qi -- "$p" 2>/dev/null | awk '/^Required By/ { on = 1 } /^Optional For/ { on = 0 } on { sub(/^Required By *: /, ""); print }'
+    done | tr -s ' ' '\n' | grep -vx None | sort -u)
+    users=$(printf '%s\n' "$users" | while IFS= read -r one; do is_package "$one" && ! among "$one" "$together" | grep -q . && echo "$one"; done)
+    if [ -n "$users" ]; then
+        # shellcheck disable=SC2086 # package names, one word each
+        now=$(pacman -Qlq -- $together 2>/dev/null | named_libraries)
+        before=$(find "$apart/usr/lib" -maxdepth 1 -name 'lib*.so.*' 2>/dev/null | named_libraries)
+        gone=$(printf '%s\n' "$now" | while IFS= read -r one; do
+            [ -n "$one" ] && ! printf '%s\n' "$before" | grep -qxF -- "$one" && echo "$one"
+        done | head -n 1)
+        [ -z "$gone" ] || refuse "other parts need the newer $asked: $gone"
+        # shellcheck disable=SC2086 # package names, one word each
+        stuck=$(would_not_open "$apart" $users)
+        [ -z "$stuck" ] || refuse "other parts need the newer $asked: $stuck"
+    fi
+    why=$(cannot_open "$apart")
+    [ -z "$why" ] || refuse "the older $asked wouldn't open here: $why"
+    rm -rf -- "$apart"
+    trap - EXIT HUP INT TERM PIPE
+}
+
+# A clock behind what is already installed makes every signature look wrong.
+# The lists of download servers pacman is told to read, each with a repository
+# it serves. Only plain files of pacman's own folder.
+server_lists() {
+    awk '
+        /^[ \t]*\[/ { repo = $0; gsub(/[][ \t]/, "", repo); next }
+        /^[ \t]*Include[ \t]*=/ && repo != "options" && repo ~ /^[A-Za-z0-9._+-]+$/ {
+            sub(/^[^=]*=[ \t]*/, ""); sub(/[ \t]+$/, "")
+            if ($0 !~ /^\/etc\/pacman\.d\/[A-Za-z0-9][A-Za-z0-9._-]*$/ || seen[$0]++) next
+            sub(/.*\//, ""); print $0 "\t" repo
+        }' "$etc/pacman.conf" 2>/dev/null | while IFS='	' read -r list repo; do
+        [ -f "$etc/pacman.d/$list" ] && [ ! -L "$etc/pacman.d/$list" ] && printf '%s\t%s\n' "$list" "$repo"
+    done
+}
+
+# Asks the first servers of a list for their catalogue's date, all at once, as
+# pacman would ask for the catalogue. One line each: the list, the server, its
+# place, good, silent or old, and how many days behind.
+ask_servers() {
+    asked=$(mktemp -d) || return 1
+    place=0
+    sed -n 's/^[ \t]*Server[ \t]*=[ \t]*\([^ \t#]*\).*/\1/p' "$etc/pacman.d/$1" | head -n 8 > "$asked/servers"
+    while IFS= read -r server; do
+        place=$((place + 1))
+        case $server in
+        http://*|https://*)
+            url=$(printf '%s\n' "$server" | sed 's/\$repo/'"$2"'/g; s/\$arch/'"$(uname -m)"'/g')/$2.db
+            (
+                # A sign-in page of a guest network answers for everyone.
+                said=$(curl -sLI --globoff --proto '=http,https' --proto-redir '=http,https' --connect-timeout 5 --max-time 8 -o /dev/null \
+                    -w '%{http_code}|%{content_type}|%header{last-modified}' -- "$url" 2>/dev/null)
+                case $said in
+                200\|text/html*) echo "silent 0" ;;
+                200\|*)
+                    changed=${said##*|}
+                    [ -n "$changed" ] && changed=$(date -d "$changed" +%s 2>/dev/null)
+                    # A day that hasn't come tells nothing: believed, it would
+                    # put every honest server days behind.
+                    [ "${changed:-0}" -le "$(($(date +%s) + 86400))" ] || changed=0
+                    echo "good ${changed:-0}"
+                    ;;
+                *) echo "silent 0" ;;
+                esac > "$asked/$place"
+            ) &
+            ;;
+        # A folder of this computer's own.
+        file://*) echo "good 0" > "$asked/$place" ;;
+        *) echo "silent 0" > "$asked/$place" ;;
+        esac
+    done < "$asked/servers"
+    wait
+    place=0
+    while IFS= read -r server; do
+        place=$((place + 1))
+        host=${server#*://}
+        host=${host%%/*}
+        # Never a name and password written before it.
+        printf '%s %s\n' "$(cat "$asked/$place")" "${host##*@}"
+    done < "$asked/servers" | awk -v list="$1" '
+        { state[NR] = $1; at[NR] = $2; host[NR] = $3; if ($2 > newest) newest = $2 }
+        END { for (i = 1; i <= NR; i++) {
+            behind = at[i] > 0 ? int((newest - at[i]) / 86400) : 0
+            if (state[i] == "good" && behind >= 3) state[i] = "old"
+            printf "%s\t%s\t%d\t%s\t%d\n", list, host[i], i, state[i], behind
+        } }'
+    rm -rf -- "$asked"
+}
+
+# A list in its place in one step, owned and readable as the one there.
+put_list() {
+    new=$(mktemp "$etc/pacman.d/.split-rock.XXXXXX") || return 1
+    cat -- "$1" > "$new" && chmod --reference="$etc/pacman.d/$2" -- "$new" && chown --reference="$etc/pacman.d/$2" -- "$new" \
+        && mv -f -- "$new" "$etc/pacman.d/$2" && return 0
+    rm -f -- "$new"
+    return 1
+}
+
+check_clock() {
+    [ "$(date +%s)" -ge "$(stat -c %Y -- "$(package_db)/local" 2>/dev/null || echo 0)" ] || refuse "the clock is wrong"
+}
+
 job=${1-}
 [ $# -gt 0 ] && shift
 
@@ -609,6 +1081,8 @@ install|remove)
     [ $# -eq 3 ] && is_name "$1" && is_snap "$2" && is_package "$3" || refuse "$job takes a name, 0 or 1, and a package"
     not_inside
     if [ "$job" = install ]; then
+        # A fresh install has no package lists yet (0.2.test2, R1).
+        fetch_missing_lists
         check_sources "$3"
         check_opens "$3"
         transaction "$1: Install $3" "$2" "$logs/split-rock-install.log" pacman -S --needed --noconfirm --noprogressbar --color never -- "$3"
@@ -686,7 +1160,15 @@ free-space)
     # shellcheck disable=SC2086 # each name checked above, one word each
     pacman -Rn --noconfirm --noprogressbar --color never -- $keep
     status=$?
-    [ -n "$pre" ] && snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --description "$name: Free up space"
+    # The number after, as the other changes print it, so What changed can
+    # put this one back.
+    if [ -n "$pre" ]; then
+        if post=$(snapper -c root create --type post --pre-number "$pre" --cleanup-algorithm number --print-number --description "$name: Free up space"); then
+            echo "split-rock-post=$post"
+        else
+            ended_alone "$pre"
+        fi
+    fi
     echo "split-rock-removed=$keep"
     exit $status
     ;;
@@ -733,11 +1215,17 @@ restore-undo)
     [ $# -eq 2 ] && is_number "$1" && is_number "$2" && [ "$1" -gt 0 ] && [ "$2" -gt "$1" ] \
         || refuse "restore-undo takes two restore point numbers, the earlier first"
     not_inside
-    exec snapper -c root undochange "$1..$2"
+    snapper -c root undochange "$1..$2"
+    status=$?
+    # The older package lists came back dated now, so pacman would take them
+    # for the newest and find nothing to update.
+    touch -c -d @0 /var/lib/pacman/sync/*.db 2>/dev/null
+    exit $status
     ;;
 
 restore-repair)
     [ $# -eq 0 ] || refuse "restore-repair takes nothing"
+    not_inside
     takes_points || refuse "this computer doesn't take restore points"
     # What stops snapper, each put right only where that adds what is missing
     # and touches nothing that is there; then one is taken to be sure.
@@ -828,8 +1316,292 @@ appstore)
     check_opens discover flatpak
     # Only what is missing, from the system's own shelf, then Flathub's apps
     # for everyone on the computer. Nothing here comes from the caller.
+    # flatpak fetches Flathub's file before it sees Flathub is already there,
+    # so with no network an app store already set up would read as a failure:
+    # one already listed is left as it is.
     transaction "$1: Add the app store" "$2" "$logs/split-rock-install.log" sh -c \
-        'pacman -S --needed --noconfirm --noprogressbar --color never -- discover flatpak && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo'
+        'pacman -S --needed --noconfirm --noprogressbar --color never -- discover flatpak && { flatpak remotes --system --columns=name | grep -qx flathub || flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; }'
+    ;;
+
+wifi-reset)
+    [ $# -eq 0 ] || refuse "wifi-reset takes nothing"
+    command -v nmcli >/dev/null 2>&1 || refuse "NetworkManager.service isn't on this computer"
+    switched_off wlan && refuse "a switch on this computer turns Wi-Fi off"
+    rfkill unblock wlan
+    again NetworkManager.service || exit 1
+    nmcli networking on
+    nmcli radio wifi on
+    ;;
+
+wifi-driver)
+    [ $# -eq 0 ] || refuse "wifi-driver takes nothing"
+    switched_off wlan && refuse "a switch on this computer turns Wi-Fi off"
+    drivers=$(wifi_drivers)
+    [ -n "$drivers" ] || refuse "no Wi-Fi adapter shows on this computer"
+    status=0
+    for driver in $drivers; do
+        load_again "$driver" || status=1
+    done
+    # The adapter shows again a moment after its driver.
+    waited=0
+    while [ $waited -lt 10 ]; do
+        for net in "$sys"/class/net/*; do
+            [ -e "$net/phy80211" ] && break 2
+        done
+        sleep 1
+        waited=$((waited + 1))
+    done
+    exit $status
+    ;;
+
+bluetooth-reset)
+    [ $# -eq 0 ] || refuse "bluetooth-reset takes nothing"
+    switched_off bluetooth && refuse "a switch on this computer turns Bluetooth off"
+    rfkill unblock bluetooth
+    again bluetooth.service || exit 1
+    adapter() {
+        for hci in "$sys"/class/bluetooth/hci*; do [ -e "$hci" ] && return 0; done
+        return 1
+    }
+    adapter && timeout 10 bluetoothctl power on && exit 0
+    # Not there, or it doesn't answer: its driver again, as for one lost
+    # after sleep. Only the USB one, which nearly every computer's is.
+    [ -d "$sys/module/btusb" ] || refuse "no Bluetooth adapter shows on this computer"
+    load_again btusb
+    waited=0
+    while [ $waited -lt 10 ]; do
+        adapter && sleep 1 && timeout 10 bluetoothctl power on && exit 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+    exit 1
+    ;;
+
+printing-restart|printing-clear)
+    [ $# -eq 0 ] || refuse "$job takes nothing"
+    again cups.service || exit 1
+    if [ "$job" = printing-clear ]; then
+        cancel -a -x || exit 1
+    fi
+    resume_printers
+    ;;
+
+clock)
+    [ $# -eq 1 ] && is_switch "$1" || refuse "clock takes on or off"
+    if [ "$1" = off ]; then
+        timedatectl set-ntp false
+        exit
+    fi
+    timedatectl set-ntp true || exit 1
+    waited=0
+    while [ $waited -lt 15 ]; do
+        [ "$(timedatectl show --property=NTPSynchronized --value 2>/dev/null)" = yes ] && exit 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+    echo "split-rock-clock=waiting"
+    exit 0
+    ;;
+
+servers-look)
+    [ $# -eq 0 ] || refuse "servers-look takes nothing"
+    echo "@@ servers"
+    server_lists | while IFS='	' read -r list repo; do
+        ask_servers "$list" "$repo"
+    done
+    echo "@@ end"
+    exit 0
+    ;;
+
+servers)
+    [ $# -eq 1 ] && is_switch "$1" || refuse "servers takes on or off"
+    [ -e "$dblock" ] && refuse "something is installing"
+    saved=$state/servers
+    if [ "$1" = off ]; then
+        for was in "$saved"/*.was; do
+            [ -f "$was" ] || refuse "nothing was kept for this"
+            list=${was##*/}
+            list=${list%.was}
+            # One changed since, by hand or by an update, is newer than this.
+            # One already as it was, after a stop halfway, is fine.
+            cmp -s -- "$saved/$list.now" "$etc/pacman.d/$list" || cmp -s -- "$was" "$etc/pacman.d/$list" || refuse "the lists changed since"
+        done
+        for was in "$saved"/*.was; do
+            list=${was##*/}
+            put_list "$was" "${list%.was}" || exit 1
+        done
+        rm -rf -- "$saved"
+        exit 0
+    fi
+    work=$(mktemp -d) || exit 1
+    trap 'rm -rf -- "$work"' EXIT
+    server_lists > "$work/lists"
+    while IFS='	' read -r list repo; do
+        ask_servers "$list" "$repo" > "$work/answers"
+        # How many come before the first that is well; with none well, or that
+        # one first already, the list is right as it is.
+        before=$(awk -F '\t' '$4 == "good" { print $3 - 1; exit }' "$work/answers")
+        [ "${before:-0}" -gt 0 ] || continue
+        cp -- "$etc/pacman.d/$list" "$work/$list.was" || exit 1
+        awk -v before="$before" -v day="$(date +%Y-%m-%d)" '
+            /^[ \t]*Server[ \t]*=/ && ++n <= before { last = last $0 "\n"; next }
+            /^# Split Rock put the servers below last/ { next }
+            { print }
+            END { printf "# Split Rock put the servers below last on %s: they did not answer, or were days behind.\n%s", day, last }' \
+            "$work/$list.was" > "$work/$list.now" || exit 1
+    done < "$work/lists"
+    [ -n "$(find "$work" -name '*.now' -print -quit)" ] || refuse "no server is better than the first"
+    # Made twice, the way back is to the order before the first time.
+    for was in "$saved"/*.was; do
+        [ -f "$was" ] || continue
+        list=${was##*/}
+        list=${list%.was}
+        cmp -s -- "$saved/$list.now" "$etc/pacman.d/$list" || continue
+        cp -- "$was" "$work/$list.was" || exit 1
+        [ -e "$work/$list.now" ] || cp -- "$saved/$list.now" "$work/$list.now" || exit 1
+    done
+    rm -rf -- "$saved"
+    mkdir -p "$saved" && cp -- "$work"/*.was "$work"/*.now "$saved/" || exit 1
+    for now in "$work"/*.now; do
+        list=${now##*/}
+        put_list "$now" "${list%.now}" || exit 1
+    done
+    exit 0
+    ;;
+
+package-changed)
+    [ $# -eq 0 ] || refuse "package-changed takes nothing"
+    since=$(date -d '14 days ago' +%Y-%m-%d)
+    echo "@@ changed"
+    # The newest first, each package once, and only what is still at the version
+    # that change brought.
+    grep -a '\[ALPM\] upgraded ' "$logs/pacman.log" 2>/dev/null | tail -n 4000 \
+        | sed -n 's/^\[\([0-9-]*\)[^]]*\] \[ALPM\] upgraded \([^ ]*\) (\([^ ]*\) -> \([^ ]*\))$/\1 \2 \3 \4/p' \
+        | awk -v since="$since" '$1 >= since { line[++n] = $0 } END { while (n) { split(line[n], w, " "); if (!seen[w[2]]++) print line[n]; n-- } }' \
+        | {
+            shown=0
+            while read -r day name old new; do
+                is_package "$name" && is_version "$old" && kept_file "$name" "$old" >/dev/null || continue
+                [ "$(installed_version "$name")" = "$new" ] || continue
+                # A part nobody opens isn't known by its name, but for what
+                # draws games and films.
+                [ "$name" = mesa ] || pacman -Qlq -- "$name" 2>/dev/null | grep -q '^/usr/share/applications/.*\.desktop$' || continue
+                stays_with_the_rest "$name" && continue
+                printf '%s\t%s\t%s\t%s\n' "$name" "$old" "$new" "$day"
+                shown=$((shown + 1))
+                [ $shown -lt 12 ] || break
+            done
+        }
+    echo "@@ end"
+    exit 0
+    ;;
+
+package-versions)
+    [ $# -eq 1 ] && is_package "$1" || refuse "package-versions takes a package"
+    now=$(installed_version "$1")
+    echo "@@ now"
+    [ -n "$now" ] && echo "$now"
+    echo "@@ whole"
+    [ -n "$now" ] && stays_with_the_rest "$1" && echo yes
+    echo "@@ earlier"
+    [ -n "$now" ] && earlier_versions "$1" "$now"
+    echo "@@ end"
+    exit 0
+    ;;
+
+package-back)
+    [ $# -eq 4 ] && is_name "$1" && is_snap "$2" && is_package "$3" && is_version "$4" \
+        || refuse "package-back takes a name, 0 or 1, a package and a version"
+    not_inside
+    now=$(installed_version "$3")
+    [ -n "$now" ] || refuse "$3 isn't installed"
+    stays_with_the_rest "$3" && refuse "$3 only goes back with the rest of the system"
+    [ "$(vercmp "$4" "$now")" -lt 0 ] || refuse "$4 isn't an earlier version of $3"
+    together=$(built_with "$3")
+    [ -n "$together" ] || refuse "couldn't tell what $3 was built with"
+    name=$1 snap=$2 package=$3 version=$4
+    set --
+    for p in $together; do
+        stays_with_the_rest "$p" && refuse "$p only goes back with the rest of the system"
+        f=$(kept_file "$p" "$version") || refuse "no copy of $p $version is kept here"
+        pacman-key --verify "$f.sig" "$f" >/dev/null 2>&1 || refuse "the copy of $p $version isn't signed by anyone this computer trusts"
+        kept_one_serves "$f" && refuse "$p $version only goes back with the rest of the system"
+        set -- "$@" "$f"
+    done
+    # These and nothing with them, and nothing that needs the newer ones.
+    plan=$(pacman -U --print --print-format '%n' --noconfirm --color never -- "$@" 2>&1) \
+        || refuse "other parts need the newer $package: $(printf '%s' "$plan" | tr '\n' ' ')"
+    [ "$(printf '%s\n' "$plan" | sort)" = "$(printf '%s\n' "$together" | sort)" ] || refuse "other parts would change with $package"
+    check_goes_back "$package" "$@"
+    transaction "$name: Take $package back" "$snap" "$logs/split-rock-install.log" \
+        pacman -U --noconfirm --noprogressbar --color never -- "$@"
+    ;;
+
+package-again)
+    [ $# -eq 3 ] && is_name "$1" && is_snap "$2" && is_package "$3" || refuse "package-again takes a name, 0 or 1, and a package"
+    not_inside
+    now=$(installed_version "$3")
+    [ -n "$now" ] || refuse "$3 isn't installed"
+    # The very version it has, so nothing else on the computer moves: from the
+    # shelf, or the copy kept here.
+    shelf=$(pacman -Sp --noconfirm --print-format '%r %n %v' -- "$3" 2>/dev/null)
+    from=${shelf%% *}
+    repos=$(allowed_repos)
+    if [ "$shelf" = "$from $3 $now" ] && { [ -z "$repos" ] || among "$from" "$(printf '%s\n' "$repos" | tr -s ' ' '\n')" | grep -q .; }; then
+        transaction "$1: Put $3 in again" "$2" "$logs/split-rock-install.log" pacman -S --noconfirm --noprogressbar --color never -- "$3"
+    elif f=$(kept_file "$3" "$now") && pacman-key --verify "$f.sig" "$f" >/dev/null 2>&1 \
+        && [ "$(pacman -U --print --print-format '%n' --noconfirm --color never -- "$f" 2>/dev/null)" = "$3" ]; then
+        transaction "$1: Put $3 in again" "$2" "$logs/split-rock-install.log" pacman -U --noconfirm --noprogressbar --color never -- "$f"
+    else
+        refuse "update first: $3 $now isn't kept here or on the shelf"
+    fi
+    ;;
+
+package-keys)
+    [ $# -eq 2 ] && is_name "$1" && is_snap "$2" || refuse "package-keys takes a name and 0 or 1"
+    not_inside
+    check_clock
+    clear_asides
+    # The keys that came with the system are read in again, then the packages
+    # that carry them are brought up to date by themselves, which is safe as
+    # nothing is built on them. Their lists are fetched to one side, so the
+    # system's own stay as they are and no app installs ahead of an update.
+    # No key is removed and no signature is let pass.
+    # shellcheck disable=SC2016 # expanded by the sh it is given to
+    transaction "$1: Renew the package keys" "$2" "$logs/split-rock-install.log" sh -c '
+        db=$1
+        [ -d /etc/pacman.d/gnupg ] || pacman-key --init || exit 1
+        pacman-key --populate || exit 1
+        carriers=$(pacman -Qqo /usr/share/pacman/keyrings/*.gpg 2>/dev/null | sort -u)
+        [ -n "$carriers" ] || exit 0
+        aside=$(mktemp -d /var/tmp/split-rock-keys-XXXXXX) || exit 1
+        trap "rm -rf -- \"$aside\"" EXIT
+        chmod 755 "$aside"
+        ln -s "$db/local" "$aside/local"
+        pacman -Sy --dbpath "$aside" --noconfirm --noprogressbar --color never || exit 1
+        set --
+        for one in $carriers; do
+            new=$(pacman -Sp --dbpath "$aside" --noconfirm --print-format "%n %v" -- "$one" 2>/dev/null) || continue
+            [ "${new%% *}" = "$one" ] && [ "$(vercmp "${new#* }" "$(pacman -Q -- "$one" | cut -d" " -f2)")" -gt 0 ] && set -- "$@" "$one"
+        done
+        [ $# -gt 0 ] || exit 0
+        # These and nothing they newly need: that would be half an update.
+        plan=$(pacman -Sp --dbpath "$aside" --noconfirm --print-format "%n" -- "$@") || exit 1
+        if [ "$(printf "%s\n" "$plan" | sort)" != "$(printf "%s\n" "$@" | sort)" ]; then
+            echo "split-rock-admin: the newer keys need other parts too, so they come with the next update"
+            exit 0
+        fi
+        pacman -Sw --dbpath "$aside" --noconfirm --noprogressbar --color never -- "$@" || exit 1
+        files=$(pacman -Sp --dbpath "$aside" --noconfirm --print-format "%l" -- "$@" | sed -n "s|^file://||p")
+        [ -n "$files" ] || exit 1
+        pacman -U --noconfirm --noprogressbar --color never -- $files
+    ' sh "$(package_db)"
+    ;;
+
+flatpak-mend)
+    [ $# -eq 0 ] || refuse "flatpak-mend takes nothing"
+    not_inside
+    exec flatpak repair --system
     ;;
 
 remote-login)
@@ -862,9 +1634,9 @@ remote-login)
         ssh-keygen -A >/dev/null 2>&1
         effective=$(sshd -T 2>/dev/null)
         if ! sshd -t >/dev/null 2>&1 \
-            || ! printf '%s\n' "$effective" | grep -qx 'passwordauthentication no' \
-            || ! printf '%s\n' "$effective" | grep -qx 'kbdinteractiveauthentication no' \
-            || ! printf '%s\n' "$effective" | grep -qx 'permitrootlogin no'; then
+            || ! printf '%s\n' "$effective" | grep -qix 'passwordauthentication no' \
+            || ! printf '%s\n' "$effective" | grep -qix 'kbdinteractiveauthentication no' \
+            || ! printf '%s\n' "$effective" | grep -qix 'permitrootlogin no'; then
             put_back "$conf" "$before"
             refuse "the SSH server's own settings would still allow passwords or the administrator's account, $stays"
         fi
@@ -883,19 +1655,29 @@ remote-login)
         [ "$added" = yes ] && ufw limit 22/tcp >/dev/null
         echo "Remote login is on, with keys only."
     else
+        # Only the server's units that exist: systemctl does nothing at all
+        # when one named is missing, and Arch's openssh has no sshd.socket
+        # (0.2.test3 R6). The server stops first; its keys-only settings and
+        # the firewall's rule go only once nothing of it runs or starts by
+        # itself, so a stop that fails never leaves it open to passwords.
+        server=sshd.service
+        [ -f "$units/sshd.socket" ] && server="$server sshd.socket"
         failed=0
-        systemctl disable --now sshd.service sshd.socket >/dev/null 2>&1
-        systemctl is-active --quiet sshd.service && failed=1
-        systemctl is-active --quiet sshd.socket && failed=1
+        # shellcheck disable=SC2086
+        systemctl disable --now $server >/dev/null 2>&1
+        for unit in $server; do
+            systemctl is-active --quiet "$unit" && failed=1
+            case $(systemctl is-enabled "$unit" 2>/dev/null) in enabled*) failed=1 ;; esac
+        done
+        if [ $failed -ne 0 ]; then
+            echo "The SSH server is still running, or starts by itself; it couldn't be stopped. It keeps keys only, and the firewall's rule stays." >&2
+            exit 1
+        fi
         # The firewall rule goes only if Protector added it.
         if [ -f "$conf" ] && grep -qx '# split-rock-firewall-rule-added=yes' "$conf" && command -v ufw >/dev/null 2>&1; then
             ufw delete limit 22/tcp >/dev/null 2>&1
         fi
         rm -f -- "$conf"
-        if [ $failed -ne 0 ]; then
-            echo "The SSH server is still running; it couldn't be stopped." >&2
-            exit 1
-        fi
         echo "Remote login is off."
     fi
     exit 0
@@ -940,6 +1722,78 @@ firewall)
     else
         ufw disable
     fi
+    ;;
+
+home-network)
+    # NAME is the Wi-Fi network name (SSID), which the prompt names.
+    [ $# -eq 3 ] && is_switch "$1" && is_uuid "$2" && is_label "$3" \
+        || refuse "home-network takes on or off, a network's UUID and its name"
+    list=$etc/inputos/home-networks
+    # inputOS's own: its NetworkManager script does the opening and closing.
+    [ -f "$list" ] && [ -x "$nmhook" ] || refuse "home networks are an inputOS setting"
+    command -v nmcli >/dev/null 2>&1 || refuse "NetworkManager isn't installed"
+    nm() { nmcli --escape no -g "$1" connection show "$2" 2>/dev/null; }
+    if [ "$1" = on ]; then
+        kind=$(nm connection.type "$2") || refuse "no saved network has that UUID"
+        # Wi-Fi only: a wired profile has the same UUID on any cable, so a
+        # mark would follow the computer to a hotel's socket.
+        [ "$kind" = 802-11-wireless ] || refuse "only a Wi-Fi network can be a home network"
+        # A network with no password can be copied by anyone who knows its name.
+        case $(nm 802-11-wireless-security.key-mgmt "$2") in
+            wpa-psk|sae|wpa-eap|wpa-eap-suite-b-192) ;;
+            *) refuse "a Wi-Fi network without a WPA password can't be a home network" ;;
+        esac
+        # Its network name is kept with it: renaming the saved network to
+        # another one's name later doesn't carry the mark across.
+        ssid=$(nm 802-11-wireless.ssid "$2") && [ -n "$ssid" ] || refuse "that saved network has no network name"
+        # NAME is the Wi-Fi network's own name (the one the air carries), which
+        # the prompt shows; the saved network's label could be changed by any
+        # program the person runs, so it isn't what the prompt names.
+        [ "$ssid" = "$3" ] || refuse "that saved network has another network name"
+        # As hex, the way the inputOS script compares it (nmcli's line, less its newline).
+        ssid=$(printf '%s' "$ssid" | od -An -v -tx1 | tr -d ' \n')
+        # And the router it's marked behind: a café's network with the same
+        # name and a password typed there is the same saved network, but
+        # not the same router. So it's marked while connected to it.
+        dev=$(nm GENERAL.DEVICES "$2" | tr ',' '\n' | head -n 1)
+        case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) refuse "connect to it first, so its router can be known" ;; esac
+        gw=$(nmcli --escape no -g IP4.GATEWAY device show "$dev" 2>/dev/null)
+        [ -n "$gw" ] || gw=$(nmcli --escape no -g IP6.GATEWAY device show "$dev" 2>/dev/null)
+        case $gw in ''|*[!0-9a-fA-F.:%]*) refuse "this network has no router to mark it by" ;; esac
+        router=$(env -i PATH="$PATH" "$nmhook" --router "$dev" "$gw") || refuse "its router didn't answer; try again in a moment"
+        printf '%s' "$router" | grep -qxE '[0-9a-f]{2}(:[0-9a-f]{2}){5}' || refuse "its router didn't answer; try again in a moment"
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && printf '%s %s %s\n' "$2" "$ssid" "$router" >> "$list.new" \
+            && cat -- "$list.new" > "$list" && rm -f -- "$list.new" || refuse "$list can't be written"
+    else
+        awk -v u="$2" '$1 != u' "$list" > "$list.new" && cat -- "$list.new" > "$list" && rm -f -- "$list.new" \
+            || refuse "$list can't be written"
+    fi
+    # Where that network is up now, the firewall follows at once: the same
+    # script NetworkManager runs, with what NetworkManager would tell it.
+    for dev in $(nm GENERAL.DEVICES "$2" | tr ',' ' '); do
+        case $dev in ''|-*|*[!A-Za-z0-9_.:@-]*) continue ;; esac
+        vars=
+        for v in 4 6; do
+            n=0
+            for a in $(nmcli --escape no -g "IP$v.ADDRESS" device show "$dev" 2>/dev/null | tr '|' ' '); do
+                case $a in *[!0-9a-fA-F.:/]*) continue ;; esac
+                vars="$vars IP${v}_ADDRESS_$n=$a"; n=$((n + 1))
+            done
+        done
+        # Its router too, which the script checks against the mark.
+        for v in 4 6; do
+            g=$(nmcli --escape no -g "IP$v.GATEWAY" device show "$dev" 2>/dev/null)
+            case $g in ''|*[!0-9a-fA-F.:%]*) ;; *) vars="$vars IP${v}_GATEWAY=$g" ;; esac
+        done
+        # shellcheck disable=SC2086
+        env -i PATH="$PATH" CONNECTION_UUID="$2" $vars "$nmhook" "$dev" up
+    done
+    if [ "$1" = on ]; then
+        echo "Phones can reach this computer on that network."
+    else
+        echo "That network isn't a home network any more."
+    fi
+    exit 0
     ;;
 
 *)

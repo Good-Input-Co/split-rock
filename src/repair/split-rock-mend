@@ -1,0 +1,766 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The repairs of everyday faults that need no administrator, run as the person
+# (docs/REPAIRS.md). Each is one named job that takes no command, path or text:
+# only its name, the mark of this run, for the screens settings in one fixed
+# form, for what starts at sign-in the name of one entry the look found,
+# and for one app its package. What needs the administrator is in split-rock-admin.
+#
+#   look AREA                    what the computer says of sound, network,
+#                                bluetooth, printing, screens, desktop, files,
+#                                cards, updates, apps or starts; changes nothing
+#   look app PACKAGE             the settings one app keeps, and whether it is
+#                                open; changes nothing
+#   sound-on MARK                unmuted, and loud enough to hear
+#   sound-restart                the sound services started again
+#   sound-fresh MARK             the choices sound remembers, set aside
+#   screens SETTING...           as KDE's own tool takes them, output.N.WORD
+#   desktop-restart              the panels and desktop started again
+#   desktop-caches               the pictures and lists it keeps, made again
+#   desktop-fresh MARK           its panels and widgets, set aside for new ones
+#   desktop-drawing MARK         the way windows are drawn, back to automatic
+#   portal-restart               what opens files and shares the screen for apps
+#   file-index                   the index file search reads, made again
+#   cards-on MARK                Shuffle's cards, turned on and loaded
+#   apps-mend                    this person's Flathub apps checked and mended
+#   app-clean MARK PACKAGE       one app's own settings, set aside so it opens
+#                                as if it were new
+#   start-off MARK NAME          one entry of the person's own that starts a
+#                                program which is gone: kept, but off
+#   back JOB MARK                put back what JOB changed in that run
+#
+# MARK names the folder a run keeps what it replaced in, so it can be put back.
+# A look prints "@@ name" sections and ends with "@@ end"; one that doesn't
+# reach its end tells nothing.
+
+set -u
+# The person's own language, which the menus are made in; every answer read
+# here is read in English.
+language=${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}
+export LC_ALL=C
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}
+kept=$state/split-rock/mend
+# What the kernel says of the computer; a test names another.
+sys=${SPLIT_ROCK_MEND_SYS:-/sys}
+proc=${SPLIT_ROCK_MEND_PROC:-/proc}
+modules=${SPLIT_ROCK_MEND_MODULES:-/usr/lib/modules}
+
+refuse() {
+    echo "split-rock-mend: refused: $*" >&2
+    exit 2
+}
+
+is_mark() {
+    case ${1-} in ''|*[!A-Za-z0-9-]*|-*) return 1 ;; esac
+    [ ${#1} -le 64 ]
+}
+
+# Where this run keeps what it replaces; never one used before.
+keep_in() {
+    mkdir -p "$kept" && chmod 700 "$kept" && mkdir "$kept/$1" || refuse "nothing could be set aside"
+    aside=$kept/$1
+}
+
+# What an earlier run kept.
+kept_in() {
+    aside=$kept/$1
+    [ -d "$aside" ] || refuse "nothing was kept for this"
+}
+
+user_unit() { systemctl --user cat -- "$1" >/dev/null 2>&1; }
+
+settled() {
+    waited=0
+    while [ $waited -lt "$2" ]; do
+        systemctl --user is-active --quiet -- "$1" && return 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 1
+}
+
+# Whether the program that owns a name on the session's bus answers.
+answers() {
+    timeout 5 busctl --user call "$1" "$2" org.freedesktop.DBus.Peer Ping >/dev/null 2>&1
+}
+
+# Sound
+
+sound_units() {
+    for unit in wireplumber.service pipewire-pulse.service pipewire-pulse.socket pipewire.service pipewire.socket; do
+        user_unit "$unit" && echo "$unit"
+    done
+}
+
+sound_up() {
+    units=$(sound_units)
+    [ -n "$units" ] || refuse "sound isn't PipeWire's here"
+    # shellcheck disable=SC2086 # fixed names, one word each
+    systemctl --user reset-failed $units 2>/dev/null
+    # shellcheck disable=SC2086
+    systemctl --user start $units || return 1
+    settled wireplumber.service 10
+}
+
+sound_down() {
+    units=$(sound_units)
+    [ -n "$units" ] || refuse "sound isn't PipeWire's here"
+    # shellcheck disable=SC2086 # fixed names, one word each
+    timeout 15 systemctl --user stop $units && return 0
+    # shellcheck disable=SC2086
+    systemctl --user kill --signal=KILL $units 2>/dev/null
+    # shellcheck disable=SC2086
+    timeout 10 systemctl --user stop $units
+}
+
+volume_now() { wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null; }
+
+# The desktop
+
+shell=plasma-plasmashell.service
+
+shell_up() {
+    systemctl --user reset-failed "$shell" 2>/dev/null
+    systemctl --user start "$shell" || return 1
+    waited=0
+    while [ $waited -lt 20 ]; do
+        answers org.kde.plasmashell /PlasmaShell && return 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 1
+}
+
+# The desktop writes its layout as it goes, so it is given time to; one that
+# never ends, as when it hangs on the clipboard, is ended.
+shell_down() {
+    user_unit "$shell" || refuse "the desktop isn't one this can start again"
+    timeout 20 systemctl --user stop "$shell" && return 0
+    systemctl --user kill --signal=KILL "$shell" 2>/dev/null
+    timeout 6 systemctl --user stop "$shell"
+    systemctl --user reset-failed "$shell" 2>/dev/null
+    return 0
+}
+
+shuffle_on() { [ -e "$state/shuffle/on" ]; }
+
+setting() { kreadconfig6 --file "$1" --group "$2" --key "$3"; }
+
+# A setting as it is now, kept as a line, or as nothing where there is none.
+keep_setting() { setting "$1" "$2" "$3" > "$aside/$4"; }
+
+give_setting() {
+    was=$(cat "$aside/$4") || return 1
+    if [ -n "$was" ]; then
+        kwriteconfig6 --file "$1" --group "$2" --key "$3" -- "$was"
+    else
+        kwriteconfig6 --file "$1" --group "$2" --key "$3" --delete
+    fi
+}
+
+# Moves files of the config folder between it and the run's own folder, and
+# what is there now to one side, so putting back never loses the newer ones.
+move_aside() {
+    for name in "$@"; do
+        [ -e "$config/$name" ] || continue
+        mv -- "$config/$name" "$aside/$name" || return 1
+    done
+}
+
+bring_back() {
+    mkdir -p "$aside/after"
+    for name in "$@"; do
+        if [ -e "$config/$name" ]; then mv -- "$config/$name" "$aside/after/$name" || return 1; fi
+        if [ -e "$aside/$name" ]; then cp -a -- "$aside/$name" "$config/$name" || return 1; fi
+    done
+}
+
+layout="plasma-org.kde.plasma.desktop-appletsrc plasmashellrc"
+
+cards() { timeout 10 busctl --user --json=short call org.kde.KWin /Effects org.kde.kwin.Effects "$1" s kwin4_effect_kadunce 2>/dev/null; }
+
+# One app's settings
+
+is_package() {
+    case ${1-} in ''|[!a-z0-9@_+]*|*[!a-z0-9@._+-]*) return 1 ;; esac
+    [ ${#1} -le 128 ]
+}
+
+# The names an app's settings may go by: its package, its launchers and the
+# program each opens. Nothing for a part without a launcher.
+app_names() {
+    pacman -Qlq -- "$1" 2>/dev/null | grep '^/usr/share/applications/[^/]*\.desktop$' | while IFS= read -r launcher; do
+        grep -qi '^NoDisplay *= *true' "$launcher" 2>/dev/null && continue
+        [ -f "$launcher" ] || continue
+        id=${launcher##*/}
+        id=${id%.desktop}
+        run=$(sed -n 's/^Exec *= *"\{0,1\}\([^ "]*\).*/\1/p' "$launcher" | head -n 1)
+        run=${run##*/}
+        printf '%s\n' "$1" "$id" "$run"
+        # The last word of a launcher's own name is anyone's, as "calendar" is,
+        # unless the package or the program goes by it too.
+        last=$(printf '%s' "${id##*.}" | tr '[:upper:]' '[:lower:]')
+        case $last in "$1"|"$(printf '%s' "$run" | tr '[:upper:]' '[:lower:]')") printf '%s\n' "$last" ;; esac
+    done | tr '[:upper:]' '[:lower:]' | sort -u | grep -E '^[a-z0-9][a-z0-9._+-]{1,80}$' \
+        | grep -vxE 'app|client|config|desktop|electron[0-9]*|env|flatpak|gui|java|kde.*|kwin.*|launcher|main|plasma.*|python[0-9.]*|qt.*|sh|bash|settings|shuffle.*|split-rock.*|systemd|autostart|gtk.*|dconf|menus|pulse|pipewire|wireplumber|wine|fontconfig|user-dirs.*|mimeapps.*'
+}
+
+# The settings themselves, as the folder they are in and their name there:
+# NAME and NAMErc, whatever their capitals, and KDE's own NAMEstaterc.
+app_settings() {
+    app_names "$1" | while IFS= read -r name; do
+        for one in "$config"/*; do
+            low=$(printf '%s' "${one##*/}" | tr '[:upper:]' '[:lower:]')
+            case $low in "$name"|"${name}rc") [ -e "$one" ] && [ ! -L "$one" ] && printf 'config %s\n' "${one##*/}" ;; esac
+        done
+        [ -f "$state/${name}staterc" ] && [ ! -L "$state/${name}staterc" ] && printf 'state %s\n' "${name}staterc"
+    done | sort -u
+}
+
+# Whether one of its programs runs for this person: it would write its settings
+# again as it closes. One read by another program, as Python, is that program's
+# second word, and one Java reads a .jar somewhere after. Inside the change runner's guard only the words can be read, and
+# one started by its name alone has no folder there.
+app_open() {
+    files=$(pacman -Qlq -- "$1" 2>/dev/null | grep -E '^/(usr|opt)/.*[^/]$') || return 1
+    for one in "$proc"/[0-9]*; do
+        [ -O "$one" ] || continue
+        { readlink "$one/exe"; tr '\000' '\n' < "$one/cmdline" | awk 'NR <= 2 || /\.jar$/'; } 2>/dev/null | while IFS= read -r run || [ -n "$run" ]; do
+            case $run in ''|-*) continue ;; /*) ;; */*) continue ;; *) run=/usr/bin/$run ;; esac
+            printf '%s\n' "$files" | grep -Fxq -- "$run" && echo yes
+        done
+    done | grep -q yes
+}
+
+# Where a kind of settings is kept.
+kept_where() { case $1 in config) printf '%s' "$config" ;; state) printf '%s' "$state" ;; *) return 1 ;; esac; }
+
+# What starts at sign-in
+
+# One entry's file name, and nothing that leads out of its folder.
+is_entry() {
+    case ${1-} in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9:_.\\@+\ -]*) return 1 ;; esac
+    case $1 in *.service|*.desktop) ;; *) return 1 ;; esac
+    [ ${#1} -le 200 ]
+}
+
+# Whether the program an entry starts is gone for good. Only where programs are
+# installed: another place may be a drive that isn't here now. A folder this
+# person can't look into tells nothing.
+is_gone() {
+    case ${1-} in
+    /usr/*|/opt/*|/bin/*|/sbin/*)
+        [ -e "$1" ] && return 1
+        # /opt can be a drive of its own.
+        case $1 in /opt/*) grep -Eq '^[^#]*[[:space:]]/opt(/|[[:space:]])' /etc/fstab 2>/dev/null && return 1 ;; esac
+        folder=${1%/*}
+        while [ -n "$folder" ] && [ ! -e "$folder" ]; do folder=${folder%/*}; done
+        [ -x "${folder:-/}" ]
+        ;;
+    ''|*/*) return 1 ;;
+    *)
+        # Named without its folder: found wherever this session, or what
+        # starts its services, looks, and in the usual places besides.
+        command -v -- "$1" >/dev/null 2>&1 && return 1
+        while IFS= read -r folder; do
+            [ -n "$folder" ] && [ -e "$folder/$1" ] && return 1
+        done <<EOF
+$(printf '%s\n' "${PATH-}" "$(timeout 10 systemctl --user show-environment 2>/dev/null | sed -n "s/^PATH=//p" | tr -d "$'\"")" | tr ':' '\n')
+$HOME/.local/bin
+$HOME/bin
+$HOME/.cargo/bin
+$HOME/go/bin
+${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/bin
+/var/lib/flatpak/exports/bin
+/var/lib/snapd/snap/bin
+/usr/local/sbin
+/usr/local/bin
+/usr/local/games
+/usr/sbin
+/usr/bin
+/usr/games
+/opt/bin
+EOF
+        return 0
+        ;;
+    esac
+}
+
+# A service of the person's own that is on and has nothing left to start: its
+# program, then what it calls itself. One that a package brought is a file of
+# the system's, and one that only links elsewhere isn't kept here.
+service_gone() {
+    file=$config/systemd/user/$1
+    [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    on=
+    for link in "$config"/systemd/user/*.wants/"$1" "$config"/systemd/user/*.requires/"$1" "$config"/systemd/user/*.upholds/"$1"; do
+        [ -L "$link" ] && on=yes
+    done
+    [ -n "$on" ] || return 1
+    told=$(timeout 10 systemctl --user show -p FragmentPath -p Description -p ExecStart -- "$1" 2>/dev/null) || return 1
+    printf '%s\n' "$told" | grep -Fxq "FragmentPath=$file" || return 1
+    programs=$(printf '%s\n' "$told" | sed -n 's/^ExecStart={ path=\([^;]*\) ; .*/\1/p')
+    [ -n "$programs" ] || return 1
+    # Several are started one after another: all of them must be gone.
+    while IFS= read -r program; do
+        is_gone "$program" || return 1
+    done <<EOF
+$programs
+EOF
+    printf '%s\t%s\n' "$(printf '%s\n' "$programs" | head -n 1)" "$(printf '%s\n' "$told" | sed -n 's/^Description=//p' | head -n 1 | tr -d '[:cntrl:]')"
+}
+
+# The same for an entry of the desktop's own Autostart, which says it in a file.
+launcher_gone() {
+    file=$config/autostart/$1
+    [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    told=$(awk '
+        /^\[/ { inside = ($0 == "[Desktop Entry]"); next }
+        !inside { next }
+        /^Hidden[ \t]*=[ \t]*true/ || /^X-GNOME-Autostart-enabled[ \t]*=[ \t]*false/ { off = 1 }
+        /^NotShowIn[ \t]*=/ && /[=; \t]KDE(;|$)/ { off = 1 }
+        /^OnlyShowIn[ \t]*=/ && !/[=; \t]KDE(;|$)/ { off = 1 }
+        /^Name[ \t]*=/ && name == "" { name = $0; sub(/^[^=]*=[ \t]*/, "", name) }
+        /^Exec[ \t]*=/ && run == "" {
+            run = $0
+            sub(/^[^=]*=[ \t]*/, "", run)
+            if (run ~ /^"/) { run = substr(run, 2); sub(/".*/, "", run) } else sub(/[ \t].*/, "", run)
+        }
+        END { if (!off && run != "") { gsub(/\t/, " ", name); print run "\t" name } }' "$file" | tr -d '\000-\010\013-\037\177')
+    program=${told%%	*}
+    is_gone "$program" || return 1
+    printf '%s\n' "$told"
+}
+
+start_gone() {
+    is_entry "$1" || return 1
+    case $1 in *.service) service_gone "$1" ;; *) launcher_gone "$1" ;; esac
+}
+
+# While parts are being replaced, a program may be away for a moment.
+parts_change() { [ -e /var/lib/pacman/db.lck ]; }
+
+# The looks
+
+radio() {
+    for one in "$sys"/class/rfkill/*; do
+        [ "$(cat "$one/type" 2>/dev/null)" = "$1" ] || continue
+        [ "$(cat "$one/hard" 2>/dev/null)" = 1 ] && echo switch
+        [ "$(cat "$one/soft" 2>/dev/null)" = 1 ] && echo off
+    done
+}
+
+system_service() {
+    if ! systemctl cat -- "$1" >/dev/null 2>&1; then
+        echo none
+    else
+        systemctl is-active -- "$1"
+    fi
+}
+
+look() {
+    # Common to all: whether an update replaced the running kernel's drivers.
+    echo "@@ kernel"
+    [ -d "$modules/$(uname -r)" ] && echo here || echo gone
+    case $1 in
+    sound)
+        echo "@@ services"
+        for unit in pipewire.service pipewire-pulse.service wireplumber.service; do
+            user_unit "$unit" && echo "$unit $(systemctl --user is-active -- "$unit")"
+        done
+        echo "@@ hardware"
+        sed -n 's/^ *[0-9][0-9]* \[[^]]*\]: //p' "$proc/asound/cards" 2>/dev/null
+        echo "@@ outputs"
+        timeout 10 pactl list short sinks 2>/dev/null | cut -f 2
+        echo "@@ chosen"
+        timeout 10 pactl get-default-sink 2>/dev/null
+        echo "@@ volume"
+        timeout 10 wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null
+        ;;
+    network)
+        echo "@@ service"
+        system_service NetworkManager.service
+        echo "@@ radio"
+        radio wlan
+        echo "@@ adapters"
+        for net in "$sys"/class/net/*; do
+            [ -e "$net/phy80211" ] || [ -e "$net/wireless" ] || continue
+            echo "${net##*/}"
+        done
+        echo "@@ cards"
+        for device in "$sys"/bus/pci/devices/*; do
+            case $(cat "$device/class" 2>/dev/null) in 0x0280*) [ -e "$device/driver" ] && echo driven || echo idle ;; esac
+        done
+        echo "@@ state"
+        timeout 10 nmcli -t -f STATE,CONNECTIVITY,NETWORKING,WIFI general 2>/dev/null
+        echo "@@ devices"
+        timeout 10 nmcli -t -f TYPE,STATE device 2>/dev/null
+        ;;
+    bluetooth)
+        echo "@@ service"
+        system_service bluetooth.service
+        echo "@@ starts"
+        systemctl is-enabled bluetooth.service 2>/dev/null
+        echo "@@ radio"
+        radio bluetooth
+        echo "@@ adapters"
+        for hci in "$sys"/class/bluetooth/hci*; do
+            case ${hci##*/} in *:*) ;; *) [ -e "$hci" ] && echo "${hci##*/}" ;; esac
+        done
+        echo "@@ driver"
+        [ -d "$sys/module/btusb" ] && echo btusb
+        echo "@@ powered"
+        timeout 10 bluetoothctl show 2>/dev/null | sed -n 's/^[[:space:]]*Powered: //p'
+        ;;
+    printing)
+        echo "@@ service"
+        # Started when something prints, so its socket is as good.
+        case $(system_service cups.service) in none) echo none ;; active) echo active ;; *) system_service cups.socket ;; esac
+        echo "@@ printers"
+        timeout 15 lpstat -p 2>/dev/null | sed -n 's/^printer \([^ ]*\) .*/\1/p'
+        echo "@@ stopped"
+        timeout 15 lpstat -p 2>/dev/null | sed -n 's/^printer \([^ ]*\) disabled since .*/\1/p'
+        echo "@@ waiting"
+        timeout 15 lpstat -o 2>/dev/null | wc -l
+        ;;
+    screens)
+        echo "@@ lid"
+        cat "$proc"/acpi/button/lid/*/state 2>/dev/null | sed -n 's/^state: *//p'
+        echo "@@ layout"
+        timeout 15 kscreen-doctor --json 2>/dev/null | tr -d '\n'
+        echo
+        ;;
+    desktop)
+        echo "@@ shell"
+        user_unit "$shell" && systemctl --user is-active -- "$shell"
+        echo "@@ answers"
+        answers org.kde.plasmashell /PlasmaShell && echo yes
+        echo "@@ windows"
+        answers org.kde.KWin /KWin && echo yes
+        echo "@@ drawing"
+        setting kdeglobals QtQuickRendererSettings SceneGraphBackend 2>/dev/null
+        echo "@@ shuffle"
+        shuffle_on && echo on
+        echo "@@ portal"
+        for unit in xdg-desktop-portal.service plasma-xdg-desktop-portal-kde.service; do
+            user_unit "$unit" && echo "$unit $(systemctl --user is-active -- "$unit")"
+        done
+        echo "@@ portalanswers"
+        answers org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop && echo yes
+        ;;
+    files)
+        echo "@@ index"
+        command -v balooctl6 >/dev/null 2>&1 && timeout 15 balooctl6 status 2>&1 | head -n 6
+        ;;
+    cards)
+        echo "@@ shuffle"
+        shuffle_on && echo on
+        echo "@@ wanted"
+        setting kwinrc Plugins kwin4_effect_kadunceEnabled 2>/dev/null
+        echo "@@ supported"
+        cards isEffectSupported
+        echo "@@ loaded"
+        cards isEffectLoaded
+        ;;
+    updates)
+        echo "@@ clock"
+        timedatectl show --property=NTP --property=NTPSynchronized 2>/dev/null
+        echo "@@ before"
+        # Behind what is already installed.
+        [ "$(date +%s)" -lt "$(stat -c %Y /var/lib/pacman/local 2>/dev/null || echo 0)" ] && echo yes
+        echo "@@ lock"
+        [ -e /var/lib/pacman/db.lck ] && echo yes
+        ;;
+    apps)
+        echo "@@ user"
+        command -v flatpak >/dev/null 2>&1 && timeout 20 flatpak list --user --app --columns=application 2>/dev/null
+        echo "@@ system"
+        command -v flatpak >/dev/null 2>&1 && timeout 20 flatpak list --system --app --columns=application 2>/dev/null
+        ;;
+    starts)
+        echo "@@ busy"
+        parts_change && echo yes
+        echo "@@ own"
+        for file in "$config"/systemd/user/*.service "$config"/autostart/*.desktop; do
+            [ -f "$file" ] && is_entry "${file##*/}" && echo "${file##*/}"
+        done | wc -l
+        echo "@@ gone"
+        for file in "$config"/systemd/user/*.service "$config"/autostart/*.desktop; do
+            found=$(start_gone "${file##*/}") && printf '%s\t%s\n' "${file##*/}" "$found"
+        done
+        ;;
+    app)
+        echo "@@ settings"
+        app_settings "$2"
+        echo "@@ open"
+        app_open "$2" && echo yes
+        ;;
+    *) refuse "there is no look at $1" ;;
+    esac
+    echo "@@ end"
+}
+
+job=${1-}
+[ $# -gt 0 ] && shift
+
+case $job in
+sound-on|sound-fresh|desktop-fresh|desktop-drawing|cards-on)
+    [ $# -eq 1 ] && is_mark "$1" || refuse "$job takes this run's mark" ;;
+app-clean)
+    [ $# -eq 2 ] && is_mark "$1" && is_package "$2" || refuse "$job takes this run's mark and one package" ;;
+start-off)
+    [ $# -eq 2 ] && is_mark "$1" && is_entry "$2" || refuse "$job takes this run's mark and one entry" ;;
+sound-restart|desktop-restart|desktop-caches|portal-restart|file-index|apps-mend)
+    [ $# -eq 0 ] || refuse "$job takes nothing" ;;
+esac
+
+case $job in
+look)
+    if [ "${1-}" = app ]; then
+        [ $# -eq 2 ] && is_package "$2" || refuse "a look at an app takes its package"
+    else
+        [ $# -eq 1 ] || refuse "look takes an area"
+    fi
+    look "$@"
+    exit 0
+    ;;
+
+sound-on)
+    was=$(volume_now)
+    [ -n "$was" ] || refuse "there is no output to turn up"
+    keep_in "$1"
+    printf '%s\n' "$was" > "$aside/volume"
+    wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 || exit 1
+    # "Volume: 0.35 [MUTED]"; quieter than a third is turned up to 40 per cent.
+    printf '%s\n' "$was" | awk '{ exit !($2 < 0.33) }' || exit 0
+    wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.40
+    ;;
+
+sound-restart)
+    sound_down
+    sound_up
+    ;;
+
+sound-fresh)
+    [ -d "$state/wireplumber" ] || refuse "sound remembers nothing"
+    keep_in "$1"
+    sound_down
+    mv -- "$state/wireplumber" "$aside/wireplumber"
+    moved=$?
+    sound_up && [ $moved -eq 0 ]
+    ;;
+
+screens)
+    [ $# -gt 0 ] && [ $# -le 64 ] || refuse "screens takes settings"
+    for one in "$@"; do
+        printf '%s\n' "$one" | awk 'NR > 1 { exit 1 }
+            !/^output\.[0-9]+\.(enable|disable|mode\.[0-9A-Za-z@x_-]+|position\.-?[0-9]+,-?[0-9]+|scale\.[0-9]+(\.[0-9]+)?|priority\.[0-9]+|rotation\.(none|left|right|inverted)|mirror\.(none|[0-9]+))$/ { exit 1 }' \
+            || refuse "screens takes only a screen's own settings"
+    done
+    kscreen-doctor --dpms on >/dev/null 2>&1
+    kscreen-doctor "$@"
+    ;;
+
+desktop-restart)
+    shell_down
+    shell_up
+    ;;
+
+desktop-caches)
+    # Pictures, menus and compiled pages, which the desktop makes again.
+    shell_down
+    for one in "$cache"/icon-cache.kcache "$cache"/plasma_theme_*.kcache "$cache"/plasma-svgelements* "$cache"/ksycoca6*; do
+        [ -f "$one" ] && rm -f -- "$one"
+    done
+    for one in "$cache/plasmashell/qmlcache" "$cache/kwin/qmlcache"; do
+        [ -d "$one" ] && [ ! -L "$one" ] && rm -rf -- "$one"
+    done
+    LC_ALL=$language timeout 60 kbuildsycoca6 --noincremental
+    shell_up
+    ;;
+
+desktop-fresh)
+    # Shuffle sets the desktop up itself: without its own set-up a new one
+    # would only be half there.
+    shuffle_on && refuse "Shuffle sets this desktop up"
+    keep_in "$1"
+    shell_down
+    # shellcheck disable=SC2086 # fixed names, one word each
+    move_aside $layout
+    moved=$?
+    shell_up && [ $moved -eq 0 ]
+    ;;
+
+desktop-drawing)
+    keep_in "$1"
+    keep_setting kdeglobals QtQuickRendererSettings SceneGraphBackend drawing || exit 1
+    kwriteconfig6 --file kdeglobals --group QtQuickRendererSettings --key SceneGraphBackend --delete || exit 1
+    shell_down
+    shell_up
+    ;;
+
+portal-restart)
+    units=
+    for unit in plasma-xdg-desktop-portal-kde.service xdg-desktop-portal.service; do
+        user_unit "$unit" && units="$units $unit"
+    done
+    [ -n "$units" ] || refuse "there is nothing here that opens files for apps"
+    # shellcheck disable=SC2086 # fixed names, one word each
+    systemctl --user reset-failed $units 2>/dev/null
+    # shellcheck disable=SC2086
+    timeout 60 systemctl --user restart $units
+    ;;
+
+file-index)
+    command -v balooctl6 >/dev/null 2>&1 || refuse "there is no file search here"
+    # Drops the index and starts making a new one.
+    timeout 60 balooctl6 purge
+    ;;
+
+cards-on)
+    shuffle_on || refuse "Shuffle isn't on"
+    case $(cards isEffectSupported) in *true*) ;; *) refuse "the cards don't fit this desktop's version" ;; esac
+    keep_in "$1"
+    keep_setting kwinrc Plugins kwin4_effect_kadunceEnabled cards || exit 1
+    kwriteconfig6 --file kwinrc --group Plugins --key kwin4_effect_kadunceEnabled true || exit 1
+    case $(cards isEffectLoaded) in *true*) exit 0 ;; esac
+    case $(cards loadEffect) in *true*) exit 0 ;; esac
+    exit 1
+    ;;
+
+app-clean)
+    app_open "$2" && refuse "it is open"
+    settings=$(app_settings "$2")
+    [ -n "$settings" ] || refuse "it keeps no settings that are known here"
+    keep_in "$1"
+    printf '%s\n' "$2" > "$aside/name" && mkdir "$aside/config" "$aside/state" || exit 1
+    printf '%s\n' "$settings" > "$aside/settings"
+    while read -r where name; do
+        mv -- "$(kept_where "$where")/$name" "$aside/$where/$name" || exit 1
+    done < "$aside/settings"
+    ;;
+
+start-off)
+    parts_change && refuse "an update is running"
+    start_gone "$2" >/dev/null || refuse "what it starts is still here"
+    keep_in "$1"
+    printf '%s\n' "$2" > "$aside/name" || exit 1
+    case $2 in
+    *.service)
+        # One that keeps being tried is stopped; one still running is left be.
+        case $(systemctl --user is-active -- "$2") in activating|failed) systemctl --user stop -- "$2" ;; esac
+        # Only its own links: turning it off as a unit could turn off others
+        # it names.
+        for link in "$config"/systemd/user/*.wants/"$2" "$config"/systemd/user/*.requires/"$2" "$config"/systemd/user/*.upholds/"$2"; do
+            [ -L "$link" ] || continue
+            folder=${link%/*}
+            mkdir -p "$aside/links/${folder##*/}" && mv -- "$link" "$aside/links/${folder##*/}/$2" || exit 1
+        done
+        systemctl --user daemon-reload || exit 1
+        # An entry that never failed has nothing to clear.
+        systemctl --user reset-failed -- "$2" 2>/dev/null
+        exit 0
+        ;;
+    *)
+        # Off by its own word, not taken away: the system's entry of the same
+        # name would start in its place.
+        cp -p -- "$config/autostart/$2" "$aside/entry" || exit 1
+        awk '/^\[/ { inside = ($0 == "[Desktop Entry]") }
+             inside && /^Hidden[ \t]*=/ { next }
+             { print }
+             $0 == "[Desktop Entry]" && !done { print "Hidden=true"; done = 1 }' "$aside/entry" > "$aside/off" || exit 1
+        [ -s "$aside/off" ] && cat "$aside/off" > "$config/autostart/$2"
+        ;;
+    esac
+    ;;
+
+apps-mend)
+    command -v flatpak >/dev/null 2>&1 || refuse "there are no Flathub apps here"
+    flatpak repair --user
+    ;;
+
+back)
+    [ $# -eq 2 ] && is_mark "$2" || refuse "back takes a repair and its mark"
+    kept_in "$2"
+    case $1 in
+    sound-on)
+        was=$(cat "$aside/volume") || exit 1
+        level=$(printf '%s\n' "$was" | awk '$1 == "Volume:" && $2 ~ /^[0-9.]+$/ { print $2 }')
+        [ -n "$level" ] || exit 1
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ "$level" || exit 1
+        case $was in *MUTED*) wpctl set-mute @DEFAULT_AUDIO_SINK@ 1 ;; esac
+        ;;
+    sound-fresh)
+        [ -d "$aside/wireplumber" ] || exit 1
+        sound_down
+        [ -e "$state/wireplumber" ] && mv -- "$state/wireplumber" "$aside/after"
+        cp -a -- "$aside/wireplumber" "$state/wireplumber"
+        copied=$?
+        sound_up && [ $copied -eq 0 ]
+        ;;
+    desktop-fresh)
+        shell_down
+        # shellcheck disable=SC2086 # fixed names, one word each
+        bring_back $layout
+        brought=$?
+        shell_up && [ $brought -eq 0 ]
+        ;;
+    desktop-drawing)
+        give_setting kdeglobals QtQuickRendererSettings SceneGraphBackend drawing || exit 1
+        shell_down
+        shell_up
+        ;;
+    app-clean)
+        name=$(cat "$aside/name") && is_package "$name" || exit 1
+        app_open "$name" && refuse "it is open"
+        mkdir -p "$aside/after/config" "$aside/after/state" || exit 1
+        # What it made since goes to one side, all of it, before any comes back.
+        app_settings "$name" | while read -r where one; do
+            mv -- "$(kept_where "$where")/$one" "$aside/after/$where/$one" || exit 1
+        done || exit 1
+        for where in config state; do
+            for one in "$aside/$where"/*; do
+                [ -e "$one" ] || continue
+                to=$(kept_where "$where")
+                [ -e "$to/${one##*/}" ] && exit 1
+                cp -a --reflink=auto -- "$one" "$to/" || exit 1
+            done
+        done
+        ;;
+    start-off)
+        if [ -f "$aside/entry" ]; then
+            name=$(cat "$aside/name") && is_entry "$name" || exit 1
+            [ -e "$config/autostart/$name" ] && { cp -p -- "$config/autostart/$name" "$aside/after" || exit 1; }
+            cp -p -- "$aside/entry" "$config/autostart/$name"
+            exit
+        fi
+        brought=1
+        for link in "$aside"/links/*/*; do
+            [ -L "$link" ] || continue
+            folder=${link%/*}
+            folder=$config/systemd/user/${folder##*/}
+            mkdir -p "$folder" || exit 1
+            # One turned on again since is as it should be.
+            [ -L "$folder/${link##*/}" ] || cp -P -- "$link" "$folder/" || exit 1
+            brought=0
+        done
+        systemctl --user daemon-reload && exit $brought
+        ;;
+    cards-on)
+        give_setting kwinrc Plugins kwin4_effect_kadunceEnabled cards || exit 1
+        # Off again only where they had been turned off.
+        [ "$(cat "$aside/cards")" = false ] && timeout 10 busctl --user call org.kde.KWin /Effects org.kde.kwin.Effects unloadEffect s kwin4_effect_kadunce
+        exit 0
+        ;;
+    *) refuse "there is no way back for $1" ;;
+    esac
+    ;;
+
+*)
+    refuse "no such repair"
+    ;;
+esac

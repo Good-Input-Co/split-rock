@@ -782,7 +782,9 @@ page and in the notebook opens each.
   reports, the person's cache and leftover app builds, Flatpak runtimes nothing
   uses, the Trash and packages nothing needs, each with its size. Packages
   nothing needs and the Trash start unticked, and removing packages takes a
-  restore point first. Old copies of packages never include the copy of the
+  restore point first. The Trash is looked at again at the press, and once more
+  after a password: with anything in it the list didn't have, on any drive, it
+  is left and the new list shown. Old copies of packages never include the copy of the
   version installed now, which paccache alone would take where a newer one was
   fetched and not yet installed; Show which names them as people know them,
   by their launcher or a short list of well-known parts, and folds the rest
@@ -977,6 +979,20 @@ packages? [Y/n]" with no one to answer, and a removal failed.
 Rejected: answering the question by feeding "y" to the change, which answers
 every other question it might ask too.
 
+## A search for apps shows each source as it answers
+
+Install an app shows the system's own apps as soon as its shelf answers, and
+says it is still looking in Flathub. Flathub's apps go under them in a group of
+their own, however well they fit, so a row being pressed never moves. When
+Flathub can't be looked through, the card says so instead of finding nothing.
+Opening the card brings Flathub's list up to date, except on a metered
+connection, and closing it stops that.
+
+Why: Flatpak fetches its list of apps on the first search of a day, which took
+17 seconds on a new computer, while the shelf answers in one to three. One list
+ordered by fit would put the best answer first, but only by moving rows someone
+may be reaching for.
+
 ## Apps are removed from the app card
 
 "Uninstall", "remove" or "get rid of" an app opens the app card to remove one,
@@ -996,8 +1012,17 @@ Dolphin), or because another installed package needs it. Any of those says
 why and stays, before a password is asked, and the helper's remove job
 refuses them too.
 
-Rejected: removing from the Do it card alone, which the local model can't
-write safely; and a separate Remove an app tile, which would make the shelf
+A web app is removed by the browser that made it, and an Android app by
+Waydroid. Where that is gone, the card says so before the yes, and the yes
+clears what it left: the app's shortcut, its icons, and its copies on the
+desktop and at sign-in, each only where its name and its command are that
+app's. A link is never followed. They are copied first, and What changed has
+the Undo. A removal that fails says why: nobody picked Uninstall, Android
+didn't start, or the password prompt was closed.
+
+Rejected: opening a browser that is no longer there and pointing at the
+system's log, which says nothing of it; removing from the Do it card alone,
+which the local model can't write safely; and a separate Remove an app tile, which would make the shelf
 seven.
 
 ## This Device: one drawer, and the side follows the card
@@ -1253,7 +1278,9 @@ What changed says what changed, old to new, and offers the way back on the
 row. A settings change is said as it was made, from Core's own copies of the
 settings files (CORE.md, Settings copies), and Put back sets the values from
 before as a change of Split Rock's own, after a yes, with Undo; only where that
-is proven to take effect at once, and the rest open KDE's own page for it. A
+is proven to take effect at once, and the rest open their page in Settings.
+Undo at the top acts at once and then stays with the change it undid: it used
+to move on to the next one, under the finger, and a double tap undid two. A
 background service that stopped working says what it said last and offers
 Start it again; a Flathub app updated from a commit Flathub still keeps offers
 Go back; a system update with no restore point copies every version, old to
@@ -1666,6 +1693,90 @@ and to an SSH server that is there but off.
 Rejected: a row per Lynis warning, which fills Health check with words most
 people can't act on.
 
+## Bring your things asks for a drive's own password
+
+The card has a field for the password of the old system's locked drive, or
+Windows' recovery key. What is typed goes straight to the program that opens
+the drive, read-only, and is cleared from the field at once. The person's own
+password here, and the administrator's, stay with the system's prompt: this is
+the one password Split Rock asks for itself.
+
+Why: the system's prompt has no way to ask for it. It asks who the person is,
+not what opens a drive, and the product owner approved the card with the field
+in it. The recovery key is 48 digits read off a phone, so the card says where
+to find it beside the field.
+
+Rejected: sending the person to Files to open the drive first, which opens it
+for writing, and leaves it open afterwards; and keeping the password, so a
+second try needn't type it again.
+
+## A browser's whole profile comes only when ticked
+
+Every folder of the person's own starts ticked. A browser's or mail program's
+profile starts unticked, as do keys and Flathub apps' settings. The browser
+they used is the first of these. Where that program was already used here, the
+old profile comes beside the one here, and opens.
+
+Why: it holds saved passwords and sign-ins, so bringing it is a choice of its
+own; and two profiles can't be mixed. Someone who tried the browser here for a
+minute before bringing their things would otherwise never get them.
+
+## What stays behind is said before copying
+
+The files step names what won't come, only where the old drive has it, with
+what to do about it there.
+
+Why: said afterwards, it is found out a week later, when the old system may be
+gone. A list of everything that could ever be missing would teach people to
+pass over it.
+
+## Things saved to a USB drive aren't locked
+
+Before an install that erases the old system, a person's things can be saved
+to a USB drive: plain files in a folder with their name on it, read back one
+by one before the save counts.
+
+Why: Windows and any other computer can open the drive, so the person can
+check it themselves before anything is erased, and nothing depends on this
+program to get them back.
+
+Rejected: a locked container, which only inputOS could open and one forgotten
+password would lose; and trusting the copy without reading it back, since the
+originals are erased next.
+
+## Protector knows one sign-in script word for word
+
+Protector warns about any sign-in script it can't show to be harmless. The
+one Bring your things leaves, once, to put a desktop setup in place is only
+recorded, when it is that script to the letter. It runs only the installed
+program, and that step can't start another, nor write any file but the
+settings files a setup is made of.
+
+Why: the warning came at the first sign-in after bringing a setup over, about
+Split Rock itself. Its Stop, pressed before signing out, would have kept the
+setup from arriving, and a false warning teaches people to pass over a real
+one.
+
+Rejected: going by the script's name or folder, which any program can take;
+and letting any script that runs installed programs pass, since a shell or an
+interpreter is one.
+
+## An old drive isn't written to, even to finish what a crash left
+
+Bring your things opens an old Btrfs, XFS or F2FS drive with its unfinished
+log left alone. UDisks doesn't allow the words for that, so a rule adds them,
+each only as it is used, to what UDisks allows for such drives.
+
+Why: the card says that nothing on the old drive changes, and it is often the
+only copy of a person's things. Opened only for reading, Linux still wrote to
+one that had crashed, and couldn't open a locked one at all. A system that
+sleeps into a swap file can't be told from one that was shut down, and a write
+under it could harm it.
+
+Rejected: a file in `/etc/udisks2`, which belongs to the person; and refusing
+every drive that wasn't shut down cleanly, since the old system may no longer
+start. A file saved in the last half minute before a crash may not show.
+
 ## A change stops when its restore point can't be taken
 
 Where the computer takes restore points and one can't be taken, a Helper's
@@ -1704,6 +1815,9 @@ since it is the register's and has its own.
 Why: a program that watches in the background is trusted when a person can see
 it watch, see what it holds, and stop it. The product owner approved the corner
 that shows this on 26 December.
+
+What a desktop's own set-up writes is not listed as a change, since one tap on
+Put back would leave half of that desktop.
 
 Rejected: a sign that moves to look alive, which says nothing true; stopping
 Protector with the same switch, which would leave a person open to harm without
@@ -1870,3 +1984,142 @@ control from the start, which no limit survives, where most repairs don't need
 it; keeping to the list with no way past it; saying the limits still hold in the
 second level; and a standing permission, which would outlive the trouble it was
 for.
+
+## What inputOS installs itself starts without a word
+
+A system autostart file that one of inputOS's own packages put there (a name
+in the stick's list, `/usr/share/inputos/offered`) and that still holds
+exactly what that package's record says is written in the record, not said.
+Anything else in that folder is said as before: a package from outside the
+list, our package's file once changed, a file no package lists, and every
+file on a system without the list.
+
+Why: catch-up brings inputOS's own apps to PCs from older sticks, and Clock's
+background part then reached the person as "A new background service was
+added", a warning about our own update that an ordinary owner can't judge.
+
+Rejected: quieting any package's file, since anything from the AUR or a
+downloaded package is a package too; and quieting by name, which any file
+can take.
+
+## A problem report is the text that was read
+
+Report a problem saves the very text it showed, less the parts the person
+unticked, as a new file in their Home folder. It sends nothing.
+
+Why: a report is only safe to post in public if the person has read all of
+it. Written by a second look, the file could hold a line that wasn't there
+when they read it.
+
+Rejected: having `inputos-report` write the file itself, for that reason; and
+opening a mail or a web page with the report in it, before there is a place
+that takes them.
+
+## Check this PC sends only what was read first
+
+Check this PC is one Helper for inputOS and for Shuffle on any other system.
+Its result leaves the computer only after two taps, the second on a page that
+shows everything that goes. A random number stands for the computer, so a
+report can be replaced or taken back.
+
+Why: the product owner decided on 14 Dec 2026 that people may certify their
+own PCs, with no telemetry, and on 22 Dec that it comes with inputOS 0.2 and
+is open to Shuffle on other systems. One Helper means one set of checks, so
+reports from both can be compared.
+
+Rejected: a separate inputOS app, which Shuffle's people would never get; an
+account to send with; and a number made from the hardware, which would name
+the computer to anyone who has it.
+
+## A Helper's picture shows only what is true
+
+Every Helper has a picture of one house by a lake, and the picture carries that
+Helper's own state: parcels for what an update downloads, layers in a jar for
+what can go, a dog that looks around while the check runs. An amount is drawn
+on one scale that holds in every state and while it moves.
+
+Why: the Helpers are seen every day, and were the plainest windows in the
+suite. A picture that rounds an amount up, or lets one part swell when another
+leaves, says something false in the one place people look first.
+
+Rejected: a picture for its own sake, the same whatever the Helper found; a
+smallest size for small amounts, which made them look bigger than they are; and
+rescaling to what is left, which made one layer grow as another was unticked.
+
+## A Helper's picture stands across the top, in every shape
+
+A Helper's window has one layout: picture, headline, tiles. On a monitor the
+page is as wide as a web page, 1156, in the middle, with a shorter picture;
+nothing moves to another side while a window is sized.
+
+Why: Shuffle's cards are halves, quarters and whole monitors, and are sized all
+day. A picture beside the tiles left both too narrow in a half, and pulled
+apart across a monitor.
+
+Rejected: the picture beside the tiles from a certain width, which jumps from
+one place to another as a card passes it; a page as wide as the monitor, whose
+rows are too long to read across; and a page of 1500 with the tiles in two
+columns, whose picture took half the screen.
+
+## One entry in the launcher, and every Helper under its name
+
+The launcher lists one entry, Helpers, which opens Health check. The name in
+any Helper's window opens the menu of them all, and picking one changes that
+window to it.
+
+Why: without Shuffle's Search the Helpers could not be found at all, and going
+from one to another meant going back to Search.
+
+Rejected: an entry for each, a dozen in a list of a person's own apps; and the
+Helpers' own words on the entry, such as update, which would list it beside the
+Helper itself in Search.
+
+## A repair is a name, and is judged after
+
+Core's repairs of everyday faults are a fixed list. Whoever asks, a person, the
+model on this computer or an assistant, gives a repair's name, and for a few
+of them a package or an entry the look just named. Each is looked at before and after, and ends
+by saying whether it helped (`REPAIRS.md`).
+
+Why: a model or an assistant that can word a command can be talked into a harmful
+one, and a check of a command's words always misses some. A name can't be bent.
+And a repair that only says it ran leaves the person where they were, not knowing
+whether to go on.
+
+Rejected: a command an assistant writes, however it is checked; settings or paths
+as arguments; a "fix everything" that runs them all, which hides what helped and
+resets what wasn't broken; and calling a repair a success because nothing looked
+wrong after, when nothing looked wrong before either.
+
+## A problem gets several ways on, in one place
+
+Fix a problem shows what Core saw, the repair that fits best, the others that
+fit, and where to go when none does. The person picks; Core only puts the
+likeliest first. Each step has a way back to the one before.
+
+Why: what a person wants differs by the moment. One wants it put right in a tap,
+another wants to see what was wrong, and a third knows which repair they want.
+
+Rejected: one answer that opens one Helper, which is a search with extra steps;
+and starting the likeliest repair as the Helper opens.
+
+## One part goes back alone only when nothing leans on it
+
+`package-back` takes one package back only from a signed copy kept on this
+computer, together with what was built with it, and only when neither it nor what
+uses it would miss anything. The system's core, the kernel, Qt and Plasma go back
+only whole, with a restore point, and so does whatever runs as the administrator
+or guards it, judged by what the package holds.
+
+Why: one bad part after an update is common, and going back whole gives up every
+other fix with it. But a part taken back alone can stop others from opening, and
+that is found out later, by someone who no longer remembers why.
+
+An older service or an older program that runs as the administrator can also
+bring back a hole an update closed.
+
+Rejected: a list of names alone, which missed the package that mounts drives, the
+print service and remote sign-in; fetching old versions from the internet, which widens where software
+comes from; going back without checking what uses it, as pacman allows; and
+holding the part back from later updates, which leaves the system half updated
+for good.

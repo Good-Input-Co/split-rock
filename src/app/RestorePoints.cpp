@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/RestorePoints.h"
 
+#include "app/SettingRows.h"
+
 #include "app/Product.h"
 
 #include <QDebug>
@@ -89,14 +91,15 @@ QString when(const QDateTime &date)
     if (!date.isValid())
         return QString();
     const QDate today = QDate::currentDate();
-    const QString time = date.toString(QStringLiteral("HH:mm"));
+    // The clock What changed keeps, so the two can be matched up.
+    const QString time = SettingRows::timeWords(date);
     if (date.date() == today)
         return QStringLiteral("Today, %1").arg(time);
     if (date.date() == today.addDays(-1))
         return QStringLiteral("Yesterday, %1").arg(time);
     if (date.date().year() == today.year())
-        return date.toString(QStringLiteral("d MMMM, HH:mm"));
-    return date.toString(QStringLiteral("d MMMM yyyy, HH:mm"));
+        return QStringLiteral("%1, %2").arg(date.toString(QStringLiteral("d MMMM")), time);
+    return QStringLiteral("%1, %2").arg(date.toString(QStringLiteral("d MMMM yyyy")), time);
 }
 
 } // namespace
@@ -322,7 +325,7 @@ QStringList RestorePoints::steps() const
     // Trying one takes only the startup menu; keeping it takes a tool for it.
     const QString keep = m_look.keepTool.isEmpty()
         ? QStringLiteral("To keep it, restart normally and install Btrfs Assistant: it puts a restore point back.")
-        : QStringLiteral("If it's right, open %1 again and tap Keep this.").arg(productName());
+        : QStringLiteral("If it's right, open %1 again and press Keep this.").arg(productName());
     if (m_look.menu == QLatin1String("limine"))
         return {QStringLiteral("Restart the computer."),
                 QStringLiteral("In the startup menu, open Snapshots."), which,

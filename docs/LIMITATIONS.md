@@ -13,6 +13,11 @@ What Split Rock does not do yet, and what it will not do.
 - The Helpers have been run in test sessions and on the maintainer's computer,
   not yet on a freshly installed one.
 - English only.
+- Fix a problem and its repairs (`REPAIRS.md`) are not yet tried by a person. Sound,
+  printing, screens, the desktop, one part back a version and the signing keys
+  have been run for real on a test Arch system with Plasma. Wi-Fi, Bluetooth and
+  Shuffle's cards have been run only against stand-ins, not yet with a real
+  adapter or the cards themselves.
 - Core's Devices topic has been run against stand-ins for UDisks2, BlueZ and
   systemd, not yet with a real printer. Game controllers and second screens
   have been run against a stand-in of the kernel's folders, not yet with a
@@ -90,10 +95,35 @@ What Split Rock does not do yet, and what it will not do.
   set before Protector turned it on.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
+- Bring your things (`BRING.md`) has been tested on
+  made-up systems, opened by the real UDisks in a virtual computer, not yet
+  with a real old drive or a real Windows.
+- Firefox 162's profiles, and Output's opened by it, have been brought to
+  Flathub's own Firefox and read back there, on one computer and without
+  Flatpak around it. Thunderbird's, LibreWolf's and a Windows Firefox's
+  haven't.
+- A browser brought whole trusts the old drive: its extensions, its proxy and
+  the certificate authorities it was told to trust come with it. So does a
+  Flathub app's own data, and the servers SSH knew there.
+- Saving to a USB drive has been tested on FAT32 and exFAT drive images, not
+  on a real USB drive, nor one pulled out half way.
+- `windows-apps.json` is a copy of the catalogue, made by hand; nothing brings
+  it up to date yet. The order of the taskbar isn't kept.
+- A home folder that belongs to another account number can't be brought over:
+  it would need the administrator to read it.
 - Off-computer backups (restic) and putting a file back from the hourly
   snapshots of home folders are not built.
 - Search's Helpers row places its own Layouts after Health check; with
   Protector there, Search decides whether Layouts comes before or after it.
+- Report a problem saves or copies a report; there is nowhere to send one yet.
+  It has been run against a recorded report, not yet on a real inputOS.
+- Check this PC has been run against recorded looks and a stand-in service,
+  not yet on a real computer. Bluetooth and the fingerprint reader count as
+  working once found; nothing is paired or enrolled.
+- The Updates picture sizes a parcel by its download. What a Flathub app will
+  download isn't read yet, so those join the last parcel, uncounted.
+- What a Helper's picture costs has been measured without a real graphics chip,
+  not yet on a tablet.
 
 ## Not planned
 

@@ -47,11 +47,24 @@ const QList<Job> &jobs()
         admin("clear-lock", "Clear the lock a cut-off update left"),
         admin("flatpak-back", "Take an app back to its version before"),
         admin("appstore", "Add the app store"),
+        // The repairs of everyday faults (docs/REPAIRS.md).
+        admin("wifi-reset", "Start Wi-Fi again"),
+        admin("wifi-driver", "Load the Wi-Fi driver again"),
+        admin("bluetooth-reset", "Start Bluetooth again"),
+        admin("printing-restart", "Start printing again"),
+        admin("printing-clear", "Throw away every waiting print job"),
+        admin("clock", "Change whether the clock sets itself"),
+        admin("servers", "Change which servers updates come from first"),
+        admin("package-back", "Take one part back to an earlier version"),
+        admin("package-again", "Put one part in again"),
+        admin("package-keys", "Renew the keys that show updates are genuine"),
+        admin("flatpak-mend", "Mend the Flathub apps installed for everyone"),
         // Protector's switches that change the system, also in
         // split-rock-admin.
         protector("remote-login", "Remote login", false, false),
         protector("tightening", "System tightening", false, false),
         protector("firewall", "Firewall", false, false),
+        protector("home-network", "Home network", false, false),
         protector("weekly-check", "Security check", true),
         // Protector's own, done by the register.
         protector("quarantine-restore", "Put back a file Protector set aside"),
@@ -68,6 +81,9 @@ const QList<Job> &jobs()
         protector("home-copies", "See the hourly copies of your files", true),
         protector("home-look", "Look in an hourly copy of your files", true),
         apart(protector("home-bring", "Bring back a file from an hourly copy")),
+        // Check this PC's line for a report it sent or took back.
+        Job{QStringLiteral("pc-report"), QStringLiteral("io.github.carlsonjm.splitrock.register.pc-report"),
+            QStringLiteral("Sent a Check this PC report"), false, true, true},
     };
     return all;
 }
@@ -79,6 +95,11 @@ const Job *findJob(const QString &name)
             return &job;
     }
     return nullptr;
+}
+
+bool noteTakes(const Job &job, const QStringList &arguments)
+{
+    return job.note && (arguments == QStringList{QStringLiteral("sent")} || arguments == QStringList{QStringLiteral("taken-back")});
 }
 
 namespace {
@@ -100,6 +121,12 @@ bool isPackage(const QString &a)
 {
     static const QRegularExpression name(QStringLiteral(R"x(^[a-z0-9@_+][a-z0-9@._+-]{0,127}$)x"));
     return name.match(a).hasMatch();
+}
+
+bool isVersion(const QString &a)
+{
+    static const QRegularExpression version(QStringLiteral(R"x(^[A-Za-z0-9:_+~][A-Za-z0-9:._+~]*-[A-Za-z0-9:._+~-]*$)x"));
+    return a.size() <= 128 && version.match(a).hasMatch();
 }
 
 bool isNumber(const QString &a)
@@ -214,10 +241,39 @@ QString titleFor(const Job &job, const QStringList &arguments, bool takesPoints)
             return job.title;
         return QStringLiteral("Take %1 back to its version before").arg(arguments.at(0));
     }
+    if (name == QLatin1String("clock") && n == 1 && (arguments.at(0) == QLatin1String("on") || arguments.at(0) == QLatin1String("off")))
+        return arguments.at(0) == QLatin1String("on") ? QStringLiteral("Let the clock set itself") : QStringLiteral("Stop the clock setting itself");
+    if (name == QLatin1String("package-back")) {
+        if (n != 4 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)) || !isPackage(arguments.at(2)) || !isVersion(arguments.at(3)))
+            return job.title;
+        return withPoints(QStringLiteral("Take %1 back to version %2").arg(arguments.at(2), arguments.at(3)), arguments.at(1), takesPoints);
+    }
+    if (name == QLatin1String("package-again")) {
+        if (n != 3 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)) || !isPackage(arguments.at(2)))
+            return job.title;
+        return withPoints(QStringLiteral("Put %1 in again").arg(arguments.at(2)), arguments.at(1), takesPoints);
+    }
+    if (name == QLatin1String("package-keys")) {
+        if (n != 2 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)))
+            return job.title;
+        return withPoints(job.title, arguments.at(1), takesPoints);
+    }
     if (name == QLatin1String("remote-login") || name == QLatin1String("tightening") || name == QLatin1String("firewall"))
         return QStringLiteral("%1 %2").arg(job.title, arguments.value(0) == QLatin1String("on") ? QStringLiteral("on") : QStringLiteral("off"));
+    if (name == QLatin1String("home-network")) {
+        static const QRegularExpression uuid(QStringLiteral(R"x(^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)x"));
+        static const QRegularExpression control(QStringLiteral(R"x([\x00-\x1f\x7f])x"));
+        if (n != 3 || !uuid.match(arguments.at(1)).hasMatch() || arguments.at(2).isEmpty() || arguments.at(2).size() > 64
+            || control.match(arguments.at(2)).hasMatch())
+            return job.title;
+        return arguments.at(0) == QLatin1String("on")
+            ? QStringLiteral("Let phones reach this computer on the Wi-Fi network “%1”").arg(arguments.at(2))
+            : QStringLiteral("Stop letting phones reach this computer on the Wi-Fi network “%1”").arg(arguments.at(2));
+    }
     if (name == QLatin1String("protector-set"))
         return QStringLiteral("Protector: %1 %2").arg(arguments.value(0), arguments.value(1));
+    if (job.note && arguments.value(0) == QLatin1String("taken-back"))
+        return QStringLiteral("Took back a Check this PC report");
     return job.title;
 }
 

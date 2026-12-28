@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "app/SystemUpdate.h"
 
+#include "app/SettingRows.h"
+
 #include "app/PackageNames.h"
 #include "app/Product.h"
 
 #include <QDebug>
 #include <QHash>
+#include <QUrl>
 #include <QSet>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QVariantList>
 #include <QXmlStreamReader>
@@ -274,7 +278,7 @@ QString pieceVersion(const QString &from, const QString &to, bool step)
         return QStringLiteral("New · %1").arg(plain(to));
     if (plain(from) == plain(to))
         return QStringLiteral("%1 · new build").arg(plain(to));
-    return QStringLiteral("%1 → %2%3").arg(plain(from), plain(to), step ? QStringLiteral(" · new version") : QString());
+    return QStringLiteral("%1 → %2").arg(plain(from), plain(to));
 }
 
 // A big piece's name: a long-term kernel beside the usual one says so.
@@ -304,15 +308,6 @@ const QRegularExpression &holdLine()
     return line;
 }
 
-// A Flatpak app's id as a person reads it: org.mozilla.firefox to Firefox.
-QString appName(const QString &id)
-{
-    QString name = id.section(QLatin1Char('.'), -1);
-    if (!name.isEmpty())
-        name[0] = name.at(0).toUpper();
-    return name;
-}
-
 // A package's row for the card: its name, the versions, its size.
 QVariantMap packageRow(const SystemUpdate::Package &p);
 
@@ -326,6 +321,13 @@ QVariantList newsList(const QList<SystemUpdate::News> &news)
     return list;
 }
 
+// An app's own icon, as AppIconProvider draws it.
+QString appPicture(const QStringList &names)
+{
+    return names.isEmpty() ? QString()
+                           : QStringLiteral("image://appicon/") + QString::fromLatin1(QUrl::toPercentEncoding(names.join(QLatin1Char('|'))));
+}
+
 QVariantMap packageRow(const SystemUpdate::Package &p)
 {
     const auto [from, to] = readable(p.from, p.to);
@@ -334,6 +336,7 @@ QVariantMap packageRow(const SystemUpdate::Package &p)
             {QStringLiteral("to"), to},
             {QStringLiteral("size"), p.size > 0 ? Chore::size(std::max<qint64>(1, p.size / 1024)) : QString()},
             {QStringLiteral("piece"), p.piece},
+            {QStringLiteral("known"), p.known},
             {QStringLiteral("version"), pieceVersion(p.from, p.to, p.step)},
             {QStringLiteral("step"), p.step}};
 }
@@ -412,7 +415,7 @@ QVariantMap heldMap(const SystemUpdate::Plan &plan)
             apps.append(QStringLiteral("…"));
             break;
         }
-        apps.append(appName(id));
+        apps.append(SettingRows::flatpakName(id));
     }
     map[QStringLiteral("apps")] = apps.isEmpty() ? QString() : QStringLiteral("Apps: ") + apps.join(QStringLiteral(", "));
     map[QStringLiteral("appsCount")] = plan.apps == 1 ? QStringLiteral("1 app") : QStringLiteral("%1 apps").arg(plan.apps);
@@ -450,6 +453,14 @@ QStringList SystemUpdate::Plan::fingerprint() const
     return found;
 }
 
+namespace {
+struct Parcel {
+    QString name;
+    qint64 bytes = 0;
+    int count = 0;
+};
+} // namespace
+
 QVariantMap SystemUpdate::Plan::toMap() const
 {
     QVariantList pieces;
@@ -457,12 +468,19 @@ QVariantMap SystemUpdate::Plan::toMap() const
     // The apps people know by name, one row each, biggest first; the rest
     // are the system's own parts, counted.
     QList<std::pair<QString, qint64>> named;
+    // The names each one's icon may go by.
+    QHash<QString, QStringList> packagesOf;
     int parts = 0;
     for (const Package &p : list) {
         if (p.known.isEmpty() || !p.piece.isEmpty()) {
             if (p.piece.isEmpty())
                 ++parts;
-        } else if (auto it = std::find_if(named.begin(), named.end(), [&p](const auto &n) { return n.first == p.known; });
+            continue;
+        }
+        if (!p.icon.isEmpty())
+            packagesOf[p.known].append(p.icon);
+        packagesOf[p.known].append(p.name);
+        if (auto it = std::find_if(named.begin(), named.end(), [&p](const auto &n) { return n.first == p.known; });
                    it != named.end()) {
             it->second += std::max<qint64>(0, p.size);
         } else {
@@ -470,9 +488,31 @@ QVariantMap SystemUpdate::Plan::toMap() const
         }
     }
     std::stable_sort(named.begin(), named.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+    // What the card's picture stacks up: each big piece and each app with
+    // what it costs to download, and the system's own parts together.
+    QList<Parcel> parcels;
+    Parcel rest;
+    for (const Package &p : list) {
+        const QString name = p.piece.isEmpty() ? p.known : p.piece;
+        Parcel *parcel = &rest;
+        if (!name.isEmpty()) {
+            auto same = std::find_if(parcels.begin(), parcels.end(), [&name](const Parcel &known) { return known.name == name; });
+            if (same == parcels.end())
+                same = parcels.insert(parcels.end(), {name});
+            parcel = &*same;
+        }
+        parcel->bytes += std::max<qint64>(0, p.size);
+        ++parcel->count;
+    }
+    if (rest.count > 0)
+        parcels.append(rest);
+    QVariantList parcelRows;
+    for (const Parcel &p : std::as_const(parcels))
+        parcelRows.append(QVariantMap{{QStringLiteral("name"), p.name}, {QStringLiteral("bytes"), p.bytes}, {QStringLiteral("count"), p.count}});
     QVariantList namedRows;
     for (const auto &[name, bytes] : std::as_const(named))
         namedRows.append(QVariantMap{{QStringLiteral("name"), name},
+                                     {QStringLiteral("icon"), appPicture(packagesOf.value(name))},
                                      {QStringLiteral("size"), bytes > 0 ? Chore::size(std::max<qint64>(1, bytes / 1024)) : QString()}});
     for (const Package &p : list) {
         const QVariantMap row = packageRow(p);
@@ -493,12 +533,13 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("pieces"), pieces},
             {QStringLiteral("named"), namedRows},
             {QStringLiteral("parts"), parts},
+            {QStringLiteral("parcels"), parcelRows},
             {QStringLiteral("appIds"), appIds},
-            {QStringLiteral("appNames"), [this] {
-                 QStringList names;
+            {QStringLiteral("appRows"), [this] {
+                 QVariantList flathub;
                  for (const QString &id : appIds)
-                     names.append(appName(id));
-                 return names;
+                     flathub.append(QVariantMap{{QStringLiteral("name"), SettingRows::flatpakName(id)}, {QStringLiteral("icon"), appPicture({id})}, {QStringLiteral("flathub"), true}});
+                 return flathub;
              }()},
             {QStringLiteral("download"), download > 0 ? Chore::size(std::max<qint64>(1, download / 1024)) : QString()},
             {QStringLiteral("desktopRisk"), desktopRisk},
@@ -516,6 +557,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("halfway"), halfway},
             {QStringLiteral("inside"), inside},
             {QStringLiteral("held"), heldMap(*this)},
+            {QStringLiteral("lastUpdate"), lastUpdate},
             {QStringLiteral("nothing"), nothing()}};
 }
 
@@ -530,7 +572,8 @@ QVariantMap SystemUpdate::Result::toMap() const
             {QStringLiteral("settingsFiles"), settingsFiles},
             {QStringLiteral("failedServices"), failedServices},
             {QStringLiteral("heldBack"), heldBack},
-            {QStringLiteral("heldFor"), heldFor}};
+            {QStringLiteral("heldFor"), heldFor},
+            {QStringLiteral("passwordWrong"), passwordWrong}};
 }
 
 SystemUpdate::SystemUpdate(QObject *parent)
@@ -557,6 +600,22 @@ bool SystemUpdate::busy() const
 {
     return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("rechecking")
         || stage() == QLatin1String("updating") || stage() == QLatin1String("clearing");
+}
+
+bool SystemUpdate::onlyLooking() const
+{
+    return Chore::onlyLooking() || (stage() == QLatin1String("rechecking") && !repairing());
+}
+
+void SystemUpdate::close()
+{
+    if (!canClose())
+        return;
+    Chore::close();
+    // The fresh look behind the list ended with it.
+    m_refreshing = false;
+    m_peeking = false;
+    m_recheckRead.reset();
 }
 
 void SystemUpdate::clearCutOff()
@@ -717,8 +776,11 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     }
     // Each by the name people know it by, where it has one.
     const QMap<QString, QString> launchers = readLauncherNames(sections.value(QStringLiteral("launchers")));
-    for (Package &p : plan.list)
+    const QMap<QString, QString> icons = readLauncherIcons(sections.value(QStringLiteral("launchers")));
+    for (Package &p : plan.list) {
         p.known = packageName(p.name, launchers);
+        p.icon = icons.value(p.name);
+    }
 
     // The big pieces first, then by name.
     const auto order = [](const Package &p) {
@@ -864,7 +926,9 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     // News Arch posted since the last update, or in the last two weeks when
     // the last update isn't known.
     QDateTime since = logTime(sections.value(QStringLiteral("lastupdate")).value(0));
-    if (!since.isValid())
+    if (since.isValid())
+        plan.lastUpdate = QLocale().toString(since.toLocalTime().date(), QStringLiteral("dddd, d MMMM"));
+    else
         since = now.addDays(-14);
     for (const News &n : readNews(news)) {
         if (n.posted > since)
@@ -1059,7 +1123,7 @@ void SystemUpdate::check()
             if (!m_plan.cutOff && !m_plan.inside)
                 refresh();
         });
-    });
+    }, {}, AtTimeLimit::WholeGroup);
 }
 
 void SystemUpdate::refresh()
@@ -1220,6 +1284,19 @@ void SystemUpdate::again()
         recheck();
 }
 
+void SystemUpdate::passwordAgain()
+{
+    if (stage() != QLatin1String("failed") || !m_result.passwordWrong)
+        return;
+    // A wrong password changed nothing, and the list was checked a moment
+    // ago: the password is asked again at once (0.2.test4 W1: a minute's
+    // look before each try). Later than that, the list is looked at first.
+    if (m_checkedAt.isValid() && m_checkedAt.elapsed() < 120000)
+        update();
+    else
+        recheck();
+}
+
 void SystemUpdate::recheck()
 {
     // The update installs what is newest when it runs, so the list the person
@@ -1239,6 +1316,7 @@ void SystemUpdate::afterRecheck(const QStringList &read, Plan now)
 {
     if (!now.unfetched && now.fingerprint() == read && now.blockers.isEmpty() && (m_mode != Mode::Rest || now.restOk)) {
         m_plan = now;
+        m_checkedAt.start();
         update();
         return;
     }
@@ -1277,7 +1355,11 @@ void SystemUpdate::update()
         return;
     }
     clearProgress();
-    setProgress(0, std::max(0, system));
+    m_arrived.clear();
+    m_arriving.clear();
+    m_fetching = false;
+    m_count = std::max(0, system);
+    setProgress(0, m_count);
     m_output.clear();
     m_result.heldBack = m_mode == Mode::Everything ? 0 : m_mode == Mode::Rest ? int(m_plan.held.size()) : m_plan.system;
     m_result.heldFor = m_result.heldBack > 0 ? m_plan.heldFor : QString();
@@ -1303,11 +1385,30 @@ void SystemUpdate::update()
     run(program, -1, [this](int exitCode, const QString &output) { afterSystem(exitCode, output); },
         [this](const QString &line) {
             appendLog(line);
-            const Step step = pacmanStep(line, done(), total());
-            setProgress(done() + (step.counts ? 1 : 0), step.total > 0 ? step.total : total());
+            const Step step = pacmanStep(line, done(), m_count);
+            // pacman names a package as it begins it, so one is in once the
+            // next begins, or once pacman goes on to finish up.
+            if (step.counts)
+                nextArrives(step.name);
+            else if (line.trimmed().startsWith(QLatin1String(":: Running post-transaction hooks")))
+                nextArrives(QString());
+            if (step.total > 0)
+                m_count = step.total;
+            if (line.startsWith(QLatin1String(":: Retrieving packages")))
+                m_fetching = true;
+            else if (step.counts)
+                m_fetching = false;
+            setProgress(done() + (step.counts ? 1 : 0), m_fetching ? 0 : m_count);
             if (!step.now.isEmpty())
                 setNow(step.now);
         });
+}
+
+void SystemUpdate::nextArrives(const QString &name)
+{
+    if (!m_arriving.isEmpty())
+        m_arrived.append(m_arriving);
+    m_arriving = name;
 }
 
 void SystemUpdate::afterSystem(int exitCode, const QString &output)
@@ -1319,7 +1420,13 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
         m_result.pre = m.captured(1).toInt();
     if (const QRegularExpressionMatch m = post.match(output); m.hasMatch())
         m_result.post = m.captured(1).toInt();
+    // Nothing changed, so its restore points are gone again.
+    if (output.contains(QLatin1String("split-rock-dropped=")))
+        m_result.pre = m_result.post = -1;
     m_result.installed = done();
+    if (exitCode == 0)
+        nextArrives(QString());
+    m_result.passwordWrong = exitCode == 126 && output.contains(QLatin1String("Not allowed: the password wasn't right."));
     if (exitCode != 0) {
         m_result.ok = false;
         m_result.why = whyFailed(output, exitCode);
@@ -1332,7 +1439,11 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
         run(asPerson(m_afterScript), 30000, [this](int, const QString &afterOutput) {
             readAfter(afterOutput, m_result);
             m_result.restart = m_result.restart || (m_plan.restartLikely && m_result.installed > 0);
-            m_result.ok = true;
+            // pacman ends well when its lists show nothing to do.
+            m_result.ok = m_result.installed > 0 || !m_output.contains(QLatin1String("there is nothing to do"));
+            if (!m_result.ok)
+                m_result.why = QStringLiteral("The system found nothing to install for itself. Its lists of "
+                                              "updates may be behind. Try again in a few hours.");
             finish(m_output);
         });
     };

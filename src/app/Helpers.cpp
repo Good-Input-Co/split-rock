@@ -26,10 +26,27 @@ Helpers::Helpers(const QString &store, QObject *parent)
     addChore(QStringLiteral("restore"), m_restore);
     m_health = new HealthCheck(this);
     addChore(QStringLiteral("health"), m_health);
+    m_fix = new FixProblem(this);
+    addChore(QStringLiteral("fix"), m_fix);
+    // Its changes go in the same record as every other card's, and it writes
+    // down each repair as it is made. Mending apps reads all of them, so it
+    // has longer than one change of a setting.
+    auto *mending = new ChangeRunner(store.isEmpty() ? ChangeRunner::defaultStore() : store, this);
+    mending->setTimeLimit(20 * 60 * 1000);
+    m_fix->repairs()->setRunner(mending);
+    writesDown(m_fix->repairs());
+    connect(mending, &ChangeRunner::made, this, &Helpers::changesChanged);
+    connect(mending, &ChangeRunner::undone, this, &Helpers::changesChanged);
     m_protector = new ProtectorHelper(this);
     addChore(QStringLiteral("protector"), m_protector);
+    m_pc = new PcCheck(this);
+    addChore(QStringLiteral("pc"), m_pc);
+    m_report = new ProblemReport(this);
+    addChore(QStringLiteral("report"), m_report);
     m_tidy = new TidyUp(this);
     addChore(QStringLiteral("tidy"), m_tidy);
+    m_bring = new BringOver(this);
+    addChore(QStringLiteral("bring"), m_bring);
     m_recent = new RecentChanges(this);
     m_recent->setRecords([this] { return m_runner->records(); });
     addChore(QStringLiteral("changes"), m_recent);
@@ -47,6 +64,20 @@ Helpers::Helpers(const QString &store, QObject *parent)
             m_notebook->markChange(record.id, ok ? QStringLiteral("Done") : QStringLiteral("Failed"));
         Q_EMIT changesChanged();
         m_recent->putBackDone(record);
+        m_install->changeMade(record.id, record.output);
+    });
+    // Clearing what a gone browser left is a change to the person's own
+    // files, with its Undo.
+    m_install->setMakeChange([this](const ChangeProposal &change) {
+        const QString id = m_runner->make(change, [this](const ChangeRunner::Record &record) {
+            if (!m_notebook)
+                return true;
+            return m_notebook->recordChange(record.id, record.proposal.title, QStringLiteral("Asked for on a card of %1's own").arg(productName()),
+                                            QStringLiteral("Press Undo in What changed"), QStringLiteral("Making"));
+        });
+        if (!id.isEmpty())
+            Q_EMIT changesChanged();
+        return id;
     });
 }
 
@@ -56,6 +87,11 @@ void Helpers::addChore(const QString &name, Chore *chore)
 {
     m_chores.append({name, chore});
     connect(chore, &Chore::changed, this, &Helpers::choreChanged);
+    writesDown(chore);
+}
+
+void Helpers::writesDown(Chore *chore)
+{
     // Written down, with how to undo it, before the Helper changes anything.
     chore->setWriteDown([this](const QString &id, const QString &title, const QString &undo, QString *error) {
         if (!m_notebook)
@@ -109,7 +145,7 @@ bool Helpers::openChore(const QString &asked, const QString &query)
     if (m_runner->busy())
         return false;
     for (const auto &[other, chore] : m_chores) {
-        if (other != name && chore->busy())
+        if (other != name && !chore->canClose())
             return false;
     }
     if (found->second->busy())
@@ -134,19 +170,29 @@ bool Helpers::openChore(const QString &asked, const QString &query)
         m_restore->check();
     else if (name == QLatin1String("health"))
         m_health->check();
+    else if (name == QLatin1String("fix"))
+        m_fix->check(query);
     else if (name == QLatin1String("protector"))
         m_protector->check();
+    else if (name == QLatin1String("pc"))
+        m_pc->check();
+    else if (name == QLatin1String("report"))
+        m_report->check();
     else if (name == QLatin1String("changes"))
         m_recent->checkAt(query);
     else if (name == QLatin1String("tidy"))
         m_tidy->check();
+    else if (name == QLatin1String("bring"))
+        m_bring->check();
     return true;
 }
 
 bool Helpers::undoChange(const QString &id)
 {
     QString error;
-    if (!m_runner->undo(id, &error)) {
+    if (m_recent->undoLosesNewer(id))
+        error = RecentChanges::undoLosesNewerWords();
+    if (!error.isEmpty() || !m_runner->undo(id, &error)) {
         qWarning().noquote() << QStringLiteral("%1: couldn't undo %2: %3").arg(productName(), id, error);
         return false;
     }
@@ -158,7 +204,10 @@ bool Helpers::putBack(const QString &id)
 {
     if (choreBusy() || m_runner->busy())
         return false;
-    const std::optional<ChangeProposal> change = m_recent->putBack(id);
+    if (!m_recent->putBack(id))
+        return false;
+    // Read afresh, so Undo brings back what the setting is now.
+    const std::optional<ChangeProposal> change = m_recent->putBackAll({id});
     if (!change)
         return false;
     const QString made = m_runner->make(*change, [this](const ChangeRunner::Record &record) {
