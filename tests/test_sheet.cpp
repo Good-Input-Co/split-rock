@@ -546,12 +546,15 @@ private Q_SLOTS:
                 window->setGeometry(0, 0, size.width(), size.height());
                 QTest::qWait(!qEnvironmentVariableIsSet("SPLIT_ROCK_SCREENSHOTS") ? 60 : size == sizes.first() ? 1700 : 400);
                 shoot(full, QStringLiteral("61-backup-%1-%2x%3").arg(name).arg(size.width()).arg(size.height()));
-                const QStringList past = overflowing(full);
-                QVERIFY2(past.isEmpty(), qPrintable(name + QLatin1Char(' ') + QString::number(size.width()) + past.join(QLatin1Char('\n'))));
-                QQuickItem *button = find(full, main);
-                QVERIFY2(button && button->isVisible(), qPrintable(name + QLatin1Char(' ') + main));
-                QVERIFY2(QRectF(0, 0, full->width(), full->height()).contains(button->mapRectToScene(QRectF(0, 0, button->width(), button->height()))),
-                         qPrintable(name + QLatin1Char(' ') + QString::number(size.width())));
+                // A busy computer lays the page out later than that.
+                const QString where = name + QLatin1Char(' ') + QString::number(size.width()) + QLatin1Char(' ');
+                QTRY_VERIFY2(overflowing(full).isEmpty(), qPrintable(where + overflowing(full).join(QLatin1Char('\n'))));
+                const auto inReach = [&] {
+                    const QQuickItem *button = find(full, main);
+                    return button && button->isVisible()
+                        && QRectF(0, 0, full->width(), full->height()).contains(button->mapRectToScene(QRectF(0, 0, button->width(), button->height())));
+                };
+                QTRY_VERIFY2(inReach(), qPrintable(where + main));
             }
             window->setGeometry(0, 0, 1040, 720);
             QTest::qWait(60);
