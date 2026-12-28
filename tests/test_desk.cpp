@@ -565,12 +565,13 @@ private Q_SLOTS:
     void everyWayOn()
     {
         const QString space = QStringLiteral("space"), tidy = QStringLiteral("tidy"), apps = QStringLiteral("apps"), changes = QStringLiteral("changes"),
-                      health = QStringLiteral("health"), restore = QStringLiteral("restore"), install = QStringLiteral("install"), update = QStringLiteral("update");
+                      health = QStringLiteral("health"), restore = QStringLiteral("restore"), install = QStringLiteral("install"), update = QStringLiteral("update"),
+                      fix = QStringLiteral("fix");
         QCOMPARE(waysOn(QStringLiteral("my disk is full"), {space}), (QStringList{space, tidy, apps}));
-        QCOMPARE(waysOn(QStringLiteral("no sound since the update"), {health}), (QStringList{health, changes}));
-        QCOMPARE(waysOn(QStringLiteral("it worked yesterday"), {}), (QStringList{changes, health}));
-        QCOMPARE(waysOn(QStringLiteral("my wifi won\u2019t connect"), {}), (QStringList{changes, health}));
-        QCOMPARE(waysOn(QStringLiteral("the update broke my desktop, go back to before"), {restore}), (QStringList{restore, changes, health}));
+        QCOMPARE(waysOn(QStringLiteral("no sound since the update"), {health}), (QStringList{health, fix, changes}));
+        QCOMPARE(waysOn(QStringLiteral("it worked yesterday"), {}), (QStringList{fix, changes, health}));
+        QCOMPARE(waysOn(QStringLiteral("my wifi won\u2019t connect"), {}), (QStringList{fix, changes, health}));
+        QCOMPARE(waysOn(QStringLiteral("the update broke my desktop, go back to before"), {restore}), (QStringList{restore, changes, fix}));
         QCOMPARE(waysOn(QStringLiteral("update everything"), {update}), QStringList{update});
         QCOMPARE(waysOn(QStringLiteral("install krita"), {install}), QStringList{install});
         QCOMPARE(waysOn(QStringLiteral("how do I take a screenshot"), {}), QStringList());

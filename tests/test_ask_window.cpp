@@ -369,7 +369,7 @@ private Q_SLOTS:
         Desk d;
         const QString big = QStringLiteral("The biggest is lake-photos.zip, 2 GB. I can't tell if you still need it.");
         d.engine.turns = {called({move("*.zip", "Downloads", "Documents/Old")}), called({{QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Move")}, {QStringLiteral("found"), big}}}})};
-        d.type(QStringLiteral("I need the space"));
+        d.type(QStringLiteral("Put the zips away somewhere"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.words().contains(big));
         QVERIFY(d.words().contains(QStringLiteral("What Ask makes of it")));

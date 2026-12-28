@@ -96,7 +96,8 @@ and A question about this computer is answered, not refused):
 6. A Helper is named by its id, and goes under the answer. An answer is never
    the end: `helpers` lists every Helper that is a way on from it, three at
    most, the one it named first (`waysOn` in `src/desk/FrontDesk.cpp`), so a
-   person picks how to solve it. `talk`, Talk it through, comes last: it opens
+   person picks how to solve it. Where something went wrong, Fix a problem is
+   among them. `talk`, Talk it through, comes last: it opens
    the conversation with Core (`AGENT.md`) on the same words, and that is what
    keeps going. A question the safety check answered lists nothing.
 7. Where the person's apps describe tools (`BROKER.md`, Tools), the model

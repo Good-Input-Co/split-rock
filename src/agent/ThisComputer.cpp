@@ -77,8 +77,19 @@ struct Helper {
 constexpr Helper Helpers[] = {
     {"update", "update", "Check for updates"}, {"space", "space", "Free up space"},      {"install", "install", "Install an app"},
     {"uninstall", "install", "Remove an app"}, {"tidy", "tidy", "Tidy up Downloads"},    {"health", "health", "Health check"},
-    {"changes", "changes", "What changed"},    {"restore", "restore", "Restore points"},
+    {"changes", "changes", "What changed"},    {"restore", "restore", "Restore points"},   {"fix", "fix", "Fix a problem"},
 };
+
+// What the model may look at when something doesn't work. Updates and one part
+// of the system aren't here: every repair of theirs takes the password, so they
+// are Fix a problem's.
+const QStringList &faultAreas()
+{
+    static const QStringList areas{QStringLiteral("sound"),   QStringLiteral("network"), QStringLiteral("bluetooth"), QStringLiteral("printing"),
+                                   QStringLiteral("screens"), QStringLiteral("desktop"), QStringLiteral("files"),     QStringLiteral("cards"),
+                                   QStringLiteral("apps"),    QStringLiteral("starts")};
+    return areas;
+}
 
 // Nothing runs that couldn't be written down first.
 const QString NotWritten = QStringLiteral("It couldn't be written down first, so it wasn't made.");
@@ -121,6 +132,8 @@ QStringList Eyes::offers() const
                  QStringLiteral("layouts_list"), QStringLiteral("layouts_open"), QStringLiteral("helper_open")};
     if (!m_setup.program.isEmpty())
         here += {QStringLiteral("health_check"), QStringLiteral("space_look"), QStringLiteral("updates_look")};
+    if (QFileInfo(m_setup.mend.value(0)).isExecutable())
+        here += {QStringLiteral("fault_look"), QStringLiteral("repair_make")};
     // Notes, where it is and describes its tools.
     if (there(QStringLiteral("io.github.carlsonjm.gooseberry")) && there(QLatin1String(BrokerPlace.service))) {
         tools::Capabilities capabilities;
@@ -230,6 +243,64 @@ void Eyes::notes(const QString &tool, const QVariantMap &args, const std::functi
 
 void Eyes::helperLook(const QStringList &arguments, const std::function<void(const QByteArray &)> &done)
 {
+    run(m_setup.program, arguments, done);
+}
+
+void Eyes::fault(const QString &area, const std::function<void(const Repairs::Look &)> &done)
+{
+    // A look asks programs that may be what hangs, so all of it is ended.
+    run(QStringLiteral("timeout"), QStringList{QStringLiteral("--kill-after=5"), QStringLiteral("60")} + m_setup.mend + QStringList{QStringLiteral("look"), area},
+        [area, done](const QByteArray &printed) { done(Repairs::read(area, QString::fromUtf8(printed))); });
+}
+
+QStringList Eyes::repairNames(const QVariantMap &args)
+{
+    const QString of = args.value(QStringLiteral("of")).toString().trimmed();
+    return of.isEmpty() ? QStringList() : QStringList{of};
+}
+
+QString Eyes::repairInWords(const QString &repair, const QStringList &names)
+{
+    QString words = Repairs::would(repair, names);
+    if (words.endsWith(QLatin1Char('.')))
+        words.chop(1);
+    return words;
+}
+
+QJsonValue Eyes::faultInWords(const Repairs::Look &look)
+{
+    if (!look.whole)
+        return no(QStringLiteral("That couldn't be looked at just now."));
+    QJsonArray wrong, fits, password;
+    for (const Repairs::Problem &problem : look.problems)
+        wrong.append(problem.advice.isEmpty() ? problem.words : problem.words + QStringLiteral(" What the person can do: ") + problem.advice);
+    for (const Repairs::Offer &offer : look.offers) {
+        const Repairs::Repair *repair = Repairs::find(offer.repair);
+        if (!repair || offer.names.size() > 1)
+            continue;
+        const QString does = repairInWords(offer.repair, offer.names);
+        if (repair->admin) {
+            password.append(does);
+            continue;
+        }
+        QJsonObject one{{QStringLiteral("repair"), offer.repair}};
+        if (!offer.names.isEmpty())
+            one.insert(QStringLiteral("of"), offer.names.first());
+        one.insert(QStringLiteral("does"), does);
+        fits.append(one);
+    }
+    QJsonObject told{{QStringLiteral("wrong"), wrong.isEmpty() ? QJsonValue(QStringLiteral("Nothing that Core can see.")) : QJsonValue(wrong)}};
+    if (!look.facts.isEmpty())
+        told.insert(QStringLiteral("also"), QJsonArray::fromStringList(look.facts));
+    if (!fits.isEmpty())
+        told.insert(QStringLiteral("repairs for repair_make, the likeliest first"), fits);
+    if (!password.isEmpty())
+        told.insert(QStringLiteral("repairs that need the password, so only in the window helper_open opens with fix, about %1").arg(look.area), password);
+    return told;
+}
+
+void Eyes::run(const QString &program, const QStringList &arguments, const std::function<void(const QByteArray &)> &done)
+{
     auto *process = new QProcess(this);
     auto *limit = new QTimer(process);
     limit->setSingleShot(true);
@@ -247,7 +318,7 @@ void Eyes::helperLook(const QStringList &arguments, const std::function<void(con
     // What a look says of its own troubles isn't the model's to read.
     process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
     limit->start(160000);
-    process->start(m_setup.program, arguments, QIODevice::ReadOnly);
+    process->start(program, arguments, QIODevice::ReadOnly);
 }
 
 QJsonValue Eyes::overview(const QVariant &sees) const
@@ -381,6 +452,13 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
         });
     } else if (tool == QLatin1String("settings_look")) {
         done(QJsonObject::fromVariantMap(m_changes.look(args.value(QStringLiteral("area")).toString())));
+    } else if (tool == QLatin1String("fault_look")) {
+        const QString area = args.value(QStringLiteral("area")).toString();
+        if (!faultAreas().contains(area)) {
+            done(no(QStringLiteral("There is no such area.")));
+            return;
+        }
+        fault(area, [done](const Repairs::Look &look) { done(faultInWords(look)); });
     } else if (tool == QLatin1String("files_list")) {
         done(QJsonObject::fromVariantMap(m_changes.files(args.value(QStringLiteral("folder")).toString())));
     } else if (tool == QLatin1String("apps_find")) {
@@ -487,6 +565,30 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
         });
         return;
     }
+    if (tool == QLatin1String("repair_make")) {
+        const Repairs::Repair *repair = Repairs::find(arg("repair"));
+        const QStringList names = repairNames(args);
+        if (!repair || !faultAreas().contains(repair->area)) {
+            done(refuse(QStringLiteral("There is no such repair. Use a name fault_look gave.")));
+            return;
+        }
+        // Whoever types the password sees what it is for, in a window that says
+        // so, and never as one row of a plan a model made.
+        if (repair->admin) {
+            done(refuse(QStringLiteral("That repair needs the password, so the person makes it themselves: call helper_open with fix, about %1.").arg(repair->area)));
+            return;
+        }
+        // Only what fits what is wrong here now.
+        fault(repair->area, [id = repair->id, area = repair->area, names, tool, args, done](const Repairs::Look &look) {
+            if (!look.whole)
+                done(refuse(QStringLiteral("That couldn't be looked at just now, so nothing can be repaired from here.")));
+            else if (!look.offered(id, names))
+                done(refuse(QStringLiteral("That repair doesn't fit what is wrong here. Call fault_look with %1 for the ones that do.").arg(area)));
+            else
+                done({{}, {}, {tool, args, repairInWords(id, names), {}}});
+        });
+        return;
+    }
     if (tool == QLatin1String("notes_create")) {
         const QString text = arg("text").trimmed();
         if (text.isEmpty()) {
@@ -532,9 +634,10 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
                 return;
             }
             const QString name = QLatin1String(helper.name);
-            done({{}, {}, {tool, args, apps ? QStringLiteral("Open %1, for %2").arg(name, app) : QStringLiteral("Open %1").arg(name),
+            const bool asks = apps || (id == QLatin1String("fix") && !app.isEmpty());
+            done({{}, {}, {tool, args, asks ? QStringLiteral("Open %1, for %2").arg(name, app) : QStringLiteral("Open %1").arg(name),
                            {{QStringLiteral("opens"), QLatin1String(helper.opens)},
-                            {QStringLiteral("query"), !apps ? QString() : id == QLatin1String("uninstall") ? QStringLiteral("uninstall ") + app : app}}}});
+                            {QStringLiteral("query"), !asks ? QString() : id == QLatin1String("uninstall") ? QStringLiteral("uninstall ") + app : app}}}});
             return;
         }
     }
@@ -586,6 +689,44 @@ void ThisComputersHands::run(const ChangeProposal &change, const Mark &mark, con
     }
 }
 
+void ThisComputersHands::repair(const Step &step, const Mark &mark, const std::function<void(const Made &)> &done)
+{
+    const auto failed = [done](const QString &why) { done({QStringLiteral("failed"), why, {}}); };
+    const Repairs::Repair *repair = Repairs::find(step.args.value(QStringLiteral("repair")).toString());
+    const QStringList names = Eyes::repairNames(step.args);
+    // Exactly what the person read, and never one that asks for the password.
+    if (!repair || repair->admin || Eyes::repairInWords(repair->id, names) != step.words) {
+        failed(QStringLiteral("It isn't the repair you were shown, so it wasn't made."));
+        return;
+    }
+    if (!m_repairs) {
+        m_repairs = new Repairs(this);
+        m_repairs->setMend(m_eyes->mend());
+        // Beside the other changes made here, with the time a repair may take.
+        auto *runner = new ChangeRunner(m_runner->store(), m_repairs);
+        runner->setTimeLimit(20 * 60 * 1000);
+        m_repairs->setRunner(runner);
+    }
+    if (m_made || m_undone || m_runner->busy() || m_repairs->busy()) {
+        failed(QStringLiteral("Another change is still being made."));
+        return;
+    }
+    if (!mark(QStringLiteral("repair"))) {
+        failed(NotWritten);
+        return;
+    }
+    // It looks again itself, and refuses one that no longer fits. What it says
+    // at the end is the only word on whether it helped.
+    const auto made = [done](const Repairs::Outcome &outcome) {
+        const bool fell = outcome.verdict == Repairs::Verdict::Partly || outcome.verdict == Repairs::Verdict::DidntHelp;
+        done({outcome.verdict == Repairs::Verdict::NotMade ? QStringLiteral("failed") : QStringLiteral("done"), outcome.said,
+              outcome.canPutBack ? outcome.change : QString(), fell});
+    };
+    QString why;
+    if (!m_repairs->make(repair->id, names, made, &why))
+        failed(why);
+}
+
 void ThisComputersHands::make(const Step &step, const QString &asked, const Mark &mark, const std::function<void(const Made &)> &done)
 {
     const auto arg = [&step](const char *name) { return step.args.value(QLatin1String(name)).toString(); };
@@ -627,6 +768,10 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const Mark
             }
             done(made);
         });
+        return;
+    }
+    if (step.tool == QLatin1String("repair_make")) {
+        repair(step, mark, done);
         return;
     }
     if (const QString id = held("core"); step.tool == QLatin1String("history_put_back") && !id.isEmpty()) {
@@ -812,6 +957,10 @@ void ThisComputersHands::settleNow(const Step &step, const QString &ref, const s
         });
         return;
     }
+    if (step.tool == QLatin1String("repair_make")) {
+        done(unsure(QStringLiteral("Fix a problem shows how it is now.")));
+        return;
+    }
     if (step.tool == QLatin1String("notes_create")) {
         settleNote(step.args.value(QStringLiteral("text")).toString().trimmed(), done);
         return;
@@ -900,7 +1049,7 @@ void ThisComputersHands::putBack(const QString &change, const std::function<void
         });
         return;
     }
-    if (m_made || m_undone || m_runner->busy()) {
+    if (m_made || m_undone || m_runner->busy() || (m_repairs && m_repairs->busy())) {
         done(QStringLiteral("Another change is still being made."));
         return;
     }

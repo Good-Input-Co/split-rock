@@ -202,7 +202,7 @@ QStringList waysOn(const QString &question, const QStringList &named)
     else if (first == QLatin1String("changes"))
         add({"restore"});
     if (first != QLatin1String("space") && first != QLatin1String("tidy") && first != QLatin1String("install") && wrong.match(question).hasMatch())
-        add({"changes", "health"});
+        add({"fix", "changes", "health"});
     // Rows to choose from, not a list to read.
     return ways.mid(0, std::max<qsizetype>(3, named.size()));
 }

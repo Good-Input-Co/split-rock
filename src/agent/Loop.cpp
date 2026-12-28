@@ -28,6 +28,7 @@ How you talk:
 How you work:
 1. Look first. Never state a fact about this computer, its files or notes that a tool or this conversation did not give you.
    When something is wrong or feels off, first look for a change that fits what they describe, from just before it began. A setting or a screen that changed is felt at once; updates seldom are. Name that one. Leave out problems that have nothing to do with it.
+   When something doesn't work, such as sound, Wi-Fi or a screen, look with fault_look, and offer the first repair it names with repair_make. One repair at a time: Core says after whether it helped.
 2. If what they want could mean different things and a wrong guess would matter, say what you found and ask one short question with ask_person. If one guess is plainly the likely one, make it. If the answer turns on something only they know, such as how long their drive is, ask that instead of assuming.
 3. To change something, call the tools that change things, one call for each change. Nothing happens yet: each joins the plan. Then call show_plan once, and give it what you found. That is how you ask: never ask "should I?" or say you could. The person says yes or no, or tells you what to change. A plan from earlier in the conversation is gone: add its changes again if they still want them.
 4. Read what Core says happened. If a step failed, look again, and try another way once with a new plan, or say plainly what was and was not done.
@@ -294,6 +295,12 @@ QString misfit(const QString &ask, const QString &lately, const Step &step)
         if (!stay.isEmpty())
             return QStringLiteral("The person said to leave %1 where it is. Call files_move again with that in except.").arg(stay.mid(0, 10).join(QStringLiteral(", ")));
     }
+    // Tidying was asked for as well as room, or it wasn't.
+    static const QRegularExpression room(QStringLiteral("\\b(space|room|storage|full)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tidies(QStringLiteral("\\b(move|put|tid(y|ier)|sort|organi[sz]e|folder)\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (step.tool == QLatin1String("files_move") && room.match(lately).hasMatch() && !tidies.match(lately).hasMatch())
+        return QStringLiteral("Moving files gives no space back: they stay on the same drive. Say which are the biggest and how big, and that "
+                              "you can't tell whether they still need them. Only they can delete a file, in Files.");
     const QSet<QString> asked = wordsOf(wanted);
     const auto fits = [&asked](const QString &text) { return (wordsOf(text) & asked).size(); };
     if (step.tool == QLatin1String("files_move")) {
@@ -413,6 +420,15 @@ QString Loop::lookInWords(const QString &tool, const QVariantMap &args)
             {QStringLiteral("services"), QStringLiteral("background services")}};
         return QStringLiteral("Settings: %1").arg(areas.value(args.value(QStringLiteral("area")).toString()));
     }
+    if (tool == QLatin1String("fault_look")) {
+        static const QHash<QString, QString> areas{
+            {QStringLiteral("sound"), QStringLiteral("sound")}, {QStringLiteral("network"), QStringLiteral("Wi-Fi and the network")},
+            {QStringLiteral("bluetooth"), QStringLiteral("Bluetooth")}, {QStringLiteral("printing"), QStringLiteral("printing")},
+            {QStringLiteral("screens"), QStringLiteral("the screens")}, {QStringLiteral("desktop"), QStringLiteral("the panels and the desktop")},
+            {QStringLiteral("files"), QStringLiteral("Open and Save windows, and file search")}, {QStringLiteral("cards"), QStringLiteral("Shuffle's cards")},
+            {QStringLiteral("apps"), QStringLiteral("your apps from Flathub")}, {QStringLiteral("starts"), QStringLiteral("what starts at sign-in")}};
+        return QStringLiteral("What's wrong with %1").arg(areas.value(args.value(QStringLiteral("area")).toString()));
+    }
     if (tool == QLatin1String("files_list"))
         return QStringLiteral("The names of the files in %1").arg(args.value(QStringLiteral("folder")).toString());
     return looks.value(tool, tool);
@@ -432,6 +448,8 @@ QString Loop::inWords(const Step &step)
         words = QStringLiteral("move ") + arg("match") + QStringLiteral(" from ") + arg("from") + QStringLiteral(" to ") + arg("to");
     else if (step.tool == QLatin1String("notes_create"))
         words = QStringLiteral("save a note");
+    else if (step.tool == QLatin1String("repair_make"))
+        words = QStringLiteral("make a repair");
     else if (step.tool == QLatin1String("layouts_open"))
         words = QStringLiteral("open the layout ") + arg("name");
     else if (step.tool == QLatin1String("helper_open"))
@@ -1199,6 +1217,8 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
         if (went.went == QLatin1String("done")) {
             line(went.went, inWords(step), went.says);
             done = true;
+            // Made, and yet not what the person was after.
+            whole = whole && !went.fell;
         }
     }
     for (const auto &[step, went] : std::as_const(m_made)) {

@@ -125,6 +125,7 @@ in the window as it happens.
 | This computer | The model, memory and system, and what Core sees now: drive, updates, health, battery |
 | What changed | Core's History, up to 30 lines |
 | Health check, drive, updates | What those Helpers' own looks print. The updates look fetches the lists of updates, as the Helper does |
+| Something that doesn't work | What the look at that area found wrong, and the repairs that fit it (`REPAIRS.md`). Updates, and one part of the system, are Fix a problem's |
 | Settings | Four areas and the names each can be given |
 | Files in a folder | Names, sizes and dates, in the person's own folders. Never what is in a file, a hidden folder, or a link out of the home folder |
 | Apps | The names in the app menu |
@@ -145,12 +146,21 @@ so that "put all that in a note" isn't the computer.
 | --- | --- | --- |
 | A setting | Light or dark, the pointer's look and size, what opens at sign-in, the power profile | From the window, or What changed |
 | Moving files | By name or pattern, leaving out those named, up to 100, between the person's own folders. Never replaces a file, and never renames one | The same |
+| A repair | One by its name from `REPAIRS.md`, and only one the look just offered. The row says what it does and its way back. It is looked at again before and after, and Core says whether it helped | From the window, where the repair has a way back |
 | A new note | Shown whole in the plan | In Notes |
 | Putting back an earlier change | One Core made, as the person, or a setting it found changed, through its own `PutBack` (`CORE.md`). One that needs a password goes back from What changed | The same |
 | Opening a layout, or a Helper | Installing, removing, updating and clearing space stay with the Helpers, each with its own yes | |
 
 The model reads what a look found as plain lines, never as JSON, and the
 person's words after them: a small model answers what it read last.
+
+A repair that needs the password is never a step. The model can only open Fix
+a problem at it, where the person sees what the password is for. One that was
+made and didn't help is told as that: the job ends as `partly_done`, and the
+model adds no words of its own.
+
+Moving files makes no room, so where the person asked for room and not for
+tidying, a move is sent back to the model once.
 
 The list is `src/agent/tools.json`, built into the program, so no file on the
 computer can add to it. A name or a value that isn't on it, or that this

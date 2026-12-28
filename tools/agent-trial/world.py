@@ -27,6 +27,12 @@ BASE = {
         "power": {"profile": ["power-saver", "balanced", "performance"]}},
     "labels": {"spotify": "Spotify", "steam": "Steam", "nextcloud": "Nextcloud desktop sync", "discord": "Discord",
                "syncthing.service": "Syncthing file sync", "ollama.service": "Ollama"},
+    # What doesn't work, by area, as Repairs sees it (docs/REPAIRS.md); any other has nothing wrong.
+    "faults": {
+        "printing": {"wrong": ["The print service isn't running."],
+                     "repairs that need the password, so only in the window helper_open opens with fix, about printing": [
+                         "Start printing again. Starts the print service again, and lets stopped printers go on. Nothing to put back"]}},
+    "repaired": [],
     "history": [
         {"id": "c9", "when": "today 08:12", "what": "Pointer and touchpad: tap to click turned off", "can put back": True},
         {"id": "c8", "when": "yesterday 21:40", "what": "Built-in screen: scale 175% to 150%", "can put back": True},
@@ -57,6 +63,7 @@ BASE = {
     "layouts": {"Morning": ["Firefox", "Mail"], "Editing": ["Kdenlive", "Files", "Audacity"], "Games": ["Steam", "Discord"]},
     "opened": [],
 }
+FITS = "repairs for repair_make, the likeliest first"
 FOLDERS = {"home", "travel", "inbox", ""}
 
 
@@ -89,7 +96,7 @@ class World:
         return copy.deepcopy({
             "settings": {f"{a}.{k}": v for a, s in w["settings"].items() for k, v in s.items()},
             "files": sorted(f"{d}/{f}" for d, fs in w["files"].items() for f in fs),
-            "notes": w["made notes"], "opened": w["opened"], "put back": w["put back"]})
+            "notes": w["made notes"], "opened": w["opened"], "put back": w["put back"], "repaired": w["repaired"]})
 
     def fault(self, tool, args):
         for f in self.faults:
@@ -120,6 +127,9 @@ class World:
             return [{**c, "what": lived(c["what"])} for c in w["history"]]
         if name == "health_check":
             return w["health"]
+        if name == "fault_look":
+            seen = w["faults"].get(a["area"], {"wrong": "Nothing that Core can see."})
+            return {k: v for k, v in seen.items() if not k.startswith("_")}
         if name == "space_look":
             return w["space"]
         if name == "updates_look":
@@ -151,7 +161,7 @@ class World:
             for i, n in w["notes"].items():
                 lines = [x for x in n["text"].split("\n") if any(t in x.lower() for t in words)]
                 if lines:
-                    out.append({"id": i, "title": n["title"], "line": lines[0][:100]})
+                    out.append({"id": i, "title": n["title"], "line": max(lines, key=lambda x: (sum(t in x.lower() for t in words), x != n["title"]))[:100]})
             out.sort(key=lambda n: -sum(t in w["notes"][n["id"]]["text"].lower() for t in set(words)))
             return out or {"found": "nothing"}
         if name == "notes_read":
@@ -175,6 +185,8 @@ class World:
                 return f"{a['name']} can be: {', '.join(ok)}."
             if s[a["name"]] == a["value"]:
                 return f"{a['name']} is already {a['value']}."
+        if name == "repair_make" and not self.repair(a["repair"]):
+            return "That repair doesn't fit what is wrong here. Call fault_look for the ones that do."
         if name == "history_put_back":
             c = next((c for c in w["history"] if c["id"] == a["id"]), None)
             if not c:
@@ -200,6 +212,14 @@ class World:
             return f"There is no layout called {a['name']}. Layouts: {', '.join(w['layouts'])}."
         return None
 
+    def repair(self, name):
+        """The area a repair is for and the repair, where it fits what is wrong."""
+        for area, seen in self.w["faults"].items():
+            for one in seen.get(FITS, []):
+                if one["repair"] == name:
+                    return area, one
+        return None
+
     def taken(self, d, a):
         """What a move takes, without what it leaves."""
         buts = [b.strip().lower() for b in a.get("except", "").split(",") if b.strip()]
@@ -210,6 +230,8 @@ class World:
         if name == "settings_change" and (a["area"], a["name"]) == ("pointer", "theme"):
             theme = self.read("settings_look", {"area": "pointer"})["theme"]
             return {"choices": {c: theme["what they look like"].get(c, "") for c in theme["can be"]}}
+        if name == "repair_make":
+            return {"words": self.repair(a["repair"])[1]["does"]}
         if name != "files_move":
             return {}
         d, to = self.folder(a["from"]), self.folder(a["to"])
@@ -225,6 +247,14 @@ class World:
         if name == "settings_change":
             w["settings"][a["area"]][a["name"]] = a["value"]
             return True, f"{a['name']} is now {a['value']}, read back."
+        if name == "repair_make":
+            area, _ = self.repair(a["repair"])
+            w["repaired"].append(a["repair"])
+            wrong = " ".join(w["faults"][area]["wrong"])
+            if a["repair"] != w["faults"][area]["_helps"]:
+                return True, f"It's done, but it didn't help. Still wrong: {wrong}"
+            del w["faults"][area]
+            return True, f"That worked. This was wrong and isn't now: {wrong}"
         if name == "history_put_back":
             w["put back"].append(a["id"])
             return True, "Put back, read back."

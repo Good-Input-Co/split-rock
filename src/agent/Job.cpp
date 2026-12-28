@@ -24,6 +24,7 @@ QString kindOf(const QString &tool)
     static const QHash<QString, QString> kinds{{QStringLiteral("settings_change"), QStringLiteral("change")},
                                                {QStringLiteral("files_move"), QStringLiteral("change")},
                                                {QStringLiteral("history_put_back"), QStringLiteral("back")},
+                                               {QStringLiteral("repair_make"), QStringLiteral("repair")},
                                                {QStringLiteral("notes_create"), QStringLiteral("note")},
                                                {QStringLiteral("layouts_open"), QStringLiteral("open")},
                                                {QStringLiteral("helper_open"), QStringLiteral("window")}};

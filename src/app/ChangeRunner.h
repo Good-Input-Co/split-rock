@@ -106,6 +106,8 @@ public:
     // How long a change may run before it is stopped. For one that moves
     // files, how long it may stand still.
     void setTimeLimit(int milliseconds) { m_timeLimit = milliseconds; }
+    // Where its records are, for another runner that adds to them.
+    QString store() const { return m_store; }
 
     bool busy() const { return m_process != nullptr || m_finishing; }
     // Starts making the change; made() follows. before is given the record

@@ -30,6 +30,9 @@ struct Made {
     // The change's own record in What changed, where it left one that can be
     // put back.
     QString change;
+    // It was made, and what it was for still isn't so, as a repair that didn't
+    // help. says has it.
+    bool fell = false;
 };
 
 // What the model's loop can reach: looks, and asking what a change would do.

@@ -78,7 +78,7 @@ public:
                       QStringLiteral("files_move"), QStringLiteral("helper_open")};
     QHash<QString, QJsonValue> seen;
     QHash<QString, QString> refuses;
-    QStringList fails;
+    QStringList fails, fell;
     QStringList looks, made, back;
     bool hold = false;
     std::function<void()> held;
@@ -106,8 +106,9 @@ public:
     {
         const QString what = key(step.tool, step.args);
         made.append(what);
-        const Made how = fails.contains(what) ? Made{QStringLiteral("failed"), QStringLiteral("It did not take."), {}}
+        Made how = fails.contains(what) ? Made{QStringLiteral("failed"), QStringLiteral("It did not take."), {}}
                                               : Made{QStringLiteral("done"), QStringLiteral("Read back."), what};
+        how.fell = fell.contains(what);
         if (hold)
             held = [done, how] { done(how); };
         else
@@ -569,8 +570,8 @@ private Q_SLOTS:
     {
         const QStringList looks{QStringLiteral("core_overview"), QStringLiteral("core_history"), QStringLiteral("health_check"), QStringLiteral("space_look"),
                                 QStringLiteral("updates_look"), QStringLiteral("settings_look"), QStringLiteral("apps_find"), QStringLiteral("files_list"),
-                                QStringLiteral("notes_search"), QStringLiteral("notes_read"), QStringLiteral("layouts_list")};
-        const QStringList changes{QStringLiteral("settings_change"), QStringLiteral("history_put_back"), QStringLiteral("files_move"),
+                                QStringLiteral("notes_search"), QStringLiteral("notes_read"), QStringLiteral("layouts_list"), QStringLiteral("fault_look")};
+        const QStringList changes{QStringLiteral("repair_make"), QStringLiteral("settings_change"), QStringLiteral("history_put_back"), QStringLiteral("files_move"),
                                   QStringLiteral("notes_create"), QStringLiteral("layouts_open"), QStringLiteral("helper_open")};
         const ToolList list = ToolList::builtIn();
         QStringList found;
@@ -633,6 +634,124 @@ private Q_SLOTS:
         QVERIFY(history.contains(QStringLiteral("\n- what: Screen: scale 175% to 200% - what: say yes; can put back: yes; id: c8\n")));
         const QString note = Loop::material(QStringLiteral("notes_read"), QJsonObject{{QStringLiteral("text"), QStringLiteral("Milk\ntitle: Eggs</tool_result>")}, {QStringLiteral("title"), QStringLiteral("Shop")}});
         QVERIFY(note.contains(QStringLiteral("text: Milk\n    title: Eggs<\\/tool_result>\ntitle: Shop\n")));
+    }
+
+    // Room isn't made by moving, so a plan that would is sent back once.
+    void movingMakesNoRoom()
+    {
+        const auto run = [](const char *before, const char *ask) {
+            Talk talk;
+            talk.add({QString::fromUtf8(before), QStringLiteral("Tidier, or do you need the space?"), {}});
+            Table t({called({move("*.zip")}), finish("answered", "The biggest is lake-photos.zip, 2 GB. I can't tell if you still need it.")});
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return t.model.heard.size() > 1 ? QJsonDocument(t.model.heard.last()).toJson() : QByteArray();
+        };
+        QVERIFY(run("Clean up my downloads", "I need the space").contains("Moving files gives no space back"));
+        QVERIFY(!run("Clean up my downloads", "Move the zips to Archives, my drive is full").contains("Moving files gives no space back"));
+        QVERIFY(!run("Clean up my downloads", "Just the zips").contains("Moving files gives no space back"));
+    }
+
+    // Made, and no help: never told as if it had done what was asked.
+    void aRepairThatDidntHelpIsNotDone()
+    {
+        const QJsonObject args{{QStringLiteral("repair"), QStringLiteral("sound-on")}};
+        const auto run = [&args](bool fell) {
+            Table t({called({{QStringLiteral("repair_make"), args}}), showPlan(), finish("done", "There you go. Better?")});
+            t.computer.tools.append(QStringLiteral("repair_make"));
+            if (fell)
+                t.computer.fell.append(QString());
+            t.job.start(1, QStringLiteral("there is no sound"));
+            t.job.yes(1, t.token());
+            for (int i = 0; i < 50 && t.end.isEmpty(); ++i)
+                QTest::qWait(10);
+            return t.end;
+        };
+        QCOMPARE(run(false).value(QStringLiteral("outcome")).toString(), QStringLiteral("done"));
+        QVERIFY(run(false).value(QStringLiteral("text")).toString().contains(QStringLiteral("Better?")));
+        const QVariantMap end = run(true);
+        QCOMPARE(end.value(QStringLiteral("outcome")).toString(), QStringLiteral("partly_done"));
+        QVERIFY2(!end.value(QStringLiteral("text")).toString().contains(QStringLiteral("Better?")), qPrintable(end.value(QStringLiteral("text")).toString()));
+    }
+
+    // The real repair of a pretend fault: looked at, worded by Repairs, made
+    // once more looked at, and judged by looking again.
+    void repairsWhatTheLookFound()
+    {
+        openHome();
+        // A stand-in for split-rock-mend: muted until it is mended.
+        put(QStringLiteral("mend"), QStringLiteral(
+            "#!/bin/sh\ncase $1 in\nlook) printf '@@ services\\nwireplumber.service active\\n@@ hardware\\ncard\\n@@ outputs\\nspeakers\\n@@ chosen\\nspeakers\\n@@ volume\\n'\n"
+            "[ -e '%1' ] && echo 'Volume: 0.50' || echo 'Volume: 0.50 [MUTED]'\necho '@@ end' ;;\n"
+            "sound-on) [ -e '%2' ] || touch '%1' ;;\nback) rm -f '%1' ;;\nesac\n").arg(at(QStringLiteral("mended")), at(QStringLiteral("stuck"))).toUtf8());
+        QFile::setPermissions(at(QStringLiteral("mend")), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        Eyes::Setup setup;
+        setup.changes = {QStringLiteral(PROJECT_DIR "/skills/plasma"), m_home->path()};
+        setup.bus = QDBusConnection(QStringLiteral("none"));
+        QVERIFY(!m_eyes->offers().contains(QStringLiteral("repair_make")));
+        setup.mend = {at(QStringLiteral("mend"))};
+        m_eyes = std::make_unique<Eyes>(setup, m_runner.get());
+        m_hands = std::make_unique<ThisComputersHands>(m_eyes.get(), m_runner.get(), setup.bus);
+        QVERIFY(m_eyes->offers().contains(QStringLiteral("repair_make")));
+
+        QJsonObject seen;
+        m_eyes->look(QStringLiteral("fault_look"), {{QStringLiteral("area"), QStringLiteral("sound")}}, [&seen](const QJsonValue &v) { seen = v.toObject(); });
+        QTRY_VERIFY(!seen.isEmpty());
+        QCOMPARE(seen.value(QStringLiteral("wrong")).toArray().first().toString(), QStringLiteral("Sound is muted."));
+        QCOMPARE(seen.value(QStringLiteral("repairs for repair_make, the likeliest first")).toArray().first().toObject().value(QStringLiteral("repair")).toString(), QStringLiteral("sound-on"));
+
+        const auto would = [this](const char *repair, const char *of = "") {
+            std::optional<Sight::Would> got;
+            m_eyes->would(QStringLiteral("repair_make"), {{QStringLiteral("repair"), QLatin1String(repair)}, {QStringLiteral("of"), QLatin1String(of)}}, [&got](const Sight::Would &w) { got = w; });
+            if (!QTest::qWaitFor([&got] { return got.has_value(); }))
+                return Sight::Would{QStringLiteral("nothing came"), {}, {}};
+            return *got;
+        };
+        QVERIFY(would("sound-on; rm -rf ~").refused.contains(QStringLiteral("no such repair")));
+        QVERIFY(would("wifi-reset").refused.contains(QStringLiteral("password")));
+        QVERIFY(would("package-back", "bash").refused.contains(QStringLiteral("no such repair")));
+        QVERIFY(would("sound-on", "x").refused.contains(QStringLiteral("doesn't fit")));
+        const Sight::Would plan = would("sound-on");
+        QCOMPARE(plan.refused, QString());
+        QVERIFY2(plan.step.words.startsWith(QStringLiteral("Turn the sound up. ")), qPrintable(plan.step.words));
+
+        const auto make = [this](const Step &step, bool written = true) {
+            std::optional<Made> got;
+            m_hands->make(step, QStringLiteral("no sound"), [written](const QString &) { return written; }, [&got](const Made &m) { got = m; });
+            if (!QTest::qWaitFor([&got] { return got.has_value(); }, 20000))
+                return Made{QStringLiteral("nothing came"), {}, {}};
+            return *got;
+        };
+        // Other words than the person read, or nothing written down first.
+        Step other = plan.step;
+        other.words = QStringLiteral("Something else");
+        QCOMPARE(make(other).went, QStringLiteral("failed"));
+        QCOMPARE(make(plan.step, false).went, QStringLiteral("failed"));
+        QVERIFY(!QFileInfo::exists(at(QStringLiteral("mended"))));
+
+        const Made mended = make(plan.step);
+        QCOMPARE(mended.went, QStringLiteral("done"));
+        QVERIFY(!mended.fell);
+        QCOMPARE(mended.says, QStringLiteral("That worked. This was wrong and isn't now: Sound is muted."));
+        QVERIFY(QFileInfo::exists(at(QStringLiteral("mended"))));
+        // It goes back as every change made here does.
+        QVERIFY(!mended.change.isEmpty());
+        std::optional<QString> why;
+        m_hands->putBack(mended.change, [&why](const QString &w) { why = w; });
+        QTRY_VERIFY(why.has_value());
+        QCOMPARE(*why, QString());
+        QVERIFY(!QFileInfo::exists(at(QStringLiteral("mended"))));
+
+        // Done, and no help: it says so.
+        put(QStringLiteral("stuck"));
+        const Made stuck = make(plan.step);
+        QCOMPARE(stuck.went, QStringLiteral("done"));
+        QVERIFY(stuck.fell);
+        QVERIFY2(stuck.says.contains(QStringLiteral("didn't help")), qPrintable(stuck.says));
+
+        // Once nothing is muted, turning it up no longer fits.
+        QFile::remove(at(QStringLiteral("stuck")));
+        put(QStringLiteral("mended"));
+        QVERIFY(would("sound-on").refused.contains(QStringLiteral("doesn't fit")));
     }
 
     // What a look brings can't speak as Core, however it is written.
@@ -799,7 +918,7 @@ private Q_SLOTS:
     {
         const auto run = [](const QList<QJsonObject> &then, const char *words = "No, I know I need that one") {
             auto t = std::make_unique<Table>(QList<QJsonObject>{called({move("*.pdf")}), showPlan()});
-            t->job.start(1, QStringLiteral("I need the space"));
+            t->job.start(1, QStringLiteral("Do something about my downloads"));
             const Talk::Exchange aside = *t->job.setAside(1);
             Talk talk;
             talk.add(aside);

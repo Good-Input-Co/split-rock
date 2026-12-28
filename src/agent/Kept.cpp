@@ -47,7 +47,8 @@ QJsonObject Kept::toJson() const
                                 {QStringLiteral("ref"), s.ref},
                                 {QStringLiteral("went"), s.made.went},
                                 {QStringLiteral("says"), s.made.says},
-                                {QStringLiteral("change"), s.made.change}});
+                                {QStringLiteral("change"), s.made.change},
+                                {QStringLiteral("fell"), s.made.fell}});
     }
     return {{QStringLiteral("version"), Version},
             {QStringLiteral("key"), key},
@@ -78,7 +79,7 @@ Kept Kept::fromJson(const QJsonObject &object)
         const QJsonObject s = value.toObject();
         job.steps.append({{text(s, "tool"), s.value(QStringLiteral("args")).toObject().toVariantMap(), text(s, "words"),
                            s.value(QStringLiteral("hold")).toObject().toVariantMap()},
-                          {text(s, "went"), text(s, "says"), text(s, "change")},
+                          {text(s, "went"), text(s, "says"), text(s, "change"), s.value(QStringLiteral("fell")).toBool()},
                           s.value(QStringLiteral("begun")).toBool(),
                           text(s, "ref")});
     }

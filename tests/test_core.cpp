@@ -862,7 +862,7 @@ private Q_SLOTS:
         QStringList reports;
         for (const QVariantMap &action : Core::actions(false, true, true, true))
             reports.append(action.value(QStringLiteral("id")).toString());
-        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("restore")) + 1);
+        QCOMPARE(reports.indexOf(QStringLiteral("report")), reports.indexOf(QStringLiteral("talk")) + 1);
         QCOMPARE(reports.size(), ids.size() + 1);
         QVERIFY(!d.core->openAction(QStringLiteral("report"), QString()));
         // As this computer has it: gone from the row and not opened by its

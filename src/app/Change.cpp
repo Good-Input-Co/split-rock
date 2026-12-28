@@ -56,7 +56,7 @@ QStringList ChangeProposal::cards()
 {
     return {QStringLiteral("update"), QStringLiteral("space"), QStringLiteral("install"),
             QStringLiteral("restore"), QStringLiteral("health"), QStringLiteral("changes"),
-            QStringLiteral("tidy"), QStringLiteral("bring")};
+            QStringLiteral("tidy"), QStringLiteral("bring"), QStringLiteral("fix")};
 }
 
 std::optional<ChangeProposal> ChangeProposal::fromJson(const QByteArray &json, QString *error)

@@ -4,6 +4,7 @@
 #include "agent/Changes.h"
 #include "agent/Computer.h"
 #include "app/ChangeRunner.h"
+#include "repair/Repairs.h"
 
 #include <QDBusConnection>
 #include <QTimer>
@@ -29,6 +30,9 @@ public:
         QDBusConnection bus = QDBusConnection::sessionBus();
         // split-rock, for the Helpers' looks.
         QString program;
+        // split-rock-mend, which looks at what doesn't work and, for the
+        // hands, makes the repairs (docs/REPAIRS.md).
+        QStringList mend{QStringLiteral(SPLIT_ROCK_MEND)};
         // Where the desktop's app menu entries are; empty for the system's own.
         QStringList applications;
     };
@@ -43,6 +47,13 @@ public:
     void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override;
 
     const Changes &changes() const { return m_changes; }
+    const QStringList &mend() const { return m_setup.mend; }
+    // What the model is told of a look at what doesn't work.
+    static QJsonValue faultInWords(const Repairs::Look &look);
+    // The one name a repair takes here, or none.
+    static QStringList repairNames(const QVariantMap &args);
+    // A repair as the person says yes to it: what it does and its way back.
+    static QString repairInWords(const QString &repair, const QStringList &names);
     // A change Core found by itself, as its step in a plan says it.
     static QString backInWords(const QVariantMap &change);
 
@@ -53,6 +64,10 @@ private:
     // looked for by the words that say what it is about.
     void findNotes(const QString &words, const std::function<void(const QJsonValue &)> &done);
     void notes(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done);
+    // Looks at one area with the program that looks, and reads it as Repairs
+    // does. The eyes hold no Repairs, which could also make one.
+    void fault(const QString &area, const std::function<void(const Repairs::Look &)> &done);
+    void run(const QString &program, const QStringList &arguments, const std::function<void(const QByteArray &)> &done);
     void helperLook(const QStringList &arguments, const std::function<void(const QByteArray &)> &done);
     void history(const std::function<void(const QVariantList &)> &done);
     QJsonValue overview(const QVariant &sees) const;
@@ -87,12 +102,15 @@ private:
     void run(const ChangeProposal &change, const Mark &mark, const std::function<void(const Made &)> &done);
     void settleNow(const Step &step, const QString &ref, const std::function<void(const Made &)> &done);
     void settleNote(const QString &text, const std::function<void(const Made &)> &done);
+    void repair(const Step &step, const Mark &mark, const std::function<void(const Made &)> &done);
     // Core's own PutBack and UndoChange, for a change it found by itself.
     void coreChange(const QString &method, const QVariant &what, const std::function<void(bool ok, const QString &said, const QString &undo)> &done);
     void askCore(const QString &method, const QVariant &what, int tries);
 
     const Eyes *m_eyes;
     ChangeRunner *m_runner;
+    // Made for the first repair.
+    Repairs *m_repairs = nullptr;
     QDBusConnection m_bus;
     std::function<void(const ChangeRunner::Record &)> m_made;
     std::function<void(const ChangeRunner::Record &)> m_undone;
