@@ -356,6 +356,10 @@ bool SettingsHistory::settingUp(const QDateTime &now)
 
 QList<SettingsChange> SettingsHistory::look(const QDateTime &now)
 {
+    // With a list that can't be read nothing could be kept, so the copies stay
+    // as they are and the next look finds the same changes.
+    if (QFile list(listPath()); list.exists() && !list.open(QIODevice::ReadOnly))
+        return {};
     const bool settingUp = this->settingUp(now);
     m_looked = true;
     const bool first = !QFileInfo::exists(QDir(m_folder).filePath(QStringLiteral("since")));
@@ -401,23 +405,70 @@ QList<SettingsChange> SettingsHistory::look(const QDateTime &now)
 
 void SettingsHistory::append(const QList<SettingsChange> &changes, const QDateTime &now) const
 {
-    // Written whole, the last 30 days and these.
-    QList<SettingsChange> all = this->changes(now.addDays(-KeptDays));
+    // Written whole, the last 30 days and these. Past what is read again, the
+    // oldest go and the newest stay. One that can't be read is left alone.
+    bool readable = false;
+    QList<SettingsChange> all = this->changes(now.addDays(-KeptDays), &readable);
+    if (!readable)
+        return;
     all += changes;
-    QByteArray text;
-    for (const SettingsChange &change : std::as_const(all))
-        text += QJsonDocument(change.toJson()).toJson(QJsonDocument::Compact) + '\n';
-    QSaveFile out(QDir(m_folder).filePath(QStringLiteral("changes.jsonl")));
+    QByteArrayList lines;
+    qsizetype size = 0;
+    for (auto change = all.crbegin(); change != all.crend(); ++change) {
+        const QByteArray line = QJsonDocument(change->toJson()).toJson(QJsonDocument::Compact) + '\n';
+        // One value as long as a file takes no room from all the others.
+        if (line.size() > Largest / 4)
+            continue;
+        if (size + line.size() > Largest)
+            break;
+        size += line.size();
+        lines.append(line);
+    }
+    std::reverse(lines.begin(), lines.end());
+    QSaveFile out(listPath());
     if (out.open(QIODevice::WriteOnly)) {
-        out.write(text);
+        out.write(lines.join());
         out.commit();
     }
 }
 
-QList<SettingsChange> SettingsHistory::changes(const QDateTime &since) const
+QString SettingsHistory::listPath() const
+{
+    return QDir(m_folder).filePath(QStringLiteral("changes.jsonl"));
+}
+
+QByteArray SettingsHistory::readList(bool *ok) const
+{
+    QFile file(listPath());
+    const bool opened = file.open(QIODevice::ReadOnly);
+    if (ok)
+        *ok = opened || !QFileInfo::exists(listPath());
+    if (!opened)
+        return {};
+    // A longer one, from before it had a limit, is read from its newest end.
+    const bool longer = file.size() > Largest;
+    const bool there = !longer || file.seek(file.size() - Largest);
+    const QByteArray text = there ? file.read(Largest) : QByteArray();
+    if (ok)
+        *ok = there && file.error() == QFileDevice::NoError;
+    return longer ? text.mid(text.indexOf('\n') + 1) : text;
+}
+
+int SettingsHistory::count()
+{
+    const QFileInfo list(listPath());
+    if (list.lastModified() != m_countedAt || list.size() != m_countedSize) {
+        m_countedAt = list.lastModified();
+        m_countedSize = list.size();
+        m_count = int(readList().count('\n'));
+    }
+    return m_count;
+}
+
+QList<SettingsChange> SettingsHistory::changes(const QDateTime &since, bool *ok) const
 {
     QList<SettingsChange> changes;
-    const QByteArray text = readFile(QDir(m_folder).filePath(QStringLiteral("changes.jsonl")));
+    const QByteArray text = readList(ok);
     for (const QByteArray &line : text.split('\n')) {
         if (line.trimmed().isEmpty())
             continue;

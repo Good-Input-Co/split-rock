@@ -8,6 +8,7 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | Open a Helper | Tap it in Search | Enter on it in Search |
 | Act on a Helper | Tap its button | Tab to it, then Enter |
 | Ask Core to do something | Tap Ask | Enter |
+| Go to another Helper | Tap the Helper's name | `F10`, then `Up` or `Down`, then `Enter` |
 | Undo a past change | Tap Undo beside a change on What changed, then Do it | Tab to it, then Enter, twice |
 | Put a change back | Tap Put back on a settings row | Tab to it, then Enter |
 | Scroll | Drag the Helper | Up and Down |
@@ -21,7 +22,7 @@ running, a Helper says its headline as it opens and each time it changes.
 
 | Input | What happens |
 | --- | --- |
-| Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first: Check for updates, Health check, What changed, Restore points, Your apps, Install an app, Remove an app, Free up space, Tidy up Downloads, Check this PC, Report a problem on inputOS, or Add the app store where the computer has none. It changes nothing until you tap its own button, and asks for a password only in the system's own prompt, where one is needed. |
+| Tap or click it in Search, or tap or click a notice from Core | The Helper opens in its window and looks first: Check for updates, Health check, Fix a problem, What changed, Restore points, Your apps, Install an app, Remove an app, Free up space, Tidy up Downloads, Check this PC, Report a problem on inputOS, or Add the app store where the computer has none. It changes nothing until you tap its own button, and asks for a password only in the system's own prompt, where one is needed. |
 
 ## Act on a Helper
 
@@ -42,6 +43,15 @@ running, a Helper says its headline as it opens and each time it changes.
 | Tap or click Stop | It stops. A step being made is finished first, and none after it is begun. |
 | Tap or click Put back | Everything that job changed goes back, the last change first. |
 | Close the window | The job stops, and a plan you hadn't answered is a no. |
+
+## Go to another Helper
+
+| Input | What happens |
+| --- | --- |
+| Tap or click the Helper's name, or press `F10` | The menu of all Helpers opens under it, on the one you are in. |
+| `Up`, `Down`, `Home`, `End`, `Left` or `Right` | Move through the menu. |
+| `Enter`, or tap or click a name in the menu | This window changes to that Helper, and the keys go to it. While the one here is changing something, the others wait and the menu says so. |
+| `Escape`, or tap or click anywhere else | The menu closes. |
 
 ## Report a problem
 

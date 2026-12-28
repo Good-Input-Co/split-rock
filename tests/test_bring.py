@@ -3,7 +3,10 @@
 CachyOS lays out its drive, and a Windows one. Everything happens in folders of
 the test's own; no drive is opened."""
 import base64
+import contextlib
+import errno
 import gzip
+import io
 import json
 import os
 import re
@@ -15,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 
@@ -117,6 +121,43 @@ PlsjVliZRWUG13zLvcx6vx3e+rHlp/Q7dNo6Skc7ooYX7DHWcbbODYXn9+9ibYz7L3sBGTr08tvnN9KP
 24zk0AMAAA
 """
 
+# The same with Documents kept in D:\Documents, Pictures on another computer,
+# the desktop in OneDrive and Music where it always is.
+HIVE_MOVED = """
+H4sIAAAAAAACA+2bPUwUQRTH36KIgOh5EIPGYo8PtTBqaSxE5COgIBfAj4LC81i49Zbdze4e+BH1
+ShMbEi0wUUOihaWNCRZGGhNiNKHTklgYTCysjLHwfG/29nbPGww2RuP7kdl5O/PmvZnZheQ/WRxt
+cqJKAaCycnP5fsOjVwqaUA0+ZKtkHPLtMejAnzE4DaegC2sPHNAhDVlhT4GNdTf0QC90os8AjALz
+t/Li8uFvvAsMwzAMwzAMwzD/B5kLuimMWNgWnAOQPV8oFMzsflD3Hr8btC3WAFQVffsaAdClQDbV
++WK9S5JrC5a2trbk8NDo0IG+/jPUtvS9UHCzADSOSj2W3QqdNWy8QwcOMcUf2wSU8xPUibtm2Il3
+ij+JajqfSJBd10z3+Yp2iX/rGv6tRf8O2Fbmr4b+sYp2nJ3w9+daHadrXZPvG21bM26Z7wa6/OxT
+Hgf3fSu/uwzDMAzDMAzDMMxv6v9Yuf6P4ut/tUz/kyYtynL4HJPr/7gk1mYsI9aEN5NytKCN0hoZ
+BVQ00k3fP0rzxcJ857bL88nkcC2WQT3tWC4mDeaLvpRvFmPueQM3HkvyzUbyLa2Rb7ckXw2Ws7o5
+bs24pTyA4299uHZQti7qC85R8qo8j+yx0Fq7co6jmd4ZzXF1ywzXlcGY97+0X5eti/qCdc3H5fl2
+SPJtwjKa0aY0N3xe7zDWqddOWrYu6gsoFKGOJ3H/jCfIS7Rg2Vi06ewniQuyzJShX9HKntcxHDt6
+6GHuK94voL2M9XR2O43NK8UYVHfatnva1Qb0yYwn5rzO93ihcf3vVQPtv2V6jmWoyZSpGXi/KuZZ
+Bas4t2dv7z0P3mfZc1iNy/dnqbFyf8j1ROT96tbcrGfZpX05j2MenHz/kvZlGe13Yl9qxZivjf76
+qJxNGUYyZWtOMdYT9OuCI+JLHhc0cPA6BklIgSdq+qbHgxy2a6JnAHuyaKuQAQvbacwBuAg2TPr7
+V89/SxmGYRiGYRjmn9D/6u/p/6iOhIRcN7Wtof97LtmG5ZRkSEk3qTiHp7dtJdCVczK9plbqJtJ9
+sUSlbiIdezSioVATOupIRjMMtdcyxlFllp8HzGHsunz8Ks1nH8azsSxi2dfi+/m6ajPQdw3JRKir
+Ar0a5F1Bv26hq7pRJ6VRKU2hUjJRS7mROPVC985F4gxeVpN62ss5Wug3hlFM1F2kv2yhuzwsoU4L
+8k1na8RaVxL+eYIS0YkL2N+OGm8EemAYxw3DEPRCP+q5HmjHSEOYQcO50n9xTKNF8ybFlxW57NJ+
+B+vfQ2tuCfPgvAdzrp4O/JZ/qSsHhXIkbRmQb+DfQYZhGIZhGIZhmD/BD/GtwokAQAAA
+"""
+# The same, with OneDrive keeping Dokumente and Eigene Bilder on a German's PC.
+HIVE_GERMAN = (
+    "H4sIAAAAAAAC/+2bTWwbRRTHn9uGfBFwnQgF1MMmTUsOqLi3igNtEztKIWmsJP04+IBxtrHZze5qd53yIcBHJC6V4BAkiiLBgWMvSOGA6AUpQiDlRo8RBxQk"
+    "DpxQxaHm/2a9Xrseo4ZDBeL9oud5O/Nm3szsJtJ/1vHN9RtHU0Rs+x/s3R754vsUXOqjCPYNdi5EfpHO46dIV+gyzaIMyacqlclS/gZ5KHOUpzm6iJgFWiXh"
+    "38q3g+f+lF0QBEEQBEEQBEH4f1B5veooJ53UxecA7G83Gg3HeoGM52c+ievu9hMdacbOjxIhpME+l/Vm+Zwm15OwqampwvLS6tKZ+UtXuW73QaMRWETcj20Y"
+    "diLFZw3HPuYDh3Qq6jtGnPM3GlJX4/QsrlLRJPr4fGKC/aFxvq531WviT/aIP9mMP09Pd8QbSXy6qx6zU/HRXPsy/Dk0FsW21/UctyP2KH88HNM5Dvb9KXl2"
+    "BUEQBEEQBEEQhEPq/3Sn/m8n0v9Gh/5nTdqU5fR7Wq//M5qxBmAr7o3wZsk34zpOa1dSZMApjz34VZsvneS7flyfTyeHB2GL1bLvBkgazxexnO8Wxjz9I73/"
+    "pSbfrbZ8uz3yndDk64ddqzpr7s2glYfQ/8Nf3n1Rty5ui89R6oY+j+628Fpna75vOuFV0w+qrpOsq4Ixb/9x6j3durgtXtd2Rp/vGU2+J2CrFXPDDJL7dQ9j"
+    "Xf7BL+vWxW0xjSbccCcTnfHEeZlJ2LGmz2c/BSzIdUp29W2z435dQN/V7Oe1+7jegb+HctM6zn3rqeYYXF70vOBKYC5U1yuhmvMjPsc7o4/+XI3w/rtO6Lu2"
+    "USg5po3rAzXPI3SAuX3906ffxM+z7j4cZPT7szvavT8c+krb85UzAyt0vda+vIY+n73683e8L3vw76l9GVR97o9G62O7VrLtQskz/eZYdxA3Sy+pb/IEZJKP"
+    "zyIVqEShKvk7PSHVUG+qlgW0WPANqpCLeu5zht4gj9aj/RuWv6WCIAiCIAiC8J/Q/8bh9H+7jqQJvW6a6qH/8296tuu3ZEhLNxmYw1cfealYV27p9JrRrZv4"
+    "ZbmR7dZNrGPn2zQUNKFvrFRM2zbmXHsNKrPzPGALYw/VM+/wG/5prMmD3YVNT0Zx07BNa4D4ew2FiURXxXo1zstTzCldlYNOKkMpbUApOdBSQds4w0r3brWN"
+    "s/iWUaiWw5pvJnFF/DjQXay/PKW7Qlii0+J8m1Y/vYxyfyI6T0i16UTeg1PQeCuUp2X0W6YlmqNL0HN51Bdx5WB+OfVfHJvweN6s+CyVy2vtd7z+07zmySQP"
+    "5r1YC6rlOC7L2rinrlxUypG1ZUx9RH4HBUEQBEEQBEEQHpv+z/bW/6yPs2jfho2fjd8vDtAM2q5nEx34sA7eQdxhdacL1Zno5ejNbZRvWOnY3Wxvvfz37zO7"
+    "s+XhratM/E5zBlc2ral+Efsqb6Srz53t1tX/ZH06XV2X7/ELgiAIgiAIgiAIj4G/AJBCKWwAUAAA")
 
 GB = 1024 ** 3
 
@@ -902,6 +943,132 @@ class Bring(unittest.TestCase):
         self.bring("copy", str(self.root), "Pat", "loose")
         self.assertEqual((self.home / "todo.txt").read_text(), "mine")
 
+    def test_names_too_long_for_here_are_made_shorter_and_listed(self):
+        user = self.windows()
+        folder, one, two = "п" * 130, "写" * 200 + "一.docx", "写" * 200 + "二.docx"
+        # No folder this test can make holds such names, so they are only made.
+        spec = runpy.run_path(str(BRING), run_name="bring")
+        fitted, beside = spec["fitted"], spec["beside"]
+        names = [fitted(n) for n in (folder, one, two)]
+        self.assertEqual(len(set(names)), 3)
+        for name in names + [beside(one, "Windows", 3), beside("a" * 250 + ".txt", "Windows", 1)]:
+            self.assertLessEqual(len(os.fsencode(name)), 240)
+        self.assertTrue(names[1].startswith("写写写") and names[1].endswith(".docx"))
+        self.assertTrue(beside("a" * 250 + ".txt", "Windows", 1).endswith("a (from Windows).txt"))
+        self.assertEqual(fitted("b" * 251 + ".txt"), "b" * 251 + ".txt")
+        # One already as long as it may be, and different here.
+        put(user / "Documents" / ("b" * 251 + ".txt"), "old")
+        put(self.home / "Documents" / ("b" * 251 + ".txt"), "mine")
+        done = self.bring("copy", str(self.root), "Pat", "documents")
+        self.assertEqual((done["beside"], done["left"], done["shortened"]), (1, 0, 0))
+        self.assertEqual((self.home / "Documents" / done["example"]).read_text(), "old")
+
+    def test_a_name_the_trash_would_not_take_is_put_back(self):
+        long = "b" * 240 + ".txt"
+        put(self.old / "Documents" / long, "old")
+        done = self.bring("copy", str(self.root), "test")
+        put(self.base / "bin/gio", "#!/bin/sh\nexit 1\n")
+        (self.base / "bin/gio").chmod(0o755)
+        env = dict(self.env(), PATH="{}:{}".format(self.base / "bin", os.environ["PATH"]))
+        said = subprocess.run([str(BRING), "undo", done["id"]], capture_output=True, text=True, env=env).stdout
+        undone = json.loads(said.strip().split("\n")[-1])
+        self.assertEqual((undone["trashed"], undone["kept"]), (0, 1))
+        self.assertTrue((self.home / "Documents" / long).is_file())
+
+    def test_what_an_old_bring_left_half_made_stays_there(self):
+        put(self.old / "Documents/a.txt")
+        put(self.old / "Documents/.0123456789abcdef.split-rock-part", "hal")
+        self.assertEqual(self.bring("copy", str(self.root), "test")["copied"], 1)
+
+    def test_every_file_in_onedrive_comes_and_the_rest_is_named(self):
+        user = self.windows()
+        put(user / "OneDrive/budget.xlsx", "sums")
+        put(user / "OneDrive/.849C9593/x")
+        put(user / "OneDrive/desktop.ini")
+        put(user / "OneDrive/Letters/a.txt", "dear")
+        put(user / ".gitconfig")
+        put(self.root / "notes.docx")
+        put(self.root / "pagefile.sys")
+        person = self.person()
+        self.assertEqual(person["apart"], ["AppData", ".gitconfig", "OneDrive/.849C9593"])
+        self.assertEqual(self.bring("look", str(self.root))["elsewhere"], ["notes.docx"])
+        self.bring("copy", str(self.root), "Pat", "loose-onedrive", "onedrive/Letters")
+        self.assertEqual(sorted(str(p.relative_to(self.home / "OneDrive")) for p in (self.home / "OneDrive").rglob("*")),
+                         ["Letters", "Letters/a.txt", "budget.xlsx"])
+
+    def test_old_favorites_come_and_what_stays_is_said(self):
+        user = self.windows()
+        put(user / "Favorites/Money/Bank & co.url", "[DEFAULT]\nBASEURL=x\n[InternetShortcut]\nURL=https://bank.example/?a=1&b=2\n")
+        put(user / "Favorites/odd.url", "[InternetShortcut]\nURL=javascript:alert(1)\n")
+        put(user / "Contacts/desktop.ini")
+        put(user / "Links/Desktop.lnk")
+        titles = lambda: [s["title"] for s in self.person()["stays"]]
+        self.assertNotIn("Contacts", " ".join(titles()))
+        put(user / "Contacts/May.contact")
+        put(user / ".minecraft-notes")
+        self.assertIn("Contacts and .minecraft-notes", titles())
+        self.bring("copy", str(self.root), "Pat", "bookmarks/internet explorer")
+        page = (self.home / "Documents/Bookmarks from Internet Explorer.html").read_text()
+        self.assertIn('<A HREF="https://bank.example/?a=1&amp;b=2">Bank &amp; co</A>', page)
+        self.assertIn("<H3>Money</H3>", page)
+        self.assertNotIn("javascript", page)
+
+    def test_folders_kept_on_another_drive_are_said(self):
+        user = self.windows()
+        (user / "NTUSER.DAT").write_bytes(gzip.decompress(base64.b64decode(HIVE_MOVED)))
+        self.assertEqual(self.person()["stays"][0], {
+            "title": "Documents and Pictures, kept somewhere else",
+            "detail": "Windows had them at D:\\Documents and \\\\nas\\photos\\Pat, not on this drive. Copy what you need from there in Files."})
+
+    def test_a_german_pcs_documents_in_onedrive_come_to_documents(self):
+        user = self.windows()
+        (user / "NTUSER.DAT").write_bytes(gzip.decompress(base64.b64decode(HIVE_GERMAN)))
+        put(user / "OneDrive/Dokumente/Brief.txt", "hallo")
+        put(user / "OneDrive/Eigene Bilder/See.jpg", "see")
+        put(user / "OneDrive/Rezepte/Suppe.txt", "suppe")
+        self.bring("copy", str(self.root), "Pat")
+        for name in ("Documents/Brief.txt", "Pictures/See.jpg", "OneDrive/Rezepte/Suppe.txt"):
+            self.assertTrue((self.home / name).is_file(), name)
+
+    def test_a_project_cut_short_carries_on_where_it_was(self):
+        put(self.old / "Projects/app/.git/HEAD", "old")
+        (self.old / "Projects/app/big.bin").write_bytes(os.urandom(200 * 1024 * 1024))
+        put(self.old / "Projects/app/z.c", "old")
+        work = subprocess.Popen([str(BRING), "copy", str(self.root), "test"], stdout=subprocess.PIPE, text=True, env=self.env())
+        work.stdout.readline()
+        work.kill()
+        work.communicate()
+        self.assertTrue((self.home / "Projects/app").is_dir())
+        self.bring("copy", str(self.root), "test")
+        self.assertEqual([p.name for p in (self.home / "Projects").iterdir()], ["app"])
+        self.assertEqual(sorted(p.name for p in (self.home / "Projects/app").iterdir()), [".git", "big.bin", "z.c"])
+
+    def test_a_drive_that_was_pulled_out_is_not_a_damaged_one(self):
+        spec = runpy.run_path(str(BRING), run_name="bring")
+        blocks = self.base / "blocks"
+        (blocks / "sda1/slaves").mkdir(parents=True)
+        (blocks / "dm-0/slaves").mkdir(parents=True)
+        (blocks / "dm-0/slaves/sda1").symlink_to(blocks / "sda1")
+        spec["Drive"].number.__globals__["BLOCKS"] = str(blocks)
+        put(self.root / "a.txt")
+        drive = spec["Drive"](str(self.root))
+        drive.disks = {}
+        drive.add("dm-0")
+        self.assertEqual(sorted(drive.disks), ["dm-0", "sda1"])
+        self.assertFalse(drive.gone())
+        drive.check()
+        # The lock over it stays a while after the drive itself went.
+        shutil.move(blocks / "sda1", blocks / "was")
+        with self.assertRaises(spec["Refused"]) as said:
+            drive.check()
+        self.assertIn("carries on from here", str(said.exception))
+        # Another drive in its place is not the same one.
+        (blocks / "sda1/slaves").mkdir(parents=True)
+        self.assertTrue(drive.gone())
+        drive.disks = {}
+        shutil.rmtree(self.root)
+        self.assertTrue(drive.gone())
+
     # ---- a drive made to do harm
 
     def test_two_files_of_one_size_and_time_both_come(self):
@@ -1018,6 +1185,67 @@ class Bring(unittest.TestCase):
         self.assertEqual(self.bring("copy", str(self.root), "test")["copied"], 1)
         self.assertEqual([p.name for p in (self.home / "Videos").iterdir()], ["a.bin"])
 
+    def test_a_name_comes_only_after_what_is_in_it(self):
+        """A power cut can leave a new name with nothing in it, so files wait
+        under names of their own until the drive has them."""
+        put(self.old / "Documents/a.txt", "one")
+        put(self.old / "Documents/deep/b.txt", "two")
+        os.utime(self.old / "Documents/deep", (1000000000, 1000000000))
+        # What such a cut left behind goes, whoever wrote it down.
+        put(self.home / "Documents/deep/.0123456789abcdef.split-rock-part", "half")
+        spec = runpy.run_path(str(BRING), run_name="bring")
+        names, said, real = spec["Copy"].settle.__globals__, [], spec["on_the_drive"]
+
+        def waited(places):
+            said.append(sorted(p.name for p in (self.home / "Documents").rglob("*") if p.is_file()))
+            real(places)
+        names.update(HOME=str(self.home), KEPT=str(self.home / ".kept"), PROJECTS=str(self.home / ".kept/projects.json"),
+                     USER_DIRS=str(self.home / "none"), on_the_drive=waited)
+        held = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, held)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            names["copy"](str(self.root), "test", ["documents"])
+        self.assertEqual(json.loads(out.getvalue().strip().split("\n")[-1])["copied"], 2)
+        self.assertTrue(said and all(re.fullmatch(r"\.[0-9a-f]{16}\.split-rock-part", n) for n in said[0]), said)
+        self.assertEqual(sorted(p.name for p in (self.home / "Documents").rglob("*")), ["a.txt", "b.txt", "deep"])
+        # The folder was here already, so its own time stays as it is now.
+        self.assertGreater((self.home / "Documents/deep").stat().st_mtime, 1000000001)
+
+    def test_what_is_here_already_needs_no_more_room(self):
+        put(self.old / "Documents/a.txt", "a" * 5000)
+        put(self.old / "Documents/b.txt", "b" * 300)
+        rows = lambda: [(i["size"], i["same"]) for i in self.person()["items"]]
+        self.assertEqual(rows(), [(5300, 0)])
+        self.bring("copy", str(self.root), "test")
+        self.assertEqual(rows(), [(5300, 5300)])
+        put(self.home / "Documents/b.txt", "c" * 300)
+        self.assertEqual(rows(), [(5300, 5000)])
+        # The room set aside for the record is given back.
+        self.assertEqual([p for p in self.home.rglob("room")], [])
+
+    def test_a_packed_file_is_not_taken_for_one_only_online(self):
+        online = runpy.run_path(str(BRING), run_name="bring")["only_online"]
+        put(self.old / "packed.txt", "words " * 2000)
+        put(self.old / "empty.bin", "\0" * 9000)
+        looks = types.SimpleNamespace(st_size=9000, st_blocks=0)
+        self.assertFalse(online(self.old / "packed.txt", looks, "windows"))
+        self.assertTrue(online(self.old / "empty.bin", looks, "windows"))
+        self.assertFalse(online(self.old / "empty.bin", looks, "linux"))
+
+    def test_folders_keep_their_time_and_a_cut_short_bring_can_be_undone(self):
+        put(self.old / "Pictures/2009/a.jpg", "one")
+        os.utime(self.old / "Pictures/2009", (1250000000, 1250000000))
+        self.bring("copy", str(self.root), "test", "pictures")
+        self.assertEqual(int((self.home / "Pictures/2009").stat().st_mtime), 1250000000)
+        path = self.old / "Videos/a.bin"
+        path.parent.mkdir()
+        path.write_bytes(os.urandom(200 * 1024 * 1024))
+        work = subprocess.Popen([str(BRING), "copy", str(self.root), "test", "videos"], stdout=subprocess.PIPE, text=True, env=self.env())
+        work.stdout.readline()
+        work.kill()
+        work.communicate()
+        self.assertEqual([b["items"] for b in self.bring("brought")["brought"]], [["Videos"], ["Pictures"]])
+
     # ---- kept on a USB drive
 
     def usb(self):
@@ -1070,6 +1298,24 @@ class Bring(unittest.TestCase):
         self.bring("apply")
         self.assertIn("wallpapers/Lake house.jpg", self.read(APPLETS))
         self.assertIn("google-chrome.desktop", self.read("shuffledockrc"))
+
+    def test_dates_a_usb_drive_cannot_hold_come_back(self):
+        user = self.windows()
+        for name, when in (("old", -5 * 10 ** 8), ("new", 5 * 10 ** 9), ("worked on", 10 ** 9)):
+            put(user / f"Documents/{name}.txt", name, when)
+        saved = self.save("Pat")
+        folder = self.stick / saved["folder"] / "Documents"
+        # As a FAT drive gives them, in a time zone west of here.
+        os.utime(folder / "old.txt", (315532800 + 6 * 3600,) * 2)
+        os.utime(folder / "new.txt", (4354819199 + 6 * 3600,) * 2)
+        os.utime(folder / "worked on.txt", (315532800 + 400 * 86400,) * 2)
+        self.bring("copy", str(self.stick), folder.parent.name)
+        self.assertEqual([(self.home / "Documents" / f"{n}.txt").stat().st_mtime for n in ("old", "new", "worked on")],
+                         [-5 * 10 ** 8, 5 * 10 ** 9, 315532800 + 400 * 86400])
+
+    def test_a_file_windows_encrypted_is_said_so(self):
+        said = runpy.run_path(str(BRING), run_name="bring")["why_not"](OSError(errno.EOPNOTSUPP, "Operation not supported"))
+        self.assertIn("encrypted", said)
 
     def test_a_linux_home_kept_on_a_usb_drive_comes_back(self):
         self.old_setup()

@@ -181,11 +181,9 @@ const QRegularExpression &darkOrLight()
 }
 
 // An icon set as the person chose it: a dark and a light half are one pack,
-// and the one Shuffle's looks wear is Shuffle's, as its Settings says.
+// by the pack's own name.
 QString iconsName(const QString &id)
 {
-    if (shuffleSettingsHere() && (id == QLatin1String("Colloid") || id == QLatin1String("Colloid-Dark")))
-        return QStringLiteral("Shuffle");
     const QString pack = QString(id).remove(darkOrLight());
     if (const QString folder = iconsFolder(pack); !folder.isEmpty())
         return setName(folder, pack);

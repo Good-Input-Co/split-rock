@@ -58,7 +58,8 @@ public:
     QString configHome() const { return m_configHome; }
 
     // Compares every file with its copy now; what changed is kept and
-    // returned. Changes are kept for 30 days.
+    // returned. Changes are kept for 30 days, and at most 2 MB of them, the
+    // newest.
     QList<SettingsChange> look(const QDateTime &now);
 
     // A desktop set up on this account, such as Shuffle, writes a hundred
@@ -74,8 +75,11 @@ public:
     // When the program that looks started. A set-up is finished by the next
     // sign-in, so the first minute after it belongs to it as well.
     void setStarted(const QDateTime &started) { m_started = started; }
-    // What changed since then, oldest first.
-    QList<SettingsChange> changes(const QDateTime &since = {}) const;
+    // What changed since then, oldest first. ok: false when the list is there
+    // and can't be read.
+    QList<SettingsChange> changes(const QDateTime &since = {}, bool *ok = nullptr) const;
+    // How many are kept, counted again only when the list was written.
+    int count();
     // When the copies were first taken; invalid before.
     QDateTime keptSince() const;
 
@@ -97,6 +101,8 @@ private:
     QString copyOf(const QString &file) const;
     // What changed until now is a set-up's; one that is over is forgotten.
     bool settingUp(const QDateTime &now);
+    QString listPath() const;
+    QByteArray readList(bool *ok = nullptr) const;
     QString setUpNote() const;
     QString setUpsNote() const;
     void append(const QList<SettingsChange> &changes, const QDateTime &now) const;
@@ -108,6 +114,9 @@ private:
     // The set-up noted last began while this one was looking.
     bool m_heard = false;
     QElapsedTimer m_since;
+    QDateTime m_countedAt;
+    qint64 m_countedSize = -1;
+    int m_count = 0;
 };
 
 } // namespace splitrock

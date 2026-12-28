@@ -21,11 +21,12 @@ package.
 
 | Start | What opens |
 | --- | --- |
-| `--card NAME` | One Helper in a window of its own: `update`, `space`, `tidy`, `install`, `uninstall`, `apps` (Your apps), `health`, `changes` or `restore`. `--query` gives Install an app what to look for, or Remove an app the desktop file id of the app to remove |
+| `--card NAME` | One Helper in a window of its own: `update`, `space`, `tidy`, `install`, `uninstall`, `apps` (Your apps), `health`, `fix` (Fix a problem), `changes` or `restore`. `--query` gives Fix a problem what has gone wrong (`REPAIRS.md`), or Install an app what to look for, or Remove an app the desktop file id of the app to remove |
 | `--ask` | Ask Core (`AGENT.md`), to type what you want done; `--question TEXT` asks it at once |
 | `--notebook DIR` | With `--card`: the notebook folder, `~/Documents/Notebook` by default (`MEMORY.md`) |
+| `--turn-off ENTRY` | With `--card health`: turns off that one entry, where the look finds that it starts a program that is gone. Core passes it for the button in its corner |
 | `--health-report` | No window: it looks the computer over as Health check does, prints what it finds, and ends. It needs no desktop and changes nothing, not even the last look Health check keeps. It ends with 1 only when the look could not run to its end. Shuffle's install checks run it on a freshly installed system |
-| `--health-facts` | The same look for Core, one line per item: its state (`good`, `look` or `problem`), id, title and detail, separated by tabs |
+| `--health-facts` | The same look for Core, one line per item: its state (`good`, `look` or `problem`), id, title and detail, separated by tabs, and after another the entry Health check can turn off where it starts a program that is gone. Health check keeps this one as its last look |
 | `--look update`, `--look space` | No window: the Update or Free up space card's own look, with the cards' code, printed as one line of JSON (`{"look": ..., "version": 1, "found": {...}}`, `found` as the card's plan or list) for a script, such as inputOS's terminal screens. No password and nothing changes; updating or clearing is the card's. It ends with 1 when the look didn't finish or couldn't fetch the lists of updates, 2 for another name |
 | No `--card` | Nothing: it says how to start a Helper, and ends |
 

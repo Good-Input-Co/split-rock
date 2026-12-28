@@ -202,6 +202,8 @@ public:
             ? Words{QStringLiteral("Updates"), QStringLiteral("system-software-update"), QStringLiteral("Check for updates")}
             : topic == QLatin1String("health")
             ? Words{QStringLiteral("Health"), QStringLiteral("security-high"), QStringLiteral("Health check")}
+            : topic == QLatin1String("backup")
+            ? Words{QStringLiteral("Backup"), QStringLiteral("drive-harddisk"), QStringLiteral("Open Backup")}
             : topic == QLatin1String("devices")
             ? Words{QStringLiteral("Devices"), QStringLiteral("device-notifier"), QStringLiteral("Set it up")}
             : topic == QLatin1String("windows")
@@ -699,6 +701,10 @@ int main(int argc, char **argv)
         ticker.send(topic, summary, body);
     };
     hooks.openCard = openCard;
+    hooks.turnOff = [](const QString &entry) {
+        // One argument, so no name can be read as another option.
+        QProcess::startDetached(splitRockProgram(), {QStringLiteral("--card"), QStringLiteral("health"), QStringLiteral("--turn-off=") + entry});
+    };
     hooks.appStoreMissing = [] { return AppStore::look().missing(); };
     hooks.takesPoints = [] { return splitrock::computerTakesPoints(); };
     hooks.reportHere = [] { return QFileInfo(QStringLiteral("/usr/bin/inputos-report")).isExecutable(); };
@@ -726,6 +732,8 @@ int main(int argc, char **argv)
         return readTrial(qEnvironmentVariable("SPLIT_ROCK_TRIAL_STATUS", QStringLiteral("/var/lib/inputos/shuffle/status")),
                          today);
     };
+    // The backup to another drive, by the note its program keeps.
+    hooks.backup = [] { return readBackup(backupNote()); };
     // What the installer saved to a USB drive before it erased the old
     // system, by its note, and what this person answered.
     hooks.savedThings = [] {
@@ -876,6 +884,7 @@ int main(int argc, char **argv)
         if (desk.healthDue())
             health.look();
     };
+    QObject::connect(&desk, &Core::healthWanted, &desk, [&health] { health.look(); });
     QTimer::singleShot(std::chrono::minutes(10), &desk, lookAtHealth);
     QTimer healthEvery;
     healthEvery.setInterval(std::chrono::hours(1));
@@ -965,7 +974,7 @@ int main(int argc, char **argv)
         // found something is said, or the eyes would never be still.
         if (!changed.isEmpty())
             desk.beginLook(QStringLiteral("settings"));
-        desk.seeSettings(int(changed.size()), int(settingsHistory.changes().size()));
+        desk.seeSettings(int(changed.size()), settingsHistory.count());
         if (!changed.isEmpty()) {
             qInfo().noquote() << QStringLiteral("Core: %1 settings changed").arg(changed.size());
             desk.historyMoved();

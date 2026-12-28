@@ -1211,8 +1211,138 @@ private Q_SLOTS:
         QCOMPARE(keys, (QStringList{QStringLiteral("flathub:net.code_industry.MasterPDFEditor"), QStringLiteral("shelf:pdfarranger"),
                                     QStringLiteral("flathub:com.github.xournalpp.xournalpp"), QStringLiteral("shelf:okular")}));
         QVERIFY(apps.at(3).installed);
-        QVERIFY(apps.at(3).alsoFlathub);
         QVERIFY(!apps.at(1).installed);
+    }
+
+    // The system's own apps show at once; Flathub's go under them when they
+    // come, and nothing already shown moves.
+    void installShowsFlathubsAppsUnderTheFirstOnes()
+    {
+        QTemporaryDir dir;
+        const QString go = dir.filePath(QStringLiteral("go"));
+        const QString asked = dir.filePath(QStringLiteral("asked"));
+        const QString shelf = QStringLiteral("cat <<'EOF'\n@@ shelf\nIdentifier: org.kde.okular [desktop-application]\nName: Okular\n"
+                                             "Summary: Document viewer\nPackage: okular\n---\n@@ installed\n@@ owned\n@@ more\n@@ end\nEOF");
+        const QString flathub = QStringLiteral("echo \"$1\" >> '%1'; while [ ! -e '%2' ]; do sleep 0.05; done\n"
+                                               "printf 'org.kde.okular\\tOkular\\tViewer\\tflathub\\n@@ installed\\norg.example.Pdf\\n@@ flathub\\norg.example.Pdf\\tPDF Best\\tA PDF editor\\tflathub\\n'")
+                                    .arg(asked, go);
+        const auto keys = [](const AppInstall &install) {
+            QStringList list;
+            for (const AppInstall::App &a : install.results())
+                list.append(a.key);
+            return list;
+        };
+        const auto askedFor = [&asked] {
+            QFile f(asked);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts) : QStringList();
+        };
+        AppInstall install;
+        install.setSearchScript(shelf);
+        install.setFlathubSearchScript(flathub);
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QCOMPARE(install.flathub(), QStringLiteral("looking"));
+        QCOMPARE(keys(install), QStringList{QStringLiteral("shelf:okular")});
+        // Nothing is being changed, so the window can close and another search
+        // can start; the look that runs is let finish, and only the newest
+        // words are looked for after it.
+        QVERIFY(install.canClose() && !install.busy());
+        QTRY_COMPARE(askedFor().size(), 1);
+        for (const char *words : {"viewer", "pdf editor"}) {
+            install.search(QString::fromLatin1(words));
+            QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        }
+        QCOMPARE(install.flathub(), QStringLiteral("looking"));
+        QVERIFY(write(go, QString()));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("done"));
+        QCOMPARE(askedFor(), (QStringList{QStringLiteral("pdf"), QStringLiteral("pdf editor")}));
+        // The better fit goes under what was there, which the shelf has too.
+        QCOMPARE(keys(install), (QStringList{QStringLiteral("shelf:okular"), QStringLiteral("flathub:org.example.Pdf")}));
+        QCOMPARE(install.first(), 1);
+        QVERIFY(!install.results().last().installed);
+
+        // With nothing from the shelf the card keeps looking.
+        QVERIFY(QFile::remove(go));
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
+        QCOMPARE(install.stage(), QStringLiteral("searching"));
+        // Other words can be asked for meanwhile.
+        QVERIFY(!install.busy());
+        install.search(QStringLiteral("viewer"));
+        QCOMPARE(install.query(), QStringLiteral("viewer"));
+        QVERIFY(install.busy());
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
+        QVERIFY(write(go, QString()));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QCOMPARE(install.first(), 0);
+        QCOMPARE(install.results().size(), 2);
+
+        // One that fails or takes too long says so, and what was found stays.
+        install.setSearchScript(shelf);
+        install.setFlathubSearchScript(QStringLiteral("exit 3"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+        QCOMPARE(keys(install), QStringList{QStringLiteral("shelf:okular")});
+        install.setFlathubSearchScript(QStringLiteral("sleep 30"), 300);
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("looking"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+
+        // Closing ends the look with all it started.
+        const QString left = dir.filePath(QStringLiteral("left"));
+        const QString began = dir.filePath(QStringLiteral("began"));
+        install.setFlathubSearchScript(QStringLiteral("(sleep 1; touch '%1') & touch '%2'; sleep 30").arg(left, began));
+        install.search(QStringLiteral("pdf"));
+        QTRY_VERIFY(QFile::exists(began));
+        install.close();
+        QCOMPARE(install.stage(), QString());
+        QTest::qWait(1500);
+        QVERIFY(!QFile::exists(left));
+    }
+
+    // Opening the card brings Flathub's list up to date, and a search made
+    // meanwhile waits for that one look instead of starting another.
+    void openingInstallLoadsFlathubsList()
+    {
+        QTemporaryDir dir;
+        const QString marks = dir.filePath(QStringLiteral("marks"));
+        AppInstall install;
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.setFlathubListScript(QStringLiteral("echo began >> '%1'; sleep 1; echo ended >> '%1'").arg(marks));
+        install.setFlathubSearchScript(QStringLiteral("echo searched >> '%1'").arg(marks));
+        install.ask();
+        QTest::qWait(200);
+        QVERIFY(!QFile::exists(marks));
+        install.setLoadsAhead(true);
+        install.ask();
+        QCOMPARE(install.stage(), QStringLiteral("asking"));
+        QVERIFY(install.canClose());
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("results"));
+        QFile f(marks);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("began\nended\nsearched\n"));
+    }
+
+    // Flatpak says all is well when it never got Flathub's list.
+    void aFlathubSearchWithoutItsListFails()
+    {
+        QTemporaryDir data;
+        const QByteArray old = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", data.path().toUtf8());
+        const auto restore = qScopeGuard([&] { old.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", old); });
+        if (!QDir(QStringLiteral("/var/lib/flatpak/appstream")).isEmpty())
+            QSKIP("this computer has a list of its own");
+        StandIns standIns;
+        QVERIFY(standIns.add(QStringLiteral("flatpak"), QStringLiteral("echo 'No matches found'\n")));
+        AppInstall install;
+        install.setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("failed"));
+        QVERIFY(write(data.filePath(QStringLiteral("flatpak/appstream/flathub/x86_64/active/appstream.xml.gz")), QStringLiteral("list")));
+        install.search(QStringLiteral("pdf"));
+        QTRY_COMPARE(install.flathub(), QStringLiteral("done"));
     }
 
     // An app installed already is named as its launcher names it, not by its
@@ -1279,6 +1409,29 @@ private Q_SLOTS:
         QCOMPARE(apps.size(), 1);
         QCOMPARE(apps.first().key, QStringLiteral("shelf:llama-cpp"));
         QVERIFY(!apps.first().installed);
+    }
+
+    // One package with several apps is one row, named by the words they
+    // share (0.2.test5 D4: "LibreOffice Base" once, "LibreOffice Impress" once).
+    void installNamesAPackageOfSeveralAppsByWhatTheyShare()
+    {
+        QString output = QStringLiteral("@@ shelf\n");
+        for (const char *app : {"Base", "Impress", "Writer"})
+            output += QStringLiteral("Identifier: libreoffice-%1.desktop [desktop-application]\nName: LibreOffice %2\n"
+                                     "Summary: Office\nPackage: libreoffice-fresh\n---\n")
+                          .arg(QString::fromLatin1(app).toLower(), QString::fromLatin1(app));
+        output += QStringLiteral("@@ flathub\n@@ installed\n@@ owned\n@@ end\n");
+        const QList<AppInstall::App> apps = AppInstall::readSearch(output, QStringLiteral("libreoffice"));
+        QCOMPARE(apps.size(), 1);
+        QCOMPARE(apps.first().name, QStringLiteral("LibreOffice"));
+
+        // A general first word alone keeps the first app's name.
+        QString qt = QStringLiteral("@@ shelf\n");
+        for (const char *app : {"Assistant", "Designer"})
+            qt += QStringLiteral("Identifier: %1.desktop [desktop-application]\nName: Qt %1\nSummary: Qt\nPackage: qt6-tools\n---\n")
+                      .arg(QString::fromLatin1(app));
+        qt += QStringLiteral("@@ flathub\n@@ installed\n@@ owned\n@@ end\n");
+        QCOMPARE(AppInstall::readSearch(qt, QStringLiteral("qt")).first().name, QStringLiteral("Qt Assistant"));
     }
 
     void theAppStoreIsAddedThroughTheTransaction()
@@ -1715,6 +1868,215 @@ private Q_SLOTS:
         QVERIFY2(when.endsWith(QStringLiteral("3:05 pm")), qPrintable(when));
     }
 
+    void whatAGoneBrowserLeftIsClearedAndNothingElse()
+    {
+        QTemporaryDir data;
+        const QString mine = data.filePath(QStringLiteral("home"));
+        const QString config = data.filePath(QStringLiteral("config"));
+        const QString apps = mine + QStringLiteral("/applications/");
+        const QString icons = mine + QStringLiteral("/icons/hicolor/");
+        const QString id = QStringLiteral("abcdefghijklmnopabcdefghijklmnop");
+        const QString stem = QStringLiteral("chrome-%1-Default").arg(id);
+        const QString other = QStringLiteral("chrome-%1-Default").arg(QStringLiteral("bacdefghijklmnopabcdefghijklmnop"));
+        const auto entry = [](const QString &name, const QString &browser, const QString &app) {
+            return QStringLiteral("[Desktop Entry]\nName=%1\nIcon=chrome\nExec=%2 --profile-directory=Default --app-id=%3\n").arg(name, browser, app);
+        };
+        const QString gone = data.filePath(QStringLiteral("it's gone/chrome"));
+        const QString quoted = QLatin1Char('"') + gone + QLatin1Char('"');
+        QVERIFY(write(apps + stem + QStringLiteral(".desktop"), entry(QStringLiteral("Vault"), quoted, id)));
+        QVERIFY(write(icons + QStringLiteral("48x48/apps/") + stem + QStringLiteral(".png"), QStringLiteral("small")));
+        QVERIFY(write(icons + QStringLiteral("256x256/apps/") + stem + QStringLiteral(".png"), QStringLiteral("big")));
+        QVERIFY(write(config + QStringLiteral("/autostart/") + stem + QStringLiteral(".desktop"), entry(QStringLiteral("Vault"), quoted, id)));
+        // Never its own: another web app of the same browser, a picture the
+        // person keeps under the same name, an icon that is a link, and the
+        // icon another app's entry names.
+        const QStringList kept{apps + other + QStringLiteral(".desktop"), icons + QStringLiteral("48x48/apps/") + other + QStringLiteral(".png"),
+                               icons + QStringLiteral("mine/apps/") + stem + QStringLiteral(".png"),
+                               icons + QStringLiteral("48x48/apps/chrome.png"), data.filePath(QStringLiteral("linked.png"))};
+        QVERIFY(write(kept.at(0), entry(QStringLiteral("Other"), quoted, QStringLiteral("bacdefghijklmnopabcdefghijklmnop"))));
+        for (const QString &file : kept.mid(1))
+            QVERIFY(write(file, QStringLiteral("kept")));
+        const QString link = icons + QStringLiteral("64x64/apps/") + stem + QStringLiteral(".png");
+        QVERIFY(QDir().mkpath(QFileInfo(link).path()) && QFile::link(kept.last(), link));
+
+        const QByteArray oldHome = qgetenv("XDG_DATA_HOME");
+        const QByteArray oldConfig = qgetenv("XDG_CONFIG_HOME");
+        qputenv("XDG_DATA_HOME", mine.toUtf8());
+        qputenv("XDG_CONFIG_HOME", config.toUtf8());
+        const auto restore = qScopeGuard([&] {
+            oldHome.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", oldHome);
+            oldConfig.isNull() ? qunsetenv("XDG_CONFIG_HOME") : qputenv("XDG_CONFIG_HOME", oldConfig);
+        });
+        ChangeRunner runner(data.filePath(QStringLiteral("changes")));
+        QString title;
+        AppInstall install;
+        install.setElevate({});
+        install.setWriteDown([](const QString &, const QString &, const QString &, QString *) { return true; });
+        install.setMakeChange([&](const ChangeProposal &change) {
+            title = change.title;
+            return runner.make(change);
+        });
+        connect(&runner, &ChangeRunner::made, &install,
+                [&install](const ChangeRunner::Record &record) { install.changeMade(record.id, record.output); });
+
+        // Said before anything is tried, and nothing goes before the yes.
+        install.removeApp(stem + QStringLiteral(".desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
+        QVERIFY(install.pickedMap().value(QStringLiteral("leftover")).toBool());
+        const QStringList went{apps + stem + QStringLiteral(".desktop"), icons + QStringLiteral("256x256/apps/") + stem + QStringLiteral(".png"),
+                               icons + QStringLiteral("48x48/apps/") + stem + QStringLiteral(".png"),
+                               config + QStringLiteral("/autostart/") + stem + QStringLiteral(".desktop")};
+        QStringList listed = install.results().isEmpty() ? QStringList() : AppInstall::leftovers(install.results().constFirst());
+        QStringList expected = went;
+        listed.sort();
+        expected.sort();
+        QCOMPARE(listed, expected);
+        QVERIFY(QFile::exists(went.first()));
+        if (ChangeRunner::bubblewrap().isEmpty())
+            QSKIP("needs bubblewrap");
+        QFile::setPermissions(went.first(), QFile::permissions(went.first()) | QFile::ExeOwner);
+        install.confirmRemove();
+        QTRY_VERIFY(install.stage() != QLatin1String("removing"));
+        const QList<ChangeRunner::Record> records = runner.records();
+        QVERIFY(!records.isEmpty());
+        if (records.constFirst().output.contains(QLatin1String("bwrap:")))
+            QSKIP("bubblewrap can't run here");
+        QCOMPARE(install.stage(), QStringLiteral("removed"));
+        QCOMPARE(title, QStringLiteral("Cleared what was left of Vault"));
+        for (const QString &file : went)
+            QVERIFY2(!QFileInfo::exists(file), qPrintable(file));
+        for (const QString &file : kept)
+            QVERIFY2(QFileInfo::exists(file), qPrintable(file));
+        QVERIFY(QFileInfo(link).isSymLink());
+
+        // Undo brings every one back as it was.
+        QVERIFY(records.constFirst().canUndo());
+        QSignalSpy undone(&runner, &ChangeRunner::undone);
+        QVERIFY(runner.undo(records.constFirst().id));
+        QTRY_COMPARE(undone.size(), 1);
+        for (const QString &file : went)
+            QVERIFY2(QFileInfo::exists(file), qPrintable(file));
+        QVERIFY(QFileInfo(went.first()).isExecutable());
+
+        // With no way back there is no clearing.
+        install.setMakeChange({});
+        install.removeApp(stem + QStringLiteral(".desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
+        install.confirmRemove();
+        QCOMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.why().contains(QStringLiteral("couldn't be started with a way back")));
+        QVERIFY(QFile::exists(went.first()));
+
+        // An entry that is a link is somebody else's file.
+        QVERIFY(QFile::rename(went.first(), data.filePath(QStringLiteral("elsewhere.desktop"))));
+        QVERIFY(QFile::link(data.filePath(QStringLiteral("elsewhere.desktop")), went.first()));
+        install.removeApp(stem + QStringLiteral(".desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.why().contains(QStringLiteral("left as it is")));
+        QVERIFY(QFileInfo(went.first()).isSymLink());
+    }
+
+    void aRemovalThatFailsSaysWhy()
+    {
+        QTemporaryDir data;
+        const QString mine = data.filePath(QStringLiteral("home"));
+        const QString web = QStringLiteral("chrome-abcdefghijklmnopabcdefghijklmnop-Default.desktop");
+        const QString flatpak = QStringLiteral("org.chromium.Chromium.flextop.") + web;
+        const QString android = QStringLiteral("waydroid.com.whatsapp.desktop");
+        const QByteArray oldHome = qgetenv("XDG_DATA_HOME");
+        const QByteArray oldDirs = qgetenv("XDG_DATA_DIRS");
+        qputenv("XDG_DATA_HOME", mine.toUtf8());
+        qputenv("XDG_DATA_DIRS", data.filePath(QStringLiteral("none")).toUtf8());
+        const auto restore = qScopeGuard([&] {
+            oldHome.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", oldHome);
+            oldDirs.isNull() ? qunsetenv("XDG_DATA_DIRS") : qputenv("XDG_DATA_DIRS", oldDirs);
+        });
+        QVERIFY(write(mine + QStringLiteral("/applications/") + web,
+                      QStringLiteral("[Desktop Entry]\nName=YouTube\nExec=split-rock-test-browser --app-id=abcdefghijklmnopabcdefghijklmnop\n")));
+        QVERIFY(write(mine + QStringLiteral("/applications/") + flatpak,
+                      QStringLiteral("[Desktop Entry]\nName=Maps\nExec=/usr/bin/env\n")));
+        QVERIFY(write(mine + QStringLiteral("/applications/") + android,
+                      QStringLiteral("[Desktop Entry]\nName=WhatsApp\nExec=waydroid app launch com.whatsapp\n")));
+        QTemporaryDir logs;
+        AppInstall install;
+        install.setElevate({});
+        install.setLogFolder(logs.path());
+        install.setWriteDown([](const QString &, const QString &, const QString &, QString *) { return true; });
+        const auto fails = [&install](const QString &entry, const QString &words) {
+            install.removeApp(entry);
+            const bool asked = QTest::qWaitFor([&] { return install.stage() == QLatin1String("confirm"); }, 5000);
+            if (!asked || install.pickedMap().value(QStringLiteral("leftover")).toBool())
+                return QStringLiteral("not asked: ") + install.stage() + QLatin1Char(' ') + install.why();
+            install.confirmRemove();
+            if (!QTest::qWaitFor([&] { return install.stage() == QLatin1String("failed"); }, 15000))
+                return QStringLiteral("didn't fail");
+            return install.why().contains(words) && !install.why().contains(QStringLiteral("system's log")) ? QString() : install.why();
+        };
+
+        // The browser that ends at once, as when its window is closed.
+        StandIns standIns;
+        QVERIFY(standIns.add(QStringLiteral("split-rock-test-browser"), QStringLiteral("exit 0\n")));
+        QCOMPARE(fails(web, QStringLiteral("closed before Uninstall was picked")), QString());
+        // Gone between the look and the yes.
+        install.setMakerScript(QStringLiteral("true"));
+        install.setWebRemoveScript(QStringLiteral("echo 'refused: the browser is gone'; exit 1"));
+        QCOMPARE(fails(web, QStringLiteral("isn't on this computer any more. Pick YouTube again")), QString());
+
+        // Android that is gone is a shortcut to clear.
+        install.setMakerScript(QStringLiteral("echo gone"));
+        install.removeApp(android);
+        QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
+        QVERIFY(install.pickedMap().value(QStringLiteral("leftover")).toBool());
+        QCOMPARE(AppInstall::leftovers(install.results().constFirst()), QStringList{mine + QStringLiteral("/applications/") + android});
+        install.setMakerScript(QStringLiteral("true"));
+        install.setAndroidRemoveScript(QStringLiteral("echo \"refused: Android didn't start\"; exit 1"));
+        QCOMPARE(fails(android, QStringLiteral("it didn't start")), QString());
+
+        // An entry already gone, and one whose browser can't be told.
+        install.setOwnerScript(QStringLiteral("printf 'web\\t%s\\tGone\\t\\n' \"$1\""));
+        install.removeApp(QStringLiteral("nothing-here.desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.pickedMap().value(QStringLiteral("gone")).toBool());
+        install.removeApp(flatpak);
+        QTRY_COMPARE(install.stage(), QStringLiteral("failed"));
+        QVERIFY(install.why().contains(QStringLiteral("couldn't be told")));
+
+        // Flathub's: in both the person's and the system's apps, and a
+        // password prompt that was closed.
+        const QString marks = data.filePath(QStringLiteral("marks"));
+        QVERIFY(standIns.add(QStringLiteral("flatpak"), QStringLiteral(
+            "case \"$*\" in\n"
+            "'list --user --app'*|'list --system --app'*) echo org.example.App ;;\n"
+            "'uninstall --user -y'*) echo \"$*\" >> '%1' ;;\n"
+            "'uninstall --system -y'*) echo \"$*\" >> '%1'; [ -f '%1.closed' ] || exit 0\n"
+            "    echo 'error: Flatpak system operation Uninstall not allowed for user'; exit 1 ;;\n"
+            "'info org.chromium.Chromium') echo 'error: org.chromium.Chromium/*unspecified*/*unspecified* not installed' >&2; exit 1 ;;\n"
+            "esac\n").arg(marks)));
+        install.setOwnerScript(QStringLiteral("printf 'flathub\\torg.example.App\\tExample\\t\\n'"));
+        install.removeApp(QStringLiteral("org.example.App.desktop"));
+        QTRY_COMPARE(install.stage(), QStringLiteral("confirm"));
+        install.confirmRemove();
+        QTRY_COMPARE(install.stage(), QStringLiteral("removed"));
+        QFile made(marks);
+        QVERIFY(made.open(QIODevice::ReadOnly));
+        QCOMPARE(made.readAll(), QByteArray("uninstall --user -y --noninteractive org.example.App\n"
+                                            "uninstall --system -y --noninteractive org.example.App\n"));
+        QVERIFY(write(marks + QStringLiteral(".closed"), QString()));
+        QCOMPARE(fails(QStringLiteral("org.example.App.desktop"), QStringLiteral("Your own copy of Example is removed")), QString());
+        install.setFlathubRemoveScript(QStringLiteral("echo 'error: Flatpak system operation Uninstall not allowed for user'; exit 1"));
+        QCOMPARE(fails(QStringLiteral("org.example.App.desktop"), QStringLiteral("password prompt was closed")), QString());
+
+        // A browser from Flathub that was removed: Flatpak itself is still
+        // here, so the browser is asked after.
+        QVERIFY(write(mine + QStringLiteral("/applications/") + flatpak,
+                      QStringLiteral("[Desktop Entry]\nName=Maps\nExec=flatpak run --command=chromium org.chromium.Chromium "
+                                     "--app-id=abcdefghijklmnopabcdefghijklmnop\n")));
+        AppInstall fresh;
+        fresh.removeApp(flatpak);
+        QTRY_COMPARE(fresh.stage(), QStringLiteral("confirm"));
+        QVERIFY(fresh.pickedMap().value(QStringLiteral("leftover")).toBool());
+    }
+
     void restorePointsSayWhatCameNext()
     {
         const RestorePoints::Look look = RestorePoints::readLook(fixture(QStringLiteral("restore-look.txt")));
@@ -1842,7 +2204,8 @@ private Q_SLOTS:
         const QString protectorActions = QString::fromUtf8(protector.readAll());
         const QStringList protectorJobs{QStringLiteral("remote-login"), QStringLiteral("tightening"), QStringLiteral("firewall"), QStringLiteral("home-network")};
         // The jobs that run as the person need no prompt.
-        const QStringList asPerson{QStringLiteral("unused"), QStringLiteral("kept")};
+        const QStringList asPerson{QStringLiteral("unused"), QStringLiteral("kept"), QStringLiteral("package-versions"),
+                                   QStringLiteral("package-changed"), QStringLiteral("servers-look")};
         static const QRegularExpression job(QStringLiteral(R"(^([a-z|-]+)\)$)"), QRegularExpression::MultilineOption);
         const qsizetype from = script.indexOf(QStringLiteral("case $job in"));
         QVERIFY(from > 0);
@@ -2283,9 +2646,7 @@ private Q_SLOTS:
 
         const auto crash = [&item](const QString &exe) {
             return item(QStringLiteral("crashes"),
-                        QStringLiteral(R"(@@ crashes
-[{"time":1,"pid":1,"exe":"%1"}]
-)").arg(exe)).detail;
+                        QStringLiteral("@@ crashes\nread\n%1\t%2\n").arg(Now.toMSecsSinceEpoch() * 1000).arg(exe)).detail;
         };
         QCOMPARE(crash(QStringLiteral("/usr/bin/kate")), QStringLiteral("1 this week: Kate."));
         QCOMPARE(crash(QStringLiteral("/usr/bin/plasmashell")), QStringLiteral("1 this week: the desktop."));
@@ -2300,6 +2661,189 @@ private Q_SLOTS:
         // A quoted path in Exec, and a launcher for a variant of the program.
         QCOMPARE(crash(QStringLiteral("/opt/a/My Apps/notes-app")), QStringLiteral("1 this week: Notes."));
         QCOMPARE(crash(QStringLiteral("/opt/a/build/output-browser")), QStringLiteral("1 this week: Output Browser."));
+    }
+
+    void theHealthCheckTellsHowTheBackupIs()
+    {
+        // The row for the backup to another drive, where one is set up.
+        const auto row = [](const core::BackupFact &fact) {
+            for (const HealthCheck::Item &item : HealthCheck::readLook(HealthCheck::backupSection(fact) + QStringLiteral("@@ end\n"))) {
+                if (item.id == QLatin1String("backup"))
+                    return QStringList{item.state, item.detail, item.action, HealthCheck::tile(item)};
+            }
+            return QStringList();
+        };
+        QVERIFY(row({}).isEmpty());
+        core::BackupLook look;
+        look.known = true;
+        look.drive = QStringLiteral("Samsung T7");
+        look.last = QDateTime(QDate(2026, 10, 15), QTime(9, 0));
+        QCOMPARE(row(core::judge(look, look.last)),
+                 (QStringList{QStringLiteral("good"), QStringLiteral("Backed up today, to Samsung T7."), QString(), QString()}));
+        QCOMPARE(row(core::judge(look, look.last.addDays(9))),
+                 (QStringList{QStringLiteral("warn"), QStringLiteral("9 days since the last one. Plug in Samsung T7 and it catches up by itself."),
+                              QStringLiteral("backup"), QStringLiteral("The backup needs a look")}));
+        look.damaged = true;
+        QCOMPARE(row(core::judge(look, look.last)).value(0), QStringLiteral("bad"));
+    }
+
+    // Crashes that stopped days ago are told, with when, and are nothing to
+    // look at; none read at all says nothing.
+    void crashesThatStoppedAreNothingToLookAt()
+    {
+        const auto crashes = [](int daysAgo, int count, const QString &head = QStringLiteral("read")) {
+            QString look = QStringLiteral("@@ crashes\n") + head + QLatin1Char('\n');
+            for (int i = 0; i < count; ++i)
+                look += QStringLiteral("%1\t/usr/bin/kate\n").arg(Now.addDays(-daysAgo).toMSecsSinceEpoch() * 1000 - i);
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look + QStringLiteral("@@ end\n"), Now)) {
+                if (i.id == QLatin1String("crashes"))
+                    return i;
+            }
+            return HealthCheck::Item{};
+        };
+        QCOMPARE(crashes(0, 3).state, QStringLiteral("warn"));
+        QCOMPARE(crashes(0, 3).detail, QStringLiteral("3 this week: Kate (3)."));
+        QCOMPARE(crashes(1, 3).state, QStringLiteral("warn"));
+        QCOMPARE(crashes(1, 3).detail, QStringLiteral("3 this week: Kate (3). The last was yesterday."));
+        QCOMPARE(crashes(2, 3).state, QStringLiteral("good"));
+        QCOMPARE(crashes(2, 3).detail, QStringLiteral("None since Wednesday. 3 this week: Kate (3)."));
+        QCOMPARE(crashes(2, 3).action, QString());
+        QCOMPARE(crashes(0, 2).state, QStringLiteral("good"));
+        QCOMPARE(crashes(0, 0).detail, QStringLiteral("Nothing crashed this week."));
+        QVERIFY(crashes(0, 0, QString()).id.isEmpty());
+    }
+
+    // The look's own script on made-up records: a test desktop's crash, on a
+    // message bus of its own, and another person's are not this person's.
+    void onlyThePersonsOwnCrashesAreRead()
+    {
+        QTemporaryDir bin;
+        const QString me = QString::number(::getuid());
+        const auto entry = [](int at, const QString &exe, const QString &uid, const QByteArray &environ) {
+            QByteArray out = "__CURSOR=s=1;i=" + QByteArray::number(at) + "\n__REALTIME_TIMESTAMP=" + QByteArray::number(at) + "\n";
+            out += "COREDUMP_EXE=" + exe.toUtf8() + "\n";
+            // More than one line goes out as its length, then as it is.
+            QByteArray size(8, '\0');
+            size[0] = char(environ.size() & 0xff);
+            size[1] = char(environ.size() >> 8);
+            out += "COREDUMP_ENVIRON\n" + size + environ + "\n";
+            return out + "COREDUMP_UID=" + uid.toUtf8() + "\n\n";
+        };
+        const QByteArray own = "HOME=/nowhere\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + me.toUtf8() + "/bus\nTERM=x\n\nB=1";
+        QFile records(bin.filePath(QStringLiteral("records")));
+        QVERIFY(records.open(QIODevice::WriteOnly));
+        records.write(entry(1, QStringLiteral("/usr/bin/own"), me, own)
+                      + entry(2, QStringLiteral("/usr/bin/test"), me, "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-Ab1,guid=2\nHOME=/tmp/h")
+                      + entry(3, QStringLiteral("/app/bin/flatpak"), me, "A=1\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus")
+                      + entry(4, QStringLiteral("/usr/bin/daemon"), QStringLiteral("0"), "PATH=/usr/bin")
+                      + entry(5, QStringLiteral("/usr/bin/theirs"), QStringLiteral("4321"), "PATH=/usr/bin")
+                      + entry(6, QStringLiteral("/usr/bin/late"), me, "PATH=/usr/bin\nSECRET=hush"));
+        records.close();
+        QFile journal(bin.filePath(QStringLiteral("journalctl")));
+        QVERIFY(journal.open(QIODevice::WriteOnly));
+        journal.write("#!/bin/sh\ncat '" + records.fileName().toUtf8() + "'\n");
+        journal.close();
+        QVERIFY(journal.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+        const QString script = HealthCheck::defaultLookScript();
+        const qsizetype from = script.indexOf(QStringLiteral("echo \"@@ crashes\""));
+        const QString part = script.mid(from, script.indexOf(QStringLiteral("echo \"@@ pkgcache\"")) - from);
+        QProcess run;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("PATH"), bin.path() + QLatin1Char(':') + environment.value(QStringLiteral("PATH")));
+        run.setProcessEnvironment(environment);
+        run.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("export LC_ALL=C\n") + part});
+        QVERIFY(run.waitForFinished());
+        QCOMPARE(QString::fromUtf8(run.readAllStandardOutput()),
+                 QStringLiteral("@@ crashes\nread\n1\t/usr/bin/own\n3\t/app/bin/flatpak\n4\t/usr/bin/daemon\n6\t/usr/bin/late\n"));
+    }
+
+    // The window says as many updates wait as Core does, while Core's count
+    // is fresh, and that a removed app still starts.
+    void theHealthCheckSaysWhatCoreCountsAndWhatIsGone()
+    {
+        QTemporaryDir dir;
+        const QString kept = dir.filePath(QStringLiteral("attention.ini"));
+        {
+            QSettings saved(kept, QSettings::IniFormat);
+            saved.setValue(QStringLiteral("Updates/LookedAt"), Now.addSecs(-3600).toString(Qt::ISODate));
+            saved.setValue(QStringLiteral("Updates/Waiting"), 217);
+        }
+        QCOMPARE(HealthCheck::waitingLook(kept, Now), QStringLiteral("@@ waiting\n217\n"));
+        QCOMPARE(HealthCheck::waitingLook(kept, Now.addDays(3)), QString());
+        QCOMPARE(HealthCheck::waitingLook(dir.filePath(QStringLiteral("none")), Now), QString());
+        const QString look = QStringLiteral("@@ failed\ngsr-ui.service|GPU Screen Recorder (Alt+Z menu, Alt+F9 record)\n@@ gone\n%1\n"
+                                            "@@ lastupdate\n[2026-10-02T20:00:00+0000] [PACMAN] starting full system upgrade\n@@ end\n");
+        const auto item = [](const QString &look, const QString &id) {
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look, Now)) {
+                if (i.id == id)
+                    return i;
+            }
+            return HealthCheck::Item{};
+        };
+        const QString all = look.arg(QStringLiteral("gsr-ui.service")) + HealthCheck::waitingLook(kept, Now);
+        QCOMPARE(item(all, QStringLiteral("updates")).detail, QStringLiteral("217 waiting. Last updated 7 days ago."));
+        QCOMPARE(item(all, QStringLiteral("updates")).state, QStringLiteral("good"));
+        QCOMPARE(item(all, QStringLiteral("updates")).action, QStringLiteral("update"));
+        QCOMPARE(item(all, QStringLiteral("services")).detail, QStringLiteral("“GPU Screen Recorder” is gone, but still starts at sign-in."));
+        QCOMPARE(item(all, QStringLiteral("services")).state, QStringLiteral("bad"));
+        QCOMPARE(item(all, QStringLiteral("services")).actionLabel, QStringLiteral("Turn it off"));
+        QVERIFY(HealthCheck::facts(HealthCheck::readLook(all, Now)).contains(QStringLiteral("at sign-in.\tgsr-ui.service\n")));
+        QCOMPARE(item(look.arg(QString()), QStringLiteral("services")).action, QStringLiteral("ask"));
+        QVERIFY(item(look.arg(QString()), QStringLiteral("services")).detail.startsWith(QStringLiteral("One didn't start: ")));
+    }
+
+    // "Turn it off" turns off only what the look found, says how it went, and
+    // looks again. Tapped in Core's corner, the look comes first.
+    void theHealthCheckTurnsOffWhatIsGone()
+    {
+        QTemporaryDir dir;
+        const QString found = dir.filePath(QStringLiteral("look"));
+        const auto finds = [&found](const char *text) {
+            QFile file(found);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const char gone[] = "@@ failed\ngsr-ui.service|GPU Screen Recorder\n@@ gone\ngsr-ui.service\n@@ end\n";
+        finds(gone);
+        HealthCheck health;
+        health.setLookScript(QStringLiteral("cat '%1'").arg(found));
+        QStringList asked;
+        bool goes = false;
+        health.setTurnOff([&](const QString &entry, const std::function<void(bool, const QString &)> &done) {
+            asked.append(entry);
+            QCOMPARE(health.stage(), QStringLiteral("turning"));
+            QVERIFY(health.busy());
+            if (goes)
+                finds("@@ failed\n@@ end\n");
+            done(goes, QStringLiteral("What it starts is still here."));
+        });
+        health.check();
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        health.turnOff(QStringLiteral("other.service"));
+        QVERIFY(asked.isEmpty());
+        health.turnOff(QStringLiteral("gsr-ui.service"));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(health.said(), QStringLiteral("What it starts is still here."));
+        goes = true;
+        // Another entry than the one the person tapped is left alone.
+        health.check();
+        health.thenTurnOff(QStringLiteral("other.service"));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 1);
+        health.check();
+        health.thenTurnOff(QStringLiteral("gsr-ui.service"));
+        QTRY_COMPARE(asked.size(), 2);
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QVERIFY(health.said().startsWith(QStringLiteral("Turned off.")));
+        QVERIFY(std::none_of(health.items().cbegin(), health.items().cend(), [](const HealthCheck::Item &item) { return item.action == HealthCheck::StartOff; }));
+        // Nothing left to turn off: asked again, it only looks.
+        health.check();
+        health.thenTurnOff(QStringLiteral("gsr-ui.service"));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 2);
+        QCOMPARE(health.said(), QString());
     }
 
     void theHealthCheckRunsQuietlyOnceAWeek()
@@ -2468,6 +3012,66 @@ private Q_SLOTS:
         theirs.replace(QStringLiteral("Shuffle Core: Install libreoffice-fresh"), QStringLiteral("pacman -S vlc"));
         QVERIFY(RecentChanges::readLook(look.arg(theirs).arg(after), {}, Now).items.isEmpty());
         QVERIFY(RecentChanges::readLook(look.arg(points.arg(QString())).arg(QString()), {}, Now).items.isEmpty());
+    }
+
+    // 0.2.test5 D4: inside the restore point a cut sent the PC to, snapper
+    // lists nothing (the root is no btrfs subvolume); inputOS's record of the
+    // update kept open, and pacman's last command, still tell it.
+    void whatChangedTellsACutOffInsideTheRestorePoint()
+    {
+        const QDateTime opened = QDateTime(QDate(2026, 10, 9), QTime(10, 2, 30));
+        const QString look = QStringLiteral("@@ snapper\nyes\n@@ points\n@@ boot\n%1\n@@ guard\n%2\n@@ last-run\n%3\n@@ pacman\n@@ end\n");
+        const QString guard = QStringLiteral("{\"pre\": 4, \"entry\": \"x\", \"opened\": %1}").arg(opened.toSecsSinceEpoch());
+        const qint64 after = opened.toSecsSinceEpoch() + 600;
+        auto line = [](const QString &when, const QString &cmd) {
+            return QStringLiteral("[%1] [PACMAN] Running '%2'").arg(when, cmd);
+        };
+        // The time as pacman writes it, with its offset and no colons.
+        QString when = opened.addSecs(3).toOffsetFromUtc(-6 * 3600).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"))
+            + QStringLiteral("-0600");
+
+        RecentChanges::Look cut = RecentChanges::readLook(
+            look.arg(after).arg(guard, line(when, QStringLiteral("pacman -S --noconfirm --needed -- extra/libreoffice-fresh"))), {}, Now);
+        QCOMPARE(cut.items.size(), 1);
+        QCOMPARE(cut.items.at(0).kind, QStringLiteral("cut"));
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing libreoffice-fresh"));
+        QVERIFY(cut.items.at(0).help.contains(QLatin1String("restore point 4")));
+
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -S --overwrite usr/lib/x --ignore linux vlc"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing vlc"));
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -S a b c d e"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: installing a, b, 3 more"));
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -Rns vlc"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: removing vlc"));
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(when, QStringLiteral("pacman -Syu --noconfirm"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: updating the computer"));
+
+        // pacman's last command is older than the update: it says nothing of it.
+        const QString old = opened.addDays(-1).toOffsetFromUtc(-6 * 3600).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss")) + QStringLiteral("-0600");
+        cut = RecentChanges::readLook(look.arg(after).arg(guard, line(old, QStringLiteral("pacman -S vlc"))), {}, Now);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: a change to the system"));
+
+        // Opened since this start: still running.
+        QVERIFY(RecentChanges::readLook(look.arg(opened.toSecsSinceEpoch() - 60).arg(guard, QString()), {}, Now).items.isEmpty());
+        // No record: nothing.
+        QVERIFY(RecentChanges::readLook(look.arg(after).arg(QString(), QString()), {}, Now).items.isEmpty());
+
+        // Where snapper lists it too, one row.
+        const QString points = QStringLiteral(
+            "{\"root\":[{\"number\":4,\"type\":\"pre\",\"pre-number\":null,\"date\":\"%1\",\"description\":\"Split Rock: Update\"}]}")
+                                   .arg(opened.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+        QString both = look.arg(after).arg(guard, QString());
+        both.replace(QStringLiteral("@@ points\n"), QStringLiteral("@@ points\n") + points + QLatin1Char('\n'));
+        cut = RecentChanges::readLook(both, {}, Now);
+        QCOMPARE(cut.items.size(), 1);
+        QCOMPARE(cut.items.at(0).title, QStringLiteral("Cut off: updating the computer"));
+        // A mark left behind by one that finished (snapper lists its after): nothing.
+        const QString post = QStringLiteral(",{\"number\":5,\"type\":\"post\",\"pre-number\":4,\"date\":\"%1\",\"description\":\"\"}]}")
+                                 .arg(opened.addSecs(60).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+        QString done = both;
+        done.replace(QStringLiteral("\"Split Rock: Update\"}]}"), QStringLiteral("\"Split Rock: Update\"}") + post);
+        QVERIFY(done != both);
+        QVERIFY(RecentChanges::readLook(done, {}, Now).items.isEmpty());
     }
 
     void whatChangedReadsEachDay()
@@ -3068,12 +3672,12 @@ private Q_SLOTS:
             return setting("kdeglobals", "Icons", "Theme", QString::fromUtf8(before), QString::fromUtf8(after));
         };
         const SettingsChange pack = icons("Colloid-Dark", "oxygen");
-        QCOMPARE(SettingRows::words(pack).title, QStringLiteral("Icons changed from Shuffle to Oxygen"));
+        QCOMPARE(SettingRows::words(pack).title, QStringLiteral("Icons changed from Colloid to Oxygen"));
         QCOMPARE(SettingRows::name(pack), QStringLiteral("Icons"));
-        QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Shuffle"));
+        QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Colloid"));
         QCOMPARE(SettingRows::words(icons("oxygen", "Papirus-Dark")).title, QStringLiteral("Icons changed from Oxygen to Papirus"));
         QCOMPARE(SettingRows::words(icons("Colloid-Dark", "Colloid")).title,
-                 QStringLiteral("Icons changed from Shuffle, dark to Shuffle, light"));
+                 QStringLiteral("Icons changed from Colloid, dark to Colloid, light"));
         // One no longer here goes by its folder.
         QCOMPARE(SettingRows::sides(icons("Gone-Pack", "oxygen")).was, QStringLiteral("Gone Pack"));
 
@@ -3149,11 +3753,76 @@ private Q_SLOTS:
         QCOMPARE(corner.page, QStringLiteral("kcm_kwinscreenedges"));
         QVERIFY(corner.putBack.command.contains(QLatin1String("--key 'BorderActivate'")));
 
-        // Without Shuffle, Colloid is Colloid and no corner has a Table.
+        // Without Shuffle no corner has a Table.
         QFile::remove(place.filePath(QStringLiteral("bin/shuffle-settings")));
         if (QStandardPaths::findExecutable(QStringLiteral("shuffle-settings")).isEmpty()) {
-            QCOMPARE(SettingRows::sides(pack).was, QStringLiteral("Colloid"));
             QCOMPARE(SettingRows::sides(left).was, QStringLiteral("Nothing"));
+        }
+    }
+
+    // The list of changes has a limit, and past it only the oldest go: one
+    // just under it, one just over and one far over all keep their newest. One
+    // that can't be read is left as it is.
+    void settingsListKeepsTheNewest()
+    {
+        constexpr qint64 limit = 2 * 1024 * 1024;
+        const QDateTime now(QDate(2026, 12, 27), QTime(10, 0));
+        QByteArray line = QJsonDocument(SettingsChange{now.addDays(-1), QStringLiteral("kwinrc"), QStringLiteral("Plugins"),
+                                                       QStringLiteral("number00000"), QStringLiteral("true"), QStringLiteral("false")}
+                                            .toJson())
+                              .toJson(QJsonDocument::Compact)
+            + '\n';
+        const int full = int(limit / line.size());
+        for (const int many : {full, full + 1, full * 5}) {
+            QTemporaryDir folder;
+            QTemporaryDir config;
+            const QString list = folder.filePath(QStringLiteral("changes.jsonl"));
+            const auto write = [](const QString &path, const QByteArray &text) {
+                QFile file(path);
+                QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+                file.write(text);
+            };
+            const auto choose = [&](const QByteArray &scheme) {
+                write(config.filePath(QStringLiteral("kdeglobals")), "[General]\nColorScheme=" + scheme + '\n');
+            };
+            choose("One");
+            SettingsHistory history(folder.path(), config.path());
+            QVERIFY(history.look(now).isEmpty());
+            QByteArray text;
+            for (int i = 0; i < many; ++i) {
+                QByteArray each = line;
+                text += each.replace("number00000", "number" + QByteArray::number(i).rightJustified(5, '0'));
+            }
+            write(list, text);
+            QCOMPARE(history.count(), std::min(many, full));
+
+            choose("Two");
+            QCOMPARE(history.look(now.addSecs(60)).size(), 1);
+            const QList<SettingsChange> kept = history.changes();
+            QVERIFY2(kept.size() >= full - 1, qPrintable(QString::number(kept.size())));
+            QCOMPARE(kept.constLast().after, QStringLiteral("Two"));
+            QCOMPARE(kept.at(kept.size() - 2).key, QStringLiteral("number%1").arg(many - 1, 5, 10, QLatin1Char('0')));
+            QCOMPARE(history.count(), int(kept.size()));
+            QVERIFY(QFileInfo(list).size() <= limit);
+
+            // Older than 30 days goes, whatever room there is.
+            choose("Three");
+            history.look(now.addDays(30));
+            QCOMPARE(history.changes().size(), 2);
+
+            // One that can't be read is never written over, and what changed
+            // meanwhile is found once it can be. A folder in its place can't
+            // be read by anyone, the administrator either.
+            QVERIFY(QFile::rename(list, list + QStringLiteral(".aside")));
+            QVERIFY(QDir().mkpath(list));
+            choose("Four");
+            QVERIFY(history.look(now.addDays(30).addSecs(20)).isEmpty());
+            QVERIFY(QFileInfo(list).isDir());
+            QVERIFY(QDir().rmdir(list));
+            QVERIFY(QFile::rename(list + QStringLiteral(".aside"), list));
+            QCOMPARE(history.look(now.addDays(30).addSecs(30)).size(), 1);
+            QCOMPARE(history.changes().size(), 3);
+            QCOMPARE(history.changes().constLast().after, QStringLiteral("Four"));
         }
     }
 
@@ -3812,6 +4481,36 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Documents/letter.txt"))));
         bring->close();
         QVERIFY(bring->stage().isEmpty());
+    }
+
+    // A drive pulled out before the copying is asked for again, never gone on
+    // with as if its things were missing.
+    void aPulledOutDriveIsAskedForAgain()
+    {
+        OldComputer old;
+        QVERIFY(old.make());
+        Helpers h;
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        const auto open = [bring] {
+            bring->openDrive(QStringLiteral("/dev/old"));
+            bring->unlock(QStringLiteral("right"));
+        };
+        open();
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(QDir().rename(old.path(QStringLiteral("drive")), old.path(QStringLiteral("out"))));
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("drives"), 15000);
+        QVERIFY2(bring->problem().contains(QStringLiteral("Connect it and start again")), qPrintable(bring->problem()));
+        QVERIFY(QDir().rename(old.path(QStringLiteral("out")), old.path(QStringLiteral("drive"))));
+        open();
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(bring->problem().isEmpty());
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
     }
 
     // What an install saved from Windows, brought in from its USB drive, with

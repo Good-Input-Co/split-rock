@@ -977,6 +977,20 @@ packages? [Y/n]" with no one to answer, and a removal failed.
 Rejected: answering the question by feeding "y" to the change, which answers
 every other question it might ask too.
 
+## A search for apps shows each source as it answers
+
+Install an app shows the system's own apps as soon as its shelf answers, and
+says it is still looking in Flathub. Flathub's apps go under them in a group of
+their own, however well they fit, so a row being pressed never moves. When
+Flathub can't be looked through, the card says so instead of finding nothing.
+Opening the card brings Flathub's list up to date, except on a metered
+connection, and closing it stops that.
+
+Why: Flatpak fetches its list of apps on the first search of a day, which took
+17 seconds on a new computer, while the shelf answers in one to three. One list
+ordered by fit would put the best answer first, but only by moving rows someone
+may be reaching for.
+
 ## Apps are removed from the app card
 
 "Uninstall", "remove" or "get rid of" an app opens the app card to remove one,
@@ -996,8 +1010,17 @@ Dolphin), or because another installed package needs it. Any of those says
 why and stays, before a password is asked, and the helper's remove job
 refuses them too.
 
-Rejected: removing from the Do it card alone, which the local model can't
-write safely; and a separate Remove an app tile, which would make the shelf
+A web app is removed by the browser that made it, and an Android app by
+Waydroid. Where that is gone, the card says so before the yes, and the yes
+clears what it left: the app's shortcut, its icons, and its copies on the
+desktop and at sign-in, each only where its name and its command are that
+app's. A link is never followed. They are copied first, and What changed has
+the Undo. A removal that fails says why: nobody picked Uninstall, Android
+didn't start, or the password prompt was closed.
+
+Rejected: opening a browser that is no longer there and pointing at the
+system's log, which says nothing of it; removing from the Do it card alone,
+which the local model can't write safely; and a separate Remove an app tile, which would make the shelf
 seven.
 
 ## This Device: one drawer, and the side follows the card
@@ -1780,6 +1803,107 @@ Rejected: always stopping, which leaves a person with no updates over
 something they may not be able to mend; and going on with only a note
 afterwards, when the way back is already gone.
 
+## Backups are restic's, on a drive that is never erased
+
+`split-rock-backup` (`docs/BACKUP.md`) hands the copying, the locking and the
+reading back to restic, which is free to ship (BSD 2-Clause) and in Arch's own
+packages. A backup is a folder on the drive beside whatever else is there, and
+it works on any kind of drive a computer comes with. The drive is never
+formatted, and nothing outside that folder is written or removed.
+
+Why: a drive a person has at home already holds things and is often formatted
+for Windows. A backup has to outlive this program, and restic opens one on any
+computer without it.
+
+Rejected: sending btrfs snapshots, which needs the drive erased first; Borg,
+which needs links and file locks FAT and exFAT drives don't have; a plain
+folder of copies, which anyone who finds the drive can read and which keeps no
+older dates; and a format of Split Rock's own.
+
+## A backup is locked with the person's password, which is never kept
+
+A person picks a password when the backup is made, and it opens the backup on
+any computer. Split Rock hands it to restic through a pipe and forgets it. This
+computer has a key of its own, in a file only the person's account can read, so
+backups run without asking, and a forgotten password can be changed from here.
+This is an exception to never asking for a password.
+
+Why: the drive leaves the house in a pocket, with everything the person has on
+it.
+
+Rejected: no lock, for that reason; keeping the password in the wallet, when a
+separate key does the job; and a code Split Rock makes up, which has to be
+written down before the first backup and is lost by the day it is needed.
+
+## The daily backup is a timer of the person's own, not Core's work
+
+A systemd timer in the person's session looks every ten minutes and starts
+`split-rock-backup daily`, which backs up when a day has passed and the drive is
+in. It is on for everyone and starts nothing until a backup is set up.
+
+Why: Core changes nothing on the computer, and switching Core off must not stop
+the backups.
+
+Rejected: Core starting it, for those reasons; and a rule that fires when a
+drive is plugged in, which would miss a drive that stays in.
+
+## A drive is opened only when it is picked
+
+With no backup on this computer the card shows the drives by name and size, and
+opens one only once the person picks it. A row under them, "Have a backup
+already? Look for it on DRIVE", is for a new computer, where the drive holds
+everything the person has.
+
+Why: opening a drive is the person's to ask for, on a stick from somebody else
+most of all.
+
+Rejected: opening each USB drive with the card, which finds a backup by itself
+and shows how much room is free, at the cost of opening drives nobody asked
+about. Until a drive is open, its size stands in for the room it has free.
+
+## A backup's small files are on the drive twice
+
+restic's `config` and keys are a few hundred bytes, and with either gone no
+file comes back. The second copy is in `spare/` beside them, so a new computer
+finds it with nothing but the drive. A key that is taken out goes from there
+first, or an old password would open the backup again.
+
+Dates, keys and lists whose contents don't match their checksum are set aside in
+`broken/`, never deleted. A backup in which only an old date is damaged counts
+as done and says so once.
+
+Rejected: a second copy on this computer, which is what the backup is for when
+it is lost; and reading the whole backup every week, which takes hours.
+
+## A backup that is missing is said; one that was never set up is not
+
+Core speaks after a week without a backup, or the same day about something only
+the person can put right, and the Health check has a Backup row once one is set
+up. With none set up, both say nothing. Health check finds damage to a backup a
+problem and an overdue one worth a look.
+
+Why: the daily backup waits for its drive in silence, so somebody has to say
+when it has waited too long. A backup lives in a drawer between times, and a
+day or two without it is how it is used.
+
+Rejected: a row that asks for a backup until there is one, since a computer
+with nothing wrong would never be all good; and a notice each time a drive is
+pulled out halfway, when the next one carries on.
+
+## Files that come back never replace what is there
+
+A file from a backup goes where it was only if nothing is there. The same file
+is left alone, and one that differs goes beside it with the backup's date in
+its name. Apps' settings come back only when asked for by name, and into a
+folder of their own where the app has some already. Everything is copied to this
+computer and checked before the first file takes its place, and Undo moves what
+came to the Trash.
+
+Why: people get files back in a hurry, and often to a computer they have
+carried on using.
+
+Rejected: replacing older files with newer ones, since the date doesn't say
+which one the person wants; and asking file by file.
 ## Core says when it looks, and can be told to stop
 
 Core tells the desktop when a look begins and ends, everything it can see and
@@ -1972,3 +2096,97 @@ offered only by what needs it, in one ask with Ask's own model when both are mis
 
 Rejected: EmbeddingGemma, half the size and as good, for its licence's conditions; reading
 every email with the large model, which takes minutes for each question.
+
+## Backups can be stopped for good, and the backup deleted with them
+
+"Stop backing up here" forgets the backup on this computer, so the timer has
+nothing to start. What is on the drive stays unless the person picks Delete it,
+and then only that backup's own folder goes.
+
+Why: a drive lent for one backup, or sold on, would otherwise go on being
+written to every day it is in, and nobody should have to find a folder by hand
+to be rid of it.
+
+Rejected: deleting it by itself, since it may be the only copy there is; and
+switching the system's timer off, which another update could switch on again.
+
+## A backup goes on behind the other Helpers
+
+One Helper works at a time, since what one changes another may be looking at. A
+backup and a check of every file are the exception: they go on with their page
+closed or another Helper in the window.
+
+Why: a first backup takes hours, and the product owner couldn't install an app
+while one ran. Nothing the others do harms it. A file that changes under it is in the next one,
+and a restart only cuts it short, which it is made for; the Helper that offers
+the restart says so.
+
+Rejected: holding back the Helpers that offer a restart, since a restart from
+anywhere else does the same; and handing the backup to the daily timer's own
+run, which can't say how far it is.
+
+## A repair is a name, and is judged after
+
+Core's repairs of everyday faults are a fixed list. Whoever asks, a person, the
+model on this computer or an assistant, gives a repair's name, and for a few
+of them a package or an entry the look just named. Each is looked at before and after, and ends
+by saying whether it helped (`REPAIRS.md`).
+
+Why: a model or an assistant that can word a command can be talked into a harmful
+one, and a check of a command's words always misses some. A name can't be bent.
+And a repair that only says it ran leaves the person where they were, not knowing
+whether to go on.
+
+Rejected: a command an assistant writes, however it is checked; settings or paths
+as arguments; a "fix everything" that runs them all, which hides what helped and
+resets what wasn't broken; and calling a repair a success because nothing looked
+wrong after, when nothing looked wrong before either.
+
+## A problem gets several ways on, in one place
+
+Fix a problem shows what Core saw, the repair that fits best, the others that
+fit, and where to go when none does. The person picks; Core only puts the
+likeliest first. Each step has a way back to the one before.
+
+Why: what a person wants differs by the moment. One wants it put right in a tap,
+another wants to see what was wrong, and a third knows which repair they want.
+
+Rejected: one answer that opens one Helper, which is a search with extra steps;
+and starting the likeliest repair as the Helper opens.
+
+## Core and the Health check give one answer
+
+Both keep, count and list the same look, whoever made it. A person who opens
+what Core sees reads a look no older than 15 minutes. Core speaks up only for
+problems, but its line counts everything the Health check does.
+
+Why: Core looked by itself once a week and left out what other topics speak for,
+so its corner said "All good" from days before while the window listed three
+things. Two answers to one question are worse than none.
+
+Only the person's own crashes count, and only while they go on: at least three,
+the last today or yesterday. A desktop run aside for tests has a bus of its own
+and leaves its crashes in the same records.
+
+Rejected: a smaller count in the corner with a note on what it leaves out.
+
+## One part goes back alone only when nothing leans on it
+
+`package-back` takes one package back only from a signed copy kept on this
+computer, together with what was built with it, and only when neither it nor what
+uses it would miss anything. The system's core, the kernel, Qt and Plasma go back
+only whole, with a restore point, and so does whatever runs as the administrator
+or guards it, judged by what the package holds.
+
+Why: one bad part after an update is common, and going back whole gives up every
+other fix with it. But a part taken back alone can stop others from opening, and
+that is found out later, by someone who no longer remembers why.
+
+An older service or an older program that runs as the administrator can also
+bring back a hole an update closed.
+
+Rejected: a list of names alone, which missed the package that mounts drives, the
+print service and remote sign-in; fetching old versions from the internet, which widens where software
+comes from; going back without checking what uses it, as pacman allows; and
+holding the part back from later updates, which leaves the system half updated
+for good.

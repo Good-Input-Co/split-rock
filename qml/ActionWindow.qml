@@ -22,12 +22,14 @@ Window {
                              : helpers.install.removing ? "Remove an app" : "Install a new app"
         case "restore": return "Restore points"
         case "health": return "Health check"
+        case "fix": return "Fix a problem"
         case "protector": return "Protector"
         case "pc": return "Check this PC"
         case "report": return "Report a problem"
         case "changes": return "What changed"
         case "tidy": return "Tidy up Downloads"
         case "bring": return "Bring your things"
+        case "backup": return "Backup"
         }
         return productTitle
     }
@@ -65,12 +67,14 @@ Window {
         case "install": return helpers.install
         case "restore": return helpers.restore
         case "health": return helpers.health
+        case "fix": return helpers.fix
         case "protector": return helpers.protector
         case "pc": return helpers.pc
         case "report": return helpers.report
         case "changes": return helpers.recent
         case "tidy": return helpers.tidy
         case "bring": return helpers.bring
+        case "backup": return helpers.backup
         }
         return null
     }
@@ -121,12 +125,14 @@ Window {
             case "install": return installCard
             case "restore": return restoreCard
             case "health": return healthCard
+            case "fix": return fixCard
             case "protector": return protectorCard
             case "pc": return pcCard
             case "report": return reportCard
             case "changes": return changesCard
             case "tidy": return tidyCard
             case "bring": return bringCard
+            case "backup": return backupCard
             }
             return null
         }
@@ -144,10 +150,12 @@ Window {
     Component { id: installCard; InstallCard { barTall: bar.tall } }
     Component { id: restoreCard; RestoreCard { barTall: bar.tall } }
     Component { id: healthCard; HealthCard { barTall: bar.tall } }
+    Component { id: fixCard; FixCard { barTall: bar.tall } }
     Component { id: protectorCard; ProtectorCard { barTall: bar.tall } }
     Component { id: pcCard; PcCheckCard { barTall: bar.tall } }
     Component { id: reportCard; ReportCard { barTall: bar.tall } }
     Component { id: changesCard; ChangesCard { barTall: bar.tall } }
     Component { id: tidyCard; TidyCard { barTall: bar.tall } }
     Component { id: bringCard; BringCard { barTall: bar.tall } }
+    Component { id: backupCard; BackupCard { barTall: bar.tall } }
 }

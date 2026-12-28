@@ -9,6 +9,8 @@ Rectangle {
     // At the title's end: a few quiet words, or a button.
     property string trailing
     property string action
+    // Between what lies in it: raised buttons stand apart, rows don't.
+    property alias gap: inner.spacing
     default property alias content: inner.data
     readonly property real innerWidth: inner.width
     signal acted()

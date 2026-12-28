@@ -77,6 +77,9 @@ public:
 
     explicit PcCheck(QObject *parent = nullptr);
 
+    // Two short notes, on the speakers in use.
+    static void playNotes();
+
     bool busy() const override;
     QString computer() const;
     QVariantList itemList() const;

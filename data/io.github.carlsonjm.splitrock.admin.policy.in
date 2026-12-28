@@ -156,6 +156,138 @@
     <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">flatpak-back</annotate>
   </action>
+  <action id="io.github.carlsonjm.splitrock.admin.wifi-reset">
+    <description>Start Wi-Fi again</description>
+    <message>Your password is needed to start Wi-Fi again</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">wifi-reset</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.wifi-driver">
+    <description>Load the Wi-Fi driver again</description>
+    <message>Your password is needed to load the Wi-Fi driver again</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">wifi-driver</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.bluetooth-reset">
+    <description>Start Bluetooth again</description>
+    <message>Your password is needed to start Bluetooth again</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">bluetooth-reset</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.printing-restart">
+    <description>Start printing again</description>
+    <message>Your password is needed to start printing again</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">printing-restart</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.printing-clear">
+    <description>Throw away every waiting print job</description>
+    <message>Your password is needed to throw away every waiting print job</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">printing-clear</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.clock">
+    <description>Change whether the clock sets itself</description>
+    <message>Your password is needed to change whether the clock sets itself</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">clock</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.servers">
+    <description>Change which servers updates come from first</description>
+    <message>Your password is needed to change which servers updates come from first</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">servers</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.package-back">
+    <description>Take one part back to an earlier version</description>
+    <message>Your password is needed to take one part back to an earlier version. The part and its version are the last words here: $(command_line)</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">package-back</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.package-again">
+    <description>Put one part in again</description>
+    <message>Your password is needed to put one part in again. The part is the last word here: $(command_line)</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">package-again</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.package-keys">
+    <description>Renew the keys that show updates are genuine</description>
+    <message>Your password is needed to renew the keys that show updates are genuine</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">package-keys</annotate>
+  </action>
+  <action id="io.github.carlsonjm.splitrock.admin.flatpak-mend">
+    <description>Mend the Flathub apps installed for everyone</description>
+    <message>Your password is needed to mend the Flathub apps installed for everyone</message>
+    <icon_name>io.github.carlsonjm.SplitRock</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SPLIT_ROCK_ADMIN_PROGRAM@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">flatpak-mend</annotate>
+  </action>
   <action id="io.github.carlsonjm.splitrock.admin.appstore">
     <description>Add the app store</description>
     <message>Your password is needed to add the app store</message>

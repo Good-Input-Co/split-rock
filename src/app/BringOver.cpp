@@ -52,12 +52,12 @@ QString counted(qint64 count, const QString &one, const QString &many)
 }
 
 // "Heroic and Lutris", "Heroic, Lutris and 3 more".
-QString listed(const QStringList &names)
+QString listed(const QStringList &names, int most = 4)
 {
     if (names.size() < 2)
         return names.value(0);
-    if (names.size() > 4)
-        return QStringLiteral("%1 and %2 more").arg(names.mid(0, 3).join(QStringLiteral(", "))).arg(names.size() - 3);
+    if (names.size() > most)
+        return QStringLiteral("%1 and %2 more").arg(names.mid(0, most - 1).join(QStringLiteral(", "))).arg(names.size() - most + 1);
     return QStringLiteral("%1 and %2").arg(names.mid(0, names.size() - 1).join(QStringLiteral(", ")), names.last());
 }
 
@@ -522,6 +522,7 @@ QVariantList BringOver::parts() const
     return out;
 }
 
+// Whoever erases the old drive next has only this to go by, so many are named.
 QString BringOver::outside() const
 {
     QStringList said;
@@ -530,9 +531,9 @@ QString BringOver::outside() const
         linked.append(each.toString());
     if (!linked.isEmpty())
         said.append(linked.size() == 1 ? QStringLiteral("%1 is a link to somewhere else, so it isn't here.").arg(linked.first())
-                                       : QStringLiteral("%1 are links to somewhere else, so they aren't here.").arg(listed(linked)));
+                                       : QStringLiteral("%1 are links to somewhere else, so they aren't here.").arg(listed(linked, 12)));
     if (!m_elsewhere.isEmpty())
-        said.append(QStringLiteral("Outside your own folder, the old drive also has %1. Copy what you need from it in Files.").arg(listed(m_elsewhere)));
+        said.append(QStringLiteral("Outside your own folder, the old drive also has %1. Copy what you need from it in Files.").arg(listed(m_elsewhere, 12)));
     return said.join(QLatin1Char(' '));
 }
 
@@ -600,7 +601,8 @@ qint64 BringOver::chosenKb() const
     for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {
         const QJsonObject item = each.toObject();
         if (m_items.contains(item.value(QStringLiteral("id")).toString()))
-            kb += kilobytes(item.value(QStringLiteral("size")));
+            // What an earlier try brought already needs no more room.
+            kb += kilobytes(item.value(QStringLiteral("size"))) - kilobytes(item.value(QStringLiteral("same")));
     }
     return kb;
 }
@@ -744,6 +746,12 @@ void BringOver::start()
             report(m_id, false, QStringLiteral("Bringing things over stopped"), why);
             // Back where it can be started again, which carries on.
             m_problem = why;
+            // A drive that was pulled out has to be found and opened again.
+            if (answer.value(QStringLiteral("gone")).toBool()) {
+                setStage(QStringLiteral("looking"));
+                letGo([this](bool) { find(); });
+                return;
+            }
             setStage(QStringLiteral("files"));
         });
 }
@@ -853,6 +861,13 @@ void BringOver::finish(const QJsonObject &setup)
                                 example.isEmpty() ? QStringLiteral("The old one is beside yours, with “from %1” in its name").arg(system())
                                                   : QStringLiteral("The old one came in as “%1”").arg(example)));
     }
+    if (const qint64 shorter = m_copied.value(QStringLiteral("shortened")).toInteger(); shorter > 0)
+        m_results.append(result(QStringLiteral("folder"),
+                                shorter == 1 ? QStringLiteral("One name was made shorter")
+                                             : QStringLiteral("%1 were made shorter").arg(counted(shorter, QStringLiteral("name"), QStringLiteral("names"))),
+                                shorter == 1 ? QStringLiteral("It was too long for this computer. The list has the old one")
+                                             : QStringLiteral("They were too long for this computer. The list has the old ones"),
+                                m_copied.value(QStringLiteral("names")).toString()));
     bool said = false;
     qint64 online = 0;
     for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {

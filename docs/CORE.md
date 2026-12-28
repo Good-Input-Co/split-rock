@@ -13,13 +13,14 @@ Core speaks in two ways:
   reads Core's facts over the session bus. It is for what should not wait.
   Without that launcher, only the ticker is seen.
 
-Core has eleven topics, each switched on and off on its own: Storage, Updates,
+Core has twelve topics, each switched on and off on its own: Storage, Updates,
 Health, Windows programs (an installer arriving in Downloads), Tidy up
 Downloads (how much has piled up there), Devices, Focus (what came in during
 Do Not Disturb), Workspace Memory (bringing back the apps from the last
 sign-in), Automations (opening the apps the person always starts with), Saved
-things (what an install saved to a USB drive) and,
-on inputOS, Shuffle trial (the days left of Shuffle's trial). Each section below gives what Core watches, the
+things (what an install saved to a USB drive), Backup (a backup to another
+drive that is overdue or needs the person) and, on inputOS, Shuffle trial (the
+days left of Shuffle's trial). Each section below gives what Core watches, the
 Helper it can open and the words it uses. Beside the topics, Core keeps the
 person's saved layouts and opens them (Layouts, below).
 
@@ -48,7 +49,8 @@ person's saved layouts and opens them (Layouts, below).
   `[Updates] Enabled=false`, `[Health] Enabled=false`,
   `[Windows] Enabled=false`, `[Tidy] Enabled=false`,
   `[Devices] Enabled=false`, `[Focus] Enabled=false`,
-  `[WorkspaceMemory] Enabled=false`, `[Automations] Enabled=false`). Core
+  `[WorkspaceMemory] Enabled=false`, `[Automations] Enabled=false`,
+  `[Backup] Enabled=false`). Core
   neither watches nor offers a topic that is switched off. Core writes to
   this file only what the person chose on one of its islands:
   `[WorkspaceMemory] Always=true`, each automation they said yes to, and
@@ -108,20 +110,35 @@ of the last update, the days count from when Core first saw updates waiting.
 
 Core looks over the computer once a week, counted from its last look, so a
 computer that was off or asleep looks ten minutes after Core starts. It runs
-`split-rock --health-facts`, the Health check's own look, which only reads and
-changes nothing, not even the last look the Health check keeps. Of what it
-finds, Core keeps only the problems; space, updates and old copies of updates are left to
-Storage and Updates. A look that fails leaves the last fact standing.
+`split-rock --health-facts`, the Health check's own look, which only reads, and
+keeps what it found as the Health check's last look too. A look the person asks
+for in the Health check comes to Core as `HealthLooked` and starts the week
+again, so the two always give one answer. The person has read that one, so it is
+never said on the ticker or the island. A look that fails leaves the last fact
+standing.
+
+Core's line counts everything the Health check does, "3 to look at", and says
+"All good" only when nothing is. It speaks up only for the problems among them;
+space, updates, old copies of updates and backups are left to Storage, Updates
+and Backup.
 
 | Level | When | Where it shows |
 | --- | --- | --- |
 | Quiet | No problems | Search only, when asked |
-| Ticker | A problem: a service that didn't start, an install that was cut off, a broken list of what's installed | "Health · 1 problem", "Services: One didn't start: …". Tapping it opens Health check |
+| Ticker | A problem: a service that didn't start, an install that was cut off, a broken list of what's installed | "Health · 1 to look at", "Services: One didn't start: …". Tapping it opens Health check |
 | Island | The drive reports it is failing, the one problem that can lose files | Search's island. Tapping it opens Health check |
 
 The step is one problem: Health speaks again only when there is a problem
 more, and Not now quiets it until then. No problems counts as settled. The
 Notice setting does not move Health: a problem is a problem.
+
+The Crashes row counts the person's own session and the system's own services
+over a week. A program on another message bus than the person's ran in a session
+of its own, such as a test desktop, and is left out, as another person's are.
+Three or more are worth a look while the last was today or yesterday; after that
+the row says since when there were none. The Updates row says how many Core
+counted, while that is under two days old. A service that starts at sign-in and
+whose program was removed is said to be gone, not to have failed.
 
 The Health check has a Battery row wherever the computer has a battery that
 says what it holds: "Holds 87% of its original charge". It
@@ -132,10 +149,31 @@ as overheating, the row is a problem with Copy for help, and Core's weekly
 look speaks of it once on the ticker like any other problem; never the
 island. A computer with no battery has no row.
 
+Once a backup to another drive is set up, a Backup row says how it is, in the
+words Core's Backup topic uses, and opens Backup when something is wrong.
+
 A problem no Helper fixes says "Copy for help" on the Health check. A tap
 copies the problem, written as a question, with the computer's maker and
 model, its system, its Linux kernel and Plasma's version, to paste in a forum
 or send to someone. Nothing is sent anywhere.
+
+## Backup
+
+With each look, Core reads the note `split-rock-backup` keeps
+(`BACKUP.md`). The daily backup runs without Core, and Core starts none: it
+speaks when one hasn't happened. Without a backup set up it says nothing, and
+never suggests one.
+
+| Level | When | Where it shows |
+| --- | --- | --- |
+| Quiet | Backed up within the week | Nowhere |
+| Ticker | 7 days without a backup; or, the same day, a drive that is full or can only be read, a key or password that no longer opens it, or restic missing | "Backup · 9 days since the last one", "Plug in Samsung T7 and it catches up by itself". Tapping it opens Backup |
+| Island | 14 days without a backup, and again at 28; or a check that found damage | Search's island. Tapping it opens Backup |
+
+A drive pulled out halfway is no news, since the next backup carries on, and a
+backup that stopped for no known reason gets a second day's try first. A
+finished backup settles it. The Notice setting moves the days: 14 and 30 at
+Less, 3 and 7 at More.
 
 ## Protector
 
@@ -406,7 +444,8 @@ one is written, five seconds after the last write, and on its usual schedule.
 
 - A key whose value differs from the copy is one change, kept with the time
   and its value before and after in `settings/changes.jsonl`; then the copy is
-  brought up to date. The first look only takes the copies, so a change made
+  brought up to date. The list keeps 30 days and at most 2 MB, about 13,000
+  changes; past that the oldest go first. The first look only takes the copies, so a change made
   before Core began keeping them can only be named by its file, as before.
 - The desktop's own keeping is left out: a file written again with the same
   values, window sizes and places, recent lists, a shortcut's name written
@@ -488,7 +527,7 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `Act(s topic, s action) → b` | The person answered a fact: `open` opens its Helper (for Automations, says yes to the offer), `not-now` and `dismiss` quiet it, `never`, for Windows programs, stops it for good, `always`, for Workspace Memory, brings the apps back and stops asking, and `buy`, for Shuffle trial, opens where to buy Shuffle. False for any other topic or action |
 | `ActOn(s topic, s action, s screen) → b` | As `Act`, answered on the display named `screen` (Qt's screen name, such as `DP-1`): what opens, opens there |
 | `Actions() → aa{sv}` | The Helpers Search can open by their words, in the order Search's Helpers row shows them: `id`, `title`, `sub`, `icon`, `keywords` (`as`) and `more` (`b`, shown behind the row's More) each |
-| `OpenAction(s id, s query) → b` | Opens that Helper on its own. `query` goes only to Install an app, which searches for it, or removes an app when it starts with "uninstall" or "remove". False for an id not listed |
+| `OpenAction(s id, s query) → b` | Opens that Helper on its own. `query` goes only to Install an app, which searches for it, or removes an app when it starts with "uninstall" or "remove", and to Fix a problem. False for an id not listed |
 | `RemoveApp(s desktopId) → b` | Opens Install an app straight to removing the app with that desktop file id, such as `org.videolan.vlc.desktop`: it finds the package or Flatpak that owns it and waits for the person's yes. False for anything not shaped like a desktop file id |
 | `FocusEnded(u notifications)` | Do Not Disturb ended, and this many notifications came in meanwhile; whatever shows the notifications calls it |
 | `FocusEndedInView(u notifications)` | The same, ended inside the notifications themselves, where the person already sees what came in: logged, and nothing goes on the island |
@@ -508,8 +547,12 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `LayoutOpened(s id, i placed, i missed, as missedNames)` | A layout's run is over: how many apps went to their place, how many didn't, and their names |
 | `Awake() → b`, `SetAwake(b)`, `AwakeChanged(b)` | Whether Core looks at all, as `[General] Enabled` says; switching it writes that key (What Core sees, below) |
 | `Looking(s topic, b begun)` | A look began or ended |
-| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look) |
+| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look), and for updates `detail`, when the last was |
 | `Looks() → aa{sv}` | Today's looks, the latest first: `topic`, `title`, `found` and `at` |
+| `ToLookAt() → aa{sv}` | What the last look at the computer's health found to look at, problems first: `id`, `title`, `detail`, `problem` (`b`) and `helper`, the id `OpenAction` takes. `entry` is set where it is something that starts a program that is gone. Empty when all is good |
+| `TurnOff(s entry) → b` | The person tapped "Turn it off" beside an item with that `entry`: Health check opens, looks again, and turns off that one and no other. False for one the last look didn't find |
+| `ReadHealth()` | The person opened what Core sees: a look at the health older than 15 minutes is taken again, and is read as it comes, so it is never said |
+| `HealthLooked(s facts)` | The Health check looked and the person is reading it: its lines, as `--health-facts` prints them |
 | `History() → aa{sv}` | What changed in the last two weeks, newest first: `id`, `at`, `day`, `kind`, `title`, `detail`, `exact` (`as`), `action`, `actionLabel`, `password` (`b`), `way`, the way back in words, `parts` (`as`) and `settings` (`aa{sv}`). `parts` is everything an update, an install or a removal brought, each its name, the version before and the one after with tabs between, those a person knows first. `settings` is each setting in a change: `id`, `title`, its `name` alone, `was` and `now` in words, `putBack` (`b`), `back` (`b`, it is as it was already), and, where the two can be drawn, `show` (`wallpaper`, `scale`, `color` or `keys`) with `wasValue` and `nowValue`. It answers what Core has, and reads an old list again |
 | `HistoryChanged()` | What `History` answers changed; a surface asks again |
 | `OpenChange(s id) → b` | Opens What changed at that change, where the person decides. False for one not in the list |
@@ -527,13 +570,13 @@ Each fact is a dictionary of strings to variants:
 
 | Key | Type | What it is |
 | --- | --- | --- |
-| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations` or `trial` (`tidy` speaks only on the ticker and has no fact) |
-| `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs` |
-| `line` | `s` | `91% full`, `12 waiting`, `Up to date`, `1 problem`, `All good` |
+| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations`, `backup` or `trial` (`tidy` speaks only on the ticker and has no fact) |
+| `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs`, `Backup` |
+| `line` | `s` | `91% full`, `12 waiting`, `Up to date`, `3 to look at`, `All good` |
 | `detail` | `s` | `45 GB free · filling about 2 GB a day` (the rate only when it is at least 100 MB a day), `Last updated 9 days ago` |
 | `percent` | `i` | Storage only: how full, in whole points |
 | `waiting`, `daysBehind` | `i` | Updates only: how many, and days since the last full update |
-| `problems` | `i` | Health only: how many problems |
+| `problems`, `toLookAt` | `i` | Health only: how many problems, and how many things to look at with them, as the Health check counts |
 | `notifications` | `i` | Focus only: how many notifications came in during Do Not Disturb |
 | `program` | `s` | Windows programs only: the program the installer is for, such as `Zoom`; empty when its name gives none |
 | `apps`, `count` | `as`, `i` | Workspace Memory and Automations only: the apps' names, as the app menu gives them, and how many |
@@ -586,9 +629,9 @@ Search's Helpers row shows them, with the words each is found by, and Search
 matches what is typed against them without asking Core anything. The order
 is the product owner's, by how often each is used: the everyday ones,
 Check for updates, Install an app, Your apps, Free up space and Tidy up
-Downloads, then the now and then, Health check, Protector, What changed and
-Restore points, with Check this PC last. Report a problem comes after Restore
-points, only where `/usr/bin/inputos-report` is. None is marked for later: the row holds as many as fit, and the
+Downloads, then the now and then, Health check, Protector, Fix a problem, What changed and
+Restore points, then Backup and Bring your things, with Check this PC last.
+Report a problem comes after Backup, only where `/usr/bin/inputos-report` is. None is marked for later: the row holds as many as fit, and the
 rest wait behind its More, with Search's own Layouts after Health check
 and Settings last.
 
@@ -602,10 +645,11 @@ an app's results offer it too while the store is missing, since only the
 shelf is searched then.
 Windows's own words find them too: Add or remove programs opens Install an
 app, Disk Cleanup Free up space, Windows Update Check for updates and System
-Restore Restore points.
+Restore Restore points, File History Backup.
 Enter on one asks Core to open it. Install an app searches for what was
 typed; a Windows installer's name typed in full, such as ZoomInstaller.exe,
-searches for its program, Zoom. Each Helper looks first and changes nothing
+searches for its program, Zoom. Fix a problem opens at the fault the words
+name, such as no sound (`REPAIRS.md`). Each Helper looks first and changes nothing
 until the person says yes. The logbook records each Helper opened.
 
 Your apps lists the apps the person added themselves, biggest first with the
@@ -622,7 +666,7 @@ Core opens a Helper by starting `split-rock --card space`, or
 `split-rock --card install --query "pdf editor"` for the one that takes words.
 Split Rock then opens that one Helper in an ordinary window titled after it.
 The window closes when the Helper does, and can't be closed while the Helper is
-busy. A Helper that hands over to another, as Health check does to Free up
+busy, except with a backup, which goes on without it (`BACKUP.md`). A Helper that hands over to another, as Health check does to Free up
 space, keeps the window: the next Helper opens in it.
 
 The window's title is the Helper's name, then its one fact after a middle dot,

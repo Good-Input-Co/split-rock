@@ -34,7 +34,8 @@
 // nothing, not even the last look Health check keeps. It ends with 1 only when
 // the look could not run to its end. --health-facts is the same look for
 // Core, one line per item: its state (good, look or problem), id, title and
-// detail, separated by tabs.
+// detail, separated by tabs. That one is kept as Health check's last look too,
+// so the two give one answer.
 //
 // --look update and --look space look the computer over as the Update and
 // Free up space cards do, with the cards' own code, and print what they found
@@ -52,6 +53,7 @@
 // the bus. It ends with 1 when the desktop didn't take it.
 
 #include "agent/Client.h"
+#include "app/AppInstall.h"
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
 #include "app/SpaceCleanup.h"
@@ -61,6 +63,7 @@
 #include "app/QmlContext.h"
 #include "app/RecentChanges.h"
 #include "codex/Chat.h"
+#include "core/Notice.h"
 #include "settings/AskSettings.h"
 #include "desktop/AppIcons.h"
 #include "desktop/Entry.h"
@@ -99,12 +102,15 @@
 namespace {
 
 const QCommandLineOption queryOption(QStringLiteral("query"),
-                                     QStringLiteral("With --card install: what to look for, or to remove. With --card changes: the change to open at."),
+                                     QStringLiteral("With --card install: what to look for, or to remove. With --card fix: what has gone wrong. With --card changes: the change to open at."),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
-                                                   "changes, restore, tidy, bring or pc."),
+                                                   "protector, fix, changes, restore, tidy, bring, backup, pc, report or appstore."),
                                     QStringLiteral("name"));
+const QCommandLineOption turnOffOption(QStringLiteral("turn-off"),
+                                       QStringLiteral("With --card health: an entry that starts a program that is gone, to turn off if the look finds it."),
+                                       QStringLiteral("entry"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));
 const QCommandLineOption askOption(QStringLiteral("ask"), QStringLiteral("Open Ask Core, with --question, or to type one."));
@@ -154,7 +160,14 @@ int healthReport(int argc, char **argv, bool facts)
         std::fputs("Health check: the look stopped before its end.\n", stderr);
         return 1;
     }
-    const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook());
+    const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook()
+                                                               + splitrock::HealthCheck::securityLook()
+                                                               + splitrock::HealthCheck::waitingLook(),
+                                                           QDateTime::currentDateTime(),
+                                                           splitrock::core::noticeLevel(splitrock::HealthCheck::coreSettings()));
+    // Core's look is the Health check's last one too.
+    if (facts)
+        splitrock::HealthCheck::keep(items, QDateTime::currentDateTime());
     const QString printed = facts ? splitrock::HealthCheck::facts(items) : splitrock::HealthCheck::report(items);
     std::fputs(printed.toUtf8().constData(), stdout);
     return 0;
@@ -497,7 +510,7 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Split Rock's Helpers, one at a time."));
     parser.addHelpOption();
-    parser.addOptions({cardOption, queryOption, askOption, codexOption, questionOption, settingsOption, notebookOption});
+    parser.addOptions({cardOption, queryOption, turnOffOption, askOption, codexOption, questionOption, settingsOption, notebookOption});
     parser.process(app);
     if (!parser.isSet(cardOption) && !parser.isSet(askOption) && !parser.isSet(codexOption) && !parser.isSet(settingsOption)) {
         qWarning("Split Rock opens one Helper at a time: split-rock --card NAME. See --help.");
@@ -522,6 +535,7 @@ int main(int argc, char **argv)
         qWarning().noquote() << notebookProblem;
 
     splitrock::Helpers helpers;
+    helpers.appInstall()->setLoadsAhead(true);
     helpers.setNotebook(&notebook);
 
     splitrock::codex::Chat chat(splitrock::codex::codex(), helpers.changeRunner(), &notebook, {});
@@ -608,6 +622,15 @@ int main(int argc, char **argv)
                                                : QStringLiteral("Your question and %1 things it read").arg(read)});
         QDBusConnection::sessionBus().send(say);
     };
+    // Core says what the Health check found, not what Core saw last week.
+    QObject::connect(helpers.healthCheck(), &splitrock::HealthCheck::looked, &app, [](const QString &facts) {
+        QDBusMessage say = QDBusMessage::createMethodCall(
+            QStringLiteral("io.github.carlsonjm.splitrock.Core"), QStringLiteral("/Core"),
+            QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("HealthLooked"));
+        say.setAutoStartService(false);
+        say.setArguments({facts});
+        QDBusConnection::sessionBus().send(say);
+    });
     QObject::connect(&chat, &splitrock::codex::Chat::phaseChanged, &app, tellCore);
     QObject::connect(&chat, &splitrock::codex::Chat::readChanged, &app, tellCore);
     QObject::connect(&chat, &splitrock::codex::Chat::openPage, &app,
@@ -617,6 +640,7 @@ int main(int argc, char **argv)
     // again. The session bus's next start brings it back.
     const auto done = [&] {
         return !window->isVisible() && !askWindow->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
+            && !helpers.backup()->behind()
             && !(helpers.changeRunner() && helpers.changeRunner()->busy());
     };
     const auto quitWhenDone = [&] {
@@ -639,9 +663,16 @@ int main(int argc, char **argv)
         });
     }
 
+    // A backup that went on behind its closed window has ended.
+    QObject::connect(helpers.backup(), &splitrock::Backup::changed, &app, [&helpers, quitWhenDone, was = false]() mutable {
+        const bool behind = helpers.backup()->behind();
+        if (std::exchange(was, behind) && !behind)
+            quitWhenDone();
+    });
+
     const auto handle = [&](const QStringList &arguments) {
         QCommandLineParser request;
-        request.addOptions({cardOption, queryOption, askOption, codexOption, questionOption, settingsOption, notebookOption});
+        request.addOptions({cardOption, queryOption, turnOffOption, askOption, codexOption, questionOption, settingsOption, notebookOption});
         request.parse(arguments);
         if (request.isSet(askOption)) {
             // Words that come with it are asked at once; a job under way is
@@ -665,7 +696,9 @@ int main(int argc, char **argv)
         // A Helper that can't open now (another is busy) still brings the
         // window forward if it is open, so a tap on a notice or the island
         // is never lost.
-        if (!helpers.openChore(request.value(cardOption), request.value(queryOption)) && !window->isVisible())
+        const bool turnsOff = request.value(cardOption) == QLatin1String("health") && request.isSet(turnOffOption);
+        if (!(turnsOff ? helpers.turnOff(request.value(turnOffOption)) : helpers.openChore(request.value(cardOption), request.value(queryOption)))
+            && !window->isVisible())
             return;
         showWindow(window);
     };

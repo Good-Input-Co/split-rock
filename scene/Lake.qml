@@ -96,7 +96,7 @@ Item {
             box: lake.strip(140, 480, 0)
         }
         Part {
-            drawing: Shore.RIPPLES
+            drawing: lake.winter ? Shore.RIPPLES_BY_ICE : Shore.RIPPLES
             box: lake.strip(190, 236, 16)
             transform: Translate { x: 16 * lake.clock.sway(7) }
         }
