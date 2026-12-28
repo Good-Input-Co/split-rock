@@ -32,6 +32,8 @@ split_rock_test(test_answer_text)
 split_rock_test(test_change)
 split_rock_test(test_update)
 split_rock_test(test_chores)
+# Core's repairs: every program they run is a stand-in.
+split_rock_test(test_repair)
 split_rock_test(test_pc_check)
 split_rock_test(test_notebook)
 split_rock_test(test_guide)
@@ -141,6 +143,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/assets/scenes/backup.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/bring.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/changes.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/fix.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/health.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/install.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/pc.svg
@@ -171,6 +174,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/InstallCard.qml
         ${PROJECT_SOURCE_DIR}/qml/RestoreCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/FixCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ProtectorCard.qml
         ${PROJECT_SOURCE_DIR}/qml/PcCheckCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HelperPage.qml
@@ -191,6 +195,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Flies.qml
         ${PROJECT_SOURCE_DIR}/qml/GridCell.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/FixPicture.qml
         ${PROJECT_SOURCE_DIR}/qml/InstallPicture.qml
         ${PROJECT_SOURCE_DIR}/qml/LogTile.qml
         ${PROJECT_SOURCE_DIR}/qml/LookingTile.qml

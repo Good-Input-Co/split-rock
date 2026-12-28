@@ -190,18 +190,7 @@ QString cameraApp()
 void attemptForReal(const QString &id)
 {
     if (id == QLatin1String("sound")) {
-        const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-        QDir().mkpath(folder);
-        const QString path = folder + QStringLiteral("/check-tone.wav");
-        QFile file(path);
-        if (!file.open(QIODevice::WriteOnly))
-            return;
-        file.write(tone());
-        file.close();
-        for (const char *player : {"pw-play", "paplay", "aplay"}) {
-            if (QProcess::startDetached(QString::fromLatin1(player), {path}))
-                return;
-        }
+        PcCheck::playNotes();
     } else if (id == QLatin1String("camera")) {
         QProcess::startDetached(cameraApp(), {});
     } else if (id == QLatin1String("sleep")) {
@@ -273,6 +262,22 @@ QString stateWords(const QString &state)
 }
 
 } // namespace
+
+void PcCheck::playNotes()
+{
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    QDir().mkpath(folder);
+    const QString path = folder + QStringLiteral("/check-tone.wav");
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    file.write(tone());
+    file.close();
+    for (const char *player : {"pw-play", "paplay", "aplay"}) {
+        if (QProcess::startDetached(QString::fromLatin1(player), {path}))
+            return;
+    }
+}
 
 PcCheck::PcCheck(QObject *parent)
     : Chore(parent)
