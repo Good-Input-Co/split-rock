@@ -447,7 +447,8 @@ private Q_SLOTS:
                                  "usr/share/dbus-1/system.d/a.conf", "usr/share/polkit-1/actions/a.policy", "etc/polkit-1/rules.d/a.rules",
                                  "usr/lib/security/pam_a.so", "etc/pam.d/a", "boot/a.img", "usr/lib/modules/1/a.ko", "usr/lib/udev/rules.d/a.rules",
                                  "usr/lib/initcpio/install/a", "usr/share/libalpm/hooks/a.hook", "etc/sudoers.d/a", "etc/ld.so.conf.d/a.conf",
-                                 "usr/lib/tmpfiles.d/a.conf", "etc/cron.d/a", "usr/bin/mount.a"}) {
+                                 "usr/lib/tmpfiles.d/a.conf", "etc/cron.d/a", "usr/bin/mount.a",
+                                 "usr/lib/NetworkManager/dispatcher.d/a", "etc/NetworkManager/dispatcher.d/a", "usr/lib/cups/backend/a", "etc/profile.d/a.sh"}) {
             QVERIFY2(with("holds", QStringLiteral("/usr/bin/foo\n/%1\n").arg(QLatin1String(path))), path);
             QVERIFY2(with("older", QStringLiteral("usr/bin/foo\n%1\n").arg(QLatin1String(path))), path);
         }

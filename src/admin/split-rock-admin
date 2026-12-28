@@ -91,6 +91,8 @@
 # they did.
 
 set -u
+# What the base system needs, once it has been worked out (stays_with_the_rest).
+base=
 export LANG=C LC_ALL=C
 # Set only once a restore point of this program's own is taken.
 unset SNAP_PAC_SKIP
@@ -801,7 +803,8 @@ runs_the_system() {
         -e '^(usr/lib|etc)/systemd/' -e '^(usr/share|etc)/dbus-1/system' -e '^(usr/share|etc|usr/lib)/polkit-1/' \
         -e '^usr/lib/(security|pam\.d|modules|modprobe\.d|modules-load\.d|initcpio|dracut|kernel|udev|sysctl\.d|tmpfiles\.d|sysusers\.d|binfmt\.d)/.' \
         -e '^etc/(pam\.d|security|sudoers|udev|modprobe\.d|modules-load\.d|mkinitcpio|sysctl|tmpfiles\.d|cron|pacman|ld\.so|ssh)' \
-        -e '^(boot|efi|usr/share/libalpm|usr/lib/firmware/.*-ucode)/.' -e '^usr/bin/(mount|umount|fsck|mkfs)\.'
+        -e '^(boot|efi|usr/share/libalpm|usr/lib/firmware/.*-ucode)/.' -e '^usr/bin/(mount|umount|fsck|mkfs)\.' \
+        -e '^(etc|usr/lib)/NetworkManager/dispatcher\.d/.' -e '^usr/lib/cups/backend/.' -e '^etc/profile\.d/.'
 }
 
 # Whether an installed package, or the file of an earlier one, holds a program
@@ -830,7 +833,7 @@ stays_with_the_rest() {
         glibc|gcc-libs|libgcc|libstdc++|filesystem|base|bash|coreutils|pacman|pacman-*|*-keyring|systemd*|openssl|dbus*|polkit*|sudo|pam*|shadow|ca-certificates*|linux|linux-*|nvidia*|mkinitcpio*|dracut|limine*|grub|snapper|btrfs-progs|qt6-*|kf6*|plasma*|libplasma|kwin*|kadunce|tettegouche|temperance|gooseberry|split-rock*|shuffle*|inputos*|cachyos-*)
             return 0 ;;
     esac
-    base=${base:-$(built_on)}
+    [ -n "$base" ] || base=$(built_on)
     printf '%s\n' "$base" | grep -qxF -- "$1" && return 0
     LC_ALL=C pacman -Qi -- "$1" 2>/dev/null | sed -n 's/^Groups *: //p' | tr -s ' ' '\n' | grep -qxE 'plasma|kf6|qt6' && return 0
     serves_the_system "$1"
