@@ -172,7 +172,9 @@ never suggests one.
 
 A drive pulled out halfway is no news, since the next backup carries on, and a
 backup that stopped for no known reason gets a second day's try first. A
-finished backup settles it. The Notice setting moves the days: 14 and 30 at
+finished backup settles it. In the Health check's answer it counts as it is now,
+at each look and whenever a person opens what Core sees, not as it was at the
+last look over the computer. The Notice setting moves the days: 14 and 30 at
 Less, 3 and 7 at More.
 
 ## Protector

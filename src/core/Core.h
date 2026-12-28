@@ -212,6 +212,9 @@ public:
     // or something only the person can put right, goes to the ticker; two
     // weeks, or damage, to the island. Looked at with each check.
     void lookAtBackup();
+    // The backup in the Health check's answer as it is now, not as it was at
+    // the last look.
+    void countBackup();
     void lookAtSignOut();
 
     // Every device of one kind there is now. One Core has not seen before is

@@ -318,6 +318,7 @@ void Core::healthLooked(const QString &facts)
 
 void Core::readHealth()
 {
+    countBackup();
     if (!enabled(Health) || m_looking.contains(Health)
         || (!healthDue() && m_healthLook.at.secsTo(m_hooks.now()) < HealthReadMinutes * 60))
         return;
@@ -1231,8 +1232,35 @@ void Core::lookAtTrial()
         Q_EMIT factChanged(trialFact());
 }
 
+void Core::countBackup()
+{
+    if (!m_hooks.backup || !enabled(Health) || !m_healthLook.known)
+        return;
+    const BackupFact backup = judge(m_hooks.backup(), m_hooks.now(), backupLimits(notice()));
+    const QString id = QStringLiteral("backup");
+    const HealthProblem now{id, QStringLiteral("Backup"), backup.words, {}};
+    QList<HealthProblem> &others = m_healthLook.others;
+    const auto counted = std::find_if(others.begin(), others.end(), [&id](const HealthProblem &item) { return item.id == id; });
+    if (backup.known && backup.step > 0) {
+        if (counted == others.end())
+            others.append(now);
+        else if (counted->detail != now.detail)
+            *counted = now;
+        else
+            return;
+    } else if (counted != others.end()) {
+        others.erase(counted);
+    } else {
+        return;
+    }
+    m_health = judge(m_healthLook);
+    saveAttention(Health);
+    Q_EMIT factChanged(healthFact());
+}
+
 void Core::lookAtBackup()
 {
+    countBackup();
     if (!enabled(Backup) || !m_hooks.backup)
         return;
     const QDateTime now = m_hooks.now();
