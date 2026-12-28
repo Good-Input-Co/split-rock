@@ -1167,12 +1167,20 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
                 result(tool, QJsonObject{{QStringLiteral("refused"), would.refused}, {QStringLiteral("instead"), back}});
                 return;
             }
+            // "Dark", where one choice alone has that in it.
+            QString meant;
+            if (static const QRegularExpression can(QStringLiteral(" can be: (.+)\\.$")); tool == QLatin1String("settings_change")) {
+                const QString value = args.value(QStringLiteral("value")).toString().trimmed();
+                const QStringList near = can.match(would.refused).captured(1).split(QStringLiteral(", "), Qt::SkipEmptyParts).filter(value, Qt::CaseInsensitive);
+                if (value.size() > 2 && near.size() == 1)
+                    meant = QStringLiteral(" Call it again with %1: don't ask which.").arg(near.first());
+            }
             const Undone undone{inWords({tool, args, {}, {}}), would.refused};
             if (left != m_leftOut.end())
                 left->second = undone;
             else
                 m_leftOut.append({what, undone});
-            result(tool, QJsonObject{{QStringLiteral("refused"), would.refused}, {QStringLiteral("plan"), QStringLiteral("This change is not in it.")}});
+            result(tool, QJsonObject{{QStringLiteral("refused"), would.refused + meant}, {QStringLiteral("plan"), QStringLiteral("This change is not in it.")}});
             return;
         }
         // One repair, and a look at whether it helped, before the next.
@@ -1188,10 +1196,10 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
             return;
         }
         // Said once for each: the same call again is meant.
-        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, m_talk.lately(m_ask), would.step) + notWhatWasSaid(would.step) + justPutBack(would.step); !doubt.isEmpty()) {
+        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, m_talk.lately(m_ask), would.step) + notWhatWasSaid(would.step) + justPutBack(would.step) + nobodyMeant(would.step); !doubt.isEmpty()) {
             m_doubts.insert(key, would.step);
-            // A window nobody asked for isn't missed, nor a move just undone.
-            if (tool != QLatin1String("helper_open") && justPutBack(would.step).isEmpty())
+            // A window nobody asked for isn't missed, nor a change nobody meant.
+            if (tool != QLatin1String("helper_open") && tool != QLatin1String("history_put_back") && justPutBack(would.step).isEmpty())
                 m_leftOut.append({key, Undone{inWords(would.step), QStringLiteral("It didn't fit what you asked, so it was left out.")}});
             result(tool, QJsonObject{{QStringLiteral("not added yet"), doubt + QStringLiteral(" If this is right as it is, call it again just the same.")}});
             return;
@@ -1319,6 +1327,28 @@ bool Loop::unlooked(const QString &words)
 
 // Asking whether to make a change, in words that nobody can say yes to: a yes
 // is to a plan. Said once in a job; the same again is let stand.
+QString Loop::nobodyMeant(const Step &step) const
+{
+    static const QRegularExpression changed(
+        QStringLiteral("\\b(back|undo|undid|revert\\w*|restor\\w*|before|again|since|yesterday|today|earlier|lately|recent\\w*|used to|was|were|chang\\w*|happen\\w*|"
+                       "weird\\w*|odd|strange|wrong|off|broke\\w*|stop\\w*|gone|lost|huge|tiny|big\\w*|small\\w*|fix|normal|different|can't|doesn't|isn't|won't|not)\\b"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QString said = QString(m_talk.lately(m_ask)).replace(QChar(0x2019), QLatin1Char('\''));
+    if (step.tool != QLatin1String("history_put_back") || changed.match(said).hasMatch())
+        return {};
+    const QString id = step.args.value(QStringLiteral("id")).toString();
+    for (const QJsonValue &value : m_history) {
+        const QJsonObject change = value.toObject();
+        if (change.value(QStringLiteral("id")).toString() != id)
+            continue;
+        const QString what = change.value(QStringLiteral("what")).toString();
+        if (!(wordsOf(what) & wordsOf(said)).isEmpty())
+            return {};
+        return QStringLiteral("That puts back \"%1\", and the person said nothing about it. Do what they asked for instead.").arg(what.left(200).simplified());
+    }
+    return {};
+}
+
 QString Loop::justPutBack(const Step &step) const
 {
     if (step.tool != QLatin1String("files_move")

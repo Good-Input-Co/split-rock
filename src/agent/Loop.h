@@ -152,6 +152,9 @@ private:
     // person, before it had looked at anything.
     bool unlooked(const QString &words);
     bool offers(const QString &words);
+    // Putting back a change when nothing said is about it, or about anything
+    // having changed: a small model takes the latest one.
+    QString nobodyMeant(const Step &step) const;
     // Moving again what the person just had put back.
     QString justPutBack(const Step &step) const;
     // A question on top of a question they have just answered: sent back once.

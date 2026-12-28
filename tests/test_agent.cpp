@@ -766,6 +766,32 @@ private Q_SLOTS:
         QCOMPARE(still.outcome(), QStringLiteral("asked"));
     }
 
+    // The latest change isn't put back because it is the latest.
+    void putsBackOnlyWhatIsSpokenOf()
+    {
+        const auto plans = [](const char *words) {
+            Table t({called({{QStringLiteral("history_put_back"), {{QStringLiteral("id"), QStringLiteral("c9")}}}}), finish("answered", QStringLiteral("Okay."))});
+            t.computer.tools += {QStringLiteral("core_history"), QStringLiteral("history_put_back")};
+            t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c9")}, {QStringLiteral("what"), QStringLiteral("Pointer and touchpad: tap to click turned off")}}});
+            t.job.start(1, QString::fromUtf8(words));
+            return t.plans;
+        };
+        QCOMPARE(plans("Nothing starting at sign-in at all"), 0);
+        QCOMPARE(plans("Tap to click, please"), 1);
+        QCOMPARE(plans("Put it back"), 1);
+        QCOMPARE(plans("It\u2019s been weird"), 1);
+    }
+
+    void takesTheOneChoiceThatFits()
+    {
+        for (const auto &[value, meant] : {std::pair("dark", true), std::pair("breeze", false)}) {
+            Table t({called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("look")}, {QStringLiteral("name"), QStringLiteral("colours")}, {QStringLiteral("value"), QLatin1String(value)}}}}), finish("cannot", QString())});
+            t.computer.refuses.insert(QLatin1String(value), QStringLiteral("colours can be: BreezeLight, BreezeDark, BreezeClassic."));
+            t.job.start(1, QStringLiteral("dark colors"));
+            QCOMPARE(QJsonDocument(t.model.heard.value(1)).toJson().contains("Call it again with BreezeDark"), meant);
+        }
+    }
+
     void oneRepairAtATime()
     {
         const auto repair = [](const char *which) { return called({{QStringLiteral("repair_make"), {{QStringLiteral("repair"), QLatin1String(which)}}}}); };
