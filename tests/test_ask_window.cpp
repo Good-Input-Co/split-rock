@@ -356,9 +356,8 @@ private Q_SLOTS:
         QCOMPARE(d.computer.made.size(), 1);
         QVERIFY(d.words().contains(QStringLiteral("Anything else?")));
         d.shoot(QStringLiteral("talk-4-done"));
-        d.engine.turns = {finish("answered", QStringLiteral("Any time."))};
         d.type(QStringLiteral("thanks"));
-        QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("ended") && d.words().contains(QStringLiteral("Any time.")), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("ended") && d.words().contains(QStringLiteral("Anytime.")), 5000);
         QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads")));
         d.shoot(QStringLiteral("talk-5-thanks"));
     }

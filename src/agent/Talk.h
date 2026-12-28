@@ -39,6 +39,9 @@ public:
         // where it reads "Here's the plan" or "Done" in its own words, it says
         // only that.
         QJsonArray calls = {};
+        // Whether the person said yes and something was changed. Core's to say,
+        // and never read out of the note, which has a model's words in it.
+        bool made = false;
     };
 
     void add(Exchange exchange)
@@ -64,11 +67,10 @@ public:
     // The person's words as the model reads them, after Core's note of what
     // became of the last answer.
     QString next(const QString &words) const;
-    // How Core's note of a plan that was made begins, and whether any was.
-    static QString saidYes() { return QStringLiteral("The person said yes to these"); }
+    // Whether any plan in it was made.
     bool made() const
     {
-        return std::any_of(m_all.cbegin(), m_all.cend(), [](const Exchange &each) { return each.note.contains(saidYes()); });
+        return std::any_of(m_all.cbegin(), m_all.cend(), [](const Exchange &each) { return each.made; });
     }
     // Whether the last thing they read was a question to them.
     bool asked() const { return !m_all.isEmpty() && m_all.last().heard.trimmed().endsWith(QLatin1Char('?')); }

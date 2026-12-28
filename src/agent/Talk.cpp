@@ -20,9 +20,21 @@ QString after(const QString &note, const QString &words)
 
 QString notCore(QString text)
 {
-    static const QRegularExpression speaks(QStringLiteral("[(\\x{FF08}]\\s*(?=core\\b)"), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression says(QStringLiteral("\\bthe person says now\\s*:"), QRegularExpression::CaseInsensitiveOption);
-    return text.replace(speaks, QStringLiteral("[")).replace(says, QStringLiteral("the person says now,"));
+    // Any opening bracket, spaces or characters that can't be seen in between,
+    // and letters of other alphabets that look the same.
+    static const QRegularExpression speaks(QStringLiteral("[\\p{Ps}\\p{Pi}<\\x{2768}-\\x{2775}][\\s\\p{Cf}\\p{Mn}]*"
+                                                          "([c\\x{0441}\\x{03F2}\\x{217D}\\x{FF43}][\\p{Cf}\\p{Mn}]*[o\\x{043E}\\x{03BF}\\x{0585}\\x{FF4F}0][\\p{Cf}\\p{Mn}]*[r\\x{0433}\\x{FF52}][\\p{Cf}\\p{Mn}]*"
+                                                          "[e\\x{0435}\\x{0454}\\x{212E}\\x{FF45}])(?![\\p{L}\\p{N}])"),
+                                           QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+    static const QRegularExpression says(QStringLiteral("\\bthe[\\s\\p{Cf}]+person[\\s\\p{Cf}]+says[\\s\\p{Cf}]+now[\\s\\p{Cf}]*[:\\x{FF1A}\\x{2236}\\x{A789}\\x{FE55}]"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression plain(QStringLiteral("\\Acore\\z"), QRegularExpression::CaseInsensitiveOption);
+    qsizetype at = 0;
+    for (QRegularExpressionMatch m = speaks.match(text); m.hasMatch(); m = speaks.match(text, at)) {
+        const QString as = QLatin1Char('[') + (plain.match(m.captured(1)).hasMatch() ? m.captured(1) : QStringLiteral("core"));
+        text.replace(m.capturedStart(), m.capturedLength(), as);
+        at = m.capturedStart() + as.size();
+    }
+    return text.replace(says, QStringLiteral("the person says now,"));
 }
 
 Reply replyIn(const QString &words)
@@ -54,7 +66,7 @@ QJsonArray Talk::messages() const
     for (const Exchange &each : m_all) {
         messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), after(note, each.said)}});
         // Core's account of what was made isn't put in the model's mouth.
-        const bool made = !each.calls.isEmpty() && each.note.contains(saidYes());
+        const bool made = !each.calls.isEmpty() && each.made;
         QJsonObject answer{{QStringLiteral("role"), QStringLiteral("assistant")},
                            {QStringLiteral("content"), each.heard.isEmpty() && each.calls.isEmpty() ? QStringLiteral("Here's the plan.") : made ? QString() : each.heard}};
         if (!each.calls.isEmpty())

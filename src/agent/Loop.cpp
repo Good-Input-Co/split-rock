@@ -1403,7 +1403,7 @@ QString Loop::note() const
             one.insert(QStringLiteral("went"), went.went);
             steps.append(one);
         }
-        notes.append(Talk::saidYes() + QStringLiteral(", and this is how each went: ") + written(steps));
+        notes.append(QStringLiteral("The person said yes to these, and this is how each went: ") + written(steps));
     }
     if (!m_turnedDown.isEmpty())
         notes.append(QStringLiteral("The person said no to this plan, so none of it was made: ") + calls(m_turnedDown));
