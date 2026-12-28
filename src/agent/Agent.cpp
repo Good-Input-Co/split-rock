@@ -78,7 +78,7 @@ Agent::Agent(ask::Ask *ask, LocalModel *model, Sight *sight, Hands *hands, QObje
     connect(&m_job, &Job::made, this, &Agent::made);
     connect(&m_job, &Job::ended, this, [this](uint id, const QVariantMap &result) {
         if (m_through.isEmpty() && mine(id, m_talksWith))
-            m_talk.add({m_words, result.value(QStringLiteral("text")).toString(), m_job.loop().note()});
+            m_talk.add({m_words, result.value(QStringLiteral("text")).toString(), m_job.loop().note(), m_job.loop().shownCalls()});
         Q_EMIT ended(id, result);
     });
     connect(&m_job, &Job::putBackEnded, this, [this](uint id, const QVariantMap &result) {

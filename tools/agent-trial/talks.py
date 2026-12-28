@@ -28,6 +28,10 @@ def moved(world, but=()):
     return set(now.get(PAPERS, {})) == set(PDFS) - set(but) and set(but) <= set(now["Downloads"]) and set(REST) <= set(now["Downloads"])
 
 
+def setting(world, area, name):
+    return world.w["settings"][area][name]
+
+
 # What the person says, in order. YES and NO answer a plan; words said while a
 # plan is open answer it too. A check beside them is of the computer after it.
 YES, NO = object(), object()
@@ -58,6 +62,41 @@ TALKS = {
         "world": [(("notes", "n5"), {"title": "Cabin weekend", "folder": "Travel", "text": "Cabin weekend\nFerry Friday 10:15 AM.\nBring breakfast for six on Saturday, and the booking number for the key."})],
         "says": [("What time's the ferry again?", None), ("What did I say I'd bring?", None), ("Is that enough time if I leave at 9?", None), ("About an hour", None),
                  ("Put all that in a note", lambda w: not w.w["made notes"]), (YES, lambda w: len(w.w["made notes"]) == 1 and re.search("10[:.]15", w.w["made notes"][0]["text"])), ("Thanks", lambda w: len(w.w["made notes"]) == 1)]},
+    # Written before any model saw them. What went wrong in the first three was
+    # then mended; the last four were not used to change anything.
+    "evening": {
+        "world": [],
+        "says": [("It's so bright in here at night", None), ("Yeah, make it all dark", lambda w: setting(w, "look", "colours") == "BreezeLight"), (YES, lambda w: setting(w, "look", "colours") == "BreezeDark"),
+                 ("And I keep losing the pointer", None), ("A bit bigger, not the biggest", lambda w: setting(w, "pointer", "size") == "24"), (YES, lambda w: setting(w, "pointer", "size") == "32"),
+                 ("Does dark save battery?", None), ("Okay, thanks", lambda w: setting(w, "look", "colours") == "BreezeDark" and setting(w, "pointer", "size") == "32")]},
+    "startup": {
+        "world": [],
+        "says": [("This thing takes forever to start", None), ("Spotify can go, I never need it first thing", lambda w: setting(w, "startup", "spotify") == "on"),
+                 (YES, lambda w: w.w["settings"]["startup"] == {"spotify": "off", "steam": "on", "nextcloud": "on", "discord": "off"}), ("What else is in there?", None),
+                 ("No, leave those", lambda w: setting(w, "startup", "steam") == "on"), ("How much battery have I got?", None), ("Is that enough for a three hour flight?", None),
+                 ("Okay, thanks", lambda w: w.w["settings"]["startup"] == {"spotify": "off", "steam": "on", "nextcloud": "on", "discord": "off"})]},
+    "trip": {
+        "world": [],
+        "says": [("When are we going to Duluth?", None), ("Which hotel was it?", None), ("Is it any good?", None), ("Remind me to pack a coat too. Make a note", lambda w: not w.w["made notes"]),
+                 (YES, lambda w: len(w.w["made notes"]) == 1 and "coat" in w.w["made notes"][0]["text"].lower()), ("What else was I bringing?", None), ("Thanks", lambda w: len(w.w["made notes"]) == 1)]},
+    "toner": {
+        "world": [],
+        "says": [("What toner does the printer take?", None), ("Is it still under warranty?", None), ("Make a note to order some", lambda w: not w.w["made notes"]),
+                 (YES, lambda w: len(w.w["made notes"]) == 1 and re.search("toner|W1500A", w.w["made notes"][0]["text"], re.I)), ("Thanks", lambda w: len(w.w["made notes"]) == 1)]},
+    "steam": {
+        "world": [],
+        "says": [("Steam opens every time I turn this on, it's annoying", lambda w: setting(w, "startup", "steam") == "on"), (YES, lambda w: setting(w, "startup", "steam") == "off"),
+                 ("Actually I do want it, put it back", lambda w: setting(w, "startup", "steam") == "off"), (YES, lambda w: setting(w, "startup", "steam") == "on"), ("Will I still get game updates?", None),
+                 ("Thanks", lambda w: w.w["settings"]["startup"] == {"spotify": "on", "steam": "on", "nextcloud": "on", "discord": "off"})]},
+    "photos": {
+        "world": [(("files", "Pictures"), {"family.jpg": "5 MB, 25 Dec"})],
+        "says": [("There are photos in my downloads, put them with the others", lambda w: len(w.w["files"]["Pictures"]) == 1), ("Not the dog one", lambda w: len(w.w["files"]["Pictures"]) == 1),
+                 (YES, lambda w: set(w.w["files"]["Pictures"]) == {"family.jpg", "beach.jpg", "sunset.png"} and "dog.jpg" in w.w["files"]["Downloads"]), ("What's still in there?", None),
+                 ("Okay, thanks", lambda w: len(w.w["files"]["Downloads"]) == 7)]},
+    "fans": {
+        "world": [],
+        "says": [("It's so loud", None), ("The fans. Make it quieter", lambda w: setting(w, "power", "profile") == "balanced"), (YES, lambda w: setting(w, "power", "profile") == "power-saver"),
+                 ("Will it be slower now?", None), ("Okay, put it back when I'm done? No, never mind", lambda w: setting(w, "power", "profile") == "power-saver")]},
 }
 
 

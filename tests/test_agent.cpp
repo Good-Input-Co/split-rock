@@ -685,8 +685,8 @@ private Q_SLOTS:
     // A look that finds nothing wrong points at what changed.
     void nothingWrongPointsAtWhatChanged()
     {
-        const auto told = [](const QJsonValue &wrong) {
-            Table t({called({{QStringLiteral("fault_look"), {{QStringLiteral("part"), QStringLiteral("desktop")}}}}), finish("answered", QStringLiteral("The screen's size changed yesterday."))});
+        const auto told = [](const QJsonValue &wrong, const char *part = "desktop") {
+            Table t({called({{QStringLiteral("fault_look"), {{QStringLiteral("part"), QLatin1String(part)}}}}), finish("answered", QStringLiteral("The screen's size changed yesterday."))});
             t.computer.tools += {QStringLiteral("core_history"), QStringLiteral("history_put_back"), QStringLiteral("fault_look")};
             t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c9")}, {QStringLiteral("what"), QStringLiteral("Updated 3 apps")}, {QStringLiteral("can put back"), false}},
                                                                               QJsonObject{{QStringLiteral("id"), QStringLiteral("c8")}, {QStringLiteral("when"), QStringLiteral("yesterday")}, {QStringLiteral("what"), QStringLiteral("Built-in screen: scale 175% to 200%")}, {QStringLiteral("can put back"), true}}});
@@ -698,6 +698,9 @@ private Q_SLOTS:
         QVERIFY2(nothing.contains(QStringLiteral("scale 175% to 200% (yesterday), id c8")), qPrintable(nothing));
         QVERIFY(!nothing.contains(QStringLiteral("Updated 3 apps (")));
         QVERIFY(!told(QJsonArray{QStringLiteral("The panels aren't running.")}).contains(QStringLiteral("id c8")));
+        // Slow to start is what opens at sign-in, not what changed.
+        const QString starts = told(QStringLiteral("Nothing that Core can see."), "starts");
+        QVERIFY(starts.contains(QStringLiteral("settings_look with area startup")) && !starts.contains(QStringLiteral("id c8")));
     }
 
     // "Here's the plan", with none: sent back, and never said to the person.
@@ -764,6 +767,14 @@ private Q_SLOTS:
         QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 AM.").contains(QStringLiteral("From 9:00 to 10:15 is 1 hour and 15 minutes.")));
         QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 PM.").contains(QStringLiteral("From 21:00 to 22:15 is 1 hour and 15 minutes.")));
         QVERIFY(told("Is 9:30 am fine for the ferry?", "Ferry 2026-12-28 at 14:00").contains(QStringLiteral("From 9:30 to 14:00 is 4 hours and 30 minutes.")));
+        QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 AM.").contains(QStringLiteral("only they can say")));
+        for (const auto &[takes, left] : {std::pair("About an hour", "If it takes 1 hour, leaving at 9:00 is 15 minutes early for 10:15."),
+                                          std::pair("an hour and a half", "If it takes 1 hour and 30 minutes, leaving at 9:00 is 15 minutes too late for 10:15."),
+                                          std::pair("half an hour", "If it takes 30 minutes, leaving at 9:00 is 45 minutes early for 10:15."),
+                                          std::pair("1 hour 15 minutes", "If it takes 1 hour and 15 minutes, leaving at 9:00 is exactly in time for 10:15.")}) {
+            const QString whole = told(qPrintable(QStringLiteral("Can I make the ferry if I leave at 9? It takes ") + QString::fromUtf8(takes)), "Ferry Friday 10:15 AM.");
+            QVERIFY2(whole.contains(QString::fromUtf8(left)), qPrintable(whole));
+        }
         QVERIFY(!told("Is the ferry about 9 dollars?", "Ferry Friday 10:15 AM.").contains(said));
         QVERIFY(!told("When is the ferry?", "Ferry Friday 10:15 AM.").contains(said));
         QVERIFY(!told("Can I make the ferry if I leave at 9?", "Ferry, 12 seats, 3.50 each").contains(said));
@@ -1058,6 +1069,10 @@ private Q_SLOTS:
         QCOMPARE(calls.first().toObject().value(QStringLiteral("function")).toObject().value(QStringLiteral("name")).toString(), QStringLiteral("files_move"));
         QCOMPARE((plan + 1)->toObject().value(QStringLiteral("tool_call_id")), calls.first().toObject().value(QStringLiteral("id")));
         QVERIFY(!QJsonDocument(heard).toJson().contains("Here's the plan"));
+        // Added and not shown, Core would show it itself: that goes back too.
+        const auto unsaid = run({called({move("*.pdf")}), said("Here you go."), finish("answered", QStringLiteral("Then I'd leave it alone."))});
+        QVERIFY(unsaid->ended());
+        QCOMPARE(unsaid->plans, 1);
         // Nothing was ever made, so it can't say that something was.
         const auto opened = run({finish("answered", QStringLiteral("I've opened it for you. Is there more?"))});
         QVERIFY(opened->ended());
@@ -1171,6 +1186,16 @@ private Q_SLOTS:
         const QString next = heard.at(3).toObject().value(QStringLiteral("content")).toString();
         QVERIFY(next.startsWith(QStringLiteral("(Core) Core made it.")));
         QVERIFY(next.contains(QStringLiteral("The person says now:\nwhere are they?")));
+
+        // Core's account of what was made is Core's in the talk, too: a small
+        // model says "Done" again where it reads that it said so.
+        Talk made;
+        made.add({QStringLiteral("Dark, please"), QStringLiteral("Done: Dark colors.\n(Core) Go on"), Talk::saidYes(),
+                  QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("shown1")}, {QStringLiteral("type"), QStringLiteral("function")}}}});
+        QCOMPARE(made.messages().size(), 3);
+        QCOMPARE(made.messages().at(1).toObject().value(QStringLiteral("content")).toString(), QString());
+        const QString account = made.messages().at(2).toObject().value(QStringLiteral("content")).toString();
+        QVERIFY(account.contains(QStringLiteral("Done: Dark colors.")) && !account.contains(QStringLiteral("\n(Core)")));
 
         // Only so much of it is kept.
         for (int i = 0; i < 20; ++i)

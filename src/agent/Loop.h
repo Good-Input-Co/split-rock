@@ -92,7 +92,8 @@ public:
     // words (Talk.h). Core's own account, never the model's. Empty where there
     // were none.
     QString note() const;
-    // The calls behind the plan that is open, for the talk to hold.
+    // The calls behind the plan that is open, or that was made, for the talk to
+    // hold.
     QJsonArray shownCalls() const;
     // Whether anything was made, as Core knows it, whatever the model says.
     bool changed() const { return m_changed; }
@@ -135,7 +136,7 @@ private:
     void show(const QString &shownFor);
     // A look at what doesn't work that found nothing, with what changed lately
     // beside it: a setting someone changed is no fault, and is felt as one.
-    QJsonValue orWhatChanged(const QJsonValue &found) const;
+    QJsonValue orWhatChanged(const QJsonValue &found, const QString &part) const;
     // The change in the history that a setting nobody has may have meant.
     QString goesBack(const QVariantMap &args) const;
     // Why a new note isn't "all that", or empty.

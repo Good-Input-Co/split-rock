@@ -53,14 +53,21 @@ QJsonArray Talk::messages() const
     QString note;
     for (const Exchange &each : m_all) {
         messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), after(note, each.said)}});
+        // Core's account of what was made isn't put in the model's mouth.
+        const bool made = !each.calls.isEmpty() && each.note.contains(saidYes());
         QJsonObject answer{{QStringLiteral("role"), QStringLiteral("assistant")},
-                           {QStringLiteral("content"), each.heard.isEmpty() && each.calls.isEmpty() ? QStringLiteral("Here's the plan.") : each.heard}};
+                           {QStringLiteral("content"), each.heard.isEmpty() && each.calls.isEmpty() ? QStringLiteral("Here's the plan.") : made ? QString() : each.heard}};
         if (!each.calls.isEmpty())
             answer.insert(QStringLiteral("tool_calls"), each.calls);
         messages.append(answer);
         for (const QJsonValue &call : each.calls)
             messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("tool")}, {QStringLiteral("tool_call_id"), call.toObject().value(QStringLiteral("id"))},
                                         {QStringLiteral("content"), QStringLiteral("(Core) The person read this in the plan.")}});
+        if (made) {
+            QJsonObject last = messages.last().toObject();
+            last.insert(QStringLiteral("content"), QStringLiteral("(Core) The person said yes, and then read this: ") + notCore(each.heard));
+            messages.replace(messages.size() - 1, last);
+        }
         note = each.note;
     }
     return messages;

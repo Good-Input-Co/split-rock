@@ -100,14 +100,44 @@ QList<std::pair<int, bool>> timesIn(const QString &text, bool loose)
     return times;
 }
 
-// The sum a small model gets wrong: how long it is from the time a person said
-// to the times in what was found.
+// How long something takes, in minutes, where a text says: "about an hour".
+int lengthIn(const QString &text)
+{
+    static const QHash<QString, int> numbers{{QStringLiteral("a"), 1}, {QStringLiteral("an"), 1}, {QStringLiteral("one"), 1}, {QStringLiteral("two"), 2}, {QStringLiteral("three"), 3},
+                                             {QStringLiteral("four"), 4}, {QStringLiteral("five"), 5}, {QStringLiteral("ten"), 10}, {QStringLiteral("fifteen"), 15},
+                                             {QStringLiteral("twenty"), 20}, {QStringLiteral("thirty"), 30}, {QStringLiteral("forty"), 40}};
+    static const QRegularExpression length(QStringLiteral("\\b(half )?(\\d{1,3}|%1) ?(hours?|hrs?|minutes?|mins?)\\b( and a half)?").arg(numbers.keys().join(QLatin1Char('|'))),
+                                           QRegularExpression::CaseInsensitiveOption);
+    int minutes = 0;
+    for (auto it = length.globalMatch(text); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        const int each = m.captured(3).startsWith(QLatin1Char('h'), Qt::CaseInsensitive) ? 60 : 1;
+        const int count = numbers.value(m.captured(2).toLower(), m.captured(2).toInt()) * each;
+        minutes += m.captured(1).isEmpty() ? count + (m.captured(4).isEmpty() ? 0 : each / 2) : count / 2;
+    }
+    return minutes;
+}
+
+QString lengthInWords(int minutes)
+{
+    QStringList words;
+    if (minutes >= 60)
+        words.append(minutes / 60 == 1 ? QStringLiteral("1 hour") : QStringLiteral("%1 hours").arg(minutes / 60));
+    if (minutes % 60)
+        words.append(minutes % 60 == 1 ? QStringLiteral("1 minute") : QStringLiteral("%1 minutes").arg(minutes % 60));
+    return words.join(QStringLiteral(" and "));
+}
+
+// The sums a small model gets wrong: how long it is from the time a person said
+// to the times in what was found, and what is left once they say how long it
+// takes them.
 QString betweenTimes(const QString &said, const QString &found)
 {
     const auto clock = [](int minutes) { return QStringLiteral("%1:%2").arg(minutes / 60).arg(minutes % 60, 2, 10, QLatin1Char('0')); };
     const auto theirs = timesIn(said, true), there = timesIn(found, false);
     if (theirs.isEmpty() || there.isEmpty() || there.size() > 3)
         return {};
+    const int takes = lengthIn(said);
     QStringList lines;
     for (const auto &[to, either] : there) {
         // "At 9" is the last one before what was found.
@@ -116,14 +146,15 @@ QString betweenTimes(const QString &said, const QString &found)
             from = from % 720 + 720;
         if (to == from)
             continue;
-        const int apart = qAbs(to - from);
-        QStringList length;
-        if (apart >= 60)
-            length.append(apart / 60 == 1 ? QStringLiteral("1 hour") : QStringLiteral("%1 hours").arg(apart / 60));
-        if (apart % 60)
-            length.append(apart % 60 == 1 ? QStringLiteral("1 minute") : QStringLiteral("%1 minutes").arg(apart % 60));
-        lines.append(QStringLiteral("From %1 to %2 is %3.").arg(clock(qMin(from, to)), clock(qMax(from, to)), length.join(QStringLiteral(" and "))));
+        lines.append(QStringLiteral("From %1 to %2 is %3.").arg(clock(qMin(from, to)), clock(qMax(from, to)), lengthInWords(qAbs(to - from))));
+        if (takes == 0 || to < from)
+            continue;
+        const int left = to - from - takes;
+        lines.append(QStringLiteral("If it takes %1, leaving at %2 is %3 %4.").arg(lengthInWords(takes), clock(from),
+                     left == 0 ? QStringLiteral("exactly in time for") : lengthInWords(qAbs(left)) + (left > 0 ? QStringLiteral(" early for") : QStringLiteral(" too late for")), clock(to)));
     }
+    if (takes == 0 && !lines.isEmpty())
+        lines.append(QStringLiteral("If they ask whether that is enough, it turns on how long it takes, which only they can say: ask them."));
     return lines.join(QLatin1Char(' '));
 }
 
@@ -216,7 +247,7 @@ QString aboveThePlan(const QString &words, const QString &ask)
                        "\\+?\\d[\\d\\s().-]{6,}\\d"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression date(QStringLiteral("(?<!\\d)(19|20)\\d\\d-\\d\\d-\\d\\d(?!\\d)"));
-    const QSet<QString> theirs = wordsOf(ask) + QSet<QString>{QStringLiteral("you"), QStringLiteral("your"), QStringLiteral("are")};
+    const QSet<QString> theirs = wordsOf(ask) + QSet<QString>{QStringLiteral("you"), QStringLiteral("your"), QStringLiteral("are"), QStringLiteral("computer")};
     QStringList kept;
     for (const QString &sentence : sentencesOf(tidy(words))) {
         // "You can't hear anything", said back, is nothing found.
@@ -936,15 +967,6 @@ void Loop::nextCall()
             result(name, refused(again));
             return;
         }
-        const QStringList past = std::exchange(m_past, {});
-        // "Yeah, everything's huge" is with it, though not the yes.
-        static const QRegularExpression with(QStringLiteral("\\A\\W*(yes|yeah|yep|yup|sure|right|exactly|correct|that's (it|the one)|please)\\b"), QRegularExpression::CaseInsensitiveOption);
-        if (!with.match(QString(m_ask).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch() && past.size() == m_plan.size() && std::all_of(m_plan.cbegin(), m_plan.cend(), [&past](const Step &s) { return past.contains(keyOf(s.tool, s.args)); })) {
-            m_plan.clear();
-            result(name, refused(QStringLiteral("That is the very plan they just answered with other words, so it is put away. Read what they said again. If it was an "
-                                                "answer to you, talk with them: finish, outcome answered. If they do want this, add the changes again and call show_plan.")));
-            return;
-        }
         m_found = aboveThePlan(args.value(QStringLiteral("found")).toString(), m_ask);
         show(name);
         return;
@@ -971,7 +993,7 @@ void Loop::nextCall()
             m_seen.insert(key);
             if (name == QLatin1String("core_history"))
                 m_history = found.toArray();
-            result(name, name == QLatin1String("fault_look") ? orWhatChanged(found) : found);
+            result(name, name == QLatin1String("fault_look") ? orWhatChanged(found, args.value(QStringLiteral("part")).toString()) : found);
         });
         return;
     }
@@ -1019,9 +1041,15 @@ QString Loop::notWhatWasSaid(const Step &step) const
     return QStringLiteral("That isn't what the two of you talked about. This is, so write what matters of it, in full:\n%1\n").arg(m_talk.whole().right(1500));
 }
 
-QJsonValue Loop::orWhatChanged(const QJsonValue &found) const
+QJsonValue Loop::orWhatChanged(const QJsonValue &found, const QString &part) const
 {
     QJsonObject told = found.toObject();
+    // Slow to start is mostly what opens then, and no touchpad change.
+    if (part == QLatin1String("starts")) {
+        if (!told.value(QStringLiteral("wrong")).isArray() && m_list.tool(QStringLiteral("settings_look")))
+            told.insert(QStringLiteral("what opens at sign-in"), QStringLiteral("settings_look with area startup tells. Each can be turned off there."));
+        return told;
+    }
     QStringList changed;
     for (const QJsonValue &value : m_history) {
         const QJsonObject change = value.toObject();
@@ -1031,7 +1059,7 @@ QJsonValue Loop::orWhatChanged(const QJsonValue &found) const
     }
     if (told.value(QStringLiteral("wrong")).isArray() || changed.isEmpty() || !m_list.tool(QStringLiteral("history_put_back")))
         return found;
-    told.insert(QStringLiteral("so it may be one of these changes, which can go back"), QJsonArray::fromStringList(changed));
+    told.insert(QStringLiteral("so it may be one of these changes, which can go back, but only if it plainly explains what they describe"), QJsonArray::fromStringList(changed));
     return told;
 }
 
@@ -1165,7 +1193,10 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
                                  {QStringLiteral("check"), tool == QLatin1String("files_move")
                                       ? QStringLiteral("Only files the person asked for? If not, call files_move again for just those, by name if need be: it takes this one's place.")
                                       : tool == QLatin1String("settings_change")
-                                      ? QStringLiteral("If that isn't what the person asked for, call it again: the new one takes its place.") : QStringLiteral("Only what the person asked for.")}});
+                                      ? QStringLiteral("If that isn't what the person asked for, call it again: the new one takes its place.")
+                                      : tool == QLatin1String("helper_open") && args.value(QStringLiteral("helper")).toString() == QLatin1String("space")
+                                      ? QStringLiteral("Tell them what takes the most, too: in show_plan's found, name the one biggest file with its size, and say you can't tell "
+                                                       "whether they still need it. If you haven't seen the files, call files_list first.") : QStringLiteral("Only what the person asked for.")}});
     });
 }
 
@@ -1178,6 +1209,24 @@ void Loop::show(const QString &shownFor)
         })) {
         m_plan.clear();
         end(QStringLiteral("cannot"), {});
+        return;
+    }
+    // The very plan they just talked past, however it is shown, goes back once.
+    const QStringList past = std::exchange(m_past, {});
+    // "Yeah, everything's huge" is with it, though not the yes.
+    static const QRegularExpression with(QStringLiteral("\\A\\W*(yes|yeah|yep|yup|sure|right|exactly|correct|that's (it|the one)|please)\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (!with.match(QString(m_ask).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch() && past.size() == m_plan.size()
+        && std::all_of(m_plan.cbegin(), m_plan.cend(), [&past](const Step &s) { return past.contains(keyOf(s.tool, s.args)); })) {
+        const QString answered = QStringLiteral("That is the very plan they just answered with other words, so it is put away. Read what they said again. If they asked for something else, "
+                                                "do that. If it was an answer to you, talk with them: finish, outcome answered. If they do want this, add the changes again and call show_plan.");
+        m_plan.clear();
+        m_found.clear();
+        if (shownFor == QLatin1String("said")) {
+            m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + answered}});
+            turn();
+        } else {
+            result(shownFor == QLatin1String("asked") ? QStringLiteral("ask_person") : shownFor, refused(answered));
+        }
         return;
     }
     m_shown = std::exchange(m_plan, {});
@@ -1284,9 +1333,15 @@ QJsonArray Loop::shownCalls() const
         calls.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("shown%1").arg(calls.size() + 1)}, {QStringLiteral("type"), QStringLiteral("function")},
                                  {QStringLiteral("function"), QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("arguments"), written}}}});
     };
-    if (!m_waiting)
+    QList<Step> steps = m_shown;
+    if (!m_waiting) {
+        steps.clear();
+        for (const auto &[step, went] : m_made)
+            steps.append(step);
+    }
+    if (steps.isEmpty())
         return calls;
-    for (const Step &step : m_shown)
+    for (const Step &step : std::as_const(steps))
         add(step.tool, QJsonObject::fromVariantMap(step.args));
     add(QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Plan")}});
     return size > 2400 ? QJsonArray{} : calls;
