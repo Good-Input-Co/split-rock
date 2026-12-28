@@ -20,7 +20,7 @@ someone who already understands Linux is not a Split Rock feature.
 Split Rock is two things:
 
 - **The Helpers.** Small windows that each do one upkeep job: Check for
-  updates, Health check, Protector, What changed, Restore points, Your apps, Install an
+  updates, Health check, Protector, Fix a problem, What changed, Restore points, Your apps, Install an
   app (or remove one), Free up space and Tidy up Downloads, Check this PC, Report a
   problem on inputOS, and Add the app store on a computer that has none.
   A Helper looks first, says in plain words what it found and what it would

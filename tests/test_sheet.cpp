@@ -945,6 +945,222 @@ private Q_SLOTS:
             QVERIFY(cell->objectName() != QLatin1String("cell") || cell->width() == 446);
     }
 
+    // A kind of fault is picked, looked at and mended; one that didn't help
+    // says so and names the next; and it goes back.
+    void fixAProblemGoesFromTheFaultToWhetherItHelped()
+    {
+        QTemporaryDir store;
+        Helpers c(store.path());
+        FixProblem *fix = c.fixProblem();
+        fix->setShuffleHere(true);
+        fix->setSearch(true);
+        fix->setTakesPoints(true);
+        fix->repairs()->setTakesPoints(true);
+        fix->repairs()->setSettle(30);
+        fix->repairs()->setElevate({});
+        const QString mended = store.filePath(QStringLiteral("mended"));
+        const auto file = [&store](const QString &name, const QString &text) {
+            QFile out(store.filePath(name));
+            if (!out.open(QIODevice::WriteOnly))
+                return QString();
+            out.write("#!/bin/sh\n" + text.toUtf8());
+            out.close();
+            out.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            return out.fileName();
+        };
+        fix->repairs()->setMend({file(QStringLiteral("mend"),
+            QStringLiteral("if [ $1 = sound-on ]; then echo done > '%1.sound'; exit 0; fi\n"
+                           "if [ $1 = back ]; then rm '%1.sound'; exit 0; fi\n"
+                           "echo '@@ kernel'; echo here\n"
+                           "case $2 in\n"
+                           "sound) printf '@@ services\\nwireplumber.service active\\npipewire.service active\\n@@ hardware\\ncard\\n@@ outputs\\nalsa_output.pci-0\\n"
+                           "@@ chosen\\nalsa_output.pci-0\\n@@ volume\\n'; [ -e '%1.sound' ] && echo 'Volume: 0.40' || echo 'Volume: 0.12 [MUTED]' ;;\n"
+                           "printing) printf '@@ service\\nactive\\n@@ printers\\nOffice\\n@@ stopped\\nOffice\\n@@ waiting\\n3\\n' ;;\n"
+                           "updates) [ -e '%1' ] && echo '@@ clock' && echo NTP=yes || printf '@@ clock\\nNTP=no\\n@@ before\\nyes\\n'; echo '@@ lock' ;;\n"
+                           "bluetooth) printf '@@ service\\nactive\\n@@ starts\\nenabled\\n@@ radio\\n@@ adapters\\nhci0\\n@@ driver\\nbtusb\\n@@ powered\\nyes\\n' ;;\n"
+                           "files) printf '@@ index\\n' ;;\n"
+                           "esac\necho '@@ end'").arg(mended))});
+        const QString asked = store.filePath(QStringLiteral("asked"));
+        const QString today = QDate::currentDate().addDays(-1).toString(Qt::ISODate);
+        fix->repairs()->setAdmin(adminStandIn(QStringLiteral(
+            "echo \"$*\" >> '%1'\n"
+            "case $1 in\n"
+            "package-changed) printf '@@ changed\\nkrita\\t5.3.2-1\\t5.3.3-1\\t%3\\nkdenlive\\t28.12.0-1\\t28.12.1-1\\t%3\\nmesa\\t1:26.3.1-1\\t1:26.3.2-1\\t%3\\n@@ end\\n' ;;\n"
+            "package-versions) printf '@@ now\\n5.3.3-1\\n@@ whole\\n@@ earlier\\n5.3.2-1\\n5.3.1-1\\n@@ end\\n' ;;\n"
+            "clock) if [ \"$2\" = on ]; then touch '%2'; else rm -f '%2'; fi ;;\n"
+            "package-back) echo 'split-rock-admin: refused: no restore point (failed): no'; exit 2 ;;\n"
+            "esac").arg(asked, mended, today)));
+        fix->setNamesScript(QStringLiteral("cat > /dev/null; printf 'krita\\tKrita\\tkrita\\nkdenlive\\tKdenlive\\tkdenlive\\n'"));
+        QStringList tried;
+        fix->setAttempt([&tried](const QString &area, const QString &package) { tried << area + package; });
+
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        QVERIFY(c.openChore(QStringLiteral("fix")));
+        window->show();
+        window->setGeometry(0, 0, 1240, 860);
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QCOMPARE(window->title(), QStringLiteral("Fix a problem"));
+        const auto says = [&](const char *words) {
+            const QString now = find(window.get(), QStringLiteral("fixHeading"))->property("text").toString();
+            if (now != QString::fromUtf8(words))
+                qWarning().noquote() << now;
+            return now == QString::fromUtf8(words);
+        };
+        const auto look = [&](const char *name) {
+            settle();
+            const QStringList over = overflowing(window.get());
+            if (!over.isEmpty())
+                qWarning().noquote() << name << over;
+            QTest::qWait(qEnvironmentVariableIsSet("SPLIT_ROCK_SCREENSHOTS") ? 900 : 0);
+            shoot(window.get(), QStringLiteral("65-fix-") + QLatin1String(name));
+            return over.isEmpty();
+        };
+        const auto press = [&](const char *name) {
+            QTRY_VERIFY2(isShown(window.get(), QLatin1String(name)), name);
+            // Past the moment a new button takes no tap.
+            QTest::qWait(450);
+            QMetaObject::invokeMethod(find(window.get(), QLatin1String(name)), "clicked");
+        };
+        const auto at = [&](const char *stage) { return fix->stage() == QLatin1String(stage); };
+
+        QVERIFY(says("What's gone wrong?"));
+        QCOMPARE(fix->areaList().size(), 11);
+        for (const QVariant &kind : fix->areaList())
+            QVERIFY2(isShown(window.get(), QStringLiteral("fix-") + kind.toMap().value(QStringLiteral("id")).toString()), qPrintable(kind.toMap().value(QStringLiteral("id")).toString()));
+        QVERIFY(look("1-home"));
+
+        // Muted: what it saw, what would be done, and the others.
+        press("fix-sound");
+        QTRY_VERIFY(at("found"));
+        QVERIFY(says("Sound is muted"));
+        QCOMPARE(fix->seenList().size(), 3);
+        QCOMPARE(fix->repairMap().value(QStringLiteral("key")).toString(), QStringLiteral("sound-on"));
+        QVERIFY(!fix->repairMap().value(QStringLiteral("password")).toBool());
+        QCOMPARE(fix->otherList().size(), 2);
+        QVERIFY(look("2-found"));
+        press("other-sound-fresh");
+        QTRY_VERIFY(at("next"));
+        QVERIFY(says("Start sound afresh?"));
+        QVERIFY(look("3-next"));
+        // Turned up: heard or not is the person's to say, it is in What
+        // changed, and it goes back.
+        press("other-sound-on");
+        QTRY_VERIFY(at("next"));
+        press("fixMake");
+        QTRY_VERIFY(at("done"));
+        QCOMPARE(fix->verdict(), QStringLiteral("helped"));
+        press("fixTry");
+        QCOMPARE(tried, QStringList{QStringLiteral("sound")});
+        QVERIFY(fix->recorded());
+        QVERIFY(isShown(window.get(), QStringLiteral("fixKept")));
+        QVERIFY(look("4-sound"));
+        press("fixUndo");
+        QTRY_VERIFY(at("undone"));
+        QVERIFY(!QFile::exists(mended + QStringLiteral(".sound")));
+        press("fixHome");
+        QTRY_VERIFY(at("home"));
+
+        // The clock: it helped, and goes back.
+        press("fix-updates");
+        QTRY_VERIFY(at("found"));
+        QVERIFY(fix->repairMap().value(QStringLiteral("password")).toBool());
+        press("fixMake");
+        QTRY_VERIFY(at("done"));
+        QCOMPARE(fix->verdict(), QStringLiteral("helped"));
+        QVERIFY(says("That worked"));
+        QVERIFY(look("4-helped"));
+        press("fixUndo");
+        QTRY_VERIFY(at("undone"));
+        QVERIFY(!QFile::exists(mended));
+        QVERIFY(says("It's back as it was"));
+        press("fixHome");
+        QTRY_VERIFY(at("home"));
+
+        // The printer: it didn't help, so the next is named; then there are no more.
+        press("fix-printing");
+        QTRY_VERIFY(at("found"));
+        press("fixMake");
+        QTRY_VERIFY(at("done"));
+        QCOMPARE(fix->verdict(), QStringLiteral("no"));
+        QVERIFY(!fix->canUndo());
+        QVERIFY(look("5-no"));
+        press("fixNext");
+        QTRY_VERIFY(at("next"));
+        QVERIFY(fix->repairMap().value(QStringLiteral("oneWay")).toBool());
+        QVERIFY(look("6-one-way"));
+        press("fixMake");
+        QTRY_VERIFY(at("done"));
+        press("fixSpent");
+        QTRY_VERIFY(at("spent"));
+        QVERIFY(look("7-spent"));
+        press("fixHome");
+
+        // Nothing wrong before or after: only the person can tell.
+        QTRY_VERIFY(at("home"));
+        press("fix-bluetooth");
+        QTRY_VERIFY(at("found"));
+        QVERIFY(says("Nothing looks wrong from here"));
+        press("fixMake");
+        QTRY_VERIFY(at("done"));
+        QCOMPARE(fix->verdict(), QStringLiteral("ask"));
+        QVERIFY(look("8-ask"));
+
+        // Something that isn't here has no repair, and says where to go.
+        QVERIFY(c.openChore(QStringLiteral("fix"), QStringLiteral("files")));
+        QTRY_VERIFY(at("found"));
+        QVERIFY(fix->repairMap().isEmpty());
+        QVERIFY(isShown(window.get(), QStringLiteral("fixWays")));
+        QVERIFY(look("9-nothing-fits"));
+
+        // An app from the last update, by its own name; no restore point stops
+        // it, and going on without one is the person's to say.
+        QVERIFY(c.openChore(QStringLiteral("fix"), QStringLiteral("Krita broke after the update")));
+        QTRY_VERIFY(at("parts"));
+        QCOMPARE(fix->partList().size(), 3);
+        QCOMPARE(fix->partList().at(2).toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Graphics drivers (Mesa)"));
+        QVERIFY(look("10-parts"));
+        press("part-krita");
+        QTRY_VERIFY(at("found"));
+        QVERIFY(says("Krita changed yesterday"));
+        QCOMPARE(fix->repairMap().value(QStringLiteral("title")).toString(), QStringLiteral("Take Krita back to version 5.3.2-1"));
+        QVERIFY(look("11-part"));
+        press("fixMake");
+        QTRY_VERIFY(at("done"));
+        QVERIFY(says("Nothing was changed"));
+        QVERIFY(fix->noPoint());
+        QVERIFY(look("12-no-point"));
+        press("fixWithout");
+        QTRY_VERIFY(at("done"));
+        QFile log(asked);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        const QString ran = QString::fromUtf8(log.readAll());
+        QVERIFY2(ran.contains(QStringLiteral(" 1 krita 5.3.2-1\n")) && ran.contains(QStringLiteral(" 0 krita 5.3.2-1\n")), qPrintable(ran));
+        press("fixHome");
+        QTRY_VERIFY(at("home"));
+
+        // Narrow, with everything still inside.
+        window->setGeometry(0, 0, 400, 760);
+        QVERIFY(look("13-narrow"));
+        fix->pick(QStringLiteral("sound"));
+        QTRY_VERIFY(at("found"));
+        QVERIFY(look("14-narrow-found"));
+
+        // Closed while it looks, nothing comes after.
+        fix->pick(QStringLiteral("printing"));
+        QVERIFY(at("looking"));
+        fix->close();
+        QTest::qWait(200);
+        QVERIFY(fix->stage().isEmpty());
+        // Without Shuffle, its cards aren't a kind of fault.
+        fix->setShuffleHere(false);
+        QCOMPARE(fix->areaList().size(), 10);
+        QCOMPARE(FixProblem::areasFor(QStringLiteral("my sound's gone, no volume")).first(), QStringLiteral("sound"));
+        QCOMPARE(FixProblem::areasFor(QStringLiteral("the wifi keeps dropping")).first(), QStringLiteral("network"));
+        QVERIFY(FixProblem::areasFor(QStringLiteral("make me a sandwich")).isEmpty());
+    }
+
     // Every Helper is under the window's name: by mouse, finger and keys, and
     // none while the one here changes something.
     void theNameOpensTheMenuOfEveryHelper()
@@ -989,11 +1205,11 @@ private Q_SLOTS:
         QStringList listed;
         // Protector and Report a problem only where they are set up, as in Search.
         QVERIFY(!isShown(window.get(), QStringLiteral("menu-protector")));
-        for (const char *id : {"update", "health", "changes", "restore", "install", "apps", "space", "tidy", "bring", "pc"}) {
+        for (const char *id : {"update", "health", "fix", "changes", "restore", "install", "apps", "space", "tidy", "bring", "pc"}) {
             if (isShown(window.get(), QLatin1String("menu-") + QLatin1String(id)))
                 listed << QLatin1String(id);
         }
-        QCOMPARE(listed.size(), 10);
+        QCOMPARE(listed.size(), 11);
         QCOMPARE(isShown(window.get(), QStringLiteral("menu-report")), c.problemReport()->here());
         QVERIFY(overflowing(window.get()).isEmpty());
         shoot(window.get(), QStringLiteral("62-menu"));

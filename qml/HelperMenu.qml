@@ -29,6 +29,7 @@ Item {
     readonly property var all: [
         { id: "update", name: "Update", icon: Icons.refresh },
         { id: "health", name: "Health check", icon: Icons.pulse },
+        { id: "fix", name: "Fix a problem", icon: Icons.wrench },
         { id: "changes", name: "What changed", icon: Icons.history },
         { id: "restore", name: "Restore points", icon: Icons.undo },
         { id: "install", name: "Install a new app", icon: Icons.download },

@@ -1926,6 +1926,18 @@ as arguments; a "fix everything" that runs them all, which hides what helped and
 resets what wasn't broken; and calling a repair a success because nothing looked
 wrong after, when nothing looked wrong before either.
 
+## A problem gets several ways on, in one place
+
+Fix a problem shows what Core saw, the repair that fits best, the others that
+fit, and where to go when none does. The person picks; Core only puts the
+likeliest first. Each step has a way back to the one before.
+
+Why: what a person wants differs by the moment. One wants it put right in a tap,
+another wants to see what was wrong, and a third knows which repair they want.
+
+Rejected: one answer that opens one Helper, which is a search with extra steps;
+and starting the likeliest repair as the Helper opens.
+
 ## One part goes back alone only when nothing leans on it
 
 `package-back` takes one package back only from a signed copy kept on this

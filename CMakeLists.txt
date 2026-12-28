@@ -41,6 +41,7 @@ add_library(splitrock_core STATIC
     src/app/RecentChanges.cpp
     src/app/SettingRows.cpp
     src/app/HealthCheck.cpp
+    src/app/FixProblem.cpp
     src/app/PcCheck.cpp
     src/app/ProblemReport.cpp
     src/app/ProtectorHelper.cpp
@@ -84,6 +85,7 @@ qt_add_resources(split-rock "sheet"
         assets/mark.svg
         assets/scenes/bring.svg
         assets/scenes/changes.svg
+        assets/scenes/fix.svg
         assets/scenes/health.svg
         assets/scenes/install.svg
         assets/scenes/pc.svg
@@ -113,6 +115,7 @@ qt_add_resources(split-rock "sheet"
         qml/InstallCard.qml
         qml/RestoreCard.qml
         qml/HealthCard.qml
+        qml/FixCard.qml
         qml/ProtectorCard.qml
         qml/PcCheckCard.qml
         qml/HelperPage.qml
@@ -140,6 +143,7 @@ qt_add_resources(split-rock "sheet"
         qml/Flies.qml
         qml/GridCell.qml
         qml/HealthPicture.qml
+        qml/FixPicture.qml
         qml/InstallPicture.qml
         qml/LogTile.qml
         qml/LookingTile.qml

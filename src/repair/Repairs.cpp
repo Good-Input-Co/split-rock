@@ -44,6 +44,12 @@ Repair lasting(Repair r, const char *back)
     return r;
 }
 
+Repair oneWay(Repair r, const char *back)
+{
+    r.oneWay = true;
+    return lasting(r, back);
+}
+
 Repair system(Repair r, int settle = 6)
 {
     r.admin = true;
@@ -79,6 +85,11 @@ void problem(Look &look, const QString &id, const QString &words, const QString 
 }
 
 using Sections = QMap<QString, QStringList>;
+
+void saw(Look &look, const char *id, const QString &title, const QString &detail, const char *state)
+{
+    look.seen.append({QString::fromLatin1(id), title, detail, QString::fromLatin1(state)});
+}
 
 bool says(const Sections &s, const char *section, const char *word)
 {
@@ -148,6 +159,22 @@ void readSound(const Sections &s, Look &look)
         problem(look, QStringLiteral("quiet"), QStringLiteral("The volume is all the way down."));
     if (!outputs.isEmpty() && s.value(QStringLiteral("chosen")).value(0).contains(QLatin1String("hdmi"), Qt::CaseInsensitive))
         look.facts.append(QStringLiteral("Sound is going to a screen or TV, not to the computer's own speakers."));
+    if (number && !outputs.isEmpty())
+        saw(look, "volume", QStringLiteral("Volume"),
+            QStringLiteral("%1 %2 per cent").arg(muted ? QStringLiteral("Muted, at") : QStringLiteral("At")).arg(qRound(level * 100)),
+            muted || level < 0.05 ? "warn" : "good");
+    const QString chosen = s.value(QStringLiteral("chosen")).value(0);
+    const auto through = [&chosen](const char *word) { return chosen.contains(QLatin1String(word), Qt::CaseInsensitive); };
+    saw(look, "output", QStringLiteral("Plays through"),
+        outputs.isEmpty()       ? QStringLiteral("Nothing")
+        : through("hdmi")       ? QStringLiteral("A screen or TV")
+        : through("bluez")      ? QStringLiteral("Something on Bluetooth")
+        : through("usb")        ? QStringLiteral("Something on USB")
+        : through("alsa_output.pci") ? QStringLiteral("The computer's own speakers")
+                                : QStringLiteral("%1 to choose from").arg(outputs.size()),
+        outputs.isEmpty() ? "bad" : "good");
+    saw(look, "system", QStringLiteral("Sound system"),
+        stopped ? QStringLiteral("Part of PipeWire has stopped") : QStringLiteral("PipeWire is running"), stopped ? "bad" : "good");
     if (!outputs.isEmpty() && (muted || (number && level < 0.33)))
         offer(look, "sound-on");
     offer(look, "sound-restart");
@@ -172,6 +199,20 @@ void readNetwork(const Sections &s, Look &look)
     const bool off = says(s, "radio", "off") || state.value(3) == QLatin1String("disabled");
     const bool adapter = !nothing(s, "adapters");
     const bool card = !nothing(s, "cards");
+    saw(look, "service", QStringLiteral("Connection service"),
+        stopped ? QStringLiteral("NetworkManager isn't running") : QStringLiteral("NetworkManager is running"), stopped ? "bad" : "good");
+    if (adapter || card)
+        saw(look, "adapter", QStringLiteral("Wi-Fi adapter"),
+            off       ? QStringLiteral("Turned off")
+            : adapter ? QStringLiteral("Found, and its driver is loaded")
+                      : QStringLiteral("In the computer, but not answering"),
+            off ? "warn" : adapter ? "good" : "bad");
+    if (!stopped)
+        saw(look, "internet", QStringLiteral("Internet"),
+            state.value(1) == QLatin1String("full")     ? QStringLiteral("Connected")
+            : state.value(1) == QLatin1String("portal") ? QStringLiteral("Waits for the network's own page")
+                                                        : QStringLiteral("Not reached"),
+            state.value(1) == QLatin1String("full") ? "good" : "warn");
     if (off && (adapter || card))
         problem(look, QStringLiteral("wifi-off"), QStringLiteral("Wi-Fi is turned off."));
     if (!stopped && state.value(2) == QLatin1String("disabled"))
@@ -231,6 +272,13 @@ void readBluetooth(const Sections &s, Look &look)
         problem(look, QStringLiteral("bluetooth-off"), QStringLiteral("Bluetooth is turned off."));
     if (says(s, "starts", "disabled"))
         look.facts.append(QStringLiteral("Bluetooth isn't set to start with the computer, so it will be off after a restart."));
+    saw(look, "bluetooth", QStringLiteral("Bluetooth"),
+        stopped                      ? QStringLiteral("Its service isn't running")
+        : says(s, "powered", "yes") ? QStringLiteral("On")
+                                     : QStringLiteral("Off"),
+        stopped ? "bad" : says(s, "powered", "yes") ? "good" : "warn");
+    saw(look, "adapter", QStringLiteral("Adapter"), adapter ? QStringLiteral("Found, and it answers") : QStringLiteral("In the computer, but not answering"),
+        adapter ? "good" : "bad");
     offer(look, "bluetooth-reset");
 }
 
@@ -255,6 +303,19 @@ void readPrinting(const Sections &s, Look &look)
                 QStringLiteral("Check that the printer is on, has paper and is connected."));
     }
     const int waiting = s.value(QStringLiteral("waiting")).value(0).toInt();
+    const QStringList stoppedOnes = s.value(QStringLiteral("stopped"));
+    saw(look, "service", QStringLiteral("Print service"),
+        says(s, "service", "active") ? QStringLiteral("CUPS is running") : QStringLiteral("CUPS isn't running"),
+        says(s, "service", "active") ? "good" : "bad");
+    if (!nothing(s, "printers"))
+        saw(look, "printer", QStringLiteral("Printers"),
+            stoppedOnes.isEmpty() ? QStringLiteral("%1 added, none stopped").arg(s.value(QStringLiteral("printers")).size())
+                                  : QStringLiteral("%1 of %2 stopped after an error").arg(stoppedOnes.size()).arg(s.value(QStringLiteral("printers")).size()),
+            stoppedOnes.isEmpty() ? "good" : "bad");
+    if (says(s, "service", "active"))
+        saw(look, "waiting", QStringLiteral("Waiting to print"),
+            waiting == 0 ? QStringLiteral("Nothing") : waiting == 1 ? QStringLiteral("One thing") : QStringLiteral("%1 things").arg(waiting),
+            waiting > 0 ? "warn" : "good");
     if (waiting > 0)
         problem(look, QStringLiteral("jobs-waiting"),
                 waiting == 1 ? QStringLiteral("One thing is waiting to print.") : QStringLiteral("%1 things are waiting to print.").arg(waiting));
@@ -336,12 +397,18 @@ void readScreens(const Sections &s, Look &look)
         const QString name = output.value(QStringLiteral("name")).toString();
         if (!output.value(QStringLiteral("enabled")).toBool(true)) {
             problem(look, QStringLiteral("off:") + name, QStringLiteral("The screen on %1 is connected but turned off.").arg(name));
+            saw(look, "screen", builtIn(output) ? QStringLiteral("Built-in screen") : QStringLiteral("Screen on %1").arg(name),
+                QStringLiteral("Connected, turned off"), "warn");
             continue;
         }
         ++on;
         const QString best = bestMode(output);
         const QJsonObject now = outputMode(output, output.value(QStringLiteral("currentModeId")).toString()).value(QStringLiteral("size")).toObject();
         const QJsonObject own = outputMode(output, best).value(QStringLiteral("size")).toObject();
+        saw(look, "screen", builtIn(output) ? QStringLiteral("Built-in screen") : QStringLiteral("Screen on %1").arg(name),
+            now.isEmpty() ? QStringLiteral("On")
+                          : QStringLiteral("On, %1 by %2").arg(now.value(QStringLiteral("width")).toInt()).arg(now.value(QStringLiteral("height")).toInt()),
+            !now.isEmpty() && !own.isEmpty() && now != own ? "warn" : "good");
         if (!now.isEmpty() && !own.isEmpty() && now != own)
             problem(look, QStringLiteral("size:") + name, QStringLiteral("The screen on %1 isn't at its own best size.").arg(name));
     }
@@ -374,6 +441,21 @@ void readDesktop(const Sections &s, Look &look)
         look.facts.append(QStringLiteral("The way windows are drawn was chosen by hand (%1), which can leave the desktop empty or odd.")
                               .arg(s.value(QStringLiteral("drawing")).first().left(20)));
     if (!nothing(s, "shell")) {
+        saw(look, "shell", QStringLiteral("Panels and desktop"), stuck ? QStringLiteral("Plasma has stopped answering") : QStringLiteral("Plasma is running"),
+            stuck ? "bad" : "good");
+        const bool windows = says(s, "windows", "yes");
+        saw(look, "windows", QStringLiteral("Windows"),
+            !windows  ? QStringLiteral("KWin isn't answering")
+            : drawing ? QStringLiteral("Drawn a way chosen by hand")
+                      : QStringLiteral("KWin draws them as usual"),
+            !windows ? "bad" : drawing ? "warn" : "good");
+    }
+    if (!nothing(s, "portal")) {
+        const bool answers = look.problemIds().contains(QStringLiteral("portal-stuck"));
+        saw(look, "portal", QStringLiteral("File windows"), answers ? QStringLiteral("Open and Save don't answer") : QStringLiteral("Open and Save answer"),
+            answers ? "bad" : "good");
+    }
+    if (!nothing(s, "shell")) {
         offer(look, "desktop-restart");
         offer(look, "desktop-caches");
         if (drawing)
@@ -401,6 +483,11 @@ void readFiles(const Sections &s, Look &look)
         problem(look, QStringLiteral("index-broken"), QStringLiteral("The list file search reads can't be opened."));
     else if (index.contains(QLatin1String("not running")))
         problem(look, QStringLiteral("index-stopped"), QStringLiteral("File search isn't keeping up with your files: it has stopped."));
+    const QStringList wrong = look.problemIds();
+    saw(look, "index", QStringLiteral("The list file search reads"),
+        wrong.isEmpty() ? QStringLiteral("Can be read") : wrong.contains(QStringLiteral("index-broken")) ? QStringLiteral("Damaged") : QStringLiteral("Has stopped"),
+        wrong.isEmpty() ? "good" : "bad");
+    saw(look, "files", QStringLiteral("Your files"), QStringLiteral("Not touched by this"), "good");
     offer(look, "file-index");
 }
 
@@ -416,6 +503,10 @@ void readCards(const Sections &s, Look &look)
         look.whole = false;
         return;
     }
+    saw(look, "cards", QStringLiteral("Cards"), *loaded ? QStringLiteral("On") : QStringLiteral("Off"), *loaded ? "good" : "warn");
+    if (supported.has_value())
+        saw(look, "fit", QStringLiteral("Made for this desktop"), *supported ? QStringLiteral("Yes") : QStringLiteral("No, they wait for an update"),
+            *supported ? "good" : "warn");
     if (*loaded)
         return;
     if (supported.has_value() && !*supported) {
@@ -442,6 +533,16 @@ void readUpdates(const Sections &s, Look &look)
         problem(look, QStringLiteral("clock-by-hand"), QStringLiteral("The clock doesn't set itself."));
         offer(look, "clock-on");
     }
+    const bool wrong = says(s, "before", "yes");
+    const bool byHand = says(s, "clock", "NTP=no");
+    saw(look, "clock", QStringLiteral("Clock"),
+        wrong    ? QStringLiteral("Set to a time in the past")
+        : byHand ? QStringLiteral("Doesn't set itself")
+                 : QStringLiteral("Sets itself"),
+        wrong ? "bad" : byHand ? "warn" : "good");
+    saw(look, "lock", QStringLiteral("Updates"),
+        says(s, "lock", "yes") ? QStringLiteral("One is running, or was cut off") : QStringLiteral("None is running or cut off"),
+        says(s, "lock", "yes") ? "warn" : "good");
     offer(look, "package-keys");
 }
 
@@ -451,6 +552,10 @@ void readApps(const Sections &s, Look &look)
     const qsizetype all = s.value(QStringLiteral("system")).size();
     look.facts.append(own + all == 0 ? QStringLiteral("No Flathub apps are installed.")
                                      : QStringLiteral("Flathub apps installed: %1.").arg(own + all));
+    if (own > 0)
+        saw(look, "own", QStringLiteral("Installed for you"), own == 1 ? QStringLiteral("1 app") : QStringLiteral("%1 apps").arg(own), "good");
+    if (all > 0)
+        saw(look, "all", QStringLiteral("Installed for everyone"), all == 1 ? QStringLiteral("1 app") : QStringLiteral("%1 apps").arg(all), "good");
     if (own > 0)
         offer(look, "apps-mend");
     if (all > 0)
@@ -504,10 +609,10 @@ const QList<Repairs::Repair> &Repairs::all()
                        12),
                 "It leaves Bluetooth on; the devices you paired stay paired."),
 
-        lasting(system(repair("printing-restart", "printing", "Start printing again",
+        oneWay(system(repair("printing-restart", "printing", "Start printing again",
                               "Starts the print service again and lets every stopped printer go on. What was waiting prints.")),
                 "What it prints can't be taken back."),
-        lasting(system(repair("printing-clear", "printing", "Throw away what is waiting to print",
+        oneWay(system(repair("printing-clear", "printing", "Throw away what is waiting to print",
                               "Throws away everything waiting to print, for everyone on this computer, and starts printing again.")),
                 "This can't be undone: print them again from the app."),
 
@@ -536,7 +641,7 @@ const QList<Repairs::Repair> &Repairs::all()
                "Starts again what shows Open and Save windows and shares the screen for apps. A call that is sharing the screen stops "
                "sharing."),
 
-        lasting(repair("file-index", "files", "Make the file search index again",
+        oneWay(repair("file-index", "files", "Make the file search index again",
                        "Throws away the index file search reads and makes a new one, which can take a while in the background. Your files "
                        "aren't touched."),
                 "The old index can't be brought back; the new one replaces it."),
@@ -642,6 +747,7 @@ Repairs::Look Repairs::readPart(const QString &package, const QString &output)
         return look;
     }
     look.facts.append(QStringLiteral("%1 is at version %2.").arg(package, look.version));
+    saw(look, "version", QStringLiteral("The version here"), look.version, "none");
     offer(look, "package-again", {package});
     if (says(found, "whole", "yes")) {
         look.facts.append(QStringLiteral("%1 only works together with the rest of the system, so it goes back with a restore point, not "
@@ -651,9 +757,48 @@ Repairs::Look Repairs::readPart(const QString &package, const QString &output)
     const QStringList earlier = found.value(QStringLiteral("earlier"));
     if (earlier.isEmpty())
         look.facts.append(QStringLiteral("No earlier version of it is kept on this computer."));
+    saw(look, "before", QStringLiteral("The version before"),
+        earlier.isEmpty() ? QStringLiteral("None is kept here") : QStringLiteral("%1, kept here and signed").arg(earlier.first()),
+        earlier.isEmpty() ? "none" : "good");
     for (const QString &version : earlier)
         offer(look, "package-back", {package, version});
     return look;
+}
+
+QList<Repairs::Changed> Repairs::readChanged(const QString &output)
+{
+    QList<Changed> changed;
+    const Sections found = sections(output);
+    if (!found.contains(QStringLiteral("end")))
+        return changed;
+    for (const QString &line : found.value(QStringLiteral("changed"))) {
+        const QStringList words = line.split(QLatin1Char('\t'));
+        if (words.size() == 4 && isPackage(words.first()))
+            changed.append({words[0], words[1], words[2], words[3]});
+    }
+    return changed;
+}
+
+bool Repairs::lookChanged(const std::function<void(const QList<Changed> &)> &done)
+{
+    if (busy())
+        return false;
+    m_looking = true;
+    run(asPersonJob(QStringLiteral("package-changed")), 60000,
+        [this, done](int, const QString &output) {
+            m_looking = false;
+            done(readChanged(output));
+        },
+        {}, AtTimeLimit::WholeGroup);
+    return true;
+}
+
+void Repairs::stopLooking()
+{
+    if (!onlyLooking())
+        return;
+    stopRunning(true);
+    m_looking = false;
 }
 
 QStringList Repairs::screensOn(const Look &look, bool plain)

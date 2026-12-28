@@ -64,6 +64,10 @@
 #   printing-clear                          every waiting print job thrown away,
 #                                           then as printing-restart
 #   clock on|off                            whether the clock sets itself
+#   package-changed                         the packages with a launcher that
+#                                           changed in the last two weeks and
+#                                           can go back to the version before
+#                                           (as the person, read only)
 #   package-versions PACKAGE                the earlier versions of a package
 #                                           kept here, read only, and needs no
 #                                           password
@@ -1314,6 +1318,33 @@ clock)
         waited=$((waited + 1))
     done
     echo "split-rock-clock=waiting"
+    exit 0
+    ;;
+
+package-changed)
+    [ $# -eq 0 ] || refuse "package-changed takes nothing"
+    since=$(date -d '14 days ago' +%Y-%m-%d)
+    echo "@@ changed"
+    # The newest first, each package once, and only what is still at the version
+    # that change brought.
+    grep -a '\[ALPM\] upgraded ' "$logs/pacman.log" 2>/dev/null | tail -n 4000 \
+        | sed -n 's/^\[\([0-9-]*\)[^]]*\] \[ALPM\] upgraded \([^ ]*\) (\([^ ]*\) -> \([^ ]*\))$/\1 \2 \3 \4/p' \
+        | awk -v since="$since" '$1 >= since { line[++n] = $0 } END { while (n) { split(line[n], w, " "); if (!seen[w[2]]++) print line[n]; n-- } }' \
+        | {
+            shown=0
+            while read -r day name old new; do
+                is_package "$name" && is_version "$old" && kept_file "$name" "$old" >/dev/null || continue
+                [ "$(installed_version "$name")" = "$new" ] || continue
+                # A part nobody opens isn't known by its name, but for what
+                # draws games and films.
+                [ "$name" = mesa ] || pacman -Qlq -- "$name" 2>/dev/null | grep -q '^/usr/share/applications/.*\.desktop$' || continue
+                stays_with_the_rest "$name" && continue
+                printf '%s\t%s\t%s\t%s\n' "$name" "$old" "$new" "$day"
+                shown=$((shown + 1))
+                [ $shown -lt 12 ] || break
+            done
+        }
+    echo "@@ end"
     exit 0
     ;;
 

@@ -37,6 +37,8 @@ public:
         QString does;
         // How it is put back, or why there is nothing to.
         QString back;
+        // What it does can't be taken back, and back says so.
+        bool oneWay = false;
         // Whether putBack() can undo it, given what it kept.
         bool undoes = false;
         // It changes the system, so the system's own prompt asks for the
@@ -60,6 +62,16 @@ public:
         QString advice;
     };
 
+    // One thing the look read, for a page that shows what it found.
+    struct Seen {
+        // Fixed, as volume or adapter; never shown.
+        QString id;
+        QString title;
+        QString detail;
+        // good, warn, bad, or none where it is neither.
+        QString state;
+    };
+
     // A repair that fits what the look saw, the likeliest first.
     struct Offer {
         QString repair;
@@ -73,6 +85,7 @@ public:
         bool whole = false;
         QList<Problem> problems;
         QStringList facts;
+        QList<Seen> seen;
         QList<Offer> offers;
         // Screens: the arrangement, as KDE's own tool gives it.
         QJsonArray screens;
@@ -128,6 +141,10 @@ public:
     static QStringList areas();
 
     bool busy() const override;
+    // Whether what runs now only looks, so it can be stopped.
+    bool onlyLooking() const override { return m_looking && !m_job && !m_puttingBack; }
+    // Stops a look; what waited for it isn't told.
+    void stopLooking();
 
     // Looks at one area, which changes nothing and asks no password. False
     // when there is no such area or something is running.
@@ -152,6 +169,19 @@ public:
     // is a problem; anything not understood is left out.
     static Look read(const QString &area, const QString &output);
     // What split-rock-admin package-versions printed.
+    // What split-rock-admin package-changed printed: the parts that changed
+    // lately and can go back to the version before.
+    struct Changed {
+        QString package;
+        QString before;
+        QString now;
+        // The day of the change, as 2026-12-28.
+        QString day;
+    };
+    static QList<Changed> readChanged(const QString &output);
+    // Looks for them, which changes nothing and asks no password. False when
+    // something is running.
+    bool lookChanged(const std::function<void(const QList<Changed> &changed)> &done);
     static Look readPart(const QString &package, const QString &output);
     // The settings KDE's tool is given to turn on the screens that are off,
     // or, plain, to lay every one out afresh; and those of the arrangement as

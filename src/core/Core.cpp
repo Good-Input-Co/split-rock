@@ -1015,7 +1015,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
     };
     // The order the product owner set, by how often each is used: the
     // everyday ones first, Check for updates to Tidy up Downloads, then the
-    // now and then, Health check to Restore points, and Check this PC, most
+    // now and then, Health check to Restore points (Fix a problem among them), and Check this PC, most
     // often used once, last. Search's Helpers row
     // shows them so, its own Layouts after Health check and Settings last.
     // A computer without an app store is offered one just before Install an
@@ -1040,7 +1040,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                {"tidy up", "tidy", "tidy up downloads", "downloads", "clean downloads", "clean desktop", "copies",
                 "duplicates", "duplicate files", "old downloads", "old files"}),
         action("health", "Health check", "A look over the computer", "security-high", false,
-               {"health", "health check", "check my computer", "diagnose", "troubleshoot", "troubleshooter"}),
+               {"health", "health check", "check my computer", "diagnose"}),
     };
     // Protector only where it is set up: elsewhere its card could only say
     // it isn't running.
@@ -1049,6 +1049,10 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                              {"protector", "security", "virus", "antivirus", "virus scan", "malware", "windows defender",
                               "windows security", "defender", "firewall", "remote login", "ssh"}));
     listed += QList<QVariantMap>{
+        action("fix", "Fix a problem", "Sound, Wi-Fi, screens, one app and more", "configure", false,
+               {"fix a problem", "fix", "repair", "problem", "broken", "not working", "something is wrong", "troubleshoot", "troubleshooter",
+                "no sound", "sound not working", "no internet", "wifi not working", "bluetooth not working", "printer not working",
+                "black screen", "second screen not working", "app won't open", "frozen", "wrong time"}),
         action("changes", "What changed", "Undo, or go back to before", "edit-undo", false,
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
@@ -1057,8 +1061,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
     // Only where the program that writes one is, as on inputOS.
     if (reportHere)
         listed.append(action("report", "Report a problem", "What this computer knows, for you to read and send", "document-edit", false,
-                             {"report a problem", "report", "problem", "bug", "report a bug", "feedback", "get help",
-                              "something is wrong", "not working", "problem report", "error report"}));
+                             {"report a problem", "report", "bug", "report a bug", "feedback", "get help", "problem report", "error report"}));
     listed += QList<QVariantMap>{
         action("bring", "Bring your things", "Files and setup from another system", "folder-download", false,
                {"bring your things", "bring", "move files", "import", "migrate", "migration", "transfer", "old computer",
@@ -1178,7 +1181,7 @@ bool Core::openAction(const QString &id, const QString &query)
         if (isWindowsInstaller(asked) && !programName(asked).isEmpty())
             asked = programName(asked);
         if (m_hooks.openCard)
-            m_hooks.openCard(id, id == QLatin1String("install") ? asked : QString());
+            m_hooks.openCard(id, id == QLatin1String("install") || id == QLatin1String("fix") ? asked : QString());
         return true;
     }
     return false;

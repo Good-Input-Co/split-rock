@@ -94,11 +94,11 @@
 namespace {
 
 const QCommandLineOption queryOption(QStringLiteral("query"),
-                                     QStringLiteral("With --card install: what to look for, or to remove. With --card changes: the change to open at."),
+                                     QStringLiteral("With --card install: what to look for, or to remove. With --card fix: what has gone wrong. With --card changes: the change to open at."),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
-                                                   "protector, changes, restore, tidy, bring, pc, report or appstore."),
+                                                   "protector, fix, changes, restore, tidy, bring, pc, report or appstore."),
                                     QStringLiteral("name"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));

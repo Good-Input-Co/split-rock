@@ -2,9 +2,26 @@
 
 What Core can put right on a computer running Arch Linux and KDE Plasma, with
 or without Shuffle: the everyday faults. `src/repair/Repairs.h` is the list and
-the way to use it. No Helper shows it yet, and nothing in it runs by itself: a
-caller looks, tells the person what a repair would do, and calls `make()` only
-after a yes.
+the way to use it, and the Fix a problem Helper shows it. Nothing in it runs by
+itself: a caller looks, tells the person what a repair would do, and calls
+`make()` only after a yes.
+
+## Fix a problem
+
+The Helper (`src/app/FixProblem.h`, `qml/FixCard.qml`) asks what has gone wrong,
+or opens at it: `split-rock --card fix --query AREA`, with one of the areas
+below, or `part:NAME` for one package. Other words are matched to an area, and
+where none fits it asks. The query never picks a repair.
+
+It then shows what the look saw, the likeliest repair with what it does, its way
+back and whether it asks for a password, and the others that fit beside it, so
+the person picks. After a repair it says which of the four it was, names the next
+one where that didn't help, and gives Undo where there is one. Where no repair
+fits or none is left, it opens What changed, Restore points, Ask, or Report a
+problem, whichever this computer has.
+
+One app or part lists what an update brought in the last fourteen days whose
+version before is still here, read by `package-changed`, which changes nothing.
 
 ## What holds
 
