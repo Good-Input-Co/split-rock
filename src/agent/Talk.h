@@ -5,6 +5,8 @@
 #include <QList>
 #include <QString>
 
+#include <algorithm>
+
 namespace splitrock::agent {
 
 // The person's words to an open plan, where they are nothing but an answer to
@@ -53,6 +55,12 @@ public:
     // The person's words as the model reads them, after Core's note of what
     // became of the last answer.
     QString next(const QString &words) const;
+    // How Core's note of a plan that was made begins, and whether any was.
+    static QString saidYes() { return QStringLiteral("The person said yes to these"); }
+    bool made() const
+    {
+        return std::any_of(m_all.cbegin(), m_all.cend(), [](const Exchange &each) { return each.note.contains(saidYes()); });
+    }
     // Everything said and heard, a line for each.
     QString whole() const;
     // The person's own last words, and these.

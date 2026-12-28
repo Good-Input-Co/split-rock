@@ -1013,6 +1013,15 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
 
 void Loop::show(const QString &shownFor)
 {
+    // A no is a no: what they turned down isn't put before them again
+    // until they say something.
+    if (std::all_of(m_plan.cbegin(), m_plan.cend(), [this](const Step &s) {
+            return std::any_of(m_turnedDown.cbegin(), m_turnedDown.cend(), [&s](const Step &no) { return keyOf(no.tool, no.args) == keyOf(s.tool, s.args); });
+        })) {
+        m_plan.clear();
+        end(QStringLiteral("cannot"), {});
+        return;
+    }
     m_shown = std::exchange(m_plan, {});
     m_shownFor = shownFor;
     m_waiting = true;
@@ -1111,7 +1120,7 @@ QString Loop::note() const
             one.insert(QStringLiteral("went"), went.went);
             steps.append(one);
         }
-        notes.append(QStringLiteral("The person said yes to these, and this is how each went: ") + written(steps));
+        notes.append(Talk::saidYes() + QStringLiteral(", and this is how each went: ") + written(steps));
     }
     if (!m_turnedDown.isEmpty())
         notes.append(QStringLiteral("The person said no to this plan, so none of it was made: ") + calls(m_turnedDown));
@@ -1153,7 +1162,14 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
             // Never "done" where nothing was: its words are an answer at most.
             if (words.isEmpty())
                 return {QStringLiteral("cannot"), nothing};
-            return {outcome == QLatin1String("cannot") || outcome == QLatin1String("asked") ? outcome : QStringLiteral("answered"), words + QStringLiteral("\nNothing was changed just now.")};
+            // It may speak of something made earlier in the conversation. Where
+            // nothing ever was, the sentence that says so is left out.
+            QStringList kept = sentencesOf(words);
+            if (!m_talk.made())
+                kept.removeIf([](const QString &sentence) { return saysDone(sentence); });
+            const QString left = m_talk.made() ? words : kept.join(QLatin1Char(' '));
+            return {outcome == QLatin1String("cannot") || outcome == QLatin1String("asked") ? outcome : QStringLiteral("answered"),
+                    (left.isEmpty() ? left : left + QLatin1Char('\n')) + QStringLiteral("Nothing was changed just now.")};
         }
     }
     static const QHash<QString, QString> marks{{QStringLiteral("done"), QStringLiteral("Done: ")},

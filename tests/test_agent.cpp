@@ -395,6 +395,19 @@ private Q_SLOTS:
         QVERIFY(!t.end.value(QStringLiteral("canPutBack")).toBool());
     }
 
+    void aNoIsNotAskedTwice()
+    {
+        Table t({called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), showPlan(), finish("done", QString())});
+        t.job.start(1, QStringLiteral("move my papers"));
+        QCOMPARE(t.plans, 1);
+        QVERIFY(t.job.no(1, t.token()));
+        QVERIFY(t.ended());
+        QCOMPARE(t.plans, 1);
+        QCOMPARE(t.outcome(), QStringLiteral("cannot"));
+        QCOMPARE(t.text(), QStringLiteral("Okay, I left it alone. Nothing was changed."));
+        QVERIFY(t.computer.made.isEmpty());
+    }
+
     void onlyTheYesToThatPlanAndOnce()
     {
         Table t({called({move("*.pdf")}), showPlan(), called({move("*.jpg")}), showPlan(), finish("done", QStringLiteral("All done."))});
@@ -785,6 +798,10 @@ private Q_SLOTS:
         QVERIFY(answered->ended());
         QCOMPARE(answered->plans, 1);
         QCOMPARE(answered->text(), QStringLiteral("Then I'd leave it alone."));
+        // Nothing was ever made, so it can't say that something was.
+        const auto opened = run({finish("answered", QStringLiteral("I've opened it for you. Is there more?"))});
+        QVERIFY(opened->ended());
+        QCOMPARE(opened->text(), QStringLiteral("Is there more?\nNothing was changed just now."));
         // Meant all the same, it is shown the second time.
         QCOMPARE(run({called({move("*.pdf")}), showPlan(), called({move("*.pdf")}), showPlan()})->plans, 2);
         // So is one they are with, and another plan.
