@@ -310,12 +310,7 @@ private Q_SLOTS:
         QTemporaryDir dir;
         LocalModel model(QString(), QStringLiteral(PROJECT_DIR "/data/models.json"), dir.filePath(QStringLiteral("models")));
         // Which computer gets which (docs/DECISIONS.md, A model by what the computer can run).
-        for (const auto &[memory, graphics] : {std::pair(61.3, 31000), std::pair(46.5, 23800)}) {
-            model.surveyAs(memory, graphics);
-            QCOMPARE(model.choice().id, QStringLiteral("gemma-4-26b-a4b"));
-            QCOMPARE(model.layers(), QStringLiteral("99"));
-        }
-        for (const auto &[memory, graphics] : {std::pair(31.0, 65536), std::pair(61.3, 12000)}) {
+        for (const auto &[memory, graphics] : {std::pair(61.3, 31000), std::pair(31.0, 65536), std::pair(61.3, 12000)}) {
             model.surveyAs(memory, graphics);
             QCOMPARE(model.choice().id, QStringLiteral("gemma-4-12b"));
             QCOMPARE(model.layers(), QStringLiteral("99"));
@@ -336,6 +331,8 @@ private Q_SLOTS:
             // whose it is and its licence.
             QCOMPARE(choice.sha256.size(), 64);
             QVERIFY(choice.bytes > 1000000000);
+            // None that fills a 16 GB computer or graphics chip.
+            QVERIFY(choice.bytes < 12000000000);
             QVERIFY(!choice.urls.isEmpty());
             for (const QString &url : choice.urls)
                 QVERIFY(QRegularExpression(QStringLiteral("^https://[^?]+/resolve/[0-9a-f]{40}/")).match(url).hasMatch());

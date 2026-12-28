@@ -1900,20 +1900,22 @@ change, which small models use to claim more than was done.
 
 ## A model by what the computer can run
 
-A computer with 48 GB of memory or more and a graphics chip that can use 18 GB
-gets Gemma 4 26B. One with 24 GB and a graphics chip that can use 10 GB gets
-Gemma 4 12B. Any other with 8 GB or more gets Qwen3.5 4B, and one with less
-gets none and is told so. Ask answers with the same model, so there is one on
-the computer. This takes the place of one model for every computer.
-The product owner chose the 26B on 26 December.
+A computer with 24 GB of memory or more and a graphics chip that can use 10 GB
+gets Gemma 4 12B. Any other with 8 GB or more gets Qwen3.5 4B, and one with
+less gets none and is told so. Ask answers with the same model, so there is one
+on the computer. This takes the place of one model for every computer. The
+product owner ruled on 28 December that no model may need more than 16 GB, that
+most people get the smallest one that will do, and that the 12B is for the
+strongest computers.
 
-Why: of 23 jobs through Core itself, the 26B and the 12B did all and the 4B 22,
-where a job that led to a fix in Core was run again. On a tablet with a Ryzen
-AI Max+ 395 a job took the 26B 3 seconds, the 12B 7 and the 4B 5.5: the 26B is
-larger, but only a part of it works on each word. Smaller models made changes
-nobody asked for. A job has more to get wrong than an answer in words.
+Why: of 23 jobs through Core itself, the 12B did all and the 4B 22, where a job
+that led to a fix in Core was run again. On a tablet with a Ryzen AI Max+ 395 a
+job took the 12B 7 seconds and the 4B 5.5. Smaller models made changes nobody
+asked for. A job has more to get wrong than an answer in words.
 
-Rejected: Gemma 4 E4B, which took 2 seconds and missed 5 of the 23; offering a
+Rejected: Gemma 4 26B, chosen on 26 December and taken back two days later: it
+was the quickest, but a 14.2 GB download that needs a computer few people have;
+Gemma 4 E4B, which took 2 seconds and missed 5 of the 23; offering a
 choice of models, which asks a person to judge what they can't; the smallest
 models on small computers, since a wrong change costs more than none; and one
 between the 4B and the 12B, which cost most of the 12B's memory for little
