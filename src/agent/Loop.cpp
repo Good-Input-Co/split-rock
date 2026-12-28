@@ -358,7 +358,10 @@ bool isAbout(const QJsonObject &note, const QString &ask)
     for (const char *key : {"title", "line", "excerpt"})
         text += note.value(QLatin1String(key)).toString() + QLatin1Char('\n');
     const QStringList words = Loop::tellingWords(ask);
-    return std::any_of(words.cbegin(), words.cend(), [&text](const QString &word) { return text.contains(word, Qt::CaseInsensitive); });
+    // From the start of a word: a slow start isn't about restarting the router.
+    return std::any_of(words.cbegin(), words.cend(), [&text](const QString &word) {
+        return QRegularExpression(QStringLiteral("(?<![\\p{L}\\p{N}])") + QRegularExpression::escape(word), QRegularExpression::CaseInsensitiveOption).match(text).hasMatch();
+    });
 }
 
 // Small talk, and words from Core's own lines: nothing that says more than they
@@ -1012,7 +1015,9 @@ QStringList Loop::tellingWords(const QString &text)
         QStringLiteral("should"), QStringLiteral("back"), QStringLiteral("your"), QStringLiteral("said"), QStringLiteral("tell"), QStringLiteral("know"),
         QStringLiteral("find"), QStringLiteral("show"), QStringLiteral("open"), QStringLiteral("much"), QStringLiteral("many"), QStringLiteral("long"),
         QStringLiteral("okay"), QStringLiteral("thank"), QStringLiteral("actually"), QStringLiteral("ahead"), QStringLiteral("will"), QStringLiteral("didn"),
-        QStringLiteral("doesn"), QStringLiteral("from"), QStringLiteral("with"), QStringLiteral("into"), QStringLiteral("only"), QStringLiteral("like")};
+        QStringLiteral("doesn"), QStringLiteral("from"), QStringLiteral("with"), QStringLiteral("into"), QStringLiteral("only"), QStringLiteral("like"),
+        QStringLiteral("take"), QStringLiteral("thing"), QStringLiteral("never"), QStringLiteral("first"), QStringLiteral("else"), QStringLiteral("every"),
+        QStringLiteral("still"), QStringLiteral("those"), QStringLiteral("these"), QStringLiteral("really"), QStringLiteral("good"), QStringLiteral("keep")};
     static const QRegularExpression apart(QStringLiteral("[^\\p{L}\\p{N}]+"));
     QStringList words;
     for (QString word : text.split(apart, Qt::SkipEmptyParts)) {

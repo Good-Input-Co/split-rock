@@ -629,6 +629,11 @@ private Q_SLOTS:
             QCOMPARE(note.computer.looks.contains(QStringLiteral("notes_read")), about);
             QCOMPARE(note.model.heard.first().last().toObject().value(QStringLiteral("content")).toString().contains(QStringLiteral("10:15 AM")), about);
         }
+        Table slow({finish("answered", QStringLiteral("Spotify opens then."))});
+        slow.computer.seen = {{QStringLiteral("notes_search"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("n1")}, {QStringLiteral("title"), QStringLiteral("Router")},
+                                                                                      {QStringLiteral("line"), QStringLiteral("It takes a while to restart")}}}}};
+        slow.job.start(1, QStringLiteral("This thing takes forever to start"));
+        QVERIFY(!slow.model.heard.first().last().toObject().value(QStringLiteral("content")).toString().contains(QStringLiteral("Router")));
         // What Core looked up is a look: an answer from it isn't sent back for
         // the words "need to".
         Table up({finish("answered", QStringLiteral("Yes, you need to get up early: you leave at 7."))});
