@@ -453,7 +453,8 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
     } else if (tool == QLatin1String("settings_look")) {
         done(QJsonObject::fromVariantMap(m_changes.look(args.value(QStringLiteral("area")).toString())));
     } else if (tool == QLatin1String("fault_look")) {
-        const QString area = args.value(QStringLiteral("area")).toString();
+        // Not "area", which is narrowed to the settings this computer has.
+        const QString area = args.value(QStringLiteral("part")).toString();
         if (!faultAreas().contains(area)) {
             done(no(QStringLiteral("There is no such area.")));
             return;
@@ -667,7 +668,7 @@ ThisComputersHands::ThisComputersHands(const Eyes *eyes, ChangeRunner *runner, c
 
 void ThisComputersHands::run(const ChangeProposal &change, const Mark &mark, const std::function<void(const Made &)> &done)
 {
-    if (m_made || m_undone || m_runner->busy()) {
+    if (m_made || m_undone || m_runner->busy() || (m_repairs && m_repairs->busy())) {
         done({QStringLiteral("failed"), QStringLiteral("Another change is still being made."), {}});
         return;
     }
@@ -695,7 +696,7 @@ void ThisComputersHands::repair(const Step &step, const Mark &mark, const std::f
     const Repairs::Repair *repair = Repairs::find(step.args.value(QStringLiteral("repair")).toString());
     const QStringList names = Eyes::repairNames(step.args);
     // Exactly what the person read, and never one that asks for the password.
-    if (!repair || repair->admin || Eyes::repairInWords(repair->id, names) != step.words) {
+    if (!repair || repair->admin || step.words.isEmpty() || Eyes::repairInWords(repair->id, names) != step.words) {
         failed(QStringLiteral("It isn't the repair you were shown, so it wasn't made."));
         return;
     }

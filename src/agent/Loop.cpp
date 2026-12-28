@@ -427,7 +427,7 @@ QString Loop::lookInWords(const QString &tool, const QVariantMap &args)
             {QStringLiteral("screens"), QStringLiteral("the screens")}, {QStringLiteral("desktop"), QStringLiteral("the panels and the desktop")},
             {QStringLiteral("files"), QStringLiteral("Open and Save windows, and file search")}, {QStringLiteral("cards"), QStringLiteral("Shuffle's cards")},
             {QStringLiteral("apps"), QStringLiteral("your apps from Flathub")}, {QStringLiteral("starts"), QStringLiteral("what starts at sign-in")}};
-        return QStringLiteral("What's wrong with %1").arg(areas.value(args.value(QStringLiteral("area")).toString()));
+        return QStringLiteral("What's wrong with %1").arg(areas.value(args.value(QStringLiteral("part")).toString()));
     }
     if (tool == QLatin1String("files_list"))
         return QStringLiteral("The names of the files in %1").arg(args.value(QStringLiteral("folder")).toString());

@@ -128,7 +128,7 @@ class World:
         if name == "health_check":
             return w["health"]
         if name == "fault_look":
-            seen = w["faults"].get(a["area"], {"wrong": "Nothing that Core can see."})
+            seen = w["faults"].get(a["part"], {"wrong": "Nothing that Core can see."})
             return {k: v for k, v in seen.items() if not k.startswith("_")}
         if name == "space_look":
             return w["space"]

@@ -566,6 +566,17 @@ private Q_SLOTS:
         QVERIFY(QJsonDocument(t.model.tools).toJson().contains("settings_change"));
     }
 
+    // The settings a computer has narrow the settings tools, and no others.
+    void narrowingSettingsLeavesTheFaultLook()
+    {
+        ToolList list = ToolList::builtIn();
+        list.narrow(QStringLiteral("area"), {QStringLiteral("look")}, QStringLiteral("look: light or dark theme."));
+        QVariantMap args;
+        QCOMPARE(list.check(QStringLiteral("fault_look"), QJsonObject{{QStringLiteral("part"), QStringLiteral("sound")}}, &args), QString());
+        QVERIFY(!list.check(QStringLiteral("fault_look"), QJsonObject{{QStringLiteral("part"), QStringLiteral("look")}}, &args).isEmpty());
+        QVERIFY(!list.check(QStringLiteral("settings_look"), QJsonObject{{QStringLiteral("area"), QStringLiteral("power")}}, &args).isEmpty());
+    }
+
     void looksAreLooksAndChangesAreChanges()
     {
         const QStringList looks{QStringLiteral("core_overview"), QStringLiteral("core_history"), QStringLiteral("health_check"), QStringLiteral("space_look"),
@@ -694,7 +705,7 @@ private Q_SLOTS:
         QVERIFY(m_eyes->offers().contains(QStringLiteral("repair_make")));
 
         QJsonObject seen;
-        m_eyes->look(QStringLiteral("fault_look"), {{QStringLiteral("area"), QStringLiteral("sound")}}, [&seen](const QJsonValue &v) { seen = v.toObject(); });
+        m_eyes->look(QStringLiteral("fault_look"), {{QStringLiteral("part"), QStringLiteral("sound")}}, [&seen](const QJsonValue &v) { seen = v.toObject(); });
         QTRY_VERIFY(!seen.isEmpty());
         QCOMPARE(seen.value(QStringLiteral("wrong")).toArray().first().toString(), QStringLiteral("Sound is muted."));
         QCOMPARE(seen.value(QStringLiteral("repairs for repair_make, the likeliest first")).toArray().first().toObject().value(QStringLiteral("repair")).toString(), QStringLiteral("sound-on"));
