@@ -701,6 +701,34 @@ private Q_SLOTS:
         }
     }
 
+    // Nothing here deletes a file, so it isn't offered.
+    void offersNoDeleting()
+    {
+        for (const QJsonObject &first : {called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("Do you want to move it somewhere else, or delete it?")}}}}), said(QStringLiteral("Shall I delete it?")),
+                                         finish("answered", QStringLiteral("I can delete it for you."))}) {
+            Table t({first, finish("answered", QStringLiteral("Then it stays."))});
+            t.job.start(1, QStringLiteral("I need that one"));
+            QVERIFY(t.ended());
+            QCOMPARE(t.text(), QStringLiteral("Then it stays."));
+            QVERIFY(QJsonDocument(t.model.heard.last()).toJson().contains("You can't delete files"));
+        }
+    }
+
+    // "I need the space" leads to the window that frees some, not to the one
+    // that moves files about.
+    void needingRoomIsNotTidying()
+    {
+        const auto window = [](const char *helper) { return Call{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QLatin1String(helper)}}}; };
+        Talk talk;
+        talk.add({QStringLiteral("Clean up my downloads"), QStringLiteral("Do you want it tidier, or do you need the space?"), {}});
+        Table t({called({window("tidy")}), called({window("space")}), showPlan()});
+        t.job.start(1, QStringLiteral("I need the space"), {}, talk);
+        QCOMPARE(t.plans, 1);
+        QVERIFY(QJsonDocument(t.model.heard.first()).toJson().contains("They need room, and moving files gives none back"));
+        QVERIFY(QJsonDocument(t.model.heard.at(1)).toJson().contains("Call helper_open with space instead"));
+        QCOMPARE(t.steps().size(), 1);
+    }
+
     // What changed stands above its way back, as a person would say it.
     void saysWhatChangedAndWhen()
     {

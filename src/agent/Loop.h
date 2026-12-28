@@ -165,6 +165,9 @@ private:
     bool putForward();
     // The person's own question said back to them, the first time.
     bool echoes(const QString &words);
+    // Why these words aren't for the person as they stand, or nothing. Each once.
+    QString notToSay(const QString &words);
+    bool m_toldNoDeleting = false;
     bool m_echoed = false;
     // What stands above a plan that puts one change back: when it changed.
     QString whenItChanged() const;

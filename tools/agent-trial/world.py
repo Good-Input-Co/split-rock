@@ -68,6 +68,14 @@ FITS = "repairs for repair_make, the likeliest first"
 FOLDERS = {"home", "travel", "inbox", ""}
 
 
+def together(says):
+    """What the files take in all, as Core adds it up: "5 MB, 6 Dec" and so on."""
+    of = {"B": 1, "KB": 1 << 10, "MB": 1 << 20, "GB": 1 << 30}
+    size = sum(float(m[1]) * of[m[2]] for m in (re.match(r"([\d.]+) ([KMG]?B)\b", str(x)) for x in says) if m)
+    unit = next(u for u in ("GB", "MB", "KB", "B") if size >= of[u] or u == "B")
+    return f"{size / of[unit]:.1f} {unit}"
+
+
 def put(world, path, value):
     at = world
     *way, last = path
@@ -162,7 +170,7 @@ class World:
             d = next((k for k in w["files"] if k.lower() == d.lower()), None)
             if d is None:
                 return {"problem": f"There is no folder called {a['folder']}.", "folders": sorted(w["files"])}
-            return {"folder": d, "files": w["files"][d], "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
+            return {"folder": d, "files": w["files"][d], "all the files together": together(w["files"][d].values()), "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
         if name == "notes_search":
             # By the words that say what it is about, as Core looks (tellingWords in src/agent/Loop.cpp).
             names = {t.lower() for t in re.findall(r"\b[A-Z][a-z]{2}\b", a["words"])} - STARTS

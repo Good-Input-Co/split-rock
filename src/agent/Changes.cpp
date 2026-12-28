@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <numeric>
 #include <utility>
 
 namespace splitrock::agent {
@@ -241,11 +242,14 @@ QVariantMap Changes::files(const QString &folder) const
     const QDir dir(path);
     const QFileInfoList all = dir.entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Name | QDir::IgnoreCase);
     QVariantMap names;
+    // Added up here: a model that is left to do it says a wrong number.
+    const qint64 whole = std::accumulate(all.cbegin(), all.cend(), qint64(0), [](qint64 sum, const QFileInfo &info) { return sum + info.size(); });
     for (const QFileInfo &info : all.mid(0, MostFiles))
         names.insert(info.fileName(), QStringLiteral("%1, %2").arg(QLocale::c().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat),
                                                                     info.lastModified().toString(QStringLiteral("d MMM yyyy"))));
     QVariantMap result{{QStringLiteral("folder"), said(path)},
                        {QStringLiteral("files"), names},
+                       {QStringLiteral("all the files together"), QLocale::c().formattedDataSize(whole, 1, QLocale::DataSizeTraditionalFormat)},
                        {QStringLiteral("folders inside"), dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name).mid(0, MostFiles)}};
     if (all.size() > MostFiles)
         result.insert(QStringLiteral("note"), QStringLiteral("Only the first %1 of %2 files are listed.").arg(MostFiles).arg(all.size()));

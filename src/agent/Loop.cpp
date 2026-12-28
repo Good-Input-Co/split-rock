@@ -58,6 +58,9 @@ const QString NoPlan = QStringLiteral(
     "There is no plan, and nothing was opened: the person sees nothing to say yes to. Call the tools for the changes they want now, then show_plan. If they "
     "want none, say what you mean without speaking of a plan or a window.");
 
+const QString NoDeleting = QStringLiteral(
+    "You can't delete files, so don't offer to: the person deletes them in Files. Say it again without that.");
+
 const QString TheirOwn = QStringLiteral(
     "Those are their own words back. They asked you: answer from what Core showed you above, in a sentence of your own. If nothing there answers it, say so.");
 
@@ -374,6 +377,14 @@ bool asksWhy(const QString &ask)
     return why.match(ask).hasMatch();
 }
 
+// "I need the space", and nothing about tidying.
+bool wantsRoom(const QString &said)
+{
+    static const QRegularExpression room(QStringLiteral("\\b(space|room|storage|full)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tidies(QStringLiteral("\\b(move|put|tid(y|ier)|sort|organi[sz]e|folder)\\b"), QRegularExpression::CaseInsensitiveOption);
+    return room.match(said).hasMatch() && !tidies.match(said).hasMatch();
+}
+
 // What core_overview answers by itself.
 bool asksHowItIs(const QString &ask)
 {
@@ -546,9 +557,7 @@ QString misfit(const QString &ask, const QString &lately, const Step &step)
     if (step.tool == QLatin1String("files_move"))
         wanted.remove(leaving());
     // Tidying was asked for as well as room, or it wasn't.
-    static const QRegularExpression room(QStringLiteral("\\b(space|room|storage|full)\\b"), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression tidies(QStringLiteral("\\b(move|put|tid(y|ier)|sort|organi[sz]e|folder)\\b"), QRegularExpression::CaseInsensitiveOption);
-    if (step.tool == QLatin1String("files_move") && room.match(lately).hasMatch() && !tidies.match(lately).hasMatch())
+    if (step.tool == QLatin1String("files_move") && wantsRoom(lately))
         return QStringLiteral("Moving files gives no space back: they stay on the same drive. Don't move any. Call finish with outcome answered, and in "
                               "two sentences: name the one biggest file with its size, and say you see only names and sizes, so you can't tell "
                               "whether they still need it. Offer nothing.");
@@ -566,6 +575,8 @@ QString misfit(const QString &ask, const QString &lately, const Step &step)
             .arg(named.mid(0, 10).join(QStringLiteral(", ")), rest.mid(0, 10).join(QStringLiteral(", ")));
     }
     if (step.tool == QLatin1String("helper_open")) {
+        if (step.args.value(QStringLiteral("helper")).toString() == QLatin1String("tidy") && wantsRoom(ask))
+            return QStringLiteral("That window only moves files into folders, and they need room. Call helper_open with space instead.");
         // The two windows a small model reaches for when it is stuck.
         static const QHash<QString, QSet<QString>> about{
             {QStringLiteral("restore"), wordsOf(QStringLiteral("restore point snapshot roll rollback whole system back earlier before yesterday week"))},
@@ -855,7 +866,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_past = std::exchange(m_pastNext, {});
     m_pastSteps = std::exchange(m_pastStepsNext, {});
     m_byCore = false;
-    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = m_echoed = false;
+    m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = m_echoed = m_toldNoDeleting = false;
     m_offered.clear();
     m_leftOut.clear();
     m_seen.clear();
@@ -892,7 +903,7 @@ void Loop::lookFirst()
     if (!m_cleans.isEmpty())
         looks.append({QStringLiteral("files_list"), {{QStringLiteral("folder"), m_cleans}}});
     // What opens at sign-in is what makes that slow, as far as can be seen here.
-    static const QRegularExpression starts(QStringLiteral("\\b(start(s|ed|ing|up)?|boot\\w*|sign(ing)?.?in|log(ging)?.?in|turn\\w* (it |this |my \\w+ )?on)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression starts(QStringLiteral("\\b(start(s|ed|ing|up)?(?! (with|by|on|from|over|again)\\b)|boot\\w*|sign(ing)?.?in|log(ging)?.?in|turn\\w* (it |this |my \\w+ )?on)\\b"), QRegularExpression::CaseInsensitiveOption);
     const QVariantMap startup{{QStringLiteral("area"), QStringLiteral("startup")}};
     if (starts.match(m_ask).hasMatch() && m_list.tool(QStringLiteral("settings_look")) && m_sight->areas().contains(QStringLiteral("startup")))
         looks.append({QStringLiteral("settings_look"), startup});
@@ -900,7 +911,9 @@ void Loop::lookFirst()
     const bool slow = !looks.isEmpty() && looks.last().first == QLatin1String("settings_look") && m_talk.isEmpty() && drags.match(m_ask).hasMatch();
     // "What else is in there?" is about the place they last spoke of.
     static const QRegularExpression there(QStringLiteral("\\b(there|left|else|still|these|those|them)\\b"), QRegularExpression::CaseInsensitiveOption);
-    const QVariantMap place = onlyAsks(m_ask) && there.match(m_ask).hasMatch() ? m_talk.lastPlace() : QVariantMap();
+    // Core's own question, answered: they need the room.
+    const bool room = m_talk.lastHeard().contains(QLatin1String("need the space"), Qt::CaseInsensitive) && m_talk.asked() && wantsRoom(m_ask) && m_list.tool(QStringLiteral("helper_open"));
+    const QVariantMap place = room || (onlyAsks(m_ask) && there.match(m_ask).hasMatch()) ? m_talk.lastPlace() : QVariantMap();
     if (!place.isEmpty() && m_list.tool(place.value(QStringLiteral("tool")).toString()))
         looks.append({place.value(QStringLiteral("tool")).toString(), place.value(QStringLiteral("args")).toMap()});
     if (m_list.tool(QStringLiteral("notes_search")) && !notForNotes(m_ask) && place.isEmpty())
@@ -909,7 +922,7 @@ void Loop::lookFirst()
     auto near = std::make_shared<QStringList>();
     auto next = std::make_shared<std::function<void(qsizetype)>>();
     const int generation = m_generation;
-    *next = [this, all, seen, near, next, generation, place, slow](qsizetype i) {
+    *next = [this, all, seen, near, next, generation, place, slow, room](qsizetype i) {
         const QList<std::pair<QString, QVariantMap>> &looks = *all;
         if (generation != m_generation)
             return;
@@ -945,6 +958,9 @@ void Loop::lookFirst()
                                          "Then ask one question with ask_person: do they want it tidier, or do they need the space?\n\n").arg(m_cleans) + content;
             else if (slow)
                 content = QStringLiteral("(Core) What opens at sign-in is the likeliest cause you can see. In one short sentence, name the apps that open then, and ask with ask_person which of them they could do without.\n\n") + content;
+            else if (room)
+                content = QStringLiteral("(Core) They need room, and moving files gives none back. Call helper_open with space, then show_plan. In its found, name the one file that takes the most room, "
+                                         "with its size, and say you can't tell whether they still need it.\n\n") + content;
             else if (!m_talk.isEmpty() && onlyAsks(m_ask))
                 content = QStringLiteral("(Core) This is a question: answer all of it in words, and add no change. Where nothing you were shown answers it, say you don't know. "
                                          "Core sees what changed and when, never why.%1\n\n").arg(asksWhy(m_ask) ? QStringLiteral(" They ask what made it change: say you can't tell what did, and then what it was before and when it changed.") : QString()) + content;
@@ -1114,8 +1130,8 @@ void Loop::took(const Mind::Turn &given)
         turn();
         return;
     }
-    if (echoes(words)) {
-        m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + TheirOwn}});
+    if (const QString wrong = notToSay(words); !wrong.isEmpty()) {
+        m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + wrong}});
         turn();
         return;
     }
@@ -1206,6 +1222,10 @@ void Loop::nextCall()
             result(name, refused(NoPlan));
             return;
         }
+        if (const QString wrong = notToSay(words); !wrong.isEmpty()) {
+            result(name, refused(wrong));
+            return;
+        }
         if (offers(words)) {
             if (!putForward())
                 result(name, refused(Offered));
@@ -1221,8 +1241,8 @@ void Loop::nextCall()
             result(name, refused(QStringLiteral("Say the question in words.")));
             return;
         }
-        if (echoes(question)) {
-            result(name, refused(TheirOwn));
+        if (const QString wrong = notToSay(question); !wrong.isEmpty()) {
+            result(name, refused(wrong));
             return;
         }
         if (offers(question)) {
@@ -1801,6 +1821,17 @@ bool Loop::putForward()
         show(QStringLiteral("said"));
     });
     return true;
+}
+
+QString Loop::notToSay(const QString &words)
+{
+    // No tool deletes a file, and a small model asks whether it should.
+    static const QRegularExpression deletes(QStringLiteral("\\b(delet\\w*|eras\\w*|get rid of)\\b[^.?!]*\\?|\\bi (can|could|will)\\b[^.?!]*\\b(delete|erase)\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (!m_toldNoDeleting && deletes.match(words).hasMatch()) {
+        m_toldNoDeleting = true;
+        return NoDeleting;
+    }
+    return echoes(words) ? TheirOwn : QString();
 }
 
 bool Loop::echoes(const QString &words)

@@ -122,7 +122,7 @@ Window {
         property bool follows: true
         function follow() {
             if (follows)
-                contentY = Math.max(0, Math.min(frame.y + (job.earlier.length ? now.mapToItem(frame, 0, 0).y - bar.tall : 0), contentHeight - height))
+                contentY = Math.max(0, Math.min(frame.y + (job.earlier.length ? (newest.visible ? newest : now).mapToItem(frame, 0, 0).y - bar.tall : 0), contentHeight - height))
         }
         onContentHeightChanged: Qt.callLater(follow)
         onHeightChanged: Qt.callLater(follow)
@@ -193,6 +193,10 @@ Window {
                 }
             }
 
+            // Further on, what they say now follows what was said before, and
+            // the heading answers it.
+            Said { id: newest; objectName: "ask-bubble"; visible: job.words !== "" && job.earlier.length > 0; words: job.words; most: frame.innerWidth * 0.85 }
+
             CardHead {
                 id: now
                 headingObjectName: "ask-heading"
@@ -207,7 +211,7 @@ Window {
             }
 
             // The person's own words, as they wrote them.
-            Said { objectName: "ask-bubble"; visible: job.words !== ""; words: job.words; most: frame.innerWidth * 0.85 }
+            Said { objectName: "ask-bubble"; visible: job.words !== "" && job.earlier.length === 0; words: job.words; most: frame.innerWidth * 0.85 }
 
             // Nothing asked yet: what it can do, each a tap to try.
             Column {

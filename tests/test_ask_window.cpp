@@ -74,21 +74,32 @@ public:
                 QStringLiteral("settings_change"), QStringLiteral("files_move")};
     }
     void look(const QString &, const QVariantMap &, const std::function<void(const QJsonValue &)> &done) override { done(QJsonObject{}); }
+    static QStringList moved(const QVariantMap &args)
+    {
+        QStringList names{QStringLiteral("invoice-april.pdf"), QStringLiteral("invoice-march.pdf"), QStringLiteral("lease-2026.pdf")};
+        for (int i = 1; i <= 11; ++i)
+            names.append(QStringLiteral("scan-%1.pdf").arg(i, 2, 10, QLatin1Char('0')));
+        const QString but = args.value(QStringLiteral("except")).toString();
+        names.removeIf([&but](const QString &name) { return but.contains(name); });
+        return names;
+    }
     static QString words(const QString &tool, const QVariantMap &args)
     {
-        if (tool == QLatin1String("files_move"))
-            return QStringLiteral("Move 14 files: invoice-april.pdf, invoice-march.pdf, lease-2026.pdf, scan-01.pdf, scan-02.pdf, scan-03.pdf and 8 more, from Downloads to Documents/Papers, a new folder");
+        if (const QStringList names = moved(args); tool == QLatin1String("files_move"))
+            return QStringLiteral("Move %1 files: %2 and %3 more, from Downloads to %4, a new folder")
+                .arg(names.size()).arg(names.mid(0, 6).join(QStringLiteral(", "))).arg(names.size() - 6).arg(args.value(QStringLiteral("to")).toString());
         return args.value(QStringLiteral("area")) == QLatin1String("look") ? QStringLiteral("Colours: Breeze Light to Breeze Dark") : QStringLiteral("Pointer size: 24 to 32");
     }
     void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override
     {
         QStringList names;
+        QVariantMap hold;
         if (tool == QLatin1String("files_move")) {
-            names = {QStringLiteral("invoice-april.pdf"), QStringLiteral("invoice-march.pdf"), QStringLiteral("lease-2026.pdf")};
-            for (int i = 1; i <= 11; ++i)
-                names.append(QStringLiteral("scan-%1.pdf").arg(i, 2, 10, QLatin1Char('0')));
+            names = moved(args);
+            hold = {{QStringLiteral("takes"), names}, {QStringLiteral("so"), QStringLiteral("%1 files are in %2 now.").arg(names.size()).arg(args.value(QStringLiteral("to")).toString())}};
         }
-        done({{}, {}, {tool, args, words(tool, args), {{QStringLiteral("names"), names}}}});
+        hold.insert(QStringLiteral("names"), names);
+        done({{}, {}, {tool, args, words(tool, args), hold}});
     }
     void make(const agent::Step &step, const QString &, const Mark &mark, const std::function<void(const agent::Made &)> &done) override
     {
@@ -102,7 +113,7 @@ public:
         if (!fails.isEmpty() && step.words.startsWith(fails))
             done({QStringLiteral("failed"), QStringLiteral("It was tried, and it did not take."), {}});
         else
-            done({QStringLiteral("done"), step.tool == QLatin1String("files_move") ? QStringLiteral("Checked: 14 of 14 are there.")
+            done({QStringLiteral("done"), step.tool == QLatin1String("files_move") ? QStringLiteral("Checked: %1 of %1 are there.").arg(moved(step.args).size())
                       : QStringLiteral("Checked: %1.").arg(step.args.value(QStringLiteral("value")).toString()), step.words});
     }
     void settle(const agent::Step &step, const QString &, const std::function<void(const agent::Made &)> &done) override
@@ -360,6 +371,30 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("ended") && d.words().contains(QStringLiteral("Anytime.")), 5000);
         QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads")));
         d.shoot(QStringLiteral("talk-5-thanks"));
+    }
+
+    // "Clean up my downloads", as the product owner says it.
+    void cleansUpByTalking()
+    {
+        Desk d;
+        d.engine.turns = {called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("Your Downloads folder is mostly PDFs, and lake-photos.zip takes the most room at 2 GB. Do you want it tidier, or do you need the space?")}}}})};
+        d.type(QStringLiteral("Clean up my downloads"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        d.shoot(QStringLiteral("clean-1-asks"));
+        d.engine.turns = {called({move("*.pdf", "Downloads", "Documents/PDFs")}), showPlan()};
+        d.type(QStringLiteral("Tidier. Just the PDFs"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        d.shoot(QStringLiteral("clean-2-plan"));
+        // No model is asked for the same plan with less in it.
+        d.engine.turns = {};
+        d.type(QStringLiteral("Not the invoices"));
+        QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("plan") && d.words().contains(QStringLiteral("Move 12 files")), 5000);
+        QVERIFY(d.computer.made.isEmpty());
+        d.shoot(QStringLiteral("clean-3-changed"));
+        d.engine.turns = {finish("done", QString())};
+        QVERIFY(d.tap("ask-yes"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        d.shoot(QStringLiteral("clean-4-done"));
     }
 
     // What was found stands above the plan, and an answer in words is known.
