@@ -642,6 +642,25 @@ private Q_SLOTS:
         QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("off")}).code, 0);
         QCOMPARE(readAll(list), was);
 
+        // Made twice, it goes back to the first order; and a date that hasn't
+        // come puts nobody first, nor is a password before a server's name shown.
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("on")}).code, 0);
+        QVERIFY(standIns.add("curl", QStringLiteral(
+            "for url in \"$@\"; do :; done\n"
+            "case $url in *old.example/*) printf '200|application/octet-stream|Mon, 28 Dec 2026 13:10:32 GMT' ;; *) printf '000||'; exit 6 ;; esac")));
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("on")}).code, 0);
+        QVERIFY(look().problems.isEmpty());
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("off")}).code, 0);
+        QCOMPARE(readAll(list), was);
+        QVERIFY(write(list, QStringLiteral("Server = https://me:se@cret@today.example/$repo\nServer = https://liar.example/$repo\n")));
+        QVERIFY(standIns.add("curl", QStringLiteral(
+            "for url in \"$@\"; do :; done\n"
+            "case $url in *today.example/*) printf '200|application/octet-stream|%s' \"$(date -uR)\" ;;\n"
+            "*liar.example/*) printf '200|application/octet-stream|Fri, 01 Jan 2038 00:00:00 GMT' ;; *) printf '000||'; exit 6 ;; esac")));
+        QVERIFY(admin({QStringLiteral("servers-look")}).output.startsWith(
+            QStringLiteral("@@ servers\nmirrorlist\ttoday.example\t1\tgood\t0\nmirrorlist\tliar.example\t2\tgood\t0\n")));
+        QCOMPARE(admin({QStringLiteral("servers"), QStringLiteral("on")}).code, 2);
+
         // With no answer at all, the internet is the likelier fault.
         QVERIFY(standIns.add("curl", QStringLiteral("printf '000||'; exit 6")));
         QCOMPARE(look().problemIds(), QStringList{QStringLiteral("servers-none")});
@@ -671,7 +690,7 @@ private Q_SLOTS:
         QVERIFY(write(state + QStringLiteral("drawingstaterc"), QStringLiteral("old")));
         QDir().mkpath(proc);
         StandIns standIns;
-        QVERIFY(standIns.add("pacman", QStringLiteral("printf '%s\\n' '/usr/share/applications/%1' /usr/bin/drawing").arg(launcher)));
+        QVERIFY(standIns.add("pacman", QStringLiteral("printf '%s\\n' '/usr/share/applications/%1' /usr/bin/drawing /usr/share/drawing.jar").arg(launcher)));
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert(QStringLiteral("XDG_CONFIG_HOME"), config.chopped(1));
         environment.insert(QStringLiteral("XDG_STATE_HOME"), state.chopped(1));
@@ -696,6 +715,8 @@ private Q_SLOTS:
         QVERIFY(part().open);
         QVERIFY(write(proc + QStringLiteral("7/cmdline"), QStringLiteral("/usr/bin/cat") + QChar(0) + QStringLiteral("a/drawing")));
         QVERIFY(!part().open);
+        QVERIFY(write(proc + QStringLiteral("7/cmdline"), QStringLiteral("java") + QChar(0) + QStringLiteral("-Xmx1g") + QChar(0) + QStringLiteral("-jar") + QChar(0) + QStringLiteral("/usr/share/drawing.jar")));
+        QVERIFY(part().open);
         QDir(proc + QStringLiteral("7")).removeRecursively();
 
         const Ran clean = mend({QStringLiteral("app-clean"), QStringLiteral("a1"), QStringLiteral("drawing")});

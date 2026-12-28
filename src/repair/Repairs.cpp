@@ -781,9 +781,9 @@ const QList<Repairs::Repair> &Repairs::all()
              1),
 
         undone(named(repair("app-clean", "part", "Open %1 with clean settings",
-                            "Sets aside the settings it keeps, so it opens as if it were new. You may have to sign in to it again. Close it "
-                            "first. Your files aren't touched.")),
-               "Undo brings its settings back as they were."),
+                            "Sets aside what it keeps for itself, so it opens as if it were new. In a browser or a messaging app that can be "
+                            "bookmarks, history, saved passwords and messages too. Close it first. Files you saved aren't touched.")),
+               "Undo brings all of it back as it was."),
 
         lasting(repair("apps-mend", "apps", "Mend your Flathub apps",
                        "Checks every file of the Flathub apps installed for you, and fetches again any that is damaged. It can take a "

@@ -130,7 +130,8 @@ and version it is for.
 pacman asks the servers of a list in order, and one that answers with an old
 catalogue hides newer updates without an error. The look asks the first eight of
 each list for their catalogue's date. A server is behind when another of the same
-list is three days newer or more. `servers-first` moves those before the first
+list is three days newer or more. A date that hasn't come yet
+counts for nothing, or one server could put itself first. `servers-first` moves those before the first
 good one to the end of the list. It never adds a server, not even a well-known
 one: which servers to trust is the system's or the person's choice. Where no
 server of any list answers, the internet connection is the likelier fault, and
@@ -143,7 +144,9 @@ with a launcher, and sets aside what in `~/.config` goes by the name of the
 package, of its launcher or of the program that opens, alone or with KDE's `rc`,
 and KDE's own window state for it. An app that keeps its settings elsewhere, as
 Firefox does, has none known here, and it isn't offered. It refuses while the app
-is open, which would write the old settings back as it closed. Undo sets what the
+is open, which would write the old settings back as it closed. For some apps, as
+browsers built on Chromium, those are also bookmarks, history and passwords, and
+it says so. Undo sets what the
 app made since to one side and brings the old ones back; both stay in
 `~/.local/state/split-rock/mend`.
 

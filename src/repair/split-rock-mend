@@ -199,7 +199,12 @@ app_names() {
         id=${launcher##*/}
         id=${id%.desktop}
         run=$(sed -n 's/^Exec *= *"\{0,1\}\([^ "]*\).*/\1/p' "$launcher" | head -n 1)
-        printf '%s\n' "$1" "$id" "${id##*.}" "${run##*/}"
+        run=${run##*/}
+        printf '%s\n' "$1" "$id" "$run"
+        # The last word of a launcher's own name is anyone's, as "calendar" is,
+        # unless the package or the program goes by it too.
+        last=$(printf '%s' "${id##*.}" | tr '[:upper:]' '[:lower:]')
+        case $last in "$1"|"$(printf '%s' "$run" | tr '[:upper:]' '[:lower:]')") printf '%s\n' "$last" ;; esac
     done | tr '[:upper:]' '[:lower:]' | sort -u | grep -E '^[a-z0-9][a-z0-9._+-]{1,80}$' \
         | grep -vxE 'app|client|config|desktop|electron[0-9]*|env|flatpak|gui|java|kde.*|kwin.*|launcher|main|plasma.*|python[0-9.]*|qt.*|sh|bash|settings|shuffle.*|split-rock.*|systemd|autostart|gtk.*|dconf|menus|pulse|pipewire|wireplumber|wine|fontconfig|user-dirs.*|mimeapps.*'
 }
@@ -218,13 +223,13 @@ app_settings() {
 
 # Whether one of its programs runs for this person: it would write its settings
 # again as it closes. One read by another program, as Python, is that program's
-# second word. Inside the change runner's guard only the words can be read, and
+# second word, and one Java reads a .jar somewhere after. Inside the change runner's guard only the words can be read, and
 # one started by its name alone has no folder there.
 app_open() {
     files=$(pacman -Qlq -- "$1" 2>/dev/null | grep -E '^/(usr|opt)/.*[^/]$') || return 1
     for one in "$proc"/[0-9]*; do
         [ -O "$one" ] || continue
-        { readlink "$one/exe"; tr '\000' '\n' < "$one/cmdline" | head -n 2; } 2>/dev/null | while IFS= read -r run || [ -n "$run" ]; do
+        { readlink "$one/exe"; tr '\000' '\n' < "$one/cmdline" | awk 'NR <= 2 || /\.jar$/'; } 2>/dev/null | while IFS= read -r run || [ -n "$run" ]; do
             case $run in ''|-*) continue ;; /*) ;; */*) continue ;; *) run=/usr/bin/$run ;; esac
             printf '%s\n' "$files" | grep -Fxq -- "$run" && echo yes
         done
