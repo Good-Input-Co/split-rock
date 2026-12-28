@@ -33,11 +33,13 @@ on its own, in an ordinary window, from Core or Search (`DESKTOP.md`).
 | Tap or click one of the examples | Its words go in the field, to change or to ask as they are. |
 | Tap or click See all, under a step that moves more than six files | Every file it would move is named. |
 | Tap or click Do it | Core makes the plan, one step at a time, and says how each one went. |
+| Type while a plan is open, such as "not the invoice", and press Enter | That plan is let go with nothing made. It answers, or shows a new plan, which needs its own Do it. |
+| Type after an answer or a question | It goes on from what was said. Earlier messages stay above, to scroll back to. |
 | Tap or click Not now | Nothing in the plan is made. On the first download, nothing is fetched. |
 | Tap or click Download | The model comes, once, and is checked. Then what you asked is taken up. |
 | Tap or click Stop | It stops. A step being made is finished first, and none after it is begun. |
 | Tap or click Put back | Everything that job changed goes back, the last change first. |
-| Close the window | The job stops, and a plan you hadn't answered is a no. |
+| Close the window | What you said yes to is finished, and a plan you hadn't answered waits for you. What was said before is forgotten. |
 
 ## Scroll
 

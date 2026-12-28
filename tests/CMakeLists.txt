@@ -241,6 +241,7 @@ qt_add_resources(test_ask_window "ask_window_for_test"
     BASE "${PROJECT_SOURCE_DIR}"
     FILES
         ${PROJECT_SOURCE_DIR}/qml/AskWindow.qml
+        ${PROJECT_SOURCE_DIR}/qml/Said.qml
         ${PROJECT_SOURCE_DIR}/qml/Theme.qml
         ${PROJECT_SOURCE_DIR}/qml/Icon.qml
         ${PROJECT_SOURCE_DIR}/qml/Icons.js

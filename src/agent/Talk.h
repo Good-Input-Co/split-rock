@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+
+#include <QJsonArray>
+#include <QList>
+#include <QString>
+
+namespace splitrock::agent {
+
+// The conversation, beside the jobs it asks for (docs/AGENT.md, The
+// conversation): what the person said, what they read in answer, and Core's own
+// note of what became of any plan. A job stays the unit of work, with its own
+// yes. This is only so the next words can mean something from the last ones.
+// It is kept in memory and never written down.
+class Talk
+{
+public:
+    // As many as a small model can hold beside a job.
+    static constexpr int Most = 8;
+
+    struct Exchange {
+        QString said;
+        QString heard;
+        // For the model alone, never shown.
+        QString note;
+    };
+
+    void add(Exchange exchange)
+    {
+        exchange.said = exchange.said.left(2000);
+        exchange.heard = exchange.heard.trimmed().left(1200);
+        exchange.note = exchange.note.left(2400);
+        m_all.append(exchange);
+        while (m_all.size() > Most)
+            m_all.removeFirst();
+    }
+    // Something came of the last answer after it was given.
+    void afterwards(const QString &note)
+    {
+        if (!m_all.isEmpty())
+            m_all.last().note = (m_all.last().note + QLatin1Char(' ') + note).trimmed();
+    }
+    void clear() { m_all.clear(); }
+    bool isEmpty() const { return m_all.isEmpty(); }
+    qsizetype size() const { return m_all.size(); }
+    // The earlier messages, as the model reads them.
+    QJsonArray messages() const;
+    // The person's words as the model reads them, after Core's note of what
+    // became of the last answer.
+    QString next(const QString &words) const;
+    // The person's own last words, and these.
+    QString lately(const QString &words) const;
+
+private:
+    QList<Exchange> m_all;
+};
+
+} // namespace splitrock::agent

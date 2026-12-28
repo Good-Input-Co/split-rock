@@ -60,6 +60,11 @@ model marked again. They also found five faults of Core's own, since mended.
 A mark is a pattern over free text, so read the misses. When a pattern is
 wrong, correct it in `tasks.py` and mark every model again.
 
+`talks.py --program split-rock-ask` holds four short conversations with the loop
+that ships, prints them, and checks the pretend computer after each message:
+nothing changed before a yes, eight files moved and not the ninth, all of them
+back again. How it talks is for a person to read.
+
 `on-a-pc.py` measures speed, memory, heat and power on a real PC, in a folder
 of its own. `on-a-pc.py --remove` takes it all away.
 

@@ -39,7 +39,8 @@ model (`ASK.md`). Core itself still never calls a model (`CORE.md`).
   words. The model's words are shown only where it answered a question, under
   Core's own "Nothing was changed.", and never with the outcome `done`. If they
   read like a claim that something was done, the text itself says otherwise too.
-  After a change the words are Core's too. Where something couldn't be done it
+  After a change the words are Core's too, but for a little small talk (The
+  conversation, below). Where something couldn't be done it
   says so in a line of its own, and the job ends as `partly_done`, never `done`.
   The model's words follow only in two cases: a sentence that says something
   couldn't be done and nothing else, and an answer where the person asked a
@@ -64,6 +65,35 @@ model (`ASK.md`). Core itself still never calls a model (`CORE.md`).
   instructions. If one fooled it all the same, the most it could do is put a
   step in a plan, which the person reads first.
 - **Nothing the person asks leaves the computer.** Codex has no part in a job.
+
+## The conversation
+
+A conversation is how the person asks. A job is still one piece of work, with
+one plan and one yes, written down and picked up as before.
+
+- **It remembers.** The model gets the last 8 exchanges in this window with the
+  new words, so "it", "that one" and "actually, go ahead" mean something. With
+  each comes Core's own account of its plan: made, and how each step went;
+  turned down; or left unanswered. The model never has to recall what was done.
+- **It can ask back.** Where a wrong guess would matter it looks, then asks one
+  short question (`ask_person`). The job ends there with the outcome `asked`,
+  and nothing waits. The answer starts the next job, with the question in mind.
+  "Should I?" is not such a question: a yes in words is to nothing in
+  particular, so it is sent back once to become a plan.
+- **A plan can be changed by talking.** Words sent while a plan is open are
+  neither a yes nor a no. That plan is let go with nothing made, and its token
+  is worth nothing from then on. The next plan is shown whole and needs a yes of
+  its own. "Not the invoice" is held to: a move that still takes a file the
+  person said to leave goes back to the model once.
+- **What was made stays Core's to say.** Beside a plan that was made in full the
+  model may add up to two short sentences, such as "There you go. Better?".
+  Every word in them has to be small talk from a short list, or already in
+  Core's own lines. Anything else is left out.
+- **It is kept in memory only**, never written down. It goes when the window
+  closes or Ask's program ends. A job that was cut off comes back with its own
+  words and no more.
+- **It is between the person and Ask Core's window.** What another program asks
+  neither hears it nor joins it.
 
 ## What it may do without a yes
 
@@ -179,7 +209,8 @@ things back work as ever. Ask answers with the same model.
 
 `split-rock --ask` opens Ask Core, with or without Shuffle. With `--question`
 the words are asked at once. It goes from the words to the looks, the plan with
-Do it and Not now, each step as it is made, and how it went with Put back.
+Do it and Not now, each step as it is made, and how it went with Put back. What
+was said before stays above it to read. The field stays while a plan is open.
 Stop finishes the step being made, and begins none after it. Closing the
 window leaves the job to go on. Opened again, it shows the job it left, or one
 that was cut off, with Go on and Leave it. Words asked while an earlier job is
@@ -193,6 +224,7 @@ Ask's name, `io.github.carlsonjm.splitrock.Ask`, object `/Agent`, interface
 | Call | What it does |
 | --- | --- |
 | `Start(s words) → u` | Starts a job and returns its number, or 0 while one is under way |
+| `Say(s words) → u` | The same, going on with the caller's conversation. An open plan of the caller's is let go, unmade |
 | `Yes(u id, s plan) → b` | Makes the plan with that token. False, and nothing happens, for any other |
 | `No(u id, s plan) → b` | Turns it down |
 | `Stop(u id) → b` | Stops the job |
@@ -208,11 +240,12 @@ Each signal goes only to the program that asked.
 | `Looked(u id, s what)` | A look, in words for the person |
 | `Planned(u id, a{sv} plan)` | `token`, and `steps`, each with `words`, `names` (every file, where the words name only the first six) and `kind` (`change`, `back`, `note`, `open`, `window`), and `kept`, whether the job outlives the window. For one picked up again also `before`, the steps that are settled, and `cutOff`; a step that differs from what was said yes to has `changed`. `steps` is empty where nothing is left but to see whether that was all |
 | `Making(u id, i step)`, `Made(u id, i step, a{sv} result)` | A step begins; how it went: `went` (`done`, `failed`, `skipped`, or `unsure` after a cut) and `says` |
-| `Ended(u id, a{sv} result)` | `outcome` (`answered`, `done`, `partly_done`, `cannot`, `gave_up`, `stopped`, or `set_down`, where it waits for `Open`), `changed`, `text`, the same apart as `changes` and `besides`, `canPutBack`; and `needsModel`, `needsEngine`, `tooSmall` or `off` where there is nothing to do it with |
+| `Ended(u id, a{sv} result)` | `outcome` (`answered`, `asked`, `done`, `partly_done`, `cannot`, `gave_up`, `stopped`, or `set_down`, where it waits for `Open`), `changed`, `text`, the same apart as `changes` and `besides`, `canPutBack`; and `needsModel`, `needsEngine`, `tooSmall` or `off` where there is nothing to do it with |
 | `PutBackEnded(u id, a{sv} result)` | `ok` and `text` |
 
 ## The trial
 
 `tools/agent-trial/` runs jobs against real models and a pretend computer, and
 grades each by what changed. `trial.py --program split-rock-ask` drives this
-code rather than the prototype beside it.
+code rather than the prototype beside it. `talks.py` holds whole conversations
+with it, and writes down what each side said.

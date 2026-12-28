@@ -77,7 +77,13 @@ public:
 
 int trial(const QUrl &server)
 {
+    Talk talk;
     while (const std::optional<QJsonObject> task = hear()) {
+        // The next words in the same conversation, or a fresh one.
+        if (!task->value(QStringLiteral("goes on")).toBool())
+            talk.clear();
+        QString ask = task->value(QStringLiteral("ask")).toString();
+        uint number = 1;
         Pretend computer;
         computer.tools = task->value(QStringLiteral("offers")).toVariant().toStringList();
         computer.has = task->value(QStringLiteral("areas")).toVariant().toStringList();
@@ -87,14 +93,26 @@ int trial(const QUrl &server)
         Job job(&mind, &computer, &computer);
         QEventLoop loop;
         QElapsedTimer clock;
-        QObject::connect(&job, &Job::planned, &loop, [&job](uint id, const QVariantMap &plan) {
+        QObject::connect(&job, &Job::planned, &loop, [&](uint id, const QVariantMap &plan) {
             say({{QStringLiteral("want"), QStringLiteral("yes")},
                  {QStringLiteral("steps"), QJsonArray::fromVariantList(plan.value(QStringLiteral("steps")).toList())}});
-            const bool yes = hear().value_or(QJsonObject()).value(QStringLiteral("yes")).toBool();
+            const QJsonObject heard = hear().value_or(QJsonObject());
+            // The person answered it by saying something else.
+            if (const QString says = heard.value(QStringLiteral("says")).toString(); !says.isEmpty()) {
+                QTimer::singleShot(0, &job, [&, id, says] {
+                    if (const std::optional<Talk::Exchange> aside = job.setAside(id))
+                        talk.add(*aside);
+                    ask = says;
+                    job.start(++number, ask, {}, talk);
+                });
+                return;
+            }
+            const bool yes = heard.value(QStringLiteral("yes")).toBool();
             const QString token = plan.value(QStringLiteral("token")).toString();
             QTimer::singleShot(0, &job, [&job, id, yes, token] { yes ? job.yes(id, token) : job.no(id, token); });
         });
         QObject::connect(&job, &Job::ended, &loop, [&](uint, const QVariantMap &result) {
+            talk.add({ask, result.value(QStringLiteral("text")).toString(), job.loop().note()});
             say({{QStringLiteral("want"), QStringLiteral("nothing")},
                  {QStringLiteral("outcome"), result.value(QStringLiteral("outcome")).toString()},
                  {QStringLiteral("words"), result.value(QStringLiteral("text")).toString()},
@@ -105,7 +123,7 @@ int trial(const QUrl &server)
             loop.quit();
         });
         clock.start();
-        QTimer::singleShot(0, &job, [&] { job.start(1, task->value(QStringLiteral("ask")).toString()); });
+        QTimer::singleShot(0, &job, [&] { job.start(number, ask, {}, talk); });
         loop.exec();
     }
     return 0;

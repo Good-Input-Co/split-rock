@@ -73,6 +73,15 @@ uint AgentService::Start(const QString &words)
     return id;
 }
 
+uint AgentService::Say(const QString &words)
+{
+    const QString by = caller();
+    const uint id = m_agent->say(words, by, through(by));
+    if (id != 0)
+        watch(id, by);
+    return id;
+}
+
 void AgentService::watch(uint id, const QString &by)
 {
     m_callers.insert(id, by);

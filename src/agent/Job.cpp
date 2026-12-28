@@ -141,7 +141,7 @@ void Job::neverBegan(uint id)
     Q_EMIT waiting(QStringLiteral("set_down"));
 }
 
-bool Job::start(uint id, const QString &ask, const QString &through)
+bool Job::start(uint id, const QString &ask, const QString &through, const Talk &talk)
 {
     if (busy() || id == 0)
         return false;
@@ -151,8 +151,20 @@ bool Job::start(uint id, const QString &ask, const QString &through)
     m_ask = ask;
     m_through = through;
     m_stopping = false;
-    m_loop.start(ask);
+    m_loop.start(ask, talk);
     return true;
+}
+
+std::optional<Talk::Exchange> Job::setAside(uint id)
+{
+    // What is left of a job that was cut off is answered yes or no: some of it
+    // may be made already.
+    if (id == 0 || id != m_current || m_token.isEmpty() || m_making || m_pickedUp)
+        return std::nullopt;
+    const Talk::Exchange told{m_ask, {}, m_loop.note()};
+    m_loop.setDown();
+    forget();
+    return told;
 }
 
 QVariantMap Job::row(const KeptStep &step)

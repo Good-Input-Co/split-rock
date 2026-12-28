@@ -76,8 +76,17 @@ Agent::Agent(ask::Ask *ask, LocalModel *model, Sight *sight, Hands *hands, QObje
     connect(&m_job, &Job::planned, this, &Agent::planned);
     connect(&m_job, &Job::making, this, &Agent::making);
     connect(&m_job, &Job::made, this, &Agent::made);
-    connect(&m_job, &Job::ended, this, &Agent::ended);
-    connect(&m_job, &Job::putBackEnded, this, &Agent::putBackEnded);
+    connect(&m_job, &Job::ended, this, [this](uint id, const QVariantMap &result) {
+        if (m_through.isEmpty() && mine(id, m_talksWith))
+            m_talk.add({m_words, result.value(QStringLiteral("text")).toString(), m_job.loop().note()});
+        Q_EMIT ended(id, result);
+    });
+    connect(&m_job, &Job::putBackEnded, this, [this](uint id, const QVariantMap &result) {
+        if (mine(id, m_talksWith))
+            m_talk.afterwards(result.value(QStringLiteral("ok")).toBool() ? QStringLiteral("Then the person tapped Put back, and Core put those changes back as they were.")
+                                                                          : QStringLiteral("Then the person tapped Put back, and not all of it went back."));
+        Q_EMIT putBackEnded(id, result);
+    });
     connect(&m_job, &Job::waiting, this, &Agent::waiting);
     ask::Engine *engine = m_ask->engine();
     connect(engine, &ask::Engine::up, this, [this] {
@@ -115,6 +124,27 @@ uint Agent::start(const QString &words, const QString &by, const QString &throug
 {
     if (busy() || by.isEmpty())
         return 0;
+    // What another program asks is no part of the person's conversation.
+    if (through.isEmpty()) {
+        m_talk.clear();
+        m_talksWith = by;
+    }
+    return take(words, by, through);
+}
+
+uint Agent::say(const QString &words, const QString &by, const QString &through)
+{
+    if (by.isEmpty() || by != m_talksWith || !through.isEmpty())
+        return start(words, by, through);
+    if (const uint id = m_job.current(); mine(id, by)) {
+        if (const std::optional<Talk::Exchange> aside = m_job.setAside(id))
+            m_talk.add(*aside);
+    }
+    return busy() ? 0 : take(words, by, through);
+}
+
+uint Agent::take(const QString &words, const QString &by, const QString &through)
+{
     const uint id = ++m_next;
     m_by.insert(id, by);
     m_words = words.trimmed().left(2000);
@@ -189,7 +219,7 @@ void Agent::attempt(uint id)
 void Agent::begin(uint id)
 {
     m_mind.use(std::make_unique<desk::Model>(m_ask->engine()->url(), m_ask->engine()->key()));
-    m_job.start(id, m_words, m_through);
+    m_job.start(id, m_words, m_through, m_through.isEmpty() ? m_talk : Talk());
 }
 
 bool Agent::yes(uint id, const QString &plan, const QString &by)
@@ -250,6 +280,10 @@ void Agent::gone(const QString &by)
     for (const uint id : {m_waiting, m_job.current()})
         leave(id, by);
     m_by.removeIf([&by](const auto &it) { return it.value() == by; });
+    if (by == m_talksWith) {
+        m_talk.clear();
+        m_talksWith.clear();
+    }
 }
 
 void Agent::keepIn(const KeptJobs *kept)

@@ -101,19 +101,39 @@ void Client::clear()
 
 void Client::ask(const QString &words)
 {
-    if (working() || m_opening)
+    const bool answersPlan = m_phase == QLatin1String("plan") && !m_cutOff && !m_plan.isEmpty() && !words.trimmed().isEmpty();
+    if ((working() && !answersPlan) || m_opening)
         return;
     if (m_finding) {
         m_next = words;
         return;
     }
+    remember();
     m_words = words.trimmed();
     clear();
     if (m_words.isEmpty()) {
+        m_earlier.clear();
         setPhase(QStringLiteral("asking"));
         return;
     }
     begin();
+}
+
+void Client::remember()
+{
+    if (m_words.isEmpty() || (m_phase != QLatin1String("ended") && m_phase != QLatin1String("plan")))
+        return;
+    QVariantList steps = m_phase == QLatin1String("plan") ? m_steps : m_result.value(QStringLiteral("changes")).toList();
+    if (m_result.value(QStringLiteral("putBack")) == QLatin1String("back")) {
+        for (QVariant &each : steps) {
+            QVariantMap step = each.toMap();
+            if (step.value(QStringLiteral("went")) == QLatin1String("done"))
+                step.insert(QStringLiteral("went"), QStringLiteral("back"));
+            each = step;
+        }
+    }
+    const QString said = m_result.value(steps.isEmpty() ? QStringLiteral("text") : QStringLiteral("besides")).toString();
+    m_earlier.append(QVariantMap{{QStringLiteral("words"), m_words}, {QStringLiteral("says"), said}, {QStringLiteral("steps"), steps}});
 }
 
 void Client::begin()
@@ -121,7 +141,7 @@ void Client::begin()
     clear();
     m_opening = true;
     setPhase(QStringLiteral("looking"));
-    call(AgentPath, QStringLiteral("Start"), {m_words}, [this](const QVariant &given, bool ok) {
+    call(AgentPath, m_earlier.isEmpty() ? QStringLiteral("Start") : QStringLiteral("Say"), {m_words}, [this](const QVariant &given, bool ok) {
         const uint id = ok ? given.toUInt() : 0;
         const bool wasOpening = std::exchange(m_opening, false);
         if (m_id != 0)
@@ -395,6 +415,8 @@ void Client::end()
     m_opening = m_finding = false;
     m_next.clear();
     m_words.clear();
+    // What is on the page is what it remembers: closing it ends the talk.
+    m_earlier.clear();
     clear();
     setPhase(QStringLiteral("asking"));
 }

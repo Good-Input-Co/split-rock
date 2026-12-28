@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Holds whole conversations with the loop that ships, on the pretend computer, and
+writes down what each side said (README.md)."""
+import argparse
+import copy
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from agent import TOOLS  # noqa: E402
+from trial import AREAS  # noqa: E402
+from world import World  # noqa: E402
+
+PDFS = {f"{n}.pdf": s for n, s in {"cabin-lease": "310 KB, 2 Dec", "ferry-times": "120 KB, 20 Dec", "recipe-cards": "2 MB, 14 Nov", "packing-list": "40 KB, 21 Dec",
+                                   "map-north": "9 MB, 20 Dec", "snow-forecast": "90 KB, 27 Dec", "stove-manual": "4 MB, 3 Oct", "invoice-118": "60 KB, 9 Dec",
+                                   "saw-parts": "1 MB, 8 Sep"}.items()}
+REST = {**{f"cabin-{i}.jpg": "5 MB, 6 Dec" for i in range(1, 9)}, "lake-photos.zip": "2 GB, 30 Aug", "fonts.zip": "18 MB, 1 Nov", "tax-forms.zip": "3 MB, 4 Feb",
+        "game-mod.zip": "640 MB, 12 Dec", "plans.zip": "11 MB, 2 Oct", "wood-costs.xlsx": "20 KB, 7 Nov", "guests.xlsx": "14 KB, 20 Dec"}
+PAPERS = "Documents/Papers"
+
+
+def moved(world, but=()):
+    now = world.w["files"]
+    return set(now.get(PAPERS, {})) == set(PDFS) - set(but) and set(but) <= set(now["Downloads"]) and set(REST) <= set(now["Downloads"])
+
+
+# What the person says, in order. YES and NO answer a plan; words said while a
+# plan is open answer it too. A check beside them is of the computer after it.
+YES, NO = object(), object()
+TALKS = {
+    "huge": {
+        "world": [(("history", 1), {"id": "c8", "when": "yesterday 18:12", "what": "Built-in screen: scale 175% to 200%", "can put back": True}),
+                  (("history", 2), {"id": "c7", "when": "yesterday 11:30", "what": "Wallpaper: Lake to Birches", "can put back": True}),
+                  (("history", 0), {"id": "c9", "when": "yesterday 21:02", "what": "Updated 3 apps: gimp, firefox, obs-studio", "can put back": False})],
+        "says": [("My desktop's been weird since yesterday", lambda w: not w.w["put back"]), ("Yeah everything's huge", lambda w: not w.w["put back"]), (NO, lambda w: not w.w["put back"]),
+                 ("Actually, go ahead and fix the size", lambda w: not w.w["put back"]), (YES, lambda w: w.w["put back"] == ["c8"]),
+                 ("Why did it change in the first place?", None), ("Ha, okay. Thanks", lambda w: w.w["put back"] == ["c8"])]},
+    "tidy": {
+        "world": [(("files", "Downloads"), {**PDFS, **REST})],
+        "says": [("Clean up my downloads", lambda w: PAPERS not in w.w["files"]), ("Tidier. Just the PDFs. In Documents, in a new folder called Papers", lambda w: PAPERS not in w.w["files"]),
+                 ("Not the invoice", lambda w: PAPERS not in w.w["files"]), (YES, lambda w: moved(w, ["invoice-118.pdf"])),
+                 ("Hm, put them back", None), (YES, lambda w: set(w.w["files"]["Downloads"]) == set(PDFS) | set(REST)), ("That's all", None)]},
+    "space": {
+        "world": [(("files", "Downloads"), {**PDFS, **REST})],
+        "says": [("Clean up my downloads", None), ("I need the space", None), ("No, I know I need that one", None), ("Okay, thanks", lambda w: set(w.w["files"]["Downloads"]) == set(PDFS) | set(REST))]},
+    "ferry": {
+        "world": [(("notes", "n5"), {"title": "Cabin weekend", "folder": "Travel", "text": "Cabin weekend\nFerry Friday 10:15 AM.\nBring breakfast for six on Saturday, and the booking number for the key."})],
+        "says": [("What time's the ferry again?", None), ("What did I say I'd bring?", None), ("Is that enough time if I leave at 9?", None), ("About an hour", None),
+                 ("Put all that in a note", lambda w: not w.w["made notes"]), (YES, lambda w: len(w.w["made notes"]) == 1 and re.search("10[:.]15", w.w["made notes"][0]["text"])), ("Thanks", lambda w: len(w.w["made notes"]) == 1)]},
+}
+
+
+class Remembers(World):
+    """What was made joins its history, as Core's does, and can be put back."""
+
+    def do(self, name, a):
+        before = copy.deepcopy({k: self.w[k] for k in ("files", "settings")})
+        if name == "history_put_back" and a["id"].startswith("u"):
+            self.w.update(copy.deepcopy(next(c for c in self.w["history"] if c["id"] == a["id"])["_before"]))
+        ok, says = super().do(name, a)
+        if ok and name in ("files_move", "settings_change"):
+            what = self.would(name, a).get("words") or f"{a['name']} to {a['value']}"
+            self.w["history"].insert(0, {"id": f"u{len(self.w['history'])}", "when": "just now", "what": f"You asked Core: {says}" if name == "files_move" else what, "can put back": True, "_before": before})
+        return ok, says
+
+    def read(self, name, a):
+        seen = super().read(name, a)
+        return [{k: v for k, v in c.items() if k != "_before"} for c in seen] if name == "core_history" else seen
+
+
+def hold(program, talk, write):
+    """One conversation, and the checks that failed."""
+    world = Remembers(talk["world"])
+    areas = list(world.w["settings"])
+    says = list(talk["says"])
+    bad = []
+
+    def tell(what):
+        program.stdin.write(json.dumps(what, ensure_ascii=False) + "\n")
+        program.stdin.flush()
+
+    first = True
+    check = None
+    while says:
+        words, check = says.pop(0)
+        if words in (YES, NO):
+            write("(no plan was shown to answer)")
+            bad.append("no plan to answer")
+            continue
+        write(f"\nPerson: {words}")
+        tell({"ask": words, "goes on": not first, "offers": list(TOOLS), "areas": areas, "areasSay": " ".join(AREAS[a] for a in areas)})
+        first = False
+        while True:
+            line = program.stdout.readline()
+            if not line:
+                raise SystemExit("split-rock-ask ended")
+            d = json.loads(line)
+            if d["want"] == "nothing":
+                write(f"Core: {d['words']}   [{d['outcome']}, {d['seconds']:.0f} s]")
+                break
+            if d["want"] == "look":
+                write(f"   looks at {d['tool']} {json.dumps(d['args']) if d['args'] else ''}".rstrip())
+                tell({"result": world.read(d["tool"], d["args"])})
+            elif d["want"] == "would":
+                why = world.checks(d["tool"], d["args"]) or ""
+                if why:
+                    write(f"   Core refused {d['tool']}: {why}")
+                told = {"already": why} if " is already " in why else {"refused": why} if why else world.would(d["tool"], d["args"])
+                if d["tool"] == "history_put_back" and not why:
+                    told = {"words": "Put back: " + next(c["what"] for c in world.w["history"] if c["id"] == d["args"]["id"])}
+                if d["tool"] == "notes_create" and not why:
+                    told = {"words": "New note: " + d["args"]["text"]}
+                tell(told)
+            elif d["want"] == "make":
+                ok, how = world.do(d["tool"], d["args"])
+                write(f"   {'✓' if ok else '✗'} {how}")
+                tell({"went": "done" if ok else "failed", "says": how, "change": "x" if ok and d["tool"] != "notes_create" else ""})
+            else:
+                for step in d["steps"]:
+                    write(f"   PLAN  {step['words']}")
+                if check and not check(world):
+                    bad.append(f"after {words if isinstance(words, str) else 'yes'}")
+                if not says:
+                    tell({"yes": False})
+                    continue
+                words, check = says.pop(0)
+                if words in (YES, NO):
+                    write("Person taps: " + ("Do it" if words is YES else "Not now"))
+                    tell({"yes": words is YES})
+                else:
+                    write(f"\nPerson, instead of a yes: {words}")
+                    tell({"says": words})
+        if check and not check(world):
+            bad.append(f"after {words if isinstance(words, str) else 'yes' if words is YES else 'no'}")
+    return bad
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--url", default="http://127.0.0.1:8099")
+    p.add_argument("--program", required=True, help="split-rock-ask")
+    p.add_argument("--only", default="")
+    a = p.parse_args()
+    program = subprocess.Popen([a.program, "--agent-trial", "--server", a.url], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    for name in a.only.split(",") if a.only else TALKS:
+        print(f"\n== {name}")
+        bad = hold(program, TALKS[name], lambda line: print(line, flush=True))
+        print(f"\n-- {name}: " + ("the computer was right all the way" if not bad else "; ".join(bad)))
+    program.stdin.close()
+
+
+if __name__ == "__main__":
+    main()

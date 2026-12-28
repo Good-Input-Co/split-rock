@@ -35,6 +35,9 @@ class Client : public QObject
     Q_PROPERTY(bool cutOff READ cutOff NOTIFY changed)
     // Whether the job goes on when the window closes.
     Q_PROPERTY(bool kept READ kept NOTIFY changed)
+    // What was said before in this conversation, oldest first: words, says, and
+    // steps, each with words, says and went, empty for a plan that was let go.
+    Q_PROPERTY(QVariantList earlier READ earlier NOTIFY changed)
     // How it ended (Agent.h).
     Q_PROPERTY(QVariantMap result READ result NOTIFY changed)
     // The model, as Ask describes it: name, size, credit, why, progress,
@@ -50,11 +53,14 @@ public:
     QVariantList steps() const { return m_steps; }
     bool cutOff() const { return m_cutOff; }
     bool kept() const { return m_kept; }
+    QVariantList earlier() const { return m_earlier; }
     QVariantMap result() const { return m_result; }
     QVariantMap model() const { return m_model; }
     bool working() const;
 
-    // Starts on the person's words; with none, it only stands ready.
+    // Starts on the person's words, as the next in the conversation; with none,
+    // it only stands ready. Said while a plan waits, they are the answer to it:
+    // that plan goes, and nothing in it is made.
     Q_INVOKABLE void ask(const QString &words);
     // Shows the job the window left, or one that was cut off, if there is one.
     Q_INVOKABLE void open();
@@ -91,6 +97,8 @@ private Q_SLOTS:
 private:
     void setPhase(const QString &phase);
     void begin();
+    // The exchange on the page joins the earlier ones.
+    void remember();
     bool mine(uint id);
     void clear();
     void adopt(const QVariantMap &job);
@@ -110,6 +118,7 @@ private:
     // and words asked meanwhile.
     bool m_finding = false;
     QString m_next;
+    QVariantList m_earlier;
     QStringList m_looks;
     QString m_plan;
     QVariantList m_steps;

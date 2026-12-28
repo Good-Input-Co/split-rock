@@ -86,6 +86,7 @@ qt_add_resources(split-rock "sheet"
         qml/ChangesCard.qml
         qml/ActionWindow.qml
         qml/AskWindow.qml
+        qml/Said.qml
         qml/CodexWindow.qml
         qml/SettingsWindow.qml
         qml/WheelScroll.qml
@@ -195,6 +196,7 @@ add_library(splitrock_agent STATIC
     src/agent/Loop.cpp
     src/agent/Notice.cpp
     src/agent/ThisComputer.cpp
+    src/agent/Talk.cpp
     src/agent/ToolList.cpp
 )
 target_include_directories(splitrock_agent PUBLIC src)

@@ -22,6 +22,8 @@ Window {
 
     readonly property string phase: job.phase
     readonly property bool fresh: phase === "asking"
+    // The person can say something: the next thing, or what to change in a plan.
+    readonly property bool listens: fresh || phase === "ended" || (phase === "plan" && !pickingUp)
     readonly property bool thinking: phase === "looking" || phase === "starting" || phase === "checking"
     // What is left of a job that was cut off, and how much of it is settled.
     readonly property bool pickingUp: phase === "plan" && job.cutOff
@@ -71,7 +73,8 @@ Window {
         switch (job.result.outcome) {
         case "done": return "Done"
         case "partly_done": return "Part of it is done"
-        case "answered": return "Here's what it found"
+        case "asked": return "One question first"
+        case "answered": return "Core's answer"
         case "stopped": return "Stopped"
         case "gave_up": return "It couldn't finish this"
         }
@@ -114,6 +117,30 @@ Window {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
+        // Keeps to what is happening now, with what was said before above it,
+        // until the person scrolls.
+        property bool follows: true
+        function follow() {
+            if (follows)
+                contentY = Math.max(0, Math.min(frame.y + (job.earlier.length ? now.mapToItem(frame, 0, 0).y - bar.tall : 0), contentHeight - height))
+        }
+        onContentHeightChanged: Qt.callLater(follow)
+        onHeightChanged: Qt.callLater(follow)
+        onMovementStarted: follows = false
+        Connections {
+            target: job
+            function onChanged() {
+                if (scroller.phase === askWindow.phase && scroller.said === job.earlier.length)
+                    return
+                scroller.phase = askWindow.phase
+                scroller.said = job.earlier.length
+                scroller.follows = true
+                Qt.callLater(scroller.follow)
+            }
+        }
+        property string phase
+        property int said: 0
+
         WheelScroll { flickable: scroller }
 
         CardFrame {
@@ -121,39 +148,66 @@ Window {
             y: bar.tall - 8
             width: scroller.width
 
+            // What was said before, which is what it remembers.
+            Repeater {
+                model: job.earlier
+                Column {
+                    required property var modelData
+                    width: frame.innerWidth
+                    spacing: 8
+                    Said { objectName: "ask-earlier-words"; words: parent.modelData.words; most: frame.innerWidth * 0.85; quiet: true }
+                    Repeater {
+                        model: parent.modelData.steps
+                        Row {
+                            required property var modelData
+                            width: frame.innerWidth
+                            spacing: 8
+                            Icon {
+                                y: 2
+                                width: 14; height: 14
+                                path: parent.modelData.went === "done" ? Icons.check : parent.modelData.went === "back" ? Icons.undo : parent.modelData.went ? Icons.alert : Icons.sliders
+                                color: theme.quiet
+                            }
+                            Text {
+                                objectName: "ask-earlier-step"
+                                width: parent.width - 22
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: (parent.modelData.went === "done" ? "" : parent.modelData.went === "back" ? "Put back: " : "Not done: ") + parent.modelData.words
+                                color: theme.quiet
+                                font.pixelSize: 13
+                            }
+                        }
+                    }
+                    Text {
+                        objectName: "ask-earlier-says"
+                        visible: text !== ""
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        text: parent.modelData.says || ""
+                        color: theme.quiet
+                        font.pixelSize: 15
+                        lineHeight: 1.35
+                    }
+                }
+            }
+
             CardHead {
+                id: now
                 headingObjectName: "ask-heading"
                 icon: askWindow.phase === "needsModel" || askWindow.phase === "downloading" ? Icons.download
                     : askWindow.pickingUp || askWindow.phase === "setDown" ? Icons.history
                     : askWindow.phase === "plan" || askWindow.phase === "making" ? Icons.sliders
                     : askWindow.phase === "puttingBack" || askWindow.putBack ? Icons.undo
-                    : askWindow.phase === "ended" ? (job.result.outcome === "done" || job.result.outcome === "answered" ? Icons.check : Icons.alert)
+                    : askWindow.phase === "ended" ? (job.result.outcome === "done" || job.result.outcome === "answered" ? Icons.check : job.result.outcome === "asked" ? Icons.chat : Icons.alert)
                     : Icons.chat
                 heading: askWindow.heading
                 sub: askWindow.sub
             }
 
             // The person's own words, as they wrote them.
-            Rectangle {
-                visible: job.words !== ""
-                anchors.right: parent.right
-                width: Math.min(frame.innerWidth * 0.85, asked.implicitWidth + 28)
-                height: asked.implicitHeight + 20
-                radius: 12
-                color: theme.raised
-                Text {
-                    id: asked
-                    objectName: "ask-words"
-                    x: 14; y: 10
-                    width: Math.min(frame.innerWidth * 0.85 - 28, implicitWidth)
-                    text: job.words
-                    color: theme.text
-                    font.pixelSize: 15
-                    lineHeight: 1.3
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                }
-            }
+            Said { objectName: "ask-bubble"; visible: job.words !== ""; words: job.words; most: frame.innerWidth * 0.85 }
 
             // Nothing asked yet: what it can do, each a tap to try.
             Column {
@@ -323,7 +377,7 @@ Window {
         spacing: 12
 
         Rectangle {
-            visible: askWindow.fresh || askWindow.phase === "ended"
+            visible: askWindow.listens
             width: parent.width
             height: 44
             radius: 22
@@ -350,7 +404,8 @@ Window {
                     visible: field.text === ""
                     anchors.verticalCenter: parent.verticalCenter
                     textFormat: Text.PlainText
-                    text: askWindow.fresh ? "What do you want done?" : "Ask something else"
+                    text: askWindow.fresh ? "What do you want done?" : askWindow.phase === "plan" ? "Or say what to change"
+                        : job.result.outcome === "asked" ? "Answer" : "Say something else"
                     color: theme.quiet
                     font.pixelSize: 15
                 }
@@ -362,10 +417,10 @@ Window {
             spacing: 8
             Pill {
                 objectName: "ask-send"
-                visible: askWindow.fresh || (askWindow.phase === "ended" && field.text !== "")
+                visible: askWindow.fresh || (askWindow.listens && field.text !== "")
                 enabled: field.text.trim() !== ""
                 filled: true
-                text: "Ask"
+                text: askWindow.fresh ? "Ask" : "Send"
                 onClicked: askWindow.send()
             }
             Pill {

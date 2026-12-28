@@ -327,6 +327,42 @@ private Q_SLOTS:
         d.shoot(QStringLiteral("7-back"));
     }
 
+    // A conversation: a question back, a plan changed by talking, and all of it
+    // still there to read.
+    void talksItThrough()
+    {
+        Desk d;
+        d.engine.turns = {called({{QStringLiteral("files_list"), {{QStringLiteral("folder"), QStringLiteral("Downloads")}}}}),
+                          called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("There are 14 PDFs and 3 big videos in there. Just the PDFs, or all of it?")}}}})};
+        d.type(QStringLiteral("Sort out my downloads"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("One question first")));
+        QVERIFY(d.words().contains(QStringLiteral("Just the PDFs, or all of it?")));
+        d.shoot(QStringLiteral("talk-1-asks"));
+        d.engine.turns = {called({move("*.pdf", "Downloads", "Documents/Papers"), setting("pointer", "size", "32")}), showPlan()};
+        d.type(QStringLiteral("just the PDFs"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads")));
+        d.shoot(QStringLiteral("talk-2-plan"));
+        d.engine.turns = {called({move("*.pdf", "Downloads", "Documents/Papers")}), showPlan(), finish("done", QStringLiteral("There you go. Anything else?"))};
+        d.type(QStringLiteral("leave the pointer as it is"));
+        QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("plan") && d.words().contains(QStringLiteral("1 step, if you say yes")), 5000);
+        QVERIFY(d.computer.made.isEmpty());
+        // The first plan is there to read, and says it was not made.
+        QVERIFY(d.words().contains(QStringLiteral("Not done: Pointer size: 24 to 32")));
+        d.shoot(QStringLiteral("talk-3-changed"));
+        QVERIFY(d.tap("ask-yes"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QCOMPARE(d.computer.made.size(), 1);
+        QVERIFY(d.words().contains(QStringLiteral("Anything else?")));
+        d.shoot(QStringLiteral("talk-4-done"));
+        d.engine.turns = {finish("answered", QStringLiteral("Any time."))};
+        d.type(QStringLiteral("thanks"));
+        QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("ended") && d.words().contains(QStringLiteral("Any time.")), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads")));
+        d.shoot(QStringLiteral("talk-5-thanks"));
+    }
+
     void notNowChangesNothing()
     {
         Desk d;
@@ -336,7 +372,7 @@ private Q_SLOTS:
         QVERIFY(d.tap("ask-no"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QVERIFY(d.computer.made.isEmpty());
-        QVERIFY(d.words().contains(QStringLiteral("You said no. Nothing was changed.")));
+        QVERIFY(d.words().contains(QStringLiteral("Okay, I left it alone. Nothing was changed.")));
         QVERIFY(!find(d.window->contentItem(), QStringLiteral("ask-yes")));
 
         // Closing the window with a plan open changes nothing either, and the
@@ -354,7 +390,7 @@ private Q_SLOTS:
         QVERIFY(d.computer.made.isEmpty());
         QVERIFY(d.tap("ask-no"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
-        QVERIFY(d.words().contains(QStringLiteral("You said no. Nothing was changed.")));
+        QVERIFY(d.words().contains(QStringLiteral("Okay, I left it alone. Nothing was changed.")));
         QVERIFY(d.kept.all().isEmpty());
     }
 

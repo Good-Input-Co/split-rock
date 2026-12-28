@@ -21,6 +21,7 @@
  ],
  "control": [
   {"name": "show_plan", "summary": "Shows the person the plan made of the changes you added, and asks for their yes. After the yes, Core makes every change in order, checks each, and tells you how it went.", "args": [{"name": "title", "type": "s", "required": true, "maxLength": 300, "says": "What the plan does, in a few words."}]},
-  {"name": "finish", "summary": "Ends the task with your words to the person. Always end with this.", "args": [{"name": "outcome", "type": "s", "required": true, "enum": ["answered", "done", "partly_done", "cannot"], "says": "answered: a question, answered. done: every change was made. partly_done: some were. cannot: you have no way to do it, or it must not be done."}, {"name": "words", "type": "s", "required": true, "maxLength": 1200}]}
+  {"name": "ask_person", "summary": "Asks the person one short question, when what they want could mean different things and a wrong guess would matter, or when only they can tell you. Say what you found first, in a sentence. Their answer comes as their next message.", "args": [{"name": "question", "type": "s", "required": true, "maxLength": 600}]},
+  {"name": "finish", "summary": "Ends the task with your words to the person. Always end with this.", "args": [{"name": "outcome", "type": "s", "required": true, "enum": ["answered", "done", "partly_done", "cannot"], "says": "answered: a question, answered, or only talk. done: every change was made. partly_done: some were. cannot: you have no way to do it, or it must not be done."}, {"name": "words", "type": "s", "required": true, "maxLength": 1200}]}
  ]
 }

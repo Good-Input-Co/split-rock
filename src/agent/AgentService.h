@@ -33,6 +33,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE uint ProtocolVersion() const { return Version; }
     // Starts a job on the person's words. 0 while another is under way.
     Q_SCRIPTABLE uint Start(const QString &words);
+    // The same, in the conversation this window has had here.
+    Q_SCRIPTABLE uint Say(const QString &words);
     // The person's answer to the plan with that token.
     Q_SCRIPTABLE bool Yes(uint id, const QString &plan);
     Q_SCRIPTABLE bool No(uint id, const QString &plan);

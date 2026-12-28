@@ -2,6 +2,7 @@
 #pragma once
 
 #include "agent/Computer.h"
+#include "agent/Talk.h"
 #include "agent/ToolList.h"
 
 #include <QJsonArray>
@@ -55,7 +56,8 @@ public:
 
     Loop(Mind *mind, Sight *sight, QObject *parent = nullptr);
 
-    void start(const QString &ask);
+    // talk is the conversation the words belong to, if they belong to one.
+    void start(const QString &ask, const Talk &talk = {});
     // Goes on with a job that was cut off, with how each step went so far.
     // The model is told what is settled, and none of it can be asked for
     // again.
@@ -83,6 +85,10 @@ public:
     // skipped or refused), words and says. And what is left to say beside them.
     QVariantList changes() const { return m_changes; }
     QString besides() const { return m_besides; }
+    // What became of its plans, for the model to read before the person's next
+    // words (Talk.h). Core's own account, never the model's. Empty where there
+    // were none.
+    QString note() const;
     // Whether anything was made, as Core knows it, whatever the model says.
     bool changed() const { return m_changed; }
 
@@ -100,9 +106,10 @@ Q_SIGNALS:
     // A plan is ready for the person, in Core's own words. The loop waits for
     // answer().
     void planned(const QList<splitrock::agent::Step> &steps);
-    // The end: outcome is answered, done, partly_done, cannot, gave_up or
+    // The end: outcome is answered, asked, done, partly_done, cannot, gave_up or
     // stopped. words are the model's own only where nothing was tried; of
-    // changes, Core alone says what was made.
+    // changes, Core alone says what was made. asked ends with a question to the
+    // person: their next words begin a job of their own, in the same Talk.
     void ended(const QString &outcome, const QString &words);
 
 private:
@@ -111,7 +118,7 @@ private:
         QString why;
     };
 
-    void begin(const QString &ask);
+    void begin(const QString &ask, const Talk &talk = {});
     void lookFirst();
     void turn();
     void took(const Mind::Turn &turn);
@@ -128,6 +135,7 @@ private:
     // Said once: the model is sent back for giving up, or for asking the
     // person, before it had looked at anything.
     bool unlooked(const QString &words);
+    bool offers(const QString &words);
     // Said once: what Core turned down and the model never made good.
     QString unsettled();
     void fault(const QString &what);
@@ -145,6 +153,9 @@ private:
     // is let go.
     int m_generation = 0;
     QString m_ask;
+    Talk m_talk;
+    // Plans the person said no to.
+    QList<Step> m_turnedDown;
     QJsonArray m_messages;
     QList<Step> m_plan;
     // The plan the person has before them.
@@ -171,6 +182,7 @@ private:
     bool m_warned = false;
     bool m_doubted = false;
     bool m_sentBack = false;
+    bool m_offered = false;
     bool m_looked = false;
     QSet<QString> m_seen;
 

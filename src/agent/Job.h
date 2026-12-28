@@ -9,6 +9,8 @@
 #include <QTimer>
 #include <QVariantMap>
 
+#include <optional>
+
 namespace splitrock::agent {
 
 // The person's side of a job (docs/AGENT.md § The yes). It owns the loop and
@@ -34,7 +36,13 @@ public:
     // Starts on the person's words, under a number of the caller's own. False
     // while another job is under way.
     // through is the program that asked, where it isn't Ask Core's own window.
-    bool start(uint id, const QString &ask, const QString &through = {});
+    // talk is the conversation the words belong to.
+    bool start(uint id, const QString &ask, const QString &through = {}, const Talk &talk = {});
+    // The person answered the waiting plan by saying something else. The plan
+    // is let go with its token, nothing in it is made, and their words begin a
+    // job of their own, with this in the conversation. Empty where no plan
+    // waits that can be let go.
+    std::optional<Talk::Exchange> setAside(uint id);
     // Where the person's own jobs are written down; none are without it.
     void keepIn(const KeptJobs *kept) { m_store = kept; }
     // Writes the job down while the engine is still being started for it, and

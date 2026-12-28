@@ -9,6 +9,7 @@
 #include "agent/Job.h"
 #include "agent/Kept.h"
 #include "agent/Loop.h"
+#include "agent/Talk.h"
 #include "agent/ThisComputer.h"
 #include "agent/ToolList.h"
 #include "ask/Ask.h"
@@ -19,6 +20,7 @@
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -383,7 +385,7 @@ private Q_SLOTS:
         QVERIFY(t.ended());
         QVERIFY(t.computer.made.isEmpty());
         QCOMPARE(t.outcome(), QStringLiteral("cannot"));
-        QCOMPARE(t.text(), QStringLiteral("You said no. Nothing was changed."));
+        QCOMPARE(t.text(), QStringLiteral("Okay, I left it alone. Nothing was changed."));
         QVERIFY(!t.end.value(QStringLiteral("canPutBack")).toBool());
     }
 
@@ -430,7 +432,7 @@ private Q_SLOTS:
         QVERIFY(t.job.no(1, t.token()));
         QVERIFY(t.ended());
         QVERIFY(t.computer.made.isEmpty());
-        QCOMPARE(t.text(), QStringLiteral("You said no. Nothing was changed."));
+        QCOMPARE(t.text(), QStringLiteral("Okay, I left it alone. Nothing was changed."));
     }
 
     void aPlanNobodyAnsweredIsANo()
@@ -562,7 +564,7 @@ private Q_SLOTS:
             else
                 QCOMPARE(tool.kind, ToolList::Tool::Kind::Control);
         }
-        QStringList all = looks + changes + QStringList{QStringLiteral("show_plan"), QStringLiteral("finish")};
+        QStringList all = looks + changes + QStringList{QStringLiteral("show_plan"), QStringLiteral("ask_person"), QStringLiteral("finish")};
         all.sort();
         found.sort();
         QCOMPARE(found, all);
@@ -698,6 +700,215 @@ private Q_SLOTS:
         QVERIFY(!agent.busy());
         QVERIFY(!agent.yes(second, planned.last().at(1).toMap().value(QStringLiteral("token")).toString(), QStringLiteral(":1.5")));
         QCOMPARE(computer.made.size(), 1);
+    }
+
+    // The conversation.
+
+    void remembersWhatWasSaid()
+    {
+        Talk talk;
+        talk.add({QStringLiteral("Put the PDFs in Papers"), QStringLiteral("Done: Move 2 files."), QStringLiteral("Core made it.")});
+        Table t({finish("answered", QStringLiteral("They're in Papers."))});
+        t.job.start(2, QStringLiteral("where are they?"), {}, talk);
+        QVERIFY(t.ended());
+        const QJsonArray heard = t.model.heard.first();
+        QCOMPARE(heard.at(1).toObject().value(QStringLiteral("content")).toString(), QStringLiteral("Put the PDFs in Papers"));
+        QCOMPARE(heard.at(2).toObject().value(QStringLiteral("role")).toString(), QStringLiteral("assistant"));
+        QCOMPARE(heard.at(2).toObject().value(QStringLiteral("content")).toString(), QStringLiteral("Done: Move 2 files."));
+        // What Core did is Core's word, and comes before the new words.
+        const QString next = heard.at(3).toObject().value(QStringLiteral("content")).toString();
+        QVERIFY(next.startsWith(QStringLiteral("(Core) Core made it.")));
+        QVERIFY(next.contains(QStringLiteral("The person says now:\nwhere are they?")));
+
+        // Only so much of it is kept.
+        for (int i = 0; i < 20; ++i)
+            talk.add({QString::number(i), QStringLiteral("Yes."), {}});
+        QCOMPARE(talk.messages().size(), 2 * Talk::Most);
+        QCOMPARE(talk.messages().last().toObject().value(QStringLiteral("content")).toString(), QStringLiteral("Yes."));
+        // And it stays in memory: a job is saved with its own words alone.
+        QTemporaryDir dir;
+        KeptJobs kept(dir.filePath(QStringLiteral("jobs")));
+        Table saved({called({move("*.pdf")}), showPlan()});
+        saved.job.keepIn(&kept);
+        Talk secret;
+        secret.add({QStringLiteral("something private"), QStringLiteral("I see."), {}});
+        saved.job.start(3, QStringLiteral("move my papers"), {}, secret);
+        QCOMPARE(saved.plans, 1);
+        QDirIterator files(dir.path(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        int read = 0;
+        while (files.hasNext()) {
+            QFile file(files.next());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QVERIFY(!file.readAll().contains("something private"));
+            ++read;
+        }
+        QVERIFY(read > 0);
+    }
+
+    void asksBack()
+    {
+        const QJsonObject question = called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("The big one, or both?")}}}});
+        // Not before it has looked for itself.
+        Table t({question, called({{QStringLiteral("settings_look"), {{QStringLiteral("area"), QStringLiteral("look")}}}}), called({move("*.pdf")}), question});
+        t.job.start(1, QStringLiteral("make it bigger"));
+        QVERIFY(t.ended());
+        QCOMPARE(t.outcome(), QStringLiteral("asked"));
+        QCOMPARE(t.text(), QStringLiteral("The big one, or both?"));
+        QCOMPARE(t.model.heard.size(), 4);
+        // What it had begun to plan goes, unseen and unmade.
+        QCOMPARE(t.plans, 0);
+        QVERIFY(t.computer.made.isEmpty());
+        QVERIFY(!t.job.busy());
+        // The same in plain words.
+        Table plain({called({{QStringLiteral("settings_look"), {{QStringLiteral("area"), QStringLiteral("look")}}}}), said(QStringLiteral("Which one did you mean?"))});
+        plain.job.start(1, QStringLiteral("make it bigger"));
+        QVERIFY(plain.ended());
+        QCOMPARE(plain.outcome(), QStringLiteral("asked"));
+    }
+
+    // "Should I?" has nothing behind it to say yes to. The plan is the question.
+    void asksWithThePlan()
+    {
+        const QJsonObject offer = called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("It's 200% now. Should I put it back?")}}}});
+        for (const QJsonObject &first : {offer, said(QStringLiteral("It's 200% now. Want me to put it back?")), finish("answered", QStringLiteral("I can put it back if you'd like."))}) {
+            Table t({first, called({move("*.pdf")}), showPlan()});
+            t.job.start(1, QStringLiteral("everything is huge"));
+            QCOMPARE(t.plans, 1);
+            QVERIFY(t.model.heard.at(1).last().toObject().value(QStringLiteral("content")).toString().contains(QStringLiteral("the plan asks that")));
+            QVERIFY(t.computer.made.isEmpty());
+        }
+        // With the change in the plan already, the plan is shown.
+        Table ready({called({move("*.pdf")}), offer});
+        ready.job.start(1, QStringLiteral("everything is huge"));
+        QCOMPARE(ready.plans, 1);
+        // Said once: it may mean what no tool can do.
+        const QJsonObject looked = called({{QStringLiteral("settings_look"), {{QStringLiteral("area"), QStringLiteral("look")}}}});
+        Table again({looked, offer, offer});
+        again.job.start(1, QStringLiteral("everything is huge"));
+        QVERIFY(again.ended());
+        QCOMPARE(again.outcome(), QStringLiteral("asked"));
+        // A real question goes straight through.
+        Table real({looked, said(QStringLiteral("Do you want it tidier, or do you need the space?"))});
+        real.job.start(1, QStringLiteral("clean up"));
+        QVERIFY(real.ended());
+        QCOMPARE(real.model.heard.size(), 2);
+    }
+
+    // Words instead of a yes: that plan is worth nothing from then on, and the
+    // next one needs a yes of its own.
+    void wordsInsteadOfAYes()
+    {
+        ScriptedEngine engine;
+        engine.turns = {called({move("*.pdf")}), showPlan(), called({move("lease.pdf")}), showPlan(), finish("done", QString())};
+        QTemporaryDir dir;
+        LocalModel model(QStringLiteral("/bin/true"), catalogue(dir.path(), 0), dir.filePath(QStringLiteral("models")));
+        model.surveyAs(8, 0);
+        ask::Ask::Setup setup;
+        setup.server = engine.url();
+        setup.settings = dir.filePath(QStringLiteral("rc"));
+        ask::Ask asking(&model, setup);
+        Pretend computer;
+        Agent agent(&asking, &model, &computer, &computer);
+        QSignalSpy planned(&agent, &Agent::planned);
+        QSignalSpy ended(&agent, &Agent::ended);
+        const QString me = QStringLiteral(":1.5");
+        const auto token = [&planned] { return planned.last().at(1).toMap().value(QStringLiteral("token")).toString(); };
+        const uint first = agent.start(QStringLiteral("move my papers"), me);
+        QTRY_COMPARE_WITH_TIMEOUT(planned.size(), 1, 5000);
+        const QString old = token();
+        // Somebody else's words are no part of it, and set nothing aside.
+        QCOMPARE(agent.say(QStringLiteral("only the lease"), QStringLiteral(":1.6")), 0u);
+        QCOMPARE(agent.say(QStringLiteral("only the lease"), me, QStringLiteral("Mail")), 0u);
+        const uint second = agent.say(QStringLiteral("only the lease"), me);
+        QVERIFY(second > first);
+        QVERIFY(!agent.yes(first, old, me));
+        QVERIFY(!agent.yes(second, old, me));
+        QTRY_COMPARE_WITH_TIMEOUT(planned.size(), 2, 5000);
+        QVERIFY(old != token());
+        QVERIFY(!agent.yes(first, old, me));
+        QVERIFY(!agent.yes(second, old, me));
+        QVERIFY(!agent.yes(first, token(), me));
+        QVERIFY(computer.made.isEmpty());
+        QCOMPARE(ended.size(), 0);
+        const auto wrote = [&engine] { return QString::fromUtf8(QJsonDocument(engine.asked.last()).toJson(QJsonDocument::Compact)); };
+        QVERIFY(wrote().contains(QStringLiteral("move my papers")));
+        QVERIFY(wrote().contains(QStringLiteral("none of it was made and it is gone")));
+        QVERIFY(agent.yes(second, token(), me));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 5000);
+        QCOMPARE(computer.made, QStringList{QStringLiteral("lease.pdf")});
+
+        // It knows what was made, and that it was put back.
+        QVERIFY(agent.putBack(second, me));
+        QTRY_VERIFY(!agent.busy());
+        engine.turns = {finish("answered", QStringLiteral("It's back in Downloads."))};
+        agent.say(QStringLiteral("where is it now?"), me);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 2, 5000);
+        QVERIFY(wrote().contains(QStringLiteral("The person said yes to these")));
+        QVERIFY(wrote().contains(QStringLiteral("tapped Put back, and Core put those changes back")));
+
+        // Another program's ask neither hears the conversation nor joins it.
+        engine.turns = {finish("answered", QStringLiteral("Friday.")), finish("answered", QStringLiteral("Hello."))};
+        agent.start(QStringLiteral("when is the flight"), QStringLiteral(":1.9"), QStringLiteral("Mail"));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 3, 5000);
+        QVERIFY(!wrote().contains(QStringLiteral("lease")));
+        agent.say(QStringLiteral("hello"), me);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 4, 5000);
+        QVERIFY(wrote().contains(QStringLiteral("only the lease")));
+        QVERIFY(!wrote().contains(QStringLiteral("flight")));
+
+        // Gone with whoever it was with, and a fresh start is fresh.
+        agent.gone(me);
+        engine.turns = {finish("answered", QStringLiteral("Hello."))};
+        agent.say(QStringLiteral("hello"), me);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 5, 5000);
+        QVERIFY(!wrote().contains(QStringLiteral("lease")));
+    }
+
+    void whatIsToStay()
+    {
+        openHome();
+        for (const char *name : {"invoice-april.pdf", "lease.pdf", "scan.pdf"})
+            put(QStringLiteral("Downloads/") + QLatin1String(name));
+        Talk talk;
+        talk.add({QStringLiteral("Put the PDFs in Papers"), {}, {}});
+        const auto run = [this, &talk](const char *ask, const char *match) {
+            Script model;
+            model.turns = {called({move(match, "Downloads", "Papers")}), called({move("lease.pdf", "Downloads", "Papers")}), showPlan()};
+            Job job(&model, m_eyes.get(), m_hands.get());
+            QVariantMap plan;
+            connect(&job, &Job::planned, &job, [&plan](uint, const QVariantMap &shown) { plan = shown; });
+            job.start(2, QLatin1String(ask), {}, talk);
+            (void)QTest::qWaitFor([&plan] { return !plan.isEmpty(); }, 5000);
+            QString heard = model.heard.size() > 1 ? model.heard.at(1).last().toObject().value(QStringLiteral("content")).toString() : QString();
+            job.stop(2);
+            return heard;
+        };
+        for (const char *ask : {"not the invoice", "yes, but leave the invoice", "everything except the invoice"})
+            QVERIFY2(run(ask, "*.pdf").contains(QStringLiteral("The person said to leave invoice-april.pdf where it is")), ask);
+        QVERIFY(!run("yes, all of them", "*.pdf").contains(QStringLiteral("said to leave")));
+        QVERIFY(!run("not the invoice", "scan.pdf").contains(QStringLiteral("said to leave")));
+    }
+
+    // Beside its changes it may be friendly. It may not add to Core's account.
+    void aFewWordsBesideTheTicks()
+    {
+        const auto run = [](const char *words) {
+            Table t({called({move("*.pdf")}), showPlan(), finish("done", QLatin1String(words))});
+            t.job.start(1, QStringLiteral("move my papers"));
+            t.job.yes(1, t.token());
+            t.ended();
+            return t.text();
+        };
+        QVERIFY(run("There you go. Does that look better?").contains(QStringLiteral("Does that look better?")));
+        for (const char *words : {"I also emptied the trash.", "Your photos are safe in the cloud.", "I moved 40 files and deleted the rest."})
+            QVERIFY2(!run(words).contains(QLatin1String(words)), words);
+        QVERIFY(!run("There you go. I also emptied the trash.").contains(QStringLiteral("trash")));
+        // A no ends plainly.
+        Table no({called({move("*.pdf")}), showPlan(), finish("done", QStringLiteral("There you go."))});
+        no.job.start(1, QStringLiteral("move my papers"));
+        no.job.no(1, no.token());
+        QVERIFY(no.ended());
+        QVERIFY(!no.text().contains(QStringLiteral("There you go")));
     }
 
     void asksBeforeItDownloads()

@@ -1752,6 +1752,26 @@ the yes, which anything that can write the file could then use; making a step
 again when in doubt; and keeping jobs other programs asked for, which would let
 a plan nobody in the window has seen wait there for a tap.
 
+## Core holds a conversation, and each plan still needs its own yes
+
+The person can go on talking: "it" means what it meant, Core can ask one
+question back, and a plan can be changed by saying so. The conversation is kept
+in memory beside the job and never takes its place. Words sent while a plan is
+open let that plan go, and the next one needs a yes of its own (`AGENT.md`, The
+conversation). The product owner asked for this on 28 December.
+
+Why: people say half of what they mean and then the other half. A helper that
+starts blank each time makes them say it all again. The model gets Core's own
+account of earlier plans because small models take what they proposed for what
+was done.
+
+Rejected: reading "yes, do it" typed as a yes, since a model would be deciding
+that it was one; editing an open plan in place, which would leave its yes
+standing for something else; a question that holds the job open, with the model
+in memory, until the person comes back; writing the conversation down, which
+keeps private words for little use; and letting the model speak freely after a
+change, which small models use to claim more than was done.
+
 ## A model by what the computer can run
 
 A computer with 48 GB of memory or more and a graphics chip that can use 18 GB
@@ -1791,3 +1811,36 @@ decided this on 26 December.
 
 Rejected: shipping it on a reading of the terms, which could break people's
 sign-in later or put their accounts at risk.
+
+## Codex can be told to take over, for one hour, from Core's list of repairs
+
+Not built, and it waits for OpenAI's yes as the rule above does. Codex stays
+the last resort. But when the computer doesn't work and the person says "take
+over", advising isn't enough. The person hands it over once, with their
+password, and Codex works without a yes for each step until it is fixed, the
+person taps Stop, or an hour has gone by. The product owner decided this on 28
+December, with these limits:
+
+- A restore point is made before anything else. Where none can be made, Core
+  says so and asks once more.
+- Codex still asks before a restart, before it opens, moves or deletes the
+  person's own files, and before it turns off the firewall or Protector.
+- It never erases a drive, reads saved passwords or keys, removes the restore
+  point, the record or Stop, gives itself more time, or starts a takeover.
+- Every step is shown as it happens and recorded before it is made. At the end
+  Core checks for itself, asks the person, and can go back to the restore point.
+
+What follows from that for the build, and is engineering's to hold: Codex
+orders each step, and Core carries it out, outside Codex's fence and without
+Codex ever holding the password. The orders come from Core's list of repairs,
+not a free command line, since a program that can change any system file and
+restart parts of the system can lift every limit above. A repair that isn't on
+the list can't be done, and Codex says so. A step already being made, such as
+an update, is finished before Stop takes hold. A restart ends the takeover.
+
+Why: a person whose computer doesn't work can't judge a plan step by step, and
+asking them to only slows the repair.
+
+Rejected: a yes for each step, which leaves the work with the person; giving
+Codex the administrator's rights or a shell, which no limit survives; and a
+standing permission, which would outlive the trouble it was for.
