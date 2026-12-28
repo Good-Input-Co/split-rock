@@ -1049,6 +1049,15 @@ private Q_SLOTS:
         QVERIFY(answered->ended());
         QCOMPARE(answered->plans, 1);
         QCOMPARE(answered->text(), QStringLiteral("Then I'd leave it alone."));
+        // The plan stands in the talk as the calls it was, not as words to copy.
+        const QJsonArray heard = answered->model.heard.at(2);
+        const auto plan = std::find_if(heard.cbegin(), heard.cend(), [](const QJsonValue &m) { return m.toObject().contains(QStringLiteral("tool_calls")); });
+        QVERIFY(plan != heard.cend());
+        const QJsonArray calls = plan->toObject().value(QStringLiteral("tool_calls")).toArray();
+        QCOMPARE(calls.size(), 2);
+        QCOMPARE(calls.first().toObject().value(QStringLiteral("function")).toObject().value(QStringLiteral("name")).toString(), QStringLiteral("files_move"));
+        QCOMPARE((plan + 1)->toObject().value(QStringLiteral("tool_call_id")), calls.first().toObject().value(QStringLiteral("id")));
+        QVERIFY(!QJsonDocument(heard).toJson().contains("Here's the plan"));
         // Nothing was ever made, so it can't say that something was.
         const auto opened = run({finish("answered", QStringLiteral("I've opened it for you. Is there more?"))});
         QVERIFY(opened->ended());

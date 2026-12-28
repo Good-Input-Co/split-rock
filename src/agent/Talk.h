@@ -34,6 +34,10 @@ public:
         QString heard;
         // For the model alone, never shown.
         QString note;
+        // The calls behind a plan they were shown, as the model made them. A
+        // small model does next time what it sees it did: beside "Here's the
+        // plan" in words, it says only that.
+        QJsonArray calls = {};
     };
 
     void add(Exchange exchange)

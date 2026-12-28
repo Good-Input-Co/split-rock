@@ -92,6 +92,8 @@ public:
     // words (Talk.h). Core's own account, never the model's. Empty where there
     // were none.
     QString note() const;
+    // The calls behind the plan that is open, for the talk to hold.
+    QJsonArray shownCalls() const;
     // Whether anything was made, as Core knows it, whatever the model says.
     bool changed() const { return m_changed; }
 

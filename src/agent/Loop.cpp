@@ -1274,6 +1274,24 @@ bool Loop::offers(const QString &words)
     return true;
 }
 
+QJsonArray Loop::shownCalls() const
+{
+    QJsonArray calls;
+    qsizetype size = 0;
+    const auto add = [&](const QString &name, const QJsonObject &args) {
+        const QString written = notCore(QString::fromUtf8(QJsonDocument(args).toJson(QJsonDocument::Compact)));
+        size += written.size();
+        calls.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("shown%1").arg(calls.size() + 1)}, {QStringLiteral("type"), QStringLiteral("function")},
+                                 {QStringLiteral("function"), QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("arguments"), written}}}});
+    };
+    if (!m_waiting)
+        return calls;
+    for (const Step &step : m_shown)
+        add(step.tool, QJsonObject::fromVariantMap(step.args));
+    add(QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Plan")}});
+    return size > 2400 ? QJsonArray{} : calls;
+}
+
 QString Loop::note() const
 {
     const auto written = [](const QJsonArray &list) { return notCore(QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact))); };
