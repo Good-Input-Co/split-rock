@@ -668,21 +668,35 @@ QVariantMap Core::focusFact() const
     };
 }
 
+bool Core::canPutOff() const
+{
+    return m_hooks.putOffSwitch && m_trial.known && m_trial.putOffLeft > 0 && trialStep(m_trial) >= 3;
+}
+
 QVariantMap Core::trialFact() const
 {
     const bool ended = m_trial.state == QLatin1String("ended");
     const QString date = QLocale(QLocale::English).toString(m_trial.ends, QStringLiteral("ddd d MMM"));
+    const QString putOff = !canPutOff() ? QString()
+        : m_trial.putOffLeft == 1       ? QStringLiteral(" Not now keeps Shuffle a week longer, one last time.")
+                                        : QStringLiteral(" Not now keeps Shuffle a week longer, up to %1 times.").arg(m_trial.putOffLeft);
     return {
         {QStringLiteral("topic"), Trial},
-        {QStringLiteral("title"), QStringLiteral("Shuffle trial")},
-        {QStringLiteral("line"), ended ? QStringLiteral("Your trial has ended")
+        {QStringLiteral("title"), m_trial.licence ? QStringLiteral("Shuffle licence") : QStringLiteral("Shuffle trial")},
+        {QStringLiteral("line"), ended ? (m_trial.licence ? QStringLiteral("Your licence has ended") : QStringLiteral("Your trial has ended"))
                                  : m_trial.daysLeft == 1 ? QStringLiteral("1 day left")
                                                          : QStringLiteral("%1 days left").arg(m_trial.daysLeft)},
         {QStringLiteral("detail"),
          ended ? QStringLiteral("Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all "
-                                "your apps and files. Add a key any time to bring Shuffle back.")
-               : QStringLiteral("Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps "
-                                "every app and file.").arg(date)},
+                                "your apps and files.")
+                     + (!putOff.isEmpty()     ? putOff
+                            : m_trial.licence ? QStringLiteral(" Renew your licence any time to bring Shuffle back.")
+                                              : QStringLiteral(" Add a key any time to bring Shuffle back."))
+         : m_trial.licence
+             ? QStringLiteral("Your licence has ended and Shuffle stays until %1. Without a renewed one, this PC then "
+                              "switches to plain KDE Plasma and keeps every app and file.").arg(date) + putOff
+             : QStringLiteral("Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps "
+                              "every app and file.").arg(date) + putOff},
         {QStringLiteral("daysLeft"), m_trial.daysLeft},
         {QStringLiteral("ends"), m_trial.ends.toString(Qt::ISODate)},
         {QStringLiteral("level"), levelName(trialStep(m_trial) > 0 ? Level::Island : Level::Quiet)},
@@ -693,7 +707,7 @@ QVariantMap Core::trialFact() const
         // kind off the bus, and Buy Shuffle was never drawn.
         {QStringLiteral("choices"), QVariant::fromValue(QList<QVariantMap>{
              {{QStringLiteral("action"), QStringLiteral("buy")}, {QStringLiteral("text"), QStringLiteral("Buy Shuffle")}}})},
-        {QStringLiteral("dismissText"), ended ? QStringLiteral("Switch now") : QStringLiteral("Not now")},
+        {QStringLiteral("dismissText"), ended && !canPutOff() ? QStringLiteral("Switch now") : QStringLiteral("Not now")},
         {QStringLiteral("keywords"), QStringList{QStringLiteral("shuffle trial"), QStringLiteral("shuffle key"),
                                                  QStringLiteral("buy shuffle")}},
     };
@@ -914,6 +928,28 @@ bool Core::actOn(const QString &topic, const QString &action)
             write(QStringLiteral("Shuffle trial  You opened where to buy Shuffle."));
             if (m_hooks.openUrl)
                 m_hooks.openUrl(QStringLiteral("https://shuffleplasma.com/buy"));
+        } else if (canPutOff() && action == QLatin1String("not-now")) {
+            // Kept by inputOS, for the whole PC; the card stays gone only if
+            // it is.
+            m_trialAttention.islandOpen = false;
+            const int left = m_trial.putOffLeft;
+            m_hooks.putOffSwitch([this, left](bool done) {
+                if (done) {
+                    // The week's own last day speaks again; the days before
+                    // it stay quiet.
+                    m_trialAttention.spokenLevel = Level::Quiet;
+                    m_trialAttention.spokenPercent = 0;
+                    m_trialAttention.quietUntil = 3;
+                    write(QStringLiteral("Shuffle trial  You said not now; Shuffle stays a week longer (%1 left).").arg(left - 1));
+                } else {
+                    m_trialAttention.islandOpen = true;
+                    m_trialAttention.islandSince = m_hooks.now();
+                    write(QStringLiteral("Shuffle trial  You said not now, but this PC couldn't keep Shuffle longer; the island is back."));
+                }
+                saveAttention(Trial);
+                lookAtTrial();
+                Q_EMIT factChanged(trialFact());
+            });
         } else if (ended && action == QLatin1String("not-now")) {
             // The ended island's last answer is Switch now: sign out, and
             // the next sign-in is plain KDE Plasma.
@@ -1126,7 +1162,8 @@ void Core::lookAtTrial()
     const QDateTime now = m_hooks.now();
     const TrialLook look = m_hooks.trial(now.toLocalTime().date());
     const bool islandBefore = m_trialAttention.islandOpen;
-    const bool changed = look.known != m_trial.known || look.state != m_trial.state || look.daysLeft != m_trial.daysLeft;
+    const bool changed = look.known != m_trial.known || look.state != m_trial.state || look.daysLeft != m_trial.daysLeft
+        || look.putOffLeft != m_trial.putOffLeft || look.licence != m_trial.licence;
     m_trial = look;
     const int step = trialStep(look);
     Measure measure;

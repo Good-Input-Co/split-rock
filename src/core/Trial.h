@@ -13,14 +13,18 @@ namespace splitrock::core {
 struct TrialLook {
     // A trial, ended or running, is kept on this computer.
     bool known = false;
+    // A key's licence that has ended, not a trial: Shuffle stays 30 days more.
+    bool licence = false;
     // trial or ended; a key (keyed) or nothing kept reads as not known.
     QString state;
     QDate ends;
     int daysLeft = 0;
+    // How often Not now can still put the switch to plain Plasma off a week.
+    int putOffLeft = 0;
 };
 
 // The status file keyportal writes (/var/lib/inputos/shuffle/status: state=,
-// ends=, seen= lines), read for today. The latest day the computer has seen
+// ends=, seen=, what=, put-off-left= lines), read for today. The latest day the computer has seen
 // counts when it is later than today, so a clock set back gains nothing.
 // clockSet: the network has set the clock since start-up. While it hasn't,
 // only the latest day seen counts, so a wrong clock never says the trial is
