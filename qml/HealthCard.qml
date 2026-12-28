@@ -14,7 +14,7 @@ HelperPage {
     readonly property bool done: card.stage === "done"
     readonly property var signs: ({ services: Icons.sliders, updates: Icons.refresh, restore: Icons.history, space: Icons.drive, drive: Icons.drive,
                                     battery: Icons.bolt, settings: Icons.file, crashes: Icons.bug, pkgcache: Icons.box, restart: Icons.power,
-                                    packages: Icons.apps, security: Icons.shield, downloads: Icons.download })
+                                    packages: Icons.apps, security: Icons.shield, backup: Icons.backup, downloads: Icons.download })
 
     // The row whose description was copied last, to say so for a moment.
     property string copied: ""

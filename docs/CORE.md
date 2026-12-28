@@ -189,6 +189,8 @@ happened. If no backup is set up, it says nothing and never suggests one.
   on.
 - If a backup stopped for no known reason, Core waits for a second day's try.
 - A finished backup clears the notice.
+- The Health check counts the backup as it is now, at each look and whenever a person
+  opens what Core sees.
 
 ## Protector
 
