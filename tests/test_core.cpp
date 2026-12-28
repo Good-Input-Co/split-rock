@@ -1410,10 +1410,21 @@ private Q_SLOTS:
     void aLicenceThatEndedSaysSo()
     {
         Desk d;
+        // The trial before it ended, and Core never ran while the key was good:
+        // what was said then doesn't hold the licence's reminders back.
         d.trial.known = true;
+        d.trial.state = QStringLiteral("ended");
+        d.trial.ends = QDate(2028, 1, 3);
+        d.now = QDateTime(QDate(2028, 1, 3), QTime(12, 0), QTimeZone::utc());
+        d.core->check();
+        QVERIFY(!d.fact(QStringLiteral("trial")).isEmpty());
         d.trial.licence = true;
         d.trial.state = QStringLiteral("trial");
         d.trial.ends = QDate(2028, 2, 9);
+        d.trial.daysLeft = 30;
+        d.now = QDateTime(QDate(2028, 1, 10), QTime(12, 0), QTimeZone::utc());
+        d.core->check();
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
         d.trial.daysLeft = 14;
         d.now = QDateTime(QDate(2028, 1, 26), QTime(12, 0), QTimeZone::utc());
         d.core->check();

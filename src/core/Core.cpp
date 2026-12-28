@@ -1171,8 +1171,10 @@ void Core::lookAtTrial()
     measure.level = step > 0 ? Level::Island : Level::Quiet;
     measure.score = step;
     measure.step = 1;
-    // A key, or no trial at all: what was said is forgotten.
-    measure.settled = !look.known;
+    // A key, no trial at all, or an end still too far off to speak of: what was
+    // said is forgotten. A licence can end without a look in between, and what
+    // was said of the trial before it would hold its reminders back.
+    measure.settled = step == 0;
     const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
     const Spoken spoken = decide(measure, m_trialAttention, now, dnd);
     if (spoken.ticker || spoken.island || spoken.ignored || spoken.settled) {
