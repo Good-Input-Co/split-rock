@@ -1812,7 +1812,7 @@ decided this on 26 December.
 Rejected: shipping it on a reading of the terms, which could break people's
 sign-in later or put their accounts at risk.
 
-## Codex can be told to take over, for one hour, from Core's list of repairs
+## Codex can be told to take over for an hour, and freed from Core's list by a button of its own
 
 Not built, and it waits for OpenAI's yes as the rule above does. Codex stays
 the last resort. But when the computer doesn't work and the person says "take
@@ -1835,12 +1835,24 @@ orders each step, and Core carries it out, outside Codex's fence and without
 Codex ever holding the password. The orders come from Core's list of repairs,
 not a free command line, since a program that can change any system file and
 restart parts of the system can lift every limit above. A repair that isn't on
-the list can't be done, and Codex says so. A step already being made, such as
+the list can't be done at this level, and Codex says so. A step already being made, such as
 an update, is finished before Stop takes hold. A restart ends the takeover.
+
+A separate button lets Codex go beyond the list. The product owner decided this
+the same day: a frontier model kept to a list can't do its best work when the
+list isn't enough. It is a second level, off each time, and only the person
+presses it, with their password; Codex may say the list isn't enough and never
+presses it itself. Before pressing, the person reads what changes, in plain
+words: here Core can't promise any of the limits above. A mistake could erase
+files or a drive, or show Codex a password, and the restore point may not be
+there to go back to. The hour, Stop and the list of steps stay on the screen,
+and are no longer a guarantee either. It ends with the takeover.
 
 Why: a person whose computer doesn't work can't judge a plan step by step, and
 asking them to only slows the repair.
 
-Rejected: a yes for each step, which leaves the work with the person; giving
-Codex the administrator's rights or a shell, which no limit survives; and a
-standing permission, which would outlive the trouble it was for.
+Rejected: a yes for each step, which leaves the work with the person; full
+control from the start, which no limit survives, where most repairs don't need
+it; keeping to the list with no way past it; saying the limits still hold in the
+second level; and a standing permission, which would outlive the trouble it was
+for.
