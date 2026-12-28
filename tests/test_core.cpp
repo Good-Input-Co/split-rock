@@ -1648,9 +1648,14 @@ private Q_SLOTS:
         afresh = false;
         d.core->lookAtBring();
         QCOMPARE(aside(), QStringList{QStringLiteral("bring")});
+        // Aside is not the same as brought: nothing came over here yet.
+        QVERIFY(!d.core->broughtOver());
+        over = true;
+        QVERIFY(d.core->broughtOver());
         saved.drive = QStringLiteral("2222-BBBB");
         d.core->lookAtBring();
         QVERIFY(aside().isEmpty());
+        QVERIFY(!d.core->broughtOver());
     }
 
     void theHelpersAnswerToWindowsWords()

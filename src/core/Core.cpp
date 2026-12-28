@@ -1083,11 +1083,15 @@ QList<QVariantMap> Core::offeredActions() const
                    m_hooks.reportHere && m_hooks.reportHere(), m_bringAside);
 }
 
+bool Core::broughtOver() const
+{
+    return !awaitsSavedThings() && m_hooks.thingsCameOver && m_hooks.thingsCameOver();
+}
+
 void Core::lookAtBring()
 {
     // Never aside while someone's saved things still wait on their USB drive.
-    const bool aside = !awaitsSavedThings()
-        && (!m_hooks.startsAfresh() || (m_hooks.thingsCameOver && m_hooks.thingsCameOver()));
+    const bool aside = broughtOver() || (!awaitsSavedThings() && !m_hooks.startsAfresh());
     if (aside == m_bringAside)
         return;
     m_bringAside = aside;

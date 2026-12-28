@@ -368,6 +368,8 @@ public:
     // Bring your things is in the row only while most people may still want
     // it: on a system they start afresh on, until something came over.
     void lookAtBring();
+    // Whether the person's things came over and none still wait.
+    bool broughtOver() const;
     // Opens one; query is passed on only to the card that takes it, Install
     // an app. False for an action not listed.
     bool openAction(const QString &id, const QString &query);
