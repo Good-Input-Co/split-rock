@@ -59,9 +59,10 @@ bool thingsCameOver(const QString &records)
         QFile kept(folder.filePath(name + QStringLiteral("/state")));
         const QByteArray state = kept.open(QIODevice::ReadOnly) ? kept.read(64).trimmed() : QByteArray();
         const QString kind = about.value(QStringLiteral("kind")).toString();
-        // Files have no state until they are taken back out; a setup is
-        // in place once a sign-in has put it there.
-        if (kind == QLatin1String("files") ? state.isEmpty() && about.value(QStringLiteral("whole")).toBool(true)
+        // Files have no state until they are taken back out, and count only
+        // where the record says they came whole; a setup is in place once a
+        // sign-in has put it there.
+        if (kind == QLatin1String("files") ? state.isEmpty() && about.value(QStringLiteral("whole")).toBool()
                                            : kind == QLatin1String("setup") && state == "in place")
             return true;
     }

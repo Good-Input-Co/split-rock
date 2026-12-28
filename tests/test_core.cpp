@@ -1606,9 +1606,9 @@ private Q_SLOTS:
         QVERIFY(thingsCameOver(dir.path()));
         put(QStringLiteral("3/state"), "undone");
         QVERIFY(!thingsCameOver(dir.path()));
-        // A record from before copies said whether they were whole.
+        // A record that doesn't say whether it was whole keeps the tile.
         put(QStringLiteral("4/about.json"), R"({"kind": "files"})");
-        QVERIFY(thingsCameOver(dir.path()));
+        QVERIFY(!thingsCameOver(dir.path()));
 
         Desk d;
         bool over = false, afresh = true;
