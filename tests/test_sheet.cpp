@@ -2228,7 +2228,7 @@ private Q_SLOTS:
         c.restorePoints()->setLookScript(says(QStringLiteral("@@ snapper\nyes\n@@ list\n{\"root\": []}\n@@ end")));
         c.healthCheck()->setLookScript(says(QStringLiteral("@@ failed\n@@ disk\n500000000 320000000\n@@ drive\n    SmartCriticalWarning:       []\n    SmartPercentUsed:           7\n"
                                                             "@@ battery\n54000000 56000000 40\n@@ lastupdate\n[%1] [PACMAN] starting full system upgrade\n"
-                                                            "@@ snapper\nyes\n@@ pacnew\n@@ crashes\n[]\n@@ end")
+                                                            "@@ snapper\nyes\n@@ pacnew\n@@ crashes\nread\n@@ end")
                                                  .arg(QDateTime::currentDateTime().toString(Qt::ISODate))));
         c.appInstall()->setYoursScript(says(QStringLiteral("@@ explicit\n@@ end")));
         c.appInstall()->setSearchScript(says(QStringLiteral("@@ shelf\n@@ flathub\n@@ end")));

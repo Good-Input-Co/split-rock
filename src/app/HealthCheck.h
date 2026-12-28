@@ -101,6 +101,9 @@ public:
     // then one warning a line. Empty when the register isn't running.
     static QString securityLook();
     static QString securitySection(const QString &state, const QDateTime &now);
+    // The look's section on waiting updates: how many Core last counted, from
+    // what it keeps (core/Core.h), or nothing where that is over two days old.
+    static QString waitingLook(const QString &core = {}, const QDateTime &now = QDateTime::currentDateTimeUtc());
 
     // The look itself: a script that only reads, run as the person.
     static QString defaultLookScript();
@@ -112,6 +115,11 @@ public:
     // The same, for Core: one line per item, its state (good, look or
     // problem), id, title and detail, separated by tabs.
     static QString facts(const QList<Item> &items);
+    // Keeps a look as the last one, whoever made it, so the Health check and
+    // Core never tell two answers.
+    static void keep(const QList<Item> &items, const QDateTime &at);
+    // Core's settings file on this computer.
+    static QString coreSettings();
 
     void setLookScript(const QString &script) { m_lookScript = script; }
     // The battery section a look appends, in place of reading the computer's.
@@ -120,6 +128,10 @@ public:
     void setSecurityLook(std::function<QString()> look) { m_securityLook = std::move(look); }
     // Core's settings file, where its Health topic is switched off.
     void setCoreSettings(const QString &path) { m_coreSettings = path; }
+
+Q_SIGNALS:
+    // A look the person asked for has ended, as facts() writes it.
+    void looked(const QString &facts);
 
 private:
     void look(bool open);

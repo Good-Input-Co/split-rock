@@ -360,8 +360,8 @@ private Q_SLOTS:
         QCOMPARE(looking.at(0), QVariantList({QStringLiteral("storage"), true}));
         QCOMPARE(looking.at(1), QVariantList({QStringLiteral("storage"), false}));
         QCOMPARE(d.core->looks().size(), 1);
-        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("found")).toString(), QStringLiteral("50% full"));
-        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("Home drive"));
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("found")), d.core->sees().constFirst().value(QStringLiteral("value")));
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("Space"));
         // Found the same again: its line moves up, and there is still one.
         d.look(50);
         QCOMPARE(d.core->looks().size(), 1);
@@ -1129,7 +1129,9 @@ private Q_SLOTS:
         QCOMPARE(look.problems.size(), 1);
         QCOMPARE(look.problems.first().id, QStringLiteral("services"));
         const HealthFact fact = judge(look);
-        QCOMPARE(fact.line, QStringLiteral("1 problem"));
+        QCOMPARE(fact.problems, 1);
+        // Everything the Health check counts, though Core speaks of the one.
+        QCOMPARE(fact.line, QStringLiteral("3 to look at"));
         QCOMPARE(fact.detail, QStringLiteral("Services: One didn't start."));
         QCOMPARE(fact.level, Level::Ticker);
         QCOMPARE(judge(readHealthFacts(QString(), Start)).line, QStringLiteral("All good"));
@@ -1143,7 +1145,7 @@ private Q_SLOTS:
         QVERIFY(d.ticker.isEmpty());
         QVERIFY(!d.core->healthDue());
         d.health({QStringLiteral("services")});
-        QCOMPARE(d.ticker, QStringList{QStringLiteral("Health · 1 problem | Services: It went wrong.")});
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Health · 1 to look at | Services: It went wrong.")});
         QCOMPARE(d.topics, QStringList{QStringLiteral("health")});
         // The same problem again is not news.
         d.health({QStringLiteral("services")});
@@ -1156,7 +1158,7 @@ private Q_SLOTS:
         QCOMPARE(fact.value(QStringLiteral("detail")).toString(), QStringLiteral("Drive: It went wrong."));
         QVERIFY(d.core->act(QStringLiteral("health"), QStringLiteral("open")));
         QCOMPARE(d.opened, QStringList{QStringLiteral("health")});
-        QVERIFY(d.logbook().contains(QStringLiteral("Health  Showed the island: 2 problems")));
+        QVERIFY(d.logbook().contains(QStringLiteral("Health  Showed the island: 2 to look at")));
     }
 
     void aWornBatterySpeaksOnceAtTheTickerNeverTheIsland()
@@ -1168,7 +1170,7 @@ private Q_SLOTS:
                                             "sooner than it did new.\n");
         d.core->seeHealth(readHealthFacts(worn, d.now));
         QCOMPARE(d.ticker.size(), 1);
-        QVERIFY(d.ticker.first().startsWith(QStringLiteral("Health · 1 problem | Battery: Holds 64%")));
+        QVERIFY(d.ticker.first().startsWith(QStringLiteral("Health · 1 to look at | Battery: Holds 64%")));
         QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
         // The next week's look, still worn, is not news.
         d.now = d.now.addDays(HealthEveryDays);
@@ -1181,7 +1183,7 @@ private Q_SLOTS:
         Desk d;
         d.health({QStringLiteral("packages")});
         d.make();
-        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("1 problem"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("1 to look at"));
         QVERIFY(!d.core->healthDue());
         d.now = d.now.addDays(HealthEveryDays);
         QVERIFY(d.core->healthDue());
@@ -1193,6 +1195,89 @@ private Q_SLOTS:
         QVERIFY(d.logbook().contains(QStringLiteral("Health  Settled at All good")));
         d.health({QStringLiteral("packages")});
         QCOMPARE(d.ticker.size(), 2);
+    }
+
+    // What the Health check found is Core's answer too, at once and for the
+    // week, and a person reading it there isn't told again.
+    void theHealthChecksOwnLookIsCoresAnswer()
+    {
+        Desk d;
+        d.health({});
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("All good"));
+        QVERIFY(d.core->toLookAt().isEmpty());
+        d.now = d.now.addDays(4);
+        d.core->healthLooked(QStringLiteral("problem\tservices\tServices\tOne didn't start.\n"
+                                            "look\tcrashes\tCrashes\t6 this week.\n"
+                                            "look\tpkgcache\tOld copies\tThey take 5.9 GB.\n"
+                                            "good\tdrive\tDrive\tIt reports no problems.\n"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("3 to look at"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("toLookAt")).toInt(), 3);
+        QVERIFY(d.ticker.isEmpty());
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("found")).toString(), QStringLiteral("3 to look at"));
+        const QList<QVariantMap> items = d.core->toLookAt();
+        QCOMPARE(items.size(), 3);
+        QCOMPARE(items.at(0).value(QStringLiteral("problem")).toBool(), true);
+        QCOMPARE(items.at(0).value(QStringLiteral("helper")).toString(), QStringLiteral("health"));
+        QCOMPARE(items.at(2).value(QStringLiteral("helper")).toString(), QStringLiteral("space"));
+        // The week starts again from that look.
+        d.now = d.now.addDays(HealthEveryDays - 1);
+        QVERIFY(!d.core->healthDue());
+        // Core's own look finds the same: still not news. All of it is kept
+        // through a restart.
+        d.health({QStringLiteral("services")});
+        QVERIFY(d.ticker.isEmpty());
+        d.core->healthLooked(QStringLiteral("look\tcrashes\tCrashes\t6 this week.\n"));
+        d.make();
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("1 to look at"));
+        QVERIFY(!d.core->healthDue());
+        // A failing drive read there takes no island; nothing said is no look.
+        d.core->healthLooked(QStringLiteral("problem\tdrive\tDrive\tIt is failing.\n"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        d.core->healthLooked(QString());
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("1 to look at"));
+    }
+
+    // Opening what Core sees takes an old look again, once, and what it finds
+    // is read there and not said.
+    void anOldLookIsTakenAgainWhenRead()
+    {
+        Desk d;
+        QSignalSpy wanted(d.core.get(), &Core::healthWanted);
+        d.core->readHealth();
+        QCOMPARE(wanted.size(), 1);
+        d.health({});
+        d.core->readHealth();
+        QCOMPARE(wanted.size(), 1);
+        d.now = d.now.addSecs(HealthReadMinutes * 60);
+        d.core->readHealth();
+        QCOMPARE(wanted.size(), 2);
+        d.core->beginLook(QStringLiteral("health"));
+        d.core->readHealth();
+        QCOMPARE(wanted.size(), 2);
+        d.health({QStringLiteral("services")});
+        QVERIFY(d.ticker.isEmpty());
+        // The next one, by itself, speaks as ever.
+        d.health({QStringLiteral("services"), QStringLiteral("pacman")});
+        QCOMPARE(d.ticker.size(), 1);
+    }
+
+    // An older Core kept only its own problems, so its "All good" may not be:
+    // it looks again rather than wait for the week.
+    void anOlderCoresHealthIsLookedAtAgain()
+    {
+        Desk d;
+        d.health({});
+        QVERIFY(!d.core->healthDue());
+        {
+            QSettings saved(d.dir.filePath(QStringLiteral("core/attention.ini")), QSettings::IniFormat);
+            saved.remove(QStringLiteral("HealthOthers"));
+        }
+        d.make();
+        QVERIFY(d.core->healthDue());
+        d.health({}, 0);
+        QVERIFY(!d.core->healthDue());
+        d.make();
+        QVERIFY(!d.core->healthDue());
     }
 
     void notNowQuietsHealthUntilAProblemMore()

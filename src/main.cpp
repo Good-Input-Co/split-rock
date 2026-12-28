@@ -29,7 +29,8 @@
 // nothing, not even the last look Health check keeps. It ends with 1 only when
 // the look could not run to its end. --health-facts is the same look for
 // Core, one line per item: its state (good, look or problem), id, title and
-// detail, separated by tabs.
+// detail, separated by tabs. That one is kept as Health check's last look too,
+// so the two give one answer.
 //
 // --look update and --look space look the computer over as the Update and
 // Free up space cards do, with the cards' own code, and print what they found
@@ -56,6 +57,7 @@
 #include "app/QmlContext.h"
 #include "app/RecentChanges.h"
 #include "codex/Chat.h"
+#include "core/Notice.h"
 #include "settings/AskSettings.h"
 #include "desktop/AppIcons.h"
 #include "desktop/Entry.h"
@@ -149,7 +151,13 @@ int healthReport(int argc, char **argv, bool facts)
         return 1;
     }
     const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook()
-                                                               + splitrock::HealthCheck::securityLook());
+                                                               + splitrock::HealthCheck::securityLook()
+                                                               + splitrock::HealthCheck::waitingLook(),
+                                                           QDateTime::currentDateTime(),
+                                                           splitrock::core::noticeLevel(splitrock::HealthCheck::coreSettings()));
+    // Core's look is the Health check's last one too.
+    if (facts)
+        splitrock::HealthCheck::keep(items, QDateTime::currentDateTime());
     const QString printed = facts ? splitrock::HealthCheck::facts(items) : splitrock::HealthCheck::report(items);
     std::fputs(printed.toUtf8().constData(), stdout);
     return 0;
@@ -594,6 +602,15 @@ int main(int argc, char **argv)
                                                : QStringLiteral("Your question and %1 things it read").arg(read)});
         QDBusConnection::sessionBus().send(say);
     };
+    // Core says what the Health check found, not what Core saw last week.
+    QObject::connect(helpers.healthCheck(), &splitrock::HealthCheck::looked, &app, [](const QString &facts) {
+        QDBusMessage say = QDBusMessage::createMethodCall(
+            QStringLiteral("io.github.carlsonjm.splitrock.Core"), QStringLiteral("/Core"),
+            QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("HealthLooked"));
+        say.setAutoStartService(false);
+        say.setArguments({facts});
+        QDBusConnection::sessionBus().send(say);
+    });
     QObject::connect(&chat, &splitrock::codex::Chat::phaseChanged, &app, tellCore);
     QObject::connect(&chat, &splitrock::codex::Chat::readChanged, &app, tellCore);
     QObject::connect(&chat, &splitrock::codex::Chat::openPage, &app,

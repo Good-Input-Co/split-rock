@@ -36,6 +36,14 @@ echo "@@ failed"
 # Each unit with its description: unit|description.
 systemctl --failed --no-legend --plain 2>/dev/null | awk '{u = $1; $1 = $2 = $3 = $4 = ""; sub(/^ +/, ""); print u "|" $0}'
 systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{u = $1; $1 = $2 = $3 = $4 = ""; sub(/^ +/, ""); print u "|" $0}'
+echo "@@ gone"
+# Of those, each that is set to start at sign-in and runs a program that is no
+# longer here, as removing an app can leave behind.
+systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | while read -r u; do
+    [ "$(systemctl --user is-enabled -- "$u" 2>/dev/null)" = enabled ] || continue
+    p="$(systemctl --user show -p ExecStart --value -- "$u" 2>/dev/null | sed -n '1s/^{ path=\([^ ;]*\).*/\1/p')"
+    [ -n "$p" ] && [ ! -e "$p" ] && echo "$u"
+done
 echo "@@ launchers"
 # Each launcher, to name apps by what a person sees, between tabs:
 # id, hidden, Name, StartupWMClass, TryExec, Exec. Apps first, so a person's
@@ -84,7 +92,28 @@ command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>/dev/null
 echo "@@ pacnew"
 find /etc -name '*.pacnew' 2>/dev/null
 echo "@@ crashes"
-command -v coredumpctl >/dev/null 2>&1 && coredumpctl list --since "7 days ago" --json=short --no-pager 2>/dev/null
+# When, in microseconds, and which program, for each crash in the person's own
+# session or of the system's own services. A program that ran on another
+# message bus was in a session of its own, such as a test desktop with no
+# screen, and another person's crashes are theirs. Only the bus is read from
+# what the program was started with, and none of it is printed.
+if command -v journalctl >/dev/null 2>&1; then
+    echo read
+    journalctl --quiet --no-pager --since "7 days ago" -o export \
+        --output-fields=COREDUMP_EXE,COREDUMP_UID,COREDUMP_ENVIRON MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 2>/dev/null \
+        | awk -v me="$(id -u)" '
+        function flush() { if (exe != "" && (uid == me || uid + 0 < 1000) && own) print at "\t" exe; exe = uid = at = ""; own = 1 }
+        BEGIN { own = 1 }
+        /^__CURSOR=/ { flush(); next }
+        /^__REALTIME_TIMESTAMP=/ { at = substr($0, 22); next }
+        /^COREDUMP_UID=/ { uid = substr($0, 14); next }
+        /^COREDUMP_EXE=/ { exe = substr($0, 14); next }
+        match($0, /(^|[^A-Za-z0-9_])DBUS_SESSION_BUS_ADDRESS=/) {
+            bus = substr($0, RSTART + RLENGTH)
+            if (bus != "" && index(bus, "unix:path=/run/user/" me "/bus") != 1 && bus !~ /^unix:path=\/run\/(flatpak|pressure-vessel)\/bus/) own = 0
+        }
+        END { flush() }'
+fi
 echo "@@ pkgcache"
 du -sk /var/cache/pacman/pkg 2>/dev/null | cut -f1
 echo "@@ kernel"
@@ -430,10 +459,27 @@ HealthCheck::HealthCheck(QObject *parent)
     , m_checked(QSettings(Organization, Settings).value(QStringLiteral("health/checked")).toDateTime())
     , m_lastAttention(QSettings(Organization, Settings).value(QStringLiteral("health/attention"), -1).toInt())
     , m_lookScript(LookScript)
-    , m_coreSettings(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/split-rock-corerc"))
+    , m_coreSettings(coreSettings())
 {
     for (const QVariant &item : QSettings(Organization, Settings).value(QStringLiteral("health/items")).toList())
         m_items.append(Item::fromMap(item.toMap()));
+}
+
+QString HealthCheck::coreSettings()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/split-rock-corerc");
+}
+
+void HealthCheck::keep(const QList<Item> &items, const QDateTime &at)
+{
+    QVariantList list;
+    for (const Item &item : items)
+        list.append(item.toMap());
+    QSettings settings(Organization, Settings);
+    settings.setValue(QStringLiteral("health/checked"), at);
+    settings.setValue(QStringLiteral("health/attention"),
+                      int(std::count_if(items.cbegin(), items.cend(), [](const Item &i) { return i.state != QLatin1String("good"); })));
+    settings.setValue(QStringLiteral("health/items"), list);
 }
 
 bool HealthCheck::busy() const
@@ -478,6 +524,18 @@ QString HealthCheck::batteryLook()
 QString HealthCheck::securityLook()
 {
     return securitySection(registerRead(QStringLiteral("State")), QDateTime::currentDateTimeUtc());
+}
+
+QString HealthCheck::waitingLook(const QString &core, const QDateTime &now)
+{
+    const QSettings saved(core.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                                               + QStringLiteral("/split-rock/core/attention.ini")
+                                         : core,
+                          QSettings::IniFormat);
+    const QDateTime at = QDateTime::fromString(saved.value(QStringLiteral("Updates/LookedAt")).toString(), Qt::ISODate);
+    if (!at.isValid() || at.secsTo(now) > 2 * 86400)
+        return {};
+    return QStringLiteral("@@ waiting\n%1\n").arg(saved.value(QStringLiteral("Updates/Waiting"), 0).toInt());
 }
 
 QString HealthCheck::securitySection(const QString &state, const QDateTime &now)
@@ -528,8 +586,12 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                           QStringLiteral("Everything that runs in the background started."), {}, {}, {}});
         } else {
             const QString names = named.mid(0, 3).join(QStringLiteral(", ")) + (named.size() > 3 ? QStringLiteral("…") : QString());
+            // Not a fault of the program: it was removed, and what starts it
+            // wasn't.
+            const bool gone = failed.size() == 1 && found.value(QStringLiteral("gone")).contains(failed.first());
             items.append({QStringLiteral("services"), QStringLiteral("Services"), QStringLiteral("bad"),
-                          failed.size() == 1 ? QStringLiteral("One didn't start: %1.").arg(names)
+                          gone ? QStringLiteral("%1 is gone, but still starts at sign-in.").arg(named.first().section(QStringLiteral(" ("), 0, 0))
+                          : failed.size() == 1 ? QStringLiteral("One didn't start: %1.").arg(names)
                                              : QStringLiteral("%1 didn't start: %2.").arg(failed.size()).arg(names),
                           QStringLiteral("ask"), QStringLiteral("Ask about it"),
                           QStringLiteral("These background services failed to start on my computer: %1. What do they do, "
@@ -618,10 +680,14 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         if (last.isValid()) {
             const qint64 ago = last.daysTo(now);
             const QString state = ago > 30 ? QStringLiteral("warn") : QStringLiteral("good");
+            // As many as Core says wait.
+            const int waiting = found.value(QStringLiteral("waiting")).value(0).toInt();
+            const bool open = ago > 14 || waiting > 0;
             items.append({QStringLiteral("updates"), QStringLiteral("Updates"), state,
-                          QStringLiteral("Last updated %1.").arg(days(ago)),
-                          ago > 14 ? QStringLiteral("update") : QString(),
-                          ago > 14 ? QStringLiteral("Check for updates") : QString(), {}});
+                          (waiting > 0 ? QStringLiteral("%1 waiting. ").arg(waiting) : QString())
+                              + QStringLiteral("Last updated %1.").arg(days(ago)),
+                          open ? QStringLiteral("update") : QString(),
+                          open ? QStringLiteral("Check for updates") : QString(), {}});
         }
     }
 
@@ -687,7 +753,7 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
     // Crashes this week, by app.
     {
-        const QJsonDocument doc = QJsonDocument::fromJson(found.value(QStringLiteral("crashes")).join(QLatin1Char('\n')).toUtf8());
+        const QStringList crashes = found.value(QStringLiteral("crashes"));
         QMap<QString, int> byApp;
         QHash<QString, QString> exeOf; // name -> the first program with it
         // Which apps crashed in each minute, to tell crashes that came
@@ -695,8 +761,9 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         QMap<qint64, QSet<QString>> byMinute;
         QList<std::pair<qint64, QString>> each;
         int total = 0;
-        for (const QJsonValue &v : doc.array()) {
-            const QString binary = v.toObject().value(QStringLiteral("exe")).toString().section(QLatin1Char('/'), -1);
+        qint64 last = 0;
+        for (const QString &line : crashes.mid(1)) {
+            const QString binary = line.section(QLatin1Char('\t'), 1).trimmed().section(QLatin1Char('/'), -1);
             if (binary.isEmpty())
                 continue;
             // One app, however many programs it crashed in, counts once.
@@ -705,14 +772,16 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                 exeOf.insert(exe, binary);
             ++byApp[exe];
             ++total;
-            const qint64 minute = qint64(v.toObject().value(QStringLiteral("time")).toDouble() / 60e6);
+            const qint64 at = line.section(QLatin1Char('\t'), 0, 0).toLongLong();
+            last = std::max(last, at);
+            const qint64 minute = at / 60000000;
             byMinute[minute].insert(exe);
             each.append({minute, exe});
         }
         const int together = int(std::count_if(each.cbegin(), each.cend(), [&byMinute](const auto &e) {
             return byMinute.value(e.first).size() > 1;
         }));
-        if (doc.isArray()) {
+        if (crashes.value(0) == QLatin1String("read")) {
             if (total == 0) {
                 items.append({QStringLiteral("crashes"), QStringLiteral("Crashes"), QStringLiteral("good"),
                               QStringLiteral("Nothing crashed this week."), {}, {}, {}});
@@ -725,12 +794,19 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                 for (qsizetype i = 0; i < std::min<qsizetype>(3, apps.size()); ++i)
                     names.append(apps.at(i).count > 1 ? QStringLiteral("%1 (%2)").arg(apps.at(i).name).arg(apps.at(i).count)
                                                       : apps.at(i).name);
+                // What stopped crashing days ago is news, not something to do.
+                const QDate lastDay = QDateTime::fromMSecsSinceEpoch(last / 1000).date();
+                const qint64 ago = lastDay.daysTo(now.date());
+                const bool look = total >= 3 && ago <= 1;
+                const QString since = ago <= 1 ? QString()
+                    : ago < 7 ? QStringLiteral("None since %1. ").arg(QLocale::c().dayName(lastDay.dayOfWeek()))
+                              : QStringLiteral("None in the last %1 days. ").arg(ago - 1);
                 items.append({QStringLiteral("crashes"), QStringLiteral("Crashes"),
-                              total >= 3 ? QStringLiteral("warn") : QStringLiteral("good"),
-                              total == 1 ? QStringLiteral("1 this week: %1.").arg(names.join(QStringLiteral(", ")))
-                                         : QStringLiteral("%1 this week: %2.").arg(total).arg(names.join(QStringLiteral(", "))),
-                              total >= 3 ? QStringLiteral("ask") : QString(),
-                              total >= 3 ? QStringLiteral("Ask about it") : QString(),
+                              look ? QStringLiteral("warn") : QStringLiteral("good"),
+                              since + QStringLiteral("%1 this week: %2.").arg(total).arg(names.join(QStringLiteral(", ")))
+                                  + (ago == 1 ? QStringLiteral(" The last was yesterday.") : QString()),
+                              look ? QStringLiteral("ask") : QString(),
+                              look ? QStringLiteral("Ask about it") : QString(),
                               crashQuestion(apps, total, together)});
             }
         }
@@ -980,18 +1056,17 @@ void HealthCheck::look(bool open)
         // The output comes back trimmed, so the battery starts on a line of
         // its own.
         m_items = readLook(output + QLatin1Char('\n') + (m_batteryLook ? m_batteryLook() : batteryLook())
-                               + (m_securityLook ? m_securityLook() : securityLook()),
+                               + (m_securityLook ? m_securityLook() : securityLook()) + waitingLook(),
                            QDateTime::currentDateTime(), core::noticeLevel(m_coreSettings));
         m_checked = QDateTime::currentDateTime();
         m_lastAttention = attention();
-        QSettings settings(Organization, Settings);
-        settings.setValue(QStringLiteral("health/checked"), m_checked);
-        settings.setValue(QStringLiteral("health/attention"), m_lastAttention);
-        settings.setValue(QStringLiteral("health/items"), itemList());
+        keep(m_items, m_checked);
         qInfo().noquote() << QStringLiteral("%1: the health check found %2 to look at").arg(productName()).arg(attention());
         if (!m_quiet)
             setStage(QStringLiteral("done"));
         Q_EMIT changed();
+        if (!m_quiet)
+            Q_EMIT looked(facts(m_items));
     });
 }
 

@@ -30,12 +30,12 @@ QString counted(int count, const QString &one, const QString &many)
 QString titleOf(const QString &topic)
 {
     static const QHash<QString, QString> titles{
-        {QStringLiteral("storage"), QStringLiteral("Home drive")},
+        {QStringLiteral("storage"), QStringLiteral("Space")},
         {QStringLiteral("updates"), QStringLiteral("Updates")},
         {QStringLiteral("downloads"), QStringLiteral("Downloads and Desktop")},
         {QStringLiteral("devices"), QStringLiteral("Devices")},
         {QStringLiteral("settings"), QStringLiteral("Desktop settings")},
-        {QStringLiteral("health"), QStringLiteral("Health")},
+        {QStringLiteral("health"), QStringLiteral("Health check")},
         {QStringLiteral("protector"), QStringLiteral("Protector")},
         {Codex, QStringLiteral("Codex")},
     };
@@ -214,6 +214,9 @@ QList<QVariantMap> Core::sees() const
         QStringLiteral("Every 30 minutes"));
     add(QStringLiteral("updates"), watchesUpdates(), m_updates.known ? m_updates.line : QString(),
         QStringLiteral("How many wait, for the computer and your apps."), QStringLiteral("Every 6 hours"));
+    list.last().insert(QStringLiteral("detail"), watchesUpdates() && m_updates.known ? m_updates.detail : QString());
+    add(QStringLiteral("health"), enabled(QStringLiteral("health")), m_health.known ? m_health.line : QString(),
+        QStringLiteral("Services that stopped, the battery, and the rest of what Health check lists."), QStringLiteral("Once a week, and when you open this"));
     add(QStringLiteral("downloads"), watchesTidy() || watchesDownloads(),
         m_tidyKb < 0 ? QString() : sizeText(m_tidyKb),
         QStringLiteral("Their size. It reads names only to spot Windows installers."), QStringLiteral("When files arrive, and every 30 minutes"));
@@ -236,8 +239,6 @@ QList<QVariantMap> Core::sees() const
                  {QStringLiteral("when"), QStringLiteral("During Do Not Disturb")},
                  {QStringLiteral("looking"), false},
                  {QStringLiteral("at"), QString()}});
-    add(QStringLiteral("health"), enabled(QStringLiteral("health")), m_health.known ? m_health.line : QString(),
-        QStringLiteral("Services that stopped, the battery, and the rest of what Health check lists."), QStringLiteral("Once a week"));
     // Protector is the register's, with its own switch, so closing Core's
     // eyes leaves it on guard. Only where it is set up.
     if (m_protectorHere) {

@@ -16,6 +16,7 @@
 #include <QTimeZone>
 
 #include <limits>
+#include <utility>
 
 namespace splitrock::core {
 
@@ -151,7 +152,8 @@ void Core::check()
     m_samples.append(sample);
     saveSamples(false);
     judgeStorage(now);
-    endLook(Storage, m_storage.line);
+    // In Sees' own words, so the two say one thing.
+    endLook(Storage, QStringLiteral("%1 free").arg(sizeText(m_storage.freeKb)));
 }
 
 void Core::judgeStorage(const QDateTime &now)
@@ -252,11 +254,12 @@ bool Core::healthDue() const
 {
     if (!enabled(Health))
         return false;
-    return !m_healthLook.at.isValid() || m_healthLook.at.secsTo(m_hooks.now()) >= HealthEveryDays * 86400;
+    return m_healthOld || !m_healthLook.at.isValid() || m_healthLook.at.secsTo(m_hooks.now()) >= HealthEveryDays * 86400;
 }
 
-void Core::seeHealth(const HealthLook &look)
+void Core::seeHealth(const HealthLook &look, bool byPerson)
 {
+    byPerson = std::exchange(m_healthRead, false) || byPerson;
     if (!enabled(Health))
         return;
     if (!look.known) {
@@ -269,6 +272,7 @@ void Core::seeHealth(const HealthLook &look)
     const HealthFact before = m_health;
     const bool islandBefore = m_healthAttention.islandOpen;
     m_healthLook = look;
+    m_healthOld = false;
     m_health = judge(look);
 
     // A problem more is worse; one fixed, with others left, is not news.
@@ -279,7 +283,14 @@ void Core::seeHealth(const HealthLook &look)
     measure.step = 1;
     measure.settled = m_health.problems == 0;
     const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
-    const Spoken spoken = decide(measure, m_healthAttention, look.at, dnd);
+    Spoken spoken = decide(measure, m_healthAttention, look.at, dnd);
+    if (byPerson) {
+        // Read already, so it isn't news later either.
+        if (spoken.island)
+            --m_healthAttention.islandsToday;
+        m_healthAttention.islandOpen = false;
+        spoken.island = spoken.ticker = false;
+    }
 
     if (!m_healthLooked)
         write(QStringLiteral("Health  First look since starting: %1, %2.").arg(m_health.line, m_health.detail));
@@ -289,9 +300,32 @@ void Core::seeHealth(const HealthLook &look)
     hold(QStringLiteral("Health"), dnd, m_health.level, spoken);
     saveAttention(Health);
 
-    if (!before.known || before.problems != m_health.problems || before.level != m_health.level
+    if (!before.known || before.line != m_health.line || before.problems != m_health.problems || before.level != m_health.level
         || before.detail != m_health.detail || islandBefore != m_healthAttention.islandOpen)
         Q_EMIT factChanged(healthFact());
+}
+
+void Core::healthLooked(const QString &facts)
+{
+    // The longest look is a few thousand characters; anything can call this.
+    if (!enabled(Health) || facts.trimmed().isEmpty() || facts.size() > 65536)
+        return;
+    beginLook(Health);
+    seeHealth(readHealthFacts(facts, m_hooks.now()), true);
+}
+
+void Core::readHealth()
+{
+    if (!enabled(Health) || m_looking.contains(Health)
+        || (!healthDue() && m_healthLook.at.secsTo(m_hooks.now()) < HealthReadMinutes * 60))
+        return;
+    m_healthRead = true;
+    Q_EMIT healthWanted();
+}
+
+QList<QVariantMap> Core::toLookAt() const
+{
+    return enabled(Health) && m_healthLook.known ? itemsToLookAt(m_healthLook) : QList<QVariantMap>();
 }
 
 bool Core::watchesDownloads() const
@@ -411,7 +445,7 @@ void Core::seeTidy(qint64 kb)
     if (!watchesTidy() || kb < 0)
         return;
     m_tidyKb = kb;
-    endLook(QStringLiteral("downloads"), QStringLiteral("They hold %1").arg(sizeText(kb)));
+    endLook(QStringLiteral("downloads"), sizeText(kb));
     // Tidied since: the next mark is 5 GB above what is left.
     if (kb < m_tidySpokenKb) {
         m_tidySpokenKb = kb;
@@ -734,6 +768,7 @@ QVariantMap Core::healthFact() const
         {QStringLiteral("line"), m_health.line},
         {QStringLiteral("detail"), m_health.detail},
         {QStringLiteral("problems"), m_health.problems},
+        {QStringLiteral("toLookAt"), m_health.toLookAt},
         {QStringLiteral("level"), levelName(m_health.level)},
         {QStringLiteral("attention"), m_healthAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
         {QStringLiteral("icon"), QStringLiteral("security-high")},
@@ -1330,13 +1365,22 @@ void Core::loadAttention()
     loadState(saved, QStringLiteral("Health"), m_healthAttention);
     m_healthLook.at = savedTime(saved, QStringLiteral("Health/LookedAt"));
     m_healthLook.known = m_healthLook.at.isValid();
-    const int problems = saved.beginReadArray(QStringLiteral("HealthProblems"));
-    for (int i = 0; i < problems; ++i) {
-        saved.setArrayIndex(i);
-        m_healthLook.problems.append({saved.value(QStringLiteral("Id")).toString(), saved.value(QStringLiteral("Title")).toString(),
-                                      saved.value(QStringLiteral("Detail")).toString()});
-    }
-    saved.endArray();
+    if (m_healthLook.known)
+        m_lookedAt.insert(Health, m_healthLook.at);
+    const auto kept = [&saved](const QString &name) {
+        QList<HealthProblem> list;
+        const int count = saved.beginReadArray(name);
+        for (int i = 0; i < count; ++i) {
+            saved.setArrayIndex(i);
+            list.append({saved.value(QStringLiteral("Id")).toString(), saved.value(QStringLiteral("Title")).toString(),
+                         saved.value(QStringLiteral("Detail")).toString()});
+        }
+        saved.endArray();
+        return list;
+    };
+    m_healthLook.problems = kept(QStringLiteral("HealthProblems"));
+    m_healthLook.others = kept(QStringLiteral("HealthOthers"));
+    m_healthOld = m_healthLook.known && !saved.contains(QStringLiteral("HealthOthers/size"));
     loadState(saved, QStringLiteral("Windows"), m_windowsAttention);
     loadState(saved, QStringLiteral("Protector"), m_protectorAttention);
     m_protectorSeen = saved.value(QStringLiteral("Protector/Seen")).toStringList();
@@ -1395,15 +1439,21 @@ void Core::saveAttention(const QString &topic) const
         saveState(saved, QStringLiteral("Health"), m_healthAttention);
         saved.setValue(QStringLiteral("Health/LookedAt"),
                        m_healthLook.at.isValid() ? m_healthLook.at.toUTC().toString(Qt::ISODate) : QString());
-        saved.remove(QStringLiteral("HealthProblems"));
-        saved.beginWriteArray(QStringLiteral("HealthProblems"), int(m_healthLook.problems.size()));
-        for (int i = 0; i < m_healthLook.problems.size(); ++i) {
-            saved.setArrayIndex(i);
-            saved.setValue(QStringLiteral("Id"), m_healthLook.problems.at(i).id);
-            saved.setValue(QStringLiteral("Title"), m_healthLook.problems.at(i).title);
-            saved.setValue(QStringLiteral("Detail"), m_healthLook.problems.at(i).detail);
-        }
-        saved.endArray();
+        const auto keep = [&saved](const QString &name, const QList<HealthProblem> &list) {
+            saved.remove(name);
+            saved.beginWriteArray(name, int(list.size()));
+            for (int i = 0; i < list.size(); ++i) {
+                saved.setArrayIndex(i);
+                saved.setValue(QStringLiteral("Id"), list.at(i).id);
+                saved.setValue(QStringLiteral("Title"), list.at(i).title);
+                saved.setValue(QStringLiteral("Detail"), list.at(i).detail);
+            }
+            saved.endArray();
+        };
+        keep(QStringLiteral("HealthProblems"), m_healthLook.problems);
+        // Not yet looked again since an older Core: still to do.
+        if (!m_healthOld)
+            keep(QStringLiteral("HealthOthers"), m_healthLook.others);
         return;
     }
     if (topic == Devices) {

@@ -108,20 +108,34 @@ of the last update, the days count from when Core first saw updates waiting.
 
 Core looks over the computer once a week, counted from its last look, so a
 computer that was off or asleep looks ten minutes after Core starts. It runs
-`split-rock --health-facts`, the Health check's own look, which only reads and
-changes nothing, not even the last look the Health check keeps. Of what it
-finds, Core keeps only the problems; space, updates and old copies of updates are left to
-Storage and Updates. A look that fails leaves the last fact standing.
+`split-rock --health-facts`, the Health check's own look, which only reads, and
+keeps what it found as the Health check's last look too. A look the person asks
+for in the Health check comes to Core as `HealthLooked` and starts the week
+again, so the two always give one answer. The person has read that one, so it is
+never said on the ticker or the island. A look that fails leaves the last fact
+standing.
+
+Core's line counts everything the Health check does, "3 to look at", and says
+"All good" only when nothing is. It speaks up only for the problems among them;
+space, updates and old copies of updates are left to Storage and Updates.
 
 | Level | When | Where it shows |
 | --- | --- | --- |
 | Quiet | No problems | Search only, when asked |
-| Ticker | A problem: a service that didn't start, an install that was cut off, a broken list of what's installed | "Health · 1 problem", "Services: One didn't start: …". Tapping it opens Health check |
+| Ticker | A problem: a service that didn't start, an install that was cut off, a broken list of what's installed | "Health · 1 to look at", "Services: One didn't start: …". Tapping it opens Health check |
 | Island | The drive reports it is failing, the one problem that can lose files | Search's island. Tapping it opens Health check |
 
 The step is one problem: Health speaks again only when there is a problem
 more, and Not now quiets it until then. No problems counts as settled. The
 Notice setting does not move Health: a problem is a problem.
+
+The Crashes row counts the person's own session and the system's own services
+over a week. A program on another message bus than the person's ran in a session
+of its own, such as a test desktop, and is left out, as another person's are.
+Three or more are worth a look while the last was today or yesterday; after that
+the row says since when there were none. The Updates row says how many Core
+counted, while that is under two days old. A service that starts at sign-in and
+whose program was removed is said to be gone, not to have failed.
 
 The Health check has a Battery row wherever the computer has a battery that
 says what it holds: "Holds 87% of its original charge". It
@@ -509,8 +523,11 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `LayoutOpened(s id, i placed, i missed, as missedNames)` | A layout's run is over: how many apps went to their place, how many didn't, and their names |
 | `Awake() → b`, `SetAwake(b)`, `AwakeChanged(b)` | Whether Core looks at all, as `[General] Enabled` says; switching it writes that key (What Core sees, below) |
 | `Looking(s topic, b begun)` | A look began or ended |
-| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look) |
+| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look), and for updates `detail`, when the last was |
 | `Looks() → aa{sv}` | Today's looks, the latest first: `topic`, `title`, `found` and `at` |
+| `ToLookAt() → aa{sv}` | What the last look at the computer's health found to look at, problems first: `id`, `title`, `detail`, `problem` (`b`) and `helper`, the id `OpenAction` takes. Empty when all is good |
+| `ReadHealth()` | The person opened what Core sees: a look at the health older than 15 minutes is taken again, and is read as it comes, so it is never said |
+| `HealthLooked(s facts)` | The Health check looked and the person is reading it: its lines, as `--health-facts` prints them |
 | `History() → aa{sv}` | What changed in the last two weeks, newest first: `id`, `at`, `day`, `kind`, `title`, `detail`, `exact` (`as`), `action`, `actionLabel`, `password` (`b`), `way`, the way back in words, `parts` (`as`) and `settings` (`aa{sv}`). `parts` is everything an update, an install or a removal brought, each its name, the version before and the one after with tabs between, those a person knows first. `settings` is each setting in a change: `id`, `title`, its `name` alone, `was` and `now` in words, `putBack` (`b`), `back` (`b`, it is as it was already), and, where the two can be drawn, `show` (`wallpaper`, `scale`, `color` or `keys`) with `wasValue` and `nowValue`. It answers what Core has, and reads an old list again |
 | `HistoryChanged()` | What `History` answers changed; a surface asks again |
 | `OpenChange(s id) → b` | Opens What changed at that change, where the person decides. False for one not in the list |
@@ -530,11 +547,11 @@ Each fact is a dictionary of strings to variants:
 | --- | --- | --- |
 | `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations` or `trial` (`tidy` speaks only on the ticker and has no fact) |
 | `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs` |
-| `line` | `s` | `91% full`, `12 waiting`, `Up to date`, `1 problem`, `All good` |
+| `line` | `s` | `91% full`, `12 waiting`, `Up to date`, `3 to look at`, `All good` |
 | `detail` | `s` | `45 GB free · filling about 2 GB a day` (the rate only when it is at least 100 MB a day), `Last updated 9 days ago` |
 | `percent` | `i` | Storage only: how full, in whole points |
 | `waiting`, `daysBehind` | `i` | Updates only: how many, and days since the last full update |
-| `problems` | `i` | Health only: how many problems |
+| `problems`, `toLookAt` | `i` | Health only: how many problems, and how many things to look at with them, as the Health check counts |
 | `notifications` | `i` | Focus only: how many notifications came in during Do Not Disturb |
 | `program` | `s` | Windows programs only: the program the installer is for, such as `Zoom`; empty when its name gives none |
 | `apps`, `count` | `as`, `i` | Workspace Memory and Automations only: the apps' names, as the app menu gives them, and how many |

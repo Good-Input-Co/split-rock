@@ -876,6 +876,7 @@ int main(int argc, char **argv)
         if (desk.healthDue())
             health.look();
     };
+    QObject::connect(&desk, &Core::healthWanted, &desk, [&health] { health.look(); });
     QTimer::singleShot(std::chrono::minutes(10), &desk, lookAtHealth);
     QTimer healthEvery;
     healthEvery.setInterval(std::chrono::hours(1));
