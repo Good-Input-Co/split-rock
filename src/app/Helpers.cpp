@@ -35,6 +35,14 @@ Helpers::Helpers(const QString &store, QObject *parent)
     mending->setTimeLimit(20 * 60 * 1000);
     m_fix->repairs()->setRunner(mending);
     writesDown(m_fix->repairs());
+    m_health->setTurnOff([this](const QString &entry, const std::function<void(bool, const QString &)> &done) {
+        QString why;
+        const auto made = [done](const Repairs::Outcome &outcome) {
+            done(outcome.verdict != Repairs::Verdict::NotMade && outcome.verdict != Repairs::Verdict::DidntHelp, outcome.said);
+        };
+        if (!m_fix->repairs()->make(QString(HealthCheck::StartOff), {entry}, made, &why))
+            done(false, why);
+    });
     connect(mending, &ChangeRunner::made, this, &Helpers::changesChanged);
     connect(mending, &ChangeRunner::undone, this, &Helpers::changesChanged);
     m_protector = new ProtectorHelper(this);
@@ -130,6 +138,14 @@ bool Helpers::choreBusy() const
 bool Helpers::changing() const
 {
     return m_runner->busy();
+}
+
+bool Helpers::turnOff(const QString &entry)
+{
+    if (!openChore(QStringLiteral("health")))
+        return false;
+    m_health->thenTurnOff(entry);
+    return true;
 }
 
 bool Helpers::openChore(const QString &asked, const QString &query)

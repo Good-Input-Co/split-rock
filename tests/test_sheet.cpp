@@ -1736,7 +1736,7 @@ private Q_SLOTS:
             if (isShown(window.get(), QLatin1String("menu-") + QLatin1String(id)))
                 listed << QLatin1String(id);
         }
-        QCOMPARE(listed.size(), 11);
+        QCOMPARE(listed.size(), 12);
         QCOMPARE(isShown(window.get(), QStringLiteral("menu-report")), c.problemReport()->here());
         QVERIFY(overflowing(window.get()).isEmpty());
         shoot(window.get(), QStringLiteral("62-menu"));
@@ -2755,7 +2755,7 @@ private Q_SLOTS:
         c.restorePoints()->setLookScript(says(QStringLiteral("@@ snapper\nyes\n@@ list\n{\"root\": []}\n@@ end")));
         c.healthCheck()->setLookScript(says(QStringLiteral("@@ failed\n@@ disk\n500000000 320000000\n@@ drive\n    SmartCriticalWarning:       []\n    SmartPercentUsed:           7\n"
                                                             "@@ battery\n54000000 56000000 40\n@@ lastupdate\n[%1] [PACMAN] starting full system upgrade\n"
-                                                            "@@ snapper\nyes\n@@ pacnew\n@@ crashes\n[]\n@@ end")
+                                                            "@@ snapper\nyes\n@@ pacnew\n@@ crashes\nread\n@@ end")
                                                  .arg(QDateTime::currentDateTime().toString(Qt::ISODate))));
         c.appInstall()->setYoursScript(says(QStringLiteral("@@ explicit\n@@ end")));
         c.appInstall()->setSearchScript(says(QStringLiteral("@@ shelf\n@@ flathub\n@@ end")));

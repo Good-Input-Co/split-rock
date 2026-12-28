@@ -701,6 +701,10 @@ int main(int argc, char **argv)
         ticker.send(topic, summary, body);
     };
     hooks.openCard = openCard;
+    hooks.turnOff = [](const QString &entry) {
+        // One argument, so no name can be read as another option.
+        QProcess::startDetached(splitRockProgram(), {QStringLiteral("--card"), QStringLiteral("health"), QStringLiteral("--turn-off=") + entry});
+    };
     hooks.appStoreMissing = [] { return AppStore::look().missing(); };
     hooks.takesPoints = [] { return splitrock::computerTakesPoints(); };
     hooks.reportHere = [] { return QFileInfo(QStringLiteral("/usr/bin/inputos-report")).isExecutable(); };
@@ -880,6 +884,7 @@ int main(int argc, char **argv)
         if (desk.healthDue())
             health.look();
     };
+    QObject::connect(&desk, &Core::healthWanted, &desk, [&health] { health.look(); });
     QTimer::singleShot(std::chrono::minutes(10), &desk, lookAtHealth);
     QTimer healthEvery;
     healthEvery.setInterval(std::chrono::hours(1));

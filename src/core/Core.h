@@ -67,6 +67,8 @@ public:
         // Opens an upkeep card by its name, such as "space", with what the
         // person typed for the cards that take it.
         std::function<void(const QString &card, const QString &query)> openCard;
+        // Opens Health check to turn off this entry, and only this one.
+        std::function<void(const QString &entry)> turnOff;
         // Things an install saved to a USB drive, not brought over yet.
         std::function<SavedThings()> savedThings = [] { return SavedThings(); };
         // Whether the desktop is being set up, or welcoming the person.
@@ -160,8 +162,20 @@ public:
     bool watchesUpdates() const;
     // A look at the computer's health, taken outside because it runs the
     // Health check's look; it speaks if a new problem appeared. A failed
-    // look leaves the last fact standing.
-    void seeHealth(const HealthLook &look);
+    // look leaves the last fact standing. byPerson: the person is reading
+    // this look in the Health check, so nothing more is said of it.
+    void seeHealth(const HealthLook &look, bool byPerson = false);
+    // The Health check looked by itself: its look, as --health-facts prints
+    // it, stands in for Core's own and starts the week again.
+    void healthLooked(const QString &facts);
+    // The person opened what Core sees. Where the last look is older than
+    // HealthReadMinutes it asks for another (healthWanted), read as it comes.
+    void readHealth();
+    // The person tapped "Turn it off" beside something toLookAt lists: its
+    // `entry`. False for any other. Search's typed words never come here.
+    bool turnOff(const QString &entry);
+    // Everything the last look found to look at, for a surface to list.
+    QList<QVariantMap> toLookAt() const;
     // Whether the Health topic is switched on and its weekly look is due.
     bool healthDue() const;
 
@@ -385,6 +399,8 @@ public:
 Q_SIGNALS:
     void awakeChanged(bool on);
     void looking(const QString &topic, bool begun);
+    // The person is reading, and the last look at the health is old.
+    void healthWanted();
     void historyChanged();
     // A put back or an Undo is over: what was asked, how it went, and the
     // name in the history its own Undo takes, empty where there is none.
@@ -469,6 +485,11 @@ private:
     HealthFact m_health;
     Attention m_healthAttention;
     bool m_healthLooked = false;
+    // The look kept from before is an older Core's, which left out some of
+    // what the Health check counts: look again now, not when its week is up.
+    bool m_healthOld = false;
+    // The look under way was asked for by a person who is reading.
+    bool m_healthRead = false;
 
     // The installer last seen, the program it is for, and how many have come.
     QString m_installer;

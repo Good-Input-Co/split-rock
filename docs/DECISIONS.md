@@ -2067,6 +2067,22 @@ another wants to see what was wrong, and a third knows which repair they want.
 Rejected: one answer that opens one Helper, which is a search with extra steps;
 and starting the likeliest repair as the Helper opens.
 
+## Core and the Health check give one answer
+
+Both keep, count and list the same look, whoever made it. A person who opens
+what Core sees reads a look no older than 15 minutes. Core speaks up only for
+problems, but its line counts everything the Health check does.
+
+Why: Core looked by itself once a week and left out what other topics speak for,
+so its corner said "All good" from days before while the window listed three
+things. Two answers to one question are worse than none.
+
+Only the person's own crashes count, and only while they go on: at least three,
+the last today or yesterday. A desktop run aside for tests has a bus of its own
+and leaves its crashes in the same records.
+
+Rejected: a smaller count in the corner with a note on what it leaves out.
+
 ## One part goes back alone only when nothing leans on it
 
 `package-back` takes one package back only from a signed copy kept on this
