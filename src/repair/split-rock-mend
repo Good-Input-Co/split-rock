@@ -3,12 +3,12 @@
 #
 # The repairs of everyday faults that need no administrator, run as the person
 # (docs/REPAIRS.md). Each is one named job that takes no command, path or text:
-# only its name, the mark of this run, and, for the screens, settings in one
-# fixed form. What needs the administrator is in split-rock-admin.
+# only its name, the mark of this run, for the screens settings in one fixed
+# form, and for what starts at sign-in the name of one entry the look found. What needs the administrator is in split-rock-admin.
 #
 #   look AREA                    what the computer says of sound, network,
 #                                bluetooth, printing, screens, desktop, files,
-#                                cards, updates or apps; changes nothing
+#                                cards, updates, apps or starts; changes nothing
 #   sound-on MARK                unmuted, and loud enough to hear
 #   sound-restart                the sound services started again
 #   sound-fresh MARK             the choices sound remembers, set aside
@@ -21,6 +21,8 @@
 #   file-index                   the index file search reads, made again
 #   cards-on MARK                Shuffle's cards, turned on and loaded
 #   apps-mend                    this person's Flathub apps checked and mended
+#   start-off MARK NAME          one entry of the person's own that starts a
+#                                program which is gone: kept, but off
 #   back JOB MARK                put back what JOB changed in that run
 #
 # MARK names the folder a run keeps what it replaced in, so it can be put back.
@@ -176,6 +178,89 @@ layout="plasma-org.kde.plasma.desktop-appletsrc plasmashellrc"
 
 cards() { timeout 10 busctl --user --json=short call org.kde.KWin /Effects org.kde.kwin.Effects "$1" s kwin4_effect_kadunce 2>/dev/null; }
 
+# What starts at sign-in
+
+# One entry's file name, and nothing that leads out of its folder.
+is_entry() {
+    case ${1-} in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9:_.\\@+\ -]*) return 1 ;; esac
+    case $1 in *.service|*.desktop) ;; *) return 1 ;; esac
+    [ ${#1} -le 200 ]
+}
+
+# Whether the program an entry starts is gone for good. Only where programs are
+# installed: another place may be a drive that isn't here now. A folder this
+# person can't look into tells nothing.
+is_gone() {
+    case ${1-} in
+    /usr/*|/opt/*|/bin/*|/sbin/*)
+        [ -e "$1" ] && return 1
+        folder=${1%/*}
+        while [ -n "$folder" ] && [ ! -e "$folder" ]; do folder=${folder%/*}; done
+        [ -x "${folder:-/}" ]
+        ;;
+    ''|*/*) return 1 ;;
+    *)
+        for folder in "$HOME/.local/bin" /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /opt/bin /var/lib/flatpak/exports/bin; do
+            [ -e "$folder/$1" ] && return 1
+        done
+        return 0
+        ;;
+    esac
+}
+
+# A service of the person's own that is on and has nothing left to start: its
+# program, then what it calls itself. One that a package brought is a file of
+# the system's, and one that only links elsewhere isn't kept here.
+service_gone() {
+    file=$config/systemd/user/$1
+    [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    on=
+    for link in "$config"/systemd/user/*.wants/"$1" "$config"/systemd/user/*.requires/"$1" "$config"/systemd/user/*.upholds/"$1"; do
+        [ -L "$link" ] && on=yes
+    done
+    [ -n "$on" ] || return 1
+    told=$(timeout 10 systemctl --user show -p FragmentPath -p Description -p ExecStart -- "$1" 2>/dev/null) || return 1
+    printf '%s\n' "$told" | grep -Fxq "FragmentPath=$file" || return 1
+    programs=$(printf '%s\n' "$told" | sed -n 's/^ExecStart={ path=\([^;]*\) ; .*/\1/p')
+    [ -n "$programs" ] || return 1
+    # Several are started one after another: all of them must be gone.
+    while IFS= read -r program; do
+        is_gone "$program" || return 1
+    done <<EOF
+$programs
+EOF
+    printf '%s\t%s\n' "$(printf '%s\n' "$programs" | head -n 1)" "$(printf '%s\n' "$told" | sed -n 's/^Description=//p' | head -n 1 | tr -d '[:cntrl:]')"
+}
+
+# The same for an entry of the desktop's own Autostart, which says it in a file.
+launcher_gone() {
+    file=$config/autostart/$1
+    [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    told=$(awk '
+        /^\[/ { inside = ($0 == "[Desktop Entry]"); next }
+        !inside { next }
+        /^Hidden[ \t]*=[ \t]*true/ || /^X-GNOME-Autostart-enabled[ \t]*=[ \t]*false/ { off = 1 }
+        /^OnlyShowIn[ \t]*=/ && !/[=; \t]KDE(;|$)/ { off = 1 }
+        /^Name[ \t]*=/ && name == "" { name = $0; sub(/^[^=]*=[ \t]*/, "", name) }
+        /^Exec[ \t]*=/ && run == "" {
+            run = $0
+            sub(/^[^=]*=[ \t]*/, "", run)
+            if (run ~ /^"/) { run = substr(run, 2); sub(/".*/, "", run) } else sub(/[ \t].*/, "", run)
+        }
+        END { if (!off && run != "") { gsub(/\t/, " ", name); print run "\t" name } }' "$file" | tr -d '\000-\010\013-\037\177')
+    program=${told%%	*}
+    is_gone "$program" || return 1
+    printf '%s\n' "$told"
+}
+
+start_gone() {
+    is_entry "$1" || return 1
+    case $1 in *.service) service_gone "$1" ;; *) launcher_gone "$1" ;; esac
+}
+
+# While parts are being replaced, a program may be away for a moment.
+parts_change() { [ -e /var/lib/pacman/db.lck ]; }
+
 # The looks
 
 radio() {
@@ -313,6 +398,18 @@ look() {
         echo "@@ system"
         command -v flatpak >/dev/null 2>&1 && timeout 20 flatpak list --system --app --columns=application 2>/dev/null
         ;;
+    starts)
+        echo "@@ busy"
+        parts_change && echo yes
+        echo "@@ own"
+        for file in "$config"/systemd/user/*.service "$config"/autostart/*.desktop; do
+            [ -f "$file" ] && is_entry "${file##*/}" && echo "${file##*/}"
+        done | wc -l
+        echo "@@ gone"
+        for file in "$config"/systemd/user/*.service "$config"/autostart/*.desktop; do
+            found=$(start_gone "${file##*/}") && printf '%s\t%s\n' "${file##*/}" "$found"
+        done
+        ;;
     *) refuse "there is no look at $1" ;;
     esac
     echo "@@ end"
@@ -324,6 +421,8 @@ job=${1-}
 case $job in
 sound-on|sound-fresh|desktop-fresh|desktop-drawing|cards-on)
     [ $# -eq 1 ] && is_mark "$1" || refuse "$job takes this run's mark" ;;
+start-off)
+    [ $# -eq 2 ] && is_mark "$1" && is_entry "$2" || refuse "$job takes this run's mark and one entry" ;;
 sound-restart|desktop-restart|desktop-caches|portal-restart|file-index|apps-mend)
     [ $# -eq 0 ] || refuse "$job takes nothing" ;;
 esac
@@ -438,6 +537,40 @@ cards-on)
     exit 1
     ;;
 
+start-off)
+    parts_change && refuse "an update is running"
+    start_gone "$2" >/dev/null || refuse "what it starts is still here"
+    keep_in "$1"
+    printf '%s\n' "$2" > "$aside/name" || exit 1
+    case $2 in
+    *.service)
+        # One that keeps being tried is stopped; one still running is left be.
+        case $(systemctl --user is-active -- "$2") in activating|failed) systemctl --user stop -- "$2" ;; esac
+        # Only its own links: turning it off as a unit could turn off others
+        # it names.
+        for link in "$config"/systemd/user/*.wants/"$2" "$config"/systemd/user/*.requires/"$2" "$config"/systemd/user/*.upholds/"$2"; do
+            [ -L "$link" ] || continue
+            folder=${link%/*}
+            mkdir -p "$aside/links/${folder##*/}" && mv -- "$link" "$aside/links/${folder##*/}/$2" || exit 1
+        done
+        systemctl --user daemon-reload || exit 1
+        # An entry that never failed has nothing to clear.
+        systemctl --user reset-failed -- "$2" 2>/dev/null
+        exit 0
+        ;;
+    *)
+        # Off by its own word, not taken away: the system's entry of the same
+        # name would start in its place.
+        cp -p -- "$config/autostart/$2" "$aside/entry" || exit 1
+        awk '/^\[/ { inside = ($0 == "[Desktop Entry]") }
+             inside && /^Hidden[ \t]*=/ { next }
+             { print }
+             $0 == "[Desktop Entry]" && !done { print "Hidden=true"; done = 1 }' "$aside/entry" > "$aside/off" || exit 1
+        [ -s "$aside/off" ] && cat "$aside/off" > "$config/autostart/$2"
+        ;;
+    esac
+    ;;
+
 apps-mend)
     command -v flatpak >/dev/null 2>&1 || refuse "there are no Flathub apps here"
     flatpak repair --user
@@ -473,6 +606,25 @@ back)
         give_setting kdeglobals QtQuickRendererSettings SceneGraphBackend drawing || exit 1
         shell_down
         shell_up
+        ;;
+    start-off)
+        if [ -f "$aside/entry" ]; then
+            name=$(cat "$aside/name") && is_entry "$name" || exit 1
+            [ -e "$config/autostart/$name" ] && { cp -p -- "$config/autostart/$name" "$aside/after" || exit 1; }
+            cp -p -- "$aside/entry" "$config/autostart/$name"
+            exit
+        fi
+        brought=1
+        for link in "$aside"/links/*/*; do
+            [ -L "$link" ] || continue
+            folder=${link%/*}
+            folder=$config/systemd/user/${folder##*/}
+            mkdir -p "$folder" || exit 1
+            # One turned on again since is as it should be.
+            [ -L "$folder/${link##*/}" ] || cp -P -- "$link" "$folder/" || exit 1
+            brought=0
+        done
+        systemctl --user daemon-reload && exit $brought
         ;;
     cards-on)
         give_setting kwinrc Plugins kwin4_effect_kadunceEnabled cards || exit 1

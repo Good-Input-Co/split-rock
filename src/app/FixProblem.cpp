@@ -19,6 +19,7 @@ namespace splitrock {
 namespace {
 
 const QString Part = QStringLiteral("part");
+const QString Starts = QStringLiteral("starts");
 // The suite's Search, where it is installed (Tettegouche, on its own bus name).
 const QString Search = QStringLiteral("io.github.carlsonjm.Tettegouche");
 
@@ -36,6 +37,9 @@ struct Kind {
     QString looking;
     // What people type for it.
     QString words;
+    // Whether the page's first list has it. One that isn't opens from
+    // elsewhere, as from the Health check.
+    bool listed = true;
 };
 
 const QList<Kind> &kinds()
@@ -66,6 +70,8 @@ const QList<Kind> &kinds()
          QStringLiteral("flathub flatpak flatpaks app apps")},
         {Part, QStringLiteral("One app or part"), QStringLiteral("It broke after an update"), QStringLiteral("what changed lately"),
          QStringLiteral("broke broken after update version downgrade older crash crashes crashing")},
+        {Starts, QStringLiteral("What starts at sign-in"), QStringLiteral("Something is gone, but still tried"), QStringLiteral("what starts at sign-in"),
+         QStringLiteral("startup autostart sign-in signin login"), false},
     };
     return list;
 }
@@ -176,7 +182,7 @@ QVariantList FixProblem::areaList() const
     QVariantList list;
     for (const Kind &k : kinds()) {
         // Shuffle's cards are only where Shuffle is.
-        if (k.id == QLatin1String("cards") && !m_shuffle)
+        if (!k.listed || (k.id == QLatin1String("cards") && !m_shuffle))
             continue;
         list.append(QVariantMap{{QStringLiteral("id"), k.id}, {QStringLiteral("title"), k.title}, {QStringLiteral("detail"), k.detail}});
     }
@@ -212,7 +218,7 @@ QVariantMap FixProblem::describe(const Repairs::Offer &offer) const
         return {};
     QString title = r->title;
     if (!offer.names.isEmpty())
-        title = title.arg(nameOf(offer.names.first()));
+        title = title.arg(r->area == Starts ? offer.names.first().section(QLatin1Char('.'), 0, -2) : nameOf(offer.names.first()));
     if (offer.names.size() > 1)
         title = title.arg(offer.names.at(1));
     // Where no restore point is ever taken, none is promised.

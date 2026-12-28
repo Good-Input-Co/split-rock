@@ -128,6 +128,10 @@ private Q_SLOTS:
                 // What says it can be undone has a way back in the program.
                 QCOMPARE(mend.contains(QRegularExpression(QStringLiteral("(?m)^    %1\\)$").arg(r.id))), r.undoes);
             }
+            if (r.area == QLatin1String("starts")) {
+                QCOMPARE(Repairs::would(r.id, {QStringLiteral("gsr-ui.service")}).section(QLatin1Char('.'), 0, 0), QStringLiteral("Stop starting gsr-ui"));
+                continue;
+            }
             const QStringList names = QStringList{QStringLiteral("mesa"), QStringLiteral("1-1")}.mid(0, r.names);
             QVERIFY(!Repairs::would(r.id, names).contains(QLatin1Char('%')));
         }
@@ -294,7 +298,11 @@ private Q_SLOTS:
             {QStringLiteral("sound-on"), QStringLiteral("../../x")}, {QStringLiteral("sound-on"), QStringLiteral("-x")},
             {QStringLiteral("sound-on"), QStringLiteral("a b")}, {QStringLiteral("sound-restart"), QStringLiteral("x")},
             {QStringLiteral("desktop-caches"), QStringLiteral("/home")}, {QStringLiteral("back"), QStringLiteral("sound-on"), QStringLiteral("../x")},
-            {QStringLiteral("back"), QStringLiteral("sound-on"), QStringLiteral("never-was")}, {QStringLiteral("file-index"), QStringLiteral("now")}};
+            {QStringLiteral("back"), QStringLiteral("sound-on"), QStringLiteral("never-was")}, {QStringLiteral("file-index"), QStringLiteral("now")},
+            {QStringLiteral("start-off"), QStringLiteral("m")}, {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("../x.service")},
+            {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("x.service"), QStringLiteral("y.service")},
+            {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("x.timer")}, {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("a'b.service")},
+            {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("-x.service")}, {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("nowhere.service")}};
         for (const QStringList &arguments : person)
             QVERIFY2(runIt(Mend, arguments).code == 2, qPrintable(arguments.join(QLatin1Char('|'))));
         const QString name = QStringLiteral("Split Rock"), one = QStringLiteral("1");
@@ -569,6 +577,84 @@ private Q_SLOTS:
         QVERIFY(standIns.ran().contains(QStringLiteral("set-volume @DEFAULT_AUDIO_SINK@ 0.40")));
         QCOMPARE(runIt(Mend, {QStringLiteral("back"), QStringLiteral("sound-on"), volume}).code, 0);
         QVERIFY(standIns.ran().endsWith(QStringLiteral("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.10\nwpctl set-mute @DEFAULT_AUDIO_SINK@ 1\n")));
+    }
+
+    // Only an entry of the person's own, that is on, and whose program is gone.
+    void whatStartsAGoneProgramIsTurnedOffAndOnAgain()
+    {
+        if (QFile::exists(QStringLiteral("/var/lib/pacman/db.lck")))
+            QSKIP("an update is running here");
+        QTemporaryDir config;
+        const QString units = config.filePath(QStringLiteral("systemd/user/"));
+        const QString wants = units + QStringLiteral("default.target.wants/");
+        const QString starts = config.filePath(QStringLiteral("autostart/"));
+        const QStringList services{QStringLiteral("gone"), QStringLiteral("here"), QStringLiteral("off"), QStringLiteral("drive"), QStringLiteral("changed"), QStringLiteral("a\\x2db")};
+        for (const QString &name : services) {
+            QVERIFY(write(units + name + QStringLiteral(".service"), QStringLiteral("[Service]\n")));
+            QDir().mkpath(wants);
+            if (name != QLatin1String("off"))
+                QVERIFY(QFile::link(units + name + QStringLiteral(".service"), wants + name + QStringLiteral(".service")));
+        }
+        // A package's own, turned on by the person.
+        QVERIFY(QFile::link(QStringLiteral("/usr/lib/systemd/user/theirs.service"), wants + QStringLiteral("theirs.service")));
+        const auto entry = [&](const char *name, const QString &lines) {
+            return write(starts + QLatin1String(name) + QStringLiteral(".desktop"), QStringLiteral("[Desktop Entry]\nType=Application\n") + lines + QStringLiteral("\n[Desktop Action x]\nExec=/usr/bin/sh\n"));
+        };
+        QVERIFY(entry("Old App", QStringLiteral("Name=Old App\nExec=\"/opt/old app/run\" --quiet")));
+        QVERIFY(entry("bare", QStringLiteral("Name=Bare\nExec=no-such-program-here %U")));
+        QVERIFY(entry("shell", QStringLiteral("Name=Shell\nExec=sh -c /usr/bin/none")));
+        QVERIFY(entry("hidden", QStringLiteral("Name=Hidden\nExec=/usr/bin/none\nHidden=true")));
+        QVERIFY(entry("gnome", QStringLiteral("Name=Gnome\nExec=/usr/bin/none\nOnlyShowIn=GNOME;")));
+        QVERIFY(entry("home", QStringLiteral("Name=Home\nExec=/home/none/run")));
+
+        StandIns standIns;
+        QVERIFY(standIns.add("systemctl", QStringLiteral(
+            "case \"$*\" in\n"
+            "*is-active*) echo failed ;;\n"
+            "*show*)\n"
+            "    for name in \"$@\"; do :; done\n"
+            "    program=/usr/bin/none; file=%1$name\n"
+            "    case $name in here*) program=/bin/sh ;; drive*) program=/run/media/none ;; changed*) file=/etc/systemd/user/$name ;; esac\n"
+            "    printf 'ExecStart={ path=%s ; argv[]=%s --daemon ; ignore_errors=no }\\nDescription=The %s one\\nFragmentPath=%s\\n' \"$program\" \"$program\" \"$name\" \"$file\" ;;\n"
+            "esac").arg(units)));
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("XDG_CONFIG_HOME"), config.path());
+        const auto look = [&] { return Repairs::read(QStringLiteral("starts"), runIt(Mend, {QStringLiteral("look"), QStringLiteral("starts")}, environment).output); };
+        const auto ids = [&] { QStringList all = look().problemIds(); all.sort(); return all; };
+        QCOMPARE(ids(), (QStringList{QStringLiteral("gone:Old App.desktop"), QStringLiteral("gone:a\\x2db.service"), QStringLiteral("gone:bare.desktop"), QStringLiteral("gone:gone.service")}));
+        QVERIFY(look().offered(QStringLiteral("start-off"), {QStringLiteral("gone.service")}));
+        QCOMPARE(look().problems.at(2).words, QStringLiteral("Old App is gone, but is still set to start when you sign in."));
+
+        const QString mark = QStringLiteral("starts-%1").arg(QCoreApplication::applicationPid());
+        for (const char *name : {"here.service", "off.service", "drive.service", "changed.service", "theirs.service", "shell.desktop", "hidden.desktop"})
+            QVERIFY2(runIt(Mend, {QStringLiteral("start-off"), mark, QLatin1String(name)}, environment).code == 2, name);
+        QVERIFY(QFile::exists(wants + QStringLiteral("here.service")));
+
+        const QString link = wants + QStringLiteral("a\\x2db.service");
+        const Ran off = runIt(Mend, {QStringLiteral("start-off"), mark, QStringLiteral("a\\x2db.service")}, environment);
+        QVERIFY2(off.code == 0, qPrintable(off.output));
+        QVERIFY(!QFileInfo(link).isSymLink());
+        QVERIFY(QFile::exists(units + QStringLiteral("a\\x2db.service")));
+        QVERIFY(standIns.ran().contains(QStringLiteral("reset-failed -- a")));
+        QCOMPARE(ids().size(), 3);
+        QCOMPARE(runIt(Mend, {QStringLiteral("back"), QStringLiteral("start-off"), mark}, environment).code, 0);
+        QVERIFY(QFileInfo(link).isSymLink());
+        QCOMPARE(ids().size(), 4);
+
+        const QString app = starts + QStringLiteral("Old App.desktop");
+        const QString was = readAll(app);
+        QCOMPARE(runIt(Mend, {QStringLiteral("start-off"), mark + QStringLiteral("-d"), QStringLiteral("Old App.desktop")}, environment).code, 0);
+        QCOMPARE(readAll(app).count(QStringLiteral("Hidden=true")), 1);
+        QCOMPARE(ids().size(), 3);
+        QCOMPARE(runIt(Mend, {QStringLiteral("back"), QStringLiteral("start-off"), mark + QStringLiteral("-d")}, environment).code, 0);
+        QCOMPARE(readAll(app), was);
+
+        // Judged by its own entry, while another is still wrong; and an
+        // update that runs tells nothing.
+        const Repairs::Look two = look();
+        QCOMPARE(Repairs::only(two, QStringLiteral("start-off"), {QStringLiteral("gone.service")}).problems.size(), 1);
+        QCOMPARE(Repairs::only(two, QStringLiteral("start-off"), {QStringLiteral("other.service")}).problems.size(), 0);
+        QVERIFY(Repairs::read(QStringLiteral("starts"), QStringLiteral("@@ busy\nyes\n@@ own\n1\n@@ gone\nx.service\t/usr/bin/x\tX\n@@ end\n")).offers.isEmpty());
     }
 };
 

@@ -1912,8 +1912,8 @@ Helper itself in Search.
 ## A repair is a name, and is judged after
 
 Core's repairs of everyday faults are a fixed list. Whoever asks, a person, the
-model on this computer or an assistant, gives a repair's name, and for two of
-them a package the look just named. Each is looked at before and after, and ends
+model on this computer or an assistant, gives a repair's name, and for a few
+of them a package or an entry the look just named. Each is looked at before and after, and ends
 by saying whether it helped (`REPAIRS.md`).
 
 Why: a model or an assistant that can word a command can be talked into a harmful

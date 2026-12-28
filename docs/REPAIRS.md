@@ -26,8 +26,8 @@ version before is still here, read by `package-changed`, which changes nothing.
 ## What holds
 
 - **A repair is a name.** A caller gives one of the ids below. Two take a
-  package's name as well, and one of those a version, and both must be ones the
-  look just gave. No command, path, setting or free text is taken, whoever asks.
+  package's name as well, and one of those a version, and one takes the name of an
+  entry that starts at sign-in; each must be one the look just gave. No command, path, setting or free text is taken, whoever asks.
 - **Look, mend, look again.** `make()` looks first and refuses a repair that
   doesn't fit what it saw. After, it looks until the fault is gone or the time it
   may take is up, and says which of these is true: it helped, it helped in part,
@@ -46,7 +46,7 @@ version before is still here, read by `package-changed`, which changes nothing.
 ## The looks
 
 `look()` takes an area: `sound`, `network`, `bluetooth`, `printing`, `screens`,
-`desktop`, `files`, `cards`, `updates`, `apps`, or `part` with a package's name.
+`desktop`, `files`, `cards`, `updates`, `apps`, `starts`, or `part` with a package's name.
 Each gives what is wrong, in words, what a person can do where no repair can,
 and the repairs that fit, the likeliest first. A look changes nothing and asks no
 password.
@@ -78,6 +78,22 @@ password.
 | `package-again` | One package again at the version it has | Restore point | Yes |
 | `apps-mend` | `flatpak repair` for the person's own apps | Only damaged files change | No |
 | `apps-mend-all` | The same for the apps installed for everyone | Only damaged files change | Yes |
+| `start-off` | One entry of the person's own that starts a program which is gone: off, its error cleared | On again, as it was | No |
+
+## What starts at sign-in
+
+A program that was removed can leave behind the entry that starts it, which then
+fails at every sign-in. `starts` finds those among the person's own services
+(`~/.config/systemd/user`) and Autostart entries (`~/.config/autostart`), by what
+the entry starts. Each is a problem, `gone:` and the entry's file name, and that
+file name is what `start-off` takes.
+
+It turns off nothing whose program is here, and nothing that came with a package
+or the system. A program counts as gone only in a place programs are installed
+to, since another may be a drive that isn't here now, and never while an update
+runs. The entry's file stays: a service loses only the link that turns it on, and
+an Autostart entry is marked `Hidden`. It isn't on Fix a problem's first page;
+`--query starts` opens it.
 
 ## One part back a version
 

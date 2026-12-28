@@ -57,6 +57,13 @@ Repair system(Repair r, int settle = 6)
     return r;
 }
 
+// It takes the name of one thing the look found.
+Repair named(Repair r)
+{
+    r.names = 1;
+    return r;
+}
+
 Repair part(Repair r, int names)
 {
     r.admin = true;
@@ -72,6 +79,20 @@ bool isPackage(const QString &a)
 {
     static const QRegularExpression name(QStringLiteral(R"x(\A[a-z0-9@_+][a-z0-9@._+-]{0,127}\z)x"));
     return name.match(a).hasMatch();
+}
+
+// The file name of a service or an Autostart entry, as split-rock-mend takes
+// one: no quote and no slash, so it is one word between quotes.
+bool isEntry(const QString &a)
+{
+    static const QRegularExpression name(QStringLiteral(R"x(\A[A-Za-z0-9][A-Za-z0-9:_.\\@+ -]{0,190}\.(?:service|desktop)\z)x"));
+    return name.match(a).hasMatch();
+}
+
+// A name in a title: an entry's without what kind of file it is.
+QString spoken(const QString &name)
+{
+    return isEntry(name) ? name.left(name.lastIndexOf(QLatin1Char('.'))) : name;
 }
 
 void offer(Look &look, const char *repair, const QStringList &names = {})
@@ -562,6 +583,32 @@ void readApps(const Sections &s, Look &look)
         offer(look, "apps-mend-all");
 }
 
+void readStarts(const Sections &s, Look &look)
+{
+    if (says(s, "busy", "yes")) {
+        look.facts.append(QStringLiteral("An update is running, so this can't be told now. Look again once it is done."));
+        return;
+    }
+    for (const QString &line : s.value(QStringLiteral("gone"))) {
+        const QStringList words = line.split(QLatin1Char('\t'));
+        if (words.size() < 3 || !isEntry(words.first()) || words.at(1).isEmpty())
+            continue;
+        // "GPU Screen Recorder UI Service" is a program to whoever reads it.
+        static const QRegularExpression kind(QStringLiteral("(?:\\.|\\s+)service$"), QRegularExpression::CaseInsensitiveOption);
+        QString name = words.at(2).simplified().remove(kind).left(60);
+        if (name.isEmpty())
+            name = spoken(words.first());
+        problem(look, QStringLiteral("gone:") + words.first(),
+                QStringLiteral("%1 is gone, but is still set to start when you sign in.").arg(name));
+        saw(look, "gone", name, QStringLiteral("%1 isn't here any more").arg(words.at(1).left(120)), "bad");
+        offer(look, "start-off", {words.first()});
+    }
+    const int own = s.value(QStringLiteral("own")).value(0).trimmed().toInt();
+    if (look.problems.isEmpty())
+        look.facts.append(own == 0 ? QStringLiteral("You have set nothing of your own to start at sign-in.")
+                                   : QStringLiteral("Everything you set to start at sign-in is still here."));
+}
+
 QString sentences(const QList<Repairs::Problem> &problems, bool advice)
 {
     QStringList words;
@@ -671,6 +718,11 @@ const QList<Repairs::Repair> &Repairs::all()
                               "Checks every file of the Flathub apps installed for everyone, and fetches again any that is damaged. It "
                               "can take a few minutes.")),
                 "Only damaged files are replaced, so there is nothing to put back."),
+
+        undone(named(repair("start-off", "starts", "Stop starting %1",
+                               "Turns off this one entry, so it isn't tried at each sign-in, and clears the error it left. The entry itself "
+                               "is kept.")),
+               "Undo sets it to start again."),
     };
     return repairs;
 }
@@ -686,7 +738,8 @@ QStringList Repairs::areas()
 {
     return {QStringLiteral("sound"),   QStringLiteral("network"), QStringLiteral("bluetooth"), QStringLiteral("printing"),
             QStringLiteral("screens"), QStringLiteral("desktop"), QStringLiteral("files"),     QStringLiteral("cards"),
-            QStringLiteral("updates"), QStringLiteral("apps"),    QStringLiteral("part")};
+            QStringLiteral("updates"), QStringLiteral("apps"),    QStringLiteral("starts"),
+            QStringLiteral("part")};
 }
 
 bool Repairs::Look::offered(const QString &repair, const QStringList &names) const
@@ -722,7 +775,7 @@ Repairs::Look Repairs::read(const QString &area, const QString &output)
         {QStringLiteral("sound"), readSound},       {QStringLiteral("network"), readNetwork}, {QStringLiteral("bluetooth"), readBluetooth},
         {QStringLiteral("printing"), readPrinting}, {QStringLiteral("screens"), readScreens}, {QStringLiteral("desktop"), readDesktop},
         {QStringLiteral("files"), readFiles},       {QStringLiteral("cards"), readCards},     {QStringLiteral("updates"), readUpdates},
-        {QStringLiteral("apps"), readApps},
+        {QStringLiteral("apps"), readApps},         {QStringLiteral("starts"), readStarts},
     };
     Look look;
     look.area = area;
@@ -874,6 +927,16 @@ bool Repairs::onlyScreenSettings(const QStringList &settings)
     return std::all_of(settings.cbegin(), settings.cend(), [](const QString &setting) { return one.match(setting).hasMatch(); });
 }
 
+Repairs::Look Repairs::only(const Look &look, const QString &repair, const QStringList &names)
+{
+    if (repair != QLatin1String("start-off"))
+        return look;
+    Look one = look;
+    const QString id = QStringLiteral("gone:") + names.value(0);
+    one.problems.removeIf([&id](const Problem &p) { return p.id != id; });
+    return one;
+}
+
 Repairs::Verdict Repairs::verdict(const Look &before, const Look &after)
 {
     if (!before.whole || !after.whole)
@@ -893,7 +956,7 @@ QString Repairs::would(const QString &id, const QStringList &names)
         return {};
     QString title = r->title;
     for (const QString &name : names)
-        title = title.arg(name);
+        title = title.arg(spoken(name));
     return QStringLiteral("%1. %2 %3").arg(title, r->does, r->back);
 }
 
@@ -931,12 +994,12 @@ bool Repairs::make(const QString &id, const QStringList &names, const Made &done
         return refuse(QStringLiteral("There is no such repair."));
     if (busy())
         return refuse(QStringLiteral("Another repair is still going."));
-    if (names.size() != r->names || (r->names > 0 && !isPackage(names.first())))
+    if (names.size() != r->names || (r->names > 0 && !(r->area == QLatin1String("starts") ? isEntry(names.first()) : isPackage(names.first()))))
         return refuse(QStringLiteral("That repair needs a part the look named."));
     Job job;
     job.repair = *r;
     for (const QString &name : names)
-        job.repair.title = job.repair.title.arg(name);
+        job.repair.title = job.repair.title.arg(spoken(name));
     job.names = names;
     job.mark = QStringLiteral("%1-%2").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")))
                    .arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
@@ -980,7 +1043,7 @@ void Repairs::start()
     ChangeProposal change;
     change.title = r.title;
     change.what = r.does;
-    change.why = sentences(m_job->outcome.before.problems, false);
+    change.why = sentences(only(m_job->outcome.before, r.id, m_job->names).problems, false);
     // Every word of the command is Split Rock's own: the program, the
     // repair's name, this run's mark, or a screen's settings worked out above.
     const QString mend = m_mend.join(QLatin1Char(' '));
@@ -999,6 +1062,9 @@ void Repairs::start()
             change.command += QLatin1Char(' ') + m_job->mark;
             change.undo = QStringLiteral("%1 back %2 %3").arg(mend, r.id, m_job->mark);
         }
+        // Checked to hold no quote before the look was even made.
+        if (r.names == 1)
+            change.command += QStringLiteral(" '%1'").arg(m_job->names.first());
     }
     connect(m_runner, &ChangeRunner::made, this, [this](const ChangeRunner::Record &record) {
         if (!m_job || record.id != m_job->outcome.change)
@@ -1068,10 +1134,12 @@ void Repairs::ran(bool ok, const QString &output, int exitCode)
 
 void Repairs::lookAfter()
 {
-    lookNow(m_job->repair.area, m_job->names.value(0), [this](const Look &look) {
+    lookNow(m_job->repair.area, m_job->names.value(0), [this](const Look &all) {
         Outcome &outcome = m_job->outcome;
-        outcome.after = look;
-        const Verdict now = verdict(outcome.before, look);
+        outcome.after = all;
+        const Look look = only(all, m_job->repair.id, m_job->names);
+        const Look before = only(outcome.before, m_job->repair.id, m_job->names);
+        const Verdict now = verdict(before, look);
         const qint64 patience = m_settle >= 0 ? m_settle : m_job->repair.settle * 1000;
         // A network, an adapter or a panel takes its time to come back.
         if ((!look.whole || !look.problems.isEmpty()) && now != Verdict::Helped && m_job->since.elapsed() < patience) {
@@ -1087,7 +1155,7 @@ void Repairs::lookAfter()
             return end(Verdict::DidntHelp, QStringLiteral("It ran, but %1 is still at version %2.").arg(m_job->names.first(), look.version));
         switch (now) {
         case Verdict::Helped:
-            return end(now, QStringLiteral("That worked. This was wrong and isn't now: %1").arg(sentences(outcome.before.problems, false)));
+            return end(now, QStringLiteral("That worked. This was wrong and isn't now: %1").arg(sentences(before.problems, false)));
         case Verdict::Partly:
             return end(now, QStringLiteral("That helped in part. Still wrong: %1").arg(sentences(look.problems, true)));
         case Verdict::DidntHelp:

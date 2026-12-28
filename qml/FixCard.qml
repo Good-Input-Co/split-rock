@@ -18,12 +18,12 @@ HelperPage {
     readonly property bool helped: card.verdict === "helped" || card.verdict === "ask"
 
     readonly property var signs: ({ sound: Icons.volume, network: Icons.wifi, bluetooth: Icons.bluetooth, printing: Icons.printer, screens: Icons.monitor,
-                                    desktop: Icons.appWindow, cards: Icons.cards, files: Icons.search, updates: Icons.refresh, apps: Icons.box, part: Icons.cog })
+                                    desktop: Icons.appWindow, cards: Icons.cards, files: Icons.search, updates: Icons.refresh, apps: Icons.box, part: Icons.cog, starts: Icons.power })
     readonly property var seenSigns: ({ volume: Icons.volume, output: Icons.monitor, system: Icons.sliders, service: Icons.sliders, adapter: Icons.microchip,
                                         internet: Icons.globe, bluetooth: Icons.bluetooth, printer: Icons.printer, waiting: Icons.file, screen: Icons.monitor,
                                         shell: Icons.appWindow, windows: Icons.layers, portal: Icons.folder, index: Icons.search, files: Icons.folder,
                                         cards: Icons.cards, fit: Icons.layers, clock: Icons.watch, lock: Icons.refresh, own: Icons.box, all: Icons.box,
-                                        version: Icons.box, before: Icons.history })
+                                        version: Icons.box, gone: Icons.power, before: Icons.history })
 
     headingName: "fixHeading"
     heading: card.job.heading
@@ -80,7 +80,8 @@ HelperPage {
     picture: FixPicture {
         clock: card.clock
         kinds: card.kinds.split(" ")
-        picked: card.stage === "home" ? "" : card.job.area
+        // What starts at sign-in is an app that is gone.
+        picked: card.stage === "home" ? "" : card.job.area === "starts" ? "apps" : card.job.area
         well: card.stage === "done" ? card.helped : (card.stage === "found" || card.stage === "next") && card.job.fine
         mending: card.stage === "running"
         hovered: card.hovered
@@ -220,8 +221,9 @@ HelperPage {
 
     Tile {
         objectName: "fixOthers"
-        visible: card.job.others.length > 0 && (card.stage === "found" || card.stage === "next" || card.stage === "undone" || (card.stage === "done" && !card.helped))
-        title: card.stage === "done" ? "Next to try" : "If that isn't it"
+        visible: card.job.others.length > 0 && (card.stage === "found" || card.stage === "next" || card.stage === "undone" || (card.stage === "done" && (!card.helped || card.job.area === "starts")))
+        // There, each is another thing that is gone, not another way.
+        title: card.job.area === "starts" ? "The others" : card.stage === "done" ? "Next to try" : "If that isn't it"
         TileGrid {
             least: 300
             Repeater {

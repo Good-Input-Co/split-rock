@@ -14,8 +14,8 @@ namespace splitrock {
 // Core's repairs of everyday faults (docs/REPAIRS.md): sound, Wi-Fi,
 // Bluetooth, printing, screens, the desktop, and one part of the system taken
 // back a version. A caller names a repair and nothing else of its own: the only
-// words a repair takes are a package and a version, for the two that need
-// them, and both must be ones the look gave. No command, path or setting comes
+// words a repair takes are a package and a version, or the name of an entry that
+// starts at sign-in, and each must be one the look gave. No command, path or setting comes
 // from the caller.
 //
 // Each repair is looked at first, made once the person has said yes, and
@@ -46,7 +46,8 @@ public:
         bool admin = false;
         // It takes a restore point first, where the computer takes them.
         bool point = false;
-        // The names it takes: 0, 1 (a package) or 2 (and its version).
+        // The names it takes: 0, 1 (a package, or an entry of starts) or 2
+        // (a package and its version).
         int names = 0;
         // How long what it mends may take to come back, in seconds.
         int settle = 6;
@@ -137,7 +138,8 @@ public:
     // By its id, or nullptr.
     static const Repair *find(const QString &id);
     // sound, network, bluetooth, printing, screens, desktop, files, cards,
-    // updates and apps; and part, which needs a package's name.
+    // updates, apps and starts (what starts at sign-in); and part, which needs
+    // a package's name.
     static QStringList areas();
 
     bool busy() const override;
@@ -191,6 +193,8 @@ public:
     // Whether every one is a setting of a screen and nothing else. They come
     // partly from the desktop's own words and end in a command line.
     static bool onlyScreenSettings(const QStringList &settings);
+    // The look with only what a repair of one named thing is judged by.
+    static Look only(const Look &look, const QString &repair, const QStringList &names);
     static Verdict verdict(const Look &before, const Look &after);
 
 private:
