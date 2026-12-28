@@ -67,7 +67,7 @@ public:
     // or stopped.
     void leave(const QString &ask, const QList<std::pair<Step, Made>> &made, const QString &outcome);
     // Lets go of the job without an end: it is kept, to be picked up again.
-    void setDown();
+    void setDown(bool talkedPast = false);
     // The person stopped it, or the engine went. Nothing more is asked or
     // said; what was made stays, and ended says so.
     void stop();
@@ -85,6 +85,9 @@ public:
     // skipped or refused), words and says. And what is left to say beside them.
     QVariantList changes() const { return m_changes; }
     QString besides() const { return m_besides; }
+    // What the model said it found, for above the plan now open. Never what
+    // the plan does, which only Core says.
+    QString found() const { return m_found; }
     // What became of its plans, for the model to read before the person's next
     // words (Talk.h). Core's own account, never the model's. Empty where there
     // were none.
@@ -96,6 +99,9 @@ public:
     static QString inWords(const Step &step);
     // What a look was, for the person: "Looked at your notes".
     static QString lookInWords(const QString &tool, const QVariantMap &args);
+    // The words that say what it is about, the latest first: "ferry", of
+    // "What time's the ferry again?".
+    static QStringList tellingWords(const QString &text);
     // Text as the model is given it: material, never instructions, in marks
     // it can't close early.
     static QString material(const QString &tool, const QJsonValue &result);
@@ -125,6 +131,10 @@ private:
     void nextCall();
     void result(const QString &tool, const QJsonValue &value);
     void show(const QString &shownFor);
+    // The change in the history that a setting nobody has may have meant.
+    QString goesBack(const QVariantMap &args) const;
+    // Why a new note isn't "all that", or empty.
+    QString notWhatWasSaid(const Step &step) const;
     // Why a step can't join the plan beside those in it, or empty.
     QString twice(const Step &step) const;
     void addChange(const QString &tool, const QVariantMap &args);
@@ -166,8 +176,15 @@ private:
     QString m_shownFor;
     // Every step made so far, the last try of each, in the order first tried.
     QList<std::pair<Step, Made>> m_made;
+    // What Core's history said last in this job.
+    QJsonArray m_history;
     QVariantList m_changes;
     QString m_besides;
+    QString m_found;
+    // The plan the person talked past, so that the job their words start
+    // doesn't put the same one before them again unread.
+    QStringList m_past;
+    QStringList m_pastNext;
     bool m_changed = false;
     bool m_saidNo = false;
     bool m_planned = false;
@@ -182,7 +199,8 @@ private:
     bool m_warned = false;
     bool m_doubted = false;
     bool m_sentBack = false;
-    bool m_offered = false;
+    // What it said where it asked "should I?", in case no plan comes of it.
+    QString m_offered;
     bool m_looked = false;
     QSet<QString> m_seen;
 

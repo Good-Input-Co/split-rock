@@ -7,6 +7,11 @@
 
 namespace splitrock::agent {
 
+// The person's words to an open plan, where they are nothing but an answer to
+// it: "okay, thanks" leaves it, and "yes" is not the yes, which is the tap.
+enum class Reply { Neither, Leaves, Agrees };
+Reply replyIn(const QString &words);
+
 // The conversation, beside the jobs it asks for (docs/AGENT.md, The
 // conversation): what the person said, what they read in answer, and Core's own
 // note of what became of any plan. A job stays the unit of work, with its own
@@ -48,6 +53,8 @@ public:
     // The person's words as the model reads them, after Core's note of what
     // became of the last answer.
     QString next(const QString &words) const;
+    // Everything said and heard, a line for each.
+    QString whole() const;
     // The person's own last words, and these.
     QString lately(const QString &words) const;
 

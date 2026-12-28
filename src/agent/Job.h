@@ -43,6 +43,10 @@ public:
     // job of their own, with this in the conversation. Empty where no plan
     // waits that can be let go.
     std::optional<Talk::Exchange> setAside(uint id);
+    // Words to an open plan that are only an answer to it: leaving it is a no,
+    // and agreeing shows the plan again, since the yes is the tap. False where
+    // they are something else, for the model to hear.
+    bool heard(uint id, const QString &words);
     // Where the person's own jobs are written down; none are without it.
     void keepIn(const KeptJobs *kept) { m_store = kept; }
     // Writes the job down while the engine is still being started for it, and
@@ -122,7 +126,7 @@ private:
     void save();
     void checkNext(qsizetype at);
     void showLeft();
-    void present();
+    void present(const QString &says = {});
     void letGo();
     bool leftSome() const { return m_kept.steps.size() > m_from; }
     Settled settled() const;

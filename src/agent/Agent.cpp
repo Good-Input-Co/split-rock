@@ -137,6 +137,8 @@ uint Agent::say(const QString &words, const QString &by, const QString &through)
     if (by.isEmpty() || by != m_talksWith || !through.isEmpty())
         return start(words, by, through);
     if (const uint id = m_job.current(); mine(id, by)) {
+        if (m_job.heard(id, words))
+            return id;
         if (const std::optional<Talk::Exchange> aside = m_job.setAside(id))
             m_talk.add(*aside);
     }

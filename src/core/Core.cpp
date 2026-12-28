@@ -968,6 +968,8 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
                {"restore", "restore point", "restore points", "snapshot", "go back", "system restore"}),
+        action("talk", "Talk it through", "Core asks, plans, and does it on your yes", "dialog-messages", false,
+               {"talk", "talk it through", "ask core", "do it for me", "help me"}),
     };
     return listed;
 }
@@ -1078,8 +1080,14 @@ bool Core::openAction(const QString &id, const QString &query)
         QString asked = query.trimmed();
         if (isWindowsInstaller(asked) && !programName(asked).isEmpty())
             asked = programName(asked);
+        // Found by its own name, there is nothing to ask yet.
+        if (id == QLatin1String("talk")) {
+            const QStringList names = action.value(QStringLiteral("keywords")).toStringList();
+            if (std::any_of(names.cbegin(), names.cend(), [&asked](const QString &name) { return name.startsWith(asked, Qt::CaseInsensitive); }))
+                asked.clear();
+        }
         if (m_hooks.openCard)
-            m_hooks.openCard(id, id == QLatin1String("install") ? asked : QString());
+            m_hooks.openCard(id, id == QLatin1String("install") || id == QLatin1String("talk") ? asked : QString());
         return true;
     }
     return false;

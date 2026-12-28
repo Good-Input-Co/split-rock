@@ -93,6 +93,7 @@ void Client::clear()
     m_id = 0;
     m_looks.clear();
     m_steps.clear();
+    m_found.clear();
     m_result.clear();
     m_plan.clear();
     m_before = 0;
@@ -132,7 +133,7 @@ void Client::remember()
             each = step;
         }
     }
-    const QString said = m_result.value(steps.isEmpty() ? QStringLiteral("text") : QStringLiteral("besides")).toString();
+    const QString said = m_phase == QLatin1String("plan") ? m_found : m_result.value(steps.isEmpty() ? QStringLiteral("text") : QStringLiteral("besides")).toString();
     m_earlier.append(QVariantMap{{QStringLiteral("words"), m_words}, {QStringLiteral("says"), said}, {QStringLiteral("steps"), steps}});
 }
 
@@ -258,6 +259,7 @@ void Client::onPlanned(uint id, const QVariantMap &given)
     const QVariantList before = plan.value(QStringLiteral("before")).toList();
     m_before = int(before.size());
     m_steps = before + plan.value(QStringLiteral("steps")).toList();
+    m_found = plan.value(QStringLiteral("found")).toString();
     m_cutOff = plan.value(QStringLiteral("cutOff")).toBool();
     m_kept = plan.value(QStringLiteral("kept")).toBool();
     setPhase(QStringLiteral("plan"));

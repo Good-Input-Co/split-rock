@@ -561,6 +561,21 @@ private Q_SLOTS:
     // From the Mini's soak, round one: what a buyer met that the desk now
     // puts right.
 
+    // Several ways to solve it, never a wall of them.
+    void everyWayOn()
+    {
+        const QString space = QStringLiteral("space"), tidy = QStringLiteral("tidy"), apps = QStringLiteral("apps"), changes = QStringLiteral("changes"),
+                      health = QStringLiteral("health"), restore = QStringLiteral("restore"), install = QStringLiteral("install"), update = QStringLiteral("update");
+        QCOMPARE(waysOn(QStringLiteral("my disk is full"), {space}), (QStringList{space, tidy, apps}));
+        QCOMPARE(waysOn(QStringLiteral("no sound since the update"), {health}), (QStringList{health, changes}));
+        QCOMPARE(waysOn(QStringLiteral("it worked yesterday"), {}), (QStringList{changes, health}));
+        QCOMPARE(waysOn(QStringLiteral("my wifi won\u2019t connect"), {}), (QStringList{changes, health}));
+        QCOMPARE(waysOn(QStringLiteral("the update broke my desktop, go back to before"), {restore}), (QStringList{restore, changes, health}));
+        QCOMPARE(waysOn(QStringLiteral("update everything"), {update}), QStringList{update});
+        QCOMPARE(waysOn(QStringLiteral("install krita"), {install}), QStringList{install});
+        QCOMPARE(waysOn(QStringLiteral("how do I take a screenshot"), {}), QStringList());
+    }
+
     // An answer names the Helper that fits under it, and the words point to it.
     void answersCarryTheHelperThatFits()
     {

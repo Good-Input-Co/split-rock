@@ -95,10 +95,13 @@ int trial(const QUrl &server)
         QElapsedTimer clock;
         QObject::connect(&job, &Job::planned, &loop, [&](uint id, const QVariantMap &plan) {
             say({{QStringLiteral("want"), QStringLiteral("yes")},
+                 {QStringLiteral("found"), plan.value(QStringLiteral("found")).toString()},
                  {QStringLiteral("steps"), QJsonArray::fromVariantList(plan.value(QStringLiteral("steps")).toList())}});
             const QJsonObject heard = hear().value_or(QJsonObject());
             // The person answered it by saying something else.
             if (const QString says = heard.value(QStringLiteral("says")).toString(); !says.isEmpty()) {
+                if (job.heard(id, says))
+                    return;
                 QTimer::singleShot(0, &job, [&, id, says] {
                     if (const std::optional<Talk::Exchange> aside = job.setAside(id))
                         talk.add(*aside);

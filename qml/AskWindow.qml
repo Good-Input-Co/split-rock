@@ -272,6 +272,19 @@ Window {
                 }
             }
 
+            // What Core found, before what it would do about it.
+            Text {
+                objectName: "ask-found"
+                visible: askWindow.phase === "plan" && job.found !== ""
+                width: frame.innerWidth
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: job.found
+                color: theme.text
+                font.pixelSize: 15
+                lineHeight: 1.35
+            }
+
             // Each step, as it will be made and as it goes.
             Column {
                 visible: askWindow.phase === "plan" || askWindow.phase === "making"

@@ -113,7 +113,7 @@ private Q_SLOTS:
         QCOMPARE(result.value(QStringLiteral("text")).toString(), said);
         QCOMPARE(result.value(QStringLiteral("who")).toString(), QStringLiteral("computer"));
         QCOMPARE(result.value(QStringLiteral("routed")).toString(), QStringLiteral("answer"));
-        QVERIFY(result.value(QStringLiteral("helpers")).toStringList().isEmpty());
+        QCOMPARE(result.value(QStringLiteral("helpers")).toStringList(), QStringList{QStringLiteral("talk")});
         QVERIFY(!result.value(QStringLiteral("handOff")).toBool());
     }
 
@@ -135,8 +135,14 @@ private Q_SLOTS:
         const QString full = QStringLiteral("My disk is nearly full");
         f.pretend.routes.insert(full, route(QStringLiteral("change"), QStringLiteral("space")));
         const QVariantMap result = f.answer(full);
-        QCOMPARE(result.value(QStringLiteral("helpers")).toStringList(), QStringList{QStringLiteral("space")});
+        // The one named first, the others that fit, and the conversation last.
+        QCOMPARE(result.value(QStringLiteral("helpers")).toStringList(),
+                 (QStringList{QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("apps"), QStringLiteral("talk")}));
         QVERIFY(result.value(QStringLiteral("text")).toString().startsWith(QStringLiteral("Free up space can help")));
+        // An answer that is only words still goes on.
+        QCOMPARE(f.answer(QStringLiteral("What is KDE?")).value(QStringLiteral("helpers")).toStringList(), QStringList{QStringLiteral("talk")});
+        // What the safety check answers does not.
+        QVERIFY(f.answer(QStringLiteral("Microsoft called and wants me to buy gift cards to fix my computer")).value(QStringLiteral("helpers")).toStringList().isEmpty());
         QCOMPARE(result.value(QStringLiteral("routed")).toString(), QStringLiteral("card:space"));
     }
 

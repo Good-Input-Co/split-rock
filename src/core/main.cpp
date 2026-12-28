@@ -594,9 +594,11 @@ int main(int argc, char **argv)
 
     const QString drive = parser.isSet(driveOption) ? parser.value(driveOption) : QDir::homePath();
     const auto openCard = [](const QString &card, const QString &query) {
-        QStringList arguments{QStringLiteral("--card"), card};
+        // The conversation is a window of its own, and goes on from the words.
+        const bool talk = card == QLatin1String("talk");
+        QStringList arguments = talk ? QStringList{QStringLiteral("--ask")} : QStringList{QStringLiteral("--card"), card};
         if (!query.isEmpty())
-            arguments << QStringLiteral("--query") << query;
+            arguments << (talk ? QStringLiteral("--question") : QStringLiteral("--query")) << query;
         QProcess::startDetached(splitRockProgram(), arguments);
     };
 

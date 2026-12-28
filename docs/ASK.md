@@ -93,7 +93,12 @@ and A question about this computer is answered, not refused):
    `No card:` says there is nothing to change, such as no failed service, and
    the ask is answered in words without a card being asked for. A card that fails either is never
    shown; the ask is answered in words instead.
-6. A Helper is named by its id, and goes under the answer.
+6. A Helper is named by its id, and goes under the answer. An answer is never
+   the end: `helpers` lists every Helper that is a way on from it, three at
+   most, the one it named first (`waysOn` in `src/desk/FrontDesk.cpp`), so a
+   person picks how to solve it. `talk`, Talk it through, comes last: it opens
+   the conversation with Core (`AGENT.md`) on the same words, and that is what
+   keeps going. A question the safety check answered lists nothing.
 7. Where the person's apps describe tools (`BROKER.md`, Tools), the model
    may sort an ask as `tools`: something to find, read or keep in one of
    their own apps, such as Notes. An ask that names one of those apps goes

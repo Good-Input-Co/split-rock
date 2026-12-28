@@ -49,6 +49,9 @@ public:
 private:
     using Answer = std::function<void(const QVariant &value, const QString &problem)>;
     void call(const char *where, const QString &method, const QVariantList &arguments, const Answer &answer);
+    // Notes finds only the very words it is given, so a whole question is
+    // looked for by the words that say what it is about.
+    void findNotes(const QString &words, const std::function<void(const QJsonValue &)> &done);
     void notes(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done);
     void helperLook(const QStringList &arguments, const std::function<void(const QByteArray &)> &done);
     void history(const std::function<void(const QVariantList &)> &done);

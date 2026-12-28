@@ -110,6 +110,10 @@ QJsonObject withSkillsOwnUndo(const QJsonObject &card, const QString &skillText)
 // or empty. It needs no model, so it answers before the model is downloaded.
 QString helperFor(const QString &question, const QList<std::pair<QString, QString>> &cards);
 
+// Every Helper that is a way on from an answer, the ones it named first: a
+// person picks how they want to solve it. At most three.
+QStringList waysOn(const QString &question, const QStringList &named);
+
 // The Helper that is itself the answer to a plain "how do I" ask, such as
 // "how do I update my computer" or "how do I uninstall an app", among those
 // offered, or empty. Steps in words would only send the person past it.

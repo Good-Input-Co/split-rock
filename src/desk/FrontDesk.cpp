@@ -175,6 +175,38 @@ QString helperFor(const QString &question, const QList<std::pair<QString, QStrin
     return {};
 }
 
+QStringList waysOn(const QString &question, const QStringList &named)
+{
+    static const auto pattern = [](const char *words) {
+        return QRegularExpression(QString::fromLatin1(words), QRegularExpression::CaseInsensitiveOption);
+    };
+    // Something went wrong, or isn't as it was.
+    static const QRegularExpression wrong = pattern(
+        "\\b(broken?|broke|wrong|weird|strange|odd|stopped|crash\\w*|freez\\w*|frozen|fail\\w*|gone|missing|slow\\w*|hot|loud)\\b|"
+        "\\b(won|doesn|isn|can|don|didn)['\\x{2019}]?t\\b|\\bnot (work|respond|connect|show)\\w*|\\bkeeps \\w+ing\\b|"
+        "\\b(since|after) (the |an |that |my |last )?(update|yesterday|restart|night)|\\bworked (yesterday|before)\\b");
+    QStringList ways = named;
+    const auto add = [&ways](std::initializer_list<const char *> more) {
+        for (const char *way : more) {
+            if (!ways.contains(QLatin1String(way)))
+                ways.append(QLatin1String(way));
+        }
+    };
+    const QString first = named.value(0);
+    if (first == QLatin1String("space"))
+        add({"tidy", "apps"});
+    else if (first == QLatin1String("tidy"))
+        add({"space"});
+    else if (first == QLatin1String("restore"))
+        add({"changes"});
+    else if (first == QLatin1String("changes"))
+        add({"restore"});
+    if (first != QLatin1String("space") && first != QLatin1String("tidy") && first != QLatin1String("install") && wrong.match(question).hasMatch())
+        add({"changes", "health"});
+    // Rows to choose from, not a list to read.
+    return ways.mid(0, std::max<qsizetype>(3, named.size()));
+}
+
 QString helperIsTheHow(const QString &question, const QList<std::pair<QString, QString>> &cards)
 {
     static const QString how = QStringLiteral("^\\s*(please\\s+)?(how (do|can|should|would) i|how to|help me|i want to|"

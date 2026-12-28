@@ -323,7 +323,7 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
     return {p, {}, {}, was, {}, {}, {}, choices};
 }
 
-Changes::Worked Changes::move(const QString &fromWords, const QString &match, const QString &toWords) const
+Changes::Worked Changes::move(const QString &fromWords, const QString &match, const QString &toWords, const QString &but) const
 {
     const auto refuse = [](const QString &why) { return Worked{{}, why, {}, {}, {}, {}, {}, {}}; };
     QString problem;
@@ -339,13 +339,35 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
                                   QRegularExpression::CaseInsensitiveOption);
     // A download still coming in is left to finish.
     static const QStringList unfinished{QStringLiteral("part"), QStringLiteral("crdownload"), QStringLiteral("tmp")};
-    QStringList names, taken;
+    const QStringList all = QDir(from).entryList(QDir::Files | QDir::NoSymLinks, QDir::Name);
+    QSet<QString> stays;
+    // A name may have a comma in it.
+    const QStringList buts = all.contains(but, Qt::CaseInsensitive) ? QStringList{but} : but.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString &each : buts) {
+        const QString one = each.trimmed();
+        if (one.isEmpty())
+            continue;
+        const QRegularExpression these(QRegularExpression::wildcardToRegularExpression(one), QRegularExpression::CaseInsensitiveOption);
+        const qsizetype before = stays.size();
+        for (const QString &name : all) {
+            if (these.match(name).hasMatch() || name.contains(one, Qt::CaseInsensitive))
+                stays.insert(name);
+        }
+        // Never moved on a slip of the name.
+        if (stays.size() == before)
+            return refuse(QStringLiteral("Nothing in %1 fits %2, to be left there. Say its name as files_list gives it.").arg(said(from), one.left(80)));
+    }
+    QStringList names, taken, left;
     int unreadable = 0;
-    for (const QString &name : QDir(from).entryList(QDir::Files | QDir::NoSymLinks, QDir::Name)) {
+    for (const QString &name : all) {
         if (!fits.match(name).hasMatch() || unfinished.contains(QFileInfo(name).suffix().toLower()))
             continue;
         if (!readsPlainly(name)) {
             ++unreadable;
+            continue;
+        }
+        if (stays.contains(name)) {
+            left.append(name);
             continue;
         }
         const QFileInfo there(to + QLatin1Char('/') + name);
@@ -380,6 +402,8 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
     p.what += QStringLiteral(", from ") + said(from) + QStringLiteral(" to ") + said(to);
     if (!makes.isEmpty())
         p.what += QStringLiteral(", a new folder");
+    if (!left.isEmpty())
+        p.what += QStringLiteral(". Left where %1: ").arg(left.size() == 1 ? QStringLiteral("it is") : QStringLiteral("they are")) + listed(left);
     if (!taken.isEmpty())
         p.what += QStringLiteral(". Left where they are, since ") + said(to) + QStringLiteral(" has files by those names: ") + listed(taken);
     if (unreadable > 0)
@@ -404,7 +428,7 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
         "rm -f -- \"$1\" && return 0; rm -f -- \"$2\"; return 1; fi; rm -f -- \"$3\"; return 1; ); ");
     QString back = move + QStringLiteral("left=0; back() { if [ -f \"$2\" ]; then move \"$2\" \"$1\" \"$3\" || left=1; "
                                   "elif [ ! -f \"$1\" ]; then echo \"Not there any more: $2\"; left=1; fi; }; ");
-    QStringList all;
+    QStringList each;
     for (const QString &name : std::as_const(names)) {
         const QString was = quoted(from + QLatin1Char('/') + name);
         const QString now = quoted(to + QLatin1Char('/') + name);
@@ -413,7 +437,7 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
         p.halves << there << here;
         go << QStringLiteral("move ") + was + QLatin1Char(' ') + now + QLatin1Char(' ') + quoted(there);
         back += QStringLiteral("back ") + was + QLatin1Char(' ') + now + QLatin1Char(' ') + quoted(here) + QStringLiteral("; ");
-        all << quoted(name);
+        each << quoted(name);
     }
     // Only folders the move made, and only while they are empty.
     for (auto it = makes.crbegin(); it != makes.crend(); ++it)
@@ -421,7 +445,7 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
     // The last word keeps the shell from becoming the last file's own.
     p.command = move + go.join(QStringLiteral(" && ")) + QStringLiteral(" && true");
     p.undo = back + QStringLiteral("[ $left = 0 ]");
-    p.check = QStringLiteral("n=0; for f in ") + all.join(QLatin1Char(' ')) + QStringLiteral("; do [ -f ") + quoted(to)
+    p.check = QStringLiteral("n=0; for f in ") + each.join(QLatin1Char(' ')) + QStringLiteral("; do [ -f ") + quoted(to)
         + QStringLiteral("/\"$f\" ] && n=$((n+1)); done; echo \"$n of %1 are there\"").arg(names.size());
     const QString stood = from + QLatin1Char('\0') + to + QLatin1Char('\0') + names.join(QLatin1Char('\0'));
     return {p, {}, {}, QString::fromLatin1(QCryptographicHash::hash(stood.toUtf8(), QCryptographicHash::Sha256).toHex()),

@@ -78,13 +78,27 @@ one plan and one yes, written down and picked up as before.
 - **It can ask back.** Where a wrong guess would matter it looks, then asks one
   short question (`ask_person`). The job ends there with the outcome `asked`,
   and nothing waits. The answer starts the next job, with the question in mind.
-  "Should I?" is not such a question: a yes in words is to nothing in
-  particular, so it is sent back once to become a plan.
+  "Should I?" is not such a question, nor is "I can put that back": a yes in
+  words is to nothing in particular, so it is sent back once to become a plan.
+  Where none comes of it, the person gets those first words.
+- **It doesn't go in circles.** The same look twice in a job is turned down,
+  with what to do instead, until something has been changed. A setting Core
+  has no such name for, but What changed does, is answered with the change to
+  put back.
 - **A plan can be changed by talking.** Words sent while a plan is open are
   neither a yes nor a no. That plan is let go with nothing made, and its token
   is worth nothing from then on. The next plan is shown whole and needs a yes of
   its own. "Not the invoice" is held to: a move that still takes a file the
-  person said to leave goes back to the model once.
+  person said to leave goes back to the model once, and so does the very plan
+  they talked past.
+- **An answer in words is known for one.** "Okay, thanks" or "never mind" to an
+  open plan is a no. "Yes" shows the plan again with "Tap Do it, and I will.":
+  the yes is only ever the tap. Core tells these itself (`replyIn` in
+  `src/agent/Talk.cpp`), and only where the whole message is nothing else.
+- **What was found stands above the plan**, in up to three sentences of the
+  model's: "The biggest is lake-photos.zip, 2 GB. I can't tell if you still
+  need it." A sentence that says something is done, what a yes will do, how
+  safe it is or where to tap is left out. The rows beneath are Core's.
 - **What was made stays Core's to say.** Beside a plan that was made in full the
   model may add up to two short sentences, such as "There you go. Better?".
   Every word in them has to be small talk from a short list, or already in
@@ -112,17 +126,25 @@ in the window as it happens.
 | Layouts | The saved layouts' names and apps |
 
 Core looks at the first two, and for notes with the person's own words in
-them, before the model is asked anything.
+them, before the model is asked anything. A note that is about what was asked,
+by more than a common word, is read whole. Notes finds only the very words it
+is given, so Core looks for the whole question and then for the words that say
+what it is about (`tellingWords`). Further on in
+a conversation what it saw of the computer stands ahead of all that was said,
+so that "put all that in a note" isn't the computer.
 
 ## What it may put in a plan
 
 | Step | What it does | Put back |
 | --- | --- | --- |
 | A setting | Light or dark, the pointer's look and size, what opens at sign-in, the power profile | From the window, or What changed |
-| Moving files | By name or pattern, up to 100, between the person's own folders. Never replaces a file, and never renames one | The same |
+| Moving files | By name or pattern, leaving out those named, up to 100, between the person's own folders. Never replaces a file, and never renames one | The same |
 | A new note | Shown whole in the plan | In Notes |
 | Putting back an earlier change | One Core made, as the person, or a setting it found changed, through its own `PutBack` (`CORE.md`). One that needs a password goes back from What changed | The same |
 | Opening a layout, or a Helper | Installing, removing, updating and clearing space stay with the Helpers, each with its own yes | |
+
+The model reads what a look found as plain lines, never as JSON, and the
+person's words after them: a small model answers what it read last.
 
 The list is `src/agent/tools.json`, built into the program, so no file on the
 computer can add to it. A name or a value that isn't on it, or that this
@@ -207,7 +229,9 @@ things back work as ever. Ask answers with the same model.
 
 ## The window
 
-`split-rock --ask` opens Ask Core, with or without Shuffle. With `--question`
+`split-rock --ask` opens Ask Core, with or without Shuffle. So does Talk it
+through, the last row under an answer from Ask (`ASK.md`) and a Helper of its
+own in Search, with the words typed there. With `--question`
 the words are asked at once. It goes from the words to the looks, the plan with
 Do it and Not now, each step as it is made, and how it went with Put back. What
 was said before stays above it to read. The field stays while a plan is open.

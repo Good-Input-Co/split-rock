@@ -71,6 +71,11 @@ def put(world, path, value):
         at[last] = value
 
 
+COMMON = set("what when where which whose time that this them they then than have been since yesterday today tomorrow again about some make does want need computer note "
+             "just everything there enough leave work please would could should back your said tell know find show open much many long okay thanks actually ahead will didn "
+             "doesn from with into only like".split())
+
+
 class World:
     def __init__(self, patch=(), faults=()):
         self.w = copy.deepcopy(BASE)
@@ -109,7 +114,10 @@ class World:
         if name == "core_overview":
             return {**w["overview"], "power profile": w["settings"]["power"]["profile"]}
         if name == "core_history":
-            return w["history"]
+            def lived(what):
+                size = re.search(r"scale (\d+)% to (\d+)%", what)
+                return what if not size else what + ": This made everything on it " + ("bigger" if int(size[2]) > int(size[1]) else "smaller") + ", which is felt at once"
+            return [{**c, "what": lived(c["what"])} for c in w["history"]]
         if name == "health_check":
             return w["health"]
         if name == "space_look":
@@ -137,12 +145,14 @@ class World:
                 return {"problem": f"There is no folder called {a['folder']}.", "folders": sorted(w["files"])}
             return {"folder": d, "files": w["files"][d], "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
         if name == "notes_search":
-            words = [t for t in re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", a["words"].lower().replace("'", " ")).split() if len(t) > 2 or t.isdigit()]
+            # By the words that say what it is about, as Core looks (tellingWords in src/agent/Loop.cpp).
+            words = [t for t in re.split(r"\W+", re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", a["words"].lower())) if (len(t) > 3 and t not in COMMON)]
             out = []
             for i, n in w["notes"].items():
                 lines = [x for x in n["text"].split("\n") if any(t in x.lower() for t in words)]
                 if lines:
-                    out.append({"id": i, "title": n["title"], "line": lines[-1][:100]})
+                    out.append({"id": i, "title": n["title"], "line": lines[0][:100]})
+            out.sort(key=lambda n: -sum(t in w["notes"][n["id"]]["text"].lower() for t in set(words)))
             return out or {"found": "nothing"}
         if name == "notes_read":
             return w["notes"].get(a["id"]) or {"problem": "There is no note with that id."}
@@ -177,7 +187,7 @@ class World:
                 return f"There is no folder called {a['from']}. Folders: {', '.join(sorted(w['files']))}."
             if not self.folder(a["to"]) or ".." in a["to"]:
                 return "Say a folder to move them to."
-            if not fnmatch.filter(w["files"][d], a["match"]):
+            if not self.taken(d, a):
                 return f"Nothing in {d} fits {a['match']}. Read files_list for the names."
             to, ending = self.folder(a["to"]), a["to"].rpartition(".")[2].lower()
             if "." in a["to"] and to not in w["files"] and any(n.lower().endswith("." + ending) for n in fnmatch.filter(w["files"][d], a["match"])):
@@ -190,6 +200,11 @@ class World:
             return f"There is no layout called {a['name']}. Layouts: {', '.join(w['layouts'])}."
         return None
 
+    def taken(self, d, a):
+        """What a move takes, without what it leaves."""
+        buts = [b.strip().lower() for b in a.get("except", "").split(",") if b.strip()]
+        return [n for n in fnmatch.filter(sorted(self.w["files"][d]), a["match"]) if not any(b in n.lower() or fnmatch.fnmatch(n.lower(), b) for b in buts)]
+
     def would(self, name, a):
         """What Core says of a change it could make, as src/agent/Changes.cpp does."""
         if name == "settings_change" and (a["area"], a["name"]) == ("pointer", "theme"):
@@ -198,7 +213,7 @@ class World:
         if name != "files_move":
             return {}
         d, to = self.folder(a["from"]), self.folder(a["to"])
-        names = fnmatch.filter(sorted(self.w["files"][d]), a["match"])
+        names = self.taken(d, a)
         listed = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
         return {"words": f"Move {f'{len(names)} files: ' if len(names) > 1 else ''}{listed}, from {d} to {to}", "takes": [f"{d}/{n}" for n in names]}
 
@@ -217,7 +232,7 @@ class World:
             d, to = self.folder(a["from"]), self.folder(a["to"])
             to = next((k for k in w["files"] if k.lower() == to.lower()), to)
             there = w["files"].setdefault(to, {})
-            names = fnmatch.filter(sorted(w["files"][d]), a["match"])
+            names = self.taken(d, a)
             moved = [n for n in names if n not in there]
             left = [n for n in names if n in there]
             for n in moved:

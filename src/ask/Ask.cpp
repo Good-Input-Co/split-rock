@@ -532,6 +532,18 @@ void Ask::finish(QVariantMap result)
     if (!result.contains(QStringLiteral("text")))
         result.insert(QStringLiteral("text"), m_said.trimmed());
     result.insert(QStringLiteral("routed"), m_routed);
+    // An answer isn't the end: every Helper that fits it, and last of all the
+    // conversation with Core, which goes on from the same words.
+    static const QStringList goesOn{QStringLiteral("answer"), QStringLiteral("card:"), QStringLiteral("skill:"),
+                                    QStringLiteral("tools"), QStringLiteral("handoff:")};
+    const bool answers = std::any_of(goesOn.cbegin(), goesOn.cend(), [this](const QString &how) { return m_routed.startsWith(how); });
+    const auto isTrue = [&result](const char *key) { return result.value(QLatin1String(key)).toBool(); };
+    if (answers && !isTrue("cancelled") && !isTrue("codexOnly") && !isTrue("needsModel") && result.value(QStringLiteral("problem")).toString().isEmpty()) {
+        m_helpers = desk::waysOn(m_question, m_helpers);
+        // The conversation needs a model here, as the answer did.
+        if (!m_setup.server.isEmpty() || !m_model->answersWith().isEmpty())
+            m_helpers.append(QStringLiteral("talk"));
+    }
     result.insert(QStringLiteral("helpers"), m_helpers);
     result.insert(QStringLiteral("query"), m_query);
     result.insert(QStringLiteral("doIt"),

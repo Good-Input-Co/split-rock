@@ -55,7 +55,9 @@ public:
     QVariantMap files(const QString &folder) const;
 
     Worked setting(const QString &area, const QString &name, const QString &value) const;
-    Worked move(const QString &from, const QString &match, const QString &to) const;
+    // but names files to leave, by name, pattern or a word in the name, with a
+    // comma between two.
+    Worked move(const QString &from, const QString &match, const QString &to, const QString &but = {}) const;
 
     static constexpr int MostFiles = 100;
     static constexpr int NamesInWords = 6;

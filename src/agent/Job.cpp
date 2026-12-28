@@ -161,10 +161,29 @@ std::optional<Talk::Exchange> Job::setAside(uint id)
     // may be made already.
     if (id == 0 || id != m_current || m_token.isEmpty() || m_making || m_pickedUp)
         return std::nullopt;
-    const Talk::Exchange told{m_ask, {}, m_loop.note()};
-    m_loop.setDown();
+    const Talk::Exchange told{m_ask, m_loop.found(), m_loop.note()};
+    m_loop.setDown(true);
     forget();
     return told;
+}
+
+bool Job::heard(uint id, const QString &words)
+{
+    if (id == 0 || id != m_current || m_token.isEmpty() || m_making || m_pickedUp)
+        return false;
+    const Reply reply = replyIn(words);
+    if (reply == Reply::Neither)
+        return false;
+    // After the caller has its number.
+    QMetaObject::invokeMethod(this, [this, id, reply, token = m_token] {
+        if (id != m_current || token != m_token || m_making)
+            return;
+        if (reply == Reply::Leaves)
+            no(id, token);
+        else
+            present(QStringLiteral("Tap Do it, and I will."));
+    }, Qt::QueuedConnection);
+    return true;
 }
 
 QVariantMap Job::row(const KeptStep &step)
@@ -191,7 +210,7 @@ void Job::show(const QList<Step> &steps)
     present();
 }
 
-void Job::present()
+void Job::present(const QString &says)
 {
     m_kept.state = QStringLiteral("plan");
     save();
@@ -208,6 +227,8 @@ void Job::present()
     for (qsizetype i = 0; i < m_kept.steps.size(); ++i)
         (i < m_from ? before : shown).append(row(m_kept.steps.at(i)));
     QVariantMap plan{{QStringLiteral("token"), m_token}, {QStringLiteral("steps"), shown}, {QStringLiteral("kept"), m_keeping}};
+    if (const QString words = m_pickedUp ? QString() : says.isEmpty() ? m_loop.found() : says; !words.isEmpty())
+        plan.insert(QStringLiteral("found"), words);
     if (m_pickedUp) {
         // One the person had only closed the window on, unanswered, is the
         // plan it was.

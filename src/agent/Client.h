@@ -30,6 +30,8 @@ class Client : public QObject
     Q_PROPERTY(QStringList looks READ looks NOTIFY changed)
     // The plan before the person, or being made: words, kind, went and says.
     Q_PROPERTY(QVariantList steps READ steps NOTIFY changed)
+    // What the model says it found, for above the plan.
+    Q_PROPERTY(QString found READ found NOTIFY changed)
     // Whether the plan is what is left of a job that was cut off. steps then
     // begins with those that are settled.
     Q_PROPERTY(bool cutOff READ cutOff NOTIFY changed)
@@ -51,6 +53,7 @@ public:
     QString words() const { return m_words; }
     QStringList looks() const { return m_looks; }
     QVariantList steps() const { return m_steps; }
+    QString found() const { return m_found; }
     bool cutOff() const { return m_cutOff; }
     bool kept() const { return m_kept; }
     QVariantList earlier() const { return m_earlier; }
@@ -122,6 +125,7 @@ private:
     QStringList m_looks;
     QString m_plan;
     QVariantList m_steps;
+    QString m_found;
     // How many of the steps were settled before this plan.
     int m_before = 0;
     bool m_cutOff = false;

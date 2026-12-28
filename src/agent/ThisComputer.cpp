@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "agent/ThisComputer.h"
 
+#include "agent/Loop.h"
 #include "app/NeverWritten.h"
 #include "app/Notebook.h"
 #include "tools/Capabilities.h"
@@ -149,6 +150,64 @@ QString Eyes::areasSay() const
 void Eyes::call(const char *where, const QString &method, const QVariantList &arguments, const Answer &answer)
 {
     ask(this, m_setup.bus, qstrcmp(where, "core") == 0 ? CorePlace : BrokerPlace, method, arguments, 15000, answer);
+}
+
+void Eyes::findNotes(const QString &words, const std::function<void(const QJsonValue &)> &done)
+{
+    constexpr qsizetype MostTries = 5, MostNotes = 5;
+    struct Found {
+        QJsonObject note;
+        int hits = 0;
+    };
+    const auto tries = std::make_shared<QStringList>();
+    if (const QString whole = words.simplified(); !whole.isEmpty() && whole.size() <= 200)
+        tries->append(whole);
+    for (const QString &word : Loop::tellingWords(words)) {
+        if (tries->size() < MostTries && !tries->contains(word, Qt::CaseInsensitive))
+            tries->append(word);
+    }
+    const auto found = std::make_shared<QList<Found>>();
+    const auto next = std::make_shared<std::function<void(qsizetype)>>();
+    *next = [this, tries, found, next, done](qsizetype i) {
+        if (i >= tries->size()) {
+            // Those with more of the words first, and the newest of them.
+            std::stable_sort(found->begin(), found->end(), [](const Found &a, const Found &b) { return a.hits > b.hits; });
+            QJsonArray list;
+            for (const Found &each : found->mid(0, MostNotes))
+                list.append(each.note);
+            done(list);
+            QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
+            return;
+        }
+        notes(QStringLiteral("notes.search"), {{QStringLiteral("words"), tries->at(i)}}, [this, i, found, next, done](const QJsonValue &given) {
+            if (!given.isArray()) {
+                // Notes isn't answering, and won't for the next word.
+                done(given);
+                QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
+                return;
+            }
+            for (const QJsonValue &value : given.toArray()) {
+                const QJsonObject note = value.toObject();
+                const QJsonValue id = note.value(QStringLiteral("id"));
+                const auto same = std::find_if(found->begin(), found->end(), [&id](const Found &f) { return f.note.value(QStringLiteral("id")) == id; });
+                const QString line = note.value(QStringLiteral("excerpt")).toString();
+                if (same != found->end()) {
+                    ++same->hits;
+                    if (same->note.value(QStringLiteral("line")).toString().isEmpty() && !line.isEmpty())
+                        same->note.insert(QStringLiteral("line"), line);
+                    continue;
+                }
+                QJsonObject plain{{QStringLiteral("id"), id}, {QStringLiteral("title"), note.value(QStringLiteral("title"))}};
+                if (!line.isEmpty())
+                    plain.insert(QStringLiteral("line"), line);
+                if (const QString folder = note.value(QStringLiteral("folder")).toString(); !folder.isEmpty())
+                    plain.insert(QStringLiteral("folder"), folder);
+                found->append({plain, 1});
+            }
+            (*next)(i + 1);
+        });
+    };
+    (*next)(0);
 }
 
 void Eyes::notes(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done)
@@ -305,7 +364,12 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
             for (const QVariant &value : changes.mid(0, 30)) {
                 const QVariantMap change = value.toMap();
                 const QString action = change.value(QStringLiteral("action")).toString();
-                const QString detail = change.value(QStringLiteral("detail")).toString().left(160);
+                QString detail = change.value(QStringLiteral("detail")).toString().left(160);
+                // What it is like to live with, which is how a person says it.
+                static const QRegularExpression scale(QStringLiteral("\\bscale (\\d+)% to (\\d+)%"));
+                if (const auto size = scale.match(change.value(QStringLiteral("title")).toString() + QLatin1Char(' ') + detail); size.hasMatch())
+                    detail += (detail.isEmpty() ? QString() : QStringLiteral(". "))
+                        + (size.captured(2).toInt() > size.captured(1).toInt() ? QStringLiteral("This made everything on it bigger, which is felt at once") : QStringLiteral("This made everything on it smaller, which is felt at once"));
                 QJsonObject line{{QStringLiteral("id"), change.value(QStringLiteral("id")).toString()},
                                  {QStringLiteral("when"), change.value(QStringLiteral("day")).toString()},
                                  {QStringLiteral("what"), change.value(QStringLiteral("title")).toString()
@@ -322,7 +386,7 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
     } else if (tool == QLatin1String("apps_find")) {
         done(appsHere(args.value(QStringLiteral("words")).toString()));
     } else if (tool == QLatin1String("notes_search")) {
-        notes(QStringLiteral("notes.search"), {{QStringLiteral("words"), args.value(QStringLiteral("words"))}}, done);
+        findNotes(args.value(QStringLiteral("words")).toString(), done);
     } else if (tool == QLatin1String("notes_read")) {
         notes(QStringLiteral("notes.read"), {{QStringLiteral("id"), args.value(QStringLiteral("id"))}}, done);
     } else if (tool == QLatin1String("layouts_list")) {
@@ -382,7 +446,7 @@ void Eyes::would(const QString &tool, const QVariantMap &args, const std::functi
     const auto arg = [&args](const char *name) { return args.value(QLatin1String(name)).toString(); };
     if (tool == QLatin1String("settings_change") || tool == QLatin1String("files_move")) {
         const Changes::Worked worked = tool == QLatin1String("settings_change") ? m_changes.setting(arg("area"), arg("name"), arg("value"))
-                                                                                : m_changes.move(arg("from"), arg("match"), arg("to"));
+                                                                                : m_changes.move(arg("from"), arg("match"), arg("to"), arg("except"));
         if (!worked.change) {
             done({worked.refused, worked.already, {}});
             return;
@@ -531,7 +595,7 @@ void ThisComputersHands::make(const Step &step, const QString &asked, const Mark
         // Worked out again, now: exactly what the person saw, or nothing.
         const bool setting = step.tool == QLatin1String("settings_change");
         const Changes::Worked worked = setting ? m_eyes->changes().setting(arg("area"), arg("name"), arg("value"))
-                                               : m_eyes->changes().move(arg("from"), arg("match"), arg("to"));
+                                               : m_eyes->changes().move(arg("from"), arg("match"), arg("to"), arg("except"));
         if (!worked.already.isEmpty() && setting) {
             done({QStringLiteral("done"), QStringLiteral("It was already so by then."), {}});
             return;

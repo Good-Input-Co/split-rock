@@ -1752,6 +1752,18 @@ the yes, which anything that can write the file could then use; making a step
 again when in doubt; and keeping jobs other programs asked for, which would let
 a plan nobody in the window has seen wait there for a tap.
 
+## An answer from Ask leads on, more than one way
+
+An answer lists every Helper that fits it, three at most, and Talk it through
+last, which opens the conversation with Core on the same words. A person
+solves a problem the way they want to in that moment: a look by Core, undoing
+it themselves, or having it talked through. Ask used to
+name one Helper and stop there.
+
+Rejected: turning Ask itself into the conversation, since Search closes at a
+tap away and a plan needs a window that stays; a list of every Helper, which
+is what Search already is.
+
 ## Core holds a conversation, and each plan still needs its own yes
 
 The person can go on talking: "it" means what it meant, Core can ask one
@@ -1812,7 +1824,7 @@ decided this on 26 December.
 Rejected: shipping it on a reading of the terms, which could break people's
 sign-in later or put their accounts at risk.
 
-## Codex can be told to take over for an hour, and freed from Core's list by a button of its own
+## Codex can be told to take over for an hour, and a button of its own may give it full access
 
 Not built, and it waits for OpenAI's yes as the rule above does. Codex stays
 the last resort. But when the computer doesn't work and the person says "take
@@ -1838,15 +1850,17 @@ restart parts of the system can lift every limit above. A repair that isn't on
 the list can't be done at this level, and Codex says so. A step already being made, such as
 an update, is finished before Stop takes hold. A restart ends the takeover.
 
-A separate button lets Codex go beyond the list. The product owner decided this
-the same day: a frontier model kept to a list can't do its best work when the
+A separate button, Full access, lets Codex go beyond the list. The product owner
+asked for this the same day, then had doubts, so it is not settled: a frontier model kept to a list can't do its best work when the
 list isn't enough. It is a second level, off each time, and only the person
 presses it, with their password; Codex may say the list isn't enough and never
 presses it itself. Before pressing, the person reads what changes, in plain
 words: here Core can't promise any of the limits above. A mistake could erase
 files or a drive, or show Codex a password, and the restore point may not be
 there to go back to. The hour, Stop and the list of steps stay on the screen,
-and are no longer a guarantee either. It ends with the takeover.
+and are no longer a guarantee either. Core still runs each command itself, as a
+unit of its own that it can stop whole, so when the connection to Codex drops,
+nothing new starts and the person has the computer back. It ends with the takeover.
 
 Why: a person whose computer doesn't work can't judge a plan step by step, and
 asking them to only slows the repair.

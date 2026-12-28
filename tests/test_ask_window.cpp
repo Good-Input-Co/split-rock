@@ -363,6 +363,26 @@ private Q_SLOTS:
         d.shoot(QStringLiteral("talk-5-thanks"));
     }
 
+    // What was found stands above the plan, and an answer in words is known.
+    void answersThePlanInWords()
+    {
+        Desk d;
+        const QString big = QStringLiteral("The biggest is lake-photos.zip, 2 GB. I can't tell if you still need it.");
+        d.engine.turns = {called({move("*.zip", "Downloads", "Documents/Old")}), called({{QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Move")}, {QStringLiteral("found"), big}}}})};
+        d.type(QStringLiteral("I need the space"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
+        QVERIFY(d.words().contains(big));
+        d.shoot(QStringLiteral("talk-6-found"));
+        d.type(QStringLiteral("yes"));
+        QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("plan") && d.words().contains(QStringLiteral("Tap Do it, and I will.")), 5000);
+        QVERIFY(d.computer.made.isEmpty());
+        d.engine.turns = {finish("cannot", QString())};
+        d.type(QStringLiteral("Okay, thanks"));
+        QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
+        QVERIFY(d.words().contains(QStringLiteral("Okay, I left it alone. Nothing was changed.")));
+        QVERIFY(d.computer.made.isEmpty());
+    }
+
     void notNowChangesNothing()
     {
         Desk d;
