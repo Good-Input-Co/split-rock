@@ -646,7 +646,7 @@ Core opens a Helper by starting `split-rock --card space`, or
 `split-rock --card install --query "pdf editor"` for the one that takes words.
 Split Rock then opens that one Helper in an ordinary window titled after it.
 The window closes when the Helper does, and can't be closed while the Helper is
-busy. A Helper that hands over to another, as Health check does to Free up
+busy, except with a backup, which goes on without it (`BACKUP.md`). A Helper that hands over to another, as Health check does to Free up
 space, keeps the window: the next Helper opens in it.
 
 The window's title is the Helper's name, then its one fact after a middle dot,

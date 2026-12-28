@@ -88,7 +88,7 @@ HelperPage {
         case "looking": return ""
         case "password": return "Anyone could pick up " + drive + ". Without the password, nobody can read what's on it."
         case "starting": return "Nothing on it is erased."
-        case "running": return job.elsewhere ? "It started by itself, as it does every day. You can close this." : "You can keep working. The computer stays awake until it's done."
+        case "running": return job.elsewhere ? "It started by itself, as it does every day. You can close this." : "You can close this, and it carries on. The computer stays awake until it's done."
         case "home": return "At " + job.lastTime + ", to " + drive + ". It runs by itself every day while the drive is in."
         case "closing": return "The last of it is being written."
         case "safe": return "Your backup from " + job.lastDay + " is on it. Keep it somewhere else if you can, and plug it in again within a week or two."
@@ -99,7 +99,7 @@ HelperPage {
         case "full": return job.shortWords !== "" ? job.shortWords + ". Nothing was copied." : "The last backup didn't fit. The one from " + job.lastDay + " is safe on it."
         case "making": return "The oldest dates go. Files you still have stay in the newer ones."
         case "damaged": return drive + " may be wearing out. Your files on this computer are fine."
-        case "checking": return "It reads the whole backup and compares it. You can keep working."
+        case "checking": return "It reads the whole backup and compares it. You can close this, and it carries on."
         case "change": return "The new one opens the backup from now on, and the old one doesn't."
         case "ending": return "Nothing starts by itself again, even with " + drive + " plugged in. Your files on this computer stay as they are."
         case "stopping": return wipe ? "Leave " + drive + " in until it's done." : ""
@@ -121,8 +121,8 @@ HelperPage {
         const close = { name: "backupClose", text: "Close" }
         switch (stage) {
         case "password": return [{ name: "backupStart", text: "Start the backup", main: true, off: !typed }, { name: "backupBack", text: "Back" }]
-        case "running": return job.elsewhere ? [close] : [{ name: "backupStop", text: "Stop" }]
-        case "checking": return [{ name: "backupStop", text: "Stop" }]
+        case "running": return job.elsewhere ? [close] : [{ name: "backupStop", text: "Stop" }, close]
+        case "checking": return [{ name: "backupStop", text: "Stop" }, close]
         case "home": return [{ name: "backupNow", text: "Back up now", main: true }, { name: "backupUnplug", text: "Unplug safely" }]
         case "safe": return [{ name: "backupClose", text: "Done", main: true }]
         case "away": return [close]

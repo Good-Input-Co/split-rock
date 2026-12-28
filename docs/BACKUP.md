@@ -46,6 +46,15 @@ Every date is whole by itself, though only what changed is copied. Every day is
 kept for a month, every week for three months and every month for two years.
 The newest three always stay.
 
+## While it runs
+
+Copying, and checking every file, can take hours, so neither holds the window.
+Its page can be closed, or another Helper opened in its place, and the work goes
+on, with the computer kept from sleeping. The menu of Helpers shows how far it
+is, and Backup opened again shows it whole. A Helper that offers a restart says
+that it would stop the backup. Making room, changing the password, and bringing files back
+still hold the window until they end.
+
 ## Every day
 
 `split-rock-backup.timer`, one of the person's own systemd timers, looks every

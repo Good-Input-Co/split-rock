@@ -122,12 +122,17 @@ class Backup : public Chore
     Q_PROPERTY(bool kept READ kept NOTIFY changed)
     // Why the last step didn't happen, in words.
     Q_PROPERTY(QString why READ why NOTIFY changed)
+    // A backup, or a check of every file, goes on with the card closed. How
+    // far it is, in a word.
+    Q_PROPERTY(bool behind READ behind NOTIFY changed)
+    Q_PROPERTY(QString behindWords READ behindWords NOTIFY progressChanged)
 
 public:
     explicit Backup(QObject *parent = nullptr);
     ~Backup() override;
 
     bool busy() const override;
+    bool carriesOn() const override;
     void close() override;
 
     QVariantList drives() const;
@@ -176,6 +181,8 @@ public:
     bool canUndo() const { return !m_came.value(QStringLiteral("id")).toString().isEmpty(); }
     bool kept() const { return m_kept; }
     QString why() const { return m_why; }
+    bool behind() const { return !m_behind.isEmpty(); }
+    QString behindWords() const;
 
     // Looks at how the backup is, and opens its drive where it is in but not
     // open.
@@ -243,6 +250,7 @@ private:
     void lookIn(const QString &folder);
     void run();
     void letGo();
+    bool endedBehind();
     void say(const QString &note, bool bad = false);
     void showItems();
     void forget();
@@ -274,6 +282,8 @@ private:
     bool m_triedOpening = false;
     bool m_replacing = false;
     bool m_elsewhere = false;
+    // The stage that goes on behind the closed card.
+    QString m_behind;
     QString m_note;
     bool m_noteBad = false;
     QString m_why;

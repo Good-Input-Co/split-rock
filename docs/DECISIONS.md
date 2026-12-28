@@ -2022,3 +2022,18 @@ to be rid of it.
 
 Rejected: deleting it by itself, since it may be the only copy there is; and
 switching the system's timer off, which another update could switch on again.
+
+## A backup goes on behind the other Helpers
+
+One Helper works at a time, since what one changes another may be looking at. A
+backup and a check of every file are the exception: they go on with their page
+closed or another Helper in the window.
+
+Why: a first backup takes hours, and the product owner couldn't install an app
+while one ran. Nothing the others do harms it. A file that changes under it is in the next one,
+and a restart only cuts it short, which it is made for; the Helper that offers
+the restart says so.
+
+Rejected: holding back the Helpers that offer a restart, since a restart from
+anywhere else does the same; and handing the backup to the daily timer's own
+run, which can't say how far it is.

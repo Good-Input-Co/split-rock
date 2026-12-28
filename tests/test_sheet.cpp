@@ -478,6 +478,106 @@ private Q_SLOTS:
         QTRY_VERIFY(!full->isVisible());
     }
 
+    // A backup takes hours, so it goes on with its page closed and another
+    // Helper in its window, and is there again when it is asked for.
+    void aBackupGoesOnBehindTheOthers()
+    {
+        QTemporaryDir folder;
+        const auto put = [&folder](const char *name, const QByteArray &words) {
+            QFile file(folder.filePath(QLatin1String(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(words);
+        };
+        const auto asked = [&folder](const char *job) {
+            QFile file(folder.filePath(QStringLiteral("asked")));
+            return file.open(QIODevice::ReadOnly) ? file.readAll().count(QByteArray("[\"") + job + '"') : 0;
+        };
+        put("status.json", R"({"backup":"/run/media/pat/T7/Backups/pat","here":true,"running":false,"drive":"sda1","label":"Samsung T7","last":{"time":"2026-12-20T09:00:00Z","size":1000},"free":1000,"size":9000})");
+        put("dates.json", R"({"dates":[],"room":1})");
+        put("size.json", R"({"files":2,"size":1000,"parts":[]})");
+        put("run.json", "{\"step\":\"copy\",\"done\":45,\"total\":261,\"now\":\"Pictures/one.jpg\"}\n{\"done\":true}\n");
+        put("check.json", "{\"step\":\"check\"}\n{\"sound\":true}\n");
+        put("run.hold", "");
+        put("check.hold", "");
+
+        QTemporaryDir store;
+        Helpers h(store.path());
+        Backup *backup = h.backup();
+        RestorePoints *restore = h.restorePoints();
+        backup->setProgram({QStringLiteral(FIXTURES_DIR "/chores/pretend-backup"), folder.path()});
+        restore->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/chores/restore-look.txt'"));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        window->show();
+        window->setGeometry(0, 0, 1082, 900);
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        backup->backUp();
+        QTRY_VERIFY(backup->share() > 0.1);
+        QVERIFY(h.choreBusy() && !backup->behind());
+
+        // Another Helper in its place, which says how far it is and what a
+        // restart does to it.
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QCOMPARE(h.chore(), QStringLiteral("restore"));
+        QVERIFY(backup->behind());
+        QCOMPARE(backup->behindWords(), QStringLiteral("17%"));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+        QVERIFY(!h.choreBusy());
+        QVERIFY(!isShown(window.get(), QStringLiteral("backupGoesOn")));
+        restore->choose(restore->points().first().toMap().value(QStringLiteral("number")).toInt());
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("backupGoesOn")));
+        shoot(window.get(), QStringLiteral("63-behind-restart"));
+        QMetaObject::invokeMethod(find(window.get(), QStringLiteral("helperMenu")), "show");
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("going-backup")));
+        QCOMPARE(find(window.get(), QStringLiteral("going-backup"))->property("text").toString(), QStringLiteral("17%"));
+        shoot(window.get(), QStringLiteral("63-behind-menu"));
+
+        // A second one leaves it alone, and so does closing the window.
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QVERIFY(backup->behind());
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QCOMPARE(backup->stage(), QStringLiteral("running"));
+        QVERIFY(!backup->behind() && backup->share() > 0.1);
+        QVERIFY(window->close());
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(backup->behind());
+        QCOMPARE(h.chore(), QString());
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QCOMPARE(backup->stage(), QStringLiteral("running"));
+        QCOMPARE(asked("run"), 1);
+
+        // Stopped while it is shown, it says so there.
+        window->show();
+        backup->stop();
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        QVERIFY(backup->note().startsWith(QStringLiteral("Stopped.")));
+
+        // One that ends behind its closed page opens nothing by itself.
+        backup->backUp();
+        QTRY_VERIFY(backup->share() > 0.1);
+        backup->close();
+        QVERIFY(backup->behind());
+        QFile::remove(folder.filePath(QStringLiteral("run.hold")));
+        QTRY_VERIFY(!backup->behind());
+        QCOMPARE(h.chore(), QString());
+        QCOMPARE(backup->behindWords(), QString());
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+
+        // Checking every file takes as long.
+        backup->checkEveryFile();
+        QCOMPARE(backup->stage(), QStringLiteral("checking"));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QCOMPARE(backup->behindWords(), QStringLiteral("Checking"));
+        QFile::remove(folder.filePath(QStringLiteral("check.hold")));
+        QTRY_VERIFY(!backup->behind());
+        QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+        QCOMPARE(asked("check"), 1);
+    }
+
     // Every step of Backup, at every size, against a stand-in for the program
     // that makes one (tests/test_backup.py runs the real one).
     void backupFromTheFirstDriveToFilesBack()

@@ -603,6 +603,7 @@ int main(int argc, char **argv)
     // again. The session bus's next start brings it back.
     const auto done = [&] {
         return !window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
+            && !helpers.backup()->behind()
             && !(helpers.changeRunner() && helpers.changeRunner()->busy());
     };
     const auto quitWhenDone = [&] {
@@ -624,6 +625,13 @@ int main(int argc, char **argv)
                 quitWhenDone();
         });
     }
+
+    // A backup that went on behind its closed window has ended.
+    QObject::connect(helpers.backup(), &splitrock::Backup::changed, &app, [&helpers, quitWhenDone, was = false]() mutable {
+        const bool behind = helpers.backup()->behind();
+        if (std::exchange(was, behind) && !behind)
+            quitWhenDone();
+    });
 
     const auto handle = [&](const QStringList &arguments) {
         QCommandLineParser request;

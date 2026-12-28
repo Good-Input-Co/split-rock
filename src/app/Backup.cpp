@@ -150,12 +150,37 @@ bool Backup::busy() const
     return working.contains(stage()) || (stage() == QLatin1String("running") && !m_elsewhere);
 }
 
+// Copying and checking take hours on a slow drive, and nothing another Helper
+// does harms them: what changes under a backup is in the next one.
+bool Backup::carriesOn() const
+{
+    return (stage() == QLatin1String("running") && !m_elsewhere) || stage() == QLatin1String("checking");
+}
+
+QString Backup::behindWords() const
+{
+    if (!behind())
+        return {};
+    if (m_behind == QLatin1String("checking"))
+        return QStringLiteral("Checking");
+    return m_total > 0 ? QStringLiteral("%1%").arg(int(share() * 100)) : QStringLiteral("Running");
+}
+
 void Backup::close()
 {
     // A look is dropped where it is.
-    if (!canClose())
+    if (behind() || !canClose())
         return;
     dropLooks();
+    if (carriesOn()) {
+        // The drive stays open for it.
+        m_behind = stage();
+        if (!m_plugs.directories().isEmpty())
+            m_plugs.removePaths(m_plugs.directories());
+        setStage(QString());
+        Q_EMIT progressChanged();
+        return;
+    }
     m_waiting.stop();
     forget();
     letGo();
@@ -178,6 +203,20 @@ void Backup::forget()
     m_open.clear();
     m_chosen.clear();
     m_date.clear();
+}
+
+// What went on behind the closed card is over. How it went is written down, for
+// Core to say and for the card to show when it opens.
+bool Backup::endedBehind()
+{
+    if (!behind())
+        return false;
+    m_behind.clear();
+    m_measured = {};
+    letGo();
+    Q_EMIT changed();
+    Q_EMIT progressChanged();
+    return true;
 }
 
 // Closes the drives this card opened, so they can be unplugged any time.
@@ -294,6 +333,15 @@ void Backup::check()
 {
     if (busy())
         return;
+    if (behind()) {
+        if (QFileInfo::exists(ById) && m_plugs.directories().isEmpty())
+            m_plugs.addPath(ById);
+        setStage(std::exchange(m_behind, {}));
+        if (m_measured.isEmpty())
+            measure();
+        Q_EMIT progressChanged();
+        return;
+    }
     forget();
     say({});
     m_replacing = false;
@@ -859,6 +907,8 @@ void Backup::run()
     if (m_measured.isEmpty())
         measure();
     ask({QStringLiteral("run")}, [this, firstOne](const QJsonObject &answer) {
+        if (endedBehind())
+            return;
         const QString error = text(answer, "error");
         if (error.isEmpty()) {
             say(firstOne ? QStringLiteral("Your first backup is done.") : QStringLiteral("Backed up just now."));
@@ -956,6 +1006,8 @@ void Backup::checkEveryFile()
     say({});
     moveOn(QStringLiteral("checking"));
     ask({QStringLiteral("check"), QStringLiteral("all")}, [this](const QJsonObject &answer) {
+        if (endedBehind())
+            return;
         const QString error = text(answer, "error");
         if (error.isEmpty())
             say(QStringLiteral("Every file in the backup is whole."));
