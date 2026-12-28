@@ -63,6 +63,7 @@ BASE = {
     "layouts": {"Morning": ["Firefox", "Mail"], "Editing": ["Kdenlive", "Files", "Audacity"], "Games": ["Steam", "Discord"]},
     "opened": [],
 }
+STARTS = set("the and did was how can you not but may has had who why are all any now too get got put set let our its hey yes for one two new she him her his use try see say ask off out yet".split())
 FITS = "repairs for repair_make, the likeliest first"
 FOLDERS = {"home", "travel", "inbox", ""}
 
@@ -80,7 +81,7 @@ def put(world, path, value):
 
 COMMON = set("what when where which whose time that this them they then than have been since yesterday today tomorrow again about some make does want need computer note "
              "just everything there enough leave work please would could should back your said tell know find show open much many long okay thanks actually ahead will didn "
-             "doesn from with into only like".split())
+             "doesn from with into only like take thing never first else every still those these really good keep".split())
 
 
 class World:
@@ -156,7 +157,8 @@ class World:
             return {"folder": d, "files": w["files"][d], "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
         if name == "notes_search":
             # By the words that say what it is about, as Core looks (tellingWords in src/agent/Loop.cpp).
-            words = [t for t in re.split(r"\W+", re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", a["words"].lower())) if (len(t) > 3 and t not in COMMON)]
+            names = {t.lower() for t in re.findall(r"\b[A-Z][a-z]{2}\b", a["words"])} - STARTS
+            words = [t for t in re.split(r"\W+", re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", a["words"].lower())) if (len(t) > 3 and t not in COMMON) or t in names]
             out = []
             for i, n in w["notes"].items():
                 lines = [x for x in n["text"].split("\n") if any(t in x.lower() for t in words)]
