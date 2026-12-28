@@ -425,8 +425,13 @@ void FixProblem::check(const QString &asked)
     m_outcome = {};
     const QString words = asked.trimmed();
     // One part, by its package: "part:krita".
-    if (words.startsWith(QLatin1String("part:")))
-        return lookAt(Part, words.mid(5));
+    if (words.startsWith(QLatin1String("part:"))) {
+        const QString package = words.mid(5);
+        m_area = Part;
+        m_package = package;
+        // What changed lately says when it did, and what it is called.
+        return readParts([this, package] { lookAt(Part, package); });
+    }
     const QStringList areas = kind(words) ? QStringList{words} : areasFor(words);
     if (!areas.isEmpty())
         return pick(areas.first());
@@ -479,6 +484,8 @@ void FixProblem::readParts(std::function<void()> then)
         QStringList packages;
         for (const Repairs::Changed &c : changed)
             packages.append(c.package);
+        if (!m_package.isEmpty())
+            packages.append(m_package);
         run(asPerson(QStringLiteral("printf '%s\\n' \"$@\" | ") + m_namesScript, packages), 30000,
             [this, turn, then](int, const QString &output) {
                 if (turn != m_turn)

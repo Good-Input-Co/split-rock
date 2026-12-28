@@ -93,6 +93,8 @@ public:
         // A package: the version it has.
         QString version;
         bool lidClosed = false;
+        // A package's app is open now.
+        bool open = false;
 
         bool offered(const QString &repair, const QStringList &names) const;
         QStringList problemIds() const;

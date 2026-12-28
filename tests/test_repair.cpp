@@ -300,6 +300,8 @@ private Q_SLOTS:
             {QStringLiteral("sound-on"), QStringLiteral("a b")}, {QStringLiteral("sound-restart"), QStringLiteral("x")},
             {QStringLiteral("desktop-caches"), QStringLiteral("/home")}, {QStringLiteral("back"), QStringLiteral("sound-on"), QStringLiteral("../x")},
             {QStringLiteral("back"), QStringLiteral("sound-on"), QStringLiteral("never-was")}, {QStringLiteral("file-index"), QStringLiteral("now")},
+            {QStringLiteral("app-clean"), QStringLiteral("m")}, {QStringLiteral("app-clean"), QStringLiteral("m"), QStringLiteral("../x")},
+            {QStringLiteral("look"), QStringLiteral("app")}, {QStringLiteral("look"), QStringLiteral("app"), QStringLiteral("-Q")}, {QStringLiteral("look"), QStringLiteral("sound"), QStringLiteral("x")},
             {QStringLiteral("start-off"), QStringLiteral("m")}, {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("../x.service")},
             {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("x.service"), QStringLiteral("y.service")},
             {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("x.timer")}, {QStringLiteral("start-off"), QStringLiteral("m"), QStringLiteral("a'b.service")},
@@ -646,6 +648,74 @@ private Q_SLOTS:
         QVERIFY(!look().offered(QStringLiteral("servers-first"), {}));
     }
 
+    // Only what goes by the app's own names is set aside, never while it is
+    // open, and it comes back over what the app made since.
+    void oneAppOpensAsIfNew()
+    {
+        QTemporaryDir dir;
+        // An app this computer has no launcher for, so the stand-in names a
+        // launcher in the one folder the program reads them from.
+        QDir launchers(QStringLiteral("/usr/share/applications"));
+        QString launcher;
+        for (const QString &name : launchers.entryList({QStringLiteral("*.desktop")}, QDir::Files)) {
+            const QString text = readAll(launchers.filePath(name));
+            if (!text.contains(QStringLiteral("NoDisplay=true"), Qt::CaseInsensitive) && text.contains(QStringLiteral("\nExec=")))
+                launcher = name;
+        }
+        if (launcher.isEmpty())
+            QSKIP("no launcher here");
+        const QString config = dir.filePath(QStringLiteral("config/")), state = dir.filePath(QStringLiteral("state/")), proc = dir.filePath(QStringLiteral("proc/"));
+        for (const char *name : {"Drawing/one", "drawingrc", "drawing-other", "kdeglobals", "plasmarc"})
+            QVERIFY(write(config + QLatin1String(name), QStringLiteral("old")));
+        QVERIFY(QFile::link(config + QStringLiteral("kdeglobals"), config + QStringLiteral("DRAWING")));
+        QVERIFY(write(state + QStringLiteral("drawingstaterc"), QStringLiteral("old")));
+        QDir().mkpath(proc);
+        StandIns standIns;
+        QVERIFY(standIns.add("pacman", QStringLiteral("printf '%s\\n' '/usr/share/applications/%1' /usr/bin/drawing").arg(launcher)));
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("XDG_CONFIG_HOME"), config.chopped(1));
+        environment.insert(QStringLiteral("XDG_STATE_HOME"), state.chopped(1));
+        environment.insert(QStringLiteral("SPLIT_ROCK_MEND_PROC"), proc.chopped(1));
+        const auto mend = [&](const QStringList &arguments) { return runIt(Mend, arguments, environment); };
+        const auto part = [&] {
+            return Repairs::readPart(QStringLiteral("drawing"), QStringLiteral("@@ now\n1-1\n@@ whole\n@@ earlier\n@@ end\n") + mend({QStringLiteral("look"), QStringLiteral("app"), QStringLiteral("drawing")}).output);
+        };
+        QVERIFY(part().offered(QStringLiteral("app-clean"), {QStringLiteral("drawing")}));
+
+        // Open, by its own program or as another program's second word.
+        QVERIFY(QDir().mkpath(proc + QStringLiteral("7")));
+        QVERIFY(write(proc + QStringLiteral("7/cmdline"), QStringLiteral("/usr/bin/python") + QChar(0) + QStringLiteral("/usr/bin/drawing")));
+        QCOMPARE(part().facts.last(), QStringLiteral("No earlier version of it is kept on this computer."));
+        QVERIFY(part().facts.join(QLatin1Char(' ')).contains(QStringLiteral("It is open now")));
+        const Ran open = mend({QStringLiteral("app-clean"), QStringLiteral("a1"), QStringLiteral("drawing")});
+        QCOMPARE(open.code, 2);
+        QVERIFY(QFile::exists(config + QStringLiteral("drawingrc")));
+        // Started by its name alone, with nothing but its words to read.
+        QVERIFY(part().open);
+        QVERIFY(write(proc + QStringLiteral("7/cmdline"), QStringLiteral("drawing") + QChar(0) + QStringLiteral("a.png")));
+        QVERIFY(part().open);
+        QVERIFY(write(proc + QStringLiteral("7/cmdline"), QStringLiteral("/usr/bin/cat") + QChar(0) + QStringLiteral("a/drawing")));
+        QVERIFY(!part().open);
+        QDir(proc + QStringLiteral("7")).removeRecursively();
+
+        const Ran clean = mend({QStringLiteral("app-clean"), QStringLiteral("a1"), QStringLiteral("drawing")});
+        QVERIFY2(clean.code == 0, qPrintable(clean.output));
+        QCOMPARE(QDir(config).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System, QDir::Name),
+                 (QStringList{QStringLiteral("DRAWING"), QStringLiteral("drawing-other"), QStringLiteral("kdeglobals"), QStringLiteral("plasmarc")}));
+        QVERIFY(!QFile::exists(state + QStringLiteral("drawingstaterc")));
+        QVERIFY(!part().offered(QStringLiteral("app-clean"), {QStringLiteral("drawing")}));
+
+        QVERIFY(write(config + QStringLiteral("Drawing/two"), QStringLiteral("new")));
+        QVERIFY(write(config + QStringLiteral("drawingrc"), QStringLiteral("new")));
+        const Ran back = mend({QStringLiteral("back"), QStringLiteral("app-clean"), QStringLiteral("a1")});
+        QVERIFY2(back.code == 0, qPrintable(back.output));
+        QCOMPARE(readAll(config + QStringLiteral("drawingrc")), QStringLiteral("old"));
+        QCOMPARE(readAll(config + QStringLiteral("Drawing/one")), QStringLiteral("old"));
+        QVERIFY(!QFile::exists(config + QStringLiteral("Drawing/two")));
+        QCOMPARE(readAll(state + QStringLiteral("drawingstaterc")), QStringLiteral("old"));
+        QCOMPARE(readAll(state + QStringLiteral("split-rock/mend/a1/after/config/Drawing/two")), QStringLiteral("new"));
+    }
+
     // Only an entry of the person's own, that is on, and whose program is gone.
     void whatStartsAGoneProgramIsTurnedOffAndOnAgain()
     {
@@ -679,7 +749,7 @@ private Q_SLOTS:
         QVERIFY(entry("path", QStringLiteral("Name=Path\nExec=only-in-the-path")));
         QVERIFY(write(config.filePath(QStringLiteral("home/bin/own-bin")), QStringLiteral("x")));
         QVERIFY(entry("own", QStringLiteral("Name=Own\nExec=own-bin")));
-        QVERIFY(entry("home", QStringLiteral("Name=Home\nExec=/home/none/run")));
+        QVERIFY(entry("home", QStringLiteral("Name=Home\nExec=/nowhere/run")));
 
         QVERIFY(standIns.add("systemctl", QStringLiteral(
             "case \"$*\" in\n"

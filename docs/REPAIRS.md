@@ -26,8 +26,9 @@ version before is still here, read by `package-changed`, which changes nothing.
 ## What holds
 
 - **A repair is a name.** A caller gives one of the ids below. Two take a
-  package's name as well, and one of those a version, and one takes the name of an
-  entry that starts at sign-in; each must be one the look just gave. No command, path, setting or free text is taken, whoever asks.
+  package's name as well, and one of those a version, one takes a package
+  alone, and one the name of an entry that starts at sign-in; each must be one the
+  look just gave. No command, path, setting or free text is taken, whoever asks.
 - **Look, mend, look again.** `make()` looks first and refuses a repair that
   doesn't fit what it saw. After, it looks until the fault is gone or the time it
   may take is up, and says which of these is true: it helped, it helped in part,
@@ -77,6 +78,7 @@ password.
 | `package-keys` | The signing keys read in again and renewed | Restore point | Yes |
 | `package-back` | One package, with those built together with it, back to a version kept here | Restore point | Yes |
 | `package-again` | One package again at the version it has | Restore point | Yes |
+| `app-clean` | One app's own settings set aside, so it opens as if new | Brought back | No |
 | `apps-mend` | `flatpak repair` for the person's own apps | Only damaged files change | No |
 | `apps-mend-all` | The same for the apps installed for everyone | Only damaged files change | Yes |
 | `start-off` | One entry of the person's own that starts a program which is gone: off, its error cleared | On again, as it was | No |
@@ -133,6 +135,17 @@ good one to the end of the list. It never adds a server, not even a well-known
 one: which servers to trust is the system's or the person's choice. Where no
 server of any list answers, the internet connection is the likelier fault, and
 nothing is offered.
+
+## One app with clean settings
+
+`app-clean` is for an app that misbehaves where others don't. It takes a package
+with a launcher, and sets aside what in `~/.config` goes by the name of the
+package, of its launcher or of the program that opens, alone or with KDE's `rc`,
+and KDE's own window state for it. An app that keeps its settings elsewhere, as
+Firefox does, has none known here, and it isn't offered. It refuses while the app
+is open, which would write the old settings back as it closed. Undo sets what the
+app made since to one side and brings the old ones back; both stay in
+`~/.local/state/split-rock/mend`.
 
 ## The signing keys
 

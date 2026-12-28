@@ -4,11 +4,14 @@
 # The repairs of everyday faults that need no administrator, run as the person
 # (docs/REPAIRS.md). Each is one named job that takes no command, path or text:
 # only its name, the mark of this run, for the screens settings in one fixed
-# form, and for what starts at sign-in the name of one entry the look found. What needs the administrator is in split-rock-admin.
+# form, for what starts at sign-in the name of one entry the look found,
+# and for one app its package. What needs the administrator is in split-rock-admin.
 #
 #   look AREA                    what the computer says of sound, network,
 #                                bluetooth, printing, screens, desktop, files,
 #                                cards, updates, apps or starts; changes nothing
+#   look app PACKAGE             the settings one app keeps, and whether it is
+#                                open; changes nothing
 #   sound-on MARK                unmuted, and loud enough to hear
 #   sound-restart                the sound services started again
 #   sound-fresh MARK             the choices sound remembers, set aside
@@ -21,6 +24,8 @@
 #   file-index                   the index file search reads, made again
 #   cards-on MARK                Shuffle's cards, turned on and loaded
 #   apps-mend                    this person's Flathub apps checked and mended
+#   app-clean MARK PACKAGE       one app's own settings, set aside so it opens
+#                                as if it were new
 #   start-off MARK NAME          one entry of the person's own that starts a
 #                                program which is gone: kept, but off
 #   back JOB MARK                put back what JOB changed in that run
@@ -177,6 +182,57 @@ bring_back() {
 layout="plasma-org.kde.plasma.desktop-appletsrc plasmashellrc"
 
 cards() { timeout 10 busctl --user --json=short call org.kde.KWin /Effects org.kde.kwin.Effects "$1" s kwin4_effect_kadunce 2>/dev/null; }
+
+# One app's settings
+
+is_package() {
+    case ${1-} in ''|[!a-z0-9@_+]*|*[!a-z0-9@._+-]*) return 1 ;; esac
+    [ ${#1} -le 128 ]
+}
+
+# The names an app's settings may go by: its package, its launchers and the
+# program each opens. Nothing for a part without a launcher.
+app_names() {
+    pacman -Qlq -- "$1" 2>/dev/null | grep '^/usr/share/applications/[^/]*\.desktop$' | while IFS= read -r launcher; do
+        grep -qi '^NoDisplay *= *true' "$launcher" 2>/dev/null && continue
+        [ -f "$launcher" ] || continue
+        id=${launcher##*/}
+        id=${id%.desktop}
+        run=$(sed -n 's/^Exec *= *"\{0,1\}\([^ "]*\).*/\1/p' "$launcher" | head -n 1)
+        printf '%s\n' "$1" "$id" "${id##*.}" "${run##*/}"
+    done | tr '[:upper:]' '[:lower:]' | sort -u | grep -E '^[a-z0-9][a-z0-9._+-]{1,80}$' \
+        | grep -vxE 'app|client|config|desktop|electron[0-9]*|env|flatpak|gui|java|kde.*|kwin.*|launcher|main|plasma.*|python[0-9.]*|qt.*|sh|bash|settings|shuffle.*|split-rock.*|systemd|autostart|gtk.*|dconf|menus|pulse|pipewire|wireplumber|wine|fontconfig|user-dirs.*|mimeapps.*'
+}
+
+# The settings themselves, as the folder they are in and their name there:
+# NAME and NAMErc, whatever their capitals, and KDE's own NAMEstaterc.
+app_settings() {
+    app_names "$1" | while IFS= read -r name; do
+        for one in "$config"/*; do
+            low=$(printf '%s' "${one##*/}" | tr '[:upper:]' '[:lower:]')
+            case $low in "$name"|"${name}rc") [ -e "$one" ] && [ ! -L "$one" ] && printf 'config %s\n' "${one##*/}" ;; esac
+        done
+        [ -f "$state/${name}staterc" ] && [ ! -L "$state/${name}staterc" ] && printf 'state %s\n' "${name}staterc"
+    done | sort -u
+}
+
+# Whether one of its programs runs for this person: it would write its settings
+# again as it closes. One read by another program, as Python, is that program's
+# second word. Inside the change runner's guard only the words can be read, and
+# one started by its name alone has no folder there.
+app_open() {
+    files=$(pacman -Qlq -- "$1" 2>/dev/null | grep -E '^/(usr|opt)/.*[^/]$') || return 1
+    for one in "$proc"/[0-9]*; do
+        [ -O "$one" ] || continue
+        { readlink "$one/exe"; tr '\000' '\n' < "$one/cmdline" | head -n 2; } 2>/dev/null | while IFS= read -r run || [ -n "$run" ]; do
+            case $run in ''|-*) continue ;; /*) ;; */*) continue ;; *) run=/usr/bin/$run ;; esac
+            printf '%s\n' "$files" | grep -Fxq -- "$run" && echo yes
+        done
+    done | grep -q yes
+}
+
+# Where a kind of settings is kept.
+kept_where() { case $1 in config) printf '%s' "$config" ;; state) printf '%s' "$state" ;; *) return 1 ;; esac; }
 
 # What starts at sign-in
 
@@ -432,6 +488,12 @@ look() {
             found=$(start_gone "${file##*/}") && printf '%s\t%s\n' "${file##*/}" "$found"
         done
         ;;
+    app)
+        echo "@@ settings"
+        app_settings "$2"
+        echo "@@ open"
+        app_open "$2" && echo yes
+        ;;
     *) refuse "there is no look at $1" ;;
     esac
     echo "@@ end"
@@ -443,6 +505,8 @@ job=${1-}
 case $job in
 sound-on|sound-fresh|desktop-fresh|desktop-drawing|cards-on)
     [ $# -eq 1 ] && is_mark "$1" || refuse "$job takes this run's mark" ;;
+app-clean)
+    [ $# -eq 2 ] && is_mark "$1" && is_package "$2" || refuse "$job takes this run's mark and one package" ;;
 start-off)
     [ $# -eq 2 ] && is_mark "$1" && is_entry "$2" || refuse "$job takes this run's mark and one entry" ;;
 sound-restart|desktop-restart|desktop-caches|portal-restart|file-index|apps-mend)
@@ -451,8 +515,12 @@ esac
 
 case $job in
 look)
-    [ $# -eq 1 ] || refuse "look takes an area"
-    look "$1"
+    if [ "${1-}" = app ]; then
+        [ $# -eq 2 ] && is_package "$2" || refuse "a look at an app takes its package"
+    else
+        [ $# -eq 1 ] || refuse "look takes an area"
+    fi
+    look "$@"
     exit 0
     ;;
 
@@ -559,6 +627,18 @@ cards-on)
     exit 1
     ;;
 
+app-clean)
+    app_open "$2" && refuse "it is open"
+    settings=$(app_settings "$2")
+    [ -n "$settings" ] || refuse "it keeps no settings that are known here"
+    keep_in "$1"
+    printf '%s\n' "$2" > "$aside/name" && mkdir "$aside/config" "$aside/state" || exit 1
+    printf '%s\n' "$settings" > "$aside/settings"
+    while read -r where name; do
+        mv -- "$(kept_where "$where")/$name" "$aside/$where/$name" || exit 1
+    done < "$aside/settings"
+    ;;
+
 start-off)
     parts_change && refuse "an update is running"
     start_gone "$2" >/dev/null || refuse "what it starts is still here"
@@ -628,6 +708,23 @@ back)
         give_setting kdeglobals QtQuickRendererSettings SceneGraphBackend drawing || exit 1
         shell_down
         shell_up
+        ;;
+    app-clean)
+        name=$(cat "$aside/name") && is_package "$name" || exit 1
+        app_open "$name" && refuse "it is open"
+        mkdir -p "$aside/after/config" "$aside/after/state" || exit 1
+        # What it made since goes to one side, all of it, before any comes back.
+        app_settings "$name" | while read -r where one; do
+            mv -- "$(kept_where "$where")/$one" "$aside/after/$where/$one" || exit 1
+        done || exit 1
+        for where in config state; do
+            for one in "$aside/$where"/*; do
+                [ -e "$one" ] || continue
+                to=$(kept_where "$where")
+                [ -e "$to/${one##*/}" ] && exit 1
+                cp -a --reflink=auto -- "$one" "$to/" || exit 1
+            done
+        done
         ;;
     start-off)
         if [ -f "$aside/entry" ]; then

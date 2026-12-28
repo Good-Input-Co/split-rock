@@ -64,6 +64,11 @@ bool ownWayBack(const QString &repair)
     return repair == QLatin1String("clock-on") || repair == QLatin1String("servers-first");
 }
 
+QString isOpen()
+{
+    return QStringLiteral("It is open, so nothing was changed. Close it, then try again.");
+}
+
 // It takes the name of one thing the look found.
 Repair named(Repair r)
 {
@@ -775,6 +780,11 @@ const QList<Repairs::Repair> &Repairs::all()
                     "Puts in this one part again at the version it has, for when its files were damaged. Its settings stay."),
              1),
 
+        undone(named(repair("app-clean", "part", "Open %1 with clean settings",
+                            "Sets aside the settings it keeps, so it opens as if it were new. You may have to sign in to it again. Close it "
+                            "first. Your files aren't touched.")),
+               "Undo brings its settings back as they were."),
+
         lasting(repair("apps-mend", "apps", "Mend your Flathub apps",
                        "Checks every file of the Flathub apps installed for you, and fetches again any that is damaged. It can take a "
                        "few minutes."),
@@ -867,6 +877,17 @@ Repairs::Look Repairs::readPart(const QString &package, const QString &output)
     look.facts.append(QStringLiteral("%1 is at version %2.").arg(package, look.version));
     saw(look, "version", QStringLiteral("The version here"), look.version, "none");
     offer(look, "package-again", {package});
+    const QStringList kept = found.value(QStringLiteral("settings"));
+    if (!kept.isEmpty()) {
+        QStringList names;
+        for (const QString &line : kept.mid(0, 3))
+            names.append(line.section(QLatin1Char(' '), 1).left(60));
+        saw(look, "settings", QStringLiteral("Its settings"), names.join(QStringLiteral(", ")) + (kept.size() > 3 ? QStringLiteral(" and more") : QString()), "none");
+        offer(look, "app-clean", {package});
+        look.open = says(found, "open", "yes");
+        if (look.open)
+            look.facts.append(QStringLiteral("It is open now. Close it before its settings are set aside."));
+    }
     if (says(found, "whole", "yes")) {
         look.facts.append(QStringLiteral("%1 only works together with the rest of the system, so it goes back with a restore point, not "
                                          "alone.").arg(package));
@@ -1030,6 +1051,16 @@ void Repairs::lookNow(const QString &area, const QString &package, const Looked 
     const bool one = area == QLatin1String("part");
     const QStringList program = one ? asPersonJob(QStringLiteral("package-versions"), {package})
                                     : m_mend + QStringList{QStringLiteral("look"), area};
+    if (one) {
+        run(program, 60000,
+            [this, package, done](int, const QString &output) {
+                run(m_mend + QStringList{QStringLiteral("look"), QStringLiteral("app"), package}, 30000,
+                    [package, output, done](int, const QString &app) { done(readPart(package, output + QLatin1Char('\n') + app)); }, {},
+                    AtTimeLimit::WholeGroup);
+            },
+            {}, AtTimeLimit::WholeGroup);
+        return;
+    }
     if (area == QLatin1String("updates")) {
         // The servers are asked by the administrator's program, run as the
         // person: it is the one that puts them in order, by the same answers.
@@ -1043,7 +1074,7 @@ void Repairs::lookNow(const QString &area, const QString &package, const Looked 
         return;
     }
     run(program, 60000,
-        [area, package, one, done](int, const QString &output) { done(one ? readPart(package, output) : read(area, output)); }, {},
+        [area, done](int, const QString &output) { done(read(area, output)); }, {},
         AtTimeLimit::WholeGroup);
 }
 
@@ -1094,6 +1125,9 @@ bool Repairs::make(const QString &id, const QStringList &names, const Made &done
             return end(Verdict::NotMade,
                        QStringLiteral("That doesn't fit this computer as it is now, so nothing was changed. %1")
                            .arg(sentences(look.problems, true)).trimmed());
+        // It would write the old settings again as it closed.
+        if (look.open && m_job->repair.id == QLatin1String("app-clean"))
+            return end(Verdict::NotMade, isOpen());
         start();
     });
     return true;
@@ -1165,6 +1199,8 @@ QString Repairs::whyNot(const QString &output, int exitCode, const Repair &repai
         return QStringLiteral("An update replaced this computer's drivers, so nothing was changed. Restart the computer first.");
     if (why.startsWith(QLatin1String("a switch on this computer")))
         return QStringLiteral("It is turned off by a switch or key on the computer itself, so nothing was changed. Turn it on there.");
+    if (why == QLatin1String("it is open"))
+        return isOpen();
     if (why == QLatin1String("something is installing"))
         return QStringLiteral("An update or install is running, so nothing was changed. Try again once it is done.");
     if (why == QLatin1String("the clock is wrong"))
