@@ -2048,7 +2048,7 @@ def copy_with(root, who, wanted, made):
         write_text(PROJECTS, json.dumps(projects))
         write_text(os.path.join(record, "about.json"), json.dumps({
             "kind": "files", "system": person["system"], "items": [i["title"] for i in chosen],
-            "save": the_save(person) if person["kind"] == "saved" else None}))
+            "save": the_save(person) if person["kind"] == "saved" else None, "whole": not problem}))
         unsaved, unsaved_count = never_saved(person)
         listed = ["{}  ({})\n".format(os.path.relpath(p, person["path"]), why) for p, why in work.left]
         if unsaved:

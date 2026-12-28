@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "core/SavedThings.h"
 
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -48,6 +49,24 @@ SavedThings readSavedThings(const QString &note, const QString &answer, const QS
             return {};
     }
     return {drive, save(answered.value(QStringLiteral("later"))) == first};
+}
+
+bool thingsCameOver(const QString &records)
+{
+    const QDir folder(records);
+    for (const QString &name : folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QJsonObject about = read(folder.filePath(name + QStringLiteral("/about.json")));
+        QFile kept(folder.filePath(name + QStringLiteral("/state")));
+        const QByteArray state = kept.open(QIODevice::ReadOnly) ? kept.read(64).trimmed() : QByteArray();
+        const QString kind = about.value(QStringLiteral("kind")).toString();
+        // Files have no state until they are taken back out, and count only
+        // where the record says they came whole; a setup is in place once a
+        // sign-in has put it there.
+        if (kind == QLatin1String("files") ? state.isEmpty() && about.value(QStringLiteral("whole")).toBool()
+                                           : kind == QLatin1String("setup") && state == "in place")
+            return true;
+    }
+    return false;
 }
 
 Welcome welcomeOf(const QStringList &commandLine, bool startPageReached)

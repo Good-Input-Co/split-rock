@@ -269,10 +269,15 @@ class Bring(unittest.TestCase):
         work.send_signal(signal.SIGTERM)
         last = json.loads(work.communicate()[0].strip().split("\n")[-1])
         self.assertEqual(last["result"], "stopped")
+        # Its record says whether it came over whole, which Core reads.
+        whole = lambda ident: json.loads((self.home / ".local/share/split-rock/bring" / ident / "about.json").read_text())["whole"]
+        self.assertFalse(whole(last["id"]))
         self.assertFalse([p for p in self.home.rglob("*part")])
         for path in (self.home / "Videos").glob("*.bin"):
             self.assertEqual(path.read_bytes(), (self.old / "Videos" / path.name).read_bytes())
-        self.assertEqual(self.bring("copy", str(self.root), "test")["result"], "done")
+        again = self.bring("copy", str(self.root), "test")
+        self.assertEqual(again["result"], "done")
+        self.assertTrue(whole(again["id"]))
         self.assertEqual(len(list((self.home / "Videos").iterdir())), 6)
 
     OLD_FIREFOX = ("[Install4F96D1932A9F858E]\nDefault=abc.default-release\nLocked=1\n\n[Profile1]\nName=default\nIsRelative=1\n"
