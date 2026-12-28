@@ -450,7 +450,8 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
 
 bool Chore::readOnlyJob(const QString &job)
 {
-    return job == QLatin1String("restore-list") || job == QLatin1String("unused") || job == QLatin1String("kept");
+    return job == QLatin1String("restore-list") || job == QLatin1String("unused") || job == QLatin1String("kept")
+        || job == QLatin1String("package-versions");
 }
 
 QString Chore::size(qint64 kb)

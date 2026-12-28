@@ -46,6 +46,7 @@ add_library(splitrock_core STATIC
     src/app/ProtectorHelper.cpp
     src/guide/GuideLibrary.cpp
     src/app/Product.cpp
+    src/repair/Repairs.cpp
 )
 target_include_directories(splitrock_core PUBLIC src)
 target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings)
@@ -53,9 +54,13 @@ target_compile_options(splitrock_core PRIVATE -Wall -Wextra)
 target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERSION}"
     # The only program Split Rock runs as the administrator.
     SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin"
+    # The repairs that need no administrator (docs/REPAIRS.md).
+    SPLIT_ROCK_MEND="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-mend"
     # What the Bring your things card runs, as the person.
     SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring")
 install(PROGRAMS src/admin/split-rock-admin DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
+# The repairs of everyday faults that need no administrator (docs/REPAIRS.md).
+install(PROGRAMS src/repair/split-rock-mend DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 # Brings a person's files and setup over from another system, as the person
 # (docs/BRING.md), for the Bring your things card.
 install(PROGRAMS src/bring/split-rock-bring DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)

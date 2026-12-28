@@ -1908,3 +1908,36 @@ from one to another meant going back to Search.
 Rejected: an entry for each, a dozen in a list of a person's own apps; and the
 Helpers' own words on the entry, such as update, which would list it beside the
 Helper itself in Search.
+
+## A repair is a name, and is judged after
+
+Core's repairs of everyday faults are a fixed list. Whoever asks, a person, the
+model on this computer or an assistant, gives a repair's name, and for two of
+them a package the look just named. Each is looked at before and after, and ends
+by saying whether it helped (`REPAIRS.md`).
+
+Why: a model or an assistant that can word a command can be talked into a harmful
+one, and a check of a command's words always misses some. A name can't be bent.
+And a repair that only says it ran leaves the person where they were, not knowing
+whether to go on.
+
+Rejected: a command an assistant writes, however it is checked; settings or paths
+as arguments; a "fix everything" that runs them all, which hides what helped and
+resets what wasn't broken; and calling a repair a success because nothing looked
+wrong after, when nothing looked wrong before either.
+
+## One part goes back alone only when nothing leans on it
+
+`package-back` takes one package back only from a signed copy kept on this
+computer, together with what was built with it, and only when neither it nor what
+uses it would miss anything. The system's core, the kernel, Qt and Plasma go back
+only whole, with a restore point.
+
+Why: one bad part after an update is common, and going back whole gives up every
+other fix with it. But a part taken back alone can stop others from opening, and
+that is found out later, by someone who no longer remembers why.
+
+Rejected: fetching old versions from the internet, which widens where software
+comes from; going back without checking what uses it, as pacman allows; and
+holding the part back from later updates, which leaves the system half updated
+for good.

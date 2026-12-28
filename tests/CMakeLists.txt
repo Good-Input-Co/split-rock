@@ -32,6 +32,8 @@ split_rock_test(test_answer_text)
 split_rock_test(test_change)
 split_rock_test(test_update)
 split_rock_test(test_chores)
+# Core's repairs: every program they run is a stand-in.
+split_rock_test(test_repair)
 split_rock_test(test_pc_check)
 split_rock_test(test_notebook)
 split_rock_test(test_guide)

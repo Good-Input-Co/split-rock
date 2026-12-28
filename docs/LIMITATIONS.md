@@ -13,6 +13,11 @@ What Split Rock does not do yet, and what it will not do.
 - The Helpers have been run in test sessions and on the maintainer's computer,
   not yet on a freshly installed one.
 - English only.
+- The repairs of everyday faults (`REPAIRS.md`) have no window yet. Sound,
+  printing, screens, the desktop, one part back a version and the signing keys
+  have been run for real on a test Arch system with Plasma. Wi-Fi, Bluetooth and
+  Shuffle's cards have been run only against stand-ins, not yet with a real
+  adapter or the cards themselves.
 - Core's Devices topic has been run against stand-ins for UDisks2, BlueZ and
   systemd, not yet with a real printer. Game controllers and second screens
   have been run against a stand-in of the kernel's folders, not yet with a

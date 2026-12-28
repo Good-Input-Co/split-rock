@@ -1,0 +1,490 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The repairs of everyday faults that need no administrator, run as the person
+# (docs/REPAIRS.md). Each is one named job that takes no command, path or text:
+# only its name, the mark of this run, and, for the screens, settings in one
+# fixed form. What needs the administrator is in split-rock-admin.
+#
+#   look AREA                    what the computer says of sound, network,
+#                                bluetooth, printing, screens, desktop, files,
+#                                cards, updates or apps; changes nothing
+#   sound-on MARK                unmuted, and loud enough to hear
+#   sound-restart                the sound services started again
+#   sound-fresh MARK             the choices sound remembers, set aside
+#   screens SETTING...           as KDE's own tool takes them, output.N.WORD
+#   desktop-restart              the panels and desktop started again
+#   desktop-caches               the pictures and lists it keeps, made again
+#   desktop-fresh MARK           its panels and widgets, set aside for new ones
+#   desktop-drawing MARK         the way windows are drawn, back to automatic
+#   portal-restart               what opens files and shares the screen for apps
+#   file-index                   the index file search reads, made again
+#   cards-on MARK                Shuffle's cards, turned on and loaded
+#   apps-mend                    this person's Flathub apps checked and mended
+#   back JOB MARK                put back what JOB changed in that run
+#
+# MARK names the folder a run keeps what it replaced in, so it can be put back.
+# A look prints "@@ name" sections and ends with "@@ end"; one that doesn't
+# reach its end tells nothing.
+
+set -u
+# The person's own language, which the menus are made in; every answer read
+# here is read in English.
+language=${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}
+export LC_ALL=C
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}
+kept=$state/split-rock/mend
+# What the kernel says of the computer; a test names another.
+sys=${SPLIT_ROCK_MEND_SYS:-/sys}
+proc=${SPLIT_ROCK_MEND_PROC:-/proc}
+modules=${SPLIT_ROCK_MEND_MODULES:-/usr/lib/modules}
+
+refuse() {
+    echo "split-rock-mend: refused: $*" >&2
+    exit 2
+}
+
+is_mark() {
+    case ${1-} in ''|*[!A-Za-z0-9-]*|-*) return 1 ;; esac
+    [ ${#1} -le 64 ]
+}
+
+# Where this run keeps what it replaces; never one used before.
+keep_in() {
+    mkdir -p "$kept" && chmod 700 "$kept" && mkdir "$kept/$1" || refuse "nothing could be set aside"
+    aside=$kept/$1
+}
+
+# What an earlier run kept.
+kept_in() {
+    aside=$kept/$1
+    [ -d "$aside" ] || refuse "nothing was kept for this"
+}
+
+user_unit() { systemctl --user cat -- "$1" >/dev/null 2>&1; }
+
+settled() {
+    waited=0
+    while [ $waited -lt "$2" ]; do
+        systemctl --user is-active --quiet -- "$1" && return 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 1
+}
+
+# Whether the program that owns a name on the session's bus answers.
+answers() {
+    timeout 5 busctl --user call "$1" "$2" org.freedesktop.DBus.Peer Ping >/dev/null 2>&1
+}
+
+# Sound
+
+sound_units() {
+    for unit in wireplumber.service pipewire-pulse.service pipewire-pulse.socket pipewire.service pipewire.socket; do
+        user_unit "$unit" && echo "$unit"
+    done
+}
+
+sound_up() {
+    units=$(sound_units)
+    [ -n "$units" ] || refuse "sound isn't PipeWire's here"
+    # shellcheck disable=SC2086 # fixed names, one word each
+    systemctl --user reset-failed $units 2>/dev/null
+    # shellcheck disable=SC2086
+    systemctl --user start $units || return 1
+    settled wireplumber.service 10
+}
+
+sound_down() {
+    units=$(sound_units)
+    [ -n "$units" ] || refuse "sound isn't PipeWire's here"
+    # shellcheck disable=SC2086 # fixed names, one word each
+    timeout 15 systemctl --user stop $units && return 0
+    # shellcheck disable=SC2086
+    systemctl --user kill --signal=KILL $units 2>/dev/null
+    # shellcheck disable=SC2086
+    timeout 10 systemctl --user stop $units
+}
+
+volume_now() { wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null; }
+
+# The desktop
+
+shell=plasma-plasmashell.service
+
+shell_up() {
+    systemctl --user reset-failed "$shell" 2>/dev/null
+    systemctl --user start "$shell" || return 1
+    waited=0
+    while [ $waited -lt 20 ]; do
+        answers org.kde.plasmashell /PlasmaShell && return 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 1
+}
+
+# The desktop writes its layout as it goes, so it is given time to; one that
+# never ends, as when it hangs on the clipboard, is ended.
+shell_down() {
+    user_unit "$shell" || refuse "the desktop isn't one this can start again"
+    timeout 20 systemctl --user stop "$shell" && return 0
+    systemctl --user kill --signal=KILL "$shell" 2>/dev/null
+    timeout 6 systemctl --user stop "$shell"
+    systemctl --user reset-failed "$shell" 2>/dev/null
+    return 0
+}
+
+shuffle_on() { [ -e "$state/shuffle/on" ]; }
+
+setting() { kreadconfig6 --file "$1" --group "$2" --key "$3"; }
+
+# A setting as it is now, kept as a line, or as nothing where there is none.
+keep_setting() { setting "$1" "$2" "$3" > "$aside/$4"; }
+
+give_setting() {
+    was=$(cat "$aside/$4") || return 1
+    if [ -n "$was" ]; then
+        kwriteconfig6 --file "$1" --group "$2" --key "$3" -- "$was"
+    else
+        kwriteconfig6 --file "$1" --group "$2" --key "$3" --delete
+    fi
+}
+
+# Moves files of the config folder between it and the run's own folder, and
+# what is there now to one side, so putting back never loses the newer ones.
+move_aside() {
+    for name in "$@"; do
+        [ -e "$config/$name" ] || continue
+        mv -- "$config/$name" "$aside/$name" || return 1
+    done
+}
+
+bring_back() {
+    mkdir -p "$aside/after"
+    for name in "$@"; do
+        if [ -e "$config/$name" ]; then mv -- "$config/$name" "$aside/after/$name" || return 1; fi
+        if [ -e "$aside/$name" ]; then cp -a -- "$aside/$name" "$config/$name" || return 1; fi
+    done
+}
+
+layout="plasma-org.kde.plasma.desktop-appletsrc plasmashellrc"
+
+cards() { timeout 10 busctl --user --json=short call org.kde.KWin /Effects org.kde.kwin.Effects "$1" s kwin4_effect_kadunce 2>/dev/null; }
+
+# The looks
+
+radio() {
+    for one in "$sys"/class/rfkill/*; do
+        [ "$(cat "$one/type" 2>/dev/null)" = "$1" ] || continue
+        [ "$(cat "$one/hard" 2>/dev/null)" = 1 ] && echo switch
+        [ "$(cat "$one/soft" 2>/dev/null)" = 1 ] && echo off
+    done
+}
+
+system_service() {
+    if ! systemctl cat -- "$1" >/dev/null 2>&1; then
+        echo none
+    else
+        systemctl is-active -- "$1"
+    fi
+}
+
+look() {
+    # Common to all: whether an update replaced the running kernel's drivers.
+    echo "@@ kernel"
+    [ -d "$modules/$(uname -r)" ] && echo here || echo gone
+    case $1 in
+    sound)
+        echo "@@ services"
+        for unit in pipewire.service pipewire-pulse.service wireplumber.service; do
+            user_unit "$unit" && echo "$unit $(systemctl --user is-active -- "$unit")"
+        done
+        echo "@@ hardware"
+        sed -n 's/^ *[0-9][0-9]* \[[^]]*\]: //p' "$proc/asound/cards" 2>/dev/null
+        echo "@@ outputs"
+        timeout 10 pactl list short sinks 2>/dev/null | cut -f 2
+        echo "@@ chosen"
+        timeout 10 pactl get-default-sink 2>/dev/null
+        echo "@@ volume"
+        timeout 10 wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null
+        ;;
+    network)
+        echo "@@ service"
+        system_service NetworkManager.service
+        echo "@@ radio"
+        radio wlan
+        echo "@@ adapters"
+        for net in "$sys"/class/net/*; do
+            [ -e "$net/phy80211" ] || [ -e "$net/wireless" ] || continue
+            echo "${net##*/}"
+        done
+        echo "@@ cards"
+        for device in "$sys"/bus/pci/devices/*; do
+            case $(cat "$device/class" 2>/dev/null) in 0x0280*) [ -e "$device/driver" ] && echo driven || echo idle ;; esac
+        done
+        echo "@@ state"
+        timeout 10 nmcli -t -f STATE,CONNECTIVITY,NETWORKING,WIFI general 2>/dev/null
+        echo "@@ devices"
+        timeout 10 nmcli -t -f TYPE,STATE device 2>/dev/null
+        ;;
+    bluetooth)
+        echo "@@ service"
+        system_service bluetooth.service
+        echo "@@ starts"
+        systemctl is-enabled bluetooth.service 2>/dev/null
+        echo "@@ radio"
+        radio bluetooth
+        echo "@@ adapters"
+        for hci in "$sys"/class/bluetooth/hci*; do
+            case ${hci##*/} in *:*) ;; *) [ -e "$hci" ] && echo "${hci##*/}" ;; esac
+        done
+        echo "@@ driver"
+        [ -d "$sys/module/btusb" ] && echo btusb
+        echo "@@ powered"
+        timeout 10 bluetoothctl show 2>/dev/null | sed -n 's/^[[:space:]]*Powered: //p'
+        ;;
+    printing)
+        echo "@@ service"
+        # Started when something prints, so its socket is as good.
+        case $(system_service cups.service) in none) echo none ;; active) echo active ;; *) system_service cups.socket ;; esac
+        echo "@@ printers"
+        timeout 15 lpstat -p 2>/dev/null | sed -n 's/^printer \([^ ]*\) .*/\1/p'
+        echo "@@ stopped"
+        timeout 15 lpstat -p 2>/dev/null | sed -n 's/^printer \([^ ]*\) disabled since .*/\1/p'
+        echo "@@ waiting"
+        timeout 15 lpstat -o 2>/dev/null | wc -l
+        ;;
+    screens)
+        echo "@@ lid"
+        cat "$proc"/acpi/button/lid/*/state 2>/dev/null | sed -n 's/^state: *//p'
+        echo "@@ layout"
+        timeout 15 kscreen-doctor --json 2>/dev/null | tr -d '\n'
+        echo
+        ;;
+    desktop)
+        echo "@@ shell"
+        user_unit "$shell" && systemctl --user is-active -- "$shell"
+        echo "@@ answers"
+        answers org.kde.plasmashell /PlasmaShell && echo yes
+        echo "@@ windows"
+        answers org.kde.KWin /KWin && echo yes
+        echo "@@ drawing"
+        setting kdeglobals QtQuickRendererSettings SceneGraphBackend 2>/dev/null
+        echo "@@ shuffle"
+        shuffle_on && echo on
+        echo "@@ portal"
+        for unit in xdg-desktop-portal.service plasma-xdg-desktop-portal-kde.service; do
+            user_unit "$unit" && echo "$unit $(systemctl --user is-active -- "$unit")"
+        done
+        echo "@@ portalanswers"
+        answers org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop && echo yes
+        ;;
+    files)
+        echo "@@ index"
+        command -v balooctl6 >/dev/null 2>&1 && timeout 15 balooctl6 status 2>&1 | head -n 6
+        ;;
+    cards)
+        echo "@@ shuffle"
+        shuffle_on && echo on
+        echo "@@ wanted"
+        setting kwinrc Plugins kwin4_effect_kadunceEnabled 2>/dev/null
+        echo "@@ supported"
+        cards isEffectSupported
+        echo "@@ loaded"
+        cards isEffectLoaded
+        ;;
+    updates)
+        echo "@@ clock"
+        timedatectl show --property=NTP --property=NTPSynchronized 2>/dev/null
+        echo "@@ before"
+        # Behind what is already installed.
+        [ "$(date +%s)" -lt "$(stat -c %Y /var/lib/pacman/local 2>/dev/null || echo 0)" ] && echo yes
+        echo "@@ lock"
+        [ -e /var/lib/pacman/db.lck ] && echo yes
+        ;;
+    apps)
+        echo "@@ user"
+        command -v flatpak >/dev/null 2>&1 && timeout 20 flatpak list --user --app --columns=application 2>/dev/null
+        echo "@@ system"
+        command -v flatpak >/dev/null 2>&1 && timeout 20 flatpak list --system --app --columns=application 2>/dev/null
+        ;;
+    *) refuse "there is no look at $1" ;;
+    esac
+    echo "@@ end"
+}
+
+job=${1-}
+[ $# -gt 0 ] && shift
+
+case $job in
+sound-on|sound-fresh|desktop-fresh|desktop-drawing|cards-on)
+    [ $# -eq 1 ] && is_mark "$1" || refuse "$job takes this run's mark" ;;
+sound-restart|desktop-restart|desktop-caches|portal-restart|file-index|apps-mend)
+    [ $# -eq 0 ] || refuse "$job takes nothing" ;;
+esac
+
+case $job in
+look)
+    [ $# -eq 1 ] || refuse "look takes an area"
+    look "$1"
+    exit 0
+    ;;
+
+sound-on)
+    was=$(volume_now)
+    [ -n "$was" ] || refuse "there is no output to turn up"
+    keep_in "$1"
+    printf '%s\n' "$was" > "$aside/volume"
+    wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 || exit 1
+    # "Volume: 0.35 [MUTED]"; quieter than a third is turned up to 40 per cent.
+    printf '%s\n' "$was" | awk '{ exit !($2 < 0.33) }' || exit 0
+    wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.40
+    ;;
+
+sound-restart)
+    sound_down
+    sound_up
+    ;;
+
+sound-fresh)
+    [ -d "$state/wireplumber" ] || refuse "sound remembers nothing"
+    keep_in "$1"
+    sound_down
+    mv -- "$state/wireplumber" "$aside/wireplumber"
+    moved=$?
+    sound_up && [ $moved -eq 0 ]
+    ;;
+
+screens)
+    [ $# -gt 0 ] && [ $# -le 64 ] || refuse "screens takes settings"
+    for one in "$@"; do
+        printf '%s\n' "$one" | awk 'NR > 1 { exit 1 }
+            !/^output\.[0-9]+\.(enable|disable|mode\.[0-9A-Za-z@x_-]+|position\.-?[0-9]+,-?[0-9]+|scale\.[0-9]+(\.[0-9]+)?|priority\.[0-9]+|rotation\.(none|left|right|inverted)|mirror\.(none|[0-9]+))$/ { exit 1 }' \
+            || refuse "screens takes only a screen's own settings"
+    done
+    kscreen-doctor --dpms on >/dev/null 2>&1
+    kscreen-doctor "$@"
+    ;;
+
+desktop-restart)
+    shell_down
+    shell_up
+    ;;
+
+desktop-caches)
+    # Pictures, menus and compiled pages, which the desktop makes again.
+    shell_down
+    for one in "$cache"/icon-cache.kcache "$cache"/plasma_theme_*.kcache "$cache"/plasma-svgelements* "$cache"/ksycoca6*; do
+        [ -f "$one" ] && rm -f -- "$one"
+    done
+    for one in "$cache/plasmashell/qmlcache" "$cache/kwin/qmlcache"; do
+        [ -d "$one" ] && [ ! -L "$one" ] && rm -rf -- "$one"
+    done
+    LC_ALL=$language timeout 60 kbuildsycoca6 --noincremental
+    shell_up
+    ;;
+
+desktop-fresh)
+    # Shuffle sets the desktop up itself: without its own set-up a new one
+    # would only be half there.
+    shuffle_on && refuse "Shuffle sets this desktop up"
+    keep_in "$1"
+    shell_down
+    # shellcheck disable=SC2086 # fixed names, one word each
+    move_aside $layout
+    moved=$?
+    shell_up && [ $moved -eq 0 ]
+    ;;
+
+desktop-drawing)
+    keep_in "$1"
+    keep_setting kdeglobals QtQuickRendererSettings SceneGraphBackend drawing || exit 1
+    kwriteconfig6 --file kdeglobals --group QtQuickRendererSettings --key SceneGraphBackend --delete || exit 1
+    shell_down
+    shell_up
+    ;;
+
+portal-restart)
+    units=
+    for unit in plasma-xdg-desktop-portal-kde.service xdg-desktop-portal.service; do
+        user_unit "$unit" && units="$units $unit"
+    done
+    [ -n "$units" ] || refuse "there is nothing here that opens files for apps"
+    # shellcheck disable=SC2086 # fixed names, one word each
+    systemctl --user reset-failed $units 2>/dev/null
+    # shellcheck disable=SC2086
+    timeout 60 systemctl --user restart $units
+    ;;
+
+file-index)
+    command -v balooctl6 >/dev/null 2>&1 || refuse "there is no file search here"
+    # Drops the index and starts making a new one.
+    timeout 60 balooctl6 purge
+    ;;
+
+cards-on)
+    shuffle_on || refuse "Shuffle isn't on"
+    case $(cards isEffectSupported) in *true*) ;; *) refuse "the cards don't fit this desktop's version" ;; esac
+    keep_in "$1"
+    keep_setting kwinrc Plugins kwin4_effect_kadunceEnabled cards || exit 1
+    kwriteconfig6 --file kwinrc --group Plugins --key kwin4_effect_kadunceEnabled true || exit 1
+    case $(cards isEffectLoaded) in *true*) exit 0 ;; esac
+    case $(cards loadEffect) in *true*) exit 0 ;; esac
+    exit 1
+    ;;
+
+apps-mend)
+    command -v flatpak >/dev/null 2>&1 || refuse "there are no Flathub apps here"
+    flatpak repair --user
+    ;;
+
+back)
+    [ $# -eq 2 ] && is_mark "$2" || refuse "back takes a repair and its mark"
+    kept_in "$2"
+    case $1 in
+    sound-on)
+        was=$(cat "$aside/volume") || exit 1
+        level=$(printf '%s\n' "$was" | awk '$1 == "Volume:" && $2 ~ /^[0-9.]+$/ { print $2 }')
+        [ -n "$level" ] || exit 1
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ "$level" || exit 1
+        case $was in *MUTED*) wpctl set-mute @DEFAULT_AUDIO_SINK@ 1 ;; esac
+        ;;
+    sound-fresh)
+        [ -d "$aside/wireplumber" ] || exit 1
+        sound_down
+        [ -e "$state/wireplumber" ] && mv -- "$state/wireplumber" "$aside/after"
+        cp -a -- "$aside/wireplumber" "$state/wireplumber"
+        copied=$?
+        sound_up && [ $copied -eq 0 ]
+        ;;
+    desktop-fresh)
+        shell_down
+        # shellcheck disable=SC2086 # fixed names, one word each
+        bring_back $layout
+        brought=$?
+        shell_up && [ $brought -eq 0 ]
+        ;;
+    desktop-drawing)
+        give_setting kdeglobals QtQuickRendererSettings SceneGraphBackend drawing || exit 1
+        shell_down
+        shell_up
+        ;;
+    cards-on)
+        give_setting kwinrc Plugins kwin4_effect_kadunceEnabled cards || exit 1
+        # Off again only where they had been turned off.
+        [ "$(cat "$aside/cards")" = false ] && timeout 10 busctl --user call org.kde.KWin /Effects org.kde.kwin.Effects unloadEffect s kwin4_effect_kadunce
+        exit 0
+        ;;
+    *) refuse "there is no way back for $1" ;;
+    esac
+    ;;
+
+*)
+    refuse "no such repair"
+    ;;
+esac

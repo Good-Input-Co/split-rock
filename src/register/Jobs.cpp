@@ -47,6 +47,17 @@ const QList<Job> &jobs()
         admin("clear-lock", "Clear the lock a cut-off update left"),
         admin("flatpak-back", "Take an app back to its version before"),
         admin("appstore", "Add the app store"),
+        // The repairs of everyday faults (docs/REPAIRS.md).
+        admin("wifi-reset", "Start Wi-Fi again"),
+        admin("wifi-driver", "Load the Wi-Fi driver again"),
+        admin("bluetooth-reset", "Start Bluetooth again"),
+        admin("printing-restart", "Start printing again"),
+        admin("printing-clear", "Throw away every waiting print job"),
+        admin("clock", "Change whether the clock sets itself"),
+        admin("package-back", "Take one part back to an earlier version"),
+        admin("package-again", "Put one part in again"),
+        admin("package-keys", "Renew the keys that show updates are genuine"),
+        admin("flatpak-mend", "Mend the Flathub apps installed for everyone"),
         // Protector's switches that change the system, also in
         // split-rock-admin.
         protector("remote-login", "Remote login", false, false),
@@ -109,6 +120,12 @@ bool isPackage(const QString &a)
 {
     static const QRegularExpression name(QStringLiteral(R"x(^[a-z0-9@_+][a-z0-9@._+-]{0,127}$)x"));
     return name.match(a).hasMatch();
+}
+
+bool isVersion(const QString &a)
+{
+    static const QRegularExpression version(QStringLiteral(R"x(^[A-Za-z0-9:_+~][A-Za-z0-9:._+~]*-[A-Za-z0-9:._+~-]*$)x"));
+    return a.size() <= 128 && version.match(a).hasMatch();
 }
 
 bool isNumber(const QString &a)
@@ -222,6 +239,23 @@ QString titleFor(const Job &job, const QStringList &arguments, bool takesPoints)
         if (n != 2 || !isApp(arguments.at(0)) || !isCommit(arguments.at(1)))
             return job.title;
         return QStringLiteral("Take %1 back to its version before").arg(arguments.at(0));
+    }
+    if (name == QLatin1String("clock") && n == 1 && (arguments.at(0) == QLatin1String("on") || arguments.at(0) == QLatin1String("off")))
+        return arguments.at(0) == QLatin1String("on") ? QStringLiteral("Let the clock set itself") : QStringLiteral("Stop the clock setting itself");
+    if (name == QLatin1String("package-back")) {
+        if (n != 4 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)) || !isPackage(arguments.at(2)) || !isVersion(arguments.at(3)))
+            return job.title;
+        return withPoints(QStringLiteral("Take %1 back to version %2").arg(arguments.at(2), arguments.at(3)), arguments.at(1), takesPoints);
+    }
+    if (name == QLatin1String("package-again")) {
+        if (n != 3 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)) || !isPackage(arguments.at(2)))
+            return job.title;
+        return withPoints(QStringLiteral("Put %1 in again").arg(arguments.at(2)), arguments.at(1), takesPoints);
+    }
+    if (name == QLatin1String("package-keys")) {
+        if (n != 2 || !isName(arguments.at(0)) || !isSnap(arguments.at(1)))
+            return job.title;
+        return withPoints(job.title, arguments.at(1), takesPoints);
     }
     if (name == QLatin1String("remote-login") || name == QLatin1String("tightening") || name == QLatin1String("firewall"))
         return QStringLiteral("%1 %2").arg(job.title, arguments.value(0) == QLatin1String("on") ? QStringLiteral("on") : QStringLiteral("off"));

@@ -1,0 +1,91 @@
+# Repairs
+
+What Core can put right on a computer running Arch Linux and KDE Plasma, with
+or without Shuffle: the everyday faults. `src/repair/Repairs.h` is the list and
+the way to use it. No Helper shows it yet, and nothing in it runs by itself: a
+caller looks, tells the person what a repair would do, and calls `make()` only
+after a yes.
+
+## What holds
+
+- **A repair is a name.** A caller gives one of the ids below. Two take a
+  package's name as well, and one of those a version, and both must be ones the
+  look just gave. No command, path, setting or free text is taken, whoever asks.
+- **Look, mend, look again.** `make()` looks first and refuses a repair that
+  doesn't fit what it saw. After, it looks until the fault is gone or the time it
+  may take is up, and says which of these is true: it helped, it helped in part,
+  it didn't help, or nothing looked wrong before or after, so only the person can
+  tell. A look that didn't get to its end is never good news.
+- **Going back is said before the yes.** Each repair undoes, or says why there
+  is nothing to undo, or says plainly that it can't be undone.
+- **As the person, unless it can't be.** The person's own repairs are
+  `split-rock-mend`, run by the change runner inside its guard, so none can reach
+  the administrator, and each is in What changed. The rest are named jobs of
+  `split-rock-admin`, each behind the system's password prompt.
+- **Nothing is unloaded that couldn't be loaded again.** After an update has
+  replaced the running kernel's drivers, no driver is touched; the answer is to
+  restart.
+
+## The looks
+
+`look()` takes an area: `sound`, `network`, `bluetooth`, `printing`, `screens`,
+`desktop`, `files`, `cards`, `updates`, `apps`, or `part` with a package's name.
+Each gives what is wrong, in words, what a person can do where no repair can,
+and the repairs that fit, the likeliest first. A look changes nothing and asks no
+password.
+
+## The repairs
+
+| Id | What it does | Way back | Password |
+| --- | --- | --- | --- |
+| `sound-on` | Unmutes, and turns a quiet output up to 40 per cent | The volume before | No |
+| `sound-restart` | Starts PipeWire and WirePlumber again | Nothing changes | No |
+| `sound-fresh` | Sets aside what WirePlumber remembers | Brought back | No |
+| `wifi-reset` | Wi-Fi and networking on, NetworkManager again | Leaves Wi-Fi on | Yes |
+| `wifi-driver` | Unloads the Wi-Fi driver and loads it again | Nothing changes | Yes |
+| `bluetooth-reset` | Bluetooth on, its service again, and its driver where the adapter is missing or silent | Leaves Bluetooth on | Yes |
+| `printing-restart` | The print service again, and stopped printers go on | Pages can't be unprinted | Yes |
+| `printing-clear` | Throws away every waiting job | None, and it says so | Yes |
+| `screens-on` | Turns on the connected screens that are off, beside the others | The arrangement before | No |
+| `screens-reset` | Every connected screen on, upright, at its own size, side by side | The arrangement before | No |
+| `desktop-restart` | The panels and desktop again; apps stay open | Nothing changes | No |
+| `desktop-caches` | Clears icons, menus and compiled pages, which are made again | Nothing is lost | No |
+| `desktop-drawing` | The way windows are drawn back to automatic | The choice before | No |
+| `desktop-fresh` | Sets the panels and widgets aside for new ones; not under Shuffle, which sets them up itself | Brought back | No |
+| `portal-restart` | What shows Open and Save windows and shares the screen | Nothing changes | No |
+| `file-index` | KDE's file search index made again | None, and it says so | No |
+| `cards-on` | Shuffle's cards on and loaded | The switch before | No |
+| `clock-on` | The clock sets itself | Off again | Yes |
+| `package-keys` | The signing keys read in again and renewed | Restore point | Yes |
+| `package-back` | One package, with those built together with it, back to a version kept here | Restore point | Yes |
+| `package-again` | One package again at the version it has | Restore point | Yes |
+| `apps-mend` | `flatpak repair` for the person's own apps | Only damaged files change | No |
+| `apps-mend-all` | The same for the apps installed for everyone | Only damaged files change | Yes |
+
+## One part back a version
+
+Arch doesn't support a system half updated, so most of it only goes back whole,
+with a restore point. `package-back` takes a part back only when all of this
+holds, and otherwise refuses before anything changes:
+
+1. It isn't one the rest is built on: the C library, the package manager,
+   systemd, what decides who is let in, the kernel and its drivers, Qt, KDE's
+   frameworks, Plasma, or the suite's own parts (`stays_with_the_rest`).
+2. The copy is one pacman kept here, with its signature, and a key this computer
+   trusts made it. pacman itself doesn't ask that of a file it is handed.
+3. Every installed package built from the same source goes with it, at the same
+   version.
+4. pacman's own plan names those packages and nothing else.
+5. Unpacked to one side, it has every library by name that the newer one gives,
+   and the system's loader finds nothing missing, either in it or in the programs
+   that use it. Nothing of it runs.
+
+The next update brings the newer version again, and the person is told so.
+
+## Never here
+
+- Deleting pacman's keys, or letting an unsigned package through. The first
+  drops keys the person or a desktop added; the second lets anyone in.
+- Deleting the saved screen arrangement while signed in: the desktop holds it in
+  memory and writes it back.
+- Starting the program that draws the windows again: every app would close.
