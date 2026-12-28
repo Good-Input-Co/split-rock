@@ -1206,7 +1206,7 @@ private Q_SLOTS:
         QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("All good"));
         QVERIFY(d.core->toLookAt().isEmpty());
         d.now = d.now.addDays(4);
-        d.core->healthLooked(QStringLiteral("problem\tservices\tServices\tOne didn't start.\n"
+        d.core->healthLooked(QStringLiteral("problem\tservices\tServices\tIt is gone.\tstart-off\n"
                                             "look\tcrashes\tCrashes\t6 this week.\n"
                                             "look\tpkgcache\tOld copies\tThey take 5.9 GB.\n"
                                             "good\tdrive\tDrive\tIt reports no problems.\n"));
@@ -1218,7 +1218,10 @@ private Q_SLOTS:
         QCOMPARE(items.size(), 3);
         QCOMPARE(items.at(0).value(QStringLiteral("problem")).toBool(), true);
         QCOMPARE(items.at(0).value(QStringLiteral("helper")).toString(), QStringLiteral("health"));
+        QCOMPARE(items.at(0).value(QStringLiteral("button")).toString(), QStringLiteral("Turn it off"));
+        QCOMPARE(items.at(0).value(QStringLiteral("query")).toString(), QStringLiteral("start-off"));
         QCOMPARE(items.at(2).value(QStringLiteral("helper")).toString(), QStringLiteral("space"));
+        QVERIFY(items.at(2).value(QStringLiteral("button")).toString().isEmpty());
         // The week starts again from that look.
         d.now = d.now.addDays(HealthEveryDays - 1);
         QVERIFY(!d.core->healthDue());

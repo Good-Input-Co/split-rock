@@ -1216,7 +1216,7 @@ bool Core::openAction(const QString &id, const QString &query)
         if (isWindowsInstaller(asked) && !programName(asked).isEmpty())
             asked = programName(asked);
         if (m_hooks.openCard)
-            m_hooks.openCard(id, id == QLatin1String("install") || id == QLatin1String("fix") ? asked : QString());
+            m_hooks.openCard(id, id == QLatin1String("install") || id == QLatin1String("fix") || (id == Health && asked == QLatin1String("start-off")) ? asked : QString());
         return true;
     }
     return false;
@@ -1373,7 +1373,7 @@ void Core::loadAttention()
         for (int i = 0; i < count; ++i) {
             saved.setArrayIndex(i);
             list.append({saved.value(QStringLiteral("Id")).toString(), saved.value(QStringLiteral("Title")).toString(),
-                         saved.value(QStringLiteral("Detail")).toString()});
+                         saved.value(QStringLiteral("Detail")).toString(), saved.value(QStringLiteral("Then")).toString()});
         }
         saved.endArray();
         return list;
@@ -1447,6 +1447,7 @@ void Core::saveAttention(const QString &topic) const
                 saved.setValue(QStringLiteral("Id"), list.at(i).id);
                 saved.setValue(QStringLiteral("Title"), list.at(i).title);
                 saved.setValue(QStringLiteral("Detail"), list.at(i).detail);
+                saved.setValue(QStringLiteral("Then"), list.at(i).then);
             }
             saved.endArray();
         };

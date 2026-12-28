@@ -40,6 +40,9 @@ echo "@@ gone"
 # Of those, each that is set to start at sign-in and runs a program that is no
 # longer here, as removing an app can leave behind.
 systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | while read -r u; do
+    # The person's own only: one a package brought is that package's.
+    f="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$u"
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
     [ "$(systemctl --user is-enabled -- "$u" 2>/dev/null)" = enabled ] || continue
     p="$(systemctl --user show -p ExecStart --value -- "$u" 2>/dev/null | sed -n '1s/^{ path=\([^ ;]*\).*/\1/p')"
     [ -n "$p" ] && [ ! -e "$p" ] && echo "$u"
@@ -484,7 +487,7 @@ void HealthCheck::keep(const QList<Item> &items, const QDateTime &at)
 
 bool HealthCheck::busy() const
 {
-    return stage() == QLatin1String("looking");
+    return stage() == QLatin1String("looking") || stage() == QLatin1String("turning");
 }
 
 std::optional<HealthCheck::Item> HealthCheck::batteryItem(const BatteryReading &battery)
@@ -590,10 +593,12 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
             // wasn't.
             const bool gone = failed.size() == 1 && found.value(QStringLiteral("gone")).contains(failed.first());
             items.append({QStringLiteral("services"), QStringLiteral("Services"), QStringLiteral("bad"),
-                          gone ? QStringLiteral("%1 is gone, but still starts at sign-in.").arg(named.first().section(QStringLiteral(" ("), 0, 0))
+                          gone ? QStringLiteral("“%1” is gone, but still starts at sign-in.").arg(named.first().section(QStringLiteral(" ("), 0, 0))
                           : failed.size() == 1 ? QStringLiteral("One didn't start: %1.").arg(names)
                                              : QStringLiteral("%1 didn't start: %2.").arg(failed.size()).arg(names),
-                          QStringLiteral("ask"), QStringLiteral("Ask about it"),
+                          gone ? QString(StartOff) : QStringLiteral("ask"),
+                          gone ? QStringLiteral("Turn it off") : QStringLiteral("Ask about it"),
+                          gone ? failed.first() :
                           QStringLiteral("These background services failed to start on my computer: %1. What do they do, "
                                          "and does it matter?").arg(asked.join(QStringLiteral(", ")))});
         }
@@ -949,7 +954,9 @@ QString HealthCheck::facts(const QList<Item> &items)
         // A tab or a line break inside the words would split the line.
         const auto plain = [](QString text) { return text.replace(QLatin1Char('\t'), QLatin1Char(' ')).replace(QLatin1Char('\n'), QLatin1Char(' ')); };
         out += state + QLatin1Char('\t') + plain(item.id) + QLatin1Char('\t') + plain(item.title) + QLatin1Char('\t')
-            + plain(item.detail) + QLatin1Char('\n');
+            + plain(item.detail)
+            // What a list elsewhere can offer in Health check's name.
+            + (item.action == StartOff ? QLatin1Char('\t') + item.action : QString()) + QLatin1Char('\n');
     }
     return out;
 }
@@ -1030,11 +1037,28 @@ void HealthCheck::openDownloads()
         QProcess::startDetached(QStringLiteral("xdg-open"), {folder});
 }
 
-void HealthCheck::check()
+void HealthCheck::check(const QString &then)
 {
     if (busy())
         return;
+    m_said.clear();
+    m_then = then;
     look(true);
+}
+
+void HealthCheck::turnOff(const QString &entry)
+{
+    const bool found = std::any_of(m_items.cbegin(), m_items.cend(), [&entry](const Item &item) {
+        return item.action == StartOff && item.question == entry;
+    });
+    if (busy() || !found || !m_turnOff)
+        return;
+    m_said.clear();
+    setStage(QStringLiteral("turning"));
+    m_turnOff(entry, [this](bool ok, const QString &said) {
+        m_said = ok ? QStringLiteral("Turned off. What changed can undo it.") : said;
+        look(true);
+    });
 }
 
 void HealthCheck::checkIfDue()
@@ -1065,8 +1089,17 @@ void HealthCheck::look(bool open)
         if (!m_quiet)
             setStage(QStringLiteral("done"));
         Q_EMIT changed();
-        if (!m_quiet)
-            Q_EMIT looked(facts(m_items));
+        if (m_quiet)
+            return;
+        Q_EMIT looked(facts(m_items));
+        if (std::exchange(m_then, QString()) != StartOff)
+            return;
+        for (const Item &item : std::as_const(m_items)) {
+            if (item.action == StartOff) {
+                turnOff(item.question);
+                break;
+            }
+        }
     });
 }
 

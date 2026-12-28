@@ -21,6 +21,8 @@ struct HealthProblem {
     QString id;
     QString title;
     QString detail;
+    // What Health check does about it when asked to, or empty.
+    QString then;
 };
 
 // One look.
@@ -34,7 +36,8 @@ struct HealthLook {
 };
 
 // What a surface lists for one thing to look at: its id, title and detail,
-// whether it is a problem, and the Helper that opens for it.
+// whether it is a problem, the Helper that opens for it, and, where that one
+// does it right away, the words for it and what it is asked (OpenAction).
 QList<QVariantMap> itemsToLookAt(const HealthLook &look);
 
 struct HealthFact {
@@ -56,8 +59,8 @@ struct HealthFact {
 HealthFact judge(const HealthLook &look);
 
 // What `split-rock --health-facts` printed, one item to a line: its state
-// (good, look or problem), id, title and detail, separated by tabs. What
-// is good is left out.
+// (good, look or problem), id, title and detail, separated by tabs, and
+// after another what Health check can do about it. What is good is left out.
 HealthLook readHealthFacts(const QString &output, const QDateTime &at);
 
 // How often Core looks.

@@ -25,17 +25,20 @@ struct BatteryReading;
 // Core looks the same way once a week (docs/CORE.md § Health) and speaks of
 // new problems; the card itself looks each time it opens.
 //
-// Its stages: looking and done.
+// Its stages: looking, turning (an entry of what starts at sign-in is being
+// turned off) and done.
 class HealthCheck : public Chore
 {
     Q_OBJECT
     // Each: id, title, state (good, warn or bad), detail, action (update,
-    // space, restore, restart, downloads, ask or empty),
-    // actionLabel and question.
+    // space, restore, restart, downloads, start-off, ask or empty),
+    // actionLabel and question, which for start-off is the entry to turn off.
     Q_PROPERTY(QVariantList items READ itemList NOTIFY changed)
     // How many are worth a look or a problem.
     Q_PROPERTY(int attention READ attention NOTIFY changed)
     Q_PROPERTY(QString lastChecked READ lastChecked NOTIFY changed)
+    // How turning an entry off went, until the next look the person asks for.
+    Q_PROPERTY(QString said READ said NOTIFY changed)
     // Whether Core looks by itself each week: its Health topic is switched on.
     Q_PROPERTY(bool watched READ watched NOTIFY changed)
 
@@ -69,8 +72,15 @@ public:
     // Linux kernel and Plasma's version, where each is known.
     static QString aboutThisComputer();
 
-    // Opens the card and looks.
-    Q_INVOKABLE void check();
+    QString said() const { return m_said; }
+
+    // Opens the card and looks. With StartOff, for a person who tapped "Turn it
+    // off" in a list elsewhere, it then turns off what it finds of that kind.
+    static constexpr QLatin1StringView StartOff{"start-off"};
+    Q_INVOKABLE void check(const QString &then = {});
+    // Turns off an entry this look found that starts a program that is gone,
+    // and looks again.
+    Q_INVOKABLE void turnOff(const QString &entry);
     // Opens the person's Downloads folder in the file manager.
     Q_INVOKABLE void openDownloads();
     // Looks without opening the card, when the last look is a day old.
@@ -121,6 +131,11 @@ public:
     // Core's settings file on this computer.
     static QString coreSettings();
 
+    // What turns an entry off (repair/Repairs.h), which looks at it again
+    // itself; done gets whether it went, and what to say.
+    using TurnOff = std::function<void(const QString &entry, const std::function<void(bool ok, const QString &said)> &done)>;
+    void setTurnOff(TurnOff turnOff) { m_turnOff = std::move(turnOff); }
+
     void setLookScript(const QString &script) { m_lookScript = script; }
     // The battery section a look appends, in place of reading the computer's.
     void setBatteryLook(std::function<QString()> look) { m_batteryLook = std::move(look); }
@@ -140,6 +155,9 @@ private:
     QDateTime m_checked;
     int m_lastAttention = -1;
     bool m_quiet = false;
+    QString m_said;
+    QString m_then;
+    TurnOff m_turnOff;
     QString m_lookScript;
     std::function<QString()> m_batteryLook;
     std::function<QString()> m_securityLook;

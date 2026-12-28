@@ -28,6 +28,8 @@ HelperPage {
             copiedFor.restart()
         } else if (item.action === "restart") {
             card.job.restart()
+        } else if (item.action === "start-off") {
+            card.job.turnOff(item.question)
         } else if (item.action === "downloads") {
             card.job.openDownloads()
         } else if (item.action !== "") {
@@ -36,12 +38,14 @@ HelperPage {
     }
 
     headingName: "healthHeading"
-    heading: !card.done ? "Checking this computer"
+    heading: card.stage === "turning" ? "Turning it off"
+           : !card.done ? "Checking this computer"
            : card.job.attention === 0 ? "All good"
            : card.job.attention === 1 ? "1 thing to look at" : card.job.attention + " things to look at"
-    sub: !card.done ? "It only reads; nothing changes."
-       : "Checked " + card.job.lastChecked.toLowerCase() + "." + (card.job.watched ? " It runs by itself once a week." : "")
-    working: card.stage === "looking"
+    sub: card.stage === "turning" ? "The entry itself is kept."
+       : !card.done ? "It only reads; nothing changes."
+       : (card.job.said !== "" ? card.job.said + " " : "") + "Checked " + card.job.lastChecked.toLowerCase() + "." + (card.job.watched ? " It runs by itself once a week." : "")
+    working: !card.done
     buttons: card.done ? [{ name: "healthAgain", text: "Check again", main: card.job.attention === 0 }, { name: "healthClose", text: "Close" }] : []
     onActed: name => name === "healthAgain" ? card.job.check() : card.job.close()
 

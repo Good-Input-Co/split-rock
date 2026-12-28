@@ -2761,9 +2761,58 @@ private Q_SLOTS:
         QCOMPARE(item(all, QStringLiteral("updates")).detail, QStringLiteral("217 waiting. Last updated 7 days ago."));
         QCOMPARE(item(all, QStringLiteral("updates")).state, QStringLiteral("good"));
         QCOMPARE(item(all, QStringLiteral("updates")).action, QStringLiteral("update"));
-        QCOMPARE(item(all, QStringLiteral("services")).detail, QStringLiteral("GPU Screen Recorder is gone, but still starts at sign-in."));
+        QCOMPARE(item(all, QStringLiteral("services")).detail, QStringLiteral("“GPU Screen Recorder” is gone, but still starts at sign-in."));
         QCOMPARE(item(all, QStringLiteral("services")).state, QStringLiteral("bad"));
+        QCOMPARE(item(all, QStringLiteral("services")).actionLabel, QStringLiteral("Turn it off"));
+        QVERIFY(HealthCheck::facts(HealthCheck::readLook(all, Now)).contains(QStringLiteral("at sign-in.\tstart-off\n")));
+        QCOMPARE(item(look.arg(QString()), QStringLiteral("services")).action, QStringLiteral("ask"));
         QVERIFY(item(look.arg(QString()), QStringLiteral("services")).detail.startsWith(QStringLiteral("One didn't start: ")));
+    }
+
+    // "Turn it off" turns off only what the look found, says how it went, and
+    // looks again. Tapped in Core's corner, the look comes first.
+    void theHealthCheckTurnsOffWhatIsGone()
+    {
+        QTemporaryDir dir;
+        const QString found = dir.filePath(QStringLiteral("look"));
+        const auto finds = [&found](const char *text) {
+            QFile file(found);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const char gone[] = "@@ failed\ngsr-ui.service|GPU Screen Recorder\n@@ gone\ngsr-ui.service\n@@ end\n";
+        finds(gone);
+        HealthCheck health;
+        health.setLookScript(QStringLiteral("cat '%1'").arg(found));
+        QStringList asked;
+        bool goes = false;
+        health.setTurnOff([&](const QString &entry, const std::function<void(bool, const QString &)> &done) {
+            asked.append(entry);
+            QCOMPARE(health.stage(), QStringLiteral("turning"));
+            QVERIFY(health.busy());
+            if (goes)
+                finds("@@ failed\n@@ end\n");
+            done(goes, QStringLiteral("What it starts is still here."));
+        });
+        health.check();
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        health.turnOff(QStringLiteral("other.service"));
+        QVERIFY(asked.isEmpty());
+        health.turnOff(QStringLiteral("gsr-ui.service"));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(health.said(), QStringLiteral("What it starts is still here."));
+        goes = true;
+        health.check(QString(HealthCheck::StartOff));
+        QTRY_COMPARE(asked.size(), 2);
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QVERIFY(health.said().startsWith(QStringLiteral("Turned off.")));
+        QVERIFY(std::none_of(health.items().cbegin(), health.items().cend(), [](const HealthCheck::Item &item) { return item.action == HealthCheck::StartOff; }));
+        // Nothing left to turn off: asked again, it only looks.
+        health.check(QString(HealthCheck::StartOff));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 2);
+        QCOMPARE(health.said(), QString());
     }
 
     void theHealthCheckRunsQuietlyOnceAWeek()

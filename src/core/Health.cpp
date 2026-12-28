@@ -49,6 +49,7 @@ QList<QVariantMap> itemsToLookAt(const HealthLook &look)
         {QStringLiteral("pkgcache"), QStringLiteral("space")},
         {QStringLiteral("space"), QStringLiteral("space")},
         {QStringLiteral("updates"), QStringLiteral("update")},
+        {QStringLiteral("downloads"), QStringLiteral("tidy")},
     };
     QList<QVariantMap> list;
     const auto add = [&list](const QList<HealthProblem> &from, bool problem) {
@@ -57,7 +58,9 @@ QList<QVariantMap> itemsToLookAt(const HealthLook &look)
                          {QStringLiteral("title"), item.title},
                          {QStringLiteral("detail"), item.detail},
                          {QStringLiteral("problem"), problem},
-                         {QStringLiteral("helper"), helpers.value(item.id, QStringLiteral("health"))}});
+                         {QStringLiteral("helper"), helpers.value(item.id, QStringLiteral("health"))},
+                         {QStringLiteral("button"), item.then.isEmpty() ? QString() : QStringLiteral("Turn it off")},
+                         {QStringLiteral("query"), item.then}});
         }
     };
     add(look.problems, true);
@@ -72,12 +75,13 @@ HealthLook readHealthFacts(const QString &output, const QDateTime &at)
     look.known = true;
     for (const QString &line : output.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
         const QStringList cells = line.split(QLatin1Char('\t'));
-        if (cells.size() != 4)
+        if (cells.size() != 4 && cells.size() != 5)
             continue;
         const bool problem = cells.at(0) == QLatin1String("problem");
         if (!problem && cells.at(0) != QLatin1String("look"))
             continue;
-        (problem && !othersSpeakFor(cells.at(1)) ? look.problems : look.others).append({cells.at(1), cells.at(2), cells.at(3)});
+        (problem && !othersSpeakFor(cells.at(1)) ? look.problems : look.others).append({cells.at(1), cells.at(2), cells.at(3),
+             cells.value(4) == QLatin1String("start-off") ? cells.at(4) : QString()});
     }
     return look;
 }
