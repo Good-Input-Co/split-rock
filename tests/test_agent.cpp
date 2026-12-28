@@ -792,6 +792,18 @@ private Q_SLOTS:
         }
     }
 
+    // "Spotify can go", and the model names the area where the app goes.
+    void toldWhichOneTheySpokeOf()
+    {
+        for (const auto &[ask, told] : {std::pair("Spotify can go", true), std::pair("Two of them can go", false)}) {
+            Table t({called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("startup")}, {QStringLiteral("name"), QStringLiteral("startup")}, {QStringLiteral("value"), QStringLiteral("off")}}}}),
+                     finish("cannot", QString())});
+            t.computer.refuses.insert(QStringLiteral("off"), QStringLiteral("startup has nothing called startup. It has: spotify, org.kde.steam, discord."));
+            t.job.start(1, QString::fromUtf8(ask));
+            QCOMPARE(QJsonDocument(t.model.heard.value(1)).toJson().contains("call it again with spotify as the name"), told);
+        }
+    }
+
     void oneRepairAtATime()
     {
         const auto repair = [](const char *which) { return called({{QStringLiteral("repair_make"), {{QStringLiteral("repair"), QLatin1String(which)}}}}); };
@@ -849,6 +861,7 @@ private Q_SLOTS:
         };
         QCOMPARE(sum("About an hour"), QStringLiteral("Then you'd get there around 10:00, with 15 minutes to spare."));
         QCOMPARE(sum("an hour and a half"), QStringLiteral("Then you'd get there around 10:30, 15 minutes too late. You'd have to leave by 8:45."));
+        QCOMPARE(sum("If I leave at 9 will I make it?"), QStringLiteral("That leaves you 1 hour and 15 minutes. How long does it take you to get there?"));
         QCOMPARE(sum("No idea"), QString());
         const auto [all, last] = heard("About an hour, and that is if there isn't any snow on the road again");
         QVERIFY2(all.contains(QStringLiteral("so leaving at 9:00 gets them there at 10:00, 15 minutes early for 10:15.")), qPrintable(all));

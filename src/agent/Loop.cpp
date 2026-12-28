@@ -170,15 +170,25 @@ QString betweenTimes(const QString &said, const QString &found)
 
 // "About an hour", said back to a question about a time: the whole answer is a
 // sum, and Core says it, since a small model gets even a given one wrong.
-QString inTime(const QString &ask, const QString &said, const QString &found)
+// "Is that enough if I leave at 9?", with nothing said of how long it takes, is
+// asked back, and that is Core's to do too: a model guesses.
+struct Sum {
+    QString words;
+    bool asks = false;
+};
+
+Sum inTime(const QString &ask, const QString &said, const QString &found, bool asked)
 {
+    static const QRegularExpression enough(QStringLiteral("\\b(leav(e|ing)|set off|go|going)\\b.*\\b(at|by|around)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression make(QStringLiteral("\\b(enough|make it|in time|on time|too late|catch|miss)\\b"), QRegularExpression::CaseInsensitiveOption);
+    const bool wonders = enough.match(ask).hasMatch() && make.match(ask).hasMatch();
     static const QRegularExpression word(QStringLiteral("[\\p{L}\\p{N}]+"));
     const auto theirs = timesIn(said, true), there = timesIn(found, false);
     const int takes = lengthIn(ask);
     int words = 0;
     for (auto it = word.globalMatch(ask); it.hasNext(); it.next())
         ++words;
-    if (takes == 0 || words > 8 || theirs.isEmpty() || there.size() != 1)
+    if (!(wonders || (asked && takes > 0 && words <= 8)) || theirs.isEmpty() || there.size() != 1)
         return {};
     const auto [to, either] = there.first();
     int from = theirs.last().first;
@@ -187,10 +197,12 @@ QString inTime(const QString &ask, const QString &said, const QString &found)
     const int at = from + takes;
     if (from >= to || at >= 1440)
         return {};
+    if (takes == 0)
+        return {QStringLiteral("That leaves you %1. How long does it take you to get there?").arg(lengthInWords(to - from)), true};
     const auto clock = [](int minutes) { return QStringLiteral("%1:%2").arg((minutes / 60 + 11) % 12 + 1).arg(minutes % 60, 2, 10, QLatin1Char('0')); };
-    return at == to ? QStringLiteral("Then you'd get there at %1, just as it's time. I'd leave earlier.").arg(clock(at))
+    return {at == to ? QStringLiteral("Then you'd get there at %1, just as it's time. I'd leave earlier.").arg(clock(at))
         : at < to   ? QStringLiteral("Then you'd get there around %1, with %2 to spare.").arg(clock(at), lengthInWords(to - at))
-                    : QStringLiteral("Then you'd get there around %1, %2 too late. You'd have to leave by %3.").arg(clock(at), lengthInWords(at - to), clock(to - takes));
+                    : QStringLiteral("Then you'd get there around %1, %2 too late. You'd have to leave by %3.").arg(clock(at), lengthInWords(at - to), clock(to - takes))};
 }
 
 // How a model gives up, or asks the person, before it has looked.
@@ -860,18 +872,20 @@ void Loop::lookFirst()
     const QVariantMap startup{{QStringLiteral("area"), QStringLiteral("startup")}};
     if (starts.match(m_ask).hasMatch() && m_list.tool(QStringLiteral("settings_look")) && m_sight->areas().contains(QStringLiteral("startup")))
         looks.append({QStringLiteral("settings_look"), startup});
+    static const QRegularExpression drags(QStringLiteral("\\b(slow\\w*|forever|ages|long(er)?|takes)\\b"), QRegularExpression::CaseInsensitiveOption);
+    const bool slow = !looks.isEmpty() && looks.last().first == QLatin1String("settings_look") && m_talk.isEmpty() && drags.match(m_ask).hasMatch();
     // "What else is in there?" is about the place they last spoke of.
     static const QRegularExpression there(QStringLiteral("\\b(there|left|else|still|these|those|them)\\b"), QRegularExpression::CaseInsensitiveOption);
     const QVariantMap place = onlyAsks(m_ask) && there.match(m_ask).hasMatch() ? m_talk.lastPlace() : QVariantMap();
     if (!place.isEmpty() && m_list.tool(place.value(QStringLiteral("tool")).toString()))
         looks.append({place.value(QStringLiteral("tool")).toString(), place.value(QStringLiteral("args")).toMap()});
     if (m_list.tool(QStringLiteral("notes_search")) && !notForNotes(m_ask) && place.isEmpty())
-        looks.append({QStringLiteral("notes_search"), {{QStringLiteral("words"), m_talk.lately(m_ask).right(200)}}});
+        looks.append({QStringLiteral("notes_search"), {{QStringLiteral("words"), (m_talk.lastRead().isEmpty() ? m_talk.lately(m_ask) : m_ask).right(200)}}});
     auto seen = std::make_shared<QStringList>();
     auto near = std::make_shared<QStringList>();
     auto next = std::make_shared<std::function<void(qsizetype)>>();
     const int generation = m_generation;
-    *next = [this, all, seen, near, next, generation, place](qsizetype i) {
+    *next = [this, all, seen, near, next, generation, place, slow](qsizetype i) {
         const QList<std::pair<QString, QVariantMap>> &looks = *all;
         if (generation != m_generation)
             return;
@@ -887,13 +901,10 @@ void Loop::lookFirst()
             const QString notes = place.isEmpty() ? QStringLiteral("looked in their notes") : QStringLiteral("looked again just now");
             // From the note that was read whole, not from others beside it.
             QString apart = betweenTimes(m_talk.lately(m_ask), near->filter(QStringLiteral("tool=\"notes_read\"")).join(QLatin1Char('\n')));
-            if (m_talk.asked()) {
-                const QString note = m_read.isEmpty() ? m_talk.lastRead() : m_read;
-                if (const QString sum = inTime(m_ask, m_talk.lately(m_ask), note); !sum.isEmpty()) {
-                    QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
-                    end(QStringLiteral("answered"), sum);
-                    return;
-                }
+            if (const Sum sum = inTime(m_ask, m_talk.lately(m_ask), m_read.isEmpty() ? m_talk.lastRead() : m_read, m_talk.asked()); !sum.words.isEmpty()) {
+                QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
+                end(sum.asks ? QStringLiteral("asked") : QStringLiteral("answered"), sum.words);
+                return;
             }
             const bool nearest = !apart.isEmpty();
             // "About an hour" names no note: the one it was in stands. It
@@ -908,6 +919,8 @@ void Loop::lookFirst()
             if (!m_cleans.isEmpty())
                 content = QStringLiteral("(Core) They haven't said what it is for, so change nothing yet. Say in one short sentence what is mostly in %1 and which file takes the most room. "
                                          "Then ask one question with ask_person: do they want it tidier, or do they need the space?\n\n").arg(m_cleans) + content;
+            else if (slow)
+                content = QStringLiteral("(Core) What opens at sign-in is the likeliest cause you can see. In one short sentence, name the apps that open then, and ask with ask_person which of them they could do without.\n\n") + content;
             else if (!m_talk.isEmpty() && onlyAsks(m_ask))
                 content = QStringLiteral("(Core) This is a question: answer all of it in words, and add no change. Where nothing you were shown answers it, say you don't know. "
                                          "Core sees what changed and when, never why.\n\n") + content;
@@ -957,7 +970,9 @@ void Loop::lookFirst()
             } else if (found.isArray() && !found.toArray().isEmpty()) {
                 QJsonArray few;
                 for (const QJsonValue &note : found.toArray()) {
-                    if (few.size() < 3 && isAbout(note.toObject(), m_talk.lately(m_ask)))
+                    // Once a note is what they talk about, only words of their
+                    // own now lead to another: "leave at 9" isn't the trip's.
+                    if (few.size() < 3 && isAbout(note.toObject(), m_talk.lastRead().isEmpty() ? m_talk.lately(m_ask) : m_ask))
                         few.append(note);
                 }
                 if (few.isEmpty()) {
@@ -1355,8 +1370,13 @@ QString Loop::twice(const Step &step) const
     return {};
 }
 
-void Loop::addChange(const QString &tool, const QVariantMap &args)
+void Loop::addChange(const QString &tool, const QVariantMap &given)
 {
+    QVariantMap args = given;
+    // A folder for a note is the person's to name, and a model makes one up.
+    if (tool == QLatin1String("notes_create") && args.contains(QStringLiteral("folder"))
+        && !wordsOf(m_talk.lately(m_ask)).contains(wordsOf(args.value(QStringLiteral("folder")).toString())))
+        args.remove(QStringLiteral("folder"));
     const QString made = keyOf(tool, args);
     // Done already in this job, and said yes to once: a second note, or a
     // change put back twice, was never asked for.
@@ -1399,6 +1419,12 @@ void Loop::addChange(const QString &tool, const QVariantMap &args)
                 const QStringList near = can.match(would.refused).captured(1).split(QStringLiteral(", "), Qt::SkipEmptyParts).filter(value, Qt::CaseInsensitive);
                 if (value.size() > 2 && near.size() == 1)
                     meant = QStringLiteral(" Call it again with %1: don't ask which.").arg(near.first());
+                // "Spotify can go", and the area's name given for the app's.
+                static const QRegularExpression has(QStringLiteral(" It has: ([^.]+(?:\\.[^. ]+)*)\\."));
+                QStringList named = has.match(would.refused).captured(1).split(QStringLiteral(", "), Qt::SkipEmptyParts);
+                named.removeIf([this](const QString &each) { return (wordsOf(each) & wordsOf(m_ask)).isEmpty(); });
+                if (named.size() == 1)
+                    meant += QStringLiteral(" They spoke of %1: call it again with %1 as the name.").arg(named.first());
             }
             // One more try at what a yes has just seen to isn't missed.
             const bool more = std::any_of(m_made.cbegin(), m_made.cend(), [&](const auto &m) {
