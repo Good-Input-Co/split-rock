@@ -1583,6 +1583,76 @@ private Q_SLOTS:
         QVERIFY(d.core->openAction(QStringLiteral("appstore"), QString()));
     }
 
+    void bringYourThingsStandsAsideWhereNothingIsLeftToBring()
+    {
+        QTemporaryDir dir;
+        const auto put = [&dir](const QString &path, const QByteArray &text) {
+            QVERIFY(QDir().mkpath(QFileInfo(dir.filePath(path)).path()));
+            QFile file(dir.filePath(path));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) == text.size());
+        };
+        QVERIFY(!thingsCameOver(dir.filePath(QStringLiteral("none"))));
+        put(QStringLiteral("saved-things.json"), "{}");
+        // Stopped halfway, or waiting for the sign-in, it isn't done.
+        put(QStringLiteral("1/about.json"), R"({"kind": "files", "whole": false})");
+        put(QStringLiteral("2/about.json"), R"({"kind": "setup"})");
+        put(QStringLiteral("2/waiting"), "apply");
+        QVERIFY(!thingsCameOver(dir.path()));
+        put(QStringLiteral("2/state"), "in place\n");
+        QVERIFY(thingsCameOver(dir.path()));
+        put(QStringLiteral("2/state"), "undone");
+        QVERIFY(!thingsCameOver(dir.path()));
+        put(QStringLiteral("3/about.json"), R"({"kind": "files", "whole": true})");
+        QVERIFY(thingsCameOver(dir.path()));
+        put(QStringLiteral("3/state"), "undone");
+        QVERIFY(!thingsCameOver(dir.path()));
+        // A record from before copies said whether they were whole.
+        put(QStringLiteral("4/about.json"), R"({"kind": "files"})");
+        QVERIFY(thingsCameOver(dir.path()));
+
+        Desk d;
+        bool over = false, afresh = true;
+        SavedThings saved;
+        d.wire = [&](Core::Hooks &hooks) {
+            hooks.thingsCameOver = [&over] { return over; };
+            hooks.startsAfresh = [&afresh] { return afresh; };
+            hooks.savedThings = [&saved] { return saved; };
+        };
+        d.make();
+        QSignalSpy changed(d.core.get(), &Core::actionsChanged);
+        const auto aside = [&d] {
+            QStringList list;
+            for (const QVariantMap &action : d.core->offeredActions()) {
+                if (action.value(QStringLiteral("aside")).toBool())
+                    list.append(action.value(QStringLiteral("id")).toString());
+            }
+            return list;
+        };
+        d.core->lookAtBring();
+        QVERIFY(aside().isEmpty() && changed.isEmpty());
+        over = true;
+        saved.drive = QStringLiteral("2222-BBBB");
+        d.core->lookAtBring();
+        QVERIFY(aside().isEmpty());
+        saved = {};
+        d.core->check();
+        QCOMPARE(aside(), QStringList{QStringLiteral("bring")});
+        QCOMPARE(changed.size(), 1);
+        // Its words still open it.
+        QVERIFY(d.core->openAction(QStringLiteral("bring"), QString()));
+        over = false;
+        d.core->lookAtBring();
+        QVERIFY(aside().isEmpty());
+        QCOMPARE(changed.size(), 2);
+        // On a system that was there before, from the start.
+        afresh = false;
+        d.core->lookAtBring();
+        QCOMPARE(aside(), QStringList{QStringLiteral("bring")});
+        saved.drive = QStringLiteral("2222-BBBB");
+        d.core->lookAtBring();
+        QVERIFY(aside().isEmpty());
+    }
+
     void theHelpersAnswerToWindowsWords()
     {
         const auto findsBy = [](const QString &words) {
