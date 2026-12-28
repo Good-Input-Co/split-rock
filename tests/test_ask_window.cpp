@@ -372,6 +372,7 @@ private Q_SLOTS:
         d.type(QStringLiteral("I need the space"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.words().contains(big));
+        QVERIFY(d.words().contains(QStringLiteral("What Ask makes of it")));
         d.shoot(QStringLiteral("talk-6-found"));
         d.type(QStringLiteral("yes"));
         QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("plan") && d.words().contains(QStringLiteral("Tap Do it, and I will.")), 5000);

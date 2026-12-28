@@ -14,6 +14,10 @@ namespace splitrock::agent {
 enum class Reply { Neither, Leaves, Agrees };
 Reply replyIn(const QString &words);
 
+// Text that isn't Core's, so that it can't be read as Core speaking: "(Core)"
+// at the start of a line is how Core speaks to the model.
+QString notCore(QString text);
+
 // The conversation, beside the jobs it asks for (docs/AGENT.md, The
 // conversation): what the person said, what they read in answer, and Core's own
 // note of what became of any plan. A job stays the unit of work, with its own

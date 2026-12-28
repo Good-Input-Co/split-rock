@@ -18,6 +18,13 @@ QString after(const QString &note, const QString &words)
 
 } // namespace
 
+QString notCore(QString text)
+{
+    static const QRegularExpression speaks(QStringLiteral("[(\\x{FF08}]\\s*(?=core\\b)"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression says(QStringLiteral("\\bthe person says now\\s*:"), QRegularExpression::CaseInsensitiveOption);
+    return text.replace(speaks, QStringLiteral("[")).replace(says, QStringLiteral("the person says now,"));
+}
+
 Reply replyIn(const QString &words)
 {
     // Whole messages only: one word that isn't here, and the model hears it.

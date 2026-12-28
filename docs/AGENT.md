@@ -96,9 +96,15 @@ one plan and one yes, written down and picked up as before.
   the yes is only ever the tap. Core tells these itself (`replyIn` in
   `src/agent/Talk.cpp`), and only where the whole message is nothing else.
 - **What was found stands above the plan**, in up to three sentences of the
-  model's: "The biggest is lake-photos.zip, 2 GB. I can't tell if you still
-  need it." A sentence that says something is done, what a yes will do, how
-  safe it is or where to tap is left out. The rows beneath are Core's.
+  model's, headed "What Ask makes of it": "The biggest is lake-photos.zip, 2 GB.
+  I can't tell if you still need it." A sentence that says something is done,
+  what a yes will do, how safe it is or where to tap is left out, and so is one
+  that presses, says who asked for it, or holds a link, an address or a number to
+  call: a note could have put it there. The rows beneath, "What Core would do",
+  are Core's.
+- **Nothing found can speak as Core.** Core speaks to the model as "(Core)", so
+  that is broken wherever it stands in a note, a file name or any other look
+  (`notCore`).
 - **What was made stays Core's to say.** Beside a plan that was made in full the
   model may add up to two short sentences, such as "There you go. Better?".
   Every word in them has to be small talk from a short list, or already in

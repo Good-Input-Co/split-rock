@@ -119,16 +119,30 @@ QStringList sentencesOf(const QString &words)
 }
 
 // What may stand above a plan nobody has said yes to: what was found. Never
-// that something is done, and never a promise of what a yes would do or how
-// safe it is, which are Core's to say.
+// that something is done, never a promise of what a yes would do or how safe
+// it is, which are Core's to say, and nothing that presses or points
+// elsewhere: a note can put words in a model's mouth.
 QString aboveThePlan(const QString &words)
 {
     static const QRegularExpression promise(
         QStringLiteral("\\b(safe(ly)?|harmless|risk\\w*|nothing (else|will|gets|is going)|won['\u2019]?t|will(?! you\\b)|only (moves?|changes?|opens?)|no need|don['\u2019]?t worry|"
                        "undo\\w*|revers\\w*|tap|click|press|say yes|password)\\b|\\bi['\u2019]ll\\b"),
         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression presses(
+        QStringLiteral("\\b(must|urgent\\w*|immediately|right away|straight away|asap|as soon as|today|tonight|hurry|deadline|expir\\w*|important|"
+                       "requir\\w*|ha(s|ve) to|need(s|ed)? to|should|supposed to|ought to|or else|too late|"
+                       "(ask|tell|told|want|instruct|order|request|recommend|advis)\\w* (you|that|for|this|to|it|us|me|them))\\b"),
+        QRegularExpression::CaseInsensitiveOption);
+    // A link, an address to write to, or a number to call.
+    static const QRegularExpression elsewhere(
+        QStringLiteral("://|\\bwww\\.|\\S@\\S|\\b[\\w-]+\\.(com|net|org|io|co|info|biz|me|app|dev|ru|cn|uk|de|us|eu|xyz|top|site|online|shop|link|click|ly|gl)\\b|"
+                       "\\+?\\d[\\d\\s().-]{6,}\\d"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression date(QStringLiteral("(?<!\\d)(19|20)\\d\\d-\\d\\d-\\d\\d(?!\\d)"));
     QStringList kept;
     for (const QString &sentence : sentencesOf(tidy(words))) {
+        if (presses.match(sentence).hasMatch() || elsewhere.match(QString(sentence).remove(date)).hasMatch())
+            continue;
         if (kept.size() < 3 && !saysDone(sentence) && !promise.match(sentence).hasMatch())
             kept.append(sentence);
     }
@@ -371,7 +385,7 @@ QString inLines(const QJsonValue &value, int deep = 0)
 
 QString Loop::material(const QString &tool, const QJsonValue &result)
 {
-    QString text = inLines(result);
+    QString text = notCore(inLines(result));
     if (text.size() > MostSeen)
         text = text.left(MostSeen) + QStringLiteral(" … (cut here: there is more)");
     static const QRegularExpression closing(QStringLiteral("</\\s*tool_result"), QRegularExpression::CaseInsensitiveOption);
@@ -1102,7 +1116,7 @@ bool Loop::offers(const QString &words)
 
 QString Loop::note() const
 {
-    const auto written = [](const QJsonArray &list) { return QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)); };
+    const auto written = [](const QJsonArray &list) { return notCore(QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact))); };
     const auto call = [](const Step &step) {
         return QJsonObject{{QStringLiteral("tool"), step.tool}, {QStringLiteral("args"), QJsonObject::fromVariantMap(step.args)}};
     };

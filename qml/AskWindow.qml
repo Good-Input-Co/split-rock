@@ -272,17 +272,38 @@ Window {
                 }
             }
 
-            // What Core found, before what it would do about it.
-            Text {
-                objectName: "ask-found"
+            // What the model makes of it, said to be that, apart from what a
+            // yes does, which is Core's own word.
+            Column {
                 visible: askWindow.phase === "plan" && job.found !== ""
                 width: frame.innerWidth
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                text: job.found
-                color: theme.text
-                font.pixelSize: 15
-                lineHeight: 1.35
+                spacing: 6
+                Text {
+                    objectName: "ask-found-whose"
+                    textFormat: Text.PlainText
+                    text: "What Ask makes of it"
+                    color: theme.quiet
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                }
+                Text {
+                    objectName: "ask-found"
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                    text: job.found
+                    color: theme.text
+                    font.pixelSize: 15
+                    lineHeight: 1.35
+                }
+                Text {
+                    topPadding: 10
+                    textFormat: Text.PlainText
+                    text: "What Core would do"
+                    color: theme.quiet
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                }
             }
 
             // Each step, as it will be made and as it goes.
