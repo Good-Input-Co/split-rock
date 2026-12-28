@@ -7,10 +7,11 @@ namespace splitrock::core {
 
 namespace {
 
-// Storage and Updates are their own topics.
+// Storage, Updates and Backup are their own topics.
 bool othersSpeakFor(const QString &id)
 {
-    return id == QLatin1String("space") || id == QLatin1String("updates") || id == QLatin1String("pkgcache");
+    return id == QLatin1String("space") || id == QLatin1String("updates") || id == QLatin1String("pkgcache")
+        || id == QLatin1String("backup");
 }
 
 } // namespace

@@ -75,6 +75,32 @@ What Split Rock does not do yet, and what it will not do.
   set before Protector turned it on.
 - Search's island may read Protector's words as markup; Core turns angle
   brackets into look-alikes until Search shows them as plain text.
+- Backups on another drive (`BACKUP.md`) have been tested on made-up homes: on
+  ext4, btrfs and NTFS drive images, and on FAT and exFAT sticks in virtual
+  computers, the daily run and a restore on a second one included. No real USB
+  drive or second real computer has been tried.
+- On a FAT drive, taking out old dates gives back only the room of pieces
+  nothing uses any more. A drive formatted as exFAT or ext4 gives back all.
+- A drive that says it holds more than it does takes backups that aren't there.
+  The weekly look and `check all` find it, no sooner.
+- A bad spot in a date's own lists of names is mended only by the next backup.
+  On a new computer that date can come back in part, or not at all.
+- For a week after old dates went on without files that were gone, they can be
+  put back as they were. Making room by hand, or a full drive, ends that sooner.
+- The daily backup lets go of a drive it opened, even if the person has begun
+  looking at it in Files since. Files goes back to the start; nothing is lost.
+- A home on a drive that can't give one file two names, such as FAT, gets files
+  back by a check and then a move: a file made under the same name in that
+  instant would be replaced.
+- A file an app is writing while it is backed up, such as a mail program's
+  database, goes in as it was read and may be half changed.
+- On a drive that keeps Linux's owners (ext4, btrfs), a backup opens only for
+  an account with the same number as the one that made it. The first account
+  on every computer has the same number, so this is for a second one.
+- A forgotten backup password can be changed only from a computer that already
+  uses the backup. Without one, nothing opens it.
+- Whoever holds the backup drive can delete the backup, though not read it.
+- Putting a file back from the hourly snapshots of home folders is not built.
 - Bring your things (`BRING.md`) has been tested on
   made-up systems, opened by the real UDisks in a virtual computer, not yet
   with a real old drive or a real Windows.
@@ -91,8 +117,8 @@ What Split Rock does not do yet, and what it will not do.
   it up to date yet. The order of the taskbar isn't kept.
 - A home folder that belongs to another account number can't be brought over:
   it would need the administrator to read it.
-- Off-computer backups (restic) and putting a file back from the hourly
-  snapshots of home folders are not built.
+- Backups to anywhere but a drive, such as a server or an online account, are
+  not built.
 - Search's Helpers row places its own Layouts after Health check; with
   Protector there, Search decides whether Layouts comes before or after it.
 - Report a problem saves or copies a report; there is nowhere to send one yet.

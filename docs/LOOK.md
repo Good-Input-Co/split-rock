@@ -49,6 +49,10 @@ This page names only Split Rock's own parts, each a pick from those layers.
   show here; when something failed, it says why and what to try, and keeps the
   exact words folded or ready to copy. What has finished gets a tick on its own
   row.
+- A row that is only there to be pressed, such as "Check every file", is a
+  raised button with room around it (`TileRow.raised`, drawn by `KeyFace.qml`).
+  A row that is picked from a list keeps its tick and lies flat, and so does
+  what is only read.
 - A button's words say what pressing it does. "Open" is only on an app that is
   already here, which says so.
 

@@ -79,8 +79,10 @@ public:
 
     // Busy only looking: nothing changes, so it can stop at any moment.
     virtual bool onlyLooking() const;
+    // Busy with what goes on when its card closes, and shows again with it.
+    virtual bool carriesOn() const { return false; }
     // What the window's own close button asks.
-    Q_INVOKABLE bool canClose() const { return !busy() || onlyLooking(); }
+    Q_INVOKABLE bool canClose() const { return !busy() || onlyLooking() || carriesOn(); }
 
     // Closes the card, stopping a look; never while it makes a change.
     Q_INVOKABLE virtual void close();
