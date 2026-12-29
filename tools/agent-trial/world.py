@@ -208,10 +208,12 @@ class World:
                 return f"{a['area']} has nothing called {a['name']}. It has: {', '.join(s)}." + (
                     f" {a['value']} is a value for {owns[0]}: call again with the name {owns[0]}." if len(owns) == 1 else "")
             ok = w["choices"].get(a["area"], {}).get(a["name"], ["on", "off"])
+            about = self.read("settings_look", {"area": "pointer"})["theme"]["what they look like"] if a["name"] == "theme" else {}
+            looks = " What their makers say of them, and of no other is it known how it looks:" + "".join(f" {k}: {v}" for k, v in about.items()) if about else ""
             if a["value"] not in ok:
-                return f"{a['name']} can be: {', '.join(ok)}."
+                return f"{a['name']} can be: {', '.join(ok)}." + looks
             if s[a["name"]] == a["value"]:
-                return f"{a['name']} is already {a['value']}."
+                return f"{a['name']} is already {a['value']}." + looks
         if name == "repair_make" and "print" in a["repair"]:
             return "That repair needs the password, so the person makes it themselves: call helper_open with fix, about printing."
         if name == "repair_make" and not self.repair(a["repair"]):

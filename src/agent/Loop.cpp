@@ -1242,7 +1242,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_pastSteps = std::exchange(m_pastStepsNext, {});
     m_byCore = false;
     m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = m_echoed = m_toldNoDeleting = false;
-    m_ownRepair = m_saidTwice = m_toldThePlace = m_toldInside = m_toldShort = m_toldRest = m_whole = m_toldPlain = m_toldPlan = false;
+    m_ownRepair = m_saidTwice = m_toldThePlace = m_toldInside = m_toldShort = m_toldRest = m_whole = m_toldPlain = m_toldPlan = m_toldInstall = m_toldWhoDid = false;
     m_part.clear();
     m_opens.clear();
     m_named = {};
@@ -1292,7 +1292,7 @@ void Loop::lookFirst()
     if (ofFiles)
         looks.append({QStringLiteral("files_named"), {{QStringLiteral("words"), mayNameFiles(m_ask)}}});
     // "When did I last change it?" is about the one named before.
-    static const QRegularExpression it(QStringLiteral("\\b(it|that|this|them|those)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression it(QStringLiteral("\\b(it|that|this|them|those|ones?|(new|old|bigg|small|lat)(er|est))\\b"), QRegularExpression::CaseInsensitiveOption);
     if (ofFiles && !m_talk.isEmpty() && it.match(m_ask).hasMatch())
         looks.append({QStringLiteral("files_named"), {{QStringLiteral("words"), mayNameFiles(m_talk.lately(m_ask))}}});
     m_cleans = m_talk.isEmpty() && m_list.tool(QStringLiteral("files_list")) ? cleansWhat(m_ask) : QString();
@@ -2390,6 +2390,19 @@ QString Loop::notToSay(const QString &words)
         m_toldInside = true;
         return QStringLiteral("The person sees none of what Core looked at, and asked only this: \"%1\". Answer it.").arg(m_ask.left(200));
     }
+    // "I can install it for you" leaves them nothing to tap.
+    static const QRegularExpression installs(QStringLiteral("\\b(i (can|could)|i'll|you('d| would)? (can|could|need|have)|want me|(do|would) you (like|want))\\b[^.?!]*\\b(re)?install\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (!m_toldInstall && !m_planned && m_made.isEmpty() && !onlyAsks(m_ask) && !against().match(m_ask).hasMatch() && m_list.tool(QStringLiteral("helper_open"))
+        && installs.match(QString(words).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch()) {
+        m_toldInstall = true;
+        return QStringLiteral("Don't say it, show it: call helper_open with helper install and the app's name in about, then show_plan. That is what they say yes to.");
+    }
+    // Who did it is what they came to ask.
+    static const QRegularExpression didYou(QStringLiteral("\\bdid you\\b[^.?!]*\\b(remove|delete|uninstall|change|turn|switch|move)\\b[^.?!]*\\?"), QRegularExpression::CaseInsensitiveOption);
+    if (!m_toldWhoDid && !m_history.isEmpty() && didYou.match(words).hasMatch()) {
+        m_toldWhoDid = true;
+        return QStringLiteral("They don't know, so don't ask. Say what changed and when, as core_history has it, and that you can't tell who did it.");
+    }
     // Five choices in a list are a form, and nobody talks like that.
     static const QRegularExpression list(QStringLiteral("(\\A|\\n)\\s*(\\d+[.)]|[-*\u2022])\\s+\\S[^\\n]*\\n\\s*(\\d+[.)]|[-*\u2022])\\s"));
     if (!m_toldShort && words.trimmed().endsWith(QLatin1Char('?')) && (list.match(words).hasMatch() || words.size() > 400)) {
@@ -2710,7 +2723,7 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
                 lines += change.toMap().value(QStringLiteral("words")).toString() + QLatin1Char(' ') + change.toMap().value(QStringLiteral("says")).toString() + QLatin1Char(' ');
             QStringList few;
             for (const QString &sentence : std::as_const(answer)) {
-                if (few.size() < 2 && onlyTalk(sentence, lines))
+                if (few.size() < 2 && onlyTalk(sentence, lines) && !lines.contains(sentence, Qt::CaseInsensitive))
                     few.append(sentence);
             }
             if (!few.isEmpty())

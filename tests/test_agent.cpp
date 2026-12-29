@@ -2010,6 +2010,10 @@ private Q_SLOTS:
             QVERIFY(t.ended());
             QCOMPARE(t.text(), QString::fromUtf8(stands));
         }
+        // An app is offered by its window, which they can say yes to.
+        Table stars({finish("answered", "You don't have Stellarium. I can install it for you."), called({{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("install")}, {QStringLiteral("about"), QStringLiteral("Stellarium")}}}}), showPlan()});
+        stars.job.start(1, QStringLiteral("Something for looking at stars"));
+        QTRY_COMPARE(stars.plans, 1);
         Table great;
         great.job.start(2, QStringLiteral("great"), {}, talk);
         QVERIFY(great.ended());

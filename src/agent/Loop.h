@@ -201,6 +201,8 @@ private:
     QString leftOut(const QString &words);
     bool m_toldRest = false;
     bool m_toldPlain = false;
+    bool m_toldInstall = false;
+    bool m_toldWhoDid = false;
     bool m_toldPlan = false;
     // All that Core and the person said to the model.
     QString shownToIt() const;

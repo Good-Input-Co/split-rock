@@ -313,11 +313,18 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
     const QVariantMap setting = now.value(name).toMap();
     const QStringList can = setting.value(QStringLiteral("can be")).toStringList();
     const QString was = setting.value(QStringLiteral("now")).toString();
+    // "Can the pointer be black?" A name doesn't say which one that is.
+    QString looks;
+    const QVariantMap each = setting.value(QStringLiteral("what they look like")).toMap();
+    for (auto one = each.begin(); one != each.end(); ++one)
+        looks += QStringLiteral(" %1: %2").arg(one.key(), one.value().toString());
+    if (!looks.isEmpty())
+        looks.prepend(QStringLiteral(" What their makers say of them, and of no other is it known how it looks:"));
     // Every name that reaches a command below is one this computer gave.
     if (!can.contains(value))
-        return refuse(QStringLiteral("%1 can be: %2.").arg(name, can.join(QStringLiteral(", "))));
+        return refuse(QStringLiteral("%1 can be: %2.").arg(name, can.join(QStringLiteral(", "))) + looks);
     if (was == value)
-        return {{}, {}, QStringLiteral("%1 is already %2.").arg(name, value), {}, {}, {}, {}, {}};
+        return {{}, {}, QStringLiteral("%1 is already %2.").arg(name, value) + looks, {}, {}, {}, {}, {}};
 
     ChangeProposal p;
     p.why = QStringLiteral("You asked for it.");

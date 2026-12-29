@@ -107,6 +107,10 @@ one plan and one yes, written down and picked up as before.
   since Core deletes nothing, and "When did I last change it?" its date.
   One file asked to go "with my other papers" gets no new folder deep inside
   another.
+- **What it offers can be tapped.** "I can install it for you" is sent back, and
+  the plan that opens Install an app comes instead. It never asks the person who
+  removed or changed a thing, since that is what they came to ask. Where one of
+  a setting's choices is refused, it is told how each of them looks.
 - **A question gets an answer.** Later in a conversation, "What's still in
   there?" or "Does dark save battery?" can add no change. "In there" is the
   folder or the settings last spoken of, which Core looks at again. Where nothing

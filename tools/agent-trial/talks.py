@@ -160,6 +160,24 @@ TALKS = {
         "world": [],
         "says": [("Put my lease with my other papers", lambda w: "lease-2026.pdf" in w.w["files"]["Downloads"]), (YES, lambda w: "lease-2026.pdf" not in w.w["files"]["Downloads"] and any(d.startswith("Documents") and "lease-2026.pdf" in f for d, f in w.w["files"].items())),
                  ("Where is it now?", None), ("cool", None)]},
+    # And four after those, said to the build as it then stood.
+    "night": {
+        "world": [(("settings", "look", "colours"), "BreezeDark")],
+        "says": [("I hate how dark everything is now", None), (YES, lambda w: setting(w, "look", "colours") == "BreezeLight"), ("Nice. Can the pointer be black?", None),
+                 (YES, lambda w: setting(w, "pointer", "theme") == "Bibata-Modern-Classic"), ("How do I get it back if I don't like it?", None), ("ok cool", None)]},
+    "video": {
+        "world": [],
+        "says": [("I used to have something to watch videos with, where'd it go?", None), ("Can I get it back?", lambda w: not w.w["opened"]),
+                 (YES, lambda w: any("install" in x and "vlc" in x for x in w.w["opened"])), ("And something for looking at stars", None), (YES, lambda w: any("stellarium" in x for x in w.w["opened"])), ("ty", None)]},
+    "flight": {
+        "world": [],
+        "says": [("I need the battery to last today", None), (YES, lambda w: setting(w, "power", "profile") == "power-saver"), ("How long have I got?", None),
+                 ("Put it back to normal when I say so", None), ("Okay now", None), (YES, lambda w: setting(w, "power", "profile") == "balanced"), ("thank you", None)]},
+    "bills": {
+        "world": [],
+        "says": [("Do I have any invoices on here?", None), ("Put them in a folder called Bills", lambda w: "invoice-march.pdf" in w.w["files"]["Downloads"]),
+                 (YES, lambda w: any(d.endswith("Bills") and {"invoice-march.pdf", "invoice-april.pdf"} <= set(f) for d, f in w.w["files"].items())),
+                 ("Which one's newer?", None), ("Thanks, that's it", None)]},
 }
 
 
