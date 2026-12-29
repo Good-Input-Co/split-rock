@@ -76,6 +76,9 @@ aloud, the key is hidden and there's a Show button.
   Windows' own language, Windows' settings say which folder it is.
 - If Windows kept a folder on another drive (`User Shell Folders`), it isn't here to copy.
   The card says where it was.
+- A project kept with git that came before and was worked on here since keeps
+  its own history: nothing from the old one's is put among it, and the list
+  says so. One that was only cut short is finished.
 - Fonts the person added come too, and so do bookmarks from Chrome and similar
   browsers, as a page that any browser can import.
 

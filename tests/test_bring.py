@@ -300,6 +300,53 @@ class Bring(unittest.TestCase):
         self.bring("copy", str(self.root), "test")
         self.assertEqual(sorted(p.name for p in (self.home / "Projects").iterdir()), ["app", "app (from CachyOS)"])
 
+    def git(self, place, *words):
+        done = subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "-c", "init.defaultBranch=main", *words],
+                              cwd=place, capture_output=True, text=True, env=dict(os.environ, HOME=str(self.home)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout + done.stderr
+
+    def test_a_project_worked_on_here_keeps_its_history(self):
+        old, here = self.old / "Projects/app", self.home / "Projects/app"
+        put(old / "f", "1")
+        self.git(old, "init", "-q")
+        self.git(old, "add", "f")
+        self.git(old, "commit", "-qm", "one")
+        self.bring("copy", str(self.root), "test")
+        # Only looked at here: nothing to say, and nothing beside.
+        os.utime(here / "f", (5, 5))
+        self.git(here, "status")
+        again = self.bring("copy", str(self.root), "test")
+        self.assertEqual((again["beside"], again["left"]), (0, 0))
+        for tidied in (False, True):
+            put(here / "f", "2 " + str(tidied))
+            self.git(here, "commit", "-qam", "two")
+            if tidied:
+                # Its branches are in one file now, and an old one put back
+                # by itself would take the branch back in time.
+                self.git(here, "gc", "-q")
+            log = self.git(here, "log", "--oneline", "--all")
+            again = self.bring("copy", str(self.root), "test")
+            self.assertEqual((again["result"], again["left"]), ("done", 1))
+            self.assertIn("work of its own", Path(again["list"]).read_text())
+            self.assertFalse([p for p in (here / ".git").rglob("*from CachyOS*")])
+            self.assertEqual(self.git(here, "log", "--oneline", "--all"), log)
+            self.assertNotIn("bad", self.git(here, "fsck"))
+            self.assertEqual((here / "f").read_text(), "2 " + str(tidied))
+
+    def test_a_project_cut_short_carries_on_with_its_history(self):
+        old, here = self.old / "Projects/app", self.home / "Projects/app"
+        put(old / "f", "1")
+        self.git(old, "init", "-q")
+        self.git(old, "add", "f")
+        self.git(old, "commit", "-qm", "one")
+        self.bring("copy", str(self.root), "test")
+        (here / ".git/refs/heads/main").unlink()
+        shutil.rmtree(here / ".git/objects")
+        done = self.bring("copy", str(self.root), "test")
+        self.assertEqual((done["beside"], done["left"]), (0, 0))
+        self.assertEqual(self.git(here, "log", "--oneline", "--all"), self.git(old, "log", "--oneline", "--all"))
+
     def test_stopping_leaves_nothing_half_made_and_carries_on(self):
         for n in range(6):
             path = self.old / "Videos/{}.bin".format(n)
