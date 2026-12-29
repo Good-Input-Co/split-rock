@@ -2663,6 +2663,30 @@ private Q_SLOTS:
         QCOMPARE(crash(QStringLiteral("/opt/a/build/output-browser")), QStringLiteral("1 this week: Output Browser."));
     }
 
+    void theHealthCheckTellsHowTheBackupIs()
+    {
+        // The row for the backup to another drive, where one is set up.
+        const auto row = [](const core::BackupFact &fact) {
+            for (const HealthCheck::Item &item : HealthCheck::readLook(HealthCheck::backupSection(fact) + QStringLiteral("@@ end\n"))) {
+                if (item.id == QLatin1String("backup"))
+                    return QStringList{item.state, item.detail, item.action, HealthCheck::tile(item)};
+            }
+            return QStringList();
+        };
+        QVERIFY(row({}).isEmpty());
+        core::BackupLook look;
+        look.known = true;
+        look.drive = QStringLiteral("Samsung T7");
+        look.last = QDateTime(QDate(2026, 10, 15), QTime(9, 0));
+        QCOMPARE(row(core::judge(look, look.last)),
+                 (QStringList{QStringLiteral("good"), QStringLiteral("Backed up today, to Samsung T7."), QString(), QString()}));
+        QCOMPARE(row(core::judge(look, look.last.addDays(9))),
+                 (QStringList{QStringLiteral("warn"), QStringLiteral("9 days since the last one. Plug in Samsung T7 and it catches up by itself."),
+                              QStringLiteral("backup"), QStringLiteral("The backup needs a look")}));
+        look.damaged = true;
+        QCOMPARE(row(core::judge(look, look.last)).value(0), QStringLiteral("bad"));
+    }
+
     // Crashes that stopped days ago are told, with when, and are nothing to
     // look at; none read at all says nothing.
     void crashesThatStoppedAreNothingToLookAt()
@@ -4457,6 +4481,36 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(old.path(QStringLiteral("new/Documents/letter.txt"))));
         bring->close();
         QVERIFY(bring->stage().isEmpty());
+    }
+
+    // A drive pulled out before the copying is asked for again, never gone on
+    // with as if its things were missing.
+    void aPulledOutDriveIsAskedForAgain()
+    {
+        OldComputer old;
+        QVERIFY(old.make());
+        Helpers h;
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        const auto open = [bring] {
+            bring->openDrive(QStringLiteral("/dev/old"));
+            bring->unlock(QStringLiteral("right"));
+        };
+        open();
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(QDir().rename(old.path(QStringLiteral("drive")), old.path(QStringLiteral("out"))));
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("drives"), 15000);
+        QVERIFY2(bring->problem().contains(QStringLiteral("Connect it and start again")), qPrintable(bring->problem()));
+        QVERIFY(QDir().rename(old.path(QStringLiteral("out")), old.path(QStringLiteral("drive"))));
+        open();
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(bring->problem().isEmpty());
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
     }
 
     // What an install saved from Windows, brought in from its USB drive, with

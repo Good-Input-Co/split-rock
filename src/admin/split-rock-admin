@@ -996,6 +996,9 @@ ask_servers() {
                 200\|*)
                     changed=${said##*|}
                     [ -n "$changed" ] && changed=$(date -d "$changed" +%s 2>/dev/null)
+                    # A day that hasn't come tells nothing: believed, it would
+                    # put every honest server days behind.
+                    [ "${changed:-0}" -le "$(($(date +%s) + 86400))" ] || changed=0
                     echo "good ${changed:-0}"
                     ;;
                 *) echo "silent 0" ;;
@@ -1012,7 +1015,9 @@ ask_servers() {
     while IFS= read -r server; do
         place=$((place + 1))
         host=${server#*://}
-        printf '%s %s\n' "$(cat "$asked/$place")" "${host%%/*}"
+        host=${host%%/*}
+        # Never a name and password written before it.
+        printf '%s %s\n' "$(cat "$asked/$place")" "${host##*@}"
     done < "$asked/servers" | awk -v list="$1" '
         { state[NR] = $1; at[NR] = $2; host[NR] = $3; if ($2 > newest) newest = $2 }
         END { for (i = 1; i <= NR; i++) {
@@ -1418,7 +1423,8 @@ servers)
             list=${was##*/}
             list=${list%.was}
             # One changed since, by hand or by an update, is newer than this.
-            cmp -s -- "$saved/$list.now" "$etc/pacman.d/$list" || refuse "the lists changed since"
+            # One already as it was, after a stop halfway, is fine.
+            cmp -s -- "$saved/$list.now" "$etc/pacman.d/$list" || cmp -s -- "$was" "$etc/pacman.d/$list" || refuse "the lists changed since"
         done
         for was in "$saved"/*.was; do
             list=${was##*/}
@@ -1445,6 +1451,15 @@ servers)
             "$work/$list.was" > "$work/$list.now" || exit 1
     done < "$work/lists"
     [ -n "$(find "$work" -name '*.now' -print -quit)" ] || refuse "no server is better than the first"
+    # Made twice, the way back is to the order before the first time.
+    for was in "$saved"/*.was; do
+        [ -f "$was" ] || continue
+        list=${was##*/}
+        list=${list%.was}
+        cmp -s -- "$saved/$list.now" "$etc/pacman.d/$list" || continue
+        cp -- "$was" "$work/$list.was" || exit 1
+        [ -e "$work/$list.now" ] || cp -- "$saved/$list.now" "$work/$list.now" || exit 1
+    done
     rm -rf -- "$saved"
     mkdir -p "$saved" && cp -- "$work"/*.was "$work"/*.now "$saved/" || exit 1
     for now in "$work"/*.now; do

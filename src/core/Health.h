@@ -12,9 +12,9 @@ namespace splitrock::core {
 
 // Health, Core's third topic (docs/CORE.md): the problems the Health check
 // finds, looked for once a week with `split-rock --health-facts`, which runs
-// the card's own look and only reads. Space, updates and old copies of
-// updates are not Core's to speak of here, since Storage and Updates do, but they
-// count, so Core and the Health check always give the same number. A look the
+// the card's own look and only reads. Space, updates, old copies of
+// updates and backups are not Core's to speak of here, since Storage, Updates and
+// Backup do, but they count, so Core and the Health check always give the same number. A look the
 // Health check itself makes comes to Core as well.
 
 struct HealthProblem {

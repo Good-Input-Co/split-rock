@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app/Chore.h"
+#include "core/Backups.h"
 
 #include <optional>
 #include <functional>
@@ -18,7 +19,8 @@ struct BatteryReading;
 // report, when it was last updated, the newest restore point, settings files
 // waiting beside the person's own, apps that crashed this week, a restart an
 // update waits for, the package manager's list of what is installed, and
-// downloads left unopened for months. Each is
+// downloads left unopened for months, and the backup to another drive, where
+// one is set up. Each is
 // good, worth a look, or a problem, with the card that helps, or a description
 // of the problem the person can copy to ask someone for help.
 //
@@ -31,7 +33,7 @@ class HealthCheck : public Chore
 {
     Q_OBJECT
     // Each: id, title, state (good, warn or bad), detail, action (update,
-    // space, restore, restart, downloads, start-off, ask or empty),
+    // space, restore, restart, downloads, start-off, backup, ask or empty),
     // actionLabel and question, which for start-off is the entry to turn off.
     Q_PROPERTY(QVariantList items READ itemList NOTIFY changed)
     // How many are worth a look or a problem.
@@ -119,6 +121,11 @@ public:
     // what it keeps (core/Core.h), or nothing where that is over two days old.
     static QString waitingLook(const QString &core = {}, const QDateTime &now = QDateTime::currentDateTimeUtc());
 
+    // The look's backup section, from the note the backup keeps
+    // (core/Backups.h): its state, then its words. Empty when none is set up.
+    static QString backupLook(int notice);
+    static QString backupSection(const core::BackupFact &fact);
+
     // The look itself: a script that only reads, run as the person.
     static QString defaultLookScript();
     // Whether a look's output came through to its end.
@@ -145,6 +152,8 @@ public:
     void setBatteryLook(std::function<QString()> look) { m_batteryLook = std::move(look); }
     // The security section a look appends, in place of asking the register.
     void setSecurityLook(std::function<QString()> look) { m_securityLook = std::move(look); }
+    // The backup section a look appends, in place of reading the note.
+    void setBackupLook(std::function<QString()> look) { m_backupLook = std::move(look); }
     // Core's settings file, where its Health topic is switched off.
     void setCoreSettings(const QString &path) { m_coreSettings = path; }
 
@@ -165,6 +174,7 @@ private:
     QString m_lookScript;
     std::function<QString()> m_batteryLook;
     std::function<QString()> m_securityLook;
+    std::function<QString()> m_backupLook;
     QString m_coreSettings;
 };
 

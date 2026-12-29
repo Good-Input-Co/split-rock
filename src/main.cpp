@@ -100,7 +100,7 @@ const QCommandLineOption queryOption(QStringLiteral("query"),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
-                                                   "protector, fix, changes, restore, tidy, bring, pc, report or appstore."),
+                                                   "protector, fix, changes, restore, tidy, bring, backup, pc, report or appstore."),
                                     QStringLiteral("name"));
 const QCommandLineOption turnOffOption(QStringLiteral("turn-off"),
                                        QStringLiteral("With --card health: an entry that starts a program that is gone, to turn off if the look finds it."),
@@ -623,6 +623,7 @@ int main(int argc, char **argv)
     // again. The session bus's next start brings it back.
     const auto done = [&] {
         return !window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
+            && !helpers.backup()->behind()
             && !(helpers.changeRunner() && helpers.changeRunner()->busy());
     };
     const auto quitWhenDone = [&] {
@@ -644,6 +645,13 @@ int main(int argc, char **argv)
                 quitWhenDone();
         });
     }
+
+    // A backup that went on behind its closed window has ended.
+    QObject::connect(helpers.backup(), &splitrock::Backup::changed, &app, [&helpers, quitWhenDone, was = false]() mutable {
+        const bool behind = helpers.backup()->behind();
+        if (std::exchange(was, behind) && !behind)
+            quitWhenDone();
+    });
 
     const auto handle = [&](const QStringList &arguments) {
         QCommandLineParser request;

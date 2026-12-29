@@ -32,6 +32,7 @@ Item {
         { id: "fix", name: "Fix a problem", icon: Icons.wrench },
         { id: "changes", name: "What changed", icon: Icons.history },
         { id: "restore", name: "Restore points", icon: Icons.undo },
+        { id: "backup", name: "Backup", icon: Icons.box },
         { id: "install", name: "Install a new app", icon: Icons.download },
         { id: "apps", name: "Your apps", icon: Icons.apps },
         { id: "space", name: "Free up space", icon: Icons.drive },
@@ -306,7 +307,7 @@ Item {
                     border.color: theme.tint(0.3)
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: modelData.name
-                    Accessible.description: off ? words.text : ""
+                    Accessible.description: off ? words.text : going.text
                     Accessible.checkable: here
                     Accessible.checked: here
                     Accessible.focused: list.activeFocus && list.at === index
@@ -322,7 +323,7 @@ Item {
                     }
                     Text {
                         x: sheet.icons ? 42 : 12
-                        width: parent.width - x - 4
+                        width: parent.width - x - (going.text === "" ? 4 : going.width + 20)
                         height: parent.height
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
@@ -331,6 +332,19 @@ Item {
                         color: theme.text
                         font.pixelSize: 15
                         font.weight: entry.here ? Font.DemiBold : Font.Medium
+                    }
+                    // How far a backup is that goes on behind the others.
+                    Text {
+                        id: going
+                        objectName: "going-" + entry.modelData.id
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        height: parent.height
+                        verticalAlignment: Text.AlignVCenter
+                        textFormat: Text.PlainText
+                        text: entry.modelData.id === "backup" ? helpers.backup.behindWords : ""
+                        color: theme.quiet
+                        font.pixelSize: 14
                     }
                     Taken {
                         anchors.fill: parent
