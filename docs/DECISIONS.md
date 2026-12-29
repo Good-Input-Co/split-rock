@@ -2129,3 +2129,20 @@ print service and remote sign-in; fetching old versions from the internet, which
 comes from; going back without checking what uses it, as pacman allows; and
 holding the part back from later updates, which leaves the system half updated
 for good.
+
+## What Core can read off, Core says itself
+
+In a conversation the model is asked only for what Core can't know or work out.
+What is wrong with the sound, what is still in a folder, how much battery is
+left, what opens at sign-in, when something changed and whether there is time
+for the ferry are Core's own sentences. What the model remembers of the world
+is said as "I think", without reasons.
+
+Why: the model most computers can run gets the change right, and then says
+that one file is left where seven are, that something is done which isn't, or
+what a program does that it doesn't. Read off, the answer is true and comes at
+once.
+
+Rejected: more rules in the model's instructions, which mended one answer and
+bent another; a bigger model for everyone, which most computers can't hold and
+which made the same kind of slip.

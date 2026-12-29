@@ -432,6 +432,35 @@ QString theRest(const QJsonObject &files, const QString &said)
         .arg(notCore(names.first()), files.value(names.first()).toString().section(QLatin1Char(','), 0, 0));
 }
 
+QString listed(const QStringList &names)
+{
+    return names.size() < 2 ? names.value(0) : names.mid(0, names.size() - 1).join(QStringLiteral(", ")) + QStringLiteral(" and ") + names.last();
+}
+
+// "What's still in there?" and "What's the biggest thing in there?", of a
+// folder: read off, since a small model leaves some of it out.
+QString whatIsThere(const QString &ask, const QString &folder, const QJsonObject &files)
+{
+    static const QRegularExpression there(QStringLiteral("\\A\\W*((and|but|so|okay|ok)\\W+)*what(?:'s|s| is| else is| else's)?(?: still| left| else)*(?: in)?(?: there| it| left)+(?: now)?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression most(QStringLiteral("\\A\\W*((and|but|so|okay|ok)\\W+)*what(?:'s|s| is) the (biggest|largest)(?: thing| file| one)?(?: (?:in )?(there|it))?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    const QString said = QString(ask).replace(QChar(0x2019), QLatin1Char('\''));
+    const bool all = there.match(said).hasMatch();
+    if (folder.isEmpty() || (!all && !most.match(said).hasMatch()))
+        return {};
+    QStringList names = files.keys();
+    if (names.isEmpty())
+        return QStringLiteral("No files are in %1.").arg(folder);
+    std::stable_sort(names.begin(), names.end(), [&files](const QString &a, const QString &b) { return bytesOf(files.value(a).toString()) > bytesOf(files.value(b).toString()); });
+    if (!all)
+        return QStringLiteral("%1 is the biggest file in %2, at %3.").arg(notCore(names.first()), folder, files.value(names.first()).toString().section(QLatin1Char(','), 0, 0));
+    if (names.size() == 1)
+        return QStringLiteral("Only %1 is in %2.").arg(notCore(names.first()), folder);
+    if (names.size() > 10)
+        return QStringLiteral("%1 files are in %2. The biggest are %3.").arg(names.size()).arg(folder, notCore(listed(names.mid(0, 3))));
+    names = files.keys();
+    return QStringLiteral("%1 files are in %2: %3.").arg(names.size()).arg(folder, notCore(listed(names)));
+}
+
 // What core_overview answers by itself.
 bool asksHowItIs(const QString &ask)
 {
@@ -1092,7 +1121,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_pastSteps = std::exchange(m_pastStepsNext, {});
     m_byCore = false;
     m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = m_echoed = m_toldNoDeleting = false;
-    m_ownRepair = m_saidTwice = m_toldThePlace = m_toldInside = false;
+    m_ownRepair = m_saidTwice = m_toldThePlace = m_toldInside = m_toldShort = m_toldRest = m_whole = false;
     m_part.clear();
     m_opens.clear();
     m_wrong = {};
@@ -1193,6 +1222,13 @@ void Loop::lookFirst()
                 end(QStringLiteral("answered"), battery);
                 return;
             }
+            if (const QString folder = m_whole ? m_place.value(QStringLiteral("args")).toMap().value(QStringLiteral("folder")).toString() : QString(); !folder.isEmpty()) {
+                if (const QString told = whatIsThere(m_ask, folder, m_files); !told.isEmpty()) {
+                    QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
+                    end(QStringLiteral("answered"), told);
+                    return;
+                }
+            }
             // What opens at sign-in, and which of it they could do without,
             // is Core's to ask: a model asks them which one is slow.
             if (slow && !m_opens.isEmpty()) {
@@ -1271,8 +1307,11 @@ void Loop::lookFirst()
                         m_opens.append(one.value(QStringLiteral("is")).toString(app.key()).left(60));
                 }
             }
-            if (tool == QLatin1String("files_list"))
+            if (tool == QLatin1String("files_list")) {
                 m_files = found.toObject().value(QStringLiteral("files")).toObject();
+                // With a note, only some of them were listed.
+                m_whole = found.toObject().contains(QStringLiteral("files")) && !found.toObject().contains(QStringLiteral("note"));
+            }
             if (!notes) {
                 m_seen.insert(keyOf(tool, args));
                 const bool place = !placeOf(tool, args).isEmpty();
@@ -2149,11 +2188,40 @@ QString Loop::notToSay(const QString &words)
         m_toldInside = true;
         return QStringLiteral("The person sees none of what Core looked at, and asked only this: \"%1\". Answer it.").arg(m_ask.left(200));
     }
+    // Five choices in a list are a form, and nobody talks like that.
+    static const QRegularExpression list(QStringLiteral("(\\A|\\n)\\s*(\\d+[.)]|[-*\u2022])\\s+\\S[^\\n]*\\n\\s*(\\d+[.)]|[-*\u2022])\\s"));
+    if (!m_toldShort && words.trimmed().endsWith(QLatin1Char('?')) && (list.match(words).hasMatch() || words.size() > 400)) {
+        m_toldShort = true;
+        return QStringLiteral("That is a list to fill in. If one way is plainly the likely one, make those changes and call show_plan: they can say what they'd rather. If not, ask one short question.");
+    }
+    if (const QString rest = leftOut(words); !rest.isEmpty())
+        return rest;
     if (const QString place = hasAPlace(words); !place.isEmpty())
         return place;
     if (saysItAgain(words))
         return QStringLiteral("You said just that to the question before, and they ask something else now: \"%1\". Answer this one.").arg(m_ask.left(200));
     return echoes(words) ? TheirOwn : QString();
+}
+
+QString Loop::leftOut(const QString &words)
+{
+    // "Bring breakfast for six, and the booking number": half of it is told,
+    // and the half that isn't is what they'd have forgotten.
+    if (m_toldRest || !onlyAsks(m_ask))
+        return {};
+    const QSet<QString> said = wordsOf(words);
+    for (const QString &sentence : sentencesOf(m_read.isEmpty() ? m_talk.lastRead() : m_read)) {
+        const qsizetype at = sentence.indexOf(QLatin1String(", and "));
+        if (at < 0)
+            continue;
+        const QStringList first = tellingWords(sentence.left(at)), second = tellingWords(sentence.mid(at + 6));
+        const auto told = [&said](const QStringList &all) { return std::count_if(all.cbegin(), all.cend(), [&said](const QString &word) { return said.contains(word); }); };
+        if (first.size() > 1 && !second.isEmpty() && 3 * told(first) >= 2 * first.size() && told(second) == 0) {
+            m_toldRest = true;
+            return QStringLiteral("The note says more: \"%1\". If that is part of what they asked, answer with all of it.").arg(sentence.left(300));
+        }
+    }
+    return {};
 }
 
 QString Loop::hasAPlace(const QString &words)

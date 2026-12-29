@@ -196,6 +196,12 @@ private:
     bool m_saidTwice = false;
     bool m_toldThePlace = false;
     bool m_toldInside = false;
+    bool m_toldShort = false;
+    // The half of a note's sentence an answer leaves out.
+    QString leftOut(const QString &words);
+    bool m_toldRest = false;
+    // Every file of the folder was listed.
+    bool m_whole = false;
     // The battery, as the overview says it.
     QString m_battery;
     // What stands above a plan that puts one change back: when it changed.

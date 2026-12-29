@@ -5,7 +5,7 @@ import fnmatch
 import re
 
 BASE = {
-    "overview": {"computer": "ASUS ROG Flow Z13", "memory": "32 GB", "system": "Shuffle on Arch Linux, KDE Plasma 6.8.4", "uptime": "3 days",
+    "overview": {"today": "Friday 8 January 2027", "computer": "ASUS ROG Flow Z13", "memory": "32 GB", "system": "Shuffle on Arch Linux, KDE Plasma 6.8.4", "uptime": "3 days",
                  "drive": "91% full, 45 GB free of 500 GB, filling about 2 GB a day", "updates": "12 waiting, last updated 9 days ago",
                  "health": "1 problem. health_check says what", "battery": "64%, not plugged in, about 4 hours left", "power profile": "balanced", "wifi": "connected to HomeNet"},
     "health": [{"what": "Drive", "state": "fine"}, {"what": "Battery", "state": "fine", "detail": "holds 87% of its original charge"},

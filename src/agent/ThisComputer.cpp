@@ -370,6 +370,8 @@ QJsonValue Eyes::overview(const QVariant &sees) const
         if (!value.trimmed().isEmpty())
             now.insert(QLatin1String(name), value.trimmed());
     };
+    // A model left to guess the day guesses one it learned from.
+    add("today", QLocale::c().toString(QDate::currentDate(), QStringLiteral("dddd d MMMM yyyy")));
     add("computer", QStringLiteral("%1 %2").arg(device.maker, device.model).simplified());
     add("processor", device.processor);
     add("memory", device.memory);

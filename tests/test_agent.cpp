@@ -1872,6 +1872,27 @@ private Q_SLOTS:
         QCOMPARE(odd.text(), QStringLiteral("Your drive is 91% full."));
     }
 
+    void whatIsThereIsReadOff()
+    {
+        Talk talk;
+        talk.add({QStringLiteral("Clean up my downloads"), QStringLiteral("Moved."), {}, {}, false, {},
+                  {{QStringLiteral("tool"), QStringLiteral("files_list")}, {QStringLiteral("args"), QVariantMap{{QStringLiteral("folder"), QStringLiteral("Downloads")}}}}});
+        const auto says = [&talk](const QJsonObject &seen, const char *ask) {
+            Table t({finish("answered", "The model.")});
+            t.computer.tools += QStringLiteral("files_list");
+            t.computer.seen.insert(QStringLiteral("files_list"), seen);
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return t.ended() ? t.text() : QString();
+        };
+        const QJsonObject files{{QStringLiteral("a.pdf"), QStringLiteral("2 MB, 1 Dec")}, {QStringLiteral("b.zip"), QStringLiteral("1.5 GB, 1 Dec")}, {QStringLiteral("dog.jpg"), QStringLiteral("3 MB, 1 Dec")}};
+        QCOMPARE(says({{QStringLiteral("files"), files}}, "What's still in there?"), QStringLiteral("3 files are in Downloads: a.pdf, b.zip and dog.jpg."));
+        QCOMPARE(says({{QStringLiteral("files"), files}}, "What’s left in there now?"), QStringLiteral("3 files are in Downloads: a.pdf, b.zip and dog.jpg."));
+        QCOMPARE(says({{QStringLiteral("files"), files}}, "What's the biggest thing in there?"), QStringLiteral("b.zip is the biggest file in Downloads, at 1.5 GB."));
+        QCOMPARE(says({{QStringLiteral("files"), QJsonObject{}}}, "What's still in there?"), QStringLiteral("No files are in Downloads."));
+        QCOMPARE(says({{QStringLiteral("files"), files}, {QStringLiteral("note"), QStringLiteral("Only the first 3 of 9.")}}, "What's still in there?"), QStringLiteral("The model."));
+        QCOMPARE(says({{QStringLiteral("files"), files}}, "What's in there that I made?"), QStringLiteral("The model."));
+    }
+
     void asksWhatStartsCouldGo()
     {
         Table t({finish("answered", "Which is slow?")});
@@ -1935,6 +1956,16 @@ private Q_SLOTS:
             QVERIFY(t.ended());
             QCOMPARE(t.text(), QStringLiteral("I can't tell what did that, only when. The built-in screen's scale went from 175% to 200% yesterday at 18:12."));
         }
+        // The whole of what the note says, and a question that is one.
+        Talk ferry;
+        ferry.add({QStringLiteral("What time's the ferry?"), QStringLiteral("10:15."), {}, {}, false, QStringLiteral("Bring breakfast for six on Saturday, and the booking number for the key.")});
+        Table bring({finish("answered", "You said you'd bring breakfast for six on Saturday."), finish("answered", "Breakfast for six on Saturday, and the booking number for the key.")});
+        bring.job.start(2, QStringLiteral("What did I say I'd bring?"), {}, ferry);
+        QVERIFY(bring.ended());
+        QCOMPARE(bring.text(), QStringLiteral("Breakfast for six on Saturday, and the booking number for the key."));
+        Table form({finish("asked", "Would you like me to:\n1. Move the photos?\n2. Move the PDFs?\nOr something else?"), called({move("*.pdf")}), showPlan()});
+        form.job.start(1, QStringLiteral("My downloads folder is a mess, can you tidy it"));
+        QTRY_COMPARE(form.plans, 1);
         Table never;
         never.job.start(1, QStringLiteral("Okay, put it back when I'm done? No, never mind"));
         QVERIFY(never.ended());

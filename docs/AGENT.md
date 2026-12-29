@@ -120,9 +120,11 @@ one plan and one yes, written down and picked up as before.
   was found; one that wants the password never does. "And the printer?" after it
   is looked at too. A slow start is answered with what opens at sign-in and the
   question which of it they could do without. "How much battery have I got?" is read
-  off, with how long it lasts at what is being used now. Photos, music and videos have their
+  off, with how long it lasts at what is being used now. So are "What's
+  still in there?" and "What's the biggest thing in there?" of a folder. Photos, music and videos have their
   own folders, so no one is asked where the others are.
-- **An answer fits its question.** The last answer said over again is sent back
+- **An answer fits its question.** Half of what a note's sentence says is sent
+  back for the other half, and a list of choices for one short question. The last answer said over again is sent back
   once, an answer put where a plan belongs is taken for one, and "our ferry" is
   "your ferry" when Core says it. What nothing on the computer says is only what a
   model remembers, so "Will I still get game updates?" gets "Yes, I think you will"
