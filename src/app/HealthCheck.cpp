@@ -102,23 +102,30 @@ echo "@@ crashes"
 # (signal 6) where no screen was given to it had none to open on: a tool asked
 # between two sign-ins, or run by a script, never anything the person saw fail.
 # The one that makes the screen has none itself, so it always counts, and so
-# does an app that wrote over what it was started with. Only the bus and whether
+# does an app that wrote over what it was started with, and a background service
+# that is the program itself, such as the sound. Only the bus and whether
 # there was a screen are read from that, and none of it is printed.
 if command -v journalctl >/dev/null 2>&1; then
     echo read
     journalctl --quiet --no-pager --since "7 days ago" -o export \
-        --output-fields=COREDUMP_EXE,COREDUMP_UID,COREDUMP_SIGNAL,COREDUMP_ENVIRON MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 2>/dev/null \
+        --output-fields=COREDUMP_EXE,COREDUMP_UID,COREDUMP_SIGNAL,COREDUMP_USER_UNIT,COREDUMP_ENVIRON MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 2>/dev/null \
         | awk -v me="$(id -u)" '
+        # pipewire-pulse.service runs pipewire, and dbus-broker.service dbus-broker-launch.
+        function itself(name, service) {
+            sub(/.*\//, "", name)
+            return sub(/\.service$/, "", service) && name != "" && (index(service, name) == 1 || index(name, service) == 1)
+        }
         function flush() {
-            if (uid == me && signal == 6 && told && !screen && exe !~ /\/kwin_wayland$/) own = 0
+            if (uid == me && signal == 6 && told && !screen && exe !~ /\/kwin_wayland$/ && !itself(exe, unit)) own = 0
             if (exe != "" && (uid == me || uid + 0 < 1000) && own) print at "\t" exe
-            exe = uid = at = signal = ""; own = 1; told = screen = 0
+            exe = uid = at = signal = unit = ""; own = 1; told = screen = 0
         }
         BEGIN { own = 1 }
         /^__CURSOR=/ { flush(); next }
         /^__REALTIME_TIMESTAMP=/ { at = substr($0, 22); next }
         /^COREDUMP_UID=/ { uid = substr($0, 14); next }
         /^COREDUMP_SIGNAL=/ { signal = substr($0, 17); next }
+        /^COREDUMP_USER_UNIT=/ { unit = substr($0, 20); next }
         /^COREDUMP_EXE=/ { exe = substr($0, 14); next }
         /(^|[^A-Za-z0-9_])(PATH|HOME)=/ { told = 1 }
         /(^|[^A-Za-z0-9_])(WAYLAND_DISPLAY|DISPLAY)=./ { screen = 1 }
@@ -561,7 +568,9 @@ std::optional<HealthCheck::Item> HealthCheck::batteryItem(const BatteryReading &
     }
     item.action = QStringLiteral("ask");
     item.actionLabel = QStringLiteral("Copy for help");
-    item.mark = battery.fault.isEmpty() ? QString::number(health / 10) : battery.fault;
+    // A fault stays until the battery stops reporting it.
+    if (battery.fault.isEmpty())
+        item.mark = QString::number(health / 10);
     return item;
 }
 
@@ -1003,8 +1012,11 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
     // What the person has seen, while it is the same, is nothing to look at.
     // Crashes read their own mark, above.
     for (Item &item : items) {
-        if (item.state == QLatin1String("good") || item.mark.isEmpty() || item.id == QLatin1String("crashes")
-            || seen.value(item.id) != item.mark)
+        const QString was = seen.value(item.id);
+        // Fewer old downloads than those seen are nothing new.
+        const bool same = item.id == QLatin1String("downloads") ? !was.isEmpty() && item.mark.toLongLong() <= was.toLongLong()
+                                                                : was == item.mark;
+        if (item.state == QLatin1String("good") || item.mark.isEmpty() || item.id == QLatin1String("crashes") || !same)
             continue;
         item.seen = true;
         item.state = QStringLiteral("good");

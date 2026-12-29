@@ -143,7 +143,8 @@ whose program was removed is said to be gone, not to have failed.
 A program of the person's that stopped itself because it was started with no
 screen is no crash of theirs and is left out: a display tool asked between two
 sign-ins, or an app a script ran. The compositor, which makes the screen, always
-counts.
+counts, and so does a background service that is the program itself, such as the
+sound.
 
 Old copies counts what Free up space would clear, never the copy it keeps of
 each app in use, so clearing them settles the row.
@@ -170,7 +171,8 @@ does: the row stays in the list as seen, with Undo, and counts no more here or
 in Core until it changes. Crashes count again after three new ones, and only
 those; a service, a warning or a worn part when it is another or worse, or when
 it was put right and is back. Old downloads have it too, as they are the
-person's to keep. A failing drive doesn't: it stays until the drive is well.
+person's to keep. A failing drive and a battery that reports a fault don't: they stay until the
+drive or the battery is well.
 
 ## Backup
 
