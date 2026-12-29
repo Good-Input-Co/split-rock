@@ -2036,6 +2036,12 @@ private Q_SLOTS:
         Table stars({finish("answered", "You don't have Stellarium. I can install it for you."), called({{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("install")}, {QStringLiteral("about"), QStringLiteral("Stellarium")}}}}), showPlan()});
         stars.job.start(1, QStringLiteral("Something for looking at stars"));
         QTRY_COMPARE(stars.plans, 1);
+        Talk made;
+        made.add({QStringLiteral("Make the pointer black"), QStringLiteral("Your pointer is black now."), {}, {}, true});
+        Table back;
+        back.job.start(2, QStringLiteral("How do I get it back if I don't like it?"), {}, made);
+        QVERIFY(back.ended());
+        QVERIFY2(back.text().startsWith(QStringLiteral("Say \"put it back\" here")), qPrintable(back.text()));
         Table great;
         great.job.start(2, QStringLiteral("great"), {}, talk);
         QVERIFY(great.ended());

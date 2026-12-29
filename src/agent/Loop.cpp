@@ -1103,6 +1103,12 @@ void Loop::start(const QString &ask, const Talk &talk)
     }
     if (withoutThose())
         return;
+    // "How do I get it back if I don't like it?" of what was just made.
+    static const QRegularExpression howBack(QStringLiteral("\\A[^.]*\\b(how (do|can|would|could) i|can i( still| always)?) (get|put|change|switch|go|undo|turn)\\b[^.]*\\b(back|undo|later)\\b[^.]*\\?\\W*\\z|\\A\\W*(\\w+\\W+)?(can i|how do i) (still )?undo (it|this|that)\\b[^.]*\\?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    if (m_pastSteps.isEmpty() && m_talk.justMade() && howBack.match(said).hasMatch()) {
+        end(QStringLiteral("answered"), QStringLiteral("Say \"put it back\" here, and I'll show you what goes back. It's in What changed too, for later."));
+        return;
+    }
     // "Even bigger", once the screen is back to what it was: no setting of
     // Core's goes further.
     static const QRegularExpression bigger(QStringLiteral("\\A[^.]*\\b(it|everything|things|text|that|this)\\b[^.]*\\b(bigger|larger|smaller)\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
@@ -2438,7 +2444,7 @@ QString Loop::notToSay(const QString &words)
         return NoDeleting;
     }
     // What stands between Core and the model is nothing to a person.
-    static const QRegularExpression inside(QStringLiteral("\\b(overview|your message|you showed me|all the questions|core_\\w+)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression inside(QStringLiteral("\\b(overview|your message|you showed me|all the questions|history tool|the id of|core_\\w+)\\b"), QRegularExpression::CaseInsensitiveOption);
     if (!m_toldInside && inside.match(words).hasMatch() && !inside.match(m_ask).hasMatch()) {
         m_toldInside = true;
         return QStringLiteral("The person sees none of what Core looked at, and asked only this: \"%1\". Answer it.").arg(m_ask.left(200));
