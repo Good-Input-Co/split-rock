@@ -91,6 +91,10 @@ struct Desk {
     bool shuffle = false;
     // Shuffle's trial as inputOS keeps it, and pages opened in the browser.
     TrialLook trial;
+    // Not now on its last cards: how often it was asked, and whether inputOS
+    // keeps Shuffle longer.
+    int putOffs = 0;
+    bool putsOff = true;
     QStringList urlsOpened;
     SavedThings savedThings;
     Welcome welcome = Welcome::None;
@@ -129,6 +133,16 @@ struct Desk {
         hooks.promptSignOut = [this] { ++signOutsAsked; };
         hooks.shuffle = [this] { return shuffle; };
         hooks.trial = [this](const QDate &) { return trial; };
+        hooks.putOffSwitch = [this](std::function<void(bool)> done) {
+            ++putOffs;
+            if (putsOff) {
+                trial.state = QStringLiteral("trial");
+                trial.ends = trial.ends.addDays(7);
+                trial.daysLeft = int(now.date().daysTo(trial.ends));
+                --trial.putOffLeft;
+            }
+            done(putsOff);
+        };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
         hooks.savedThings = [this] { return savedThings; };
         hooks.welcome = [this] { return welcome; };
@@ -1292,9 +1306,9 @@ private Q_SLOTS:
         QCOMPARE(fact.value(QStringLiteral("actionText")).toString(), QStringLiteral("Add key"));
         QCOMPARE(fact.value(QStringLiteral("dismissText")).toString(), QStringLiteral("Not now"));
         QCOMPARE(fact.value(QStringLiteral("icon")).toString(), QStringLiteral("co.goodinput.Shuffle"));
-        const QVariantList choices = fact.value(QStringLiteral("choices")).toList();
+        const auto choices = fact.value(QStringLiteral("choices")).value<QList<QVariantMap>>();
         QCOMPARE(choices.size(), 1);
-        QCOMPARE(choices.first().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Buy Shuffle"));
+        QCOMPARE(choices.first().value(QStringLiteral("text")).toString(), QStringLiteral("Buy Shuffle"));
         QVERIFY(d.ticker.isEmpty());
         // Not now: quiet the next days, until 3 are left.
         QVERIFY(d.core->act(QStringLiteral("trial"), QStringLiteral("not-now")));
@@ -1333,6 +1347,92 @@ private Q_SLOTS:
         d.make();
         d.core->check();
         QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+    }
+
+    void notNowKeepsShuffleAWeekLongerThreeTimes()
+    {
+        Desk d;
+        const QDate end(2027, 3, 18);
+        const QString trial = QStringLiteral("trial");
+        d.trial.known = true;
+        d.trial.state = trial;
+        d.trial.ends = end;
+        d.trial.putOffLeft = 3;
+        const auto look = [&d](const QDate &day) {
+            d.now = QDateTime(day, QTime(12, 0), QTimeZone::utc());
+            d.trial.daysLeft = int(qMax<qint64>(0, day.daysTo(d.trial.ends)));
+            d.trial.state = d.trial.daysLeft > 0 ? QStringLiteral("trial") : QStringLiteral("ended");
+            d.core->check();
+        };
+        // Days before the last, Not now only quiets the reminder.
+        look(end.addDays(-14));
+        QVERIFY(!d.fact(trial).value(QStringLiteral("detail")).toString().contains(QStringLiteral("a week longer")));
+        QVERIFY(d.core->act(trial, QStringLiteral("not-now")));
+        QCOMPARE(d.putOffs, 0);
+        // The last day offers the week.
+        look(end.addDays(-1));
+        QCOMPARE(d.fact(trial).value(QStringLiteral("detail")).toString(),
+                 QStringLiteral("Your trial ends on Thu 18 Mar. Without a key, this PC switches to plain KDE Plasma and "
+                                "keeps every app and file. \"Not now\" keeps Shuffle a week longer, up to 3 times."));
+        // inputOS couldn't: the card is back.
+        d.putsOff = false;
+        QVERIFY(d.core->act(trial, QStringLiteral("not-now")));
+        QCOMPARE(d.fact(trial).value(QStringLiteral("line")).toString(), QStringLiteral("1 day left"));
+        d.putsOff = true;
+        QVERIFY(d.core->act(trial, QStringLiteral("not-now")));
+        QCOMPARE(d.putOffs, 2);
+        QVERIFY(d.fact(trial).isEmpty());
+        // Quiet through the week, also at 3 days, until its last day.
+        look(end.addDays(4));
+        QVERIFY(d.fact(trial).isEmpty());
+        look(end.addDays(6));
+        QCOMPARE(d.fact(trial).value(QStringLiteral("line")).toString(), QStringLiteral("1 day left"));
+        // Closing the card puts nothing off.
+        QVERIFY(d.core->act(trial, QStringLiteral("dismiss")));
+        QCOMPARE(d.putOffs, 2);
+        // Ended with weeks left: Not now, not Switch now.
+        look(end.addDays(7));
+        QCOMPARE(d.fact(trial).value(QStringLiteral("dismissText")).toString(), QStringLiteral("Not now"));
+        QVERIFY(d.core->act(trial, QStringLiteral("not-now")));
+        look(end.addDays(13));
+        QVERIFY(d.fact(trial).value(QStringLiteral("detail")).toString().endsWith(QStringLiteral("a week longer, one last time.")));
+        QVERIFY(d.core->act(trial, QStringLiteral("not-now")));
+        QCOMPARE(d.putOffs, 4);
+        QCOMPARE(d.signOutsAsked, 0);
+        // None left: the last card's answer is Switch now again.
+        look(end.addDays(21));
+        QCOMPARE(d.fact(trial).value(QStringLiteral("dismissText")).toString(), QStringLiteral("Switch now"));
+        QVERIFY(d.core->act(trial, QStringLiteral("not-now")));
+        QCOMPARE(d.putOffs, 4);
+        QCOMPARE(d.signOutsAsked, 1);
+    }
+
+    void aLicenceThatEndedSaysSo()
+    {
+        Desk d;
+        // The trial before it ended, and Core never ran while the key was good:
+        // what was said then doesn't hold the licence's reminders back.
+        d.trial.known = true;
+        d.trial.state = QStringLiteral("ended");
+        d.trial.ends = QDate(2028, 1, 3);
+        d.now = QDateTime(QDate(2028, 1, 3), QTime(12, 0), QTimeZone::utc());
+        d.core->check();
+        QVERIFY(!d.fact(QStringLiteral("trial")).isEmpty());
+        d.trial.licence = true;
+        d.trial.state = QStringLiteral("trial");
+        d.trial.ends = QDate(2028, 2, 9);
+        d.trial.daysLeft = 30;
+        d.now = QDateTime(QDate(2028, 1, 10), QTime(12, 0), QTimeZone::utc());
+        d.core->check();
+        QVERIFY(d.fact(QStringLiteral("trial")).isEmpty());
+        d.trial.daysLeft = 14;
+        d.now = QDateTime(QDate(2028, 1, 26), QTime(12, 0), QTimeZone::utc());
+        d.core->check();
+        const QVariantMap fact = d.fact(QStringLiteral("trial"));
+        QCOMPARE(fact.value(QStringLiteral("title")).toString(), QStringLiteral("Shuffle licence"));
+        QCOMPARE(fact.value(QStringLiteral("detail")).toString(),
+                 QStringLiteral("Your licence has ended and Shuffle stays until Wed 9 Feb. Without a renewed one, this PC "
+                                "then switches to plain KDE Plasma and keeps every app and file."));
     }
 
     void aKeyEndsShufflesTrialIsland()
@@ -1376,27 +1476,40 @@ private Q_SLOTS:
             QVERIFY(out.open(QIODevice::WriteOnly));
             out.write(text);
         };
-        QVERIFY(!readTrial(file, QDate(2027, 3, 1)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 1), true).known);
         write("state=trial\nstarted=2026-12-18\nends=2027-03-18\nseen=2027-03-01\n");
-        TrialLook look = readTrial(file, QDate(2027, 3, 4));
+        TrialLook look = readTrial(file, QDate(2027, 3, 4), true);
         QVERIFY(look.known);
         QCOMPARE(look.daysLeft, 14);
         QCOMPARE(trialStep(look), 1);
         // A clock set back counts from the latest day seen.
-        QCOMPARE(readTrial(file, QDate(2026, 12, 25)).daysLeft, 17);
-        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 15))), 2);
-        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 17))), 3);
+        QCOMPARE(readTrial(file, QDate(2026, 12, 25), true).daysLeft, 17);
+        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 15), true)), 2);
+        QCOMPARE(trialStep(readTrial(file, QDate(2027, 3, 17), true)), 3);
+        // A clock the network hasn't set, wrongly far ahead, ends nothing.
+        look = readTrial(file, QDate(2030, 1, 1), false);
+        QCOMPARE(look.state, QStringLiteral("trial"));
+        QCOMPARE(look.daysLeft, 17);
         // The last day is the day it ends.
-        look = readTrial(file, QDate(2027, 3, 18));
+        look = readTrial(file, QDate(2027, 3, 18), true);
         QCOMPARE(look.state, QStringLiteral("ended"));
         QCOMPARE(trialStep(look), 4);
         write("state=keyed\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 18)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 18), true).known);
         // Once returned to plain Plasma, Core isn't there to read it, and says nothing.
         write("state=returned\nends=2027-03-18\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 20)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20), true).known);
+        write("state=ending\nwhat=licence\nends=2028-02-09\nseen=2028-02-01\nput-off-left=2\n");
+        look = readTrial(file, QDate(2028, 2, 8), true);
+        QVERIFY(look.licence);
+        QCOMPARE(look.state, QStringLiteral("trial"));
+        QCOMPARE(look.putOffLeft, 2);
+        QCOMPARE(trialStep(look), 3);
+        // Nobody has signed in with Shuffle yet: no end, and nothing to say.
+        write("state=trial\ndays=90\n");
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20), true).known);
         write("state=trial\nends=soon\n");
-        QVERIFY(!readTrial(file, QDate(2027, 3, 20)).known);
+        QVERIFY(!readTrial(file, QDate(2027, 3, 20), true).known);
     }
 
     void toldNotToTellAgainItStopsForGood()
