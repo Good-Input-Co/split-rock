@@ -200,6 +200,10 @@ private:
     // The half of a note's sentence an answer leaves out.
     QString leftOut(const QString &words);
     bool m_toldRest = false;
+    bool m_toldPlain = false;
+    bool m_toldPlan = false;
+    // All that Core and the person said to the model.
+    QString shownToIt() const;
     // Every file of the folder was listed.
     bool m_whole = false;
     // The battery, as the overview says it.

@@ -289,7 +289,7 @@ QSet<QString> wordsOf(const QString &text);
 // that something is done, never a promise of what a yes would do or how safe
 // it is, which are Core's to say, and nothing that presses or points
 // elsewhere: a note can put words in a model's mouth.
-QString aboveThePlan(const QString &words, const QString &ask)
+QString aboveThePlan(const QString &words, const QString &ask, const QString &seen)
 {
     static const QRegularExpression promise(
         QStringLiteral("\\b(safe(ly)?|harmless|risk\\w*|nothing (else|will|gets|is going)|won['\u2019]?t|will(?! you\\b)|only (moves?|changes?|opens?)|no need|don['\u2019]?t worry|"
@@ -309,8 +309,16 @@ QString aboveThePlan(const QString &words, const QString &ask)
     const QSet<QString> theirs = wordsOf(ask) + QSet<QString>{QStringLiteral("you"), QStringLiteral("your"), QStringLiteral("are"), QStringLiteral("computer")};
     QStringList kept;
     static const QRegularExpression gone(QStringLiteral("\\b(is|are|it['\u2019]s|they['\u2019]re) (now |already )*(removed|gone|deleted|moved|fixed|changed|turned (on|off)|switched)\\b"), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression figure(QStringLiteral("\\d"));
+    static const QRegularExpression figure(QStringLiteral("\\d+"));
+    static const QRegularExpression unsure(QStringLiteral("\\AI (can['\u2019]t tell|don['\u2019]t know)\\b"));
     for (const QString &sentence : sentencesOf(tidy(words))) {
+        // "The fan is at full speed" sounds found, and nobody looked. What was
+        // has a figure in it, and every one of them was shown to the model.
+        bool shown = figure.match(sentence).hasMatch();
+        for (auto each = figure.globalMatch(sentence); each.hasNext() && shown;)
+            shown = seen.contains(each.next().captured());
+        if (!shown && !unsure.match(sentence).hasMatch())
+            continue;
         // "Steam opens and is annoying" is mostly what they said themselves.
         const QSet<QString> all = wordsOf(sentence);
         const auto same = (all & wordsOf(ask)).size();
@@ -430,6 +438,29 @@ QString theRest(const QJsonObject &files, const QString &said)
         return stays + QStringLiteral(" The rest of the folder is small, so clearing it wouldn't give much room back.");
     return stays + QStringLiteral(" The next biggest is %1 at %2. If you don't need that one, you can delete it in Files.")
         .arg(notCore(names.first()), files.value(names.first()).toString().section(QLatin1Char(','), 0, 0));
+}
+
+// "Did anything else change?" is in Core's own history.
+QString whatElseChanged(const QString &ask, const QJsonArray &history, const QString &spoken)
+{
+    static const QRegularExpression asks(QStringLiteral("\\A\\W*((and|but|so|okay|ok)\\W+)*((did|has|have) (anything|something)( else)? changed?|what else( has| did)? changed?)( lately| recently| since( then)?| too)?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression to(QStringLiteral("(\\S+) to (\\S+)\\z"));
+    if (!asks.match(ask).hasMatch() || history.isEmpty())
+        return {};
+    QStringList lines;
+    for (const QJsonValue &value : history) {
+        const QJsonObject change = value.toObject();
+        const QString what = notCore(change.value(QStringLiteral("what")).toString().section(QStringLiteral(": This made"), 0, 0).simplified()).left(160);
+        // The one they have been talking about isn't another.
+        const auto values = to.match(what);
+        if (what.isEmpty() || (values.hasMatch() && spoken.contains(QStringLiteral("from %1 to %2").arg(values.captured(1), values.captured(2)))))
+            continue;
+        lines.append(QStringLiteral("%1, %2").arg(what, change.value(QStringLiteral("when")).toString().left(40)));
+    }
+    if (lines.isEmpty())
+        return QStringLiteral("Nothing else that I can see.");
+    const auto more = lines.size() - 4;
+    return QStringLiteral("Yes, lately:\n") + lines.mid(0, 4).join(QLatin1Char('\n')) + (more > 0 ? QStringLiteral("\nThere is more in What changed.") : QString());
 }
 
 QString listed(const QStringList &names)
@@ -1121,7 +1152,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_pastSteps = std::exchange(m_pastStepsNext, {});
     m_byCore = false;
     m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = m_echoed = m_toldNoDeleting = false;
-    m_ownRepair = m_saidTwice = m_toldThePlace = m_toldInside = m_toldShort = m_toldRest = m_whole = false;
+    m_ownRepair = m_saidTwice = m_toldThePlace = m_toldInside = m_toldShort = m_toldRest = m_whole = m_toldPlain = m_toldPlan = false;
     m_part.clear();
     m_opens.clear();
     m_wrong = {};
@@ -1228,6 +1259,11 @@ void Loop::lookFirst()
                     end(QStringLiteral("answered"), told);
                     return;
                 }
+            }
+            if (const QString told = m_talk.isEmpty() ? QString() : whatElseChanged(m_ask, m_history, m_talk.whole()); !told.isEmpty()) {
+                QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
+                end(QStringLiteral("answered"), told);
+                return;
             }
             // What opens at sign-in, and which of it they could do without,
             // is Core's to ask: a model asks them which one is slow.
@@ -1609,7 +1645,7 @@ void Loop::nextCall()
             result(name, refused(again));
             return;
         }
-        m_found = aboveThePlan(args.value(QStringLiteral("found")).toString(), m_ask);
+        m_found = aboveThePlan(args.value(QStringLiteral("found")).toString(), m_ask, shownToIt());
         show(name);
         return;
     }
@@ -1872,6 +1908,15 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
         if (const QStringList others = beyondJust(m_ask, would.step); !others.isEmpty()) {
             result(tool, QJsonObject{{QStringLiteral("refused"), QStringLiteral("They asked for one kind of file only now, and %1 isn't that. Leave %2 out, and go on with what they named.")
                                                                                 .arg(others.mid(0, 10).join(QStringLiteral(", ")), others.size() == 1 ? QStringLiteral("it") : QStringLiteral("those"))}});
+            return;
+        }
+        // They answered a plan that makes the change, and it opens a window for
+        // them to look around in instead.
+        if (tool == QLatin1String("helper_open") && !m_toldPlan && m_pastSteps.size() == 1 && m_pastSteps.first().tool != tool && !onlyAsks(m_ask)
+            && QStringList{QStringLiteral("fix"), QStringLiteral("health")}.contains(args.value(QStringLiteral("helper")).toString())) {
+            m_toldPlan = true;
+            result(tool, QJsonObject{{QStringLiteral("refused"), QStringLiteral("You had a plan that does it: %1. If what they said now still wants that, make that change again, with the same call, and show_plan.")
+                                                                                .arg(inWords(m_pastSteps.first()))}});
             return;
         }
         const QString key = keyOf(tool, args);
@@ -2194,6 +2239,14 @@ QString Loop::notToSay(const QString &words)
         m_toldShort = true;
         return QStringLiteral("That is a list to fill in. If one way is plainly the likely one, make those changes and call show_plan: they can say what they'd rather. If not, ask one short question.");
     }
+    // "You don't know when it leaves. It doesn't say. I don't know." They
+    // asked one thing, and mostly it is there among all that.
+    static const QRegularExpression unknown(QStringLiteral("\\b(don['\u2019]t know|do not know|(doesn['\u2019]t|does not) say)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression theirs(QStringLiteral("\\byou (don['\u2019]t|do not) know\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (!m_toldPlain && onlyAsks(m_ask) && (words.count(unknown) > 1 || theirs.match(words).hasMatch())) {
+        m_toldPlain = true;
+        return QStringLiteral("They asked only this: \"%1\". Say what answers it, in one sentence, and leave out what you don't know.").arg(m_ask.left(200));
+    }
     if (const QString rest = leftOut(words); !rest.isEmpty())
         return rest;
     if (const QString place = hasAPlace(words); !place.isEmpty())
@@ -2201,6 +2254,16 @@ QString Loop::notToSay(const QString &words)
     if (saysItAgain(words))
         return QStringLiteral("You said just that to the question before, and they ask something else now: \"%1\". Answer this one.").arg(m_ask.left(200));
     return echoes(words) ? TheirOwn : QString();
+}
+
+QString Loop::shownToIt() const
+{
+    QString all;
+    for (const QJsonValue &message : m_messages) {
+        if (message.toObject().value(QStringLiteral("role")) != QLatin1String("assistant"))
+            all += message.toObject().value(QStringLiteral("content")).toString() + QLatin1Char('\n');
+    }
+    return all;
 }
 
 QString Loop::leftOut(const QString &words)

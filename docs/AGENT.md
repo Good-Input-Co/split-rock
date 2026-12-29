@@ -121,8 +121,12 @@ one plan and one yes, written down and picked up as before.
   is looked at too. A slow start is answered with what opens at sign-in and the
   question which of it they could do without. "How much battery have I got?" is read
   off, with how long it lasts at what is being used now. So are "What's
-  still in there?" and "What's the biggest thing in there?" of a folder. Photos, music and videos have their
+  still in there?" and "What's the biggest thing in there?" of a folder. "Did anything else
+  change?" is read from the history. Photos, music and videos have their
   own folders, so no one is asked where the others are.
+- **What stands above a yes was seen.** A line the model puts over a plan stays
+  only where it has a figure in it, every one of them was shown to it, and it is
+  not the person's own words back. "The fan is at full speed" goes.
 - **An answer fits its question.** Half of what a note's sentence says is sent
   back for the other half, and a list of choices for one short question. The last answer said over again is sent back
   once, an answer put where a plan belongs is taken for one, and "our ferry" is

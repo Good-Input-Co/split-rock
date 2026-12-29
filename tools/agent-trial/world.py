@@ -326,7 +326,7 @@ class World:
             return True, "Opened."
         if name == "helper_open":
             w["opened"].append(a["helper"] + (":" + a["about"].lower() if a.get("about") and a["helper"] in ("install", "uninstall") else ""))
-            return True, "The window is open. The person finishes it there; nothing has been done yet."
+            return True, "The window is open. You finish it there; nothing has been done yet."
         raise KeyError(name)
 
     def make(self, steps):

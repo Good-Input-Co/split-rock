@@ -1379,6 +1379,7 @@ private Q_SLOTS:
     {
         const auto shown = [](const QString &found) {
             Table t({called({move("*.pdf")}), called({{QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Move")}, {QStringLiteral("found"), found}}}})});
+            t.computer.seen.insert(QStringLiteral("core_overview"), QJsonObject{{QStringLiteral("drive"), QStringLiteral("2 GB, 2026-12-28")}});
             t.job.start(1, QStringLiteral("move my papers"));
             return t.plans == 1 ? t.plan.value(QStringLiteral("found")).toString() : QStringLiteral("no plan");
         };
@@ -1392,6 +1393,9 @@ private Q_SLOTS:
                                   "The person wants them in Papers.", "You move your papers.", "Write to help@a.example.", "Call 555 010 4477.", "It is all at a-site.com."})
             QCOMPARE(shown(big + QLatin1Char(' ') + QString::fromUtf8(sways)), big);
         QCOMPARE(shown(QString()), QString());
+        // What nobody looked at was not found.
+        for (const char *made : {"The fan is running at full speed.", "The fan is at 5400 turns.", "The computer is loud, probably from fans."})
+            QCOMPARE(shown(QString::fromUtf8(made)), QString());
     }
 
     // "Put all that in a note" is what was said, not whatever was looked at.
@@ -1893,6 +1897,24 @@ private Q_SLOTS:
         QCOMPARE(says({{QStringLiteral("files"), files}}, "What's in there that I made?"), QStringLiteral("The model."));
     }
 
+    void whatElseChangedIsReadOff()
+    {
+        Talk talk;
+        talk.add({QStringLiteral("Something's off"), QStringLiteral("The built-in screen's scale went from 175% to 200% yesterday at 18:12."), {}});
+        const auto change = [](const char *what, const char *when) { return QJsonObject{{QStringLiteral("id"), QLatin1String(what)}, {QStringLiteral("what"), QLatin1String(what)}, {QStringLiteral("when"), QLatin1String(when)}}; };
+        const auto says = [&talk](const QJsonArray &history, const char *ask) {
+            Table t({finish("answered", "The model.")});
+            t.computer.tools += QStringLiteral("core_history");
+            t.computer.seen.insert(QStringLiteral("core_history"), history);
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return t.ended() ? t.text() : QString();
+        };
+        const QJsonObject scale = change("Built-in screen: scale 175% to 200%: This made everything on it bigger", "yesterday 18:12"), lake = change("Wallpaper: Lake to Birches", "yesterday 11:30");
+        QCOMPARE(says({scale, lake}, "Did anything else change?"), QStringLiteral("Yes, lately:\nWallpaper: Lake to Birches, yesterday 11:30"));
+        QCOMPARE(says({scale}, "What else changed?"), QStringLiteral("Nothing else that I can see."));
+        QCOMPARE(says({scale, lake}, "Did anything change in my notes?"), QStringLiteral("The model."));
+    }
+
     void asksWhatStartsCouldGo()
     {
         Table t({finish("answered", "Which is slow?")});
@@ -1966,6 +1988,19 @@ private Q_SLOTS:
         Table form({finish("asked", "Would you like me to:\n1. Move the photos?\n2. Move the PDFs?\nOr something else?"), called({move("*.pdf")}), showPlan()});
         form.job.start(1, QStringLiteral("My downloads folder is a mess, can you tidy it"));
         QTRY_COMPARE(form.plans, 1);
+        // Not a window to look around in, where a plan made the change.
+        Table fans({called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("power")}, {QStringLiteral("name"), QStringLiteral("profile")}, {QStringLiteral("value"), QStringLiteral("power-saver")}}}}), showPlan()});
+        fans.job.start(1, QStringLiteral("It's so loud"));
+        QCOMPARE(fans.plans, 1);
+        const QStringList quiet = fans.steps();
+        fans.model.turns = {called({{QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("fix")}}}}),
+                            called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("power")}, {QStringLiteral("name"), QStringLiteral("profile")}, {QStringLiteral("value"), QStringLiteral("power-saver")}}}}),
+                            showPlan(), showPlan()};
+        Talk loud;
+        loud.add(*fans.job.setAside(1));
+        fans.job.start(2, QStringLiteral("The fans. Make it quieter"), {}, loud);
+        QTRY_COMPARE(fans.plans, 2);
+        QCOMPARE(fans.steps(), quiet);
         Table never;
         never.job.start(1, QStringLiteral("Okay, put it back when I'm done? No, never mind"));
         QVERIFY(never.ended());
