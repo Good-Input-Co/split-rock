@@ -115,6 +115,18 @@ one plan and one yes, written down and picked up as before.
   again, and the yes is still theirs. A setting's name or value that the model
   gets wrong, where the person's own words fit just one, Core puts right, and the
   plan shows what it would do.
+- **What Core can work out, it doesn't ask a model.** "I can't hear anything" is
+  looked at first, and the likeliest repair stands as Core's own plan under what
+  was found; one that wants the password never does. "And the printer?" after it
+  is looked at too. A slow start is answered with what opens at sign-in and the
+  question which of it they could do without. Photos, music and videos have their
+  own folders, so no one is asked where the others are.
+- **An answer fits its question.** The last answer said over again is sent back
+  once, an answer put where a plan belongs is taken for one, and "our ferry" is
+  "your ferry" when Core says it. What nothing on the computer says is only what a
+  model remembers, so "Will I still get game updates?" gets "Yes, I think you will"
+  and no reasons. A note leaves out what the person asked on the
+  way to it: "Remind me to pack a coat too" is "Pack a coat".
 - **An answer in words is known for one.** "Okay, thanks" or "never mind" to an
   open plan is a no. "Yes" shows the plan again with "Tap Do it, and I will.":
   the yes is only ever the tap. Core tells these itself (`replyIn` in

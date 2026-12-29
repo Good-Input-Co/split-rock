@@ -179,6 +179,18 @@ private:
     // The calls Core has put right, each once.
     QSet<QString> m_putRight;
     bool m_echoed = false;
+    // The part of the computer they say doesn't work: Core looks at it first.
+    QString m_part;
+    QJsonObject m_wrong;
+    bool m_ownRepair = false;
+    // What Core can say or offer of that by itself, with no model.
+    bool saidOfThePart();
+    // The model gave its last answer over again, to another question.
+    bool saysItAgain(const QString &words);
+    // "Where are your other photos?" The computer has a place for those.
+    QString hasAPlace(const QString &words);
+    bool m_saidTwice = false;
+    bool m_toldThePlace = false;
     // What stands above a plan that puts one change back: when it changed.
     QString whenItChanged() const;
     // Putting back a change when nothing said is about it, or about anything
@@ -227,6 +239,8 @@ private:
     QString m_readId;
     // The last folder or settings looked at.
     QVariantMap m_place;
+    // What opens at sign-in, by its name.
+    QStringList m_opens;
     // The folder they want cleaned up, where they haven't said what for.
     QString m_cleans;
     QVariantList m_changes;

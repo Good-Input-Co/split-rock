@@ -149,7 +149,7 @@ class Remembers(World):
 
 def sent_back(messages):
     """What the model said that Core sent back, since the person's last words."""
-    last = max(i for i, m in enumerate(messages) if m["role"] == "user" and not m["content"].startswith("(Core)") or "The person says now:" in m["content"] or m["content"].startswith("(Core looked"))
+    last = max((i for i, m in enumerate(messages) if m["role"] == "user" and not m["content"].startswith("(Core)") or "The person says now:" in m["content"] or m["content"].startswith("(Core looked")), default=-1)
     for m, reply in zip(messages[last:], messages[last + 1:]):
         text = reply.get("content", "")
         if m["role"] == "assistant" and ("refused" in text[:80] or text.startswith("(Core)")):

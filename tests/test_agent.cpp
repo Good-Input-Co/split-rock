@@ -86,6 +86,8 @@ public:
     std::function<void()> held;
 
     QStringList offers() const override { return tools; }
+    QStringList here;
+    QStringList areas() const override { return here; }
     void look(const QString &tool, const QVariantMap &, const std::function<void(const QJsonValue &)> &done) override
     {
         looks.append(tool);
@@ -1776,6 +1778,120 @@ private Q_SLOTS:
         QVERIFY2(!words.isEmpty() && !words.contains(QStringLiteral("invoice")), qPrintable(words));
         QVERIFY(!run("yes, all of them", "*.pdf").contains(QStringLiteral("said to leave")));
         QVERIFY(!run("not the invoice", "scan.pdf").contains(QStringLiteral("said to leave")));
+    }
+
+    // "I can't hear anything": Core looks and offers the likeliest repair, and
+    // no model has a word in it. The yes is still theirs.
+    void offersTheRepairItself()
+    {
+        const QString fits = QStringLiteral("repairs for repair_make, the likeliest first");
+        const QJsonObject muted{{QStringLiteral("wrong"), QJsonArray{QStringLiteral("Sound is muted. What the person can do: press the key.")}},
+                                {fits, QJsonArray{QJsonObject{{QStringLiteral("repair"), QStringLiteral("sound-on")}, {QStringLiteral("does"), QStringLiteral("Turn the sound up")}}}}};
+        const auto set = [](Table &t, const QJsonObject &seen) {
+            t.computer.tools += {QStringLiteral("fault_look"), QStringLiteral("repair_make")};
+            t.computer.seen.insert(QStringLiteral("fault_look"), seen);
+        };
+        Table t({finish("answered", "Did you turn it up?")});
+        set(t, muted);
+        t.job.start(1, QStringLiteral("I can't hear anything"));
+        QTRY_COMPARE(t.plans, 1);
+        QCOMPARE(t.plan.value(QStringLiteral("found")).toString(), QStringLiteral("Sound is muted."));
+        QVERIFY(t.model.heard.isEmpty() && t.computer.made.isEmpty());
+        QVERIFY(!t.computer.looks.contains(QStringLiteral("notes_search")));
+        t.job.yes(1, t.token());
+        QVERIFY(t.ended());
+        QCOMPARE(t.computer.made.size(), 1);
+        QVERIFY(t.model.heard.isEmpty());
+        // One that wants the password is only ever told of.
+        Table admin({finish("answered", "Sound is muted. Fix a problem can mend it.")});
+        QJsonObject only = muted;
+        only.remove(fits);
+        set(admin, only);
+        admin.job.start(1, QStringLiteral("There's no sound"));
+        QVERIFY(admin.ended());
+        QCOMPARE(admin.plans, 0);
+        // A repair that no longer fits goes to the model, once.
+        Table late({finish("answered", "Sound is muted.")});
+        set(late, muted);
+        late.computer.refuses.insert(QString(), QStringLiteral("That doesn't fit."));
+        late.job.start(1, QStringLiteral("There's no sound"));
+        QVERIFY(late.ended());
+        QCOMPARE(late.plans, 0);
+        // "And the printer?" is looked at too, and nothing is wrong there.
+        Table other({finish("answered", "Hm.")});
+        set(other, {{QStringLiteral("wrong"), QStringLiteral("Nothing that Core can see.")}});
+        Talk talk;
+        talk.add({QStringLiteral("I can't hear anything"), QStringLiteral("Sound is on again."), {}});
+        other.job.start(2, QStringLiteral("Great. And the printer?"), {}, talk);
+        QVERIFY(other.ended());
+        QCOMPARE(other.text(), QStringLiteral("I looked at the printer and see nothing wrong with it."));
+        QVERIFY(other.model.heard.isEmpty());
+    }
+
+    void asksWhatStartsCouldGo()
+    {
+        Table t({finish("answered", "Which is slow?")});
+        t.computer.here = {QStringLiteral("startup")};
+        const auto app = [](const char *name, const char *now) { return QJsonObject{{QStringLiteral("is"), QLatin1String(name)}, {QStringLiteral("now"), QLatin1String(now)}}; };
+        t.computer.seen.insert(QStringLiteral("settings_look"), QJsonObject{{QStringLiteral("a"), app("Spotify", "on")}, {QStringLiteral("b"), app("Steam", "on")},
+                                                                            {QStringLiteral("c"), app("Discord", "off")}, {QStringLiteral("in short"), QStringLiteral("x")}});
+        t.job.start(1, QStringLiteral("This thing takes forever to start"));
+        QVERIFY(t.ended());
+        QCOMPARE(t.outcome(), QStringLiteral("asked"));
+        QCOMPARE(t.text(), QStringLiteral("Spotify and Steam open when you sign in, and that's the likeliest reason I can see. Is there one you could do without then?"));
+    }
+
+    void smallSlipsPutRight()
+    {
+        // The photos' own place is no question.
+        Table photos({called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("Where are the other photos stored?")}}}}), called({move("*.jpg")}), showPlan()});
+        photos.job.start(1, QStringLiteral("There are photos in my downloads, put them with the others"));
+        QTRY_COMPARE(photos.plans, 1);
+        QVERIFY(QString::fromUtf8(QJsonDocument(photos.model.heard.last()).toJson()).contains(QStringLiteral("Those are kept in Pictures")));
+        // The last answer isn't one to another question.
+        Talk talk;
+        talk.add({QStringLiteral("What did that?"), QStringLiteral("I can't tell what did it, only when."), {}});
+        Table again({finish("answered", "I can't tell what did it, only when."), finish("answered", "Your wallpaper changed too.")});
+        again.job.start(2, QStringLiteral("Did anything else change?"), {}, talk);
+        QVERIFY(again.ended());
+        QCOMPARE(again.text(), QStringLiteral("Your wallpaper changed too."));
+        // An answer where a plan belongs is an answer.
+        Table there({called({{QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Changes")}, {QStringLiteral("found"), QStringLiteral("Yes, your wallpaper changed yesterday.")}}}})});
+        there.job.start(2, QStringLiteral("Did anything else change?"), {}, talk);
+        QVERIFY(there.ended());
+        QCOMPARE(there.text(), QStringLiteral("Yes, your wallpaper changed yesterday."));
+        // Core isn't one of them.
+        Table ours({finish("answered", "Our ferry leaves at 10:15, so we leave at 9.")});
+        ours.job.start(1, QStringLiteral("when does our ferry leave"));
+        QVERIFY(ours.ended());
+        QCOMPARE(ours.text(), QStringLiteral("Your ferry leaves at 10:15, so you leave at 9."));
+        Talk trip;
+        trip.add({QStringLiteral("Which hotel was it?"), QStringLiteral("Fitger's."), {}, {}, false, QStringLiteral("Trip. Bring skates.")});
+        Table skates({finish("answered", "I don't know what else you were bringing. Your note says to bring skates.")});
+        skates.job.start(2, QStringLiteral("What else was I bringing?"), {}, trip);
+        QVERIFY(skates.ended());
+        QCOMPARE(skates.text(), QStringLiteral("Your note says to bring skates."));
+        // What nothing here says is only what it thinks, and no reasons.
+        for (const auto &[ask, said, stands] : {std::tuple("Will I still get game updates?", "Yes, you'll still get game updates. Steam gets them in the background.", "Yes, I think you'll still get game updates."),
+                                                std::tuple("Does dark save battery?", "Dark mode doesn't save battery.", "I think dark mode doesn't save battery."),
+                                                std::tuple("Does it last 3 hours?", "You have about 4 hours left.", "You have about 4 hours left."),
+                                                std::tuple("Is Bluetooth on?", "Yes, Bluetooth is on.", "Yes, Bluetooth is on.")}) {
+            Table t({finish("answered", said)});
+            t.job.start(2, QString::fromUtf8(ask), {}, talk);
+            QVERIFY(t.ended());
+            QCOMPARE(t.text(), QString::fromUtf8(stands));
+        }
+        Table never;
+        never.job.start(1, QStringLiteral("Okay, put it back when I'm done? No, never mind"));
+        QVERIFY(never.ended());
+        QCOMPARE(never.text(), QStringLiteral("Okay."));
+        // What stands above a plan is no claim, and not their own words.
+        for (const char *found : {"Spotify takes forever to start, so it's removed from startup.", "Steam opens at sign-in and is annoying."}) {
+            Table t({called({move("*.pdf")}), called({{QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Plan")}, {QStringLiteral("found"), QLatin1String(found)}}}})});
+            t.job.start(1, QStringLiteral("Steam opens every time I start this, it's annoying, move the papers"));
+            QTRY_COMPARE(t.plans, 1);
+            QCOMPARE(t.plan.value(QStringLiteral("found")).toString(), QString());
+        }
     }
 
     // "Start with the PDFs" is the PDFs, however much more a model would tidy.
