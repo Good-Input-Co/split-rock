@@ -119,6 +119,7 @@ qt_add_resources(split-rock "sheet"
         qml/Icon.qml
         qml/Icons.js
         qml/Pill.qml
+        qml/KeyFace.qml
         qml/KeyLine.qml
         qml/Fold.qml
         qml/UpdateCard.qml

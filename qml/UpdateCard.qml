@@ -131,7 +131,7 @@ HelperPage {
         case "failed": return card.carrying ? [close]
             : card.result.passwordWrong ? [{ name: "updatePassword", text: qsTr("Type the password again"), main: true }, close]
             : [{ name: "updateAgain", text: qsTr("Try again"), main: true }, close]
-        case "done": return card.result.restart ? [{ name: "restartButton", text: qsTr("Restart now"), main: true }, { name: "updateClose", text: qsTr("Later") }] : [close]
+        case "done": return card.result.restart ? [{ name: "restartButton", text: qsTr("Restart now"), main: true, restarts: true }, { name: "updateClose", text: qsTr("Later") }] : [close]
         case "ready": {
             if (!card.holding)
                 return [{ name: "updateButton", text: qsTr("Update"), main: true, off: card.blocked }, later]

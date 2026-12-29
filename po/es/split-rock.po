@@ -175,6 +175,18 @@ msgid "Changing the password"
 msgstr "Cambiando la contraseña"
 
 #: qml/BackupCard.qml
+msgid "Stop backing up here?"
+msgstr "¿Dejar de hacer copias aquí?"
+
+#: qml/BackupCard.qml
+msgid "Deleting the backup"
+msgstr "Borrando la copia de seguridad"
+
+#: qml/BackupCard.qml
+msgid "Stopping"
+msgstr "Deteniendo"
+
+#: qml/BackupCard.qml
 msgid "Your files are here"
 msgstr "Tus archivos están aquí"
 
@@ -234,9 +246,9 @@ msgstr "No se borra nada de lo que contiene."
 msgid "It started by itself, as it does every day. You can close this."
 msgstr "Empezó sola, como cada día. Puedes cerrar esto."
 
-#: qml/BackupCard.qml qml/UpdateCard.qml
-msgid "You can keep working. The computer stays awake until it's done."
-msgstr "Puedes seguir trabajando. El ordenador no entra en reposo hasta terminar."
+#: qml/BackupCard.qml
+msgid "You can close this, and it carries on. The computer stays awake until it's done."
+msgstr "Puedes cerrar esto y seguirá. El ordenador no entra en reposo hasta terminar."
 
 #: qml/BackupCard.qml
 msgid "At %1, to %2. It runs by itself every day while the drive is in."
@@ -291,12 +303,20 @@ msgid "%1 may be wearing out. Your files on this computer are fine."
 msgstr "Puede que %1 se esté desgastando. Tus archivos de este ordenador están bien."
 
 #: qml/BackupCard.qml
-msgid "It reads the whole backup and compares it. You can keep working."
-msgstr "Lee toda la copia y la compara. Puedes seguir trabajando."
+msgid "It reads the whole backup and compares it. You can close this, and it carries on."
+msgstr "Lee toda la copia y la compara. Puedes cerrar esto y seguirá."
 
 #: qml/BackupCard.qml
 msgid "The new one opens the backup from now on, and the old one doesn't."
 msgstr "Desde ahora la copia se abre con la nueva, y ya no con la antigua."
+
+#: qml/BackupCard.qml
+msgid "Nothing starts by itself again, even with %1 plugged in. Your files on this computer stay as they are."
+msgstr "Nada volverá a empezar solo, aunque conectes %1. Tus archivos en este ordenador se quedan como están."
+
+#: qml/BackupCard.qml
+msgid "Leave %1 in until it's done."
+msgstr "Deja %1 en su sitio, sin desconectar, hasta que termine."
 
 #: qml/BackupCard.qml
 msgid "%1 has a backup with files in it. Bring them to this computer?"
@@ -385,6 +405,14 @@ msgstr "Ahora no"
 #: qml/BackupCard.qml qml/ReportCard.qml
 msgid "Change it"
 msgstr "Cambiarla"
+
+#: qml/BackupCard.qml
+msgid "Stop and delete it"
+msgstr "Dejarlo y borrarla"
+
+#: qml/BackupCard.qml
+msgid "Stop backing up"
+msgstr "Dejar de hacer copias"
 
 #: qml/BackupCard.qml
 msgid "Get them back"
@@ -607,6 +635,14 @@ msgid "This one keeps what it has"
 msgstr "Esta conserva lo que tiene"
 
 #: qml/BackupCard.qml
+msgid "Nothing starts by itself again"
+msgstr "Nada volverá a empezar solo"
+
+#: qml/BackupCard.qml
+msgid "Stop backing up here"
+msgstr "Dejar de hacer copias aquí"
+
+#: qml/BackupCard.qml
 msgid "On the drive"
 msgstr "En la unidad"
 
@@ -649,6 +685,34 @@ msgstr "Si la antigua aparece, aún se podrán recuperar sus archivos"
 #: qml/BackupCard.qml
 msgid "Start again on another one"
 msgstr "Empezar de cero en otra"
+
+#: qml/BackupCard.qml
+msgid "The backup on %1"
+msgstr "La copia de seguridad en %1"
+
+#: qml/BackupCard.qml
+msgid "Its password still opens it, here or on another computer. Nothing else does"
+msgstr "Su contraseña la sigue abriendo, aquí o en otro ordenador. Nada más la abre"
+
+#: qml/InstallCard.qml qml/RestoreCard.qml
+msgid "Keep it"
+msgstr "Conservarla"
+
+#: qml/RestoreCard.qml
+msgid "Delete it"
+msgstr "Eliminarlo"
+
+#: qml/BackupCard.qml
+msgid "Every date in it goes, and can't be got back. Everything else on the drive stays"
+msgstr "Se borran todas sus fechas y no se pueden recuperar. Todo lo demás de la unidad se queda"
+
+#: qml/BackupCard.qml
+msgid "It stays on the drive"
+msgstr "Se queda en la unidad"
+
+#: qml/BackupCard.qml
+msgid "Its password still opens it. To delete it as well, plug the drive in first"
+msgstr "Su contraseña la sigue abriendo. Para borrarla también, conecta antes la unidad"
 
 #: qml/BackupCard.qml
 msgid "What happens next"
@@ -737,6 +801,10 @@ msgstr "Conservar esta por ahora"
 #: qml/BackupCard.qml
 msgid "What is whole in it can still be got back"
 msgstr "Lo que está intacto aún se puede recuperar"
+
+#: qml/BackupCard.qml
+msgid "Don't want it any more?"
+msgstr "¿Ya no la quieres?"
 
 #: qml/BackupCard.qml
 msgid "On %1"
@@ -1516,6 +1584,14 @@ msgstr "Todos los Ayudantes"
 msgid "%1 is changing something. The others open when it's done."
 msgstr "%1 está cambiando algo. Los demás se abren cuando termine."
 
+#: qml/HelperPage.qml
+msgid "Backup is still checking every file. A restart stops that, and nothing is lost."
+msgstr "La copia de seguridad aún está comprobando cada archivo. Al reiniciar se detiene, y no se pierde nada."
+
+#: qml/HelperPage.qml
+msgid "Backup is still copying. A restart stops it, and the next backup carries on from there."
+msgstr "La copia de seguridad aún está en marcha. Al reiniciar se detiene, y la siguiente continúa desde ahí."
+
 #: qml/InstallCard.qml
 msgid "A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay."
 msgstr "Antes se crea un punto de restauración. Solo se elimina esta app, con sus ajustes para todo el ordenador; los tuyos se quedan."
@@ -1527,6 +1603,30 @@ msgstr "Este ordenador no crea puntos de restauración. Solo se elimina esta app
 #: qml/InstallCard.qml
 msgid "If another app needs it, nothing is removed."
 msgstr "Si otra app la necesita, no se elimina nada."
+
+#: qml/InstallCard.qml
+msgid "Already installed"
+msgstr "Ya instalada"
+
+#: qml/InstallCard.qml
+msgid "Install"
+msgstr "Instalar"
+
+#: qml/InstallCard.qml qml/SettingsWindow.qml
+msgid "Remove"
+msgstr "Eliminar"
+
+#: qml/InstallCard.qml
+msgid "Install %1"
+msgstr "Instalar %1"
+
+#: qml/InstallCard.qml qml/RestoreCard.qml
+msgid "Open %1"
+msgstr "Abrir %1"
+
+#: qml/InstallCard.qml
+msgid "Remove %1"
+msgstr "Eliminar %1"
 
 #: qml/InstallCard.qml
 msgid "Looking for %1"
@@ -1559,6 +1659,10 @@ msgstr "No se encontró nada para «%1»"
 #: qml/InstallCard.qml
 msgid "Apps for “%1”"
 msgstr "Apps para «%1»"
+
+#: qml/InstallCard.qml
+msgid "Clear what's left of %1?"
+msgstr "¿Quitar lo que queda de %1?"
 
 #: qml/InstallCard.qml
 msgid "Remove %1?"
@@ -1613,6 +1717,10 @@ msgid "Adding the app store didn't finish"
 msgstr "No se terminó de añadir la tienda de apps"
 
 #: qml/InstallCard.qml
+msgid "%1 is already gone"
+msgstr "%1 ya no está"
+
+#: qml/InstallCard.qml
 msgid "Installing didn't finish"
 msgstr "La instalación no terminó"
 
@@ -1631,6 +1739,14 @@ msgstr "Di qué app, y %1 la encuentra en este ordenador."
 #: qml/InstallCard.qml
 msgid "Say what you need, and %1 finds the apps for it."
 msgstr "Di qué necesitas, y %1 encuentra las apps para ello."
+
+#: qml/InstallCard.qml
+msgid "Nothing from %1 fits, so Flathub is next. The first look of the day takes longer."
+msgstr "Nada de %1 encaja, así que sigue Flathub. La primera búsqueda del día tarda más."
+
+#: qml/InstallCard.qml
+msgid "Nothing from %1, so Flathub is next. The first look of the day takes longer."
+msgstr "Nada de %1, así que sigue Flathub. La primera búsqueda del día tarda más."
 
 #: qml/InstallCard.qml
 msgid "Among the apps installed on this computer."
@@ -1661,12 +1777,28 @@ msgid "Pick the one to remove. Nothing is removed until you say yes."
 msgstr "Elige la que quieres eliminar. No se elimina nada hasta que digas que sí."
 
 #: qml/InstallCard.qml
+msgid "Still looking in Flathub. More may come under these."
+msgstr "Aún buscando en Flathub. Pueden aparecer más debajo."
+
+#: qml/InstallCard.qml
+msgid "Apps from %1 update with the rest of the computer."
+msgstr "Las apps de %1 se actualizan con el resto del ordenador."
+
+#: qml/InstallCard.qml
 msgid "Try other words, such as what you want to do with it."
 msgstr "Prueba con otras palabras, como lo que quieres hacer con ella."
 
 #: qml/InstallCard.qml
 msgid "Apps from %1 come first: they update with the rest of the computer."
 msgstr "Las apps de %1 van primero: se actualizan con el resto del ordenador."
+
+#: qml/InstallCard.qml
+msgid "Waydroid, which runs Android apps, isn't on this computer any more, so only a shortcut is left."
+msgstr "Waydroid, que ejecuta las apps de Android, ya no está en este ordenador, así que solo queda un acceso directo."
+
+#: qml/InstallCard.qml
+msgid "The browser that made it isn't on this computer any more, so only a shortcut is left."
+msgstr "El navegador que la creó ya no está en este ordenador, así que solo queda un acceso directo."
 
 #: qml/InstallCard.qml
 msgid "%1 comes free."
@@ -1703,6 +1835,18 @@ msgstr "Puedes seguir trabajando."
 #: qml/InstallCard.qml
 msgid "It's in the app menu now."
 msgstr "Ya está en el menú de apps."
+
+#: qml/InstallCard.qml
+msgid "Its shortcut is cleared. Undo is in What changed, if you want it back."
+msgstr "Se quitó su acceso directo. Si lo quieres de vuelta, Deshacer está en «Qué ha cambiado»."
+
+#: qml/InstallCard.qml
+msgid "To have it back, open its website and install it from the browser's menu."
+msgstr "Para recuperarla, abre su sitio web e instálala desde el menú del navegador."
+
+#: qml/InstallCard.qml
+msgid "To have it back, install it again from Android's app store."
+msgstr "Para recuperarla, instálala de nuevo desde la tienda de apps de Android."
 
 #: qml/InstallCard.qml
 msgid "To have it back, install it again from Install an app."
@@ -1752,21 +1896,13 @@ msgstr "Buscar apps"
 msgid "Find it"
 msgstr "Buscarla"
 
-#: qml/InstallCard.qml qml/RestoreCard.qml
-msgid "Keep it"
-msgstr "Conservarla"
-
 #: qml/InstallCard.qml
-msgid "Remove %1"
-msgstr "Eliminar %1"
+msgid "Clear the shortcut"
+msgstr "Quitar el acceso directo"
 
 #: qml/InstallCard.qml
 msgid "Find another"
 msgstr "Buscar otra"
-
-#: qml/InstallCard.qml qml/RestoreCard.qml
-msgid "Open %1"
-msgstr "Abrir %1"
 
 #: qml/InstallCard.qml
 msgid "What do you need?"
@@ -1849,6 +1985,10 @@ msgid "Say which, and %1 finds it on this computer"
 msgstr "Di cuál, y %1 la encuentra en este ordenador"
 
 #: qml/InstallCard.qml
+msgid "Still looking in Flathub…"
+msgstr "Aún buscando en Flathub…"
+
+#: qml/InstallCard.qml
 msgid "Still looking at the apps on this computer…"
 msgstr "Aún mirando las apps de este ordenador…"
 
@@ -1857,28 +1997,36 @@ msgid "Still looking in %1 and Flathub…"
 msgstr "Aún buscando en %1 y Flathub…"
 
 #: qml/InstallCard.qml
+msgid "Its shortcut and icons go"
+msgstr "Se quitan su acceso directo y sus iconos"
+
+#: qml/InstallCard.qml
+msgid "Its shortcut goes"
+msgstr "Se quita su acceso directo"
+
+#: qml/InstallCard.qml
+msgid "Nothing else on this computer"
+msgstr "Nada más de este ordenador"
+
+#: qml/InstallCard.qml
+msgid "Can be put back"
+msgstr "Se puede recuperar"
+
+#: qml/InstallCard.qml
+msgid "With Undo in What changed"
+msgstr "Con Deshacer en «Qué ha cambiado»"
+
+#: qml/InstallCard.qml
+msgid "Your account stays"
+msgstr "Tu cuenta se queda"
+
+#: qml/InstallCard.qml
+msgid "The website isn't touched"
+msgstr "El sitio web no se toca"
+
+#: qml/InstallCard.qml
 msgid "Biggest first"
 msgstr "Las más grandes primero"
-
-#: qml/InstallCard.qml
-msgid "also on Flathub"
-msgstr "también en Flathub"
-
-#: qml/InstallCard.qml
-msgid "Already installed"
-msgstr "Ya instalada"
-
-#: qml/InstallCard.qml
-msgid "Install"
-msgstr "Instalar"
-
-#: qml/InstallCard.qml qml/SettingsWindow.qml
-msgid "Remove"
-msgstr "Eliminar"
-
-#: qml/InstallCard.qml
-msgid "Install %1"
-msgstr "Instalar %1"
 
 #: qml/InstallCard.qml
 msgid "Apps from %1 need your password, once per app."
@@ -1887,6 +2035,22 @@ msgstr "Las apps de %1 piden tu contraseña, una vez por app."
 #: qml/InstallCard.qml
 msgid "Apps from %1 need your password."
 msgstr "Las apps de %1 piden tu contraseña."
+
+#: qml/UpdateCard.qml
+msgid "From Flathub"
+msgstr "De Flathub"
+
+#: qml/InstallCard.qml
+msgid "Flathub couldn't be looked through. Check the internet connection, then search again."
+msgstr "No se pudo buscar en Flathub. Comprueba la conexión a internet y vuelve a buscar."
+
+#: qml/InstallCard.qml
+msgid "Flathub has nothing more for this."
+msgstr "Flathub no tiene nada más para esto."
+
+#: qml/InstallCard.qml
+msgid "Nothing more from Flathub fits."
+msgstr "No hay nada más de Flathub que encaje."
 
 #: qml/InstallCard.qml
 msgid "Apps you install"
@@ -2779,10 +2943,6 @@ msgid "Clear them"
 msgstr "Eliminarlos"
 
 #: qml/RestoreCard.qml
-msgid "Delete it"
-msgstr "Eliminarlo"
-
-#: qml/RestoreCard.qml
 msgid "Keep them"
 msgstr "Conservarlos"
 
@@ -3383,6 +3543,10 @@ msgstr "Este ordenador se inició desde uno, y los cambios hechos aquí desapare
 msgid "Clearing what it left behind."
 msgstr "Limpiando lo que dejó."
 
+#: qml/BackupCard.qml qml/UpdateCard.qml
+msgid "You can keep working. The computer stays awake until it's done."
+msgstr "Puedes seguir trabajando. El ordenador no entra en reposo hasta terminar."
+
 #: qml/UpdateCard.qml
 msgid "1 package was updated."
 msgstr "Se actualizó 1 paquete."
@@ -3491,10 +3655,6 @@ msgstr "Aún en espera"
 #: qml/UpdateCard.qml
 msgid "Updated"
 msgstr "Actualizado"
-
-#: qml/UpdateCard.qml
-msgid "From Flathub"
-msgstr "De Flathub"
 
 #: qml/UpdateCard.qml
 msgid "System parts"
@@ -4603,6 +4763,36 @@ msgstr "No todos los ajustes han recuperado su valor anterior."
 msgctxt "said by a Helper"
 msgid "It couldn't be written down first, so nothing was changed."
 msgstr "No se ha podido anotar antes, así que no se ha cambiado nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You undid it, so there is nothing left to put back."
+msgstr "Lo deshiciste, así que no queda nada que restablecer."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "You chose something else since, so Undo is gone. The newer change has its own way back."
+msgstr "Desde entonces elegiste otra cosa, así que Deshacer ya no está. El cambio más reciente tiene su propia vuelta atrás."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It can't be undone from here."
+msgstr "No se puede deshacer desde aquí."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Changed again since"
+msgstr "Cambiado de nuevo desde entonces"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was undone: you chose something else since."
+msgstr "No se deshizo nada: desde entonces elegiste otra cosa."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "a change to the system"
+msgstr "un cambio en el sistema"
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
@@ -5726,8 +5916,8 @@ msgstr "Eliminando %1 de %2: %3"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
-msgid "The password wasn't right, so nothing was changed."
-msgstr "La contraseña no era correcta, así que no se cambió nada."
+msgid "The password window closed without the right password, so nothing was changed."
+msgstr "La ventana de contraseña se cerró sin la contraseña correcta, así que no se cambió nada."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -6343,6 +6533,126 @@ msgstr "Trayendo la lista de apps"
 msgctxt "said by a Helper"
 msgid "Adding Flathub's apps"
 msgstr "Añadiendo las apps de Flathub"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Its shortcut isn't in your apps any more, so there was nothing to remove."
+msgstr "Su acceso directo ya no está entre tus apps, así que no había nada que eliminar."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The browser that made %1 couldn't be told from its shortcut, so nothing was removed. To remove it, open that browser and uninstall it there."
+msgstr "El acceso directo no dice qué navegador creó %1, así que no se eliminó nada. Para eliminar esta app, abre ese navegador y desinstálala allí."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Its shortcut isn't an ordinary file of its own, so it was left as it is."
+msgstr "Su acceso directo no es un archivo normal propio, así que se dejó como está."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The browser that made %1 isn't on this computer any more."
+msgstr "El navegador que creó %1 ya no está en este ordenador."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Waydroid, which runs Android apps, isn't on this computer any more."
+msgstr "Waydroid, que ejecuta las apps de Android, ya no está en este ordenador."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Cleared what was left of %1"
+msgstr "Se quitó lo que quedaba de %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Its shortcut and icons"
+msgstr "Su acceso directo y sus iconos"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Clearing its shortcut"
+msgstr "Quitando su acceso directo"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was cleared: its shortcut has changed since you were asked."
+msgstr "No se quitó nada: su acceso directo ha cambiado desde que se te preguntó."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing was cleared: it couldn't be started with a way back. If another change is being made, try again when it has finished."
+msgstr "No se quitó nada: no se pudo empezar con vuelta atrás. Si hay otro cambio en marcha, vuelve a intentarlo cuando termine."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The shortcut of %1 couldn't be cleared, so it stays in your apps."
+msgstr "No se pudo quitar el acceso directo de %1, así que se queda entre tus apps."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Pick %1 again to clear the shortcut it left."
+msgstr "Elige %1 otra vez para quitar el acceso directo que dejó."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 stays: it was closed before Uninstall was picked from its menu."
+msgstr "%1 se queda: se cerró antes de elegir «Desinstalar» en su menú."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 stays: Uninstall wasn't picked from its menu in time. Try again when you're ready."
+msgstr "%1 se queda: no se eligió «Desinstalar» en su menú a tiempo. Vuelve a intentarlo cuando quieras."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 stays: Android has to run to remove it, and it didn't start. Open any Android app, then try again."
+msgstr "%1 se queda: para eliminarla, Android tiene que estar en marcha, y no se inició. Abre cualquier app de Android y vuelve a intentarlo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 stays: Android was asked to remove it and didn't. Try uninstalling it inside Android."
+msgstr "%1 se queda: se pidió a Android que la eliminara y no lo hizo. Prueba a desinstalarla dentro de Android."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Flatpak, which keeps Flathub's apps, isn't on this computer any more, so %1 couldn't be removed."
+msgstr "Flatpak, que gestiona las apps de Flathub, ya no está en este ordenador, así que no se pudo eliminar %1."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 is already gone from this computer, so there was nothing to remove."
+msgstr "%1 ya no está en este ordenador, así que no había nada que eliminar."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your own copy of %1 is removed. The one for everyone on this computer stays: the password prompt was closed, or Flatpak kept it."
+msgstr "Tu propia copia de %1 se eliminó. La de todos en este ordenador se queda: se cerró la petición de contraseña, o Flatpak la conservó."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The password prompt was closed, so nothing was removed."
+msgstr "Se cerró la petición de contraseña, así que no se eliminó nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removing %1 couldn't start, so nothing was changed."
+msgstr "No se pudo empezar a eliminar %1, así que no se cambió nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removing %1 took too long, so it was stopped."
+msgstr "Eliminar %1 tardaba demasiado, así que se detuvo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Flathub's own tool couldn't remove %1. What it said is under Show what it did."
+msgstr "La herramienta de Flathub no pudo eliminar %1. Lo que dijo está en «Ver lo que se hizo»."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Removing %1 didn't finish, so it may still be in your apps."
+msgstr "No se terminó de eliminar %1, así que quizá siga entre tus apps."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -9060,6 +9370,26 @@ msgid "%1. Remove any in Your apps"
 msgstr "%1. Puedes eliminarlas en «Tus apps»"
 
 #: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "One name was made shorter"
+msgstr "Se acortó un nombre"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "%1 names were made shorter"
+msgstr "Se acortaron %1 nombres"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It was too long for this computer. The list has the old one"
+msgstr "Era demasiado largo para este ordenador. El antiguo está en la lista"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "They were too long for this computer. The list has the old ones"
+msgstr "Eran demasiado largos para este ordenador. Los antiguos están en la lista"
+
+#: src/app/said.txt
 msgctxt "a word in what a Helper says"
 msgid "Documents"
 msgstr "Documentos"
@@ -9401,6 +9731,56 @@ msgstr "Algo de esto no se puede guardar."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "%1, kept somewhere else"
+msgstr "%1, guardado en otro sitio"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows had it at %1, not on this drive. Copy what you need from there in Files."
+msgstr "Windows lo tenía en %1, no en esta unidad. Copia de ahí lo que necesites con Archivos."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Windows had them at %1, not on this drive. Copy what you need from there in Files."
+msgstr "Windows los tenía en %1, no en esta unidad. Copia de ahí lo que necesites con Archivos."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What's in it stays on the old drive. Copy what you need from there in Files."
+msgstr "Su contenido se queda en la unidad antigua. Copia de ahí lo que necesites con Archivos."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "What's in them stays on the old drive. Copy what you need from there in Files."
+msgstr "El contenido de todos ellos se queda en la unidad antigua. Copia de ahí lo que necesites con Archivos."
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Files outside any folder in OneDrive"
+msgstr "Archivos fuera de cualquier carpeta en OneDrive"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "another drive"
+msgstr "otra unidad"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The old drive went away. What was copied so far is kept. Connect it and start again, and it carries on from here."
+msgstr "La unidad antigua se desconectó. Lo copiado hasta ahora se conserva. Conéctala y empieza de nuevo, y seguirá desde aquí."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The old drive isn't connected any more. Connect it and start again."
+msgstr "La unidad antigua ya no está conectada. Conéctala y empieza de nuevo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "This computer's own drive couldn't take what came: %1. Check it, then start again."
+msgstr "La unidad de este ordenador no pudo guardar lo que llegaba: %1. Compruébala y empieza de nuevo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "What came back went to the Trash, as one folder. %1 stayed, since you've changed it here."
 msgstr "Lo recuperado se fue a la papelera, como una sola carpeta. Se queda aquí, porque lo has cambiado: %1."
 
@@ -9630,6 +10010,31 @@ msgid "%1 files stayed, since you've changed it here."
 msgstr "%1 archivos se han quedado, porque los has cambiado aquí."
 
 #: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Checking"
+msgstr "Comprobando"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "Running"
+msgstr "En marcha"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backups have stopped, but part of the old one is still on %1. In Files, delete “%2” from its Backups folder."
+msgstr "Ya no se hacen copias, pero parte de la antigua sigue en %1. En Archivos, borra «%2» de su carpeta Backups."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backups have stopped, and the one on %1 is deleted."
+msgstr "Ya no se hacen copias, y la que había en %1 está borrada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Backups have stopped. The one on %1 stays, and its password still opens it."
+msgstr "Ya no se hacen copias. La que hay en %1 se queda, y su contraseña la sigue abriendo."
+
+#: src/app/said.txt
 msgctxt "said by a Helper"
 msgid "The drive was unplugged, or stopped answering."
 msgstr "La unidad se desconectó, o dejó de responder."
@@ -9803,6 +10208,11 @@ msgstr "Eso no está en la copia."
 msgctxt "said by a Helper"
 msgid "That isn't there any more."
 msgstr "Eso ya no está ahí."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The folder on the drive can't be told for sure to be this backup, so nothing was deleted. You can stop without deleting it."
+msgstr "No se pudo asegurar que la carpeta de la unidad sea esta copia, así que no se borró nada. Puedes dejarlo sin borrarla."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -10563,23 +10973,3 @@ msgstr "y"
 msgctxt "how a date, a time or a size is written"
 msgid "%1."
 msgstr "%1."
-
-#: src/app/said.txt
-msgid "You undid it, so there is nothing left to put back."
-msgstr "Lo has deshecho, así que no queda nada que restablecer."
-
-#: src/app/said.txt
-msgid "You chose something else since, so Undo is gone. The newer change has its own way back."
-msgstr "Has elegido otra cosa desde entonces, así que «Deshacer» ya no está. El cambio más reciente tiene su propia forma de volver atrás."
-
-#: src/app/said.txt
-msgid "It can't be undone from here."
-msgstr "No se puede deshacer desde aquí."
-
-#: src/app/said.txt
-msgid "Changed again since"
-msgstr "Cambiado de nuevo desde entonces"
-
-#: src/app/said.txt
-msgid "Nothing was undone: you chose something else since."
-msgstr "No se ha deshecho nada: has elegido otra cosa desde entonces."

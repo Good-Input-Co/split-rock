@@ -145,16 +145,42 @@ bool Backup::busy() const
 {
     static const QSet<QString> working{QStringLiteral("looking"), QStringLiteral("starting"), QStringLiteral("closing"),
                                        QStringLiteral("making"), QStringLiteral("checking"), QStringLiteral("changing"),
-                                       QStringLiteral("opening"), QStringLiteral("bringing"), QStringLiteral("undoing")};
+                                       QStringLiteral("opening"), QStringLiteral("bringing"), QStringLiteral("undoing"),
+                                       QStringLiteral("stopping")};
     return working.contains(stage()) || (stage() == QLatin1String("running") && !m_elsewhere);
+}
+
+// Copying and checking take hours on a slow drive, and nothing another Helper
+// does harms them: what changes under a backup is in the next one.
+bool Backup::carriesOn() const
+{
+    return (stage() == QLatin1String("running") && !m_elsewhere) || stage() == QLatin1String("checking");
+}
+
+QString Backup::behindWords() const
+{
+    if (!behind())
+        return {};
+    if (m_behind == QLatin1String("checking"))
+        return QStringLiteral("Checking");
+    return m_total > 0 ? QStringLiteral("%1%").arg(int(share() * 100)) : QStringLiteral("Running");
 }
 
 void Backup::close()
 {
     // A look is dropped where it is.
-    if (!canClose())
+    if (behind() || !canClose())
         return;
     dropLooks();
+    if (m_long) {
+        // The drive stays open for it.
+        m_behind = stage();
+        if (!m_plugs.directories().isEmpty())
+            m_plugs.removePaths(m_plugs.directories());
+        setStage(QString());
+        Q_EMIT progressChanged();
+        return;
+    }
     m_waiting.stop();
     forget();
     letGo();
@@ -177,6 +203,21 @@ void Backup::forget()
     m_open.clear();
     m_chosen.clear();
     m_date.clear();
+}
+
+// What went on behind the closed card is over. How it went is written down, for
+// Core to say and for the card to show when it opens.
+bool Backup::endedBehind()
+{
+    m_long = false;
+    if (!behind())
+        return false;
+    m_behind.clear();
+    m_measured = {};
+    letGo();
+    Q_EMIT changed();
+    Q_EMIT progressChanged();
+    return true;
 }
 
 // Closes the drives this card opened, so they can be unplugged any time.
@@ -293,6 +334,15 @@ void Backup::check()
 {
     if (busy())
         return;
+    if (behind()) {
+        if (QFileInfo::exists(ById) && m_plugs.directories().isEmpty())
+            m_plugs.addPath(ById);
+        setStage(std::exchange(m_behind, {}));
+        if (m_measured.isEmpty())
+            measure();
+        Q_EMIT progressChanged();
+        return;
+    }
     forget();
     say({});
     m_replacing = false;
@@ -857,7 +907,10 @@ void Backup::run()
     moveOn(QStringLiteral("running"));
     if (m_measured.isEmpty())
         measure();
+    m_long = true;
     ask({QStringLiteral("run")}, [this, firstOne](const QJsonObject &answer) {
+        if (endedBehind())
+            return;
         const QString error = text(answer, "error");
         if (error.isEmpty()) {
             say(firstOne ? QStringLiteral("Your first backup is done.") : QStringLiteral("Backed up just now."));
@@ -880,7 +933,7 @@ void Backup::run()
             if (halted)
                 m_status.insert(QStringLiteral("failed"), QStringLiteral("full"));
             settle();
-        });
+        }, {}, true);
     });
 }
 
@@ -954,7 +1007,10 @@ void Backup::checkEveryFile()
         return;
     say({});
     moveOn(QStringLiteral("checking"));
+    m_long = true;
     ask({QStringLiteral("check"), QStringLiteral("all")}, [this](const QJsonObject &answer) {
+        if (endedBehind())
+            return;
         const QString error = text(answer, "error");
         if (error.isEmpty())
             say(QStringLiteral("Every file in the backup is whole."));
@@ -990,6 +1046,46 @@ void Backup::changePassword(const QString &password)
         moveOn(QStringLiteral("home"));
         loadDates();
     }, password);
+}
+
+void Backup::askToEnd()
+{
+    static const QSet<QString> from{QStringLiteral("home"), QStringLiteral("away"), QStringLiteral("cut"), QStringLiteral("full"),
+                                    QStringLiteral("damaged")};
+    if (from.contains(stage()))
+        moveOn(QStringLiteral("ending"));
+}
+
+void Backup::end(bool withFiles)
+{
+    if (stage() != QLatin1String("ending"))
+        return;
+    // By its name now: the card is about no drive once this is done.
+    const QString from = drive();
+    say({});
+    moveOn(QStringLiteral("stopping"));
+    QStringList arguments{QStringLiteral("stop")};
+    if (withFiles && here())
+        arguments.append(QStringLiteral("delete"));
+    ask(arguments, [this, from, deleted = arguments.size() > 1](const QJsonObject &answer) {
+        if (answer.contains(QStringLiteral("error"))) {
+            fail(answer);
+            return;
+        }
+        const QString left = text(answer, "left").section(QLatin1Char('/'), -1);
+        say(!left.isEmpty() ? QStringLiteral("Backups have stopped, but part of the old one is still on %1. In Files, delete “%2” from its Backups folder.").arg(from, left)
+            : deleted ? QStringLiteral("Backups have stopped, and the one on %1 is deleted.").arg(from)
+                      : QStringLiteral("Backups have stopped. The one on %1 stays, and its password still opens it.").arg(from), !left.isEmpty());
+        m_status = {};
+        m_dates = {};
+        m_room = 0;
+        m_measured = {};
+        m_device.clear();
+        m_replacing = false;
+        // Not offered straight back.
+        m_passedBy = true;
+        findDrives(false);
+    });
 }
 
 // -------------------------------------------------------------- getting back

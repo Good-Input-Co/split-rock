@@ -374,6 +374,99 @@ class Passwords(Case):
         self.assertEqual(len(self.pat.ask("dates", backup, password=PASSWORD)["dates"]), 1)
         self.assertEqual([b["name"] for b in self.pat.ask("find", self.usb)["backups"]], [os.path.basename(backup)])
 
+    def test_stop_and_delete_takes_only_the_backup(self):
+        self.pat.write("Documents/a.txt", "a")
+        games = {"SteamLibrary/steamapps/common/game.bin": self.noise(MB), "letter.txt": b"not a backup"}
+        backup = Path(self.started())
+        for name, data in games.items():
+            path = self.usb / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        was = picture(self.pat.home, dot=False)
+        self.well(self.pat.ask("run"))
+        # Not while its drive is away: it says so, and backups go on.
+        self.pull()
+        self.assertEqual(self.pat.ask("stop", "delete")["error"], "away")
+        self.plug()
+        self.assertTrue(self.pat.ask("status")["here"])
+        self.assertEqual(self.pat.ask("stop", "delete"), {"stopped": True})
+        # Nothing of it is left, and nothing else is touched.
+        self.assertFalse((self.usb / "Backups").exists())
+        for name, data in games.items():
+            self.assertEqual((self.usb / name).read_bytes(), data)
+        self.assertEqual(picture(self.pat.home, dot=False), was)
+        self.assertEqual(sorted(p.name for p in (self.pat.home / ".local/share/split-rock/backup").iterdir()), ["running"])
+        # Plugged in again, day after day, nothing starts.
+        self.pull()
+        self.plug()
+        self.assertEqual(self.pat.ask("daily"), {"skipped": "none"})
+        self.assertFalse((self.usb / "Backups").exists())
+        self.assertFalse(backup.exists())
+
+    def test_what_could_not_be_deleted_is_said(self):
+        self.pat.write("Documents/a.txt", "a")
+        backup = Path(self.started())
+        self.well(self.pat.ask("run"))
+        shut = backup / "files" / "data"
+        shut.chmod(0o500)
+        self.assertEqual(self.pat.ask("stop", "delete"), {"stopped": True, "left": str(backup)})
+        # Half of a backup is offered to nobody, and nothing runs again.
+        self.assertEqual(self.pat.ask("find", self.usb)["backups"], [])
+        self.assertEqual(self.pat.ask("daily"), {"skipped": "none"})
+        shut.chmod(0o700)
+
+    def test_stop_and_delete_leaves_another_backup(self):
+        self.pat.write("Documents/a.txt", "a")
+        self.started()
+        self.well(self.pat.ask("run"))
+        sam = Computer(self.base / "other", "sam")
+        sam.write("Documents/b.txt", "b")
+        theirs = sam.ask("start", self.usb, password=PASSWORD)["backup"]
+        self.well(sam.ask("run"))
+        self.assertEqual(self.pat.ask("stop", "delete"), {"stopped": True})
+        self.assertEqual([b["backup"] for b in self.pat.ask("find", self.usb)["backups"]], [theirs])
+        self.assertEqual(len(sam.ask("dates", theirs)["dates"]), 1)
+
+    def test_a_link_on_the_drive_never_deletes_anything_here(self):
+        self.pat.write("Documents/a.txt", "a")
+        kept = [self.pat.write(".config/app/" + name, name) for name in ("config", "keys/one", "data/two")]
+        backup = Path(self.started())
+        self.well(self.pat.ask("run"))
+        app = self.pat.home / ".config" / "app"
+        for name in ("files", "spare"):
+            aside = self.usb / "aside"
+            (backup / name).rename(aside)
+            (backup / name).symlink_to(app)
+            self.assertEqual(self.pat.ask("stop", "delete")["error"], "failed")
+            (backup / name).unlink()
+            aside.rename(backup / name)
+        # Inside it, a link goes and what it leads to stays.
+        for name in ("files/config", "files/keys", "files/data", "spare/keys"):
+            path = backup / name
+            path.unlink() if path.is_file() else shutil.rmtree(path)
+            path.symlink_to(app / name.split("/")[1])
+        self.assertEqual(self.pat.ask("stop", "delete"), {"stopped": True})
+        self.assertFalse((self.usb / "Backups").exists())
+        self.assertTrue(all(path.exists() for path in kept))
+
+    def test_a_folder_that_is_not_this_backup_is_never_deleted(self):
+        self.pat.write("Documents/a.txt", "a")
+        backup = Path(self.started())
+        self.well(self.pat.ask("run"))
+        # A link in its place, and then one whose own word for itself is gone.
+        moved = self.usb / "elsewhere"
+        backup.rename(moved)
+        backup.symlink_to(moved)
+        self.assertEqual(self.pat.ask("stop", "delete")["error"], "failed")
+        backup.unlink()
+        moved.rename(backup)
+        (backup / "about.json").unlink()
+        self.assertEqual(self.pat.ask("stop", "delete")["error"], "failed")
+        self.assertTrue((backup / "files" / "config").exists())
+        self.assertTrue(self.pat.ask("status")["here"])
+        self.assertTrue(self.pat.ask("stop")["stopped"])
+        self.assertEqual(self.pat.ask("daily"), {"skipped": "none"})
+
 
 class ForTheCard(Case):
     def test_what_goes_in_and_what_is_in_it(self):
@@ -814,11 +907,25 @@ class Trouble(Case):
         now = self.pat.ask("status")
         self.assertGreater(now["last"]["time"], was["time"])
         self.assertEqual([one["path"] for one in now["lost"]], ["Videos/0.mp4"])
-        # What is here is whole again at once, and the next one is quiet.
+        # What is here is whole again at once.
         self.comes_back(backup, "latest", picture(self.pat.home, dot=False), "between")
+        # A drive that stumbles while the old dates are changed: they are put
+        # back as they were, and it is tried again another day.
+        stumbles = self.base / "stumbles"
+        for number, end in enumerate(("", "; kill -9 $PPID")):
+            stumbles.write_text("#!/bin/sh\nrestic \"$@\" || exit\ncase \"$*\" in *' repair snapshots '*) "
+                                "echo 'read x: input/output error' >&2{};; esac\n".format(end))
+            stumbles.chmod(0o755)
+            process = self.pat.begin("run", SPLIT_ROCK_RESTIC=str(stumbles))
+            process.communicate(b"", timeout=120)
+            if end:
+                self.assertEqual(process.returncode, -signal.SIGKILL)
+            else:
+                self.assertIn(first, [row["date"] for row in self.pat.ask("dates", backup)["dates"]])
+        # Then the next one is quiet.
         self.well(self.pat.ask("run"))
         self.assertTrue(self.pat.ask("check", "all")["sound"])
-        self.assertEqual(len(self.pat.ask("dates", backup)["dates"]), 4)
+        self.assertGreaterEqual(len(self.pat.ask("dates", backup)["dates"]), 4)
         self.assertNotIn(first, [row["date"] for row in self.pat.ask("dates", backup)["dates"]])
         # As it was, it is kept for a week, and nothing it holds is tidied away.
         self.assertTrue(Path(backup, "broken", "before", first).exists())

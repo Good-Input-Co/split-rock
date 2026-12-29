@@ -46,6 +46,15 @@ Every date is whole by itself, though only what changed is copied. Every day is
 kept for a month, every week for three months and every month for two years.
 The newest three always stay.
 
+## While it runs
+
+Copying, and checking every file, can take hours, so neither holds the window.
+Its page can be closed, or another Helper opened in its place, and the work goes
+on, with the computer kept from sleeping. The menu of Helpers shows how far it
+is, and Backup opened again shows it whole. A Helper that offers a restart says
+that it would stop the backup. Making room, changing the password, and bringing files back
+still hold the window until they end.
+
 ## Every day
 
 `split-rock-backup.timer`, one of the person's own systemd timers, looks every
@@ -58,6 +67,11 @@ back. One that needs the person, such as a full drive, is tried once a day.
 Whatever stops one is written down, even before the first file is copied, so
 `status` can tell the card how the last one went and why it stopped. Until a backup is set up
 the timer starts nothing.
+
+A person stops it with "Stop backing up here". The note and this computer's key
+go, so the timer has nothing to do whatever is plugged in. The backup on the drive
+stays and opens with its password, or is deleted if they pick that. Then only its own
+folder goes, and only when it says it is this computer's backup.
 
 ## What holds
 

@@ -46,6 +46,7 @@
 // desktop holds the shortcuts and writes their file itself, so it is asked on
 // the bus. It ends with 1 when the desktop didn't take it.
 
+#include "app/AppInstall.h"
 #include "app/ChangeRunner.h"
 #include "app/HealthCheck.h"
 #include "app/Helpers.h"
@@ -96,7 +97,7 @@ const QCommandLineOption queryOption(QStringLiteral("query"),
                                      QStringLiteral("text"));
 const QCommandLineOption cardOption(QStringLiteral("card"),
                                     QStringLiteral("Open one Helper: update, space, install, uninstall, apps, health, "
-                                                   "changes, restore, tidy, bring, backup or pc."),
+                                                   "protector, changes, restore, tidy, bring, backup, pc, report or appstore."),
                                     QStringLiteral("name"));
 const QCommandLineOption codexOption(QStringLiteral("codex"),
                                      QStringLiteral("Open Ask Codex, with --question, or only to sign in."));
@@ -146,7 +147,8 @@ int healthReport(int argc, char **argv, bool facts)
         std::fputs("Health check: the look stopped before its end.\n", stderr);
         return 1;
     }
-    const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook());
+    const auto items = splitrock::HealthCheck::readLook(output + splitrock::HealthCheck::batteryLook()
+                                                               + splitrock::HealthCheck::securityLook());
     const QString printed = facts ? splitrock::HealthCheck::facts(items) : splitrock::HealthCheck::report(items);
     std::fputs(printed.toUtf8().constData(), stdout);
     return 0;
@@ -515,6 +517,7 @@ int main(int argc, char **argv)
         qWarning().noquote() << notebookProblem;
 
     splitrock::Helpers helpers;
+    helpers.appInstall()->setLoadsAhead(true);
     helpers.setNotebook(&notebook);
 
     splitrock::codex::Chat chat(splitrock::codex::codex(), helpers.changeRunner(), &notebook, {});
@@ -600,6 +603,7 @@ int main(int argc, char **argv)
     // again. The session bus's next start brings it back.
     const auto done = [&] {
         return !window->isVisible() && !codexWindow->isVisible() && !settingsWindow->isVisible() && !helpers.choreBusy()
+            && !helpers.backup()->behind()
             && !(helpers.changeRunner() && helpers.changeRunner()->busy());
     };
     const auto quitWhenDone = [&] {
@@ -621,6 +625,13 @@ int main(int argc, char **argv)
                 quitWhenDone();
         });
     }
+
+    // A backup that went on behind its closed window has ended.
+    QObject::connect(helpers.backup(), &splitrock::Backup::changed, &app, [&helpers, quitWhenDone, was = false]() mutable {
+        const bool behind = helpers.backup()->behind();
+        if (std::exchange(was, behind) && !behind)
+            quitWhenDone();
+    });
 
     const auto handle = [&](const QStringList &arguments) {
         QCommandLineParser request;

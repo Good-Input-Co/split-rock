@@ -495,6 +495,134 @@ private Q_SLOTS:
         QTRY_VERIFY(!full->isVisible());
     }
 
+    // A backup takes hours, so it goes on with its page closed and another
+    // Helper in its window, and is there again when it is asked for.
+    void aBackupGoesOnBehindTheOthers()
+    {
+        QTemporaryDir folder;
+        const auto put = [&folder](const char *name, const QByteArray &words) {
+            QFile file(folder.filePath(QLatin1String(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(words);
+        };
+        const auto asked = [&folder](const char *job) {
+            QFile file(folder.filePath(QStringLiteral("asked")));
+            return file.open(QIODevice::ReadOnly) ? file.readAll().count(QByteArray("[\"") + job + '"') : 0;
+        };
+        put("status.json", R"({"backup":"/run/media/pat/T7/Backups/pat","here":true,"running":false,"drive":"sda1","label":"Samsung T7","last":{"time":"2026-12-20T09:00:00Z","size":1000},"free":1000,"size":9000})");
+        put("dates.json", R"({"dates":[],"room":1})");
+        put("size.json", R"({"files":2,"size":1000,"parts":[]})");
+        put("run.json", "{\"step\":\"copy\",\"done\":45,\"total\":261,\"now\":\"Pictures/one.jpg\"}\n{\"done\":true}\n");
+        put("check.json", "{\"step\":\"check\"}\n{\"sound\":true}\n");
+        put("run.hold", "");
+        put("check.hold", "");
+
+        QTemporaryDir store;
+        Helpers h(store.path());
+        Backup *backup = h.backup();
+        RestorePoints *restore = h.restorePoints();
+        backup->setProgram({QStringLiteral(FIXTURES_DIR "/chores/pretend-backup"), folder.path()});
+        restore->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/chores/restore-look.txt'"));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, h));
+        QVERIFY(window);
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        window->show();
+        window->setGeometry(0, 0, 1082, 900);
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        backup->backUp();
+        QTRY_VERIFY(backup->share() > 0.1);
+        QVERIFY(h.choreBusy() && !backup->behind());
+
+        // Another Helper in its place, which says how far it is and what a
+        // restart does to it.
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QCOMPARE(h.chore(), QStringLiteral("restore"));
+        QVERIFY(backup->behind());
+        QCOMPARE(backup->behindWords(), QStringLiteral("17%"));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+        QVERIFY(!h.choreBusy());
+        QVERIFY(!isShown(window.get(), QStringLiteral("backupGoesOn")));
+        restore->choose(restore->points().first().toMap().value(QStringLiteral("number")).toInt());
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("backupGoesOn")));
+        shoot(window.get(), QStringLiteral("63-behind-restart"));
+        QMetaObject::invokeMethod(find(window.get(), QStringLiteral("helperMenu")), "show");
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("going-backup")));
+        QCOMPARE(find(window.get(), QStringLiteral("going-backup"))->property("text").toString(), QStringLiteral("17%"));
+        shoot(window.get(), QStringLiteral("63-behind-menu"));
+
+        // A second one leaves it alone, and so does closing the window.
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QVERIFY(backup->behind());
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QCOMPARE(backup->stage(), QStringLiteral("running"));
+        QVERIFY(!backup->behind() && backup->share() > 0.1);
+        QVERIFY(window->close());
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(backup->behind());
+        QCOMPARE(h.chore(), QString());
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QCOMPARE(backup->stage(), QStringLiteral("running"));
+        QCOMPARE(asked("run"), 1);
+
+        // Stopped while it is shown, it says so there.
+        window->show();
+        backup->stop();
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        QVERIFY(backup->note().startsWith(QStringLiteral("Stopped.")));
+
+        // One that ends behind its closed page opens nothing by itself.
+        backup->backUp();
+        QTRY_VERIFY(backup->share() > 0.1);
+        backup->close();
+        QVERIFY(backup->behind());
+        QFile::remove(folder.filePath(QStringLiteral("run.hold")));
+        QTRY_VERIFY(!backup->behind());
+        QCOMPARE(h.chore(), QString());
+        QCOMPARE(backup->behindWords(), QString());
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+
+        // Closed in its last moment, as the bar ends and how it went is
+        // still being read: it is over, and nothing goes on behind.
+        const auto closedAtTheEnd = [&](const char *job) {
+            put("status.hold", "");
+            const int before = asked("status");
+            QFile::remove(folder.filePath(QLatin1String(job) + QStringLiteral(".hold")));
+            QTRY_COMPARE(asked("status"), before + 1);
+            QVERIFY(!backup->stage().isEmpty() && !backup->behind());
+            QVERIFY(h.openChore(QStringLiteral("restore")));
+            QVERIFY(!backup->behind());
+            QCOMPARE(backup->behindWords(), QString());
+            QFile::remove(folder.filePath(QStringLiteral("status.hold")));
+            QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+            QTest::qWait(200);
+            QCOMPARE(backup->stage(), QString());
+            QCOMPARE(h.chore(), QStringLiteral("restore"));
+            QVERIFY(h.openChore(QStringLiteral("backup")));
+            QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        };
+        put("run.hold", "");
+        backup->backUp();
+        QTRY_VERIFY(backup->share() > 0.1);
+        closedAtTheEnd("run");
+        backup->checkEveryFile();
+        QCOMPARE(backup->stage(), QStringLiteral("checking"));
+        closedAtTheEnd("check");
+
+        // Checking every file takes as long.
+        put("check.hold", "");
+        backup->checkEveryFile();
+        QCOMPARE(backup->stage(), QStringLiteral("checking"));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QCOMPARE(backup->behindWords(), QStringLiteral("Checking"));
+        QFile::remove(folder.filePath(QStringLiteral("check.hold")));
+        QTRY_VERIFY(!backup->behind());
+        QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+        QCOMPARE(asked("check"), 2);
+    }
+
     // Every step of Backup, at every size, against a stand-in for the program
     // that makes one (tests/test_backup.py runs the real one).
     void backupFromTheFirstDriveToFilesBack()
@@ -563,12 +691,15 @@ private Q_SLOTS:
                 window->setGeometry(0, 0, size.width(), size.height());
                 QTest::qWait(!qEnvironmentVariableIsSet("SPLIT_ROCK_SCREENSHOTS") ? 60 : size == sizes.first() ? 1700 : 400);
                 shoot(full, QStringLiteral("61-backup-%1-%2x%3").arg(name).arg(size.width()).arg(size.height()));
-                const QStringList past = overflowing(full);
-                QVERIFY2(past.isEmpty(), qPrintable(name + QLatin1Char(' ') + QString::number(size.width()) + past.join(QLatin1Char('\n'))));
-                QQuickItem *button = find(full, main);
-                QVERIFY2(button && button->isVisible(), qPrintable(name + QLatin1Char(' ') + main));
-                QVERIFY2(QRectF(0, 0, full->width(), full->height()).contains(button->mapRectToScene(QRectF(0, 0, button->width(), button->height()))),
-                         qPrintable(name + QLatin1Char(' ') + QString::number(size.width())));
+                // A busy computer lays the page out later than that.
+                const QString where = name + QLatin1Char(' ') + QString::number(size.width()) + QLatin1Char(' ');
+                QTRY_VERIFY2(overflowing(full).isEmpty(), qPrintable(where + overflowing(full).join(QLatin1Char('\n'))));
+                const auto inReach = [&] {
+                    const QQuickItem *button = find(full, main);
+                    return button && button->isVisible()
+                        && QRectF(0, 0, full->width(), full->height()).contains(button->mapRectToScene(QRectF(0, 0, button->width(), button->height())));
+                };
+                QTRY_VERIFY2(inReach(), qPrintable(where + main));
             }
             window->setGeometry(0, 0, 1040, 720);
             QTest::qWait(60);
@@ -761,6 +892,39 @@ private Q_SLOTS:
         press("backupBack");
         QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
         QVERIFY(!asked().contains(QStringLiteral("instead")));
+
+        // Stopping for good: back out of it, keep what is on the drive, or
+        // delete it, which has to be picked first.
+        press("backupEndHome");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("ending"));
+        look(QStringLiteral("12b-ending"), QStringLiteral("backupEnd"));
+        press("backupBack");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        QVERIFY(!asked().contains(QStringLiteral("[\"stop\"")));
+        const auto stopFor = [&](bool wipe) {
+            say(QStringLiteral("stop"), {{{QStringLiteral("stopped"), true}}});
+            backup->askToEnd();
+            QTRY_COMPARE(backup->stage(), QStringLiteral("ending"));
+            if (wipe) {
+                QMetaObject::invokeMethod(find(full, QStringLiteral("backupEndDelete")), "clicked");
+                look(QStringLiteral("12c-ending-delete"), QStringLiteral("backupEnd"));
+            }
+            press("backupEnd");
+            QTRY_COMPARE(backup->stage(), QStringLiteral("none"));
+            QCOMPARE(asked().contains(QStringLiteral("[\"stop\", \"delete\"]")), wipe);
+            QVERIFY(backup->note().contains(wipe ? QStringLiteral("is deleted") : QStringLiteral("its password still opens it")));
+        };
+        stopFor(false);
+        status({});
+        backup->close();
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
+        stopFor(true);
+        look(QStringLiteral("12d-stopped"), QStringLiteral("backupUse"));
+        status({});
+        backup->close();
+        QVERIFY(h.openChore(QStringLiteral("backup")));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("home"));
 
         // Files back: a folder opened, one thing in it left out.
         const auto item = [GB](const char *name, bool isFolder, double much = 0) {
@@ -1483,6 +1647,68 @@ private Q_SLOTS:
         QTRY_VERIFY(!isShown(window.get(), QStringLiteral("helperMenuNote")));
     }
 
+    // Flathub's apps come in under the first ones: a row being pressed stays
+    // the same row, in the same place.
+    void flathubsAppsComeInUnderTheFirstOnes()
+    {
+        QTemporaryDir store;
+        const QString go = store.filePath(QStringLiteral("go"));
+        Helpers c(store.path());
+        AppInstall *install = c.appInstall();
+        install->setElevate({});
+        install->setStoreProbe([] { return false; });
+        install->setSearchScript(QStringLiteral(
+            "cat <<'EOF'\n@@ shelf\nIdentifier: org.libreoffice.LibreOffice [desktop-application]\nName: LibreOffice\n"
+            "Summary: The office suite: documents, sheets and slides\nPackage: libreoffice-fresh\n---\n"
+            "Identifier: org.kde.calligra [desktop-application]\nName: Calligra\nSummary: Office apps made by KDE\nPackage: calligra\n---\n"
+            "@@ installed\n@@ owned\n@@ more\n@@ end\nEOF"));
+        install->setFlathubSearchScript(QStringLiteral(
+            "while [ ! -e '%1' ]; do sleep 0.05; done\n"
+            "printf 'org.onlyoffice.desktopeditors\\tONLYOFFICE\\tOffice suite for documents, sheets and slides\\tflathub\\n"
+            "org.libreoffice.LibreOffice\\tLibreOffice\\tThe office suite\\tflathub\\n"
+            "com.example.Slides\\tOffice Slides\\tSlides for the office\\tflathub\\n'").arg(go));
+        QQmlApplicationEngine engine;
+        std::unique_ptr<QQuickWindow> window(open(engine, c));
+        QVERIFY(window);
+        QVERIFY(c.openChore(QStringLiteral("install"), QStringLiteral("office")));
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QTRY_COMPARE(install->stage(), QStringLiteral("results"));
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("flathubLooking")));
+        QPointer<QQuickItem> row = find(window.get(), QStringLiteral("install-1"));
+        QVERIFY(row);
+        QTest::qWait(300);
+        const QRectF before(row->mapToScene(QPointF()), row->size());
+        shoot(window.get(), QStringLiteral("33c-install-flathub-looking"));
+        QFile file(go);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("flathubResults")));
+        QTest::qWait(300);
+        QVERIFY(!isShown(window.get(), QStringLiteral("flathubLooking")));
+        QVERIFY(row && row == find(window.get(), QStringLiteral("install-1")));
+        QCOMPARE(QRectF(row->mapToScene(QPointF()), row->size()), before);
+        QVERIFY(find(window.get(), QStringLiteral("install-3")));
+        shoot(window.get(), QStringLiteral("33d-install-flathub-came"));
+
+        // Nothing more there says so.
+        install->setFlathubSearchScript(QStringLiteral("true"));
+        install->search(QStringLiteral("office"));
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("flathubNote")));
+        shoot(window.get(), QStringLiteral("33e-install-flathub-nothing"));
+        // With none from the shelf, the page says it is Flathub's turn.
+        QVERIFY(QFile::remove(go));
+        install->setSearchScript(QStringLiteral("printf '@@ shelf\\n@@ more\\n@@ end\\n'"));
+        install->setFlathubSearchScript(QStringLiteral("sleep 30"));
+        install->search(QStringLiteral("office"));
+        QTRY_COMPARE(install->flathub(), QStringLiteral("looking"));
+        QCOMPARE(install->stage(), QStringLiteral("searching"));
+        QTRY_VERIFY(isShown(window.get(), QStringLiteral("stillLooking")));
+        QVERIFY(isShown(window.get(), QStringLiteral("installField")));
+        shoot(window.get(), QStringLiteral("33f-install-only-flathub"));
+        c.appInstall()->close();
+    }
+
     // A look can take minutes and changes nothing, so the window's own close
     // button works through it, at once, and the Helper opens again after.
     void aHelperClosesWhileItOnlyLooks()
@@ -1704,6 +1930,35 @@ private Q_SLOTS:
         shows(QStringLiteral("installCard"), QStringLiteral("51-your-apps-confirm"));
         install->back();
         QCOMPARE(install->stage(), QStringLiteral("results"));
+        // A web app whose browser is gone: a yes clears what it left, and
+        // What changed has its Undo.
+        const QString web = QStringLiteral("chrome-abcdefghijklmnopabcdefghijklmnop-Profile_1");
+        const QString left = AppInstall::entryPath(*std::find_if(install->results().cbegin(), install->results().cend(),
+                                                                 [](const AppInstall::App &a) { return a.source == QLatin1String("web"); }));
+        const QString icon = QFileInfo(left).path() + QStringLiteral("/../icons/hicolor/48x48/apps/%1.png").arg(web);
+        QVERIFY(QDir().mkpath(QFileInfo(left).path()) && QDir().mkpath(QFileInfo(icon).path()));
+        QFile entry(left), drawing(icon);
+        QVERIFY(entry.open(QIODevice::WriteOnly) && drawing.open(QIODevice::WriteOnly));
+        entry.write("[Desktop Entry]\nName=YouTube\nExec=split-rock-no-such-browser \"--profile-directory=Profile 1\" "
+                    "--app-id=abcdefghijklmnopabcdefghijklmnop\n");
+        drawing.write("png");
+        entry.close();
+        drawing.close();
+        install->remove(QStringLiteral("web:%1.desktop").arg(web));
+        QTRY_COMPARE(install->stage(), QStringLiteral("confirm"));
+        QTRY_VERIFY(isShown(full, QStringLiteral("leftoverParts")));
+        shows(QStringLiteral("installCard"), QStringLiteral("51b-your-apps-leftover"));
+        install->confirmRemove();
+        QTRY_COMPARE_WITH_TIMEOUT(install->stage(), QStringLiteral("removed"), 10000);
+        QVERIFY(!QFile::exists(left) && !QFile::exists(icon));
+        shows(QStringLiteral("installCard"), QStringLiteral("51c-your-apps-leftover-cleared"));
+        // A failure that says what happened.
+        install->listYours();
+        QTRY_COMPARE(install->stage(), QStringLiteral("results"));
+        install->remove(QStringLiteral("web:%1.desktop").arg(web));
+        QTRY_COMPARE(install->stage(), QStringLiteral("failed"));
+        QCOMPARE(find(full, QStringLiteral("installHeading"))->property("text").toString(), QStringLiteral("YouTube is already gone"));
+        shows(QStringLiteral("installCard"), QStringLiteral("51d-your-apps-already-gone"));
         install->close();
 
         // Tidy up Downloads, from Free up space's last row: the groups, one

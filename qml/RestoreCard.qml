@@ -66,12 +66,12 @@ HelperPage {
         if (card.working)
             return []
         const close = { name: "restoreClose", text: qsTr("Close") }, back = { name: "restoreBack", text: qsTr("Back") }
-        const restart = { name: "restoreRestart", text: qsTr("Restart now"), main: true }
+        const restart = { name: "restoreRestart", text: qsTr("Restart now"), main: true, restarts: true }
         const keep = { name: "restoreKeep", text: card.stage === "booted" ? qsTr("Keep this") : qsTr("Open %1").arg(card.keepName), main: true }
         switch (card.stage) {
         case "denied": return [{ name: "restoreShow", text: qsTr("Show them"), main: true }, close]
         case "chosen": return card.job.steps.length > 0 ? [restart, back] : card.job.keepTool !== "" ? [keep, back] : [back, close]
-        case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: qsTr("Restart normally") }, close])
+        case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: qsTr("Restart normally"), restarts: true }, close])
         case "confirmClear":
         case "confirmDelete": return [{ name: "restoreConfirmDelete", text: card.stage === "confirmClear" ? qsTr("Clear them") : qsTr("Delete it"), main: true },
                                       { name: "restoreCancelDelete", text: card.stage === "confirmClear" ? qsTr("Keep them") : qsTr("Keep it") }]

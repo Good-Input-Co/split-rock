@@ -976,6 +976,20 @@ packages? [Y/n]" with no one to answer, and a removal failed.
 Rejected: answering the question by feeding "y" to the change, which answers
 every other question it might ask too.
 
+## A search for apps shows each source as it answers
+
+Install an app shows the system's own apps as soon as its shelf answers, and
+says it is still looking in Flathub. Flathub's apps go under them in a group of
+their own, however well they fit, so a row being pressed never moves. When
+Flathub can't be looked through, the card says so instead of finding nothing.
+Opening the card brings Flathub's list up to date, except on a metered
+connection, and closing it stops that.
+
+Why: Flatpak fetches its list of apps on the first search of a day, which took
+17 seconds on a new computer, while the shelf answers in one to three. One list
+ordered by fit would put the best answer first, but only by moving rows someone
+may be reaching for.
+
 ## Apps are removed from the app card
 
 "Uninstall", "remove" or "get rid of" an app opens the app card to remove one,
@@ -995,8 +1009,17 @@ Dolphin), or because another installed package needs it. Any of those says
 why and stays, before a password is asked, and the helper's remove job
 refuses them too.
 
-Rejected: removing from the Do it card alone, which the local model can't
-write safely; and a separate Remove an app tile, which would make the shelf
+A web app is removed by the browser that made it, and an Android app by
+Waydroid. Where that is gone, the card says so before the yes, and the yes
+clears what it left: the app's shortcut, its icons, and its copies on the
+desktop and at sign-in, each only where its name and its command are that
+app's. A link is never followed. They are copied first, and What changed has
+the Undo. A removal that fails says why: nobody picked Uninstall, Android
+didn't start, or the password prompt was closed.
+
+Rejected: opening a browser that is no longer there and pointing at the
+system's log, which says nothing of it; removing from the Do it card alone,
+which the local model can't write safely; and a separate Remove an app tile, which would make the shelf
 seven.
 
 ## This Device: one drawer, and the side follows the card
@@ -1912,6 +1935,23 @@ carried on using.
 
 Rejected: replacing older files with newer ones, since the date doesn't say
 which one the person wants; and asking file by file.
+## Core says when it looks, and can be told to stop
+
+Core tells the desktop when a look begins and ends, everything it can see and
+can't, today's looks, and what changed lately, so a surface can show it as it
+is. One switch closes its eyes: every look stops, and Protector stays on guard,
+since it is the register's and has its own.
+
+Why: a program that watches in the background is trusted when a person can see
+it watch, see what it holds, and stop it. The product owner approved the corner
+that shows this on 26 December.
+
+What a desktop's own set-up writes is not listed as a change, since one tap on
+Put back would leave half of that desktop.
+
+Rejected: a sign that moves to look alive, which says nothing true; stopping
+Protector with the same switch, which would leave a person open to harm without
+meaning it; and calling Core an AI, which it isn't.
 
 ## What inputOS installs itself starts without a word
 
@@ -2019,3 +2059,31 @@ from one to another meant going back to Search.
 Rejected: an entry for each, a dozen in a list of a person's own apps; and the
 Helpers' own words on the entry, such as update, which would list it beside the
 Helper itself in Search.
+
+## Backups can be stopped for good, and the backup deleted with them
+
+"Stop backing up here" forgets the backup on this computer, so the timer has
+nothing to start. What is on the drive stays unless the person picks Delete it,
+and then only that backup's own folder goes.
+
+Why: a drive lent for one backup, or sold on, would otherwise go on being
+written to every day it is in, and nobody should have to find a folder by hand
+to be rid of it.
+
+Rejected: deleting it by itself, since it may be the only copy there is; and
+switching the system's timer off, which another update could switch on again.
+
+## A backup goes on behind the other Helpers
+
+One Helper works at a time, since what one changes another may be looking at. A
+backup and a check of every file are the exception: they go on with their page
+closed or another Helper in the window.
+
+Why: a first backup takes hours, and the product owner couldn't install an app
+while one ran. Nothing the others do harms it. A file that changes under it is in the next one,
+and a restart only cuts it short, which it is made for; the Helper that offers
+the restart says so.
+
+Rejected: holding back the Helpers that offer a restart, since a restart from
+anywhere else does the same; and handing the backup to the daily timer's own
+run, which can't say how far it is.

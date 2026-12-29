@@ -22,12 +22,37 @@ HelperPage {
     readonly property string removeWords: (card.job.takesPoints ? qsTr("A restore point is taken first. Only this app goes, with its settings for the whole computer; your own stay.")
                                                                 : qsTr("This computer doesn't take restore points. Only this app goes, with its settings for the whole computer; your own stay."))
                                           + " " + qsTr("If another app needs it, nothing is removed.")
+    // What made the picked app is gone, so only what it left can be cleared.
+    readonly property bool leftover: card.picked.leftover === true
     // Stopped before anything changed: no restore point could be taken.
     readonly property bool pointless: card.stage === "failed" && card.job.pointsState !== ""
 
-    readonly property bool typing: !card.yours && !card.store && (card.stage === "asking" || card.stage === "results" || (card.stage === "failed" && !card.pointless))
+    readonly property bool typing: !card.yours && !card.store && (card.stage === "asking" || card.stage === "results" || (card.stage === "searching" && card.job.flathub === "looking") || (card.stage === "failed" && !card.pointless))
     function sign(app) {
         return app.source === "shelf" ? Icons.box : app.source === "android" ? Icons.phone : Icons.globe
+    }
+
+    // One app in a list of results: the one after "from" others.
+    component AppCell: GridCell {
+        required property int index
+        property int from: 0
+        readonly property var app: card.results[from + index] || ({})
+        objectName: "install-" + (from + index)
+        icon: card.sign(app)
+        appIcon: app.icon || ""
+        title: app.name || ""
+        // Where each came from, only when they don't all come from the same
+        // place.
+        detail: card.yours ? [language.say(app.size || ""), card.results.some(r => r.source !== card.results[0].source) ? language.say(app.sourceName) : ""].filter(part => part).join(" · ")
+              : (app.summary ? language.say(app.summary) + "\n" : "") + language.say(app.sourceName || "")
+                // Among apps to install, one that only opens says why.
+                + (app.installed && !card.removing ? " · " + qsTr("Already installed") : "")
+        ticked: results.deciding && card.picked.key === app.key
+        faded: results.deciding && !ticked
+        button: results.deciding ? "" : card.removing ? qsTr("Remove") : app.installed ? qsTr("Open") : qsTr("Install")
+        Accessible.name: (card.removing ? qsTr("Remove %1") : app.installed ? qsTr("Open %1") : qsTr("Install %1")).arg(title)
+        onClicked: card.removing ? card.job.remove(app.key)
+                 : app.installed ? card.job.openApp(app.key) : card.job.install(app.key)
     }
 
     function search(text) {
@@ -47,7 +72,7 @@ HelperPage {
                                                  : qsTr("Remove which app?")
             return card.results.length === 0 ? qsTr("Nothing found for “%1”").arg(card.job.query)
                                              : qsTr("Apps for “%1”").arg(card.job.query)
-        case "confirm": return qsTr("Remove %1?").arg(card.picked.name)
+        case "confirm": return (card.leftover ? qsTr("Clear what's left of %1?") : qsTr("Remove %1?")).arg(card.picked.name)
         case "installing": return qsTr("Installing %1").arg(card.picked.name)
         case "removing": return qsTr("Removing %1").arg(card.picked.name)
         case "done": return qsTr("%1 is installed").arg(card.picked.name)
@@ -59,6 +84,7 @@ HelperPage {
                                             : (card.removing ? qsTr("Removing %1 carries on by itself") : qsTr("Installing %1 carries on by itself")).arg(card.picked.name)
                             : card.pointless ? pointsAsk.heading
                             : card.store ? qsTr("Adding the app store didn't finish")
+                            : card.picked.gone ? qsTr("%1 is already gone").arg(card.picked.name)
                             : card.removing ? qsTr("Removing didn't finish") : qsTr("Installing didn't finish")
         }
         return card.removing ? qsTr("Remove an app") : qsTr("Install an app")
@@ -67,7 +93,8 @@ HelperPage {
         switch (card.stage) {
         case "asking": return card.removing ? qsTr("Say which app, and %1 finds it on this computer.").arg(productName)
                                             : qsTr("Say what you need, and %1 finds the apps for it.").arg(productName)
-        case "searching": return card.yours ? qsTr("Looking at the apps you added.") : card.removing ? qsTr("Among the apps installed on this computer.")
+        case "searching": return card.job.flathub === "looking" ? (card.removing ? qsTr("Nothing from %1 fits, so Flathub is next. The first look of the day takes longer.") : qsTr("Nothing from %1, so Flathub is next. The first look of the day takes longer.")).arg(language.say(card.job.shelf))
+                               : card.yours ? qsTr("Looking at the apps you added.") : card.removing ? qsTr("Among the apps installed on this computer.")
                                                : qsTr("From %1 and Flathub.").arg(language.say(card.job.shelf))
         case "results":
             if (card.yours)
@@ -76,9 +103,17 @@ HelperPage {
             if (card.removing)
                 return card.results.length === 0 ? qsTr("Try its name as the app menu shows it. Parts the system needs aren't listed.")
                                                  : qsTr("Pick the one to remove. Nothing is removed until you say yes.")
+            // Where the page opens, whatever is under the rows. Each is short, so
+            // the rows stay put as one takes the other's place.
+            if (card.job.flathub === "looking")
+                return qsTr("Still looking in Flathub. More may come under these.")
+            if (card.job.flathub !== "" && card.job.first > 0 && !card.removing)
+                return qsTr("Apps from %1 update with the rest of the computer.").arg(language.say(card.job.shelf))
             return card.results.length === 0 ? qsTr("Try other words, such as what you want to do with it.")
                                              : qsTr("Apps from %1 come first: they update with the rest of the computer.").arg(language.say(card.job.shelf))
-        case "confirm": return (card.yours && card.picked.size !== "" ? qsTr("%1 comes free.").arg(language.say(card.picked.size)) + " " : "") + (card.picked.source === "shelf"
+        case "confirm": return card.leftover ? (card.picked.source === "android" ? qsTr("Waydroid, which runs Android apps, isn't on this computer any more, so only a shortcut is left.")
+                                                                              : qsTr("The browser that made it isn't on this computer any more, so only a shortcut is left."))
+                             : (card.yours && card.picked.size !== "" ? qsTr("%1 comes free.").arg(language.say(card.picked.size)) + " " : "") + (card.picked.source === "shelf"
                                ? card.removeWords
                                : card.picked.source === "web" ? qsTr("It opens: press ⋮ at its top right, then Uninstall. The website and your sign-in stay.")
                                : card.picked.source === "android" ? qsTr("Android removes it, with what it kept on this computer. Android starts for a moment if it isn't running.")
@@ -87,7 +122,10 @@ HelperPage {
                                                                 : qsTr("From Flathub.")
         case "removing": return qsTr("You can keep working.")
         case "done": return qsTr("It's in the app menu now.")
-        case "removed": return card.yours ? qsTr("To have it back, install it again from Install an app.")
+        case "removed": return card.leftover ? qsTr("Its shortcut is cleared. Undo is in What changed, if you want it back.")
+                             : card.picked.source === "web" ? qsTr("To have it back, open its website and install it from the browser's menu.")
+                             : card.picked.source === "android" ? qsTr("To have it back, install it again from Android's app store.")
+                             : card.yours ? qsTr("To have it back, install it again from Install an app.")
                                           : qsTr("To have it back, install it again from this card.")
         case "store": return card.job.storeMissing
                              ? qsTr("Adding it lets you get apps like Spotify, Zoom and Steam in one press, here or in Discover.")
@@ -111,13 +149,13 @@ HelperPage {
         if (card.pointless)
             return pointsAsk.buttons
         if (card.job.busy)
-            return card.stage === "removing" && card.picked.source === "web" ? [{ name: "stopWaiting", text: qsTr("Stop waiting") }] : []
+            return card.stage === "removing" && card.picked.source === "web" && !card.leftover ? [{ name: "stopWaiting", text: qsTr("Stop waiting") }] : []
         const close = { name: "installClose", text: card.stage === "asking" || card.stage === "store" ? qsTr("Not now") : card.stage === "added" ? qsTr("Done") : qsTr("Close") }
         const openStore = { name: "openStore", text: qsTr("Open Discover"), main: true }, back = { name: "backToYours", text: qsTr("Back to your apps"), main: true }
         switch (card.stage) {
         case "asking": return [{ name: "findApps", text: card.removing ? qsTr("Find it") : qsTr("Find apps"), main: true, off: queryField.text.trim() === "" }, close]
         case "results": return card.yours ? [{ name: "installInstead", text: qsTr("Install an app") }, close] : [close]
-        case "confirm": return [{ name: "confirmRemove", text: qsTr("Remove %1").arg(card.picked.name), main: true }, { name: "keepApp", text: card.yours ? qsTr("Keep it") : qsTr("Back") }]
+        case "confirm": return [{ name: "confirmRemove", text: card.leftover ? qsTr("Clear the shortcut") : qsTr("Remove %1").arg(card.picked.name), main: true }, { name: "keepApp", text: card.yours ? qsTr("Keep it") : qsTr("Back") }]
         case "done": return [{ name: "openApp", text: qsTr("Open %1").arg(card.picked.name), main: true }, { name: "findAnother", text: qsTr("Find another") }, close]
         case "store": return [card.job.storeMissing ? { name: "addStore", text: qsTr("Add the app store"), main: true } : openStore, close]
         case "added": return [openStore, close]
@@ -300,15 +338,35 @@ HelperPage {
     NoteTile {
         objectName: "stillLooking"
         visible: card.stage === "searching" && stillTimer.slow
-        text: card.yours || card.removing ? qsTr("Still looking at the apps on this computer…")
+        text: card.job.flathub === "looking" ? qsTr("Still looking in Flathub…")
+                : card.yours || card.removing ? qsTr("Still looking at the apps on this computer…")
                                           : qsTr("Still looking in %1 and Flathub…").arg(language.say(card.job.shelf))
         Timer {
             id: stillTimer
             property bool slow: false
             interval: 3000
             running: card.stage === "searching"
-            onRunningChanged: slow = false
+            // It stops running as it goes off, which must not undo it.
+            onRunningChanged: if (running) slow = false
             onTriggered: slow = true
+        }
+    }
+
+    // What clearing takes, and what it leaves.
+    TileGrid {
+        objectName: "leftoverParts"
+        visible: card.stage === "confirm" && card.leftover
+        FactTile {
+            icon: Icons.trash
+            title: card.picked.leftIcons > 0 ? qsTr("Its shortcut and icons go") : qsTr("Its shortcut goes")
+            detail: qsTr("Nothing else on this computer")
+        }
+        FactTile { icon: Icons.undo; title: qsTr("Can be put back"); detail: qsTr("With Undo in What changed"); tone: theme.good }
+        FactTile {
+            visible: card.picked.source === "web"
+            icon: Icons.globe
+            title: qsTr("Your account stays")
+            detail: qsTr("The website isn't touched")
         }
     }
 
@@ -317,33 +375,15 @@ HelperPage {
         objectName: "installResults"
         // Your apps stay in view while one is about to go, with a tick on it.
         readonly property bool deciding: card.yours && card.stage === "confirm"
-        visible: (card.stage === "results" || deciding) && card.results.length > 0
+        visible: (card.stage === "results" || deciding) && card.job.first > 0
         title: card.yours ? qsTr("Biggest first") : ""
         TileGrid {
             least: card.yours ? 300 : 330
+            // By count and not by the list: a list that grows makes every row
+            // anew, and one being pressed would be gone from under the finger.
             Repeater {
-                model: results.visible ? card.results : []
-                GridCell {
-                    required property var modelData
-                    required property int index
-                    objectName: "install-" + index
-                    icon: card.sign(modelData)
-                    appIcon: modelData.icon || ""
-                    title: modelData.name
-                    // Where each came from, only when they don't all come from
-                    // the same place.
-                    detail: card.yours ? [language.say(modelData.size || ""), card.results.some(r => r.source !== card.results[0].source) ? language.say(modelData.sourceName) : ""].filter(part => part).join(" · ")
-                          : language.say(modelData.summary) + (modelData.summary !== "" ? "\n" : "") + language.say(modelData.sourceName)
-                            + (modelData.alsoFlathub ? " · " + qsTr("also on Flathub") : "")
-                            // Among apps to install, one that only opens says why.
-                            + (modelData.installed && !card.removing ? " · " + qsTr("Already installed") : "")
-                    ticked: results.deciding && card.picked.key === modelData.key
-                    faded: results.deciding && !ticked
-                    button: results.deciding ? "" : card.removing ? qsTr("Remove") : modelData.installed ? qsTr("Open") : qsTr("Install")
-                    Accessible.name: (card.removing ? qsTr("Remove %1") : modelData.installed ? qsTr("Open %1") : qsTr("Install %1")).arg(modelData.name)
-                    onClicked: card.removing ? card.job.remove(modelData.key)
-                             : modelData.installed ? card.job.openApp(modelData.key) : card.job.install(modelData.key)
-                }
+                model: results.visible ? card.job.first : 0
+                AppCell { }
             }
         }
     }
@@ -351,6 +391,33 @@ HelperPage {
         visible: card.stage === "results" && card.results.some(r => r.source === "shelf" && (card.removing || !r.installed))
         text: card.yours ? qsTr("Apps from %1 need your password, once per app.").arg(language.say(card.job.shelf))
                          : qsTr("Apps from %1 need your password.").arg(language.say(card.job.shelf))
+    }
+    // Flathub answers after the system's own shelf, and its apps go here,
+    // under everything already shown.
+    LookingTile {
+        objectName: "flathubLooking"
+        visible: card.stage === "results" && card.job.flathub === "looking"
+        title: qsTr("Still looking in Flathub…")
+        rows: 2
+    }
+    Tile {
+        id: fromFlathub
+        objectName: "flathubResults"
+        visible: card.stage === "results" && card.results.length > card.job.first
+        title: qsTr("From Flathub")
+        TileGrid {
+            least: 330
+            Repeater {
+                model: fromFlathub.visible ? card.results.length - card.job.first : 0
+                AppCell { from: card.job.first }
+            }
+        }
+    }
+    NoteTile {
+        objectName: "flathubNote"
+        visible: card.stage === "results" && !card.job.storeMissing && (card.job.flathub === "failed" || (card.job.flathub === "done" && card.job.first > 0 && card.results.length === card.job.first))
+        text: card.job.flathub === "failed" ? qsTr("Flathub couldn't be looked through. Check the internet connection, then search again.")
+            : card.removing ? qsTr("Nothing more from Flathub fits.") : qsTr("Flathub has nothing more for this.")
     }
     // Nothing of the person's yet: what would be here.
     Tile {
@@ -400,13 +467,18 @@ HelperPage {
 
     CardRow {
         visible: card.stage === "installing" || card.stage === "removing" || (card.stage === "confirm" && !card.yours)
+                 || (card.stage === "failed" && card.removing && card.picked.installed === true && !card.picked.gone)
         icon: card.sign(card.picked)
         appIcon: card.picked.icon || ""
         title: card.picked.name || ""
         detail: [card.picked.summary, card.picked.sourceName].filter(part => part).map(part => language.say(part)).join("\n")
     }
     Tile {
-        visible: card.stage === "done" || card.stage === "removed"
+        // What changed lists no web or Android app that was removed the usual
+        // way, so nothing points there for one.
+        readonly property bool listed: card.stage === "done" || card.leftover || (card.picked.source !== "web" && card.picked.source !== "android")
+        id: next
+        visible: card.stage === "done" || (card.stage === "removed" && (listed || !card.yours))
         title: qsTr("Next")
         CardRow {
             visible: !card.yours
@@ -417,6 +489,7 @@ HelperPage {
             onClicked: card.job.listYours()
         }
         CardRow {
+            visible: next.listed
             icon: Icons.undo
             title: qsTr("What changed")
             detail: qsTr("%1 is on today's list, with its way back").arg(card.picked.name)

@@ -38,8 +38,8 @@ Item {
     property real share: -1
     property string shareWords
     property string shareEnd
-    // Each: name, text, and main or off where it is; the first is the main
-    // one. Tapped, acted says which.
+    // Each: name, text, and main, off or restarts (it restarts the computer)
+    // where it is; the first is the main one. Tapped, acted says which.
     property var buttons: []
     signal acted(string name)
     // Room kept along the top for the window's bar.
@@ -202,6 +202,13 @@ Item {
             onChildrenChanged: watch()
             onWidthChanged: later()
             Component.onCompleted: watch()
+            NoteTile {
+                objectName: "backupGoesOn"
+                visible: helpers.backup.behind && page.buttons.some(b => b.restarts === true)
+                tone: theme.warn
+                text: helpers.backup.behindWords === "Checking" ? qsTr("Backup is still checking every file. A restart stops that, and nothing is lost.")
+                      : qsTr("Backup is still copying. A restart stops it, and the next backup carries on from there.")
+            }
             Connections {
                 target: hero
                 function onHeightChanged() { column.later() }

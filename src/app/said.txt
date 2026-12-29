@@ -213,6 +213,7 @@ You chose something else since, so Undo is gone. The newer change has its own wa
 It can't be undone from here.
 Changed again since
 Nothing was undone: you chose something else since.
+~ a change to the system
 
 [src/app/SettingRows.cpp]
 ~ Windows and effects
@@ -441,7 +442,7 @@ Nothing more was changed; the system's log has what happened.
 ~ Adding the app store <- [src/app/AppInstall.cpp] Adding the app store
 Installing %1 of %2: %3 <- %1 %2 of %3: %4
 Removing %1 of %2: %3 <- %1 %2 of %3: %4
-The password wasn't right, so nothing was changed.
+The password window closed without the right password, so nothing was changed.
 Nothing could be started.
 
 [src/app/RestorePoints.cpp]
@@ -573,6 +574,30 @@ Removing it
 %1 stays: Uninstall wasn't picked from its menu.
 Fetching the list of apps
 Adding Flathub's apps
+Its shortcut isn't in your apps any more, so there was nothing to remove.
+The browser that made %1 couldn't be told from its shortcut, so nothing was removed. To remove it, open that browser and uninstall it there.
+Its shortcut isn't an ordinary file of its own, so it was left as it is.
+The browser that made %1 isn't on this computer any more.
+Waydroid, which runs Android apps, isn't on this computer any more.
+Cleared what was left of %1
+Its shortcut and icons
+Clearing its shortcut
+Nothing was cleared: its shortcut has changed since you were asked.
+Nothing was cleared: it couldn't be started with a way back. If another change is being made, try again when it has finished.
+The shortcut of %1 couldn't be cleared, so it stays in your apps.
+Pick %1 again to clear the shortcut it left.
+%1 stays: it was closed before Uninstall was picked from its menu.
+%1 stays: Uninstall wasn't picked from its menu in time. Try again when you're ready.
+%1 stays: Android has to run to remove it, and it didn't start. Open any Android app, then try again.
+%1 stays: Android was asked to remove it and didn't. Try uninstalling it inside Android.
+Flatpak, which keeps Flathub's apps, isn't on this computer any more, so %1 couldn't be removed.
+%1 is already gone from this computer, so there was nothing to remove.
+Your own copy of %1 is removed. The one for everyone on this computer stays: the password prompt was closed, or Flatpak kept it.
+The password prompt was closed, so nothing was removed.
+Removing %1 couldn't start, so nothing was changed.
+Removing %1 took too long, so it was stopped.
+Flathub's own tool couldn't remove %1. What it said is under Show what it did.
+Removing %1 didn't finish, so it may still be in your apps.
 
 [src/app/SpaceCleanup.cpp]
 and %1 more
@@ -1148,6 +1173,10 @@ One file stayed
 You've worked on them since, or they couldn't go to the Trash
 The apps that were added stayed
 %1. Remove any in Your apps
+One name was made shorter
+%1 names were made shorter <- %1 were made shorter
+It was too long for this computer. The list has the old one
+They were too long for this computer. The list has the old ones
 
 [src/bring/split-rock-bring]
 ~ Documents
@@ -1218,6 +1247,16 @@ A setup is already waiting for your next sign-in.
 That isn't something that was brought over.
 There's nothing of that setup to take back.
 Something in this can't be kept.
+%1, kept somewhere else <- {}, kept somewhere else
+Windows had it at %1, not on this drive. Copy what you need from there in Files. <- Windows had {} at {}, not on this drive. Copy what you need from there in Files.
+Windows had them at %1, not on this drive. Copy what you need from there in Files. <- Windows had {} at {}, not on this drive. Copy what you need from there in Files.
+What's in it stays on the old drive. Copy what you need from there in Files. <- What's in {} stays on the old drive. Copy what you need from there in Files.
+What's in them stays on the old drive. Copy what you need from there in Files. <- What's in {} stays on the old drive. Copy what you need from there in Files.
+~ Files outside any folder in OneDrive
+~ another drive
+The old drive went away. What was copied so far is kept. Connect it and start again, and it carries on from here.
+The old drive isn't connected any more. Connect it and start again.
+This computer's own drive couldn't take what came: %1. Check it, then start again. <- This computer's own drive couldn't take what came: {}. Check it, then start again.
 
 [src/app/Backup.cpp]
 What came back went to the Trash, as one folder. %1 stayed, since you've changed it here.
@@ -1266,6 +1305,11 @@ Beside %1, which is different here
 What came back went to the Trash, as one folder.
 1 file stayed, since you've changed it here. <- %1 stayed, since you've changed it here.
 %1 files stayed, since you've changed it here. <- %1 stayed, since you've changed it here.
+~ Checking
+~ Running
+Backups have stopped, but part of the old one is still on %1. In Files, delete “%2” from its Backups folder.
+Backups have stopped, and the one on %1 is deleted.
+Backups have stopped. The one on %1 stays, and its password still opens it.
 
 [src/backup/split-rock-backup]
 The drive was unplugged, or stopped answering.
@@ -1303,6 +1347,7 @@ That backup isn't there any more.
 That backup wasn't made here.
 That isn't in the backup.
 That isn't there any more.
+The folder on the drive can't be told for sure to be this backup, so nothing was deleted. You can stop without deleting it.
 
 [src/bring/windows-apps.json]
 Ableton and FL Studio don't run here reliably. Bitwig works like Ableton; your projects don't carry over.

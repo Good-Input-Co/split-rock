@@ -16,6 +16,8 @@ Rectangle {
     property string button
     // Taps on the whole row do something, with a chevron.
     property bool opens: false
+    // It opens, and is drawn as the raised button it is.
+    property bool raised: false
     // A tick at its start: 0 off, 1 part of what is in it, 2 on; -1 none.
     property int ticked: -1
     // At its end: done, now or nothing.
@@ -29,10 +31,12 @@ Rectangle {
     signal clicked()
 
     width: parent ? parent.width : 0
-    implicitHeight: Math.max(56, words.implicitHeight + 16)
+    // What stands before its icon and after its end.
+    readonly property int edge: raised ? 12 : 8
+    implicitHeight: Math.max(raised ? 60 : 56, words.implicitHeight + (raised ? 20 : 16))
     height: implicitHeight
     radius: theme.cardRadius
-    color: !tappable ? "transparent" : area.pressed ? theme.line : area.containsMouse ? theme.chip : "transparent"
+    color: !tappable || raised ? "transparent" : area.pressed ? theme.line : area.containsMouse ? theme.chip : "transparent"
     Behavior on color { ColorAnimation { duration: 120 } }
     activeFocusOnTab: tappable
     Accessible.role: ticked >= 0 ? Accessible.CheckBox : opens ? Accessible.Button : Accessible.StaticText
@@ -45,6 +49,12 @@ Rectangle {
     Keys.onReturnPressed: if (tappable) clicked()
     Keys.onSpacePressed: if (tappable) clicked()
 
+    KeyFace {
+        visible: row.raised
+        anchors.fill: parent
+        hovered: area.containsMouse
+        pressed: area.pressed
+    }
     MouseArea {
         id: area
         anchors.fill: parent
@@ -74,10 +84,10 @@ Rectangle {
     Rectangle {
         id: glyph
         visible: row.icon !== "" || row.mark !== ""
-        x: (row.ticked >= 0 ? 46 : 8) + row.inset
+        x: (row.ticked >= 0 ? 46 : row.edge) + row.inset
         anchors.verticalCenter: parent.verticalCenter
         width: 36; height: 36; radius: 18
-        color: theme.key
+        color: row.raised ? theme.round : theme.key
         Icon {
             visible: row.mark === ""
             anchors.centerIn: parent
@@ -99,7 +109,7 @@ Rectangle {
     Column {
         id: words
         anchors.left: glyph.visible ? glyph.right : parent.left
-        anchors.leftMargin: glyph.visible ? 14 : 8 + row.inset + (row.ticked >= 0 ? 38 : 0)
+        anchors.leftMargin: glyph.visible ? 14 : row.edge + row.inset + (row.ticked >= 0 ? 38 : 0)
         anchors.right: end.left
         anchors.rightMargin: end.width > 0 ? 12 : 0
         anchors.verticalCenter: parent.verticalCenter
@@ -126,7 +136,7 @@ Rectangle {
     Row {
         id: end
         anchors.right: parent.right
-        anchors.rightMargin: 10 + row.reserve
+        anchors.rightMargin: row.edge + 2 + row.reserve
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
         Text {

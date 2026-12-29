@@ -21,12 +21,16 @@ HelperPage {
     property bool older: false
     property bool copied: false
     property bool shown: false
+    // Whether what is on the drive goes too, once backups stop.
+    property bool wipe: false
 
     readonly property var icons: ({ pictures: Icons.image, videos: Icons.play, documents: Icons.file, music: Icons.music, desktop: Icons.monitor,
                                     downloads: Icons.download, settings: Icons.sliders, folder: Icons.folder })
 
     onStageChanged: {
         copied = false
+        if (stage === "ending")
+            wipe = false
         if (stage !== "changing" && stage !== "starting") {
             first.text = again.text = ""
             shown = false
@@ -43,7 +47,7 @@ HelperPage {
     function upper(words) { return words.charAt(0).toUpperCase() + words.slice(1) }
     readonly property string lastWords: job.lastDay === "" ? "" : language.say(job.lastDay) + ", " + language.say(job.lastTime)
 
-    working: ["looking", "starting", "closing", "making", "checking", "changing", "opening", "undoing"].indexOf(stage) >= 0
+    working: ["looking", "starting", "closing", "making", "checking", "changing", "opening", "undoing", "stopping"].indexOf(stage) >= 0
              || ((stage === "running" || stage === "bringing") && job.share <= 0)
     share: (stage === "running" || stage === "bringing") && job.share > 0 ? job.share : -1
     shareWords: language.say(job.progressWords)
@@ -66,6 +70,8 @@ HelperPage {
         case "checking": return qsTr("Checking every file")
         case "change": return qsTr("Change the password")
         case "changing": return qsTr("Changing the password")
+        case "ending": return qsTr("Stop backing up here?")
+        case "stopping": return wipe ? qsTr("Deleting the backup") : qsTr("Stopping")
         case "found": return qsTr("Your files are here")
         case "open": return qsTr("Type its password")
         case "opening": return qsTr("Opening the backup")
@@ -82,7 +88,7 @@ HelperPage {
         case "looking": return ""
         case "password": return qsTr("Anyone could pick up %1. Without the password, nobody can read what's on it.").arg(drive)
         case "starting": return qsTr("Nothing on it is erased.")
-        case "running": return job.elsewhere ? qsTr("It started by itself, as it does every day. You can close this.") : qsTr("You can keep working. The computer stays awake until it's done.")
+        case "running": return job.elsewhere ? qsTr("It started by itself, as it does every day. You can close this.") : qsTr("You can close this, and it carries on. The computer stays awake until it's done.")
         case "home": return qsTr("At %1, to %2. It runs by itself every day while the drive is in.").arg(language.say(job.lastTime)).arg(drive)
         case "closing": return qsTr("The last of it is being written.")
         case "safe": return qsTr("Your backup from %1 is on it. Keep it somewhere else if you can, and plug it in again within a week or two.").arg(language.say(job.lastDay))
@@ -94,8 +100,10 @@ HelperPage {
         case "full": return job.shortWords !== "" ? language.say(job.shortWords) + ". " + qsTr("Nothing was copied.") : qsTr("The last backup didn't fit. The one from %1 is safe on it.").arg(language.say(job.lastDay))
         case "making": return qsTr("The oldest dates go. Files you still have stay in the newer ones.")
         case "damaged": return qsTr("%1 may be wearing out. Your files on this computer are fine.").arg(drive)
-        case "checking": return qsTr("It reads the whole backup and compares it. You can keep working.")
+        case "checking": return qsTr("It reads the whole backup and compares it. You can close this, and it carries on.")
         case "change": return qsTr("The new one opens the backup from now on, and the old one doesn't.")
+        case "ending": return qsTr("Nothing starts by itself again, even with %1 plugged in. Your files on this computer stay as they are.").arg(drive)
+        case "stopping": return wipe ? qsTr("Leave %1 in until it's done.").arg(drive) : ""
         case "found": return (job.replacing ? qsTr("%1 has a backup.") : qsTr("%1 has a backup with files in it. Bring them to this computer?")).arg(drive)
         case "open": return qsTr("The one you picked when you made the backup.")
         case "pick": return qsTr("From %1. Nothing you have here is replaced.").arg(language.say(job.dateWords))
@@ -114,8 +122,8 @@ HelperPage {
         const close = { name: "backupClose", text: qsTr("Close") }
         switch (stage) {
         case "password": return [{ name: "backupStart", text: qsTr("Start the backup"), main: true, off: !typed }, { name: "backupBack", text: qsTr("Back") }]
-        case "running": return job.elsewhere ? [close] : [{ name: "backupStop", text: qsTr("Stop") }]
-        case "checking": return [{ name: "backupStop", text: qsTr("Stop") }]
+        case "running": return job.elsewhere ? [close] : [{ name: "backupStop", text: qsTr("Stop") }, close]
+        case "checking": return [{ name: "backupStop", text: qsTr("Stop") }, close]
         case "home": return [{ name: "backupNow", text: qsTr("Back up now"), main: true }, { name: "backupUnplug", text: qsTr("Unplug safely") }]
         case "safe": return [{ name: "backupClose", text: qsTr("Done"), main: true }]
         case "away": return [close]
@@ -125,6 +133,7 @@ HelperPage {
                             : [{ name: "backupAnother", text: qsTr("Use another drive"), main: true }, { name: "backupNow", text: qsTr("Try again") }]
         case "damaged": return [{ name: "backupAnother", text: qsTr("Use another drive"), main: true }, { name: "backupClose", text: qsTr("Not now") }]
         case "change": return [{ name: "backupChange", text: qsTr("Change it"), main: true, off: !typed }, { name: "backupBack", text: qsTr("Back") }]
+        case "ending": return [{ name: "backupEnd", text: wipe ? qsTr("Stop and delete it") : qsTr("Stop backing up"), main: true }, { name: "backupBack", text: qsTr("Back") }]
         case "found": return [{ name: "backupGet", text: qsTr("Get them back"), main: true }, { name: "backupPass", text: qsTr("Not now") }]
         case "open": return [{ name: "backupOpen", text: qsTr("Open it"), main: true, off: secret.text === "" }, { name: "backupBack", text: qsTr("Back") }]
         case "pick": return [{ name: "backupBring", text: qsTr("Bring them back"), main: true, off: !job.anything }, { name: "backupBack", text: qsTr("Back") }]
@@ -146,6 +155,7 @@ HelperPage {
         case "backupAgain": return job.back()
         case "backupNow": return job.backUp()
         case "backupStop": return job.stop()
+        case "backupEnd": return job.end(wipe)
         case "backupUnplug": return job.unplug()
         case "backupRoom": return job.makeRoom()
         case "backupAnother": return job.useAnother()
@@ -172,6 +182,7 @@ HelperPage {
             case "running": return "run"
             case "home": case "safe": case "closing": case "checking": case "change": case "changing": case "found": case "open": return "done"
             case "away": return "away"
+            case "ending": return card.job.here ? "done" : "away"
             case "cut": return card.job.here ? "run" : "cut"
             case "full": case "making": return "full"
             case "damaged": return "bad"
@@ -243,9 +254,8 @@ HelperPage {
                     width: (parent.width - 8 * (parent.columns - 1)) / parent.columns
                     height: Math.max(card.two ? 132 : 72, tileWords.implicitHeight + (card.two ? 72 : 24))
                     radius: theme.cardRadius
-                    color: choiceArea.pressed ? theme.line : choiceArea.containsMouse ? theme.chip : theme.key
-                    border.width: modelData.picked ? 2 : 0
-                    border.color: theme.text
+                    // One that can't be picked is only read, so it lies flat.
+                    color: modelData.ok ? "transparent" : theme.key
                     opacity: modelData.ok ? 1 : 0.6
                     activeFocusOnTab: modelData.ok
                     Accessible.role: Accessible.RadioButton
@@ -256,6 +266,20 @@ HelperPage {
                     Accessible.onPressAction: if (modelData.ok) card.job.pickDrive(modelData.device)
                     Keys.onReturnPressed: card.job.pickDrive(modelData.device)
                     Keys.onSpacePressed: card.job.pickDrive(modelData.device)
+                    KeyFace {
+                        visible: choice.modelData.ok
+                        anchors.fill: parent
+                        hovered: choiceArea.containsMouse
+                        pressed: choiceArea.pressed
+                    }
+                    Rectangle {
+                        visible: choice.modelData.picked
+                        anchors.fill: parent
+                        radius: choice.radius
+                        color: "transparent"
+                        border.width: 2
+                        border.color: theme.text
+                    }
                     MouseArea {
                         id: choiceArea
                         anchors.fill: parent
@@ -313,7 +337,7 @@ HelperPage {
     Tile {
         visible: card.stage === "none" && !card.job.replacing && card.job.drives.some(d => d.picked && !d.open)
         title: qsTr("Have a backup already?")
-        TileRow { objectName: "backupLook"; icon: Icons.search; opens: true; title: qsTr("Look for it on %1").arg(card.drive); detail: qsTr("Opens the drive. The files on it stay as they are"); onClicked: card.job.lookOnDrive() }
+        TileRow { objectName: "backupLook"; icon: Icons.search; opens: true; raised: true; title: qsTr("Look for it on %1").arg(card.drive); detail: qsTr("Opens the drive. The files on it stay as they are"); onClicked: card.job.lookOnDrive() }
     }
     Tile {
         visible: (card.stage === "none" || (card.stage === "running" && !card.job.elsewhere)) && card.job.parts.length > 0
@@ -390,7 +414,7 @@ HelperPage {
             id: days
             width: parent.width
             columns: card.two ? 2 : 1
-            columnSpacing: 8
+            spacing: 8
             Repeater {
                 model: card.stage === "home" ? card.job.dates.slice(0, card.older ? undefined : 6) : []
                 TileRow {
@@ -401,6 +425,7 @@ HelperPage {
                     title: language.say(modelData.title)
                     detail: language.say(modelData.detail)
                     opens: true
+                    raised: true
                     onClicked: card.job.pickDate(modelData.date)
                 }
             }
@@ -413,10 +438,10 @@ HelperPage {
         Item {
             visible: card.job.dates.length > 6
             width: parent.width
-            height: 48
+            height: 44
             Pill {
                 objectName: "backupOlder"
-                x: 8; y: 6
+                y: 8
                 implicitHeight: 36
                 text: card.older ? qsTr("Show fewer") : qsTr("Show older dates")
                 onClicked: card.older = !card.older
@@ -454,9 +479,11 @@ HelperPage {
     Tile {
         visible: card.stage === "home"
         title: qsTr("Looking after it")
-        TileRow { objectName: "backupCheck"; icon: Icons.shield; opens: true; title: qsTr("Check every file"); detail: card.job.checkedWords !== "" ? language.say(card.job.checkedWords) : qsTr("Reads the whole backup, which can take a while"); onClicked: card.job.checkEveryFile() }
-        TileRow { objectName: "backupNewPassword"; icon: Icons.key; opens: true; title: qsTr("Change the password"); detail: qsTr("Works from this computer, even if you forgot the old one"); onClicked: card.job.askNewPassword() }
-        TileRow { objectName: "backupOther"; icon: Icons.drive; opens: true; title: qsTr("Use another drive"); detail: qsTr("This one keeps what it has"); onClicked: card.job.useAnother() }
+        gap: 8
+        TileRow { objectName: "backupCheck"; icon: Icons.shield; opens: true; raised: true; title: qsTr("Check every file"); detail: card.job.checkedWords !== "" ? language.say(card.job.checkedWords) : qsTr("Reads the whole backup, which can take a while"); onClicked: card.job.checkEveryFile() }
+        TileRow { objectName: "backupNewPassword"; icon: Icons.key; opens: true; raised: true; title: qsTr("Change the password"); detail: qsTr("Works from this computer, even if you forgot the old one"); onClicked: card.job.askNewPassword() }
+        TileRow { objectName: "backupOther"; icon: Icons.drive; opens: true; raised: true; title: qsTr("Use another drive"); detail: qsTr("This one keeps what it has"); onClicked: card.job.useAnother() }
+        TileRow { objectName: "backupEndHome"; icon: Icons.stop; opens: true; raised: true; title: qsTr("Stop backing up here"); detail: qsTr("Nothing starts by itself again"); onClicked: card.job.askToEnd() }
     }
     Tile {
         visible: card.stage === "safe"
@@ -489,7 +516,16 @@ HelperPage {
     Tile {
         visible: card.stage === "away"
         title: qsTr("Can't find the drive?")
-        TileRow { objectName: "backupOtherAway"; icon: Icons.drive; opens: true; title: qsTr("Start again on another one"); detail: qsTr("If the old one turns up, its files can still be got back"); onClicked: card.job.useAnother() }
+        gap: 8
+        TileRow { objectName: "backupOtherAway"; icon: Icons.drive; opens: true; raised: true; title: qsTr("Start again on another one"); detail: qsTr("If the old one turns up, its files can still be got back"); onClicked: card.job.useAnother() }
+        TileRow { objectName: "backupEndAway"; icon: Icons.stop; opens: true; raised: true; title: qsTr("Stop backing up here"); detail: qsTr("Nothing starts by itself again"); onClicked: card.job.askToEnd() }
+    }
+    Tile {
+        visible: card.stage === "ending"
+        title: qsTr("The backup on %1").arg(card.drive)
+        TileRow { objectName: "backupEndKeep"; visible: card.job.here; ticked: card.wipe ? 0 : 2; title: qsTr("Keep it"); detail: qsTr("Its password still opens it, here or on another computer. Nothing else does"); onClicked: card.wipe = false }
+        TileRow { objectName: "backupEndDelete"; visible: card.job.here; ticked: card.wipe ? 2 : 0; title: qsTr("Delete it"); detail: qsTr("Every date in it goes, and can't be got back. Everything else on the drive stays"); onClicked: card.wipe = true }
+        TileRow { visible: !card.job.here; icon: Icons.drive; title: qsTr("It stays on the drive"); detail: qsTr("Its password still opens it. To delete it as well, plug the drive in first") }
     }
     Tile {
         visible: card.stage === "cut"
@@ -536,6 +572,12 @@ HelperPage {
         visible: card.stage === "damaged"
         facts: [{ icon: Icons.drive, title: qsTr("Start on a new drive"), detail: qsTr("A first backup of everything, on a drive you trust") },
                 { icon: Icons.history, title: qsTr("Keep this one for now"), detail: qsTr("What is whole in it can still be got back") }]
+    }
+
+    Tile {
+        visible: ["cut", "full", "damaged"].indexOf(card.stage) >= 0
+        title: qsTr("Don't want it any more?")
+        TileRow { objectName: "backupEndOther"; icon: Icons.stop; opens: true; raised: true; title: qsTr("Stop backing up here"); detail: qsTr("Nothing starts by itself again"); onClicked: card.job.askToEnd() }
     }
 
     // ------------------------------------------------ getting files back

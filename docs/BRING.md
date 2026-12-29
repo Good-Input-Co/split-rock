@@ -53,8 +53,10 @@ is hidden, with Show beside it.
 
 Each of the usual folders goes to its match here, whatever either system calls
 it, and every other folder the person can see in their home keeps its name.
-From Windows, folders kept in OneDrive come too; a file that was only online is
-listed, not copied. Fonts the person added come too, and each Chrome-like
+From Windows, what is kept in OneDrive comes too, whether in a folder there or
+not; a file that was only online is listed, not copied. A folder that Windows was
+told to keep on another drive (`User Shell Folders`) isn't here to copy, so the
+card says where it was. Fonts the person added come too, and each Chrome-like
 browser's bookmarks as a page that any browser imports.
 
 ### What is asked about
@@ -104,7 +106,25 @@ Files lying loose in the home folder, outside any other, are an item of their
 own. A folder at its top that is a link isn't followed: `look` names it under
 `linked`. Programs' own hidden folders and AppData never come (`apart`), and
 what is on a Windows drive outside the person's folder is only named
-(`elsewhere`). A desktop file never comes able to run.
+(`elsewhere`). What someone kept in a folder that stays,
+such as Contacts, is said in `stays` too. Where OneDrive keeps Documents under
+Windows' own language, Windows' settings say which folder it is. A desktop file
+never comes able to run.
+
+A file gets its name only once all of it is on this computer's drive, many at a
+time, and nothing is called done before that. A power cut leaves no empty file
+under a real name, and what it left half made goes at the next try. A drive that
+is pulled out ends the copying with `gone`, and the card asks for it again; one
+that is only damaged in places has those files listed.
+
+What an earlier try brought already (`same`) isn't counted as room needed again.
+A little room is kept aside while copying, so a drive that fills up still gets
+its record and its lists.
+
+A name here holds 255 bytes, and Windows allows 255 letters, which in Russian or
+Japanese is two or three times that. A longer name keeps its start and its
+ending, with a mark of its own between; `Shorter names.txt`, beside each bring's
+record, has the old ones.
 
 `Not copied.txt`, beside each bring's record in
 `~/.local/share/split-rock/bring`, names what couldn't come and why. From a USB
@@ -118,6 +138,7 @@ Windows is the main case. Besides the folders:
 | What | How it comes |
 | --- | --- |
 | Bookmarks from Chrome, Edge, Brave, Vivaldi, Opera and Firefox | A page in Documents that any browser imports |
+| Internet Explorer's Favorites | The same kind of page |
 | Sticky Notes | Notes in Gooseberry's own folder |
 | Fonts the person added | Their fonts here, under "From Windows" |
 | Dark or light | The look, asked of Shuffle's own setup |

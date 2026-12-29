@@ -27,8 +27,9 @@ goes, and that nothing here is ever replaced when it comes back.
   split-rock-backup check [all]           reads the backup through for damage;
                                           all reads every byte
   split-rock-backup remove DATE...        takes old dates out, to make room
-  split-rock-backup stop                  forgets the backup here; what is on
-                                          the drive stays
+  split-rock-backup stop [delete]         forgets the backup here, so nothing
+                                          runs again; what is on the drive
+                                          stays, or with delete, goes too
   split-rock-backup find FOLDER           the backups on the drive open there
   split-rock-backup dates BACKUP          when it was made
   split-rock-backup look BACKUP DATE [FOLDER]
@@ -686,13 +687,24 @@ class Restic:
                 os.unlink(os.path.join(spare, name))
 
     def keep_dates(self):
-        """Every date as it is now, beside the backup, for restic to read again
-        if they are ever copied back."""
+        """Every date as it is now, beside the backup, for put_dates_back.
+        Which they are."""
         dates, aside = os.path.join(self.files, "snapshots"), os.path.join(self.backup, "broken", "before")
         os.makedirs(aside, exist_ok=True)
         for name in os.listdir(dates):
             if re.fullmatch("[0-9a-f]{64}", name) and checksum(os.path.join(aside, name)) != name:
                 put_whole(os.path.join(dates, name), os.path.join(aside, name))
+        return sorted(name for name in os.listdir(dates) if re.fullmatch("[0-9a-f]{64}", name))
+
+    def put_dates_back(self, names):
+        """The dates that keep_dates kept, and no others."""
+        dates, aside = os.path.join(self.files, "snapshots"), os.path.join(self.backup, "broken", "before")
+        for name in names:
+            if checksum(os.path.join(dates, name)) != name and checksum(os.path.join(aside, name)) == name:
+                put_whole(os.path.join(aside, name), os.path.join(dates, name))
+        for name in os.listdir(dates):
+            if re.fullmatch("[0-9a-f]{64}", name) and name not in names:
+                os.unlink(os.path.join(dates, name))
 
     def password_opens(self):
         """Whether a password's key is still on the drive, whole. Which key is
@@ -1247,14 +1259,77 @@ def set_password():
     say(changed=True, old_opens=left > 0)
 
 
-def stop():
+def stop(how=""):
+    """No more backups from here. Whatever goes wrong with deleting the one on
+    the drive, nothing runs again, and what is left is named."""
+    if how not in ("", "delete"):
+        raise Refused("failed")
+    left = ""
     with one_at_a_time():
         note = remembered()
         if note:
-            for path in (key_path(note["id"]), NOTE):
+            backup = ""
+            if how:
+                backup = here(note)
+                if not backup:
+                    raise Refused("away", drive=note.get("label", ""))
+                refuse_not_ours(backup, note)
+            # The note first: without it the daily backup has nothing to do.
+            for path in (NOTE, key_path(note["id"])):
                 if os.path.exists(path):
                     os.unlink(path)
-    say(stopped=True)
+            shutil.rmtree(os.path.join(COPIES, note["id"]), ignore_errors=True)
+            if backup:
+                left = delete(backup)
+    say(stopped=True, **({"left": left} if left else {}))
+
+
+def refuse_not_ours(backup, note):
+    """Only the folder that was made for this backup is ever deleted: straight
+    inside Backups, no link, and holding the backup this computer knows. A drive
+    somebody else has held can have links on it that lead back to this computer."""
+    base = os.path.dirname(backup)
+    if os.path.basename(base) != "Backups" or os.path.realpath(backup) != backup or about(backup).get("id") != note["id"] \
+            or any(os.path.islink(os.path.join(backup, name)) for name in ("files", "spare")):
+        raise Refused("failed", "The folder on the drive can't be told for sure to be this backup, so nothing was deleted. "
+                      "You can stop without deleting it.")
+    refuse_unwritable(backup)
+
+
+def delete(backup):
+    """Takes a backup off its drive, and answers with its folder if some of it
+    is still there, or can't be seen to have gone."""
+    base = os.path.dirname(backup)
+    drive = os.path.dirname(base)
+    try:
+        was = os.stat(drive).st_dev
+    except OSError:
+        return backup
+    # Without these it is no backup any more, should the rest be cut short:
+    # nobody is offered files from half of one.
+    for folder, name in ((backup, "about.json"), (os.path.join(backup, "files"), "config"), (backup, "spare"),
+                         (os.path.join(backup, "files"), "keys")):
+        path = os.path.join(folder, name)
+        with contextlib.suppress(OSError):
+            # Never through a link: what it leads to isn't the backup.
+            if os.path.realpath(folder) != folder:
+                continue
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
+    shutil.rmtree(backup, ignore_errors=True)
+    try:
+        # Pulled out halfway, it isn't there to be seen either.
+        if gone(drive, was) or os.path.lexists(backup):
+            return backup
+        # Only when nothing else is in it, such as another computer's backup.
+        with contextlib.suppress(OSError):
+            os.rmdir(base)
+        all_down(drive)
+    except OSError:
+        return backup
+    return ""
 
 
 # -------------------------------------------------------------- backing up
@@ -1376,8 +1451,11 @@ def daily():
             except Refused as refused:
                 # One that came out just now is only away.
                 if refused.why == "closed":
-                    remember(note, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-                             failed="closed")
+                    with one_at_a_time():
+                        # Unless the person has stopped backups in the meantime.
+                        if remembered() == note:
+                            remember(note, tried=datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                                     failed="closed")
                 raise
         Quiet.steps = True
         with awake(True):
@@ -1426,6 +1504,10 @@ OLDER = "Part of this backup is damaged. What you have now is safe in it, but so
 
 def back_up(note, ours, unclean, by_itself=False):
     ours.tidy_locks()
+    if note.get("repairing"):
+        # The drive came out, or the power went, while old dates were changed.
+        ours.put_dates_back(note["repairing"])
+        remember(note, repairing=[])
     # What a check found broken would be taken for good, and left out again.
     unclean = unclean or ours.swept or note.get("sound") is False
     if unclean:
@@ -1476,10 +1558,15 @@ def back_up(note, ours, unclean, by_itself=False):
             # dates go on without those files, and are whole again themselves.
             # They are kept as they were too, and for a week so is what they
             # hold, should it be the drive that didn't answer well.
-            ours.keep_dates()
-            remember(note, thinned=int(time.time()))
+            remember(note, repairing=ours.keep_dates(), thinned=int(time.time()))
             ours.run("repair", "snapshots", "--forget")
-            holes, words = ours.run("check")
+            again, words_now = ours.run("check")
+            if ours.stumbled:
+                # It may have let go of what the drive only failed to read.
+                ours.put_dates_back(note["repairing"])
+            else:
+                holes, words = again, words_now
+            remember(note, repairing=[])
         lost = unreadable(ours, " ".join(w for _, w in words)) if holes else []
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     last = {"time": now, "date": found["snapshot_id"], "files": found.get("total_files_processed", 0),
@@ -2044,13 +2131,13 @@ def size():
 JOBS = {"drives": (drives, 0, 0), "open": (open_drive, 1, 1), "close": (close_drive, 1, 1), "size": (size, 0, 0),
         "start": (start, 1, 2), "use": (carry_on, 1, 2), "run": (run_backup, 0, 0), "daily": (daily, 0, 0),
         "status": (status, 0, 0),
-        "password": (set_password, 0, 0), "stop": (stop, 0, 0), "dates": (dates, 1, 1), "undo": (undo, 1, 1),
+        "password": (set_password, 0, 0), "stop": (stop, 0, 1), "dates": (dates, 1, 1), "undo": (undo, 1, 1),
         "check": (lambda how="": check(how == "all"), 0, 1), "remove": (lambda *d: remove(d), 1, 999),
         "find": (lambda folder: say(backups=backups_on(folder)), 1, 1),
         "weigh": (weigh, 2, 2),
         "look": (lambda backup, date, folder="": look(backup, date, folder), 2, 3),
         "restore": (lambda backup, date, *paths: restore(backup, date, paths), 2, 9999)}
-AWAKE = {"run", "restore", "remove", "check"}
+AWAKE = {"run", "restore", "remove", "check", "stop"}
 
 
 @contextlib.contextmanager

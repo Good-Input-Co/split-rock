@@ -31,7 +31,7 @@ namespace splitrock {
 //
 // Its stages: looking; none and password (setting up), starting; running;
 // home, safe, away, cut, full, damaged (how the backup is); closing, making,
-// checking, change, changing; found, open, opening (a backup from elsewhere);
+// checking, change, changing, ending (asked to stop for good), stopping; found, open, opening (a backup from elsewhere);
 // pick, bringing, back, undoing; or failed.
 class Backup : public Chore
 {
@@ -122,12 +122,17 @@ class Backup : public Chore
     Q_PROPERTY(bool kept READ kept NOTIFY changed)
     // Why the last step didn't happen, in words.
     Q_PROPERTY(QString why READ why NOTIFY changed)
+    // A backup, or a check of every file, goes on with the card closed. How
+    // far it is, in a word.
+    Q_PROPERTY(bool behind READ behind NOTIFY changed)
+    Q_PROPERTY(QString behindWords READ behindWords NOTIFY progressChanged)
 
 public:
     explicit Backup(QObject *parent = nullptr);
     ~Backup() override;
 
     bool busy() const override;
+    bool carriesOn() const override;
     void close() override;
 
     QVariantList drives() const;
@@ -176,6 +181,8 @@ public:
     bool canUndo() const { return !m_came.value(QStringLiteral("id")).toString().isEmpty(); }
     bool kept() const { return m_kept; }
     QString why() const { return m_why; }
+    bool behind() const { return !m_behind.isEmpty(); }
+    QString behindWords() const;
 
     // Looks at how the backup is, and opens its drive where it is in but not
     // open.
@@ -197,6 +204,10 @@ public:
     Q_INVOKABLE void useAnother();
     Q_INVOKABLE void askNewPassword();
     Q_INVOKABLE void changePassword(const QString &password);
+    // No more backups from this computer. What is on the drive stays, or is
+    // deleted with it while the drive is in.
+    Q_INVOKABLE void askToEnd();
+    Q_INVOKABLE void end(bool withFiles);
     // A backup from elsewhere: on to its password, and opening it.
     Q_INVOKABLE void getThemBack();
     Q_INVOKABLE void open(const QString &password);
@@ -239,6 +250,7 @@ private:
     void lookIn(const QString &folder);
     void run();
     void letGo();
+    bool endedBehind();
     void say(const QString &note, bool bad = false);
     void showItems();
     void forget();
@@ -270,6 +282,11 @@ private:
     bool m_triedOpening = false;
     bool m_replacing = false;
     bool m_elsewhere = false;
+    // The copying or the checking itself runs. Its stage outlasts it by a
+    // moment, while how it went is read.
+    bool m_long = false;
+    // The stage that goes on behind the closed card.
+    QString m_behind;
     QString m_note;
     bool m_noteBad = false;
     QString m_why;

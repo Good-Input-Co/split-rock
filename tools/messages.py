@@ -92,7 +92,7 @@ def written(path):
     text = (ROOT / path).read_text(encoding="utf-8")
     text = re.sub(r"^\s*//.*$", "", text, flags=re.M)
     text = re.sub(r'"\s*\n\s*"', "", text)
-    return [json.loads(m[0]) if "\\x" not in m[0] else "" for m in re.finditer(r'"(?:[^"\\\n]|\\.)*"', text)
+    return [json.loads(m[0], strict=False) if "\\x" not in m[0] else "" for m in re.finditer(r'"(?:[^"\\\n]|\\.)*"', text)
             if not re.search(r"\\[^\"\\nrtu/bf]", m[0])]
 
 
