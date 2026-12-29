@@ -26,8 +26,8 @@ headline when it opens and each time it changes.
 | Tap or click Helpers in the app launcher | Health check opens. |
 
 The Helpers are Check for updates, Install an app, Remove an app, Your apps, Free up space,
-Tidy up Downloads, Health check, What changed, Restore points, Backup, Bring your things and
-Check this PC. Add the app store, Protector, and Report a problem on inputOS show only where
+Tidy up Downloads, Health check, Fix a problem, What changed, Restore points, Backup, Bring
+your things and Check this PC. Add the app store, Protector, and Report a problem on inputOS show only where
 they're needed or set up.
 
 Pressing Enter on a Helper in Search opens it too.

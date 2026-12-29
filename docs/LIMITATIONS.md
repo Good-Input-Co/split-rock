@@ -45,6 +45,7 @@ These parts work in the tests, which use a pretend version of what they talk to.
 | The broker | The real model and the real Codex |
 | The apps' tools | The real model and the real Notes |
 | The register and Protector | A real computer. No Helper job goes through the register unless `register.conf` lists it |
+| Fix a problem | A person, on their own computer. Sound, printing, screens, the desktop, taking one part back a version and the signing keys were repaired for real on a test Arch system with Plasma. Wi-Fi, Bluetooth and Shuffle's cards were tried only with stand-ins |
 | Bring your things | A real old drive or a real Windows. The tests use made-up systems, opened by the real UDisks in a virtual computer |
 | Bringing browser profiles | Thunderbird, LibreWolf and a Windows Firefox. Firefox 162's profiles, and Output Browser's for Firefox, were opened in Flathub's own Firefox on one computer, outside Flatpak |
 | Saving to a USB drive | A real USB drive, or one pulled out halfway. The tests use FAT32 and exFAT drive images |

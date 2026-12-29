@@ -34,6 +34,7 @@ Paths are from the repository root.
 | `tools/capability-trial/README.md` | A trial of whether the model can use an app's tools, on made-up notes and mail |
 | `skills/plasma/` | The settings changes Ask can offer. Each page tells the model how to look, change, undo and check |
 | `tools/desk-trial/` | The trial: the front desk's 144 questions against the real model, on a computer that has it |
+| `docs/REPAIRS.md` | Fix a problem: each repair, how to undo it, and what it never does |
 | `docs/BACKUP.md` | Backup: what goes in, what is on the drive, how files come back, and what you can count on |
 | `docs/BRING.md` | Bring your things: what comes over from another system, what never does, and how it's kept safe |
 | `docs/PC-CHECK.md` | Check this PC: what it checks, what it sends and where, and how to take a report back |
@@ -60,6 +61,7 @@ Paths are from the repository root.
 | `admin/` | `split-rock-admin`, the administrator's jobs |
 | `backup/` | `split-rock-backup`, which backs up to another drive |
 | `bring/` | `split-rock-bring`, which brings things over from another system |
+| `repair/` | Fix a problem's repairs, and `split-rock-mend`, which makes the ones that need no password |
 | `core/` | Core |
 | `ask/`, `desk/` | Ask, its model and the fence it runs in; and the front desk that answers before the model |
 | `broker/`, `tools/` | The broker and the apps' tools (`docs/BROKER.md`) |

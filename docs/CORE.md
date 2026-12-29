@@ -661,7 +661,8 @@ matches what is typed without asking Core. They come in this order:
 
 1. The everyday ones: Check for updates, Install an app, Your apps, Free up space and Tidy up
    Downloads.
-2. Health check, Protector if it's set up, What changed, Restore points and Backup.
+2. Health check, Protector if it's set up, Fix a problem, What changed, Restore points and
+   Backup.
 3. Report a problem, only if `/usr/bin/inputos-report` is installed.
 4. Bring your things, then Check this PC.
 
@@ -681,7 +682,8 @@ app, Disk Cleanup Free up space, Windows Update Check for updates, System
 Restore Restore points and File History Backup.
 Enter on one asks Core to open it. Install an app searches for what was
 typed. A Windows installer's name typed in full, such as ZoomInstaller.exe, searches for its
-program, Zoom. Each Helper looks first and changes nothing until the person says
+program, Zoom. Fix a problem opens at the fault the words name, such as "no sound"
+([REPAIRS.md](REPAIRS.md)). Each Helper looks first and changes nothing until the person says
 yes. The logbook records each Helper opened.
 
 **Your apps** lists the apps the person added, biggest first: apps in the app menu

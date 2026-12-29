@@ -11,8 +11,8 @@ The program is `split-rock`.
 
 | Option | What it does |
 | --- | --- |
-| `--card NAME` | Opens one Helper in a window: `update`, `space`, `tidy`, `install`, `uninstall`, `apps` (Your apps), `health`, `protector`, `changes`, `restore`, `bring` (Bring your things), `pc` (Check this PC), `report` (Report a problem) or `appstore` |
-| `--query TEXT` | With `--card install`, what to look for. With `--card uninstall`, the desktop file id of the app to remove |
+| `--card NAME` | Opens one Helper in a window: `update`, `space`, `tidy`, `install`, `uninstall`, `apps` (Your apps), `health`, `protector`, `fix` (Fix a problem), `changes`, `restore`, `backup`, `bring` (Bring your things), `pc` (Check this PC), `report` (Report a problem) or `appstore` |
+| `--query TEXT` | With `--card install`, what to look for. With `--card uninstall`, the desktop file id of the app to remove. With `--card fix`, what has gone wrong ([REPAIRS.md](REPAIRS.md)) |
 | `--notebook DIR` | The notebook folder, `~/Documents/Notebook` by default (`MEMORY.md`) |
 | `--codex` | Opens Ask Codex. Add `--question TEXT` to ask it something; without it, the window only signs in |
 | `--settings` | Opens Split Rock Settings |

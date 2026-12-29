@@ -18,8 +18,8 @@ someone who already understands Linux isn't a Split Rock feature.
 The three main parts are the Helpers, Core and the register:
 
 - **The Helpers.** Small windows that each do one upkeep job: Check for
-  updates, Health check, Protector, What changed, Restore points, Backup, Your apps, Install an app
-  (or remove one), Free up space, Tidy up Downloads, Bring your things and Check this PC.
+  updates, Health check, Protector, Fix a problem, What changed, Restore points, Backup, Your apps,
+  Install an app (or remove one), Free up space, Tidy up Downloads, Bring your things and Check this PC.
   There's also Report a problem on inputOS, and Add the app store on a computer that has
   none.
   A Helper looks first, says in plain words what it found and what it would

@@ -15,6 +15,7 @@ Shuffle for Plasma is the desktop that bundles them all.
 | Updates and restore points | [Update](#the-update-card-updates-the-computer) · [Updates held back](#an-update-something-holds-back-says-so) · [Restore points](#restore-points-say-whose-they-are) · [No restore point](#a-change-stops-when-its-restore-point-cant-be-taken) |
 | Space, apps and health | [The upkeep Helpers](#upkeep-has-cards-of-its-own) · [Removing packages](#a-package-is-removed-only-by-name-after-the-person-saw-it) · [Finding apps](#a-search-for-apps-shows-each-source-as-it-answers) · [Removing apps](#apps-are-removed-from-the-app-card) · [Your apps](#your-apps-lists-only-what-the-person-added-and-removes-one-at-a-time) · [Downloads](#tidy-up-downloads-moves-to-the-trash-and-ticks-only-the-plainly-safe) · [Health](#health-looks-once-a-week-and-a-problem-is-copied-for-help) · [Battery](#the-batterys-wear-is-a-health-row) |
 | What changed | [One place to start](#recovery-starts-from-what-changed) · [Putting back](#what-changed-says-each-change-and-puts-it-back-right-there) · [Names](#what-changed-names-apps-and-counts-the-rest) |
+| Fix a problem | [Repairs by name](#a-repair-is-chosen-by-name-and-checked-afterwards) · [Several ways forward](#fix-a-problem-offers-several-ways-forward) · [One package back](#one-package-goes-back-alone-only-when-nothing-depends-on-it) |
 | Core | [A program of its own](#core-lives-in-split-rock-as-a-program-of-its-own) · [Core's eyes](#core-says-when-it-looks-and-can-be-told-to-stop) · [Windows installers](#a-windows-installer-gets-one-island-and-the-helpers-know-windowss-words) · [New devices](#a-new-device-gets-one-ticker-line-that-opens-its-settings) · [Do Not Disturb](#when-do-not-disturb-ends-focus-says-once-what-came-in) · [Reopening apps](#plasma-reopens-your-apps-at-sign-in) · [Order in Search](#the-helpers-stand-in-the-order-they-are-used) · [Add the app store](#add-the-app-store-is-offered-while-its-missing) |
 | Look and windows | [Look](#the-helpers-follow-itasca) · [Windows](#a-helper-stays-an-ordinary-window) · [Placing windows](#window-arrangement-is-requested-never-done-directly) · [App icon](#the-app-icon-keeps-an-icon-themes-margin) · [Names on screen](#the-names-on-screen) · [Pictures](#a-helpers-picture-shows-only-what-is-true) · [Page layout](#a-helpers-picture-stands-across-the-top-in-every-shape) · [One launcher entry](#one-entry-in-the-launcher-and-every-helper-under-its-name) |
 | The notebook and the guide | [The notebook](#the-notebook-is-a-plain-folder) · [Local](#split-rock-is-local-each-computer-learns-its-own-device) · [The guide](#the-guides-entries-plain-files-in-shared-folders-one-per-problem) · [The tour](#the-tour-is-written-like-the-guide) · [The chat](#genies-chat-is-gone) |
@@ -99,8 +100,9 @@ starts through the password prompt (`pkexec`) or the register.
 | `free-space` | Free up space |
 | `restore-list`, `restore-delete`, `restore-undo`, `restore-repair` | Restore points |
 | `start-service` | Starting a stopped service |
+| `wifi-reset`, `wifi-driver`, `bluetooth-reset`, `printing-restart`, `printing-clear`, `clock`, `servers`, `package-back`, `package-again`, `package-keys`, `flatpak-mend` | Fix a problem's repairs |
 | `remote-login`, `tightening`, `firewall` | Protector's switches |
-| `unused`, `kept` | Reading only, run as the person |
+| `unused`, `kept`, `servers-look`, `package-versions`, `package-changed` | Reading only, run as the person |
 
 - It takes a job's name and arguments, checks them, and refuses anything else before
   it runs. No job takes a command, a script or a path to run.
@@ -615,8 +617,8 @@ automation is for good.
 ## The Helpers stand in the order they are used
 
 Search shows the everyday Helpers first: Check for updates, Install an app, Your apps, Free
-up space and Tidy up Downloads. Then come Health check, Protector, What changed, Restore
-points, Backup, Report a problem, Bring your things and Check this PC. Search shows as many
+up space and Tidy up Downloads. Then come Health check, Protector, Fix a problem, What
+changed, Restore points, Backup, Report a problem, Bring your things and Check this PC. Search shows as many
 as fit and puts the rest behind More, which adds rows of the same tiles.
 
 **Why:** the Helpers people use most are quickest to reach.
@@ -1291,3 +1293,55 @@ only cuts it short, which it's made for, and the Helper that offers the restart 
 - Holding back the Helpers that offer a restart, because a restart from anywhere else does the
   same.
 - Giving the work to the daily timer, which can't say how far it is.
+
+## A repair is chosen by name, and checked afterwards
+
+Fix a problem has a fixed list of repairs. Whoever asks for one, a person, the model on this
+computer or an assistant, gives its name. A few also take a package or a sign-in entry, and only
+one that Fix a problem has just found. Split Rock looks before and after each repair, and says at
+the end whether it helped ([REPAIRS.md](REPAIRS.md)).
+
+**Why:** a model that can write a command can be talked into writing a harmful one, and checking
+the command's words always misses some. A name can't be bent. A repair that only says it ran
+leaves the person not knowing whether to go on.
+
+**We decided against:**
+
+- A command written by an assistant, however it's checked.
+- Settings or paths given along with a repair's name.
+- A "fix everything" button. It hides what helped and resets what wasn't broken.
+- Saying a repair worked because nothing looks wrong after it, when nothing looked wrong before it.
+
+## Fix a problem offers several ways forward
+
+Fix a problem shows what it found, the likeliest repair, the others that fit, and where to go if
+none does. The person picks. Every step can go back to the one before.
+
+**Why:** people want different things at different times. One wants it fixed in a tap, another
+wants to see what was wrong, and a third knows which repair they want.
+
+**We decided against:**
+
+- One answer that opens one Helper, which is a search with extra steps.
+- Starting the likeliest repair as soon as the Helper opens.
+
+## One package goes back alone only when nothing depends on it
+
+`package-back` takes one package back to an older version. It uses only a signed copy kept on
+this computer, takes everything built with it back too, and refuses if anything would miss a
+part. The kernel, Qt, Plasma and the core of the system go back only all together, with a restore
+point. So does anything that runs as the administrator or guards it. What a package holds decides
+this, not its name.
+
+**Why:** one bad package after an update is common, and going back to a restore point gives up
+every other fix too. But a package taken back alone can stop other apps from opening, and people
+find that out later, when they no longer remember why. An older service can also bring back a
+security hole that an update closed.
+
+**We decided against:**
+
+- A list of names alone. It missed the package that mounts drives, the print service and remote
+  sign-in.
+- Downloading old versions, because software would then come from more places.
+- Going back without checking what uses the package, which pacman allows.
+- Holding the package back from later updates, which leaves the system half updated for good.

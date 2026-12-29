@@ -77,6 +77,7 @@ Restarting, stopping or updating the register never stops a running change.
 | Job | What it does | Asks |
 | --- | --- | --- |
 | `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `restore-repair`, `start-service`, `clear-lock`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
+| `wifi-reset`, `wifi-driver`, `bluetooth-reset`, `printing-restart`, `printing-clear`, `clock`, `servers`, `package-back`, `package-again`, `package-keys`, `flatpak-mend` | Fix a problem's repairs ([REPAIRS.md](REPAIRS.md)), as `split-rock-admin` runs them | Each time |
 | `restore-list` | Lists the restore points | No, at the computer; not recorded |
 | `remote-login on\|off` | Turns the SSH server on or off (below) | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
