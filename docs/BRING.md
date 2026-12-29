@@ -150,6 +150,17 @@ isn't locked on the USB drive. It shows `offers` and `stays` before anything is 
   take two or three times that. A longer name keeps its start and its ending, with a mark
   between them. `Shorter names.txt`, in the same place, has the full names.
 
+## Apps from another Linux
+
+`look` names in `programs` the apps the old system had from Flathub, and those its own
+packages brought that Flathub has too (`ON_FLATHUB`). The card shows them after the files,
+ticked, and adds them the way it adds a Windows PC's.
+
+- An app that was in the dock and isn't on Flathub is named there, to add by hand.
+- They are added before the setup comes, so the dock finds them. A pin of a packaged
+  app becomes a pin of the same app from Flathub.
+- A Linux home kept on a USB drive doesn't carry the list yet.
+
 ## From Windows
 
 Besides the folders:
@@ -270,9 +281,9 @@ This is from another Linux. If Shuffle is on both, these come too:
 
 | Part | What comes |
 | --- | --- |
-| Look and colors | The look, tint and title bar buttons, set through Shuffle's own setup |
-| Wallpaper | A picture of the person's own |
-| Dock and top bar | Pins, folders, sizes and the clock. Pins for apps that aren't installed here are left out and named |
+| Look and colors | The look, tint, title bar buttons, icons, pointer and letter smoothing, set through Shuffle's own setup, and how fast things move |
+| Wallpaper | A picture of the person's own, or inputOS's moving one with its choices for each screen |
+| Dock and top bar | Pins, folders, sizes and the clock. They join the pins here, which all stay. Pins for apps that aren't installed here are left out and named |
 | Cards, Search and Status | Their settings |
 | Saved layouts | Added to the ones here |
 | Workspaces | Their number and names, in place of the ones here |

@@ -4356,6 +4356,48 @@ private Q_SLOTS:
         QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
     }
 
+    // Another Linux's apps are offered by name and added before its setup comes.
+    void anOldLinuxSystemsAppsAreAdded()
+    {
+        OldComputer old;
+        QVERIFY(old.make() && old.makeApps());
+        Helpers h;
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        bring->setAppScript(old.appScript());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        bring->openDrive(QStringLiteral("/dev/old"));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(!bring->windows());
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        QStringList named;
+        QStringList ticked;
+        for (const QVariant &each : bring->programs()) {
+            const QVariantMap app = each.toMap();
+            named.append(app.value(QStringLiteral("title")).toString());
+            if (app.value(QStringLiteral("chosen")).toBool())
+                ticked.append(named.last());
+            // One in the old dock that Flathub doesn't have says so.
+            QCOMPARE(app.value(QStringLiteral("adds")).toBool(), named.last() != QLatin1String("Heroic"));
+        }
+        QCOMPARE(named, (QStringList{QStringLiteral("GIMP"), QStringLiteral("Spotify"), QStringLiteral("VLC"), QStringLiteral("Heroic")}));
+        QCOMPARE(ticked, (QStringList{QStringLiteral("GIMP"), QStringLiteral("Spotify"), QStringLiteral("VLC")}));
+        bring->chooseProgram(QStringLiteral("org.gimp.GIMP.desktop"), false);
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(old.read(QStringLiteral("added")), QByteArray("flathub org.videolan.VLC\n"));
+        QStringList said;
+        for (const QVariant &each : bring->results())
+            said.append(each.toMap().value(QStringLiteral("title")).toString());
+        QVERIFY2(said.contains(QStringLiteral("One app was added")), qPrintable(said.join(QLatin1Char('\n'))));
+        QVERIFY2(said.contains(QStringLiteral("One app couldn't be added")), qPrintable(said.join(QLatin1Char('\n'))));
+    }
+
     // What an install saved from Windows, brought in from its USB drive, with
     // the apps that do its programs' jobs.
     void bringingThingsInFromAUsbDrive()

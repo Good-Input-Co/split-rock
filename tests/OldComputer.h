@@ -55,6 +55,18 @@ public:
             && tools();
     }
 
+    // Apps the old system had from Flathub, and one its own packages brought.
+    bool makeApps()
+    {
+        const auto flat = [this](const QString &app, const QByteArray &name) {
+            const QString place = QStringLiteral("drive/@/var/lib/flatpak/app/%1/x86_64/stable/abc/").arg(app);
+            return put(place + QStringLiteral("deploy"), QByteArray("flathub\0abc\0", 12))
+                && put(place + QStringLiteral("files/share/applications/%1.desktop").arg(app), "[Desktop Entry]\nName=" + name + "\n");
+        };
+        return flat(QStringLiteral("org.videolan.VLC"), "VLC") && flat(QStringLiteral("org.gimp.GIMP"), "GIMP")
+            && put(QStringLiteral("drive/@/usr/share/applications/spotify.desktop"), "[Desktop Entry]\nName=Spotify\n");
+    }
+
     // A USB drive with what an install saved from Windows, instead.
     bool makeSaved()
     {

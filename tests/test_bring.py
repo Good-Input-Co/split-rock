@@ -1238,6 +1238,91 @@ class Bring(unittest.TestCase):
         self.bring("apply")
         self.assertEqual(sorted(self.read(APPLETS).split()), sorted(before.split()))
 
+    def test_an_old_linux_systems_apps_can_be_added(self):
+        self.old_setup()
+        store = self.root / "@/var/lib/flatpak"
+
+        def flat(app, name, origin="flathub", root=store):
+            put(root / "app" / app / "x86_64/stable/abc123/files/share/applications" / (app + ".desktop"),
+                "[Desktop Entry]\nName={}\n".format(name))
+            (root / "app" / app / "x86_64/stable/abc123/deploy").write_bytes(origin.encode() + b"\0abc123\0")
+        flat("org.example.Draw", "Draw")
+        flat("org.example.Here", "Already Here")
+        flat("org.example.Elsewhere", "Elsewhere", "somewhere")
+        flat("org.example.Mine", "Mine", root=self.old / ".local/share/flatpak")
+        put(self.share / "applications/org.example.Here.desktop", "[Desktop Entry]\nName=Here\n")
+        put(self.root / "@/usr/share/applications/discord.desktop", "[Desktop Entry]\nName=Discord\n")
+        put(self.root / "@/usr/share/applications/kcm_colors.desktop", "[Desktop Entry]\nName=Colors\n")
+        path = self.old / ".config" / APPLETS
+        pins = "applications:gone.desktop,applications:discord.desktop,applications:org.example.Draw.desktop,applications:here.desktop"
+        path.write_text(path.read_text().replace(
+            "launchers=applications:here.desktop,applications:gone.desktop,file:///home/test/Documents", "launchers=" + pins))
+        rows = {p["name"]: p for p in self.person()["programs"]}
+        self.assertEqual(list(rows), ["Discord", "Draw", "Already Here", "Mine", "Gone App"])
+        self.assertEqual([(rows[n]["instead"] or {}).get("ref") for n in rows],
+                         ["com.discordapp.Discord", "org.example.Draw", "org.example.Here", "org.example.Mine", None])
+        self.assertEqual(rows["Already Here"]["instead"]["app"], "org.example.Here.desktop")
+        self.assertEqual((rows["Gone App"]["verdict"], rows["Draw"]["verdict"], rows["Draw"]["pinned"]), ("no", "works", True))
+        # Once they are added, the dock has them where they were.
+        for app in ("com.discordapp.Discord", "org.example.Draw"):
+            put(self.share / "applications" / (app + ".desktop"), "[Desktop Entry]\nName=x\n")
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        done = self.bring("setup", str(self.root), "test", "dock")
+        self.assertEqual([m["name"] for m in done["missing"]], ["Gone App"])
+        self.bring("apply")
+        self.assertIn("launchers=applications:com.discordapp.Discord.desktop,applications:org.example.Draw.desktop,"
+                      "applications:here.desktop\n", self.read(APPLETS))
+
+    def test_the_moving_wallpaper_comes_with_its_choices(self):
+        self.old_setup()
+        light = "co.goodinput.inputos.light"
+        desk = "[Containments][{0}]\nlastScreen={1}\nplugin=org.kde.desktopcontainment\nwallpaperplugin={2}\n\n" \
+               "[Containments][{0}][Wallpaper][{3}][General]\n{4}\n"
+        path = self.old / ".config" / APPLETS
+        path.write_text(path.read_text().replace("wallpaperplugin=org.kde.image", "wallpaperplugin=" + light) + "\n"
+                        + desk.format(500, 0, light, light, "Look=Afterglow\nKeepMoving=true\nRecord=abc:1 2")
+                        + "\n" + desk.format(501, 1, light, light, "Look=Shallows"))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS + "\n" + desk.format(70, 1, "org.kde.image", "org.kde.image", "Image=x")
+            + "\n" + desk.format(71, 2, "org.kde.image", "org.kde.image", "Image=x"))
+        before = self.read(APPLETS)
+        # Only where this computer has it.
+        self.assertNotIn("wallpaper", [p["id"] for p in self.person()["setup"]])
+        put(self.share / "plasma/wallpapers" / light / "metadata.json", "{}")
+        self.assertIn("wallpaper", [p["id"] for p in self.person()["setup"]])
+        done = self.bring("setup", str(self.root), "test", "wallpaper")
+        self.bring("apply")
+        now = self.read(APPLETS)
+        self.assertEqual(now.count("wallpaperplugin=" + light), 3)
+        for place, look in ((1, "Afterglow"), (70, "Shallows"), (71, "Afterglow")):
+            self.assertRegex(now, r"\[Containments\]\[%d\]\[Wallpaper\]\[co\.goodinput\.inputos\.light\]\[General\]\nLook=%s\n" % (place, look))
+        self.assertNotIn("Record", now)
+        self.bring("undo", done["id"])
+        self.bring("apply")
+        self.assertEqual(sorted(self.read(APPLETS).split()), sorted(before.split()))
+
+    def test_the_whole_look_comes_and_goes_back(self):
+        self.old_setup()
+        self.shuffle()
+        where = ".local/state/shuffle/appearance/choices.json"
+        put(self.old / where, json.dumps({
+            "look": "dark", "tint": {"primary": "#FEA69B", "strength": 25, "highlight": "#44DDDD", "paired": True},
+            "pointer": "Shuffle-Ink", "pointer-size": 28, "icons": "Tela-dark"}))
+        put(self.old / ".config/kdeglobals", "[General]\nXftAntialias=true\nXftHintStyle=hintslight\nXftSubPixel=rgb\n\n"
+                                             "[KDE]\nAnimationDurationFactor=0.833\nwidgetStyle=Odd\n")
+        put(self.old / ".config/shuffle-settingsrc", '[Tuning]\nstate={"look":"BearHead"}\n\n[Start]\nTourDone=find\n')
+        put(self.home / where, json.dumps({"look": "light", "pointer": "Shuffle"}))
+        done = self.bring("setup", str(self.root), "test", "look")
+        self.bring("apply")
+        asked = self.home / "asked"
+        self.assertEqual(asked.read_text().split("\n")[:-1], [
+            "look dark", "tint #FEA69B 25 pair:#44DDDD", "icons Tela-dark", "pointer Shuffle-Ink 28", "smoothing on slight rgb"])
+        self.assertEqual(self.read("kdeglobals").split(), ["[KDE]", "AnimationDurationFactor=0.833"])
+        self.assertEqual(self.read("shuffle-settingsrc").split(), ["[Tuning]", 'state={"look":"BearHead"}'])
+        asked.unlink()
+        self.bring("undo", done["id"])
+        self.bring("apply")
+        self.assertEqual(asked.read_text().split("\n")[:-1], ["look light", "pointer Shuffle", "tint none 0 look", "icons shuffle"])
+
     def test_a_settings_file_that_cannot_be_read_whole_is_left_alone(self):
         self.old_setup()
         put(self.home / ".config/kaduncerc", "")

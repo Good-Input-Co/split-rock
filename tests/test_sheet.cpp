@@ -2272,6 +2272,19 @@ private Q_SLOTS:
         QCOMPARE(bring->earlier().size(), 2);
         shows(QStringLiteral("bringCard"), QStringLiteral("67-bring-earlier"));
         bring->close();
+        // Another Linux with apps of its own.
+        OldComputer apps;
+        QVERIFY(apps.make() && apps.makeApps());
+        bring->setProgram(apps.program());
+        QVERIFY(opens(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        bring->openDrive(QStringLiteral("/dev/old"));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        shows(QStringLiteral("bringCard"), QStringLiteral("67a-bring-apps"));
+        bring->close();
         // From the USB drive an install saved Windows' things to.
         OldComputer saved;
         QVERIFY(saved.makeSaved());
