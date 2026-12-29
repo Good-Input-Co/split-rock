@@ -165,6 +165,13 @@ copies the problem, written as a question, with the computer's maker and
 model, its system, its Linux kernel and Plasma's version, to paste in a forum
 or send to someone. Nothing is sent anywhere.
 
+Everything to look at can be done with. Where no Helper puts it right, "Got it"
+does: the row stays in the list as seen, with Undo, and counts no more here or
+in Core until it changes. Crashes count again after three new ones, and only
+those; a service, a warning or a worn part when it is another or worse, or when
+it was put right and is back. Old downloads have it too, as they are the
+person's to keep. A failing drive doesn't: it stays until the drive is well.
+
 ## Backup
 
 With each look, Core reads the note `split-rock-backup` keeps

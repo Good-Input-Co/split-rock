@@ -8,6 +8,7 @@
 #include <functional>
 
 #include <QDateTime>
+#include <QMap>
 #include <QVariantList>
 
 namespace splitrock {
@@ -34,7 +35,8 @@ class HealthCheck : public Chore
     Q_OBJECT
     // Each: id, title, state (good, warn or bad), detail, action (update,
     // space, restore, restart, downloads, start-off, backup, ask or empty),
-    // actionLabel and question, which for start-off is the entry to turn off.
+    // actionLabel and question, which for start-off is the entry to turn off,
+    // mark, set where the person may say "Got it", and seen.
     Q_PROPERTY(QVariantList items READ itemList NOTIFY changed)
     // How many are worth a look or a problem.
     Q_PROPERTY(int attention READ attention NOTIFY changed)
@@ -53,6 +55,12 @@ public:
         QString action;
         QString actionLabel;
         QString question;
+        // What it stands on, where the person may leave it as it is ("Got
+        // it"): seen, it is nothing to look at until this changes. Empty where
+        // a Helper puts it right, and for a drive that is failing.
+        QString mark = {};
+        // The person has seen it.
+        bool seen = false;
         QVariantMap toMap() const;
         static Item fromMap(const QVariantMap &map);
     };
@@ -87,6 +95,13 @@ public:
     // Turns off an entry this look found that starts a program that is gone,
     // and looks again.
     Q_INVOKABLE void turnOff(const QString &entry);
+    // "Got it" beside something no Helper puts right: it stays in the list as
+    // seen and counts no more, here or in Core, until it changes. Nothing on
+    // the computer is touched. unsee takes that back.
+    Q_INVOKABLE void see(const QString &id);
+    Q_INVOKABLE void unsee(const QString &id);
+    // What was seen, by item, as its mark was then.
+    static QMap<QString, QString> seen();
     // Opens the person's Downloads folder in the file manager.
     Q_INVOKABLE void openDownloads();
     // Looks without opening the card, when the last look is a day old.
@@ -101,7 +116,7 @@ public:
     // notice is the person's Notice setting (core/Notice.h): the Space row
     // turns worth a look once the drive is as full as Core first says so.
     static QList<Item> readLook(const QString &output, const QDateTime &now = QDateTime::currentDateTime(),
-                                int notice = 50);
+                                int notice = 50, const QMap<QString, QString> &seen = {});
 
     // The Battery row for what the battery reports: good, or a problem to
     // copy for help when it is worn under BatteryWornBelow or reports a
@@ -163,11 +178,14 @@ Q_SIGNALS:
 
 private:
     void look(bool open);
+    // The last look's output read once more, after something was seen.
+    void readAgain();
 
     QList<Item> m_items;
     QDateTime m_checked;
     int m_lastAttention = -1;
     bool m_quiet = false;
+    QString m_output;
     QString m_said;
     QString m_then;
     TurnOff m_turnOff;

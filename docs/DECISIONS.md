@@ -2170,6 +2170,22 @@ and leaves its crashes in the same records.
 
 Rejected: a smaller count in the corner with a note on what it leaves out.
 
+## Everything the Health check finds can be done with
+
+Each row to look at has a Helper that settles it, or "Got it". A row counts only
+what the person can settle: old copies are those Free up space clears, and a
+program stopped for want of a screen is no crash.
+
+Why: the product owner had "no way to achieve a healthy plant". Of 22 crashes,
+21 were tools run with no screen, the only button copied words for a forum, and
+old copies also counted those that always stay.
+
+Got it deletes nothing and shows on the row, with Undo. What was seen counts
+again when it changes, so a new fault is never hidden behind an old one.
+
+Rejected: clearing the crash records, which are the person's to keep; a switch
+that turns a row off for good; and a failing drive that can be waved away.
+
 ## One part goes back alone only when nothing leans on it
 
 `package-back` takes one package back only from a signed copy kept on this

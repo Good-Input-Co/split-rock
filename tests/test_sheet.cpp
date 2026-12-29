@@ -2342,12 +2342,50 @@ private Q_SLOTS:
         // A problem no card fixes is copied, to ask someone about.
         QQuickItem *services = find(full, QStringLiteral("health-services"));
         QVERIFY(services);
-        QCOMPARE(services->property("button").toString(), QStringLiteral("Copy for help"));
-        QMetaObject::invokeMethod(services, "clicked");
-        QTRY_COMPARE(services->property("button").toString(), QStringLiteral("Copied"));
+        QCOMPARE(services->property("button").toString(), QStringLiteral("Got it"));
+        QCOMPARE(services->property("second").toString(), QStringLiteral("Copy for help"));
+        QMetaObject::invokeMethod(services, "secondClicked");
+        QTRY_COMPARE(services->property("second").toString(), QStringLiteral("Copied"));
         QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("bluetooth-autoconnect.service")));
         QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("About my computer:")));
         shows(QStringLiteral("healthCard"), QStringLiteral("37b-health-copied"));
+
+        // Got it leaves it in the list, counted no more, and Undo brings it
+        // back. With nothing left to look at, all is good.
+        {
+            const int before = health->attention();
+            QMetaObject::invokeMethod(services, "clicked");
+            QTRY_COMPARE(health->attention(), before - 1);
+            const auto button = [&](const char *name) {
+                QQuickItem *row = find(full, QString::fromLatin1(name));
+                return row ? row->property("button").toString() : QString();
+            };
+            QTRY_COMPARE(button("health-services"), QStringLiteral("Undo"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("health-services")), "clicked");
+            QTRY_COMPARE(health->attention(), before);
+            QTRY_COMPARE(button("health-services"), QStringLiteral("Got it"));
+
+            const QString crashed = QDateTime::currentDateTime().addDays(-1).toString(QStringLiteral("yyyy-MM-dd"));
+            const qint64 at = QDateTime::fromString(crashed + QStringLiteral("T12:00:00"), Qt::ISODate).toMSecsSinceEpoch() * 1000;
+            QTemporaryDir plain;
+            QFile look(plain.filePath(QStringLiteral("look")));
+            QVERIFY(look.open(QIODevice::WriteOnly));
+            look.write("@@ failed\n@@ disk\n975000000 520000000\n@@ drive\nSmartFailing: false\nSmartUpdated: 5\n@@ snapper\nyes\n"
+                       "@@ launchers\n@@ crashes\nread\n");
+            for (int i = 0; i < 4; ++i)
+                look.write(QByteArray::number(at - i * 60000000LL) + "\t/opt/discord/Discord\n");
+            look.write("@@ end\n");
+            look.close();
+            health->setLookScript(QStringLiteral("cat '%1'").arg(look.fileName()));
+            health->check();
+            QTRY_COMPARE(health->stage(), QStringLiteral("done"));
+            QCOMPARE(health->attention(), 1);
+            shows(QStringLiteral("healthCard"), QStringLiteral("37c-health-crashes"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("health-crashes")), "clicked");
+            QTRY_COMPARE(find(full, QStringLiteral("healthHeading"))->property("text").toString(), QStringLiteral("All good"));
+            QTRY_COMPARE(button("health-crashes"), QStringLiteral("Undo"));
+            shows(QStringLiteral("healthCard"), QStringLiteral("37d-health-seen"));
+        }
 
         // Protector, the Security page, read from a register of the test's
         // own; its jobs run through a stand-in client.

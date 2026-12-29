@@ -2713,6 +2713,129 @@ private Q_SLOTS:
         QVERIFY(crashes(0, 0, QString()).id.isEmpty());
     }
 
+    // "Got it" on crashes: those are news no more, new ones count by
+    // themselves, and Undo brings them back.
+    void crashesSeenCountNoMoreUntilThereAreNewOnes()
+    {
+        const auto at = [](int hoursAgo) { return Now.addSecs(-3600 * hoursAgo).toMSecsSinceEpoch() * 1000; };
+        const auto only = [](const QList<qint64> &times, const QMap<QString, QString> &seen = {}) {
+            QString look = QStringLiteral("@@ crashes\nread\n");
+            for (qint64 time : times)
+                look += QStringLiteral("%1\t/usr/bin/kate\n").arg(time);
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look + QStringLiteral("@@ end\n"), Now, 50, seen)) {
+                if (i.id == QLatin1String("crashes"))
+                    return i;
+            }
+            return HealthCheck::Item{};
+        };
+        const QList<qint64> before{at(5), at(4), at(3), at(3)};
+        const HealthCheck::Item first = only(before);
+        QCOMPARE(first.state, QStringLiteral("warn"));
+        QVERIFY(!first.mark.isEmpty() && !first.seen);
+        const QMap<QString, QString> seen{{QStringLiteral("crashes"), first.mark}};
+        QCOMPARE(only(before, seen).state, QStringLiteral("good"));
+        QVERIFY(only(before, seen).seen);
+        QCOMPARE(only(before, seen).detail, QStringLiteral("4 this week: Kate (4). You've seen these."));
+        // Two more are not enough; three are, and only those are counted.
+        QCOMPARE(only(before + QList{at(2), at(1)}, seen).state, QStringLiteral("good"));
+        QVERIFY(!only(before + QList{at(2), at(1)}, seen).detail.contains(QStringLiteral("seen")));
+        const HealthCheck::Item more = only(before + QList{at(2), at(1), at(0)}, seen);
+        QCOMPARE(more.state, QStringLiteral("warn"));
+        QVERIFY(!more.seen);
+        QCOMPARE(more.detail, QStringLiteral("3 since you last looked: Kate (3)."));
+    }
+
+    // Every row that is something to look at has a way to be done with: a
+    // Helper that puts it right, or "Got it". Only a failing drive has neither.
+    void everythingToLookAtCanBeDoneWith()
+    {
+        const QList<const char *> looks{
+            "@@ failed\na.service|A\n", "@@ failed\na.service|A\n@@ gone\na.service\n",
+            "@@ disk\n100000000 1000000\n", "@@ drive\nSmartPercentUsed: 93\nSmartUpdated: 5\n",
+            "@@ battery\n40 100 900\n", "@@ battery\n90 100 10 Overheat\n", "@@ snapper\n",
+            "@@ snapper\nyes\n@@ stopped\n5 full\n", "@@ pkgcache\n7340032\n", "@@ kernel\n6\nmissing\n",
+            "@@ packages\nerror: a\n", "@@ snapper\nyes\n@@ halfway\na-1-1\n", "@@ lock\nstuck\n",
+            "@@ security\n70 1 1\nA warning\n", "@@ security\n70 20 0\n", "@@ backup\nwarn\nNo room.\n",
+            "@@ downloads\n2147483648\n", "@@ lastupdate\n[2026-01-01T10:00:00+0000]\n"};
+        for (const char *look : looks) {
+            const QString output = QString::fromLatin1(look) + QStringLiteral("@@ end\n");
+            QMap<QString, QString> seen;
+            int marked = 0;
+            for (const HealthCheck::Item &item : HealthCheck::readLook(output, Now)) {
+                if (item.state == QLatin1String("good"))
+                    continue;
+                const bool helper = !item.action.isEmpty() && item.action != QLatin1String("ask") && item.action != QLatin1String("downloads");
+                QVERIFY2(helper != !item.mark.isEmpty(), qPrintable(item.id + item.detail));
+                if (!item.mark.isEmpty()) {
+                    seen.insert(item.id, item.mark);
+                    ++marked;
+                }
+            }
+            int now = 0;
+            for (const HealthCheck::Item &item : HealthCheck::readLook(output, Now, 50, seen)) {
+                QVERIFY(!item.seen || item.state == QLatin1String("good"));
+                now += item.seen;
+            }
+            QCOMPARE(now, marked);
+        }
+        const QList<HealthCheck::Item> failing = HealthCheck::readLook(QStringLiteral("@@ drive\nSmartFailing: true\n@@ end\n"), Now, 50,
+                                                                       {{QStringLiteral("drive"), QStringLiteral("18")}});
+        QCOMPARE(failing.first().id, QStringLiteral("drive"));
+        QCOMPARE(failing.first().state, QStringLiteral("bad"));
+        QVERIFY(failing.first().mark.isEmpty());
+    }
+
+    // Got it and Undo on the card itself: kept for the next look and for
+    // Core's, told to Core at once, and forgotten once the thing changed.
+    void gotItIsKeptUntilTheThingChanges()
+    {
+        QTemporaryDir dir;
+        const QString found = dir.filePath(QStringLiteral("look"));
+        const auto finds = [&found](const char *text) {
+            QFile file(found);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const char one[] = "@@ failed\na.service|A\n@@ snapper\nyes\n@@ end\n";
+        finds(one);
+        HealthCheck health;
+        health.setLookScript(QStringLiteral("cat '%1'").arg(found));
+        health.setBatteryLook([] { return QString(); });
+        health.setSecurityLook([] { return QString(); });
+        health.setBackupLook([] { return QString(); });
+        QSignalSpy told(&health, &HealthCheck::looked);
+        const auto check = [&health] {
+            health.check();
+            QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        };
+        check();
+        QCOMPARE(health.attention(), 1);
+        health.see(QStringLiteral("restore"));
+        QVERIFY(HealthCheck::seen().isEmpty());
+        health.see(QStringLiteral("services"));
+        QCOMPARE(health.attention(), 0);
+        QVERIFY(told.last().first().toString().contains(QStringLiteral("good\tservices\t")));
+        QCOMPARE(HealthCheck().attention(), 0);
+        check();
+        QCOMPARE(health.attention(), 0);
+        health.unsee(QStringLiteral("services"));
+        QCOMPARE(health.attention(), 1);
+        health.see(QStringLiteral("services"));
+        // Another one failed: worth a look again.
+        finds("@@ failed\na.service|A\nb.service|B\n@@ snapper\nyes\n@@ end\n");
+        check();
+        QCOMPARE(health.attention(), 1);
+        QVERIFY(HealthCheck::seen().isEmpty());
+        health.see(QStringLiteral("services"));
+        // Put right, then failed once more: that is news.
+        finds("@@ failed\n@@ snapper\nyes\n@@ end\n");
+        check();
+        QVERIFY(HealthCheck::seen().isEmpty());
+        finds(one);
+        check();
+        QCOMPARE(health.attention(), 1);
+    }
+
     // Old copies counts what Free up space clears, never the copies it keeps.
     void oldCopiesCountsOnlyWhatCanBeCleared()
     {
