@@ -366,6 +366,8 @@ QString crashName(const QString &exe, const QList<Launcher> &launchers)
 
 // The question about this week's crashes, with what Split Rock knows of each
 // app, so the answer is about these apps rather than crashes in general.
+constexpr int CrashesToLookAt = 3;
+
 struct Crashed {
     QString name; ///< As a person reads it.
     QString exe;  ///< The program, for what Split Rock knows of it.
@@ -425,7 +427,9 @@ QVariantMap HealthCheck::Item::toMap() const
             {QStringLiteral("detail"), detail},
             {QStringLiteral("action"), action},
             {QStringLiteral("actionLabel"), actionLabel},
-            {QStringLiteral("question"), question}};
+            {QStringLiteral("question"), question},
+            {QStringLiteral("mark"), mark},
+            {QStringLiteral("seen"), seen}};
 }
 
 HealthCheck::Item HealthCheck::Item::fromMap(const QVariantMap &map)
@@ -433,7 +437,8 @@ HealthCheck::Item HealthCheck::Item::fromMap(const QVariantMap &map)
     return {map.value(QStringLiteral("id")).toString(),        map.value(QStringLiteral("title")).toString(),
             map.value(QStringLiteral("state")).toString(),     map.value(QStringLiteral("detail")).toString(),
             map.value(QStringLiteral("action")).toString(),    map.value(QStringLiteral("actionLabel")).toString(),
-            map.value(QStringLiteral("question")).toString()};
+            map.value(QStringLiteral("question")).toString(),  map.value(QStringLiteral("mark")).toString(),
+            map.value(QStringLiteral("seen")).toBool()};
 }
 
 QString HealthCheck::tile(const Item &item)
@@ -497,6 +502,16 @@ QString HealthCheck::coreSettings()
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/split-rock-corerc");
 }
 
+QMap<QString, QString> HealthCheck::seen()
+{
+    QSettings settings(Organization, Settings);
+    settings.beginGroup(QStringLiteral("health/seen"));
+    QMap<QString, QString> marks;
+    for (const QString &id : settings.childKeys())
+        marks.insert(id, settings.value(id).toString());
+    return marks;
+}
+
 void HealthCheck::keep(const QList<Item> &items, const QDateTime &at)
 {
     QVariantList list;
@@ -507,6 +522,12 @@ void HealthCheck::keep(const QList<Item> &items, const QDateTime &at)
     settings.setValue(QStringLiteral("health/attention"),
                       int(std::count_if(items.cbegin(), items.cend(), [](const Item &i) { return i.state != QLatin1String("good"); })));
     settings.setValue(QStringLiteral("health/items"), list);
+    // Something seen that has gone, or changed, counts again when it is back.
+    // Crashes keep theirs, a time: those before it stay seen.
+    for (const QString &id : seen().keys()) {
+        if (id != QLatin1String("crashes") && std::none_of(items.cbegin(), items.cend(), [&id](const Item &i) { return i.id == id && i.seen; }))
+            settings.remove(QStringLiteral("health/seen/") + id);
+    }
 }
 
 bool HealthCheck::busy() const
@@ -540,6 +561,7 @@ std::optional<HealthCheck::Item> HealthCheck::batteryItem(const BatteryReading &
     }
     item.action = QStringLiteral("ask");
     item.actionLabel = QStringLiteral("Copy for help");
+    item.mark = battery.fault.isEmpty() ? QString::number(health / 10) : battery.fault;
     return item;
 }
 
@@ -596,7 +618,8 @@ QString HealthCheck::backupSection(const core::BackupFact &fact)
         + fact.words + QLatin1Char('\n');
 }
 
-QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDateTime &now, int notice)
+QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDateTime &now, int notice,
+                                                const QMap<QString, QString> &seen)
 {
     const QMap<QString, QStringList> found = sections(output);
     const QList<Launcher> launchers = readLaunchers(found.value(QStringLiteral("launchers")));
@@ -638,7 +661,8 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                           gone ? QStringLiteral("Turn it off") : QStringLiteral("Ask about it"),
                           gone ? failed.first() :
                           QStringLiteral("These background services failed to start on my computer: %1. What do they do, "
-                                         "and does it matter?").arg(asked.join(QStringLiteral(", ")))});
+                                         "and does it matter?").arg(asked.join(QStringLiteral(", "))),
+                          gone ? QString() : failed.join(QLatin1Char(' '))});
         }
     }
 
@@ -697,7 +721,7 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                           worn >= 90 ? QStringLiteral("warn") : QStringLiteral("good"),
                           worn >= 90 ? QStringLiteral("It reports %1% of its life used.").arg(worn)
                                      : QStringLiteral("It reports no problems."),
-                          {}, {}, {}});
+                          {}, {}, {}, worn >= 90 ? QString::number(worn / 5) : QString()});
         }
     }
 
@@ -746,7 +770,8 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                           QStringLiteral("This computer doesn't take them, so a bad update can't be gone back from."),
                           QStringLiteral("ask"), QStringLiteral("Ask about it"),
                           QStringLiteral("My computer doesn't take restore points (snapshots). Should it, and how do I "
-                                         "set them up safely?")});
+                                         "set them up safely?"),
+                          QStringLiteral("none")});
         } else if (const QStringList stopped = found.value(QStringLiteral("stopped")); !stopped.isEmpty()) {
             // The last change that asked for one couldn't have it, or the
             // place they are kept is gone, so the next can't.
@@ -797,6 +822,13 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
     // Crashes this week, by app.
     {
         const QStringList crashes = found.value(QStringLiteral("crashes"));
+        // Those up to the last the person has seen are news no more: only the
+        // ones since are counted, until there are enough again.
+        const qint64 seenTo = seen.value(QStringLiteral("crashes")).toLongLong();
+        const int since = int(std::count_if(crashes.cbegin(), crashes.cend(), [seenTo](const QString &line) {
+            return line.contains(QLatin1Char('\t')) && line.section(QLatin1Char('\t'), 0, 0).toLongLong() > seenTo;
+        }));
+        const bool onlySince = seenTo > 0 && since >= CrashesToLookAt;
         QMap<QString, int> byApp;
         QHash<QString, QString> exeOf; // name -> the first program with it
         // Which apps crashed in each minute, to tell crashes that came
@@ -809,13 +841,15 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
             const QString binary = line.section(QLatin1Char('\t'), 1).trimmed().section(QLatin1Char('/'), -1);
             if (binary.isEmpty())
                 continue;
+            const qint64 at = line.section(QLatin1Char('\t'), 0, 0).toLongLong();
+            if (onlySince && at <= seenTo)
+                continue;
             // One app, however many programs it crashed in, counts once.
             const QString exe = crashName(binary, launchers);
             if (!exeOf.contains(exe))
                 exeOf.insert(exe, binary);
             ++byApp[exe];
             ++total;
-            const qint64 at = line.section(QLatin1Char('\t'), 0, 0).toLongLong();
             last = std::max(last, at);
             const qint64 minute = at / 60000000;
             byMinute[minute].insert(exe);
@@ -840,17 +874,21 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                 // What stopped crashing days ago is news, not something to do.
                 const QDate lastDay = QDateTime::fromMSecsSinceEpoch(last / 1000).date();
                 const qint64 ago = lastDay.daysTo(now.date());
-                const bool look = total >= 3 && ago <= 1;
-                const QString since = ago <= 1 ? QString()
+                const bool look = (seenTo > 0 ? since : total) >= CrashesToLookAt && ago <= 1;
+                const bool allSeen = seenTo >= last;
+                const QString quiet = ago <= 1 ? QString()
                     : ago < 7 ? QStringLiteral("None since %1. ").arg(QLocale::c().dayName(lastDay.dayOfWeek()))
                               : QStringLiteral("None in the last %1 days. ").arg(ago - 1);
                 items.append({QStringLiteral("crashes"), QStringLiteral("Crashes"),
                               look ? QStringLiteral("warn") : QStringLiteral("good"),
-                              since + QStringLiteral("%1 this week: %2.").arg(total).arg(names.join(QStringLiteral(", ")))
-                                  + (ago == 1 ? QStringLiteral(" The last was yesterday.") : QString()),
+                              quiet + (onlySince ? QStringLiteral("%1 since you last looked: %2.") : QStringLiteral("%1 this week: %2."))
+                                          .arg(total).arg(names.join(QStringLiteral(", ")))
+                                  + (allSeen    ? QStringLiteral(" You've seen these.")
+                                     : ago == 1 ? QStringLiteral(" The last was yesterday.")
+                                                : QString()),
                               look ? QStringLiteral("ask") : QString(),
                               look ? QStringLiteral("Ask about it") : QString(),
-                              crashQuestion(apps, total, together)});
+                              crashQuestion(apps, total, together), QString::number(last), seenTo > 0 && !look});
             }
         }
     }
@@ -891,7 +929,8 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                                              : QStringLiteral("The list of what's installed has %1 problems.").arg(errors.size()),
                           QStringLiteral("ask"), QStringLiteral("Ask about it"),
                           QStringLiteral("Checking my computer's list of installed packages (pacman -Dk) found this:\n%1\n"
-                                         "What does it mean, and how do I fix it safely?").arg(errors.join(QLatin1Char('\n')))});
+                                         "What does it mean, and how do I fix it safely?").arg(errors.join(QLatin1Char('\n'))),
+                          errors.join(QLatin1Char(' '))});
         }
     }
 
@@ -920,7 +959,8 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                               QStringLiteral("ask"), QStringLiteral("Ask about it"),
                               QStringLiteral("A security check of my computer (Lynis) warned about this:\n%1\n"
                                              "What does each mean, and is it safe to fix?")
-                                  .arg(warnings.join(QLatin1Char('\n')))});
+                                  .arg(warnings.join(QLatin1Char('\n'))),
+                              warnings.join(QLatin1Char(' '))});
             else
                 items.append({QStringLiteral("security"), QStringLiteral("Security check"), QStringLiteral("good"),
                               QStringLiteral("Checked %1; nothing to fix.").arg(when), {}, {}, {}});
@@ -956,7 +996,19 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
             items.append({QStringLiteral("downloads"), QStringLiteral("Old downloads"), QStringLiteral("warn"),
                           QStringLiteral("%1 files you downloaded over three months ago and haven't opened since take %2.")
                               .arg(count).arg(size(bytes / 1024)),
-                          QStringLiteral("downloads"), QStringLiteral("Show them"), {}});
+                          QStringLiteral("downloads"), QStringLiteral("Show them"), {},
+                          QString::number(bytes / (5LL * 1024 * 1024 * 1024))});
+    }
+
+    // What the person has seen, while it is the same, is nothing to look at.
+    // Crashes read their own mark, above.
+    for (Item &item : items) {
+        if (item.state == QLatin1String("good") || item.mark.isEmpty() || item.id == QLatin1String("crashes")
+            || seen.value(item.id) != item.mark)
+            continue;
+        item.seen = true;
+        item.state = QStringLiteral("good");
+        item.detail += QStringLiteral(" You've seen this.");
     }
 
     // Problems first, then what's worth a look, then what's good.
@@ -1078,6 +1130,34 @@ QString HealthCheck::aboutThisComputer()
     return lines.join(QLatin1Char('\n'));
 }
 
+void HealthCheck::see(const QString &id)
+{
+    const auto item = std::find_if(m_items.cbegin(), m_items.cend(), [&id](const Item &i) { return i.id == id; });
+    if (busy() || item == m_items.cend() || item->seen || item->mark.isEmpty() || item->state == QLatin1String("good"))
+        return;
+    QSettings(Organization, Settings).setValue(QStringLiteral("health/seen/") + id, item->mark);
+    readAgain();
+}
+
+void HealthCheck::unsee(const QString &id)
+{
+    if (busy())
+        return;
+    QSettings(Organization, Settings).remove(QStringLiteral("health/seen/") + id);
+    readAgain();
+}
+
+void HealthCheck::readAgain()
+{
+    m_said.clear();
+    const int notice = core::noticeLevel(m_coreSettings);
+    m_items = readLook(m_output, QDateTime::currentDateTime(), notice, seen());
+    m_lastAttention = attention();
+    keep(m_items, m_checked);
+    Q_EMIT changed();
+    Q_EMIT looked(facts(m_items));
+}
+
 void HealthCheck::openDownloads()
 {
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
@@ -1134,10 +1214,10 @@ void HealthCheck::look(bool open)
         // The output comes back trimmed, so the battery starts on a line of
         // its own.
         const int notice = core::noticeLevel(m_coreSettings);
-        m_items = readLook(output + QLatin1Char('\n') + (m_batteryLook ? m_batteryLook() : batteryLook())
-                               + (m_securityLook ? m_securityLook() : securityLook())
-                               + (m_backupLook ? m_backupLook() : backupLook(notice)) + waitingLook(),
-                           QDateTime::currentDateTime(), notice);
+        m_output = output + QLatin1Char('\n') + (m_batteryLook ? m_batteryLook() : batteryLook())
+            + (m_securityLook ? m_securityLook() : securityLook())
+            + (m_backupLook ? m_backupLook() : backupLook(notice)) + waitingLook();
+        m_items = readLook(m_output, QDateTime::currentDateTime(), notice, seen());
         m_checked = QDateTime::currentDateTime();
         m_lastAttention = attention();
         keep(m_items, m_checked);

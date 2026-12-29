@@ -143,6 +143,15 @@ After a notice, or a Not now, Core tells the person about Health again only when
 there is one more problem than before. When no problems are left, it starts again
 from zero. The Notice setting doesn't change this.
 
+**Got it.** Where no Helper puts a thing right, its row has "Got it". The row then stays in the list
+as seen, with Undo. It doesn't count here or in Core until it changes:
+
+- Crashes count again after three new ones, and only those.
+- A service, a warning or a worn part counts again when it is another one, when it is worse, or when
+  it was put right and is back.
+- Old downloads have Got it too, as they are the person's to keep.
+- A failing drive doesn't. It stays until the drive is well.
+
 **Crashes.** The Health check counts the crashes of the person's own session and of the system's
 own services over a week.
 
