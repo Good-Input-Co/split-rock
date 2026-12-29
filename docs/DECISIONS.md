@@ -2190,3 +2190,20 @@ print service and remote sign-in; fetching old versions from the internet, which
 comes from; going back without checking what uses it, as pacman allows; and
 holding the part back from later updates, which leaves the system half updated
 for good.
+
+## Bring your things is in the row only while it may be wanted
+
+On inputOS, where a person starts afresh, Search's Helpers row has it until
+files came over whole or a setup is in place. On a system that was there before
+Shuffle, the row leaves it out from the start. Core marks it `aside` then: its
+words still find it, the menu under a Helper's name still lists it, and Edit in
+the row can put it there. Taking everything back out brings the tile back on
+inputOS, and a copy stopped halfway or things still waiting on a USB drive keep
+it.
+
+Why: most people move in once, and someone who puts Shuffle on the system they
+already use has their things there. After that the tile only takes room.
+
+Rejected: removing the Helper itself, since a second old computer turns up; a
+tile that goes after a number of days, when nothing may have come over yet; and
+guessing whether another system is newly installed.

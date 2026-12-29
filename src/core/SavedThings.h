@@ -27,6 +27,11 @@ struct SavedThings {
 // split-rock-bring keeps.
 SavedThings readSavedThings(const QString &note, const QString &answer, const QString &person);
 
+// Whether something came over whole and is still here, by the records
+// split-rock-bring keeps in this folder: not what was stopped halfway, waits
+// for a sign-in or was taken back out.
+bool thingsCameOver(const QString &records);
+
 // What a card doesn't open over: the desktop being set up, or Shuffle's start
 // page, which may stay open for days.
 enum class Welcome { None, StartPage, SettingUp };

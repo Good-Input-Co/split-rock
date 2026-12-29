@@ -139,6 +139,7 @@ void Core::check()
 {
     lookAtAppStore();
     lookAtProtector();
+    lookAtBring();
     lookAtRestart();
     lookAtTrial();
     lookAtBackup();
@@ -1078,7 +1079,7 @@ bool Core::actOn(const QString &topic, const QString &action)
     return true;
 }
 
-QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints, bool reportHere)
+QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool takesPoints, bool reportHere, bool bringAside)
 {
     const auto action = [](const char *id, const char *title, const char *sub, const char *icon, bool more,
                            std::initializer_list<const char *> words) {
@@ -1152,13 +1153,36 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                {"check this pc", "compatible", "compatibility", "is my pc supported", "hardware", "test my hardware",
                 "test speakers", "test camera", "certified", "device manager", "pc health check"}),
     };
+    if (bringAside) {
+        for (QVariantMap &one : listed) {
+            if (one.value(QStringLiteral("id")).toString() == Bring)
+                one.insert(QStringLiteral("aside"), true);
+        }
+    }
     return listed;
 }
 
 QList<QVariantMap> Core::offeredActions() const
 {
     return actions(m_storeMissing, m_protectorHere, !m_hooks.takesPoints || m_hooks.takesPoints(),
-                   m_hooks.reportHere && m_hooks.reportHere());
+                   m_hooks.reportHere && m_hooks.reportHere(), m_bringAside);
+}
+
+bool Core::broughtOver() const
+{
+    return !awaitsSavedThings() && m_hooks.thingsCameOver && m_hooks.thingsCameOver();
+}
+
+void Core::lookAtBring()
+{
+    // Never aside while someone's saved things still wait on their USB drive.
+    const bool aside = broughtOver() || (!awaitsSavedThings() && !m_hooks.startsAfresh());
+    if (aside == m_bringAside)
+        return;
+    m_bringAside = aside;
+    write(aside ? QStringLiteral("Bring  Search leaves the Helper out of its row; its words still find it.")
+                : QStringLiteral("Bring  Search has the Helper in its row."));
+    Q_EMIT actionsChanged();
 }
 
 void Core::lookAtProtector()

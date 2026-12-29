@@ -159,6 +159,11 @@ bool CoreService::SetLayoutAtSignIn(const QString &id, bool on)
     return m_core->setLayoutAtSignIn(id, on);
 }
 
+bool CoreService::BroughtOver() const
+{
+    return m_core->broughtOver();
+}
+
 bool CoreService::Awake() const
 {
     return m_core->awake();
