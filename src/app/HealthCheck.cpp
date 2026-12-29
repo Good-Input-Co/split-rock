@@ -98,19 +98,30 @@ echo "@@ crashes"
 # When, in microseconds, and which program, for each crash in the person's own
 # session or of the system's own services. A program that ran on another
 # message bus was in a session of its own, such as a test desktop with no
-# screen, and another person's crashes are theirs. Only the bus is read from
-# what the program was started with, and none of it is printed.
+# screen, and another person's crashes are theirs. A program that stopped itself
+# (signal 6) where no screen was given to it had none to open on: a tool asked
+# between two sign-ins, or run by a script, never anything the person saw fail.
+# The one that makes the screen has none itself, so it always counts, and so
+# does an app that wrote over what it was started with. Only the bus and whether
+# there was a screen are read from that, and none of it is printed.
 if command -v journalctl >/dev/null 2>&1; then
     echo read
     journalctl --quiet --no-pager --since "7 days ago" -o export \
-        --output-fields=COREDUMP_EXE,COREDUMP_UID,COREDUMP_ENVIRON MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 2>/dev/null \
+        --output-fields=COREDUMP_EXE,COREDUMP_UID,COREDUMP_SIGNAL,COREDUMP_ENVIRON MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 2>/dev/null \
         | awk -v me="$(id -u)" '
-        function flush() { if (exe != "" && (uid == me || uid + 0 < 1000) && own) print at "\t" exe; exe = uid = at = ""; own = 1 }
+        function flush() {
+            if (uid == me && signal == 6 && told && !screen && exe !~ /\/kwin_wayland$/) own = 0
+            if (exe != "" && (uid == me || uid + 0 < 1000) && own) print at "\t" exe
+            exe = uid = at = signal = ""; own = 1; told = screen = 0
+        }
         BEGIN { own = 1 }
         /^__CURSOR=/ { flush(); next }
         /^__REALTIME_TIMESTAMP=/ { at = substr($0, 22); next }
         /^COREDUMP_UID=/ { uid = substr($0, 14); next }
+        /^COREDUMP_SIGNAL=/ { signal = substr($0, 17); next }
         /^COREDUMP_EXE=/ { exe = substr($0, 14); next }
+        /(^|[^A-Za-z0-9_])(PATH|HOME)=/ { told = 1 }
+        /(^|[^A-Za-z0-9_])(WAYLAND_DISPLAY|DISPLAY)=./ { screen = 1 }
         match($0, /(^|[^A-Za-z0-9_])DBUS_SESSION_BUS_ADDRESS=/) {
             bus = substr($0, RSTART + RLENGTH)
             if (bus != "" && index(bus, "unix:path=/run/user/" me "/bus") != 1 && bus !~ /^unix:path=\/run\/(flatpak|pressure-vessel)\/bus/) own = 0
@@ -118,7 +129,18 @@ if command -v journalctl >/dev/null 2>&1; then
         END { flush() }'
 fi
 echo "@@ pkgcache"
-du -sk /var/cache/pacman/pkg 2>/dev/null | cut -f1
+# Only what Free up space clears, in kilobytes, found as its own job finds it
+# (split-rock-admin, clear_pkgcache). The copy of each app in use stays, and a
+# row that counted those would still be there after everything was cleared.
+if command -v paccache >/dev/null 2>&1; then
+    installed=$(pacman -Q 2>/dev/null | tr ' ' '-')
+    for keep in -dvk1 -dvuk0; do paccache "$keep" 2>/dev/null; done \
+        | grep -oE '[^ /]+\.pkg\.tar(\.[a-z0-9]+)?' | sort -u | while IFS= read -r f; do
+        v=${f%%.pkg.tar*}
+        v=${v%-*}
+        printf '%s\n' "$installed" | grep -xF -- "$v" >/dev/null || stat -c %s "/var/cache/pacman/pkg/$f" 2>/dev/null
+    done | awk '{ n += $1 } END { printf "%d\n", n / 1024 }'
+fi
 echo "@@ kernel"
 uname -r
 # Missing only counts where kernels are installed as packages at all.

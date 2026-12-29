@@ -150,6 +150,11 @@ own services over a week.
   when there were none.
 - Another person's crashes are left out. So are those of a program on another message bus than the
   person's, such as a test desktop.
+- So are those of a person's program that stopped itself because it was started with no screen, such
+  as a display tool asked between two sign-ins. The compositor, which makes the screen, always counts.
+
+**Old copies.** The row counts what Free up space would clear, never the copy it keeps of each app in
+use, so clearing them settles the row.
 
 **Updates.** The row says how many Core counted, if that count is under two days old.
 
