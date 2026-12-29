@@ -427,11 +427,15 @@ HelperPage {
 
     // Each program the old PC had: one that can be added has a tick, the rest
     // say what to use.
+    // Another Linux's apps that Flathub doesn't have stand apart, under what
+    // the person has to do: among the ticks they look like one that won't take.
+    readonly property int byHand: card.stage !== "programs" || card.job.windows ? 0
+                                  : card.job.programs.filter(p => p.byHand === true).length
     Tile {
         visible: card.stage === "programs"
         title: card.job.windows ? "Your programs" : "Your apps"
         Repeater {
-            model: card.stage === "programs" ? card.job.programs.length : 0
+            model: card.stage === "programs" ? card.job.programs.length - card.byHand : 0
             CardRow {
                 required property int index
                 readonly property var entry: card.job.programs[index] || ({})
@@ -444,6 +448,23 @@ HelperPage {
                 detail: entry.detail || ""
                 trailing: entry.trailing || ""
                 onClicked: card.job.chooseProgram(entry.id, !entry.chosen)
+            }
+        }
+    }
+    Tile {
+        visible: card.byHand > 0
+        title: "Add these yourself"
+        Repeater {
+            model: card.byHand
+            CardRow {
+                required property int index
+                // They are the last of the list.
+                readonly property var entry: card.job.programs[card.job.programs.length - card.byHand + index] || ({})
+                objectName: "bringProgram-" + entry.id
+                icon: Icons.apps
+                tone: theme.text
+                title: entry.title || ""
+                detail: entry.detail || ""
             }
         }
     }

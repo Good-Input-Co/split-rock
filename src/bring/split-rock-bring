@@ -744,7 +744,7 @@ def linux_programs(person, docked):
     for file, name in docked.items():
         if file not in had and file[:-len(".desktop")] not in rows and not app_here(SAME_APP.get(file, file)) and not app_here(file):
             rows[file] = {"id": file, "name": name, "pinned": True, "verdict": "no", "same": False, "instead": None,
-                          "line": "It didn't come from Flathub, so add it here yourself"}
+                          "line": "Not on Flathub"}
     if not any(row["instead"] and not row["instead"]["app"] for row in rows.values()):
         return []  # nothing to pick; what the dock lacks is said once it is done
     return sorted(rows.values(), key=lambda row: (row["verdict"] == "no", not row["pinned"], row["name"].lower()))
