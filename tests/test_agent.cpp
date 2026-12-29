@@ -824,7 +824,7 @@ private Q_SLOTS:
     // Later in a talk, what answers a question about the computer is nearest it.
     void whatAnswersIsNearest()
     {
-        for (const auto &[words, tool] : {std::pair("How much battery have I got?", "core_overview"), std::pair("What did that?", "core_history")}) {
+        for (const auto &[words, tool] : {std::pair("Is the battery any good?", "core_overview"), std::pair("What did that?", "core_history")}) {
             Table t({finish("answered", QStringLiteral("Hello."))});
             t.computer.tools += {QStringLiteral("core_overview"), QStringLiteral("core_history")};
             t.computer.seen.insert(QStringLiteral("core_overview"), QJsonObject{{QStringLiteral("battery"), QStringLiteral("64%, discharging")}});
