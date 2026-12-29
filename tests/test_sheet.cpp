@@ -2385,6 +2385,8 @@ private Q_SLOTS:
             QTRY_COMPARE(find(full, QStringLiteral("healthHeading"))->property("text").toString(), QStringLiteral("All good"));
             QTRY_COMPARE(button("health-crashes"), QStringLiteral("Undo"));
             shows(QStringLiteral("healthCard"), QStringLiteral("37d-health-seen"));
+            QMetaObject::invokeMethod(find(full, QStringLiteral("health-crashes")), "clicked");
+            QTRY_COMPARE(health->attention(), 1);
         }
 
         // Protector, the Security page, read from a register of the test's
