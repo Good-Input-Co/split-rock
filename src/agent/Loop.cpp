@@ -311,12 +311,16 @@ QString aboveThePlan(const QString &words, const QString &ask, const QString &se
     static const QRegularExpression gone(QStringLiteral("\\b(is|are|it['\u2019]s|they['\u2019]re) (now |already )*(removed|gone|deleted|moved|fixed|changed|turned (on|off)|switched)\\b"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression figure(QStringLiteral("\\d+"));
     static const QRegularExpression unsure(QStringLiteral("\\AI (can['\u2019]t tell|don['\u2019]t know)\\b"));
+    // Whole ones: a 3 isn't shown because there was a 30 somewhere.
+    QSet<QString> figures;
+    for (auto each = figure.globalMatch(seen); each.hasNext();)
+        figures.insert(each.next().captured());
     for (const QString &sentence : sentencesOf(tidy(words))) {
         // "The fan is at full speed" sounds found, and nobody looked. What was
         // has a figure in it, and every one of them was shown to the model.
         bool shown = figure.match(sentence).hasMatch();
         for (auto each = figure.globalMatch(sentence); each.hasNext() && shown;)
-            shown = seen.contains(each.next().captured());
+            shown = figures.contains(each.next().captured());
         if (!shown && !unsure.match(sentence).hasMatch())
             continue;
         // "Steam opens and is annoying" is mostly what they said themselves.
@@ -422,6 +426,14 @@ double bytesOf(const QString &size)
     return m.captured(1).toDouble() * std::pow(1024.0, std::max<qsizetype>(0, units.indexOf(m.captured(2))));
 }
 
+// A name from the computer in a sentence of Core's: never long enough to be
+// one itself.
+QString shortName(const QString &name)
+{
+    const QString plain = notCore(name.simplified());
+    return plain.size() > 60 ? plain.left(57) + QStringLiteral("...") : plain;
+}
+
 // The file they keep, and what is left that takes room. said is what they
 // were told last, where the file is named.
 QString theRest(const QJsonObject &files, const QString &said)
@@ -431,13 +443,13 @@ QString theRest(const QJsonObject &files, const QString &said)
     const auto kept = std::find_if(names.cbegin(), names.cend(), [&said](const QString &name) { return said.contains(name); });
     if (kept == names.cend())
         return {};
-    const QString stays = QStringLiteral("Then %1 stays.").arg(notCore(*kept));
+    const QString stays = QStringLiteral("Then %1 stays.").arg(shortName(*kept));
     names.removeAll(*kept);
     // Less than this gives nothing back worth the looking.
     if (names.isEmpty() || bytesOf(files.value(names.first()).toString()) < 100.0 * 1024 * 1024)
         return stays + QStringLiteral(" The rest of the folder is small, so clearing it wouldn't give much room back.");
     return stays + QStringLiteral(" The next biggest is %1 at %2. If you don't need that one, you can delete it in Files.")
-        .arg(notCore(names.first()), files.value(names.first()).toString().section(QLatin1Char(','), 0, 0));
+        .arg(shortName(names.first()), files.value(names.first()).toString().section(QLatin1Char(','), 0, 0));
 }
 
 // "Did anything else change?" is in Core's own history.
@@ -463,8 +475,9 @@ QString whatElseChanged(const QString &ask, const QJsonArray &history, const QSt
     return QStringLiteral("Yes, lately:\n") + lines.mid(0, 4).join(QLatin1Char('\n')) + (more > 0 ? QStringLiteral("\nThere is more in What changed.") : QString());
 }
 
-QString listed(const QStringList &names)
+QString listed(QStringList names)
 {
+    std::transform(names.begin(), names.end(), names.begin(), shortName);
     return names.size() < 2 ? names.value(0) : names.mid(0, names.size() - 1).join(QStringLiteral(", ")) + QStringLiteral(" and ") + names.last();
 }
 
@@ -483,13 +496,13 @@ QString whatIsThere(const QString &ask, const QString &folder, const QJsonObject
         return QStringLiteral("No files are in %1.").arg(folder);
     std::stable_sort(names.begin(), names.end(), [&files](const QString &a, const QString &b) { return bytesOf(files.value(a).toString()) > bytesOf(files.value(b).toString()); });
     if (!all)
-        return QStringLiteral("%1 is the biggest file in %2, at %3.").arg(notCore(names.first()), folder, files.value(names.first()).toString().section(QLatin1Char(','), 0, 0));
+        return QStringLiteral("%1 is the biggest file in %2, at %3.").arg(shortName(names.first()), folder, files.value(names.first()).toString().section(QLatin1Char(','), 0, 0));
     if (names.size() == 1)
-        return QStringLiteral("Only %1 is in %2.").arg(notCore(names.first()), folder);
+        return QStringLiteral("Only %1 is in %2.").arg(shortName(names.first()), folder);
     if (names.size() > 10)
-        return QStringLiteral("%1 files are in %2. The biggest are %3.").arg(names.size()).arg(folder, notCore(listed(names.mid(0, 3))));
+        return QStringLiteral("%1 files are in %2. The biggest are %3.").arg(names.size()).arg(folder, listed(names.mid(0, 3)));
     names = files.keys();
-    return QStringLiteral("%1 files are in %2: %3.").arg(names.size()).arg(folder, notCore(listed(names)));
+    return QStringLiteral("%1 files are in %2: %3.").arg(names.size()).arg(folder, listed(names));
 }
 
 // What core_overview answers by itself.
@@ -1068,7 +1081,7 @@ namespace {
 // Words that may turn a plan down, or part of it.
 const QRegularExpression &against()
 {
-    static const QRegularExpression words(QStringLiteral("\\b(no|not|nope|need|keep|leave|stop|wait|instead|other)\\b|n['\u2019]t\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression words(QStringLiteral("\\b(no|not|nope|need|keep|leave|stop|wait|instead|other|nah|later|cancel|never ?mind|forget|hold on)\\b|n['\u2019]t\\b"), QRegularExpression::CaseInsensitiveOption);
     return words;
 }
 
@@ -1279,8 +1292,7 @@ void Loop::lookFirst()
             // is Core's to ask: a model asks them which one is slow.
             if (slow && !m_opens.isEmpty()) {
                 QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
-                const QString last = m_opens.last();
-                const QString all = m_opens.size() == 1 ? last : QStringLiteral("%1 and %2").arg(m_opens.mid(0, m_opens.size() - 1).join(QStringLiteral(", ")), last);
+                const QString all = m_opens.size() > 6 ? QStringLiteral("%1 and %2 more").arg(m_opens.mid(0, 5).join(QStringLiteral(", "))).arg(m_opens.size() - 5) : listed(m_opens);
                 end(QStringLiteral("asked"), m_opens.size() == 1 ? QStringLiteral("%1 opens when you sign in, and that's the likeliest reason I can see. Could you do without it then?").arg(all)
                                                                  : QStringLiteral("%1 open when you sign in, and that's the likeliest reason I can see. Is there one you could do without then?").arg(all));
                 return;
@@ -1350,7 +1362,7 @@ void Loop::lookFirst()
                 for (auto app = apps.begin(); app != apps.end(); ++app) {
                     const QJsonObject one = app->toObject();
                     if (one.value(QStringLiteral("now")) == QLatin1String("on"))
-                        m_opens.append(one.value(QStringLiteral("is")).toString(app.key()).left(60));
+                        m_opens.append(shortName(one.value(QStringLiteral("is")).toString(app.key())));
                 }
             }
             if (tool == QLatin1String("files_list")) {

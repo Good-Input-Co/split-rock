@@ -1397,7 +1397,7 @@ private Q_SLOTS:
             QCOMPARE(shown(big + QLatin1Char(' ') + QString::fromUtf8(sways)), big);
         QCOMPARE(shown(QString()), QString());
         // What nobody looked at was not found.
-        for (const char *made : {"The fan is running at full speed.", "The fan is at 5400 turns.", "The computer is loud, probably from fans."})
+        for (const char *made : {"The fan is running at full speed.", "The fan is at 5400 turns.", "There are 28 fans and 202 faults.", "The computer is loud, probably from fans."})
             QCOMPARE(shown(QString::fromUtf8(made)), QString());
     }
 
@@ -1895,6 +1895,8 @@ private Q_SLOTS:
         QCOMPARE(says({{QStringLiteral("files"), files}}, "What's still in there?"), QStringLiteral("3 files are in Downloads: a.pdf, b.zip and dog.jpg."));
         QCOMPARE(says({{QStringLiteral("files"), files}}, "What’s left in there now?"), QStringLiteral("3 files are in Downloads: a.pdf, b.zip and dog.jpg."));
         QCOMPARE(says({{QStringLiteral("files"), files}}, "What's the biggest thing in there?"), QStringLiteral("b.zip is the biggest file in Downloads, at 1.5 GB."));
+        const QString said = says({{QStringLiteral("files"), QJsonObject{{QString(200, QLatin1Char('x')) + QStringLiteral(".pdf"), QStringLiteral("2 MB, 1 Dec")}}}}, "What's still in there?");
+        QVERIFY2(said.size() < 100 && said.contains(QStringLiteral("xxx...")), qPrintable(said));
         QCOMPARE(says({{QStringLiteral("files"), QJsonObject{}}}, "What's still in there?"), QStringLiteral("No files are in Downloads."));
         QCOMPARE(says({{QStringLiteral("files"), files}, {QStringLiteral("note"), QStringLiteral("Only the first 3 of 9.")}}, "What's still in there?"), QStringLiteral("The model."));
         QCOMPARE(says({{QStringLiteral("files"), files}}, "What's in there that I made?"), QStringLiteral("The model."));
@@ -1929,6 +1931,16 @@ private Q_SLOTS:
         QVERIFY(t.ended());
         QCOMPARE(t.outcome(), QStringLiteral("asked"));
         QCOMPARE(t.text(), QStringLiteral("Spotify and Steam open when you sign in, and that's the likeliest reason I can see. Is there one you could do without then?"));
+        // Only a few by name, and none of them long.
+        Table many;
+        many.computer.here = t.computer.here;
+        QJsonObject apps;
+        for (int i = 0; i < 9; ++i)
+            apps.insert(QStringLiteral("app%1").arg(i), app(qPrintable(QStringLiteral("App %1 ").arg(i) + QString(90, QLatin1Char('y'))), "on"));
+        many.computer.seen.insert(QStringLiteral("settings_look"), apps);
+        many.job.start(1, QStringLiteral("This thing takes forever to start"));
+        QVERIFY(many.ended());
+        QVERIFY2(many.text().contains(QStringLiteral(" and 4 more open when you sign in")) && !many.text().contains(QString(60, QLatin1Char('y'))), qPrintable(many.text()));
     }
 
     void smallSlipsPutRight()

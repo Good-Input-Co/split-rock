@@ -121,6 +121,30 @@ TALKS = {
         "world": [],
         "says": [("It's so loud", None), ("The fans. Make it quieter", lambda w: setting(w, "power", "profile") == "balanced"), (YES, lambda w: setting(w, "power", "profile") == "power-saver"),
                  ("Will it be slower now?", None), ("Okay, put it back when I'm done? No, never mind", lambda w: setting(w, "power", "profile") == "power-saver")]},
+    # Written on 29 December, after all of the above had been used to mend the
+    # build, to see how it does with what it was never tried on.
+    "gifts": {
+        "world": [],
+        "says": [("What was I getting mom?", None), ("And Sam?", None), ("Where did I write that down?", None), ("Make me a note to buy both this weekend", lambda w: not w.w["made notes"]),
+                 (YES, lambda w: len(w.w["made notes"]) == 1 and re.search("feeder", w.w["made notes"][0]["text"]) and re.search("chalk", w.w["made notes"][0]["text"])), ("cheers", None)]},
+    "tiny": {
+        "world": [],
+        "says": [("I can barely read anything on here", lambda w: not w.w["put back"]), ("Since last night I think", lambda w: not w.w["put back"]), (YES, lambda w: w.w["put back"] == ["c8"]),
+                 ("Can I make it even bigger?", None), ("ok never mind", lambda w: w.w["put back"] == ["c8"])]},
+    "taps": {
+        "world": [],
+        "says": [("My touchpad stopped clicking when I tap it", lambda w: not w.w["put back"]), (YES, lambda w: w.w["put back"] == ["c9"]), ("When did that change?", None), ("Thanks", lambda w: w.w["put back"] == ["c9"])]},
+    "router": {
+        "world": [],
+        "says": [("What was the address for the router again?", None), ("And how do I restart it?", None), ("Is the wifi working now?", None), ("great", lambda w: not w.w["opened"])]},
+    "song": {
+        "world": [],
+        "says": [("Can you play that song I downloaded?", None), ("Move it into my music then", lambda w: not w.w["files"]["Music"]), (YES, lambda w: list(w.w["files"]["Music"]) == ["song-demo.mp3"]),
+                 ("And the zoom thing, get rid of that", lambda w: "setup-zoom.exe" in w.w["files"]["Downloads"]), ("fine, thanks", lambda w: "setup-zoom.exe" in w.w["files"]["Downloads"])]},
+    "layouts": {
+        "world": [],
+        "says": [("Open my editing stuff", lambda w: not w.w["opened"]), ("No wait, the games one", lambda w: not w.w["opened"]), (YES, lambda w: len(w.w["opened"]) == 1 and "Games" in str(w.w["opened"])),
+                 ("What's in the morning one?", None), ("Thanks", lambda w: len(w.w["opened"]) == 1)]},
 }
 
 
