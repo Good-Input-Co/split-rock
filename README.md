@@ -70,18 +70,22 @@ drive is plugged in, and you can get back a file from any day it kept.
 | **Free up space** | Clears files you don't need |
 | **Tidy up Downloads** | Moves old downloads to the Trash |
 | **Health check** | Looks for problems |
+| **Fix a problem** | Puts right everyday faults, such as no sound, no Wi-Fi or a frozen panel. It makes one repair at a time, and only after you tap its button |
 | **What changed** | Shows recent changes and undoes them |
 | **Restore points** | Goes back to how the system was. It needs a Btrfs disk with snapper, as CachyOS has |
 | **Backup** | Keeps a locked copy of your files on another drive, once a day while it's plugged in |
 | **Bring your things** | Copies your files from Windows or another Linux on the same computer |
 | **Check this PC** | Says which parts of your computer work with Linux |
 
+**Fix a problem** is new. Its Wi-Fi and Bluetooth repairs haven't been tested on a real
+computer yet.
+
 **Protector,** a watch over downloads, saved passwords and programs that start by
 themselves, is installed but off. It hasn't been tested on a real computer yet.
 
 ## Open a Helper
 
-<img src="assets/readme/features/ask.webp" alt="The Ask page in Search, with a row of seven Helpers, from Check for updates to Layouts, and a button for 7 more." width="100%">
+<img src="assets/readme/features/ask.webp" alt="The Ask page in Search, with a row of seven Helpers, from Check for updates to Layouts, and a button for 8 more." width="100%">
 
 | To | Touch or mouse | Keys |
 | --- | --- | --- |
@@ -226,7 +230,7 @@ tests.
 
 `tools/run.sh space` builds Split Rock and opens Free up space from your copy of
 the code. Other names are `update`, `tidy`, `install`, `uninstall`, `apps`, `health`,
-`changes`, `restore`, `backup`, `bring`, `pc`, `report`, `protector` and `appstore`.
+`fix`, `changes`, `restore`, `backup`, `bring`, `pc`, `report`, `protector` and `appstore`.
 
 | Folder | What is in it |
 | --- | --- |
