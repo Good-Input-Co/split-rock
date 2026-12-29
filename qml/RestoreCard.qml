@@ -62,12 +62,12 @@ HelperPage {
         if (card.working)
             return []
         const close = { name: "restoreClose", text: "Close" }, back = { name: "restoreBack", text: "Back" }
-        const restart = { name: "restoreRestart", text: "Restart now", main: true }
+        const restart = { name: "restoreRestart", text: "Restart now", main: true, restarts: true }
         const keep = { name: "restoreKeep", text: card.stage === "booted" ? "Keep this" : "Open " + card.keepName, main: true }
         switch (card.stage) {
         case "denied": return [{ name: "restoreShow", text: "Show them", main: true }, close]
         case "chosen": return card.job.steps.length > 0 ? [restart, back] : card.job.keepTool !== "" ? [keep, back] : [back, close]
-        case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: "Restart normally" }, close])
+        case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: "Restart normally", restarts: true }, close])
         case "confirmClear":
         case "confirmDelete": return [{ name: "restoreConfirmDelete", text: card.stage === "confirmClear" ? "Clear them" : "Delete it", main: true },
                                       { name: "restoreCancelDelete", text: card.stage === "confirmClear" ? "Keep them" : "Keep it" }]

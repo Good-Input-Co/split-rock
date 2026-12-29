@@ -1,0 +1,12 @@
+[Unit]
+Description=Split Rock's daily backup to another drive
+Documentation=https://github.com/Good-Input-Co/split-rock/blob/main/docs/BACKUP.md
+# Nothing to do until a backup has been set up.
+ConditionPathExists=%h/.local/share/split-rock/backup/backup.json
+
+[Service]
+Type=oneshot
+ExecStart=@SPLIT_ROCK_BACKUP_PROGRAM@ daily
+Slice=background.slice
+Nice=10
+IOSchedulingClass=idle

@@ -20,14 +20,14 @@ someone who already understands Linux is not a Split Rock feature.
 Split Rock is two things:
 
 - **The Helpers.** Small windows that each do one upkeep job: Check for
-  updates, Health check, Protector, What changed, Restore points, Your apps, Install an
-  app (or remove one), Free up space and Tidy up Downloads, Check this PC, Report a
+  updates, Health check, Protector, What changed, Restore points, Backup, Your apps,
+  Install an app (or remove one), Free up space and Tidy up Downloads, Check this PC, Report a
   problem on inputOS, and Add the app store on a computer that has none.
   A Helper looks first, says in plain words what it found and what it would
   change, and changes nothing until Pat taps its button. Its window closes
   when it is done.
 - **Core.** A background program with no window. It notices when space runs
-  low, updates have waited too long, the Health check finds a problem, a
+  low, updates or a backup have waited too long, the Health check finds a problem, a
   Windows installer lands in Downloads, or a new printer, drive, Bluetooth
   device, game controller or screen appears, and says so once, without
   nagging. Tapping what it says opens the Helper that fits.

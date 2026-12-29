@@ -420,6 +420,8 @@ QString HealthCheck::tile(const Item &item)
                                                          : QStringLiteral("The installed apps list has a problem");
     if (item.id == QLatin1String("downloads"))
         return QStringLiteral("Old downloads take %1").arg(detail.section(QStringLiteral(" take "), 1));
+    if (item.id == QLatin1String("backup"))
+        return QStringLiteral("The backup needs a look");
     if (item.id == QLatin1String("pkgcache"))
         return QStringLiteral("Old update copies take %1").arg(detail.section(QStringLiteral("take "), 1));
     return item.title;
@@ -495,6 +497,20 @@ QString HealthCheck::securitySection(const QString &state, const QDateTime &now)
     for (const QJsonValue &warning : warnings)
         section += warning.toString().simplified() + QLatin1Char('\n');
     return section;
+}
+
+QString HealthCheck::backupLook(int notice)
+{
+    return backupSection(core::judge(core::readBackup(core::backupNote()), QDateTime::currentDateTime(), core::backupLimits(notice)));
+}
+
+QString HealthCheck::backupSection(const core::BackupFact &fact)
+{
+    const QString section = QStringLiteral("@@ backup\n");
+    if (!fact.known)
+        return section;
+    return section + (fact.damaged ? QStringLiteral("bad\n") : fact.step > 0 ? QStringLiteral("warn\n") : QStringLiteral("good\n"))
+        + fact.words + QLatin1Char('\n');
 }
 
 QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDateTime &now, int notice)
@@ -808,6 +824,16 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         }
     }
 
+    // The backup to another drive. None set up, no row: a check that asks for
+    // one every time would never be all good.
+    {
+        const QStringList lines = found.value(QStringLiteral("backup"));
+        if (lines.size() >= 2)
+            items.append({QStringLiteral("backup"), QStringLiteral("Backup"), lines.at(0), lines.at(1),
+                          lines.at(0) == QLatin1String("good") ? QString() : QStringLiteral("backup"),
+                          lines.at(0) == QLatin1String("good") ? QString() : QStringLiteral("Open Backup"), {}});
+    }
+
     // Downloads that sat unopened for three months, when they take a lot. They
     // are the person's own files, so the card only opens the folder: moving
     // them to the Trash would free nothing until it is emptied, and deleting
@@ -979,9 +1005,11 @@ void HealthCheck::look(bool open)
     run(asPerson(m_lookScript), 60000, [this](int, const QString &output) {
         // The output comes back trimmed, so the battery starts on a line of
         // its own.
+        const int notice = core::noticeLevel(m_coreSettings);
         m_items = readLook(output + QLatin1Char('\n') + (m_batteryLook ? m_batteryLook() : batteryLook())
-                               + (m_securityLook ? m_securityLook() : securityLook()),
-                           QDateTime::currentDateTime(), core::noticeLevel(m_coreSettings));
+                               + (m_securityLook ? m_securityLook() : securityLook())
+                               + (m_backupLook ? m_backupLook() : backupLook(notice)),
+                           QDateTime::currentDateTime(), notice);
         m_checked = QDateTime::currentDateTime();
         m_lastAttention = attention();
         QSettings settings(Organization, Settings);

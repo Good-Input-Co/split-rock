@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app/AppInstall.h"
+#include "app/Backup.h"
 #include "app/BringOver.h"
 #include "app/HealthCheck.h"
 #include "app/PcCheck.h"
@@ -22,7 +23,8 @@ class Notebook;
 
 // Split Rock's Helpers, Core's temporary cards (src/app/Chore.h): updating the
 // computer, freeing up space, installing or removing an app, restore points,
-// the health check, Check this PC, Report a problem, what changed and tidying up Downloads. One is open at a time,
+// the health check, Check this PC, Report a problem, backing up to another drive, what
+// changed and tidying up Downloads. One is open at a time,
 // in a window of its own (qml/ActionWindow.qml).
 //
 // Each Helper writes what it is about to change in the notebook, with how to
@@ -42,6 +44,7 @@ class Helpers : public QObject
     Q_PROPERTY(QObject *report READ reportObject CONSTANT)
     Q_PROPERTY(QObject *tidy READ tidyObject CONSTANT)
     Q_PROPERTY(QObject *bring READ bringObject CONSTANT)
+    Q_PROPERTY(QObject *backup READ backupObject CONSTANT)
     // The Helper open now, by its name, or empty; and whether one is looking
     // or changing something, when no other may start.
     Q_PROPERTY(QString chore READ chore NOTIFY choreChanged)
@@ -67,6 +70,7 @@ public:
     RecentChanges *recentChanges() const { return m_recent; }
     TidyUp *tidyUp() const { return m_tidy; }
     BringOver *bringOver() const { return m_bring; }
+    Backup *backup() const { return m_backup; }
     ChangeRunner *changeRunner() const { return m_runner; }
     QObject *systemUpdateObject() const { return m_update; }
     QObject *spaceObject() const { return m_space; }
@@ -82,6 +86,7 @@ public:
     QObject *reportObject() const { return m_report; }
     QObject *tidyObject() const { return m_tidy; }
     QObject *bringObject() const { return m_bring; }
+    QObject *backupObject() const { return m_backup; }
 
     QString chore() const;
     bool choreBusy() const;
@@ -119,6 +124,7 @@ private:
     ProblemReport *m_report = nullptr;
     TidyUp *m_tidy = nullptr;
     BringOver *m_bring = nullptr;
+    Backup *m_backup = nullptr;
 };
 
 } // namespace splitrock

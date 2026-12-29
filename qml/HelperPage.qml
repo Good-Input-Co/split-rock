@@ -33,8 +33,13 @@ Item {
     property bool underShown: true
     // Shows that something is under way, under the headline.
     property bool working: false
-    // Each: name, text, and main or off where it is; the first is the main
-    // one. Tapped, acted says which.
+    // How far something has got, 0 to 1, with words under each end of it; -1
+    // for nothing under way.
+    property real share: -1
+    property string shareWords
+    property string shareEnd
+    // Each: name, text, and main, off or restarts (it restarts the computer)
+    // where it is; the first is the main one. Tapped, acted says which.
     property var buttons: []
     signal acted(string name)
     // Room kept along the top for the window's bar.
@@ -197,6 +202,13 @@ Item {
             onChildrenChanged: watch()
             onWidthChanged: later()
             Component.onCompleted: watch()
+            NoteTile {
+                objectName: "backupGoesOn"
+                visible: helpers.backup.behind && page.buttons.some(b => b.restarts === true)
+                tone: theme.warn
+                text: helpers.backup.behindWords === "Checking" ? "Backup is still checking every file. A restart stops that, and nothing is lost."
+                      : "Backup is still copying. A restart stops it, and the next backup carries on from there."
+            }
             Connections {
                 target: hero
                 function onHeightChanged() { column.later() }
@@ -270,6 +282,30 @@ Item {
                     visible: active
                     width: say.room
                     sourceComponent: page.under
+                }
+                Item {
+                    visible: page.share >= 0
+                    width: say.room
+                    height: 50
+                    Rectangle {
+                        y: 10
+                        width: parent.width
+                        height: 8
+                        radius: 4
+                        color: theme.sunk
+                        Accessible.role: Accessible.ProgressBar
+                        Accessible.name: page.shareWords
+                        Rectangle {
+                            objectName: "pageShare"
+                            width: Math.max(8, parent.width * Math.max(0, page.share))
+                            height: 8
+                            radius: 4
+                            color: theme.accent
+                            Behavior on width { NumberAnimation { duration: 300 } }
+                        }
+                    }
+                    Text { y: 25; textFormat: Text.PlainText; text: page.shareWords; color: theme.quiet; font.pixelSize: 14 }
+                    Text { y: 25; anchors.right: parent.right; textFormat: Text.PlainText; text: page.shareEnd; color: theme.quiet; font.pixelSize: 14 }
                 }
                 Item {
                     visible: page.working
