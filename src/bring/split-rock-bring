@@ -34,6 +34,8 @@ are replaced are copied aside first.
 Every answer is one line of JSON; copy also prints a line as it goes. What is
 found and what is never brought: docs/BRING.md.
 """
+import contextlib
+import ctypes
 import errno
 import hashlib
 import html
@@ -73,6 +75,10 @@ UDISKS = "udisksctl"
 
 class Refused(Exception):
     """Something the person should read, in plain words."""
+
+
+class Gone(Refused):
+    """The old drive isn't there any more, so it has to be opened again."""
 
 
 def say(**answer):
@@ -406,7 +412,8 @@ def close_drive(path):
     if ours.get("device") == path:
         if ours.get("mounted"):
             code, out, err = run(UDISKS, "unmount", "-b", ours["mounted"])
-            if code:
+            # A drive that was pulled out has nothing left to close.
+            if code and find_device(block_devices(), path):
                 raise Refused("The drive is still in use.")
         if ours.get("unlocked"):
             run(UDISKS, "lock", "-b", path)
@@ -462,7 +469,7 @@ def any_case(folder, name):
 def plain(words, otherwise, most=40):
     """A name read off a drive, as it may stand in a file's name or a line of
     settings here."""
-    words = re.sub(r"\s+", " ", re.sub(r"[/\\\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]", " ", words)).strip(" .")
+    words = re.sub(r"\s+", " ", re.sub(r"[/\\\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]", " ", words)).strip(" .")
     return words[:most].strip(" .") or otherwise
 
 
@@ -737,6 +744,26 @@ def chromium_marks(path):
         return []
 
 
+def favorite_marks(folder, deep=0):
+    """What Internet Explorer kept: a small file for each address, in folders."""
+    out = []
+    try:
+        with os.scandir(folder) as entries:
+            entries = sorted(entries, key=lambda e: e.name.lower())
+    except OSError:
+        return out
+    for entry in entries:
+        if entry.is_dir(follow_symlinks=False) and deep < 20:
+            inner = favorite_marks(entry.path, deep + 1)
+            if inner:
+                out.append((entry.name, None, inner))
+        elif entry.name.lower().endswith(".url") and entry.is_file(follow_symlinks=False):
+            address = re.search(r"^URL=(https?://\S+)", read_text(entry.path, 1 << 16), re.M | re.I)
+            if address:
+                out.append((entry.name[:-4], address.group(1), []))
+    return out
+
+
 def rows(path, question):
     """Asks a database on the old system, through a copy with its newest
     changes, since only a copy may be written to."""
@@ -834,6 +861,7 @@ def made_items(person, folder):
     base = below(data, "Roaming", "Mozilla", "Firefox", "Profiles")
     marks("Firefox", sorted(filter(None, (below(base, name, "places.sqlite") for name in folders(base)))) if base else [],
           firefox_marks)
+    marks("Internet Explorer", list(filter(None, [below(person["path"], "Favorites")])), favorite_marks)
     plum = below(data, "Local", "Packages", "Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe", "LocalState", "plum.sqlite")
     for n, (text,) in enumerate(rows(plum, "SELECT Text FROM Note ORDER BY rowid")):
         if sticky_words(text):
@@ -915,21 +943,28 @@ def own_items(person, made):
         items[-1]["loose"] = True
 
     if person["kind"] == "windows":
-        clouds = [n for n in folders(path) if n.lower() == "onedrive" or n.lower().startswith("onedrive - ")]
+        online, renamed = clouds(path), renamed_folders(path)
         for key, title in titles.items():
             add(key, title, any_case(path, title), here[key])
-            for n, cloud in enumerate(clouds):
+            for n, cloud in enumerate(online):
                 add("{}-onedrive{}".format(key, n or ""), title + " in OneDrive",
                     any_case(os.path.join(path, cloud), title), here[key])
-        for n, cloud in enumerate(clouds):
+        for n, cloud in enumerate(online):
+            if any(True for _ in loose_files(os.path.join(path, cloud))):
+                add("loose-onedrive{}".format(n or ""), "Files outside any folder in OneDrive", os.path.join(path, cloud),
+                    os.path.join(HOME, "OneDrive"), "loose")
+                items[-1]["loose"] = True
             for name in folders(os.path.join(path, cloud)):
                 if name.lower() not in {t.lower() for t in titles.values()} and not name.startswith("."):
-                    add("onedrive{}/{}".format(n or "", name), name + " in OneDrive",
-                        os.path.join(path, cloud, name), os.path.join(HOME, "OneDrive", name), "other")
+                    key = renamed.get((cloud + "/" + name).lower())
+                    add("onedrive{}/{}".format(n or "", name), name + " in OneDrive", os.path.join(path, cloud, name),
+                        here[key] if key else os.path.join(HOME, "OneDrive", name), "folder" if key else "other")
         for name in folders(path):
-            if name.lower() not in SKIP_WINDOWS and not name.startswith(".") and name not in clouds \
+            if name.lower() not in SKIP_WINDOWS and not name.startswith(".") and name not in online \
                     and name.lower() not in {t.lower() for t in titles.values()}:
-                add("folder/" + name, name, os.path.join(path, name), os.path.join(HOME, name), "other")
+                key = renamed.get(name.lower())
+                add("folder/" + name, name, os.path.join(path, name), here[key] if key else os.path.join(HOME, name),
+                    "folder" if key else "other")
         add("fonts", "Fonts you added", below(path, "AppData", "Local", "Microsoft", "Windows", "Fonts"),
             os.path.join(DATA, "fonts", "From Windows"), "other")
         return items + made_items(person, made)
@@ -1408,6 +1443,15 @@ def stays(person, root):
     def has(*places):
         return any(below(path, *p.split("/")) if windows else inside(path, p) for p in places)
     system = person["system"]
+    away = moved_away(person) if windows else []
+    if away:
+        say_of("{}, kept somewhere else".format(in_words([title for title, _ in away])),
+               "Windows had {} at {}, not on this drive. Copy what you need from there in Files.".format(
+                   "it" if len(away) == 1 else "them", in_words([to for _, to in away])))
+    behind = left_behind(person) if windows else []
+    if behind:
+        say_of(in_words(behind[:3] + ["{} more".format(len(behind) - 3)] if len(behind) > 4 else behind),
+               "What's in {} stays on the old drive. Copy what you need from there in Files.".format("it" if len(behind) == 1 else "them"))
     browsers = list(dict.fromkeys(title for title, _ in browser_homes(person)))
     if browsers:
         main = default_browser(person)
@@ -1434,6 +1478,36 @@ def stays(person, root):
         say_of("Virtual machines and containers", "They stay where they are.")
     say_of("Programs' own settings", "Each one starts fresh, and asks you to sign in again." if windows else
            "Each one starts fresh, and asks you to sign in again. So does anything else in hidden folders, such as terminal settings and scripts.")
+    return out
+
+
+# Where Windows writes down which folder each of these is.
+SHELL_FOLDERS = (("Desktop", "Desktop"), ("Documents", "Personal"), ("Downloads", "{374DE290-123F-4565-9164-39C4925E467B}"),
+                 ("Pictures", "My Pictures"), ("Music", "My Music"), ("Videos", "My Video"))
+
+
+def moved_away(person):
+    """(title, where) of each usual folder the person had Windows keep on
+    another drive, or on another computer."""
+    settings, out = Registry(below(person["path"], "NTUSER.DAT")), []
+    for title, name in SHELL_FOLDERS:
+        to = settings.words(r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", name)
+        # The drive a Windows started from is always its own C:.
+        if re.match(r"[abd-z]:|\\\\", to, re.I):
+            out.append((title, plain(to.replace("\\", "\u29f5"), "another drive", 80).replace("\u29f5", "\\")))
+    return out
+
+
+def renamed_folders(home):
+    """{the folder inside the home, in small letters: which usual one it is}:
+    where OneDrive keeps them it names them in Windows' own language, so a
+    German's Documents is OneDrive/Dokumente."""
+    settings, out = Registry(below(home, "NTUSER.DAT")), {}
+    for title, name in SHELL_FOLDERS:
+        to = settings.words(r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", name)
+        inside = re.fullmatch(r"(?:%USERPROFILE%|C:\\Users\\[^\\]+)\\(.+?)\\?", to, re.I)
+        if inside:
+            out.setdefault(inside[1].replace("\\", "/").lower(), title.lower())
     return out
 
 
@@ -1474,6 +1548,9 @@ def walk(source):
                 continue
             if stat.S_ISDIR(info.st_mode):
                 inner.append(name)
+            elif HALF.fullmatch(entry.name):
+                # What a bring over there was cut off in.
+                continue
             yield entry.path, name, info
         waiting += reversed(inner)
 
@@ -1482,6 +1559,9 @@ def walk(source):
 WINDOWS_OWN = {"windows", "program files", "program files (x86)", "programdata", "users", "perflogs", "recovery",
                "system volume information", "config.msi", "msocache", "documents and settings", "intel", "amd", "nvidia",
                "boot", "esd", "onedrivetemp"}
+WINDOWS_OWN_FILES = {"pagefile.sys", "hiberfil.sys", "swapfile.sys", "dumpstack.log", "dumpstack.log.tmp", "bootmgr", "bootnxt",
+                     "bootsect.bak", "boottel.dat", "autoexec.bat", "config.sys", "io.sys", "msdos.sys", "boot.ini", "ntldr",
+                     "ntdetect.com", "autorun.inf"}
 
 
 LINUX_OWN = {"bin", "boot", "dev", "efi", "etc", "home", "lib", "lib32", "lib64", "lost+found", "media", "mnt", "nix", "opt", "proc", "root",
@@ -1550,8 +1630,42 @@ def apart(person):
     settings and data."""
     if person["kind"] == "saved":
         return []
-    skipped = SKIP_WINDOWS - {"onedrive"} if person["kind"] == "windows" else {"snap"}
-    return [n for n in folders(person["path"]) if n.startswith(".") or n.lower() in skipped]
+    if person["kind"] != "windows":
+        return [n for n in folders(person["path"]) if n.startswith(".") or n == "snap"]
+    skipped = SKIP_WINDOWS - {"onedrive"}
+    # Windows shows a name that starts with a dot like any other.
+    return [n for n in folders(person["path"]) if n.startswith(".") or n.lower() in skipped] + dotted_files(person["path"]) \
+        + [os.path.join(cloud, n) for cloud in clouds(person["path"])
+           for n in [f for f in folders(os.path.join(person["path"], cloud)) if f.startswith(".")] + dotted_files(os.path.join(person["path"], cloud))]
+
+
+def left_behind(person):
+    """What of apart() holds something of the person's that nothing else says:
+    not programs' data, what Windows makes in every home, or what is offered
+    or comes another way."""
+    out = []
+    for name in apart(person):
+        own = os.path.basename(name)
+        if own.lower() in ("appdata", ".ssh", ".gnupg", ".gitconfig") or re.fullmatch(r"\.[0-9a-f-]{36}", own, re.I):
+            continue
+        path = os.path.join(person["path"], name)
+        if os.path.isfile(path) or any(info is None or stat.S_ISREG(info.st_mode) and not rel.lower().endswith(
+                (".lnk", ".url", ".library-ms", ".search-ms", ".searchconnector-ms")) for _, rel, info in walk(path)):
+            out.append(name)
+    return out
+
+
+def dotted_files(folder):
+    try:
+        with os.scandir(folder) as entries:
+            return sorted(e.name for e in entries if e.name.startswith(".") and e.name.lower() not in LEAVE and e.is_file(follow_symlinks=False))
+    except OSError:
+        return []
+
+
+def clouds(home):
+    """Each OneDrive kept in a Windows home, their own and a workplace's."""
+    return [n for n in folders(home) if n.lower() == "onedrive" or n.lower().startswith("onedrive - ")]
 
 
 def elsewhere(root):
@@ -1564,18 +1678,45 @@ def elsewhere(root):
         return sorted(set(found))
     found = [n for n in folders(root) if n.lower() not in WINDOWS_OWN and not n.startswith(("$", "."))]
     public = any_case(any_case(root, "Users"), "Public")
+    try:
+        with os.scandir(root) as entries:
+            found += sorted(e.name for e in entries if not e.name.startswith(("$", ".", "~$")) and e.is_file(follow_symlinks=False)
+                            and e.name.lower() not in WINDOWS_OWN_FILES | LEAVE)
+    except OSError:
+        pass
     if public and any(info and stat.S_ISREG(info.st_mode) and not rel.lower().endswith(".lnk") for _, rel, info in walk(public)):
         found.append("Users/Public")
     return found
 
 
-def only_online(info, kind):
-    """A OneDrive file whose words were never downloaded to the PC."""
-    return kind == "windows" and info.st_size > 4096 and info.st_blocks == 0
+def only_online(path, info, kind):
+    """A OneDrive file whose words were never downloaded to the PC. It takes no
+    room there, and reads as nothing; a file Windows packed small may take none
+    by its own count either, but has something in it."""
+    if kind != "windows" or info.st_size <= 4096 or info.st_blocks:
+        return False
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as file:
+            return not file.read(1 << 16).strip(b"\0")
+    except OSError as error:
+        return error.errno != errno.EOPNOTSUPP
+
+
+def here_already(item, rel, info):
+    """How much of a file is here by the look of it, as after a bring that was
+    cut short: it needs no more room."""
+    if item.get("kind") == "app":
+        return 0
+    try:
+        there = os.lstat(os.path.join(item["to"], *map(fitted, rel.split("/"))))
+    except OSError:
+        return 0
+    return info.st_size if stat.S_ISREG(there.st_mode) and there.st_size == info.st_size and there.st_mtime_ns == info.st_mtime_ns else 0
 
 
 def measure(item, kind):
-    size = count = online = unread = projects = 0
+    size = count = online = unread = projects = same = 0
     big = {"files": [], "size": 0}
     kind = "" if item.get("made") else kind
     for path, rel, info in walk_item(item):
@@ -1584,15 +1725,16 @@ def measure(item, kind):
         elif stat.S_ISDIR(info.st_mode):
             projects += os.path.basename(rel) == ".git"
         elif stat.S_ISREG(info.st_mode):
-            if only_online(info, kind):
+            if only_online(path, info, kind):
                 online += 1
             else:
                 size += info.st_size
                 count += 1
+                same += here_already(item, rel, info)
                 if info.st_size > FAT_LIMIT:
                     big["files"].append(os.path.basename(rel))
                     big["size"] += info.st_size
-    return {"size": size, "files": count, "online": online, "unread": unread, "projects": projects, "big": big}
+    return {"size": size, "files": count, "online": online, "unread": unread, "projects": projects, "big": big, "same": same}
 
 
 def look(root):
@@ -1681,34 +1823,196 @@ def same_file(one, two, a, b):
                 return True
 
 
+GONE = "The old drive went away. What was copied so far is kept. Connect it and start again, and it carries on from here."
+BLOCKS = "/sys/class/block"
+
+
+class Drive:
+    """The disks an open folder is on, to tell a drive that was pulled out
+    from one that is only damaged in places."""
+
+    def __init__(self, root):
+        self.root, self.disks, self.faults = root, {}, 0
+        source, longest = "", -1
+        for line in read_text("/proc/self/mountinfo").split("\n"):
+            before, _, after = line.partition(" - ")
+            words_of = before.split(" ")
+            if len(words_of) < 5 or not after:
+                continue
+            at = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), words_of[4]).encode("latin-1", "replace").decode("utf-8", "replace")
+            if len(at) >= longest and (root + "/").startswith(at.rstrip("/") + "/"):
+                source, longest = after.split(" ")[1], len(at)
+        self.add(os.path.basename(os.path.realpath(source)) if source.startswith("/dev/") else "")
+
+    def add(self, name):
+        """The disk itself, and each one a locked or joined drive is made of."""
+        number = self.number(name) if name else None
+        if number is None or name in self.disks:
+            return
+        self.disks[name] = number
+        for under in folders_or_links(os.path.join(BLOCKS, name, "slaves")):
+            self.add(under)
+
+    def number(self, name):
+        try:
+            return os.stat(os.path.join(BLOCKS, name)).st_ino
+        except OSError:
+            return None
+
+    def gone(self):
+        if any(self.number(name) != number for name, number in self.disks.items()):
+            return True
+        try:
+            return not os.listdir(self.root)
+        except OSError:
+            return True
+
+    def check(self):
+        """Called when something couldn't be read. A drive just pulled out
+        takes a moment to be known as gone."""
+        self.faults += 1
+        if not self.gone() and self.faults <= 20:
+            time.sleep(0.3)
+        if self.gone():
+            raise Gone(GONE)
+
+
+def still_there(root):
+    drive = Drive(root)
+    if drive.gone():
+        raise Gone("The old drive isn't connected any more. Connect it and start again.")
+    return drive
+
+
+def folders_or_links(path):
+    try:
+        return sorted(os.listdir(path))
+    except OSError:
+        return []
+
+
+HALF = re.compile(r"\.[0-9a-f]{16}" + re.escape(PART))
+FULL = {errno.ENOSPC, errno.EDQUOT}
+FULL_WORDS = "This computer ran out of room. What was copied so far is kept."
+
+
+def on_the_drive(places):
+    """Waits until everything written is on the drives these folders are on."""
+    done, libc = set(), ctypes.CDLL(None, use_errno=True)
+    for place in places:
+        fd = os.open(place, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            device = os.fstat(fd).st_dev
+            if device not in done and libc.syncfs(fd):
+                raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+            done.add(device)
+        finally:
+            os.close(fd)
+
+
+DAMAGED = "the old drive couldn't read it, and may be damaged there"
+
+
+def unread(person):
+    """Why a name on the old drive has no details. Windows' files open for
+    anyone here, so there it is the drive."""
+    return OSError(errno.EIO, DAMAGED) if person["kind"] == "windows" else PermissionError(errno.EACCES, "it can't be read from your account")
+
+
+def why_not(error):
+    return {errno.EIO: DAMAGED, errno.ENAMETOOLONG: "it's inside too many folders to be reached",
+            errno.EOPNOTSUPP: "only Windows can open it, since it's encrypted or packed there. Copy it to a USB drive from Windows"}.get(error.errno) \
+        or error.strerror or str(error)
+
+
 def beside(name, system, n):
     system = plain(system, "your old system")
     stem, dot, end = name.rpartition(".")
     if not stem or len(end) > 8 or " " in end:
         stem, dot, end = name, "", ""
-    return "{} (from {}{}){}{}".format(stem, system, " %d" % n if n > 1 else "", dot, end)
+    mark = " (from {}{}){}{}".format(system, " %d" % n if n > 1 else "", dot, end)
+    return (stem if len(os.fsencode(stem + mark)) <= NAME_LIMIT else cut(stem, 230 - len(os.fsencode(mark)))) + mark
+
+
+# The longest name a file here can have, in bytes. Windows counts letters
+# instead, so a long name in most alphabets is too long here.
+NAME_LIMIT = 255
+
+
+def cut(words, most):
+    return os.fsencode(words)[:most].decode("utf-8", "ignore").rstrip()
+
+
+def fitted(name, most=NAME_LIMIT):
+    """The name, made shorter if it is too long to be one here: its start, a
+    mark of its own so that two never become one, and what kind of file it is."""
+    if len(os.fsencode(name)) <= most:
+        return name
+    stem, dot, end = name.rpartition(".")
+    if not stem or len(os.fsencode(end)) > 20 or " " in end:
+        stem, dot, end = name, "", ""
+    tail = "\u2026 {}{}{}".format(hashlib.sha256(os.fsencode(name)).hexdigest()[:6], dot, end)
+    # Short of the limit, so there is room for the Trash's own ending.
+    return cut(stem, min(most, 230) - len(os.fsencode(tail))) + tail
 
 
 class Copy:
     """One bring's copying. Never replaces: a file already here and the same
     is left, one that differs is put beside it. Run again, it carries on."""
 
-    def __init__(self, person, record, total):
+    def __init__(self, person, record, total, drive):
         self.person, self.system = person, person["system"]
         self.record = open(os.path.join(record, "files.jsonl"), "a", encoding="utf-8", errors="surrogateescape", buffering=1)
+        self.aside = os.path.join(record, "room")
+        with open(self.aside, "wb") as aside:
+            os.posix_fallocate(aside.fileno(), 0, 16 * 1024 ** 2)
         self.total, self.done, self.told = total, 0, 0.0
         self.copied = self.already = self.renamed = 0
         self.first_beside = self.title = ""
-        self.left = []
+        self.left, self.shortened, self.drive = [], [], drive
         self.part, self.private = None, False
+        self.held, self.held_size, self.held_since = {}, 0, time.monotonic()
+        self.swept, self.made = set(), set()
 
     def note(self, **line):
-        self.record.write(json.dumps(line, ensure_ascii=False) + "\n")
+        try:
+            self.record.write(json.dumps(line, ensure_ascii=False) + "\n")
+        except OSError as error:
+            # The room kept aside for this. What was written waits, and goes
+            # out now.
+            if error.errno not in FULL or not self.make_room():
+                raise
+            self.record.flush()
+
+    def make_room(self):
+        """Gives up what was set aside, so a full drive still gets a record of
+        what came: Undo and the lists need it."""
+        try:
+            os.unlink(self.aside)
+            on_the_drive([os.path.dirname(self.aside)])
+            return True
+        except OSError:
+            return False
 
     def tell(self, now, force=False):
         if force or time.monotonic() - self.told > 0.25:
             self.told = time.monotonic()
             say(done=self.done, total=self.total, now=now, item=self.title)
+
+    def sweep(self, folder):
+        """Takes away what a bring cut off by a power cut left half made in a
+        folder. Its record may have been lost with it."""
+        if folder in self.swept:
+            return
+        self.swept.add(folder)
+        try:
+            with os.scandir(folder) as entries:
+                halves = [e.path for e in entries if HALF.fullmatch(e.name) and e.is_file(follow_symlinks=False)]
+            for path in halves:
+                if path not in {part for part, _, _, _ in self.held.values()}:
+                    os.unlink(path)
+        except OSError:
+            pass
 
     def folder(self, path, info=None):
         if self.private:
@@ -1722,6 +2026,7 @@ class Copy:
         for new in reversed(missing):
             os.mkdir(new, 0o755 if info is None else (stat.S_IMODE(info.st_mode) & 0o777) | 0o700)
             self.note(folder=new)
+            self.made.add(new)
 
     def place(self, source, target, info):
         """Where a file goes; None when the same one is already here."""
@@ -1729,6 +2034,13 @@ class Copy:
         n = 0
         while True:
             path = os.path.join(folder, beside(name, self.system, n) if n else name)
+            if path in self.held:
+                if same_file(source, self.held[path][0], info, os.lstat(self.held[path][0])):
+                    # Only once that one has its name is this one here too.
+                    self.settle()
+                    continue
+                n += 1
+                continue
             try:
                 there = os.lstat(path)
             except FileNotFoundError:
@@ -1738,6 +2050,7 @@ class Copy:
             n += 1
 
     def one(self, source, target, info):
+        self.sweep(os.path.dirname(target))
         path = self.place(source, target, info)
         if path is None:
             self.already += 1
@@ -1775,25 +2088,63 @@ class Copy:
             if self.private:
                 os.chmod(self.part, 0o600)
             os.utime(self.part, ns=(info.st_atime_ns, info.st_mtime_ns))
-            # link() never replaces, if something took the name meanwhile.
-            try:
-                os.link(self.part, path)
-                os.unlink(self.part)
-            except FileExistsError:
-                raise OSError("a file took its name while copying")
-            except OSError:
-                if os.path.lexists(path):
-                    raise
-                os.rename(self.part, path)
         except OSError:
             self.drop()
             raise
+        self.held[path] = (self.part, source, info, os.path.basename(path) != os.path.basename(target))
         self.part = None
-        self.copied += 1
-        if os.path.basename(path) != os.path.basename(target):
-            self.renamed += 1
-            self.first_beside = self.first_beside or os.path.basename(path)
-        self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
+        self.held_size += info.st_size
+        if self.held_size > 1 << 28 or len(self.held) >= 500 or time.monotonic() - self.held_since > 2:
+            self.settle()
+
+    def settle(self):
+        """Gives files their names once every word of them is on the drive: a
+        name comes before what is in it otherwise, and a power cut then leaves
+        an empty file that looks like the real one. Many at a time, since
+        waiting for the drive is slow."""
+        try:
+            on_the_drive({os.path.dirname(path) for path in self.held})
+        except OSError as error:
+            # Which of them are whole can't be told now, so none gets its name.
+            for part, _, _, _ in self.held.values():
+                try:
+                    os.unlink(part)
+                except OSError:
+                    pass
+            self.held, self.held_size = {}, 0
+            raise Refused(FULL_WORDS if error.errno in FULL else
+                          "This computer's own drive couldn't take what came: {}. Check it, then start again.".format(error.strerror))
+        for path, (part, source, info, other) in list(self.held.items()):
+            try:
+                # link() never replaces, if something took the name meanwhile.
+                try:
+                    os.link(part, path)
+                    os.unlink(part)
+                except FileExistsError:
+                    if not os.path.samefile(part, path):
+                        raise OSError("a file took its name while copying")
+                    os.unlink(part)
+                except OSError:
+                    if os.path.lexists(path):
+                        raise
+                    os.rename(part, path)
+            except OSError as error:
+                self.left.append((source, why_not(error)))
+                try:
+                    os.unlink(part)
+                except OSError:
+                    pass
+                del self.held[path]
+                continue
+            # A drive may not hold every time there is: what it kept is what
+            # Undo goes by.
+            self.noted(path)
+            del self.held[path]
+            self.copied += 1
+            if other:
+                self.renamed += 1
+                self.first_beside = self.first_beside or os.path.basename(path)
+        self.held_size, self.held_since = 0, time.monotonic()
 
     def plain_words(self, path, rel, target, info):
         """Copies only what KEY_WORDS keeps of a settings file, and says so."""
@@ -1814,12 +2165,13 @@ class Copy:
         self.note(file=path, size=info.st_size, mtime=info.st_mtime_ns)
 
     def drop(self):
-        if self.part:
+        # Stopped just as it was finished, it is held whole.
+        if self.part and self.part not in {part for part, _, _, _ in self.held.values()}:
             try:
                 os.unlink(self.part)
             except OSError:
                 pass
-            self.part = None
+        self.part = None
 
     def link(self, source, rel, target, to=None):
         """A link that stays within what comes is made again; others aren't.
@@ -1836,7 +2188,7 @@ class Copy:
         try:
             os.symlink(to, target)
         except OSError as error:
-            self.left.append((source, error.strerror or str(error)))
+            self.left.append((source, why_not(error)))
             return
         self.note(link=target, to=to)
 
@@ -1853,13 +2205,17 @@ class Copy:
             for old, new in moved.items():
                 if rel.startswith(old + "/"):
                     target = new + rel[len(old):]
-            target = os.path.join(item["to"], target)
+            target = os.path.join(item["to"], *map(fitted, target.split("/")))
+            if rel and fitted(os.path.basename(rel)) != os.path.basename(rel):
+                self.shortened.append((path, fitted(os.path.basename(rel))))
             try:
                 if info is None:
-                    raise PermissionError(13, "it can't be read from your account")
+                    raise unread(self.person)
                 if stat.S_ISDIR(info.st_mode):
                     # A project kept with git is one thing: its history isn't
                     # mixed with another's.
+                    if os.path.lexists(os.path.join(path, ".git")):
+                        self.settle()
                     if os.path.lexists(os.path.join(path, ".git")) and os.path.isdir(target) \
                             and projects.get(path) != target and os.listdir(target):
                         n = 1
@@ -1882,19 +2238,27 @@ class Copy:
                     else:
                         self.link(path, rel, target)
                 elif stat.S_ISREG(info.st_mode):
-                    if not item.get("made") and only_online(info, self.person["kind"]):
+                    if not item.get("made") and only_online(path, info, self.person["kind"]):
                         self.left.append((path, "only in OneDrive, not on the PC"))
                     elif item["id"] == "app/keys" and rel in KEY_WORDS:
                         self.plain_words(path, rel, target, info)
                     else:
                         self.one(path, target, info)
             except OSError as error:
-                if error.errno == 28:
-                    raise Refused("This computer ran out of room. What was copied so far is kept.")
-                self.left.append((path, error.strerror or str(error)))
+                if error.errno in FULL:
+                    raise Refused(FULL_WORDS)
+                self.drive.check()
+                self.left.append((path, why_not(error)))
         for rel, to in saved_links(item) if "listed" in item and item["id"] != "app/keys" else ():
             self.link(os.path.join(source, rel), rel, os.path.join(item["to"], rel), to)
-
+        self.settle()
+        # A folder made here is as old as it was there, not as new as its copy.
+        for target, info in reversed(times):
+            if target in self.made:
+                try:
+                    os.utime(target, ns=(info.st_atime_ns, info.st_mtime_ns))
+                except OSError:
+                    pass
 
     def profiles(self, item, projects):
         """A browser's or mail program's profiles, each put beside those here
@@ -1903,7 +2267,8 @@ class Copy:
         home, whose = OUTPUT if opened == "output" else profile_home(opened), "profiles.json" if "output" in item["id"] else "profiles.ini"
         for path, rel, info in walk_saved(item) if "listed" in item else walk_item(item):
             if info is None:
-                self.left.append((path, "it can't be read from your account"))
+                self.drive.check()
+                self.left.append((path, unread(self.person).strerror))
             elif stat.S_ISDIR(info.st_mode):
                 there.add(rel)
                 inner.append((path, rel, info))
@@ -1952,9 +2317,10 @@ class Copy:
                     else:
                         self.one(path, os.path.join(target, rel), info)
                 except OSError as error:
-                    if error.errno == 28:
-                        raise Refused("This computer ran out of room. What was copied so far is kept.")
-                    self.left.append((path, error.strerror or str(error)))
+                    if error.errno in FULL:
+                        raise Refused(FULL_WORDS)
+                    self.drive.check()
+                    self.left.append((path, why_not(error)))
             # One that says which program last ran it is left alone by any
             # other, and a new, empty one opens instead. Its version stays, so
             # an older program here still says that it is too old.
@@ -1963,6 +2329,8 @@ class Copy:
             write_text(compat, "[Compatibility]\n" + ("LastVersion={}\n".format(version) if version else ""))
             self.noted(compat)
             places.append((os.path.relpath(target, home), name))
+        # All of it is here before a list names it.
+        self.settle()
         if opened == "output":
             self.note(profiles=home, opens=opened, ours=[p for p, _ in places])
             name_in_output(home, places, listed, self.system)
@@ -1994,6 +2362,7 @@ def copy(root, who, wanted):
 
 
 def copy_with(root, who, wanted, made):
+    drive = still_there(root)
     person = person_of(root, who)
     items = items_of(person, made)
     unknown = [w for w in wanted if w not in [i["id"] for i in items]]
@@ -2011,11 +2380,17 @@ def copy_with(root, who, wanted, made):
             OWN.update(n for n in folders(item["from"]) if flathub_part(n))
         if item["id"] == "app/keys" and key_part(".gnupg"):
             OWN.add(".gnupg")
-    total = sum(measure(i, person["kind"])["size"] for i in chosen)
-    if total > free_room():
-        raise Refused("Not enough room: this needs {}, and {} can be used here.".format(words(total), words(free_room())))
     clear_parts()
+    sizes = [measure(i, person["kind"]) for i in chosen]
+    total = sum(n["size"] for n in sizes)
+    needed = total - sum(n["same"] for n in sizes)
+    if needed > free_room():
+        raise Refused("Not enough room: this needs {}, and {} can be used here.".format(words(needed), words(free_room())))
     ident, record = new_bring(person["system"])
+    about = {"kind": "files", "system": person["system"], "items": [i["title"] for i in chosen],
+             "save": the_save(person) if person["kind"] == "saved" else None}
+    # Now, so that what came before a power cut can be taken back out too.
+    write_text(os.path.join(record, "about.json"), json.dumps(about))
     projects = projects_kept()
     if OWN:
         projects[UNFINISHED] = sorted(OWN)
@@ -2023,14 +2398,16 @@ def copy_with(root, who, wanted, made):
     # Remembered by the system and person, not by where the drive opened.
     key = lambda p: "{}/{}:{}".format(person["system"], who, os.path.relpath(p, person["path"]))
     known = Projects(projects, key)
-    work = Copy(person, record, total)
+    work = Copy(person, record, total, drive)
 
     def stop(*_):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)
-    problem = ""
+    problem, gone = "", False
     try:
         for item in chosen:
+            if drive.gone():
+                raise Gone(GONE)
             work.item(item, known)
             mine = {"app/flathub": {n for n in OWN if n != ".gnupg"}, "app/keys": {".gnupg"}}.get(item["id"])
             if mine and projects.get(UNFINISHED):
@@ -2038,27 +2415,37 @@ def copy_with(root, who, wanted, made):
         # Too late to stop: only the record is left to write.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     except Refused as why:
-        problem = str(why)
+        problem, gone = str(why), isinstance(why, Gone)
     except KeyboardInterrupt:
         problem = "Stopped. What was copied so far is kept, and starting again carries on from here."
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         work.drop()
+        work.make_room()
+        # What was copied whole is kept, also when it was stopped, and is on
+        # the drive before anyone is told that it came.
+        try:
+            work.settle()
+            work.record.flush()
+            on_the_drive({HOME, record} | {i["to"] for i in chosen if os.path.isdir(i["to"])})
+        except (OSError, Refused) as error:
+            problem = problem or str(error)
         work.record.close()
         write_text(PROJECTS, json.dumps(projects))
-        write_text(os.path.join(record, "about.json"), json.dumps({
-            "kind": "files", "system": person["system"], "items": [i["title"] for i in chosen],
-            "save": the_save(person) if person["kind"] == "saved" else None}))
         unsaved, unsaved_count = never_saved(person)
         listed = ["{}  ({})\n".format(os.path.relpath(p, person["path"]), why) for p, why in work.left]
         if unsaved:
             listed += ["\n"] * bool(listed) + ["Never saved to the USB drive:\n"] + [line + "\n" for line in unsaved]
         if listed:
             write_text(os.path.join(record, "Not copied.txt"), "".join(listed))
+    if work.shortened:
+        write_text(os.path.join(record, "Shorter names.txt"), "".join(
+            "{}\n    is now called {}\n".format(os.path.relpath(p, person["path"]), name) for p, name in work.shortened))
     waiting = came_over(person, root) if not problem and person["kind"] == "saved" else []
     work.tell("", force=True)
-    say(result="stopped" if problem else "done", why=problem, id=ident, copied=work.copied, already=work.already,
+    say(result="stopped" if problem else "done", why=problem, gone=gone, id=ident, copied=work.copied, already=work.already,
         beside=work.renamed, example=work.first_beside, left=len(work.left), unsaved=unsaved_count, waiting=waiting,
+        shortened=len(work.shortened), names=os.path.join(record, "Shorter names.txt") if work.shortened else "",
         list=os.path.join(record, "Not copied.txt") if listed else "")
 
 
@@ -2072,7 +2459,11 @@ class Projects:
         return self.kept.get(self.key(path))
 
     def __setitem__(self, path, target):
-        self.kept[self.key(path)] = target
+        if self.kept.get(self.key(path)) != target:
+            self.kept[self.key(path)] = target
+            # At once: after a power cut it is what tells this project, half
+            # here, from another of its name.
+            write_text(PROJECTS, json.dumps(self.kept))
 
 
 def words(size):
@@ -2549,7 +2940,9 @@ def sign_in_script(tool):
 
 
 def setup(root, who, parts):
-    person = person_of(os.path.abspath(root), who)
+    root = os.path.abspath(root)
+    still_there(root)
+    person = person_of(root, who)
     have = setup_of(person)
     offered = [p["id"] for p in have.found()]
     for part in parts:
@@ -2815,6 +3208,20 @@ def apply():
     say(applied=results)
 
 
+def short_enough(path):
+    """The Trash adds an ending of its own to a name, and leaves a file alone
+    when that makes it too long: such a file gets a shorter name first."""
+    folder, name = os.path.split(path)
+    to = os.path.join(folder, fitted(name, 230))
+    if to == path or os.path.lexists(to):
+        return path
+    try:
+        os.rename(path, to)
+    except OSError:
+        return path
+    return to
+
+
 def undo(ident):
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}(-\d+)?", ident) or not os.path.isdir(os.path.join(KEPT, ident)):
         raise Refused("That isn't something that was brought over.")
@@ -2883,10 +3290,14 @@ def undo(ident):
         kept += sum(any(p.startswith(w) for w in whole) for p in files)
         files = [p for p in files if not any(p.startswith(w) for w in whole)]
     for start in range(0, len(files), 200):
-        batch = files[start:start + 200]
+        batch = [short_enough(path) for path in files[start:start + 200]]
         run("gio", "trash", "--", *batch)
-        gone += sum(not os.path.lexists(p) for p in batch)
-        kept += sum(os.path.lexists(p) for p in batch)
+        for path, short in zip(files[start:start + 200], batch):
+            if short != path and os.path.lexists(short) and not os.path.lexists(path):
+                with contextlib.suppress(OSError):
+                    os.rename(short, path)
+        gone += sum(not os.path.lexists(p) for p in files[start:start + 200])
+        kept += sum(os.path.lexists(p) for p in files[start:start + 200])
     def empty():
         for path in reversed(made):
             try:
@@ -3080,6 +3491,9 @@ def saved_items(person):
     return items
 
 
+FAT_YEARS = (315532800 * 10 ** 9, 4354819199 * 10 ** 9)
+
+
 def walk_saved(item):
     """A saved folder's things as walk() gives them, with the names, times and
     permissions they had, which the USB drive couldn't hold."""
@@ -3106,8 +3520,11 @@ def walk_saved(item):
         if not isinstance(when, int) or entry.get("size") != info.st_size:
             when = info.st_mtime_ns
         else:
-            apart = abs(info.st_mtime_ns - when) // 10 ** 9
-            if apart > 15 * 3600 or 3 < apart % 900 < 897:
+            # Nor does it know a year before 1980 or after 2107: such a time
+            # comes back as the nearest it has.
+            nearest = min(max(when, FAT_YEARS[0]), FAT_YEARS[1])
+            apart = [abs(info.st_mtime_ns - t) // 10 ** 9 for t in (when, nearest)]
+            if all(a > 15 * 3600 or 3 < a % 900 < 897 for a in apart):
                 when = info.st_mtime_ns
         yield path, names[rel], types.SimpleNamespace(
             st_mode=mode, st_size=info.st_size, st_blocks=info.st_blocks, st_atime_ns=when, st_mtime_ns=when, st_mtime=when / 1e9)
@@ -3166,7 +3583,8 @@ class Save:
     file back. Nothing already on the drive is replaced. One cut short is
     carried on: a file that is there whole isn't copied again, only read."""
 
-    def __init__(self, person, target, fat):
+    def __init__(self, person, target, fat, drive):
+        self.drive = drive
         self.person, self.target, self.fat = person, target, fat
         self.entries, self.left, self.online = [], [], 0
         self.done = self.total = 0
@@ -3278,7 +3696,7 @@ class Save:
                     else:
                         self.entries.append(dict(entry, to=os.readlink(path)))
                 elif stat.S_ISREG(info.st_mode):
-                    if not item.get("made") and only_online(info, self.person["kind"]):
+                    if not item.get("made") and only_online(path, info, self.person["kind"]):
                         self.online += 1
                         self.left.append((path, "only in OneDrive, not on the PC"))
                     elif self.fat and info.st_size > FAT_LIMIT:
@@ -3292,7 +3710,8 @@ class Save:
                         self.usb(self.log.flush)
             except OSError as error:
                 self.drop()
-                self.left.append((path, error.strerror or str(error)))
+                self.drive.check()
+                self.left.append((path, why_not(error)))
 
     def check(self):
         """Reads every file back from the drive itself, not from what this
@@ -3378,6 +3797,7 @@ def drive_kind(folder):
 
 def save(root, target, who, wanted):
     root, target = os.path.abspath(root), os.path.abspath(target)
+    drive = still_there(root)
     person = person_of(root, who)
     if person["kind"] == "saved":
         raise Refused("These things are on a USB drive already.")
@@ -3398,7 +3818,7 @@ def save(root, target, who, wanted):
         work = None
         try:
             try:
-                work = Save(person, target, fat)
+                work = Save(person, target, fat, drive)
             except OSError:
                 raise Refused("Nothing can be written on that USB drive. Its lock switch may be on.")
             work.total = sum(s["size"] for s in sizes) - (sum(s["big"]["size"] for s in sizes) if fat else 0)
@@ -3410,6 +3830,8 @@ def save(root, target, who, wanted):
                 raise Refused("Not enough room: {} free, your things need {}.".format(words(max(0, free)), words(needed)))
             taken, tops = {KEPT_SETUP.casefold(), "not copied.txt"}, []
             for item in chosen:
+                if drive.gone():
+                    raise Gone(GONE)
                 tops.append(safe_name(item["title"], taken))
                 work.item(item, tops[-1])
             work.tell(force=True)
@@ -3467,9 +3889,14 @@ def main(arguments):
     # A name that isn't proper text is still said, with a stand-in sign.
     sys.stdout.reconfigure(errors="replace")
     try:
-        job(*arguments[1:])
+        try:
+            job(*arguments[1:])
+        except OSError as error:
+            if error.errno in FULL:
+                raise Refused(FULL_WORDS)
+            raise
     except Refused as why:
-        say(refused=str(why))
+        say(refused=str(why), **({"gone": True} if isinstance(why, Gone) else {}))
         return 1
     return 0
 
