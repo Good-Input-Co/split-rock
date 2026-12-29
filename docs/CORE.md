@@ -140,6 +140,14 @@ the row says since when there were none. The Updates row says how many Core
 counted, while that is under two days old. A service that starts at sign-in and
 whose program was removed is said to be gone, not to have failed.
 
+A program of the person's that stopped itself because it was started with no
+screen is no crash of theirs and is left out: a display tool asked between two
+sign-ins, or an app a script ran. The compositor, which makes the screen, always
+counts.
+
+Old copies counts what Free up space would clear, never the copy it keeps of
+each app in use, so clearing them settles the row.
+
 The Health check has a Battery row wherever the computer has a battery that
 says what it holds: "Holds 87% of its original charge". It
 reads the kernel's own power supply folder, and UPower where that folder says

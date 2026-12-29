@@ -2713,13 +2713,45 @@ private Q_SLOTS:
         QVERIFY(crashes(0, 0, QString()).id.isEmpty());
     }
 
+    // Old copies counts what Free up space clears, never the copies it keeps.
+    void oldCopiesCountsOnlyWhatCanBeCleared()
+    {
+        const QString script = HealthCheck::defaultLookScript();
+        const qsizetype from = script.indexOf(QStringLiteral("echo \"@@ pkgcache\""));
+        QString part = script.mid(from, script.indexOf(QStringLiteral("echo \"@@ kernel\"")) - from);
+        QTemporaryDir dir;
+        part.replace(QStringLiteral("/var/cache/pacman/pkg"), dir.path());
+        const auto put = [&dir](const QString &name, const QByteArray &text, bool runs = false) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+            if (runs)
+                QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        };
+        put(QStringLiteral("foo-1-1-x86_64.pkg.tar.zst"), QByteArray(2048, 'a'));
+        put(QStringLiteral("foo-1:2-1-x86_64.pkg.tar.zst"), QByteArray(8192, 'a'));
+        put(QStringLiteral("gone-lib-3-1-any.pkg.tar.zst"), QByteArray(3072, 'a'));
+        put(QStringLiteral("pacman"), "#!/bin/sh\necho 'foo 1:2-1'\n", true);
+        put(QStringLiteral("paccache"), "#!/bin/sh\necho\necho '==> Candidate packages:'\ncase $1 in\n"
+                                        "-dvk1) echo foo-1-1-x86_64.pkg.tar.zst; echo foo-1:2-1-x86_64.pkg.tar.zst;;\n"
+                                        "*) echo gone-lib-3-1-any.pkg.tar.zst; echo foo-1-1-x86_64.pkg.tar.zst;;\nesac\n"
+                                        "echo '==> finished dry run: 2 candidates (disk space saved: 1 GiB)'\n", true);
+        QProcess run;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("PATH"), dir.path() + QLatin1Char(':') + environment.value(QStringLiteral("PATH")));
+        run.setProcessEnvironment(environment);
+        run.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), part});
+        QVERIFY(run.waitForFinished());
+        QCOMPARE(QString::fromUtf8(run.readAllStandardOutput()), QStringLiteral("@@ pkgcache\n5\n"));
+    }
+
     // The look's own script on made-up records: a test desktop's crash, on a
     // message bus of its own, and another person's are not this person's.
     void onlyThePersonsOwnCrashesAreRead()
     {
         QTemporaryDir bin;
         const QString me = QString::number(::getuid());
-        const auto entry = [](int at, const QString &exe, const QString &uid, const QByteArray &environ) {
+        const auto entry = [](int at, const QString &exe, const QString &uid, const QByteArray &environ, int signal = 11) {
             QByteArray out = "__CURSOR=s=1;i=" + QByteArray::number(at) + "\n__REALTIME_TIMESTAMP=" + QByteArray::number(at) + "\n";
             out += "COREDUMP_EXE=" + exe.toUtf8() + "\n";
             // More than one line goes out as its length, then as it is.
@@ -2727,7 +2759,7 @@ private Q_SLOTS:
             size[0] = char(environ.size() & 0xff);
             size[1] = char(environ.size() >> 8);
             out += "COREDUMP_ENVIRON\n" + size + environ + "\n";
-            return out + "COREDUMP_UID=" + uid.toUtf8() + "\n\n";
+            return out + "COREDUMP_SIGNAL=" + QByteArray::number(signal) + "\nCOREDUMP_UID=" + uid.toUtf8() + "\n\n";
         };
         const QByteArray own = "HOME=/nowhere\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + me.toUtf8() + "/bus\nTERM=x\n\nB=1";
         QFile records(bin.filePath(QStringLiteral("records")));
@@ -2737,7 +2769,15 @@ private Q_SLOTS:
                       + entry(3, QStringLiteral("/app/bin/flatpak"), me, "A=1\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus")
                       + entry(4, QStringLiteral("/usr/bin/daemon"), QStringLiteral("0"), "PATH=/usr/bin")
                       + entry(5, QStringLiteral("/usr/bin/theirs"), QStringLiteral("4321"), "PATH=/usr/bin")
-                      + entry(6, QStringLiteral("/usr/bin/late"), me, "PATH=/usr/bin\nSECRET=hush"));
+                      + entry(6, QStringLiteral("/usr/bin/late"), me, "PATH=/usr/bin\nSECRET=hush")
+                      // Stopped itself with no screen to open on: left out,
+                      // but not what makes the screen, an app that had one, or
+                      // one that wrote over what it was started with.
+                      + entry(7, QStringLiteral("/usr/bin/kscreen-doctor"), me, own, 6)
+                      + entry(8, QStringLiteral("/usr/bin/kwin_wayland"), me, own, 6)
+                      + entry(9, QStringLiteral("/usr/bin/kate"), me, own + "\nWAYLAND_DISPLAY=wayland-0", 6)
+                      + entry(10, QStringLiteral("/opt/discord/Discord"), me, "--url", 6)
+                      + entry(11, QStringLiteral("/usr/bin/daemon"), QStringLiteral("5"), "PATH=/usr/bin", 6));
         records.close();
         QFile journal(bin.filePath(QStringLiteral("journalctl")));
         QVERIFY(journal.open(QIODevice::WriteOnly));
@@ -2755,7 +2795,8 @@ private Q_SLOTS:
         run.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("export LC_ALL=C\n") + part});
         QVERIFY(run.waitForFinished());
         QCOMPARE(QString::fromUtf8(run.readAllStandardOutput()),
-                 QStringLiteral("@@ crashes\nread\n1\t/usr/bin/own\n3\t/app/bin/flatpak\n4\t/usr/bin/daemon\n6\t/usr/bin/late\n"));
+                 QStringLiteral("@@ crashes\nread\n1\t/usr/bin/own\n3\t/app/bin/flatpak\n4\t/usr/bin/daemon\n6\t/usr/bin/late\n"
+                                "8\t/usr/bin/kwin_wayland\n9\t/usr/bin/kate\n10\t/opt/discord/Discord\n11\t/usr/bin/daemon\n"));
     }
 
     // The window says as many updates wait as Core does, while Core's count
