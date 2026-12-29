@@ -59,6 +59,10 @@ told to keep on another drive (`User Shell Folders`) isn't here to copy, so the
 card says where it was. Fonts the person added come too, and each Chrome-like
 browser's bookmarks as a page that any browser imports.
 
+A project kept with git that came before and was worked on here since keeps its
+own history: nothing from the old one's is put among it, and the list says so.
+One that was only cut short is finished.
+
 ### What is asked about
 
 These hold passwords, keys or sign-ins, so none comes unless it is ticked, and

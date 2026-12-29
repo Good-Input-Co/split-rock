@@ -1956,6 +1956,34 @@ def fitted(name, most=NAME_LIMIT):
     return cut(stem, min(most, 230) - len(os.fsencode(tail))) + tail
 
 
+def own_history(rel):
+    """Where a file is in the history git keeps beside a project: its place in
+    .git, or "" for any other file. What git calls objects can't differ, so
+    those of two copies go together."""
+    inner = ("/" + rel).partition("/.git/")[2]
+    return "" if re.match(r"((?!refs/|logs/)[^/]+/)*?objects/", inner) else inner
+
+
+def gone_on(old, here):
+    """Whether the history in one .git holds a commit, a branch or a tidying
+    up that the other doesn't. One that only has less was cut short."""
+    for top, inner, names in os.walk(here):
+        if "HEAD" in names and "objects" in inner:
+            inner.remove("objects")
+        for name in names:
+            rel = os.path.relpath(os.path.join(top, name), here)
+            if name.endswith(PART) or not re.search(r"(^|/)(HEAD|packed-refs|refs/.+)$", rel):
+                continue
+            one, two = os.path.join(old, rel), os.path.join(top, name)
+            try:
+                a, b = os.lstat(one), os.lstat(two)
+                if not (stat.S_ISREG(a.st_mode) and stat.S_ISREG(b.st_mode) and same_file(one, two, a, b)):
+                    return True
+            except FileNotFoundError:
+                return True
+    return False
+
+
 class Copy:
     """One bring's copying. Never replaces: a file already here and the same
     is left, one that differs is put beside it. Run again, it carries on."""
@@ -2192,8 +2220,25 @@ class Copy:
             return
         self.note(link=target, to=to)
 
+    def kept_history(self, source, target, info, worked):
+        """Whether a file of a project's history stays on the old drive,
+        since the project here has its own."""
+        try:
+            there = os.lstat(target)
+        except FileNotFoundError:
+            there = None
+        if there is None and not worked:
+            return False
+        if there and stat.S_ISREG(there.st_mode) and stat.S_ISREG(info.st_mode) and same_file(source, target, info, there):
+            return False
+        if there and stat.S_ISLNK(there.st_mode) and stat.S_ISLNK(info.st_mode):
+            return False
+        self.done += info.st_size
+        return True
+
     def item(self, item, projects):
         source, moved, times, self.title = item["from"], {}, [], item["title"]
+        history, worked, told = "", False, ""
         self.private = bool(item.get("private"))
         if item["id"] in OPENED_BY:
             self.profiles(item, projects)
@@ -2211,6 +2256,15 @@ class Copy:
             try:
                 if info is None:
                     raise unread(self.person)
+                if stat.S_ISDIR(info.st_mode) and os.path.basename(rel) == ".git":
+                    history, worked = path, gone_on(path, target)
+                # Work done here since is never joined with an older history:
+                # git reads every name it finds in there.
+                if own_history(rel) and not stat.S_ISDIR(info.st_mode) and self.kept_history(path, target, info, worked):
+                    if told != history and os.path.basename(rel) != "index":
+                        told = history
+                        self.left.append((history, "the project here has work of its own, so its history was left as it is"))
+                    continue
                 if stat.S_ISDIR(info.st_mode):
                     # A project kept with git is one thing: its history isn't
                     # mixed with another's.
