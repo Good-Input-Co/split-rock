@@ -1850,6 +1850,28 @@ private Q_SLOTS:
         QVERIFY(other.model.heard.isEmpty());
     }
 
+    void theBatteryIsCoresToSay()
+    {
+        for (const auto &[battery, says] : {std::pair("64%, discharging, about 4 hours left", "Your battery is at 64%, with about 4 hours left."),
+                                            std::pair("80%, charging", "Your battery is at 80% and charging."), std::pair("100%, not charging", "Your battery is at 100%.")}) {
+            Table t;
+            t.computer.seen.insert(QStringLiteral("core_overview"), QJsonObject{{QStringLiteral("battery"), QString::fromUtf8(battery)}});
+            t.job.start(1, QStringLiteral("How much battery have I got?"));
+            QVERIFY(t.ended());
+            QCOMPARE(t.text(), QString::fromUtf8(says));
+        }
+        QCOMPARE(Eyes::batteryLasts(QStringLiteral("Discharging"), 48e6, 12e6, 0, 0), QStringLiteral(", about 4 hours left"));
+        QCOMPARE(Eyes::batteryLasts(QStringLiteral("Discharging"), 0, 0, 3e6, -2e6), QStringLiteral(", about an hour and a half left"));
+        QCOMPARE(Eyes::batteryLasts(QStringLiteral("Discharging"), 12e6, 12e6, 0, 0), QStringLiteral(", about an hour left"));
+        QCOMPARE(Eyes::batteryLasts(QStringLiteral("Charging"), 48e6, 12e6, 0, 0), QString());
+        QCOMPARE(Eyes::batteryLasts(QStringLiteral("Discharging"), 48e6, 0, 0, 0), QString());
+        // Nor is what Core looked at anything to ask them about.
+        Table odd({finish("asked", "You showed me the overview. Do you want all the questions answered?"), finish("answered", "Your drive is 91% full.")});
+        odd.job.start(1, QStringLiteral("How full is my drive?"));
+        QVERIFY(odd.ended());
+        QCOMPARE(odd.text(), QStringLiteral("Your drive is 91% full."));
+    }
+
     void asksWhatStartsCouldGo()
     {
         Table t({finish("answered", "Which is slow?")});

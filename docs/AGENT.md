@@ -119,7 +119,8 @@ one plan and one yes, written down and picked up as before.
   looked at first, and the likeliest repair stands as Core's own plan under what
   was found; one that wants the password never does. "And the printer?" after it
   is looked at too. A slow start is answered with what opens at sign-in and the
-  question which of it they could do without. Photos, music and videos have their
+  question which of it they could do without. "How much battery have I got?" is read
+  off, with how long it lasts at what is being used now. Photos, music and videos have their
   own folders, so no one is asked where the others are.
 - **An answer fits its question.** The last answer said over again is sent back
   once, an answer put where a plan belongs is taken for one, and "our ferry" is

@@ -195,6 +195,9 @@ private:
     QString hasAPlace(const QString &words);
     bool m_saidTwice = false;
     bool m_toldThePlace = false;
+    bool m_toldInside = false;
+    // The battery, as the overview says it.
+    QString m_battery;
     // What stands above a plan that puts one change back: when it changed.
     QString whenItChanged() const;
     // Putting back a change when nothing said is about it, or about anything

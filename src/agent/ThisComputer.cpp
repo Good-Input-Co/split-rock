@@ -21,6 +21,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -347,6 +348,20 @@ void Eyes::run(const QString &program, const QStringList &arguments, const std::
     process->start(program, arguments, QIODevice::ReadOnly);
 }
 
+QString Eyes::batteryLasts(const QString &status, double energy, double power, double charge, double current)
+{
+    // As it is being used now, to the half hour: nobody knows it closer.
+    const double hours = status != QLatin1String("Discharging") ? 0 : power > 0 ? energy / power : current != 0 ? charge / std::abs(current) : 0;
+    if (hours < 0.25 || hours > 48)
+        return {};
+    const int halves = std::max(1, int(std::lround(hours * 2)));
+    if (halves == 1)
+        return QStringLiteral(", about half an hour left");
+    if (halves == 3)
+        return QStringLiteral(", about an hour and a half left");
+    return halves % 2 ? QStringLiteral(", about %1 and a half hours left").arg(halves / 2) : halves == 2 ? QStringLiteral(", about an hour left") : QStringLiteral(", about %1 hours left").arg(halves / 2);
+}
+
 QJsonValue Eyes::overview(const QVariant &sees) const
 {
     QJsonObject now;
@@ -380,7 +395,8 @@ QJsonValue Eyes::overview(const QVariant &sees) const
         };
         if (read("type") != QLatin1String("Battery") || read("scope") == QLatin1String("Device") || read("capacity").isEmpty())
             continue;
-        add("battery", QStringLiteral("%1%, %2").arg(read("capacity"), read("status").toLower()));
+        add("battery", QStringLiteral("%1%, %2").arg(read("capacity"), read("status").toLower())
+                           + batteryLasts(read("status"), read("energy_now").toDouble(), read("power_now").toDouble(), read("charge_now").toDouble(), read("current_now").toDouble()));
         break;
     }
     if (areas().contains(QStringLiteral("power")))

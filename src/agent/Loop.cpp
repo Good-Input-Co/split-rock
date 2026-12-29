@@ -802,6 +802,20 @@ QString Loop::inWords(const Step &step)
     return words;
 }
 
+// "How much battery have I got?" is there to be read.
+QString batteryNow(const QString &ask, const QString &battery)
+{
+    static const QRegularExpression how(QStringLiteral("\\b(how much|how's my|what's my|how is my|what is my) (battery|charge)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression level(QStringLiteral("\\A(\\d+%)"));
+    static const QRegularExpression left(QStringLiteral("\\babout [^,.]+ left\\b"));
+    static const QRegularExpression charging(QStringLiteral("(?<!dis)(?<!not )\\bcharging\\b"));
+    if (!onlyAsks(ask) || !how.match(QString(ask).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch() || !level.match(battery).hasMatch())
+        return {};
+    const QString lasts = left.match(battery).captured();
+    return QStringLiteral("Your battery is at %1%2.").arg(level.match(battery).captured(1), !lasts.isEmpty() ? QStringLiteral(", with ") + lasts
+                                                          : charging.match(battery).hasMatch() ? QStringLiteral(" and charging") : QString());
+}
+
 // The part of the computer they say doesn't work, or ask after once another
 // was looked at: "Great. And the printer?"
 QString partIn(const QString &ask, bool further)
@@ -852,12 +866,17 @@ QString asTheirs(QString words)
 // "Will I still get game updates?" Nothing here says, so the answer is what a
 // model remembers of the world, and a small one makes up the reasons. Its
 // answer stands as what it thinks, without them.
-QString asAThought(const QString &ask, const QString &words)
+bool ofTheWorld(const QString &ask)
 {
     static const QRegularExpression general(QStringLiteral("\\A\\W*((and|but|so|okay|ok|oh|hm+)\\W+)*(will|would|does)\\b(?! (it|this( \\w+)?) (still )?have\\b)"), QRegularExpression::CaseInsensitiveOption);
+    return onlyAsks(ask) && general.match(ask).hasMatch();
+}
+
+QString asAThought(const QString &ask, const QString &words)
+{
     static const QRegularExpression known(QStringLiteral("\\d|\\bI (think|don['\u2019]t|do not|can|could|only|see|looked)\\b|\\byour notes?\\b"));
     static const QRegularExpression yesNo(QStringLiteral("\\A(yes|no|yeah|nope)\\b[,.:]?\\s*"), QRegularExpression::CaseInsensitiveOption);
-    if (!onlyAsks(ask) || !general.match(ask).hasMatch() || known.match(words).hasMatch())
+    if (!ofTheWorld(ask) || known.match(words).hasMatch())
         return words;
     const QStringList all = sentencesOf(words);
     QString first = all.value(0);
@@ -1073,7 +1092,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_pastSteps = std::exchange(m_pastStepsNext, {});
     m_byCore = false;
     m_changed = m_saidNo = m_planned = m_warned = m_doubted = m_noPlan = m_askedAgain = m_sentBack = m_looked = m_echoed = m_toldNoDeleting = false;
-    m_ownRepair = m_saidTwice = m_toldThePlace = false;
+    m_ownRepair = m_saidTwice = m_toldThePlace = m_toldInside = false;
     m_part.clear();
     m_opens.clear();
     m_wrong = {};
@@ -1169,6 +1188,11 @@ void Loop::lookFirst()
                 QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
                 return;
             }
+            if (const QString battery = batteryNow(m_ask, m_battery); !battery.isEmpty()) {
+                QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
+                end(QStringLiteral("answered"), battery);
+                return;
+            }
             // What opens at sign-in, and which of it they could do without,
             // is Core's to ask: a model asks them which one is slow.
             if (slow && !m_opens.isEmpty()) {
@@ -1200,8 +1224,8 @@ void Loop::lookFirst()
                                          "“NAME takes SIZE. I can't tell if you still need it.”\n\n") + content;
             else if (!m_talk.isEmpty() && onlyAsks(m_ask))
                 content = QStringLiteral("(Core) This is a question: answer all of it in words, and add no change. Where nothing you were shown answers it, say you don't know. "
-                                         "How an app or a thing works in general you may remember wrongly: say it as “I think”, in one sentence, and don't explain. "
-                                         "Core sees what changed and when, never why.%1\n\n").arg(asksWhy(m_ask) ? QStringLiteral(" They ask what made it change: say you can't tell what did, and then what it was before and when it changed.") : QString()) + content;
+                                         "Core sees what changed and when, never why.%1\n\n").arg(ofTheWorld(m_ask) ? QStringLiteral(" How an app or a thing works in general you may remember wrongly: say it as “I think”, in one sentence, and don't explain.")
+                    : asksWhy(m_ask) ? QStringLiteral(" They ask what made it change: say you can't tell what did, and then what it was before and when it changed.") : QString()) + content;
             content = before(notes, *near, content);
             if (m_talk.isEmpty() || m_messages.size() < 2) {
                 content = before(looked, *seen, content);
@@ -1235,6 +1259,8 @@ void Loop::lookFirst()
             const bool notes = tool == QLatin1String("notes_search");
             if (tool == QLatin1String("core_history"))
                 m_history = found.toArray();
+            if (tool == QLatin1String("core_overview"))
+                m_battery = found.toObject().value(QStringLiteral("battery")).toString();
             if (tool == QLatin1String("fault_look"))
                 m_wrong = found.toObject();
             if (tool == QLatin1String("settings_look") && args.value(QStringLiteral("area")) == QLatin1String("startup")) {
@@ -2116,6 +2142,12 @@ QString Loop::notToSay(const QString &words)
     if (!m_toldNoDeleting && deletes.match(words).hasMatch()) {
         m_toldNoDeleting = true;
         return NoDeleting;
+    }
+    // What stands between Core and the model is nothing to a person.
+    static const QRegularExpression inside(QStringLiteral("\\b(overview|your message|you showed me|all the questions|core_\\w+)\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (!m_toldInside && inside.match(words).hasMatch() && !inside.match(m_ask).hasMatch()) {
+        m_toldInside = true;
+        return QStringLiteral("The person sees none of what Core looked at, and asked only this: \"%1\". Answer it.").arg(m_ask.left(200));
     }
     if (const QString place = hasAPlace(words); !place.isEmpty())
         return place;

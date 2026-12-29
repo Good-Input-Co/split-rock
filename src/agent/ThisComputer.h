@@ -56,6 +56,8 @@ public:
     // The same for a person, as Ask's answer: what is wrong and what Core can
     // do about it. Empty where the look didn't finish.
     static QString faultPlainly(const Repairs::Look &look);
+    // How long the battery lasts at what is being used now, or nothing.
+    static QString batteryLasts(const QString &status, double energy, double power, double charge, double current);
     // The one name a repair takes here, or none.
     static QStringList repairNames(const QVariantMap &args);
     // A repair as the person says yes to it: what it does and its way back.
