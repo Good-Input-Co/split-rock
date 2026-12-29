@@ -726,12 +726,15 @@ private Q_SLOTS:
         fans.job.start(1, QStringLiteral("It's so loud"));
         QCOMPARE(fans.plans, 1);
         const QString step = fans.steps().value(0);
-        fans.model.turns = {called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("Do you want to change %1?").arg(step)}}}})};
         Talk loud;
-        loud.add(*fans.job.setAside(1));
-        fans.job.start(2, QStringLiteral("The fans. Make it quieter"), {}, loud);
-        QCOMPARE(fans.plans, 2);
-        QCOMPARE(fans.steps().value(0), step);
+        int round = 1;
+        for (const QString &question : {QStringLiteral("Do you want to change %1?").arg(step), QStringLiteral("Do you want the fans quieter now?")}) {
+            fans.model.turns = {called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), question}}}})};
+            loud.add(*fans.job.setAside(round++));
+            fans.job.start(round, QStringLiteral("The fans. Make it quieter"), {}, loud);
+            QCOMPARE(fans.plans, round);
+            QCOMPARE(fans.steps().value(0), step);
+        }
         QVERIFY(fans.computer.made.isEmpty());
         // With no plan before it, the claim doesn't reach them.
         Table none({finish("done", QStringLiteral("It's back to 175%.")), finish("answered", QStringLiteral("It's back to 175% and should look normal now."))});

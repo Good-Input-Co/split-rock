@@ -1063,6 +1063,17 @@ void Loop::planAgain(const QList<Step> &steps, const std::function<bool(const St
     (*next)();
 }
 
+namespace {
+
+// Words that may turn a plan down, or part of it.
+const QRegularExpression &against()
+{
+    static const QRegularExpression words(QStringLiteral("\\b(no|not|nope|need|keep|leave|stop|wait|instead|other)\\b|n['\u2019]t\\b"), QRegularExpression::CaseInsensitiveOption);
+    return words;
+}
+
+} // namespace
+
 bool Loop::asksOfThePast(const QString &words) const
 {
     QSet<QString> plan;
@@ -1075,7 +1086,7 @@ bool Loop::sameAgain()
 {
     // They answered a plan with other words, and it asks whether to do that
     // very thing: the plan is what asks.
-    if (m_pastSteps.isEmpty() || !m_plan.isEmpty() || !m_made.isEmpty() || m_planned || m_saidNo || onlyAsks(m_ask))
+    if (against().match(m_ask).hasMatch() || m_pastSteps.isEmpty() || !m_plan.isEmpty() || !m_made.isEmpty() || m_planned || m_saidNo || onlyAsks(m_ask))
         return false;
     planAgain(std::exchange(m_pastSteps, {}), [](const Step &) { return true; });
     return true;
@@ -1089,8 +1100,7 @@ bool Loop::meantThat(const QString &outcome, const QString &words)
     if (m_pastSteps.isEmpty() || !m_plan.isEmpty() || !m_made.isEmpty() || m_planned || m_talk.made() || m_saidNo || onlyAsks(m_ask)
         || (outcome != QLatin1String("done") && outcome != QLatin1String("partly_done") && !saysDone(words)))
         return false;
-    static const QRegularExpression against(QStringLiteral("\\b(no|not|nope|need|keep|leave|stop|wait|instead|other)\\b|n['\u2019]t\\b"), QRegularExpression::CaseInsensitiveOption);
-    if (against.match(m_ask).hasMatch())
+    if (against().match(m_ask).hasMatch())
         return false;
     planAgain(std::exchange(m_pastSteps, {}), [](const Step &) { return true; });
     return true;
@@ -1600,6 +1610,11 @@ void Loop::nextCall()
             result(name, refused(wrong));
             return;
         }
+        // "Do you want the fans quieter?", when they have just said so.
+        static const QRegularExpression whether(QStringLiteral("\\A\\W*(do|would|shall|should) (you|i|we)\\b[^.?!]*\\?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression either(QStringLiteral("\\bor\\b"), QRegularExpression::CaseInsensitiveOption);
+        if (whether.match(question).hasMatch() && !either.match(question).hasMatch() && sameAgain())
+            return;
         if (offers(question)) {
             // Where the change is in the plan already, that is the question.
             if (!m_plan.isEmpty())
