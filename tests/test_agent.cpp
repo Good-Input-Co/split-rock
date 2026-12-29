@@ -636,6 +636,7 @@ private Q_SLOTS:
         }
         QCOMPARE(Loop::tellingWords(QStringLiteral("what was I going to get Sam")), (QStringList{QStringLiteral("sam"), QStringLiteral("going")}));
         QVERIFY(!Loop::tellingWords(QStringLiteral("Did it work?\nThe one")).contains(QStringLiteral("the")));
+        QCOMPARE(Loop::tellingWords(QStringLiteral("What was I getting mom?")), (QStringList{QStringLiteral("mom"), QStringLiteral("getting")}));
         Table slow({finish("answered", QStringLiteral("Spotify opens then."))});
         slow.computer.seen = {{QStringLiteral("notes_search"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("n1")}, {QStringLiteral("title"), QStringLiteral("Router")},
                                                                                       {QStringLiteral("line"), QStringLiteral("It takes a while to restart")}}}}};
@@ -1846,6 +1847,12 @@ private Q_SLOTS:
         late.job.start(1, QStringLiteral("There's no sound"));
         QVERIFY(late.ended());
         QCOMPARE(late.plans, 0);
+        // "Is the wifi working now?" is a look as well.
+        Table wifi({finish("answered", "Hm.")});
+        set(wifi, {{QStringLiteral("wrong"), QStringLiteral("Nothing that Core can see.")}});
+        wifi.job.start(1, QStringLiteral("Is the wifi working now?"));
+        QVERIFY(wifi.ended());
+        QCOMPARE(wifi.text(), QStringLiteral("I looked at the Wi-Fi and the internet and see nothing wrong."));
         // "And the printer?" is looked at too, and nothing is wrong there.
         Table other({finish("answered", "Hm.")});
         set(other, {{QStringLiteral("wrong"), QStringLiteral("Nothing that Core can see.")}});
@@ -1853,7 +1860,7 @@ private Q_SLOTS:
         talk.add({QStringLiteral("I can't hear anything"), QStringLiteral("Sound is on again."), {}});
         other.job.start(2, QStringLiteral("Great. And the printer?"), {}, talk);
         QVERIFY(other.ended());
-        QCOMPARE(other.text(), QStringLiteral("I looked at the printer and see nothing wrong with it."));
+        QCOMPARE(other.text(), QStringLiteral("I looked at the printer and see nothing wrong."));
         QVERIFY(other.model.heard.isEmpty());
     }
 
@@ -1983,6 +1990,14 @@ private Q_SLOTS:
             QVERIFY(t.ended());
             QCOMPARE(t.text(), QString::fromUtf8(stands));
         }
+        // A switch says when it was turned.
+        Table taps({called({{QStringLiteral("history_put_back"), {{QStringLiteral("id"), QStringLiteral("c9")}}}}), showPlan()});
+        taps.computer.tools += {QStringLiteral("core_history"), QStringLiteral("history_put_back")};
+        taps.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c9")}, {QStringLiteral("when"), QStringLiteral("today 08:12")},
+                                                                                         {QStringLiteral("what"), QStringLiteral("Pointer and touchpad: tap to click turned off")}, {QStringLiteral("can put back"), true}}});
+        taps.job.start(1, QStringLiteral("My touchpad stopped clicking when I tap it"));
+        QTRY_COMPARE(taps.plans, 1);
+        QCOMPARE(taps.plan.value(QStringLiteral("found")).toString(), QStringLiteral("Tap to click was turned off today at 08:12."));
         // Why a change came is nobody's to know, and its time Core's to say.
         Talk screen;
         screen.add({QStringLiteral("It was fine on Saturday"), QStringLiteral("The built-in screen's scale went from 175% to 200% yesterday at 18:12."), {}});
@@ -2003,6 +2018,15 @@ private Q_SLOTS:
         Table form({finish("asked", "Would you like me to:\n1. Move the photos?\n2. Move the PDFs?\nOr something else?"), called({move("*.pdf")}), showPlan()});
         form.job.start(1, QStringLiteral("My downloads folder is a mess, can you tidy it"));
         QTRY_COMPARE(form.plans, 1);
+        // "Even bigger" isn't light or dark.
+        const auto colours = called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("look")}, {QStringLiteral("name"), QStringLiteral("colours")}, {QStringLiteral("value"), QStringLiteral("dark")}}}});
+        Table bigger({colours, finish("cannot", "None of my settings makes that bigger. Settings may have it.")});
+        bigger.job.start(1, QStringLiteral("Can I make it even bigger?"));
+        QVERIFY(bigger.ended());
+        QCOMPARE(bigger.plans, 0);
+        Table bright({colours, showPlan()});
+        bright.job.start(1, QStringLiteral("It's so bright in here"));
+        QTRY_COMPARE(bright.plans, 1);
         // Not a window to look around in, where a plan made the change.
         Table fans({called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("power")}, {QStringLiteral("name"), QStringLiteral("profile")}, {QStringLiteral("value"), QStringLiteral("power-saver")}}}}), showPlan()});
         fans.job.start(1, QStringLiteral("It's so loud"));

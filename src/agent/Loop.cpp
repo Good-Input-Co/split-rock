@@ -617,7 +617,8 @@ bool isAbout(const QJsonObject &note, const QString &ask)
     const QStringList words = Loop::tellingWords(ask);
     // From the start of a word: a slow start isn't about restarting the router.
     return std::any_of(words.cbegin(), words.cend(), [&text](const QString &word) {
-        return QRegularExpression(QStringLiteral("(?<![\\p{L}\\p{N}])") + QRegularExpression::escape(word), QRegularExpression::CaseInsensitiveOption).match(text).hasMatch();
+        return QRegularExpression(QStringLiteral("(?<![\\p{L}\\p{N}])") + QRegularExpression::escape(word)
+                                      + (word.size() < 4 ? QStringLiteral("(?![\\p{L}\\p{N}])") : QString()), QRegularExpression::CaseInsensitiveOption).match(text).hasMatch();
     });
 }
 
@@ -894,11 +895,14 @@ QString batteryNow(const QString &ask, const QString &battery)
 QString partIn(const QString &ask, bool further)
 {
     const QString part = desk::faultIn(ask);
-    if (!part.isEmpty() || !further)
+    if (!part.isEmpty())
         return part;
-    static const QRegularExpression after(QStringLiteral("\\band (?:what about |how about |how is |how's )?(?:the |my )?(sound|speakers?|printer|printing|wi-?fi|internet|bluetooth|(?:second |other )?(?:screen|monitor))\\s*\\?\\W*\\z"),
-                                          QRegularExpression::CaseInsensitiveOption);
-    const QString named = after.match(ask).captured(1).toLower();
+    static const QString parts = QStringLiteral("(?:the |my )?(sound|speakers?|printer|printing|wi-?fi|internet|bluetooth|(?:second |other )?(?:screen|monitor))");
+    static const QRegularExpression after(QStringLiteral("\\band (?:what about |how about |how is |how's )?") + parts + QStringLiteral("\\s*\\?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    // "Is the wifi working now?" is one look too.
+    static const QRegularExpression works(QStringLiteral("\\b(?:is|are) ") + parts + QStringLiteral(" (?:working|okay|ok|fine|up)(?: again| now| yet)*\\s*\\?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    const auto asked = works.match(ask);
+    const QString named = (asked.hasMatch() || !further ? asked : after.match(ask)).captured(1).toLower();
     if (named.isEmpty())
         return {};
     return named.startsWith(QLatin1String("print")) ? QStringLiteral("printing") : named.startsWith(QLatin1String("bl")) ? QStringLiteral("bluetooth")
@@ -1213,6 +1217,10 @@ void Loop::lookFirst()
         looks.append({QStringLiteral("core_overview"), {}});
     if (m_list.tool(QStringLiteral("core_history")) && (ofAChange(m_talk.lately(m_ask)) || asksWhy(m_ask)))
         looks.append({QStringLiteral("core_history"), {}});
+    // "Open my editing stuff" may be a layout, and only the list of them tells.
+    static const QRegularExpression opens(QStringLiteral("\\A\\W*((please|can you|could you|now|and|okay|ok)\\W+)*(open|start|launch|set up)\\b|\\blayouts?\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (opens.match(m_ask).hasMatch() && m_list.tool(QStringLiteral("layouts_list")))
+        looks.append({QStringLiteral("layouts_list"), {}});
     m_cleans = m_talk.isEmpty() && m_list.tool(QStringLiteral("files_list")) ? cleansWhat(m_ask) : QString();
     if (!m_cleans.isEmpty())
         looks.append({QStringLiteral("files_list"), {{QStringLiteral("folder"), m_cleans}}});
@@ -1736,17 +1744,15 @@ QStringList Loop::tellingWords(const QString &text)
         QStringLiteral("doesn"), QStringLiteral("from"), QStringLiteral("with"), QStringLiteral("into"), QStringLiteral("only"), QStringLiteral("like"),
         QStringLiteral("take"), QStringLiteral("thing"), QStringLiteral("never"), QStringLiteral("first"), QStringLiteral("else"), QStringLiteral("every"),
         QStringLiteral("still"), QStringLiteral("those"), QStringLiteral("these"), QStringLiteral("really"), QStringLiteral("good"), QStringLiteral("keep")};
-    // Short words that begin a sentence, and so look like a name.
-    static const QStringList starts = QStringLiteral("the and did was how can you not but may has had who why are all any now too get got put set let our its hey yes for one two new she him her his use try see say ask off out yet").split(QLatin1Char(' '));
+    // Short words that tell nothing. "Mom", "dog", "car" and "Sam" do.
+    static const QStringList starts = QStringLiteral("the and did was how can you not but may has had who why are all any now too get got put set let our its hey yes for one two new she him her his use try see say ask off out yet bit lot big own old day way due end far few isn don won aren ain via run ran saw sat sit top low mid pdf app pls thx bye wow hmm huh lol ago nor yep yup nah per buy ive ill").split(QLatin1Char(' '));
     static const QRegularExpression apart(QStringLiteral("[^\\p{L}\\p{N}]+"));
     QStringList words;
     for (QString word : text.split(apart, Qt::SkipEmptyParts)) {
-        // A short word tells only as a name: Sam, or Mom.
-        const bool name = word.size() == 3 && word.at(0).isUpper() && word.at(1).isLower();
         word = word.toLower();
         if (word.size() > 4 && word.endsWith(QLatin1Char('s')) && !word.endsWith(QLatin1String("ss")))
             word.chop(1);
-        if ((word.size() < 4 && (!name || starts.contains(word))) || common.contains(word))
+        if (word.size() < 3 || starts.contains(word) || common.contains(word))
             continue;
         // The latest counts most.
         words.removeAll(word);
@@ -1953,7 +1959,7 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
             return;
         }
         // Said once for each: the same call again is meant.
-        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, m_talk.lately(m_ask), would.step) + notWhatWasSaid(would.step) + justPutBack(would.step) + nobodyMeant(would.step); !doubt.isEmpty()) {
+        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, m_talk.lately(m_ask), would.step) + notWhatWasSaid(would.step) + justPutBack(would.step) + nobodyMeant(would.step) + noColours(would.step); !doubt.isEmpty()) {
             m_doubts.insert(key, would.step);
             // A window nobody asked for isn't missed, nor a change nobody meant.
             if (tool != QLatin1String("helper_open") && tool != QLatin1String("history_put_back") && justPutBack(would.step).isEmpty())
@@ -2116,6 +2122,13 @@ QString Loop::whenItChanged() const
     static const QRegularExpression values(QStringLiteral("\\A([^:]+: )((?:\\p{Ll}+ )*)(\\S.*?) to (\\S[^:]*)(:|\\z)"));
     for (const QJsonValue &value : m_history) {
         const QJsonObject change = value.toObject();
+        // "Tap to click turned off" says it all, but for when.
+        static const QRegularExpression turned(QStringLiteral("\\A[^:]+: ([^:]+) turned (on|off)\\z"));
+        const auto flip = turned.match(notCore(change.value(QStringLiteral("what")).toString().simplified()));
+        if (flip.hasMatch() && change.value(QStringLiteral("id")).toString() == m_plan.first().args.value(QStringLiteral("id")).toString()) {
+            const QString what = flip.captured(1), when = change.value(QStringLiteral("when")).toString().left(40);
+            return QStringLiteral("%1 was turned %2 %3.").arg(what.at(0).toUpper() + what.mid(1), flip.captured(2), QString(when).replace(QLatin1String("day "), QLatin1String("day at ")));
+        }
         const auto m = values.match(notCore(change.value(QStringLiteral("what")).toString().simplified()));
         if (change.value(QStringLiteral("id")).toString() == m_plan.first().args.value(QStringLiteral("id")).toString() && m.hasMatch()) {
             const QString when = change.value(QStringLiteral("when")).toString().left(40);
@@ -2127,6 +2140,17 @@ QString Loop::whenItChanged() const
         }
     }
     return {};
+}
+
+QString Loop::noColours(const Step &step) const
+{
+    // "Can I make it even bigger?" isn't light or dark, which is what a small
+    // model reaches for when no setting fits.
+    static const QRegularExpression colours(QStringLiteral("\\b(dark\\w*|light\\w*|bright\\w*|colou?r\\w*|theme|look|looks|eyes?|night\\w*|glar\\w*|black|white|dim\\w*|contrast|breeze\\w*)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression size(QStringLiteral("\\b(big\\w*|small\\w*|larg\\w*|size|huge|tiny|read)\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (step.tool != QLatin1String("settings_change") || step.args.value(QStringLiteral("area")).toString() != QLatin1String("look") || !size.match(m_ask).hasMatch() || colours.match(m_talk.lately(m_ask)).hasMatch())
+        return {};
+    return QStringLiteral("They said nothing of colours. If something changed lately that explains it, put that back. If none of your settings does what they ask, say so, and that Settings may have it.");
 }
 
 QString Loop::nobodyMeant(const Step &step) const
@@ -2354,7 +2378,7 @@ bool Loop::saidOfThePart()
         static const QHash<QString, QString> named{{QStringLiteral("sound"), QStringLiteral("the sound")}, {QStringLiteral("network"), QStringLiteral("the Wi-Fi and the internet")},
                                                    {QStringLiteral("bluetooth"), QStringLiteral("Bluetooth")}, {QStringLiteral("printing"), QStringLiteral("the printer")},
                                                    {QStringLiteral("screens"), QStringLiteral("the screens")}};
-        end(QStringLiteral("answered"), QStringLiteral("I looked at %1 and see nothing wrong with it.").arg(named.value(m_part)));
+        end(QStringLiteral("answered"), QStringLiteral("I looked at %1 and see nothing wrong.").arg(named.value(m_part)));
         return true;
     }
     // The likeliest repair is Core's own to put forward. The yes is theirs.

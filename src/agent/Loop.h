@@ -213,6 +213,8 @@ private:
     // Putting back a change when nothing said is about it, or about anything
     // having changed: a small model takes the latest one.
     QString nobodyMeant(const Step &step) const;
+    // Light or dark, where nothing they said is about that.
+    QString noColours(const Step &step) const;
     // Moving again what the person just had put back.
     QString justPutBack(const Step &step) const;
     // A question on top of a question they have just answered: sent back once.
