@@ -1210,6 +1210,34 @@ class Bring(unittest.TestCase):
         self.assertEqual(json.loads(value), [{"id": "f", "name": "Say \\ this", "apps": [
             "applications:here.desktop", "applications:here.desktop", "preferred://browser"]}])
 
+    def test_the_dock_here_keeps_its_apps(self):
+        """Hardly any of an old dock's apps may be here: the dock isn't emptied for them."""
+        self.old_setup()
+        for app in ("mine", "com.mitchellh.ghostty", "co.goodinput.inputos.terminal"):
+            put(self.share / "applications" / (app + ".desktop"), "[Desktop Entry]\nName=x\n")
+        old = "applications:gone.desktop,applications:com.mitchellh.ghostty.desktop,applications:here.desktop"
+        now = "applications:co.goodinput.inputos.terminal.desktop,applications:mine.desktop,preferred://browser"
+        folder = [{"id": "own", "name": "Own", "apps": ["applications:mine.desktop", "preferred://browser"]}]
+        brought = [{"id": "old", "name": "Old", "apps": ["applications:here.desktop", "applications:com.mitchellh.ghostty.desktop"]}]
+        path = self.old / ".config" / APPLETS
+        path.write_text(path.read_text().replace("launchers=applications:here.desktop,applications:gone.desktop,file:///home/test/Documents",
+                                                 "launchers=" + old + "\nfolders=" + json.dumps(brought)))
+        put(self.old / ".config/shuffledockrc", "[Pins]\nlaunchers={}\nfolders={}\n".format(old, json.dumps(brought)))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS.replace("launchers=applications:here.desktop",
+                                                                "launchers=" + now + "\nfolders=" + json.dumps(folder)))
+        put(self.home / ".config/shuffledockrc", "[Pins]\nlaunchers={}\nfolders={}\n".format(now, json.dumps(folder)))
+        before = self.read(APPLETS)
+        done = self.bring("setup", str(self.root), "test", "dock")
+        self.bring("apply")
+        for file in (APPLETS, "shuffledockrc"):
+            self.assertIn("launchers=applications:co.goodinput.inputos.terminal.desktop,applications:here.desktop,"
+                          "applications:mine.desktop,preferred://browser\n", self.read(file))
+            kept = json.loads(re.search("^folders=(.*)$", self.read(file), re.M).group(1))
+            self.assertEqual([f["id"] for f in kept], ["old", "own"])
+        self.bring("undo", done["id"])
+        self.bring("apply")
+        self.assertEqual(sorted(self.read(APPLETS).split()), sorted(before.split()))
+
     def test_a_settings_file_that_cannot_be_read_whole_is_left_alone(self):
         self.old_setup()
         put(self.home / ".config/kaduncerc", "")

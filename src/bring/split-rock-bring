@@ -2675,6 +2675,36 @@ def dock_kept(keys, old):
     return keys
 
 
+# inputOS opens Ghostty by an entry of its own and leaves Ghostty's out of the
+# list, so a pin of one is a pin of the other.
+SAME_APP = {"com.mitchellh.ghostty.desktop": "co.goodinput.inputos.terminal.desktop"}
+
+
+def dock_joined(now, brought):
+    """A dock's pins and folders with the old dock's put first. Nothing that
+    is in the dock here is lost: most of an old dock's apps may not be here."""
+    def known(pin):
+        app = pin_app(pin)
+        return SAME_APP.get(app, app) or pin
+    joined = {}
+    if brought.get("launchers"):
+        seen, row = set(), []
+        for pin in pins(brought["launchers"]) + pins(now.get("launchers", "")):
+            if known(pin) not in seen:
+                seen.add(known(pin))
+                row.append("applications:" + SAME_APP[pin_app(pin)] if app_here(SAME_APP.get(pin_app(pin), "")) else pin)
+        joined["launchers"] = ",".join(row)
+    if dock_folders(brought.get("folders", "")):
+        kept = dock_folders(brought["folders"])
+        inside_them, names = {known(a) for f in kept for a in f["apps"]}, {f.get("id") for f in kept}
+        for folder in dock_folders(now.get("folders", "")):
+            apps = [a for a in folder["apps"] if isinstance(a, str) and known(a) not in inside_them]
+            if len(apps) > 1 and folder.get("id") not in names:
+                kept.append({**folder, "apps": apps})
+        joined["folders"] = json.dumps(kept, ensure_ascii=False, separators=(",", ":")).replace("\\", "\\\\")
+    return joined
+
+
 def config_group(where):
     return where + "[Configuration][General]"
 
@@ -3103,7 +3133,10 @@ def put_in_place(record):
             if any(g == "[Desktops]" for g, _, _ in changes):
                 ini.groups["[Desktops]"] = {}
             for group, key, value in changes:
-                ini.set(group, key, value)
+                if (group, key) not in (("[Pins]", "launchers"), ("[Pins]", "folders")):
+                    ini.set(group, key, value)
+            for key, value in dock_joined(ini.groups.get("[Pins]", {}), {k: v for g, k, v in changes if g == "[Pins]"}).items():
+                ini.set("[Pins]", key, value)
         return edit
 
     for file, changes in plan["files"].items():
@@ -3140,7 +3173,11 @@ def put_in_place(record):
             here = Setup({"path": HOME, "home": HOME, "id": "", "system": "", "kind": "linux"}).panels(ini)
             for name, keys in plan["panels"].items():
                 for where in here.get(name, []):
-                    for key, value in keys.items():
+                    own = keys
+                    if name == "dock":
+                        own = {**{k: v for k, v in keys.items() if k not in ("launchers", "folders")},
+                               **dock_joined(ini.groups.get(where, {}), keys)}
+                    for key, value in own.items():
                         # Where Search's dot stands is each Search's own.
                         ini.set(where, key, value)
             for where in here.get("dock", []) if more else []:
