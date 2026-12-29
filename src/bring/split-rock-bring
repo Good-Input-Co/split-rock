@@ -2364,11 +2364,14 @@ class Copy:
                         self.left.append((history, "the project here has work of its own, so its history was left as it is"))
                     continue
                 if stat.S_ISDIR(info.st_mode):
+                    # Someone may keep their settings folder itself with git:
+                    # the few files that come as keys aren't that project.
+                    project = item["id"] != "app/keys" and os.path.lexists(os.path.join(path, ".git"))
                     # A project kept with git is one thing: its history isn't
                     # mixed with another's.
-                    if os.path.lexists(os.path.join(path, ".git")):
+                    if project:
                         self.settle()
-                    if os.path.lexists(os.path.join(path, ".git")) and os.path.isdir(target) \
+                    if project and os.path.isdir(target) \
                             and projects.get(path) != target and os.listdir(target):
                         n = 1
                         folder, name = os.path.split(target)
@@ -2379,7 +2382,7 @@ class Copy:
                         moved = {rel: os.path.relpath(target, item["to"]), **moved}
                         self.renamed += 1
                     self.folder(target, info if self.person["kind"] == "linux" else None)
-                    if os.path.lexists(os.path.join(path, ".git")):
+                    if project:
                         projects[path] = target
                     times.append((target, info))
                 elif stat.S_ISLNK(info.st_mode):
@@ -3278,6 +3281,25 @@ def this_home():
     return Setup({"path": HOME, "home": HOME, "id": "", "system": "", "kind": "linux"})
 
 
+def dock_before(file, group, now):
+    """The dock's choices here, with the pins that an earlier bring took off:
+    until 29 December 2026 an old dock came in the place of the one here."""
+    now = dict(now)
+    for ident in reversed(folders(KEPT)):
+        record = os.path.join(KEPT, ident)
+        if read_text(os.path.join(record, "state")) != "in place" or not own_notes(record):
+            continue
+        try:
+            wrote = json.loads(read_text(os.path.join(record, "wrote.json")) or "[]")
+        except ValueError:
+            continue
+        for one in wrote:
+            if one[:2] == [file, group] and one[2] == "launchers" and one[3] and one[4] == now.get("launchers"):
+                had = pins(one[3])
+                now["launchers"] = ",".join(had + [p for p in pins(one[4]) if p not in had])
+    return now
+
+
 def put_in_place(record):
     plan, wrote = json.loads(read_settings(os.path.join(record, "plan.json"))), []
 
@@ -3303,7 +3325,7 @@ def put_in_place(record):
             for group, key, value in changes:
                 if (group, key) not in (("[Pins]", "launchers"), ("[Pins]", "folders")):
                     ini.set(group, key, value)
-            for key, value in dock_joined(ini.groups.get("[Pins]", {}), {k: v for g, k, v in changes if g == "[Pins]"}).items():
+            for key, value in dock_joined(dock_before("shuffledockrc", "[Pins]", ini.groups.get("[Pins]", {})), {k: v for g, k, v in changes if g == "[Pins]"}).items():
                 ini.set("[Pins]", key, value)
         return edit
 
@@ -3347,7 +3369,7 @@ def put_in_place(record):
                     own = keys
                     if name == "dock":
                         own = {**{k: v for k, v in keys.items() if k not in ("launchers", "folders")},
-                               **dock_joined(ini.groups.get(where, {}), keys)}
+                               **dock_joined(dock_before(APPLETS, where, ini.groups.get(where, {})), keys)}
                     for key, value in own.items():
                         # Where Search's dot stands is each Search's own.
                         ini.set(where, key, value)
