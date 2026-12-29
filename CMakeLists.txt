@@ -43,11 +43,13 @@ add_library(splitrock_core STATIC
     src/app/RecentChanges.cpp
     src/app/SettingRows.cpp
     src/app/HealthCheck.cpp
+    src/app/FixProblem.cpp
     src/app/PcCheck.cpp
     src/app/ProblemReport.cpp
     src/app/ProtectorHelper.cpp
     src/guide/GuideLibrary.cpp
     src/app/Product.cpp
+    src/repair/Repairs.cpp
 )
 target_include_directories(splitrock_core PUBLIC src)
 target_link_libraries(splitrock_core PUBLIC Qt6::Core Qt6::Network splitrock_settings)
@@ -55,6 +57,8 @@ target_compile_options(splitrock_core PRIVATE -Wall -Wextra)
 target_compile_definitions(splitrock_core PUBLIC PROJECT_VERSION="${PROJECT_VERSION}"
     # The only program Split Rock runs as the administrator.
     SPLIT_ROCK_ADMIN_HELPER="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-admin"
+    # The repairs that need no administrator (docs/REPAIRS.md).
+    SPLIT_ROCK_MEND="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-mend"
     # What the Bring your things card runs, as the person.
     SPLIT_ROCK_BRING="${CMAKE_INSTALL_FULL_LIBDIR}/split-rock/split-rock-bring"
     # What the Backup card runs, as the person.
@@ -72,6 +76,8 @@ file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/data/wants)
 file(CREATE_LINK ../split-rock-backup.timer ${CMAKE_CURRENT_BINARY_DIR}/data/wants/split-rock-backup.timer SYMBOLIC)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/data/wants/split-rock-backup.timer
     DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user/timers.target.wants)
+# The repairs of everyday faults that need no administrator (docs/REPAIRS.md).
+install(PROGRAMS src/repair/split-rock-mend DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
 # Brings a person's files and setup over from another system, as the person
 # (docs/BRING.md), for the Bring your things card.
 install(PROGRAMS src/bring/split-rock-bring DESTINATION ${CMAKE_INSTALL_LIBDIR}/split-rock)
@@ -96,6 +102,7 @@ qt_add_resources(split-rock "sheet"
         assets/scenes/backup.svg
         assets/scenes/bring.svg
         assets/scenes/changes.svg
+        assets/scenes/fix.svg
         assets/scenes/health.svg
         assets/scenes/install.svg
         assets/scenes/pc.svg
@@ -129,6 +136,7 @@ qt_add_resources(split-rock "sheet"
         qml/InstallCard.qml
         qml/RestoreCard.qml
         qml/HealthCard.qml
+        qml/FixCard.qml
         qml/ProtectorCard.qml
         qml/PcCheckCard.qml
         qml/HelperPage.qml
@@ -156,6 +164,7 @@ qt_add_resources(split-rock "sheet"
         qml/Flies.qml
         qml/GridCell.qml
         qml/HealthPicture.qml
+        qml/FixPicture.qml
         qml/InstallPicture.qml
         qml/LogTile.qml
         qml/LookingTile.qml

@@ -610,7 +610,7 @@ Search's Helpers row shows them, with the words each is found by, and Search
 matches what is typed against them without asking Core anything. The order
 is the product owner's, by how often each is used: the everyday ones,
 Check for updates, Install an app, Your apps, Free up space and Tidy up
-Downloads, then the now and then, Health check, Protector, What changed and
+Downloads, then the now and then, Health check, Protector, Fix a problem, What changed and
 Restore points, then Backup and Bring your things, with Check this PC last.
 Report a problem comes after Backup, only where `/usr/bin/inputos-report` is. None is marked for later: the row holds as many as fit, and the
 rest wait behind its More, with Search's own Layouts after Health check
@@ -629,7 +629,8 @@ app, Disk Cleanup Free up space, Windows Update Check for updates and System
 Restore Restore points, File History Backup.
 Enter on one asks Core to open it. Install an app searches for what was
 typed; a Windows installer's name typed in full, such as ZoomInstaller.exe,
-searches for its program, Zoom. Each Helper looks first and changes nothing
+searches for its program, Zoom. Fix a problem opens at the fault the words
+name, such as no sound (`REPAIRS.md`). Each Helper looks first and changes nothing
 until the person says yes. The logbook records each Helper opened.
 
 Your apps lists the apps the person added themselves, biggest first with the

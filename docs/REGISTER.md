@@ -56,6 +56,7 @@ or Protector's, `io.github.carlsonjm.splitrock.protector.<job>`.
 | Job | What it does | Asks |
 | --- | --- | --- |
 | `update`, `update-rest`, `install`, `remove`, `free-space`, `restore-delete`, `restore-undo`, `restore-repair`, `start-service`, `clear-lock`, `flatpak-back`, `appstore` | The Helpers' jobs, as `split-rock-admin` runs them | Each time |
+| `wifi-reset`, `wifi-driver`, `bluetooth-reset`, `printing-restart`, `printing-clear`, `clock`, `servers`, `package-back`, `package-again`, `package-keys`, `flatpak-mend` | The repairs of everyday faults (`REPAIRS.md`), as `split-rock-admin` runs them | Each time |
 | `restore-list` | Read only | Not recorded |
 | `remote-login on\|off` | Turns the SSH server on with keys only, no passwords and no root, after checking with `sshd -T` that the server will really refuse passwords, with no Match block changing that (refused otherwise), reloads a server already running, and limits port 22 in the firewall; off stops the server and its socket, and takes away the firewall rule only if it added it | Each time |
 | `firewall on\|off` | The firewall (ufw) | Each time |
@@ -125,7 +126,7 @@ minute, and again after any change.
 The order they move in: `restore-list` first, as it
 only reads; then `restore-delete`, `restore-undo` and `restore-repair`; then `update` and
 `update-rest`; then `install`, `remove`, `appstore` and `flatpak-back`; then
-`free-space` and `start-service`. Each moves on inputOS, in
+`free-space` and `start-service`; and last the repairs (`REPAIRS.md`). Each moves on inputOS, in
 `inputos-defaults`' `register.conf`, only once it has passed on the tablet.
 
 While some jobs still take the old path, one change at a time holds only
