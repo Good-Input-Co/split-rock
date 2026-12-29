@@ -21,8 +21,12 @@ plan wasn't available. Don't invent an order.
 ## Rules for every Good Input repository
 
 - Get the maintainer's agreement on behavior and looks before you build. Open an
-  issue with your evidence, limits and alternatives. Don't build a proposal that
-  hasn't been agreed.
+  issue with your evidence, limits and alternatives. For anything people see,
+  include a picture. Don't build a proposal that hasn't been agreed.
+- Change only what was asked for. Report anything else you find.
+- Nothing merges until the maintainer has accepted it on their own PC, even when
+  every test passes. If it can't be seen there, say so, say how you tried it, and
+  wait for a yes.
 - One person or assistant changes the code in a repository at a time. Anyone
   else only reviews, or works on different files.
 - Reproduce a bug before you fix it, and measure what causes it.
