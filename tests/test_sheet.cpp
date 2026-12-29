@@ -1736,7 +1736,7 @@ private Q_SLOTS:
             if (isShown(window.get(), QLatin1String("menu-") + QLatin1String(id)))
                 listed << QLatin1String(id);
         }
-        QCOMPARE(listed.size(), 11);
+        QCOMPARE(listed.size(), 12);
         QCOMPARE(isShown(window.get(), QStringLiteral("menu-report")), c.problemReport()->here());
         QVERIFY(overflowing(window.get()).isEmpty());
         shoot(window.get(), QStringLiteral("62-menu"));
