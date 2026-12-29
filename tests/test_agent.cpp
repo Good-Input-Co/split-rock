@@ -721,6 +721,18 @@ private Q_SLOTS:
         QCOMPARE(t.plans, 2);
         QCOMPARE(t.ends, 0);
         QVERIFY(t.computer.made.isEmpty());
+        // Nor does asking for the yes in words, where the plan asks it.
+        Table fans({called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("power")}, {QStringLiteral("name"), QStringLiteral("profile")}, {QStringLiteral("value"), QStringLiteral("power-saver")}}}}), showPlan()});
+        fans.job.start(1, QStringLiteral("It's so loud"));
+        QCOMPARE(fans.plans, 1);
+        const QString step = fans.steps().value(0);
+        fans.model.turns = {called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("Do you want to change %1?").arg(step)}}}})};
+        Talk loud;
+        loud.add(*fans.job.setAside(1));
+        fans.job.start(2, QStringLiteral("The fans. Make it quieter"), {}, loud);
+        QCOMPARE(fans.plans, 2);
+        QCOMPARE(fans.steps().value(0), step);
+        QVERIFY(fans.computer.made.isEmpty());
         // With no plan before it, the claim doesn't reach them.
         Table none({finish("done", QStringLiteral("It's back to 175%.")), finish("answered", QStringLiteral("It's back to 175% and should look normal now."))});
         none.job.start(1, QStringLiteral("everything is huge"));
@@ -1802,14 +1814,24 @@ private Q_SLOTS:
         QVERIFY(t.ended());
         QCOMPARE(t.computer.made.size(), 1);
         QVERIFY(t.model.heard.isEmpty());
-        // One that wants the password is only ever told of.
-        Table admin({finish("answered", "Sound is muted. Fix a problem can mend it.")});
+        // One that wants the password is the person's, in its own window.
+        Table admin;
         QJsonObject only = muted;
         only.remove(fits);
+        only.insert(QStringLiteral("repairs that need the password, so only in the window helper_open opens with fix, about sound"), QJsonArray{QStringLiteral("Start sound again")});
         set(admin, only);
         admin.job.start(1, QStringLiteral("There's no sound"));
-        QVERIFY(admin.ended());
-        QCOMPARE(admin.plans, 0);
+        QTRY_COMPARE(admin.plans, 1);
+        QCOMPARE(admin.steps(), QStringList{QStringLiteral("Core's words for fix")});
+        QCOMPARE(admin.plan.value(QStringLiteral("found")).toString(), QStringLiteral("Sound is muted."));
+        // With no repair at all, what they can do themselves.
+        Table advice;
+        only = muted;
+        only.remove(fits);
+        set(advice, only);
+        advice.job.start(1, QStringLiteral("There's no sound"));
+        QVERIFY(advice.ended());
+        QCOMPARE(advice.text(), QStringLiteral("Sound is muted. press the key."));
         // A repair that no longer fits goes to the model, once.
         Table late({finish("answered", "Sound is muted.")});
         set(late, muted);
@@ -1880,6 +1902,16 @@ private Q_SLOTS:
             t.job.start(2, QString::fromUtf8(ask), {}, talk);
             QVERIFY(t.ended());
             QCOMPARE(t.text(), QString::fromUtf8(stands));
+        }
+        // Why a change came is nobody's to know, and its time Core's to say.
+        Talk screen;
+        screen.add({QStringLiteral("It was fine on Saturday"), QStringLiteral("The built-in screen's scale went from 175% to 200% yesterday at 18:12."), {}});
+        screen.add({QStringLiteral("too big"), QStringLiteral("The built-in screen's scale is back to 175%."), {}});
+        for (const char *ask : {"What did that?", "Why did it change in the first place?", "And who changed it?"}) {
+            Table t;
+            t.job.start(2, QString::fromUtf8(ask), {}, screen);
+            QVERIFY(t.ended());
+            QCOMPARE(t.text(), QStringLiteral("I can't tell what did that, only when. The built-in screen's scale went from 175% to 200% yesterday at 18:12."));
         }
         Table never;
         never.job.start(1, QStringLiteral("Okay, put it back when I'm done? No, never mind"));

@@ -3,6 +3,7 @@
 
 #include <QJsonArray>
 #include <QList>
+#include <QRegularExpression>
 #include <QString>
 
 #include <algorithm>
@@ -101,6 +102,8 @@ public:
         const auto last = std::find_if(m_all.crbegin(), m_all.crend(), [](const Exchange &each) { return !each.read.isEmpty(); });
         return last == m_all.crend() ? QString() : last->readId;
     }
+    // The latest of what they were told that fits, or nothing.
+    QString told(const QRegularExpression &words) const;
     // Everything said and heard, a line for each.
     QString whole() const;
     // The person's own last words, and these.

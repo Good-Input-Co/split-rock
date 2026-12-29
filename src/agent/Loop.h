@@ -165,6 +165,10 @@ private:
     // Where the model says a plan they talked past is done, it isn't: Core
     // shows that plan again. False where there is none.
     bool meantThat(const QString &outcome, const QString &words);
+    // The plan they answered with other words, shown again as it was.
+    bool sameAgain();
+    // Whether words ask about what that plan would do.
+    bool asksOfThePast(const QString &words) const;
     // The change an offer to put one back is about, by its id.
     QString whichOne() const;
     // That change as Core's own plan. False where there is no telling which.

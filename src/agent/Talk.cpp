@@ -90,6 +90,17 @@ QString Talk::next(const QString &words) const
     return after(m_all.isEmpty() ? QString() : m_all.last().note, words);
 }
 
+QString Talk::told(const QRegularExpression &words) const
+{
+    for (auto each = m_all.crbegin(); each != m_all.crend(); ++each) {
+        for (const QString &text : {each->heard, each->note}) {
+            if (const auto found = words.match(text); found.hasMatch())
+                return found.captured().trimmed();
+        }
+    }
+    return {};
+}
+
 QString Talk::whole() const
 {
     QStringList lines;

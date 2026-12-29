@@ -905,6 +905,13 @@ void Loop::start(const QString &ask, const Talk &talk)
         end(QStringLiteral("answered"), QStringLiteral("Okay."));
         return;
     }
+    // "What did that?" of a change Core told them of: nobody knows more.
+    static const QRegularExpression whatDid(QStringLiteral("\\A\\W*(\\w+\\W+)?((what|who) (did|caused|changed) (that|it|this)|why did (it|that|this) (change|happen))\\b[^.?!]*\\?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression went(QStringLiteral("[^.\\n]* went from [^\\n]+? to [^\\n]+?(\\. That was [^.\\n]+| (today|yesterday)( at [\\d:]+)?)\\."));
+    if (const QString when = whatDid.match(said).hasMatch() ? m_talk.told(went) : QString(); !when.isEmpty()) {
+        end(QStringLiteral("answered"), QStringLiteral("I can't tell what did that, only when. ") + when);
+        return;
+    }
     if (withoutThose())
         return;
     lookFirst();
@@ -975,6 +982,24 @@ void Loop::planAgain(const QList<Step> &steps, const std::function<bool(const St
         });
     };
     (*next)();
+}
+
+bool Loop::asksOfThePast(const QString &words) const
+{
+    QSet<QString> plan;
+    for (const Step &step : m_pastSteps)
+        plan += wordsOf(inWords(step));
+    return m_pastSteps.size() == 1 && (plan & wordsOf(words)).size() > 1;
+}
+
+bool Loop::sameAgain()
+{
+    // They answered a plan with other words, and it asks whether to do that
+    // very thing: the plan is what asks.
+    if (m_pastSteps.isEmpty() || !m_plan.isEmpty() || !m_made.isEmpty() || m_planned || m_saidNo || onlyAsks(m_ask))
+        return false;
+    planAgain(std::exchange(m_pastSteps, {}), [](const Step &) { return true; });
+    return true;
 }
 
 bool Loop::meantThat(const QString &outcome, const QString &words)
@@ -1478,6 +1503,8 @@ void Loop::nextCall()
             // Where the change is in the plan already, that is the question.
             if (!m_plan.isEmpty())
                 show(QStringLiteral("asked"));
+            else if (asksOfThePast(question) && sameAgain())
+                return;
             else if (!putForward())
                 result(name, refused(Offered));
             return;
@@ -2014,7 +2041,7 @@ bool Loop::offers(const QString &words)
     static const QRegularExpression offer(
         QStringLiteral("\\b(should|shall|can|may|could) i\\b[^.?!]*\\?|\\b(want|like) me to\\b|\\bi('ll| will| can| could)\\b[^.?!]*\\bif you('d| would)? (like|want)\\b|"
                        "\\bi('ll| will| can| could)( also| then| just)? (put|change|set|switch|turn|move|make|undo|restore|revert|fix|open)\\b|"
-                       "\\b(would you like|do you want) to (put|undo|revert|go back|restore)\\b[^.?!]*\\?"),
+                       "\\b(would you like|do you want) to (put|undo|revert|go back|restore|change|switch|set|turn|make)\\b[^.?!]*\\?"),
         QRegularExpression::CaseInsensitiveOption);
     if (!m_offered.isEmpty() || m_planned || !m_made.isEmpty() || !offer.match(QString(words).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch())
         return false;
@@ -2143,11 +2170,30 @@ bool Loop::saidOfThePart()
     // The likeliest repair is Core's own to put forward. The yes is theirs.
     const QJsonObject best = m_wrong.value(QStringLiteral("repairs for repair_make, the likeliest first")).toArray().at(0).toObject();
     const QString repair = best.value(QStringLiteral("repair")).toString();
-    if (repair.isEmpty() || m_ownRepair || !m_list.tool(QStringLiteral("repair_make")))
+    if (wrong.toArray().isEmpty() || m_ownRepair)
+        return false;
+    const QString first = wrong.toArray().at(0).toString(), advice = first.section(QStringLiteral(" What the person can do: "), 1);
+    m_found = first.section(QStringLiteral(" What the person can do: "), 0, 0).left(300);
+    Step step;
+    if (repair.isEmpty()) {
+        const QStringList has = m_wrong.keys();
+        const bool window = std::any_of(has.cbegin(), has.cend(), [](const QString &key) { return key.startsWith(QLatin1String("repairs that need the password")); });
+        if (!window && !advice.isEmpty()) {
+            end(QStringLiteral("answered"), m_found + QLatin1Char(' ') + advice);
+            return true;
+        }
+        if (!window || !m_list.tool(QStringLiteral("helper_open")))
+            return false;
+        // The person makes that one, in the window that asks for it.
+        m_ownRepair = true;
+        step.tool = QStringLiteral("helper_open");
+        step.args = {{QStringLiteral("helper"), QStringLiteral("fix")}, {QStringLiteral("about"), m_part}};
+        planAgain({step}, [](const Step &) { return true; });
+        return true;
+    }
+    if (!m_list.tool(QStringLiteral("repair_make")))
         return false;
     m_ownRepair = true;
-    m_found = wrong.toArray().at(0).toString().section(QStringLiteral(" What the person can do: "), 0, 0).left(300);
-    Step step;
     step.tool = QStringLiteral("repair_make");
     step.args = {{QStringLiteral("repair"), repair}};
     if (const QString of = best.value(QStringLiteral("of")).toString(); !of.isEmpty())
