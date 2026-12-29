@@ -552,6 +552,9 @@ QVariantList BringOver::programs() const
         out.append(QVariantMap{{QStringLiteral("id"), program.value(QStringLiteral("id")).toString()},
                                {QStringLiteral("title"), program.value(QStringLiteral("name")).toString()},
                                {QStringLiteral("detail"), here ? QStringLiteral("%1, already here").arg(name)
+                                                              // The name is the old drive's own word, so what is
+                                                              // really added is said beside it.
+                                                              : !windows() && !app.isEmpty() ? QStringLiteral("From Flathub: %1").arg(app)
                                                               : same && works && !app.isEmpty() ? QStringLiteral("The same app")
                                                                                                : program.value(QStringLiteral("line")).toString()},
                                {QStringLiteral("trailing"), app.isEmpty() || same ? QString() : name},

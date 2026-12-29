@@ -4355,6 +4355,9 @@ private Q_SLOTS:
             named.append(app.value(QStringLiteral("title")).toString());
             if (app.value(QStringLiteral("chosen")).toBool())
                 ticked.append(named.last());
+            // What is really added is named, whatever the old drive calls it.
+            if (app.value(QStringLiteral("title")).toString() == QLatin1String("GIMP"))
+                QCOMPARE(app.value(QStringLiteral("detail")).toString(), QStringLiteral("From Flathub: org.gimp.GIMP"));
             // One in the old dock that Flathub doesn't have says so.
             QCOMPARE(app.value(QStringLiteral("adds")).toBool(), named.last() != QLatin1String("Heroic"));
         }

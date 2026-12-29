@@ -1324,6 +1324,28 @@ class Bring(unittest.TestCase):
         self.bring("apply")
         self.assertEqual(sorted(self.read(APPLETS).split()), sorted(before.split()))
 
+    def test_a_made_up_look_doesnt_come(self):
+        self.old_setup()
+        self.shuffle()
+        light = "co.goodinput.inputos.light"
+        put(self.share / "plasma/wallpapers" / light / "metadata.json", "{}")
+        put(self.old / ".local/state/shuffle/appearance/choices.json", '{"look": "dark"}')
+        path = self.old / ".config" / APPLETS
+        path.write_text("[Containments][5]\nlastScreen=0\nplugin=org.kde.desktopcontainment\nwallpaperplugin={0}\n\n"
+                        "[Containments][5][Wallpaper][{0}][General]\nLook={1}\nImage=x\nWarmth=2\n".format(light, "L" * 5000))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        for speed, state in (("99999999", "x" * 300000), ("-1", "[1]"), ("1e9", "{" * 9000), ("nan", '"a"')):
+            put(self.old / ".config/kdeglobals", "[KDE]\nAnimationDurationFactor={}\n".format(speed))
+            put(self.old / ".config/shuffle-settingsrc", "[Tuning]\nstate={}\nlookColorList=$(x)\n".format(state))
+            self.bring("setup", str(self.root), "test", "look", "wallpaper")
+            self.bring("apply")
+            self.assertFalse((self.home / ".config/kdeglobals").exists())
+            self.assertFalse((self.home / ".config/shuffle-settingsrc").exists())
+        now = self.read(APPLETS)
+        self.assertIn("Warmth=2", now)
+        self.assertNotIn("Look=", now)
+        self.assertNotIn("Image=", now)
+
     def test_the_whole_look_comes_and_goes_back(self):
         self.old_setup()
         self.shuffle()
