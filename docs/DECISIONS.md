@@ -1218,7 +1218,7 @@ Got it deletes nothing and shows on the row, with Undo. What was seen counts
 again when it changes, so a new fault is never hidden behind an old one.
 
 **Rejected:** clearing the crash records, which are the person's to keep; a switch
-that turns a row off for good; and a failing drive that can be waved away.
+that turns a row off for good; and a failing drive or battery that can be waved away.
 
 **We decided against:**
 

@@ -150,7 +150,8 @@ as seen, with Undo. It doesn't count here or in Core until it changes:
 - A service, a warning or a worn part counts again when it is another one, when it is worse, or when
   it was put right and is back.
 - Old downloads have Got it too, as they are the person's to keep.
-- A failing drive doesn't. It stays until the drive is well.
+- A failing drive and a battery that reports a fault don't. They stay until the drive or the battery
+  is well.
 
 **Crashes.** The Health check counts the crashes of the person's own session and of the system's
 own services over a week.
@@ -161,6 +162,7 @@ own services over a week.
   person's, such as a test desktop.
 - So are those of a person's program that stopped itself because it was started with no screen, such
   as a display tool asked between two sign-ins. The compositor, which makes the screen, always counts.
+  So does a background service that is the program itself, such as the sound.
 
 **Old copies.** The row counts what Free up space would clear, never the copy it keeps of each app in
 use, so clearing them settles the row.

@@ -2746,13 +2746,14 @@ private Q_SLOTS:
     }
 
     // Every row that is something to look at has a way to be done with: a
-    // Helper that puts it right, or "Got it". Only a failing drive has neither.
+    // Helper that puts it right, or "Got it". Only a failing drive and a
+    // battery that reports a fault have neither.
     void everythingToLookAtCanBeDoneWith()
     {
         const QList<const char *> looks{
             "@@ failed\na.service|A\n", "@@ failed\na.service|A\n@@ gone\na.service\n",
             "@@ disk\n100000000 1000000\n", "@@ drive\nSmartPercentUsed: 93\nSmartUpdated: 5\n",
-            "@@ battery\n40 100 900\n", "@@ battery\n90 100 10 Overheat\n", "@@ snapper\n",
+            "@@ battery\n40 100 900\n", "@@ snapper\n",
             "@@ snapper\nyes\n@@ stopped\n5 full\n", "@@ pkgcache\n7340032\n", "@@ kernel\n6\nmissing\n",
             "@@ packages\nerror: a\n", "@@ snapper\nyes\n@@ halfway\na-1-1\n", "@@ lock\nstuck\n",
             "@@ security\n70 1 1\nA warning\n", "@@ security\n70 20 0\n", "@@ backup\nwarn\nNo room.\n",
@@ -2783,6 +2784,19 @@ private Q_SLOTS:
         QCOMPARE(failing.first().id, QStringLiteral("drive"));
         QCOMPARE(failing.first().state, QStringLiteral("bad"));
         QVERIFY(failing.first().mark.isEmpty());
+        const QList<HealthCheck::Item> hot = HealthCheck::readLook(QStringLiteral("@@ battery\n90 100 10 Overheat\n@@ end\n"), Now);
+        QCOMPARE(hot.first().id, QStringLiteral("battery"));
+        QVERIFY(hot.first().mark.isEmpty());
+        // Old downloads, seen: fewer are nothing new, many more are.
+        const auto downloads = [](qint64 gigabytes, const QString &was) {
+            for (const HealthCheck::Item &item : HealthCheck::readLook(QStringLiteral("@@ downloads\n%1\n@@ end\n").arg(gigabytes << 30), Now, 50,
+                                                                       {{QStringLiteral("downloads"), was}}))
+                if (item.id == QLatin1String("downloads"))
+                    return item.seen;
+            return false;
+        };
+        QVERIFY(downloads(6, QStringLiteral("1")) && downloads(3, QStringLiteral("1")));
+        QVERIFY(!downloads(11, QStringLiteral("1")) && !downloads(3, QString()));
     }
 
     // Got it and Undo on the card itself: kept for the next look and for
@@ -2874,7 +2888,8 @@ private Q_SLOTS:
     {
         QTemporaryDir bin;
         const QString me = QString::number(::getuid());
-        const auto entry = [](int at, const QString &exe, const QString &uid, const QByteArray &environ, int signal = 11) {
+        const auto entry = [](int at, const QString &exe, const QString &uid, const QByteArray &environ, int signal = 11,
+                              const QByteArray &unit = "app-x.scope") {
             QByteArray out = "__CURSOR=s=1;i=" + QByteArray::number(at) + "\n__REALTIME_TIMESTAMP=" + QByteArray::number(at) + "\n";
             out += "COREDUMP_EXE=" + exe.toUtf8() + "\n";
             // More than one line goes out as its length, then as it is.
@@ -2882,7 +2897,7 @@ private Q_SLOTS:
             size[0] = char(environ.size() & 0xff);
             size[1] = char(environ.size() >> 8);
             out += "COREDUMP_ENVIRON\n" + size + environ + "\n";
-            return out + "COREDUMP_SIGNAL=" + QByteArray::number(signal) + "\nCOREDUMP_UID=" + uid.toUtf8() + "\n\n";
+            return out + "COREDUMP_SIGNAL=" + QByteArray::number(signal) + "\nCOREDUMP_USER_UNIT=" + unit + "\nCOREDUMP_UID=" + uid.toUtf8() + "\n\n";
         };
         const QByteArray own = "HOME=/nowhere\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + me.toUtf8() + "/bus\nTERM=x\n\nB=1";
         QFile records(bin.filePath(QStringLiteral("records")));
@@ -2900,7 +2915,10 @@ private Q_SLOTS:
                       + entry(8, QStringLiteral("/usr/bin/kwin_wayland"), me, own, 6)
                       + entry(9, QStringLiteral("/usr/bin/kate"), me, own + "\nWAYLAND_DISPLAY=wayland-0", 6)
                       + entry(10, QStringLiteral("/opt/discord/Discord"), me, "--url", 6)
-                      + entry(11, QStringLiteral("/usr/bin/daemon"), QStringLiteral("5"), "PATH=/usr/bin", 6));
+                      + entry(11, QStringLiteral("/usr/bin/daemon"), QStringLiteral("5"), "PATH=/usr/bin", 6)
+                      // The sound itself counts; a tool some service ran doesn't.
+                      + entry(12, QStringLiteral("/usr/bin/pipewire"), me, own, 6, "pipewire-pulse.service")
+                      + entry(13, QStringLiteral("/usr/bin/kscreen-doctor"), me, own, 6, "z13ctl-plus.service"));
         records.close();
         QFile journal(bin.filePath(QStringLiteral("journalctl")));
         QVERIFY(journal.open(QIODevice::WriteOnly));
@@ -2919,7 +2937,7 @@ private Q_SLOTS:
         QVERIFY(run.waitForFinished());
         QCOMPARE(QString::fromUtf8(run.readAllStandardOutput()),
                  QStringLiteral("@@ crashes\nread\n1\t/usr/bin/own\n3\t/app/bin/flatpak\n4\t/usr/bin/daemon\n6\t/usr/bin/late\n"
-                                "8\t/usr/bin/kwin_wayland\n9\t/usr/bin/kate\n10\t/opt/discord/Discord\n11\t/usr/bin/daemon\n"));
+                                "8\t/usr/bin/kwin_wayland\n9\t/usr/bin/kate\n10\t/opt/discord/Discord\n11\t/usr/bin/daemon\n12\t/usr/bin/pipewire\n"));
     }
 
     // The window says as many updates wait as Core does, while Core's count

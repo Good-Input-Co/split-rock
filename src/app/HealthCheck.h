@@ -57,7 +57,8 @@ public:
         QString question;
         // What it stands on, where the person may leave it as it is ("Got
         // it"): seen, it is nothing to look at until this changes. Empty where
-        // a Helper puts it right, and for a drive that is failing.
+        // a Helper puts it right, for a drive that is failing and for a battery
+        // that reports a fault.
         QString mark = {};
         // The person has seen it.
         bool seen = false;
