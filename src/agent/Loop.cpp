@@ -170,8 +170,9 @@ QString betweenTimes(const QString &said, const QString &found)
             continue;
         }
         const int left = to - from - takes;
-        lines.append(QStringLiteral("It takes %1, so leaving at %2 gets them there at %3, %4 %5. Tell them both.").arg(lengthInWords(takes), clock(from), clock(from + takes),
-                     left == 0 ? QStringLiteral("exactly in time for") : lengthInWords(qAbs(left)) + (left > 0 ? QStringLiteral(" early for") : QStringLiteral(" too late for")), clock(to)));
+        // In words that a note can keep as they are.
+        lines.append(QStringLiteral("Leave at %1, %2 on the way, there at %3, %4 %5.").arg(clock(from), lengthInWords(takes), clock(from + takes),
+                     left == 0 ? QStringLiteral("exactly in time for") : lengthInWords(qAbs(left)) + (left > 0 ? QStringLiteral(" before") : QStringLiteral(" after")), clock(to)));
     }
     if (takes == 0 && !lines.isEmpty())
         lines.append(QStringLiteral("If they ask whether that is enough, it turns on how long it takes them to get there, which only they can say. Ask them that, as one question."));
@@ -266,6 +267,7 @@ bool saysDone(const QString &words)
         QStringLiteral("\\A\\W*(done|all (done|set))\\b"
                        "|\\bi(['\u2019]ve| have| also| just| then| now| successfully)* (?!(look|check|search|scann|notic|list|need|want|tri|ask)ed\\b|need\\b)"
                        "([a-z]+ed|put|set|made|wrote|written|sent|took|taken|got|did|ran|began|left|cut|built|undid|undone)\\b"
+                       "|\\b(is|are|it['\u2019]s|they['\u2019]re) (now |all )?back (to|at|on|where|as|in)\\b"
                        "|\\b(has|have) (now |also |just |all )*been (?!(look|check|search)ed\\b)([a-z]+ed|put|set|made|(re)?written|sent|taken|undone)\\b"),
         QRegularExpression::CaseInsensitiveOption);
     // "Should I put it back?" asks, and says nothing of what was done.
@@ -431,9 +433,10 @@ bool asksHowItIs(const QString &ask)
 }
 
 // "Clean up my downloads": the folder, where nothing says what it is for.
+// "Tidy" says it.
 QString cleansWhat(const QString &ask)
 {
-    static const QRegularExpression cleans(QStringLiteral("(?=.*\\b(?:clean|tidy|clear|declutter|sort|organi[sz]e|mess|messy)\\b)()\\A.*?\\b(downloads?|documents|pictures|desktop)\\b"),
+    static const QRegularExpression cleans(QStringLiteral("(?=.*\\b(?:clean|clear|declutter)\\b)()\\A.*?\\b(downloads?|documents|pictures|desktop)\\b"),
                                            QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
     static const QRegularExpression says(QStringLiteral("\\b(space|room|full|storage|into|by|to|only|just|pdfs?|photos?|pictures|images?|zips?|videos?|invoices?|old|big\\w*|large\\w*|files?|icons?)\\b"), QRegularExpression::CaseInsensitiveOption);
     const auto what = cleans.match(ask);
@@ -582,6 +585,39 @@ QStringList saidToLeave(const QString &ask, const QString &lately, const Step &s
             stay.append(name);
     }
     return stay;
+}
+
+// "Just the PDFs", "start with the photos": the files a move takes that are of
+// another kind. No doubt to talk past either.
+QStringList beyondJust(const QString &ask, const Step &step)
+{
+    if (step.tool != QLatin1String("files_move"))
+        return {};
+    static const QRegularExpression just(QStringLiteral("\\b(just|only|start(ing)? with|first)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QList<std::pair<QRegularExpression, QStringList>> kinds = [] {
+        const auto kind = [](const char *words, const char *ends) {
+            return std::pair(QRegularExpression(QStringLiteral("\\b(%1)\\b").arg(QLatin1String(words)), QRegularExpression::CaseInsensitiveOption), QString::fromLatin1(ends).split(QLatin1Char(' ')));
+        };
+        return QList{kind("pdfs?", "pdf"), kind("photos?|pictures|images?|jpe?gs?", "jpg jpeg png heic webp gif raw"), kind("zips?|archives?", "zip 7z rar gz xz zst tar"),
+                     kind("videos?|movies?", "mp4 mkv mov webm avi"), kind("spreadsheets?", "xlsx xls ods csv")};
+    }();
+    if (!just.match(ask).hasMatch())
+        return {};
+    QStringList ends;
+    // What is to stay isn't what is asked for.
+    const QString wanted = QString(ask).remove(leaving());
+    for (const auto &[words, of] : kinds) {
+        if (words.match(wanted).hasMatch())
+            ends += of;
+    }
+    if (ends.isEmpty())
+        return {};
+    QStringList others;
+    for (const QString &path : takenBy(step)) {
+        if (!ends.contains(path.section(QLatin1Char('.'), -1).toLower()))
+            others.append(path.section(QLatin1Char('/'), -1));
+    }
+    return others;
 }
 
 // Where the person's own words fit something else better than what the model
@@ -815,10 +851,16 @@ bool Loop::withoutThose()
     // A name with a comma in it can't be listed, and nothing left is no plan.
     if (named.isEmpty() || steps.isEmpty() || std::any_of(named.cbegin(), named.cend(), [](const QString &name) { return name.contains(QLatin1Char(',')); }))
         return false;
+    planAgain(steps, [this](const Step &step) { return saidToLeave(m_ask, m_ask, step).isEmpty(); });
+    return true;
+}
+
+void Loop::planAgain(const QList<Step> &steps, const std::function<bool(const Step &)> &stands)
+{
     const auto left = std::make_shared<QList<Step>>(steps);
     const auto next = std::make_shared<std::function<void()>>();
     const int generation = m_generation;
-    *next = [this, left, next, generation] {
+    *next = [this, left, next, generation, stands] {
         if (generation != m_generation)
             return;
         if (left->isEmpty()) {
@@ -829,12 +871,12 @@ bool Loop::withoutThose()
             return;
         }
         const Step step = left->takeFirst();
-        m_sight->would(step.tool, step.args, [this, step, next, generation](Sight::Would would) {
+        m_sight->would(step.tool, step.args, [this, step, next, generation, stands](Sight::Would would) {
             if (generation != m_generation)
                 return;
             would.step.tool = step.tool;
             would.step.args = step.args;
-            if (!would.refused.isEmpty() || !would.already.isEmpty() || !saidToLeave(m_ask, m_ask, would.step).isEmpty()) {
+            if (!would.refused.isEmpty() || !would.already.isEmpty() || !stands(would.step)) {
                 // Not as it was: the model looks at it again.
                 m_plan.clear();
                 QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
@@ -846,6 +888,20 @@ bool Loop::withoutThose()
         });
     };
     (*next)();
+}
+
+bool Loop::meantThat(const QString &outcome, const QString &words)
+{
+    // "It's all too big", said over a plan that makes it smaller: a small
+    // model takes that for the yes and says it is done. Nothing is, so the
+    // plan stands before them again, and the yes is still theirs.
+    if (m_pastSteps.isEmpty() || !m_plan.isEmpty() || !m_made.isEmpty() || m_planned || m_talk.made() || m_saidNo || onlyAsks(m_ask)
+        || (outcome != QLatin1String("done") && outcome != QLatin1String("partly_done") && !saysDone(words)))
+        return false;
+    static const QRegularExpression against(QStringLiteral("\\b(no|not|nope|need|keep|leave|stop|wait|instead|other)\\b|n['\u2019]t\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (against.match(m_ask).hasMatch())
+        return false;
+    planAgain(std::exchange(m_pastSteps, {}), [](const Step &) { return true; });
     return true;
 }
 
@@ -910,6 +966,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_seen.clear();
     m_history = {};
     m_files = {};
+    m_putRight.clear();
     m_read.clear();
     m_readId.clear();
     m_place.clear();
@@ -1005,8 +1062,8 @@ void Loop::lookFirst()
             else if (slow)
                 content = QStringLiteral("(Core) What opens at sign-in is the likeliest cause you can see. In one short sentence, name the apps that open then, and ask with ask_person which of them they could do without.\n\n") + content;
             else if (room)
-                content = QStringLiteral("(Core) They need room, and moving files gives none back. Call helper_open with space, then show_plan. In its found, name the one file that takes the most room, "
-                                         "with its size, and say you can't tell whether they still need it.\n\n") + content;
+                content = QStringLiteral("(Core) They need room, and moving files gives none back. Call helper_open with space, then show_plan. In its found, say this with the one file that takes the most room: "
+                                         "“NAME takes SIZE. I can't tell if you still need it.”\n\n") + content;
             else if (!m_talk.isEmpty() && onlyAsks(m_ask))
                 content = QStringLiteral("(Core) This is a question: answer all of it in words, and add no change. Where nothing you were shown answers it, say you don't know. "
                                          "Core sees what changed and when, never why.%1\n\n").arg(asksWhy(m_ask) ? QStringLiteral(" They ask what made it change: say you can't tell what did, and then what it was before and when it changed.") : QString()) + content;
@@ -1168,6 +1225,8 @@ void Loop::took(const Mind::Turn &given)
         turn();
         return;
     }
+    if (meantThat(QStringLiteral("answered"), words))
+        return;
     if (asksAgain(words)) {
         m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), QStringLiteral("(Core) ") + answeredAlready(m_ask)}});
         turn();
@@ -1253,6 +1312,8 @@ void Loop::nextCall()
                                                 "tool that makes it. If they asked a question, finish with answered.")));
             return;
         }
+        if (meantThat(outcome, words))
+            return;
         if (outcome == QLatin1String("answered") && words.isEmpty() && m_plan.isEmpty() && m_made.isEmpty()) {
             fault(QStringLiteral("said nothing"));
             result(name, refused(QStringLiteral("Say the answer in words.")));
@@ -1420,6 +1481,17 @@ QString Loop::notWhatWasSaid(const Step &step) const
         return {};
     const QStringList written = tellingWords(step.args.value(QStringLiteral("text")).toString());
     const QStringList said = tellingWords(m_talk.whole() + QLatin1Char('\n') + m_ask);
+    // "Leaving at 9:00, there at 9:45" is mostly numbers.
+    static const QRegularExpression number(QStringLiteral("\\d+"));
+    const auto numbers = [](const QString &text) {
+        QStringList found;
+        for (auto each = number.globalMatch(text); each.hasNext();)
+            found.append(each.next().captured());
+        return found;
+    };
+    const QStringList figures = numbers(step.args.value(QStringLiteral("text")).toString()), told = numbers(m_talk.whole() + QLatin1Char('\n') + m_ask);
+    if (figures.size() > 1 && std::count_if(figures.cbegin(), figures.cend(), [&told](const QString &each) { return told.contains(each); }) * 2 >= figures.size())
+        return {};
     const auto known = std::count_if(written.cbegin(), written.cend(), [&said](const QString &word) { return said.contains(word); });
     if (written.isEmpty() || 3 * known >= written.size())
         return {};
@@ -1530,19 +1602,25 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
                 result(tool, QJsonObject{{QStringLiteral("refused"), would.refused}, {QStringLiteral("instead"), back}});
                 return;
             }
-            // "Dark", where one choice alone has that in it.
-            QString meant;
+            // "Dark", where one choice alone has that in it. Core puts it
+            // right itself: told to, a small model makes the same call again.
+            QVariantMap meant = args;
             if (static const QRegularExpression can(QStringLiteral(" can be: (.+)\\.$")); tool == QLatin1String("settings_change")) {
                 const QString value = args.value(QStringLiteral("value")).toString().trimmed();
                 const QStringList near = can.match(would.refused).captured(1).split(QStringLiteral(", "), Qt::SkipEmptyParts).filter(value, Qt::CaseInsensitive);
                 if (value.size() > 2 && near.size() == 1)
-                    meant = QStringLiteral(" Call it again with %1: don't ask which.").arg(near.first());
+                    meant.insert(QStringLiteral("value"), near.first());
                 // "Spotify can go", and the area's name given for the app's.
                 static const QRegularExpression has(QStringLiteral(" It has: ([^.]+(?:\\.[^. ]+)*)\\."));
                 QStringList named = has.match(would.refused).captured(1).split(QStringLiteral(", "), Qt::SkipEmptyParts);
                 named.removeIf([this](const QString &each) { return (wordsOf(each) & wordsOf(m_ask)).isEmpty(); });
                 if (named.size() == 1)
-                    meant += QStringLiteral(" They spoke of %1: call it again with %1 as the name.").arg(named.first());
+                    meant.insert(QStringLiteral("name"), named.first());
+            }
+            if (meant != args && !m_putRight.contains(keyOf(tool, args))) {
+                m_putRight.insert(keyOf(tool, args));
+                addChange(tool, meant);
+                return;
             }
             // One more try at what a yes has just seen to isn't missed.
             const bool more = std::any_of(m_made.cbegin(), m_made.cend(), [&](const auto &m) {
@@ -1557,7 +1635,7 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
                 left->second = undone;
             else
                 m_leftOut.append({what, undone});
-            result(tool, QJsonObject{{QStringLiteral("refused"), would.refused + meant}, {QStringLiteral("plan"), QStringLiteral("This change is not in it.")}});
+            result(tool, QJsonObject{{QStringLiteral("refused"), would.refused}, {QStringLiteral("plan"), QStringLiteral("This change is not in it.")}});
             return;
         }
         // One repair, and a look at whether it helped, before the next.
@@ -1569,6 +1647,11 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
         if (const QStringList stay = saidToLeave(m_ask, m_talk.lately(m_ask), would.step); !stay.isEmpty()) {
             result(tool, QJsonObject{{QStringLiteral("refused"), QStringLiteral("The person said to leave %1 where it is. If this was for others too, call files_move again with that in except. "
                                                                                 "If not, go on without it.").arg(stay.mid(0, 10).join(QStringLiteral(", ")))}});
+            return;
+        }
+        if (const QStringList others = beyondJust(m_ask, would.step); !others.isEmpty()) {
+            result(tool, QJsonObject{{QStringLiteral("refused"), QStringLiteral("They asked for one kind of file only now, and %1 isn't that. Leave %2 out, and go on with what they named.")
+                                                                                .arg(others.mid(0, 10).join(QStringLiteral(", ")), others.size() == 1 ? QStringLiteral("it") : QStringLiteral("those"))}});
             return;
         }
         const QString key = keyOf(tool, args);
@@ -1621,8 +1704,8 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
                                       : tool == QLatin1String("settings_change")
                                       ? QStringLiteral("If that isn't what the person asked for, call it again: the new one takes its place.")
                                       : tool == QLatin1String("helper_open") && args.value(QStringLiteral("helper")).toString() == QLatin1String("space")
-                                      ? QStringLiteral("Tell them what takes the most, too: in show_plan's found, name the one biggest file with its size, and say you can't tell "
-                                                       "whether they still need it. If you haven't seen the files, call files_list first.") : QStringLiteral("Only what the person asked for.")}});
+                                      ? QStringLiteral("Tell them what takes the most, too: in show_plan's found, say this with the one biggest file: “NAME takes SIZE. "
+                                                       "I can't tell if you still need it.” If you haven't seen the files, call files_list first.") : QStringLiteral("Only what the person asked for.")}});
     });
 }
 
@@ -1995,9 +2078,11 @@ std::pair<QString, QString> Loop::account(const QString &outcome, const QString 
             QStringList kept = sentencesOf(words);
             if (!m_talk.made())
                 kept.removeIf([](const QString &sentence) { return saysDone(sentence); });
+            if (kept.isEmpty())
+                return {QStringLiteral("gave_up"), QStringLiteral("I couldn't finish this. ") + nothing};
             const QString left = m_talk.made() ? words : kept.join(QLatin1Char(' '));
             return {outcome == QLatin1String("cannot") || outcome == QLatin1String("asked") ? outcome : QStringLiteral("answered"),
-                    (left.isEmpty() ? left : left + QLatin1Char('\n')) + QStringLiteral("Nothing was changed just now.")};
+                    left + QLatin1Char('\n') + QStringLiteral("Nothing was changed just now.")};
         }
     }
     static const QHash<QString, QString> marks{{QStringLiteral("done"), QStringLiteral("Done: ")},

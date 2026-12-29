@@ -94,7 +94,8 @@ one plan and one yes, written down and picked up as before.
   is worth nothing from then on. The next plan is shown whole and needs a yes of
   its own. "Not the invoice" to a plan that moves files is the same plan without
   it, which Core makes itself, with no wait for a model. A move that still takes
-  a file the person said to leave never reaches a plan. The very plan they talked
+  a file the person said to leave never reaches a plan. Nor does one
+  of another kind, where they said "just the PDFs". The very plan they talked
   past goes back to the model once.
 - **A question gets an answer.** Later in a conversation, "What's still in
   there?" or "Does dark save battery?" can add no change. "In there" is the
@@ -108,6 +109,12 @@ one plan and one yes, written down and picked up as before.
   is added up by Core, and "I need that one" gets what else there is big,
   from Core too. An offer to delete a file is sent back: nothing here
   deletes one.
+- **Nothing is said to be done that isn't.** Where the model says so with nothing
+  made, the claim never reaches the person. If they had talked past a plan,
+  "It's all too big" over one that makes it smaller, that plan stands before them
+  again, and the yes is still theirs. A setting's name or value that the model
+  gets wrong, where the person's own words fit just one, Core puts right, and the
+  plan shows what it would do.
 - **An answer in words is known for one.** "Okay, thanks" or "never mind" to an
   open plan is a no. "Yes" shows the plan again with "Tap Do it, and I will.":
   the yes is only ever the tap. Core tells these itself (`replyIn` in

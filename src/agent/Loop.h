@@ -159,6 +159,12 @@ private:
     // "Not the invoice", said to a plan that moves files: the same plan without
     // it, which needs no model. False where the words say anything else.
     bool withoutThose();
+    // Makes these steps' plan afresh and shows it, with no model. Where one is
+    // no longer as it was, or doesn't stand, the model takes the job.
+    void planAgain(const QList<Step> &steps, const std::function<bool(const Step &)> &stands);
+    // Where the model says a plan they talked past is done, it isn't: Core
+    // shows that plan again. False where there is none.
+    bool meantThat(const QString &outcome, const QString &words);
     // The change an offer to put one back is about, by its id.
     QString whichOne() const;
     // That change as Core's own plan. False where there is no telling which.
@@ -170,6 +176,8 @@ private:
     bool m_toldNoDeleting = false;
     // The files Core looked at first, by name.
     QJsonObject m_files;
+    // The calls Core has put right, each once.
+    QSet<QString> m_putRight;
     bool m_echoed = false;
     // What stands above a plan that puts one change back: when it changed.
     QString whenItChanged() const;

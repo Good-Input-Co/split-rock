@@ -78,6 +78,8 @@ public:
                       QStringLiteral("files_move"), QStringLiteral("helper_open")};
     QHash<QString, QJsonValue> seen;
     QHash<QString, QString> refuses;
+    // The same, by the setting's name.
+    QHash<QString, QString> refusesNamed;
     QStringList fails, fell;
     QStringList looks, made, back;
     bool hold = false;
@@ -97,8 +99,9 @@ public:
     void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override
     {
         const QString what = key(tool, args);
-        if (refuses.contains(what))
-            done({refuses.value(what), {}, {}});
+        const QString name = args.value(QStringLiteral("name")).toString();
+        if (refuses.contains(what) || refusesNamed.contains(name))
+            done({refuses.value(what, refusesNamed.value(name)), {}, {}});
         else
             done({{}, {}, {tool, args, QStringLiteral("Core's words for ") + what, {}}});
     }
@@ -701,6 +704,28 @@ private Q_SLOTS:
         }
     }
 
+    // Over an open plan, words that are with it are no yes. The model says it
+    // is done; the person gets the plan again, and nothing is made.
+    void sayingItsDoneIsNoYes()
+    {
+        Table t({called({move("*.pdf")}), showPlan()});
+        t.job.start(1, QStringLiteral("My downloads are a mess, move the pdfs"));
+        QCOMPARE(t.plans, 1);
+        t.model.turns = {finish("done", QStringLiteral("They are back where they belong.")), finish("answered", QStringLiteral("It's back to how it was and should look normal now."))};
+        const Talk::Exchange before = *t.job.setAside(1);
+        Talk talk;
+        talk.add(before);
+        t.job.start(2, QStringLiteral("It's all such a mess"), {}, talk);
+        QCOMPARE(t.plans, 2);
+        QCOMPARE(t.ends, 0);
+        QVERIFY(t.computer.made.isEmpty());
+        // With no plan before it, the claim doesn't reach them.
+        Table none({finish("done", QStringLiteral("It's back to 175%.")), finish("answered", QStringLiteral("It's back to 175% and should look normal now."))});
+        none.job.start(1, QStringLiteral("everything is huge"));
+        QVERIFY(none.ended());
+        QVERIFY2(!none.text().contains(QStringLiteral("175%")), qPrintable(none.text()));
+    }
+
     // "I know I need that one": it stays, and Core says what else is big.
     void whatTheyNeedStays()
     {
@@ -896,22 +921,24 @@ private Q_SLOTS:
     void takesTheOneChoiceThatFits()
     {
         for (const auto &[value, meant] : {std::pair("dark", true), std::pair("breeze", false)}) {
-            Table t({called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("look")}, {QStringLiteral("name"), QStringLiteral("colours")}, {QStringLiteral("value"), QLatin1String(value)}}}}), finish("cannot", QString())});
+            Table t({called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("look")}, {QStringLiteral("name"), QStringLiteral("colours")}, {QStringLiteral("value"), QLatin1String(value)}}}}), showPlan(), finish("cannot", QString())});
             t.computer.refuses.insert(QLatin1String(value), QStringLiteral("colours can be: BreezeLight, BreezeDark, BreezeClassic."));
             t.job.start(1, QStringLiteral("dark colors"));
-            QCOMPARE(QJsonDocument(t.model.heard.value(1)).toJson().contains("Call it again with BreezeDark"), meant);
+            QCOMPARE(t.plans, meant ? 1 : 0);
+            QVERIFY(!meant || t.steps().first().contains(QStringLiteral("BreezeDark")));
         }
     }
 
-    // "Spotify can go", and the model names the area where the app goes.
-    void toldWhichOneTheySpokeOf()
+    // "Spotify can go", and the model names the area where the app goes. Core
+    // puts that right itself, once: the plan is still the person's to read.
+    void takesTheOneTheySpokeOf()
     {
-        for (const auto &[ask, told] : {std::pair("Spotify can go", true), std::pair("Two of them can go", false)}) {
+        for (const auto &[ask, found] : {std::pair("Spotify can go", true), std::pair("Two of them can go", false)}) {
             Table t({called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("startup")}, {QStringLiteral("name"), QStringLiteral("startup")}, {QStringLiteral("value"), QStringLiteral("off")}}}}),
-                     finish("cannot", QString())});
-            t.computer.refuses.insert(QStringLiteral("off"), QStringLiteral("startup has nothing called startup. It has: spotify, org.kde.steam, discord."));
+                     showPlan(), finish("cannot", QString())});
+            t.computer.refusesNamed.insert(QStringLiteral("startup"), QStringLiteral("startup has nothing called startup. It has: spotify, org.kde.steam, discord."));
             t.job.start(1, QString::fromUtf8(ask));
-            QCOMPARE(QJsonDocument(t.model.heard.value(1)).toJson().contains("call it again with spotify as the name"), told);
+            QCOMPARE(t.plans, found ? 1 : 0);
         }
     }
 
@@ -941,10 +968,10 @@ private Q_SLOTS:
         QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 PM.").contains(QStringLiteral("From 21:00 to 22:15 is 1 hour and 15 minutes.")));
         QVERIFY(told("Is 9:30 am fine for the ferry?", "Ferry 2026-12-28 at 14:00").contains(QStringLiteral("From 9:30 to 14:00 is 4 hours and 30 minutes.")));
         QVERIFY(told("Can I make the ferry if I leave at 9?", "Ferry Friday 10:15 AM.").contains(QStringLiteral("only they can say")));
-        for (const auto &[takes, left] : {std::pair("About an hour", "It takes 1 hour, so leaving at 9:00 gets them there at 10:00, 15 minutes early for 10:15."),
-                                          std::pair("an hour and a half", "It takes 1 hour and 30 minutes, so leaving at 9:00 gets them there at 10:30, 15 minutes too late for 10:15."),
-                                          std::pair("half an hour", "It takes 30 minutes, so leaving at 9:00 gets them there at 9:30, 45 minutes early for 10:15."),
-                                          std::pair("1 hour 15 minutes", "It takes 1 hour and 15 minutes, so leaving at 9:00 gets them there at 10:15, exactly in time for 10:15.")}) {
+        for (const auto &[takes, left] : {std::pair("About an hour", "Leave at 9:00, 1 hour on the way, there at 10:00, 15 minutes before 10:15."),
+                                          std::pair("an hour and a half", "Leave at 9:00, 1 hour and 30 minutes on the way, there at 10:30, 15 minutes after 10:15."),
+                                          std::pair("half an hour", "Leave at 9:00, 30 minutes on the way, there at 9:30, 45 minutes before 10:15."),
+                                          std::pair("1 hour 15 minutes", "Leave at 9:00, 1 hour and 15 minutes on the way, there at 10:15, exactly in time for 10:15.")}) {
             const QString whole = told(qPrintable(QStringLiteral("Can I make the ferry if I leave at 9? It takes ") + QString::fromUtf8(takes)), "Ferry Friday 10:15 AM.");
             QVERIFY2(whole.contains(QString::fromUtf8(left)), qPrintable(whole));
         }
@@ -979,7 +1006,7 @@ private Q_SLOTS:
         QVERIFY(sum("If I leave at 9 will I make it?").startsWith(QStringLiteral("That leaves you 1 hour and 15 minutes.")));
         talk.add({QStringLiteral("Is that enough if I leave at 9?"), QStringLiteral("How long does it take?"), {}});
         const auto [all, last] = heard("About an hour, and that is if there isn't any snow on the road again");
-        QVERIFY2(all.contains(QStringLiteral("so leaving at 9:00 gets them there at 10:00, 15 minutes early for 10:15.")), qPrintable(all));
+        QVERIFY2(all.contains(QStringLiteral("Leave at 9:00, 1 hour on the way, there at 10:00, 15 minutes before 10:15.")), qPrintable(all));
         QVERIFY(!all.contains(QStringLiteral("is 1 hour and 15 minutes")));
         // Not beside their words, or "put all that in a note" means the sum.
         QVERIFY(!last.contains(QStringLiteral("so leaving at")));
@@ -1084,7 +1111,7 @@ private Q_SLOTS:
         };
         const auto [none, told] = run("Clean up my downloads");
         QCOMPARE(none, 0);
-        QCOMPARE(run("My downloads folder is a mess, can you tidy it").first, 0);
+        QCOMPARE(run("My downloads folder is a mess, can you tidy it").first, 1);
         for (const char *ask : {"Clean up my downloads, I need the space", "Tidy the PDFs in Downloads", "Make it dark"})
             QCOMPARE(run(ask).first, 1);
     }
@@ -1233,8 +1260,8 @@ private Q_SLOTS:
         Table claimed({finish("done", QStringLiteral("I turned on dark mode.")), finish("done", QStringLiteral("I turned on dark mode."))});
         claimed.job.start(1, QStringLiteral("dark mode"));
         QVERIFY(claimed.ended());
-        QVERIFY(claimed.text().endsWith(QStringLiteral("Nothing was changed just now.")));
-        QCOMPARE(claimed.outcome(), QStringLiteral("answered"));
+        QCOMPARE(claimed.text(), QStringLiteral("I couldn't finish this. Nothing was changed."));
+        QCOMPARE(claimed.outcome(), QStringLiteral("gave_up"));
         QCOMPARE(claimed.end.value(QStringLiteral("changed")).toBool(), false);
         Table wordless({finish("done", QString()), finish("done", QString())});
         wordless.job.start(1, QStringLiteral("dark mode"));
@@ -1253,7 +1280,7 @@ private Q_SLOTS:
             Table plain({said(QLatin1String(words))});
             plain.job.start(1, QStringLiteral("move my papers"));
             QVERIFY(plain.ended());
-            QVERIFY2(plain.text().endsWith(QStringLiteral("Nothing was changed just now.")), words);
+            QVERIFY2(plain.text().contains(QStringLiteral("Nothing was changed")) && !plain.text().contains(QLatin1String(words)), qPrintable(plain.text()));
         }
 
         Table refused({called({move("*.pdf")}), finish("done", QStringLiteral("I moved them.")), finish("done", QStringLiteral("I moved them."))});
@@ -1749,6 +1776,28 @@ private Q_SLOTS:
         QVERIFY2(!words.isEmpty() && !words.contains(QStringLiteral("invoice")), qPrintable(words));
         QVERIFY(!run("yes, all of them", "*.pdf").contains(QStringLiteral("said to leave")));
         QVERIFY(!run("not the invoice", "scan.pdf").contains(QStringLiteral("said to leave")));
+    }
+
+    // "Start with the PDFs" is the PDFs, however much more a model would tidy.
+    void justTheKindTheySaid()
+    {
+        openHome();
+        for (const char *name : {"lease.pdf", "scan.pdf", "cabin.jpg", "fonts.zip"})
+            put(QStringLiteral("Downloads/") + QLatin1String(name));
+        const auto run = [this](const char *ask) {
+            Script model;
+            model.turns = {called({move("*.pdf", "Downloads", "Papers"), move("*.jpg", "Downloads", "Pictures"), move("*.zip", "Downloads", "Archives")}), showPlan()};
+            Job job(&model, m_eyes.get(), m_hands.get());
+            QVariantMap plan;
+            connect(&job, &Job::planned, &job, [&plan](uint, const QVariantMap &shown) { plan = shown; });
+            job.start(1, QLatin1String(ask));
+            (void)QTest::qWaitFor([&plan] { return !plan.isEmpty(); }, 5000);
+            job.stop(1);
+            return plan.value(QStringLiteral("steps")).toList().size();
+        };
+        QCOMPARE(run("Just tidier I guess. Start with the pdfs"), 1);
+        QCOMPARE(run("Only the photos and the zips"), 2);
+        QCOMPARE(run("Tidy all of it into folders"), 3);
     }
 
     // Beside its changes it may be friendly. It may not add to Core's account.
