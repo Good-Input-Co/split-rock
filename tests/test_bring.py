@@ -1238,6 +1238,30 @@ class Bring(unittest.TestCase):
         self.bring("apply")
         self.assertEqual(sorted(self.read(APPLETS).split()), sorted(before.split()))
 
+    def test_a_dock_emptied_by_an_earlier_bring_is_filled_again(self):
+        self.old_setup()
+        put(self.share / "applications/mine.desktop", "[Desktop Entry]\nName=Mine\n")
+        full, left = "applications:mine.desktop,preferred://browser", "applications:here.desktop"
+        for home in (self.old, self.home):
+            put(home / ".config/shuffledockrc", "[Pins]\nlaunchers={}\n".format(left))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        record = self.home / ".local/share/split-rock/bring/20261229-095606"
+        put(record / "state", "in place")
+        put(record / "wrote.json", json.dumps([["shuffledockrc", "[Pins]", "launchers", full, left],
+                                               [APPLETS, "[Containments][23][General]", "launchers", full, left]]))
+        self.bring("setup", str(self.root), "test", "dock")
+        self.bring("apply")
+        for file in ("shuffledockrc", APPLETS):
+            self.assertIn("launchers=" + left + "," + full + "\n", self.read(file))
+
+    def test_keys_from_a_settings_folder_kept_with_git(self):
+        put(self.old / ".config/.git/HEAD", "ref")
+        put(self.old / ".config/git/config", "[user]\nname = Pat\n")
+        put(self.home / ".config/other", "x")
+        self.bring("copy", str(self.root), "test", "app/keys")
+        self.assertIn("Pat", (self.home / ".config/git/config").read_text())
+        self.assertFalse((self.home / ".config (from CachyOS)").exists())
+
     def test_an_old_linux_systems_apps_can_be_added(self):
         self.old_setup()
         store = self.root / "@/var/lib/flatpak"
