@@ -48,6 +48,7 @@ These parts work in the tests, which use a pretend version of what they talk to.
 | Bring your things | A real old drive or a real Windows. The tests use made-up systems, opened by the real UDisks in a virtual computer |
 | Bringing browser profiles | Thunderbird, LibreWolf and a Windows Firefox. Firefox 162's profiles, and Output Browser's for Firefox, were opened in Flathub's own Firefox on one computer, outside Flatpak |
 | Saving to a USB drive | A real USB drive, or one pulled out halfway. The tests use FAT32 and exFAT drive images |
+| Backup | A real USB drive or a second real computer. The tests use made-up homes on ext4, btrfs and NTFS drive images, and FAT and exFAT sticks in virtual computers, with the daily backup and bringing files back on a second one |
 | Report a problem | A real inputOS. The tests use a recorded report |
 | Check this PC | A real computer. The tests use recorded results and a stand-in for the website. Bluetooth and the fingerprint reader count as working once found, and nothing is paired or enrolled |
 | The Helpers' pictures | How much work they are for a tablet. They were measured without a real graphics chip |
@@ -78,10 +79,34 @@ These parts work in the tests, which use a pretend version of what they talk to.
 
 - The notice beside Search may read Protector's words as markup. Core turns angle
   brackets into look-alikes until Search shows them as plain text.
-- Backups to another computer or drive (restic) aren't built.
+- Backups go only to a drive, not to a server or an online account.
+- Putting back a file from the hourly snapshots of home folders isn't built.
 - Report a problem saves or copies a report. There's nowhere to send one yet.
 - Updates sizes each parcel in its picture by the download. It doesn't know what a Flathub
   app will download, so those join the last parcel without a size.
+
+**Backup** (`BACKUP.md`)
+
+- If you forget the password, you can change it only on a computer that already uses the
+  backup. Without one, nothing opens it.
+- Anyone who has the drive can delete the backup, though they can't read it.
+- A file an app is writing during the backup, such as a mail program's database, is kept as
+  it was read and may be half changed.
+- Some drives claim to hold more than they do. Backups there can be missing, and only the
+  weekly look or `check all` finds that.
+- If the damage is in a date's own lists of names, only the next backup repairs it. On a new
+  computer, that date may come back in part or not at all.
+- When older dates go on without files that are gone, that can be reversed for a week. Making
+  room by hand, or a full drive, ends that sooner.
+- On a FAT drive, removing old dates gives back only the room of pieces nothing uses any
+  more. On exFAT or ext4 it gives back all of it.
+- On a drive that keeps Linux's owners (ext4, btrfs), a backup opens only for an account with
+  the same number as the one that made it. The first account on every computer has the same
+  number, so this only affects a second one.
+- The daily backup closes a drive it opened, even if you've started looking at it in Files.
+  Files then goes back to the start. Nothing is lost.
+- If the home folder is on a drive that can't give one file two names, such as FAT, a file
+  created under the same name at the moment one comes back would be replaced.
 
 **Bring your things** (`BRING.md`)
 
@@ -95,5 +120,5 @@ These parts work in the tests, which use a pretend version of what they talk to.
 ## Not planned
 
 - Handling anyone's account, payment or password, except the password of an old drive that
-  the person asks to open.
+  the person asks to open, and the one they choose for their backup.
 - Changing the computer without the person's yes on a Helper.

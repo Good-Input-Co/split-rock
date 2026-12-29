@@ -21,6 +21,7 @@ Shuffle for Plasma is the desktop that bundles them all.
 | Ask, Codex and the broker | [Ask](#ask-on-this-computer) · [The first answer](#asks-first-card-says-what-it-downloads-and-offers-codex-only) · [What it refuses](#a-question-about-this-computer-is-answered-not-refused) · [Settings skills](#the-assistant-opens-settings-skills-from-a-shelf) · [Codex](#codex-comes-back-in-a-window-of-its-own-in-a-tighter-fence) · [Accounts](#each-agent-owns-its-sign-in-and-billing) · [The broker](#the-broker-is-a-program-of-its-own-and-apps-do-their-own-actions) · [Apps' tools](#apps-describe-their-tools-in-a-file-the-broker-checks-every-call) |
 | The register and Protector | [The register](#the-register-runs-the-named-jobs-before-sign-in-asking-for-each) · [Protector](#protector-speaks-by-rules-and-a-model-may-only-raise-an-alarm) · [Harmful downloads](#a-harmful-download-is-set-aside-never-deleted) · [Weekly check](#the-weekly-security-check-is-a-health-row) · [Our sign-in script](#protector-knows-one-sign-in-script-word-for-word) · [What inputOS installs](#what-inputos-installs-itself-starts-without-a-word) |
 | Bringing things over | [A drive's password](#bring-your-things-asks-for-a-drives-own-password) · [Browser profiles](#a-browsers-whole-profile-comes-only-when-ticked) · [What stays behind](#what-stays-behind-is-said-before-copying) · [USB drives](#things-saved-to-a-usb-drive-arent-locked) · [Old drives](#an-old-drive-isnt-written-to-even-to-finish-what-a-crash-left) |
+| Backup | [restic](#backups-use-restic-on-a-drive-that-is-never-erased) · [The password](#a-backup-is-locked-with-a-password-we-never-keep) · [Every day](#the-daily-backup-is-a-timer-not-cores-work) · [Opening a drive](#a-drive-is-opened-only-when-it-is-picked) · [Second copies](#a-backups-small-files-are-on-the-drive-twice) · [Speaking up](#a-missing-backup-is-mentioned-one-never-set-up-isnt) · [Bringing files back](#files-that-come-back-never-replace-what-is-there) · [Stopping](#a-backup-can-be-stopped-for-good-and-deleted) · [Going on behind](#a-backup-goes-on-behind-the-other-helpers) |
 | What is shared | [Problem reports](#a-problem-report-is-the-text-that-was-read) · [Check this PC](#check-this-pc-sends-only-what-was-read-first) |
 
 ## The person is leaving decades of Windows
@@ -79,8 +80,9 @@ alone.
 ## Administrator rights only through the system's prompt
 
 Split Rock asks through KDE's password prompt for each action that needs an
-administrator. It never sees the person's or the administrator's password. A locked old
-drive's password is the one exception ([below](#bring-your-things-asks-for-a-drives-own-password)).
+administrator. It never sees the person's or the administrator's password. It asks for only
+two others: a [locked old drive's](#bring-your-things-asks-for-a-drives-own-password), and
+the one a person chooses [for their backup](#a-backup-is-locked-with-a-password-we-never-keep).
 
 **We decided against** storing a password to avoid repeated prompts.
 
@@ -614,8 +616,8 @@ automation is for good.
 
 Search shows the everyday Helpers first: Check for updates, Install an app, Your apps, Free
 up space and Tidy up Downloads. Then come Health check, Protector, What changed, Restore
-points, Report a problem, Bring your things and Check this PC. Search shows as many as fit and puts the rest behind More, which adds rows of the
-same tiles.
+points, Backup, Report a problem, Bring your things and Check this PC. Search shows as many
+as fit and puts the rest behind More, which adds rows of the same tiles.
 
 **Why:** the Helpers people use most are quickest to reach.
 
@@ -1154,3 +1156,138 @@ to another meant going back to Search.
 - An entry for each Helper, a dozen in a list of the person's own apps.
 - The Helpers' own words on the entry, such as update. Search would then list the entry beside
   the Helper itself.
+
+## Backups use restic, on a drive that is never erased
+
+`split-rock-backup` (`docs/BACKUP.md`) leaves the copying, locking and reading back to
+restic, which is open source (BSD 2-Clause) and in Arch's own packages. A backup is one
+folder on the drive, beside whatever else is there. It works on any kind of drive a
+computer comes with. The drive is never formatted, and nothing outside that folder is
+written or removed.
+
+**Why:** a drive someone has at home already holds things, and is often formatted for
+Windows. A backup must also outlast Split Rock, and restic opens one on any computer
+without it.
+
+**We decided against:**
+
+- Sending btrfs snapshots, which needs the drive erased first.
+- Borg, which needs links and file locks that FAT and exFAT drives don't have.
+- A plain folder of copies. Anyone who finds the drive could read it, and it keeps no older
+  dates.
+- A format of our own.
+
+## A backup is locked with a password we never keep
+
+The person chooses a password when they set the backup up, and it opens the backup on any
+computer. Split Rock passes it to restic through a pipe and forgets it. This computer has a
+key of its own, in a file only the person's account can read. So backups run without asking,
+and a forgotten password can be changed from here.
+
+**Why:** the drive leaves the house in a pocket, with everything the person has on it.
+
+**We decided against:**
+
+- No lock.
+- Keeping the password in the wallet, when a separate key does the job.
+- A code that Split Rock makes up. It would have to be written down before the first backup,
+  and would be lost by the day it's needed.
+
+## The daily backup is a timer, not Core's work
+
+A systemd timer in the person's session looks every ten minutes and starts
+`split-rock-backup daily`. That backs up if a day has passed and the drive is in. The timer
+is on for everyone, and starts nothing until a backup is set up.
+
+**Why:** Core changes nothing on the computer, and switching Core off must not stop the
+backups.
+
+**We decided against:**
+
+- Core starting the backup.
+- A rule that runs when a drive is plugged in, which would miss a drive that stays in.
+
+## A drive is opened only when it is picked
+
+If this computer has no backup, the card shows the drives by name and size. It opens one only
+after the person picks it. Until then the drive's size stands in for its free room. A row
+under them, "Have a backup already? Look for it on DRIVE", is for a new computer.
+
+**Why:** the person decides whether to open a drive, above all a stick from somebody else.
+
+**We decided against** opening every USB drive with the card. It would find a backup by itself
+and show the free room, but it would open drives nobody asked about.
+
+## A backup's small files are on the drive twice
+
+restic's `config` and keys are a few hundred bytes, and without either one no file comes back.
+A second copy is in `spare/`, beside them, so a new computer finds it with only the drive. A
+key that is removed goes from there first, or an old password would open the backup again.
+
+Damaged dates, keys and lists are moved to `broken/` and never deleted. If only an old date is
+damaged, the backup counts as done and says so once.
+
+**We decided against:**
+
+- A second copy on this computer. The backup is there for when this computer is lost.
+- Reading the whole backup every week, which takes hours.
+
+## A missing backup is mentioned; one never set up isn't
+
+Core speaks after a week without a backup, or the same day about something only the person can
+fix. Health check has a Backup row once a backup is set up. It calls damage a problem, and an
+overdue backup worth a look. With no backup set up, both say nothing.
+
+**Why:** the daily backup waits for its drive in silence, so something has to say when it has
+waited too long. A day or two without one is normal for a drive kept in a drawer.
+
+**We decided against:**
+
+- A row that asks for a backup until there is one. A computer with nothing wrong would never be
+  all good.
+- A notice each time a drive is pulled out halfway, when the next backup carries on.
+
+## Files that come back never replace what is there
+
+A file from a backup goes to its place only if nothing is there. The same file is left alone,
+and one that differs goes beside it with the backup's date in its name. Apps' settings come
+back only if asked for by name, and into a folder of their own if the app already has some.
+Everything is copied to this computer and checked before the first file takes its place. Undo
+moves what came back to the Trash.
+
+**Why:** people get files back in a hurry, and often on a computer they have gone on using.
+
+**We decided against:**
+
+- Replacing older files with newer ones. The date doesn't say which one the person wants.
+- Asking about each file.
+
+## A backup can be stopped for good, and deleted
+
+"Stop backing up here" makes this computer forget the backup, so the timer has nothing to
+start. What is on the drive stays unless the person picks Delete it. Then only that backup's
+own folder goes.
+
+**Why:** a drive lent for one backup, or sold, would otherwise be written to every day it's in.
+Nobody should have to find a folder by hand to be rid of it.
+
+**We decided against:**
+
+- Deleting it without asking, because it may be the only copy.
+- Switching off the system's timer, which an update could switch on again.
+
+## A backup goes on behind the other Helpers
+
+Only one Helper works at a time, because one may change what another is looking at. A backup and
+a check of every file are the exception. They go on with their page closed, or with another
+Helper in the window.
+
+**Why:** a first backup takes hours, and people couldn't install an app while it ran. Nothing
+the other Helpers do harms it. A file that changes meanwhile is in the next backup. A restart
+only cuts it short, which it's made for, and the Helper that offers the restart says so.
+
+**We decided against:**
+
+- Holding back the Helpers that offer a restart, because a restart from anywhere else does the
+  same.
+- Giving the work to the daily timer, which can't say how far it is.

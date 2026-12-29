@@ -23,8 +23,12 @@ found, keeps track of what is ticked and runs it.
 - **It never replaces anything here.** A file that is already here is left alone. One
   that differs goes beside it, as "report (from CachyOS).odt". A folder kept with Git
   counts as one thing, so two histories never mix.
-- **It only leaves whole files.** That's true if you stop it or it runs out of room,
-  and starting again carries on. It always keeps 2 GB free.
+- **It only leaves whole files.** A file gets its name once all of it is on this
+  computer's drive. That's true if you stop it, the power goes or it runs out of room, and
+  starting again carries on. It always keeps 2 GB free. What came over already isn't
+  counted again as room needed.
+- **If the drive is pulled out,** the copying ends with `gone`, and the card asks for the
+  drive again. If the drive is only damaged in places, those files are listed.
 - **It copies every settings file aside before changing it.** Undo moves the files to
   Trash and puts the settings back, except what you changed since.
 
@@ -67,8 +71,11 @@ aloud, the key is hidden and there's a Show button.
 - Each of the usual folders goes to its match here, whatever either system calls it.
   Every other visible folder in the home folder keeps its name.
 - Loose files in the home folder are one item of their own.
-- From Windows, folders kept in OneDrive come too. A file that was only online is
-  listed, not copied.
+- From Windows, what is kept in OneDrive comes too, in a folder there or not. A file that
+  was only online is listed, not copied. If OneDrive holds Documents under a name in
+  Windows' own language, Windows' settings say which folder it is.
+- If Windows kept a folder on another drive (`User Shell Folders`), it isn't here to copy.
+  The card says where it was.
 - Fonts the person added come too, and so do bookmarks from Chrome and similar
   browsers, as a page that any browser can import.
 
@@ -117,6 +124,7 @@ while the old system is still there. It names only what is on that drive:
 - virtual machines
 - programs' own settings
 - the files of anyone whose folder the person can't read
+- what was in a folder that doesn't come, such as Contacts
 
 A save on a USB drive keeps this list and shows it when the save is brought in.
 
@@ -135,6 +143,9 @@ isn't locked on the USB drive. It shows `offers` and `stays` before anything is 
 - `Not copied.txt` names what couldn't come, and why. It's beside each bring's record
   in `~/.local/share/split-rock/bring`. From a USB drive it also names what the save
   itself couldn't take, counted as `unsaved`, because the old system may be gone.
+- A name here can hold 255 bytes. Windows allows 255 letters, which in Russian or Japanese
+  take two or three times that. A longer name keeps its start and its ending, with a mark
+  between them. `Shorter names.txt`, in the same place, has the full names.
 
 ## From Windows
 
@@ -143,6 +154,7 @@ Besides the folders:
 | What | How it comes |
 | --- | --- |
 | Bookmarks from Chrome, Edge, Brave, Vivaldi, Opera and Firefox | A page in Documents that any browser imports |
+| Internet Explorer's Favorites | A page of the same kind |
 | Sticky Notes | Notes in Gooseberry, the notes app, in a folder of their own |
 | Fonts the person added | Fonts here, under "From Windows" |
 | Dark or light | The look, set through Shuffle's own setup |

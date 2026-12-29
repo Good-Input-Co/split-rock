@@ -63,6 +63,8 @@ are plain files in `Documents/Notebook`.
 - **Report a problem:** on inputOS, puts what went wrong and what the computer knows in
   one file for you to read and pass on.
 - **Restore points:** see them, go back to one or delete old ones.
+- **Backup:** keeps a locked copy of your files on another drive, once a day while it's
+  plugged in, and brings them back.
 - **Add the app store:** adds Discover, Flatpak and Flathub if any of them is
   missing.
 - **Split Rock Settings:** turn Ask on or off, choose who answers, and remove the

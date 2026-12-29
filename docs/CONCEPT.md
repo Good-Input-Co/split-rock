@@ -18,7 +18,7 @@ someone who already understands Linux isn't a Split Rock feature.
 The three main parts are the Helpers, Core and the register:
 
 - **The Helpers.** Small windows that each do one upkeep job: Check for
-  updates, Health check, Protector, What changed, Restore points, Your apps, Install an app
+  updates, Health check, Protector, What changed, Restore points, Backup, Your apps, Install an app
   (or remove one), Free up space, Tidy up Downloads, Bring your things and Check this PC.
   There's also Report a problem on inputOS, and Add the app store on a computer that has
   none.
@@ -26,7 +26,7 @@ The three main parts are the Helpers, Core and the register:
   change, and changes nothing until Pat taps its button. Its window closes
   when it is done.
 - **Core.** A background program with no window. It notices when space runs
-  low, updates have waited too long, the Health check finds a problem, a
+  low, updates or a backup have waited too long, the Health check finds a problem, a
   Windows installer lands in Downloads, or a new printer, drive, Bluetooth
   device, game controller or screen appears. It says so once, without nagging.
   Tapping what it says opens the Helper that fits. How Core decides when to

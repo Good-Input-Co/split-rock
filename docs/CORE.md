@@ -16,13 +16,14 @@ Core tells the person in two ways:
   which provides Search, reads it from Core over the session bus. Without
   Tettegouche the person sees only the ticker.
 
-Core has nine topics, and each can be switched off on its own:
+Core has ten topics, and each can be switched off on its own:
 
 | Topic | What it's about |
 | --- | --- |
 | [Storage](#storage) | The drive filling up |
 | [Updates](#updates) | Updates that have waited too long |
 | [Health](#health) | Problems the Health check finds |
+| [Backup](#backup) | A backup on another drive that is overdue or needs the person |
 | [Windows programs](#windows-programs) | A Windows installer arriving in Downloads |
 | [Tidy up Downloads](#tidy-up-downloads) | How much has piled up there |
 | [Devices](#devices) | A new printer, drive, controller or screen |
@@ -58,7 +59,8 @@ are still in the code and no longer do anything.
   `[Updates] Enabled=false`, `[Health] Enabled=false`,
   `[Windows] Enabled=false`, `[Tidy] Enabled=false`,
   `[Devices] Enabled=false`, `[Focus] Enabled=false`,
-  `[WorkspaceMemory] Enabled=false`, `[Automations] Enabled=false`). Core
+  `[WorkspaceMemory] Enabled=false`, `[Automations] Enabled=false`,
+  `[Backup] Enabled=false`). Core
   neither watches nor offers a topic that is switched off. Core writes only two
   things to this file: the person's saved layouts, and `[General] Enabled` when
   they close or open its eyes (What Core sees, below).
@@ -122,8 +124,8 @@ Core looks over the computer once a week, counted from its last look. If the
 computer was off or asleep then, it looks ten minutes after Core starts. It runs
 `split-rock --health-facts`, the Health check Helper's own look, which only reads and
 changes nothing, not even the last look the Health check keeps. Of what it
-finds, Core keeps only the problems; space, updates and old copies of updates are left to
-Storage and Updates. A look that fails leaves the last fact standing.
+finds, Core keeps only the problems. Space, updates, old copies of updates and backups
+are left to Storage, Updates and Backup. A look that fails leaves the last fact standing.
 
 | Level | When | Where it shows |
 | --- | --- | --- |
@@ -144,10 +146,30 @@ says what it holds: "Holds 87% of its original charge".
   overheating, the row is a problem with Copy for help. Core then tells the person
   once on the ticker, never on the island.
 
+**Backup.** Once a backup is set up, the Health check has a Backup row with the same words
+Core uses. It opens Backup when something is wrong.
+
 A problem no Helper fixes says "Copy for help" on the Health check. A tap
 copies the problem, written as a question, with the computer's maker and
 model, its system, its Linux kernel and Plasma's version, to paste in a forum
 or send to someone. Nothing is sent anywhere.
+
+## Backup
+
+With each look, Core reads the note that `split-rock-backup` keeps (`BACKUP.md`). The
+daily backup runs without Core, and Core never starts one. It speaks when a backup hasn't
+happened. If no backup is set up, it says nothing and never suggests one.
+
+| Level | When | Where it shows |
+| --- | --- | --- |
+| Quiet | Backed up within the week | Nowhere |
+| Ticker | 7 days without a backup. Or, the same day: the drive is full or read-only, a key or password no longer opens it, or restic is missing | "Backup · 9 days since the last one", "Plug in Samsung T7 and it catches up by itself". Tapping it opens Backup |
+| Island | 14 days without a backup, and again at 28. Or a check found damage | Search's island. Tapping it opens Backup |
+
+- If the drive was pulled out halfway, Core says nothing, because the next backup carries
+  on.
+- If a backup stopped for no known reason, Core waits for a second day's try.
+- A finished backup clears the notice.
 
 ## Protector
 
@@ -450,7 +472,7 @@ If a setting is already back as it was, its row says so and offers nothing.
 
 ## Notice
 
-One setting moves Storage's and Updates' limits together: `[General] Notice` in
+One setting moves Storage's, Updates' and Backup's limits together: `[General] Notice` in
 `split-rock-corerc`, a number from 0 (Less) to 100 (More), 50 by default. Shuffle's
 Settings shows it as the Pings slider on its Helpers page. Core picks up a change
 as soon as the file is saved. An earlier Settings wrote words, which still work:
@@ -459,11 +481,11 @@ as soon as the file is saved. An earlier Settings wrote words, which still work:
 Between the values below, each limit moves in a straight line, rounded to a whole
 point or day. At 25 it's 80%, 93%, 14 days and 33 days.
 
-| Notice | Storage: ticker, island | Updates: ticker, island |
-| --- | --- | --- |
-| 0, Less | 85%, 95% | 21 days, 45 days |
-| 50, the default | 75%, 90% | 7 days, 21 days |
-| 100, More | 70%, 85% | 3 days, 10 days |
+| Notice | Storage: ticker, island | Updates: ticker, island | Backup: ticker, island |
+| --- | --- | --- | --- |
+| 0, Less | 85%, 95% | 21 days, 45 days | 14 days, 30 days |
+| 50, the default | 75%, 90% | 7 days, 21 days | 7 days, 14 days |
+| 100, More | 70%, 85% | 3 days, 10 days | 3 days, 7 days |
 
 ## How often Core speaks
 
@@ -550,8 +572,8 @@ too, with the topic `protector` and Protector's own words.
 
 | Key | Type | What it is |
 | --- | --- | --- |
-| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations`, `trial` or `protector` (`tidy` speaks only on the ticker and has no fact) |
-| `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs` |
+| `topic` | `s` | `storage`, `updates`, `health`, `windows`, `focus`, `memory`, `automations`, `backup`, `trial` or `protector` (`tidy` speaks only on the ticker and has no fact) |
+| `title` | `s` | `Storage`, `Updates`, `Health`, `Windows programs`, `Backup` |
 | `line` | `s` | `91% full`, `12 waiting`, `Up to date`, `1 problem`, `All good` |
 | `detail` | `s` | `45 GB free · filling about 2 GB a day` (the rate only from 100 MB a day), `Last updated 9 days ago` |
 | `percent` | `i` | Storage only: how full, in whole points |
@@ -639,7 +661,7 @@ matches what is typed without asking Core. They come in this order:
 
 1. The everyday ones: Check for updates, Install an app, Your apps, Free up space and Tidy up
    Downloads.
-2. Health check, Protector if it's set up, What changed and Restore points.
+2. Health check, Protector if it's set up, What changed, Restore points and Backup.
 3. Report a problem, only if `/usr/bin/inputos-report` is installed.
 4. Bring your things, then Check this PC.
 
@@ -655,8 +677,8 @@ results offer it too, because only the system's packages can be searched until
 then.
 
 **Windows words.** These work as well: Add or remove programs opens Install an
-app, Disk Cleanup Free up space, Windows Update Check for updates and System
-Restore Restore points.
+app, Disk Cleanup Free up space, Windows Update Check for updates, System
+Restore Restore points and File History Backup.
 Enter on one asks Core to open it. Install an app searches for what was
 typed. A Windows installer's name typed in full, such as ZoomInstaller.exe, searches for its
 program, Zoom. Each Helper looks first and changes nothing until the person says
@@ -673,7 +695,8 @@ Core opens a Helper with `split-rock --card space`, or with
 `split-rock --card install --query "pdf editor"` for the one that takes words
 (`DESKTOP.md`). The Helper opens in an ordinary window. If one Helper hands over to
 another, as Health check does to Free up space, the next one opens in the same
-window.
+window. You can't close the window while a Helper is changing something. A backup is the
+exception, because it goes on without the window (`BACKUP.md`).
 
 The window's title is the Helper's name, then one fact if it has one:
 `Update · 12 waiting`, `Free up space · 46 GB free`, `Health check · 2 to look at`.

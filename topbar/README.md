@@ -22,7 +22,8 @@ the two pictures, the sums and this page), which its tests check; its own `windo
 - `TopBarFade.qml`: the shade on a paper that has gone under the bar.
   `make-fade.py` draws its two pictures.
 - `WindowMenu.cpp`: asks the desktop for the window's menu. It needs Wayland;
-  elsewhere the bar is the same and its icon opens nothing.
+  elsewhere the bar is the same and its icon opens nothing. It also has the app
+  hear every move of a finger as it comes, so a quick drag carries a busy window.
 - `seal.sh`, `topbar.sha256`: see above.
 - `topbar.cmake`: `goodinput_topbar(<program>)`.
 

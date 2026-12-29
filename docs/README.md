@@ -34,11 +34,12 @@ Paths are from the repository root.
 | `tools/capability-trial/README.md` | A trial of whether the model can use an app's tools, on made-up notes and mail |
 | `skills/plasma/` | The settings changes Ask can offer. Each page tells the model how to look, change, undo and check |
 | `tools/desk-trial/` | The trial: the front desk's 144 questions against the real model, on a computer that has it |
+| `docs/BACKUP.md` | Backup: what goes in, what is on the drive, how files come back, and what you can count on |
 | `docs/BRING.md` | Bring your things: what comes over from another system, what never does, and how it's kept safe |
 | `docs/PC-CHECK.md` | Check this PC: what it checks, what it sends and where, and how to take a report back |
 | `docs/REPORT.md` | Report a problem: what it asks, what it saves, and its rules |
 | `docs/DESKTOP.md` | The desktop file, the command line, and how a Helper opens in a window of its own |
-| `data/` | The desktop file, Core's, Ask's and the broker's bus services, Core's systemd unit and autostart entry, filled in at build time; the model list and its licence |
+| `data/` | The desktop file, Core's, Ask's and the broker's bus services, Core's systemd unit and autostart entry, the daily backup's systemd timer, filled in at build time; the model list and its licence |
 | `src/` | The code, one folder for each part ([below](#folders-in-src)) |
 | `qml/` | The Helpers' window and each Helper's card |
 | `guide/plasma/` | Help pages for common Plasma problems. They're installed, but no Helper shows them now |
@@ -57,6 +58,7 @@ Paths are from the repository root.
 | `guide/` | The guide reader |
 | `desktop/` | How a second start hands over to the first |
 | `admin/` | `split-rock-admin`, the administrator's jobs |
+| `backup/` | `split-rock-backup`, which backs up to another drive |
 | `bring/` | `split-rock-bring`, which brings things over from another system |
 | `core/` | Core |
 | `ask/`, `desk/` | Ask, its model and the fence it runs in; and the front desk that answers before the model |
@@ -74,6 +76,7 @@ Paths are from the repository root.
 | `CLAUDE.md` | How Claude Code reports to the product owner |
 | `tests/verify.sh` | Runs every check: the five scripts above, the build and the tests |
 | `tests/` | The tests, each run in its own home folder. `tests/bus/` holds the private bus Core's test runs on |
+| `tests/test_backup.py`, `tests/real-backup.sh` | Back up and bring files back with the real restic (`docs/BACKUP.md` § Testing it). Run the second by hand, as root |
 | `tools/run.sh` | Builds Split Rock and opens one Helper without installing it |
 | `install.sh`, `uninstall.sh` | Build and install Split Rock for every account, and remove it |
 | `topbar/README.md` | The window bar shared with other Good Input apps. Its files are sealed by checksum, so don't edit them here |

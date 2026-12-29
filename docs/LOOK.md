@@ -42,12 +42,16 @@ picture goes and the headline stays.
 - **The menu of Helpers.** The Helper's name in the window's bar opens it
   (`qml/HelperMenu.qml`), and choosing one changes the window to it. It lists what Search
   lists, so Protector and Report a problem show only where they're set up. While a Helper is
-  changing something, the others can't be chosen, and the menu says so.
+  changing something, the others can't be chosen, and the menu says so. A backup is the
+  exception: it goes on behind the others.
 - **The background** is the system's base color (`Theme.page`). In a light theme the tiles
   look gray on white, and raised buttons are white.
 - **A page is never empty.** With nothing to do, it says when it last looked or what would
   show here. If something failed, it says why and what to try, and keeps the exact words
   folded or ready to copy. A finished step gets a tick on its own row.
+- **A row you press,** such as "Check every file", is a raised button with room around it
+  (`TileRow.raised`, drawn by `KeyFace.qml`). A row you choose from a list keeps its tick and
+  lies flat, as does one you only read.
 - **A button says what it does.** "Open" is only on an app that is already installed, and
   the row says that it is.
 
