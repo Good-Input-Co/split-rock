@@ -135,6 +135,17 @@ record, has the old ones.
 drive it also names what the save itself couldn't take, counted as `unsaved`:
 the old system may be erased by then.
 
+## Apps from another Linux
+
+`look` names in `programs` the apps the old system had from Flathub, and those its own
+packages brought that Flathub has too (`ON_FLATHUB`). The card shows them after the files,
+ticked, and adds them the way it adds a Windows PC's.
+
+- An app that was in the dock and isn't on Flathub is named there, to add by hand.
+- They are added before the setup comes, so the dock finds them. A pin of a packaged
+  app becomes a pin of the same app from Flathub.
+- A Linux home kept on a USB drive doesn't carry the list yet.
+
 ## From Windows
 
 Windows is the main case. Besides the folders:

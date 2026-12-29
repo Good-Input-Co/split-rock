@@ -33,8 +33,8 @@ struct Group {
 const QList<Group> &groups()
 {
     static const QList<Group> all{
-        {QStringLiteral("wallpaper"), QStringLiteral("Wallpaper"), QStringLiteral("Your own picture"), {QStringLiteral("wallpaper")}},
-        {QStringLiteral("look"), QStringLiteral("Look and colors"), QStringLiteral("Tint and title buttons"), {QStringLiteral("look")}},
+        {QStringLiteral("wallpaper"), QStringLiteral("Wallpaper"), QStringLiteral("As it was there"), {QStringLiteral("wallpaper")}},
+        {QStringLiteral("look"), QStringLiteral("Look and colors"), QStringLiteral("Colors, pointer, icons, motion"), {QStringLiteral("look")}},
         {QStringLiteral("dock"), QStringLiteral("Dock and top bar"), QStringLiteral("Apps, folders, clock"), {QStringLiteral("dock")}},
         {QStringLiteral("cards"), QStringLiteral("Cards and layouts"), QStringLiteral("Workspaces too"),
          {QStringLiteral("cards"), QStringLiteral("layouts"), QStringLiteral("workspaces")}},
@@ -435,7 +435,7 @@ void BringOver::show(const QJsonObject &person)
 }
 
 // What an app's things are, for a row that is ticked only by name.
-static QString appDetail(const QJsonObject &item)
+static QString appDetail(const QJsonObject &item, bool appsNext)
 {
     const QString id = item.value(QStringLiteral("id")).toString();
     const bool here = item.value(QStringLiteral("here")).toBool();
@@ -445,7 +445,8 @@ static QString appDetail(const QJsonObject &item)
         QStringList names;
         for (const QJsonValue &each : item.value(QStringLiteral("names")).toArray())
             names.append(each.toString());
-        return QStringLiteral("%1. Add each app here to use them").arg(listed(names));
+        return (appsNext ? QStringLiteral("%1. The apps themselves are on the next page")
+                         : QStringLiteral("%1. Add each app here to use them")).arg(listed(names));
     }
     if (id == QLatin1String("app/thunderbird"))
         return here ? QStringLiteral("Mail, accounts and passwords. What's here now is kept beside it")
@@ -470,7 +471,7 @@ QVariantList BringOver::files() const
         const qint64 projects = item.value(QStringLiteral("projects")).toInteger();
         QString detail;
         if (asked)
-            detail = appDetail(item);
+            detail = appDetail(item, !programs().isEmpty());
         else if (projects > 0)
             detail = QStringLiteral("%1, kept whole").arg(counted(projects, QStringLiteral("project"), QStringLiteral("projects")));
         else
