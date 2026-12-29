@@ -20,7 +20,7 @@ TrialLook readTrial(const QString &statusFile, const QDate &today, bool clockSet
             values.insert(line.left(at).trimmed(), line.mid(at + 1).trimmed());
     }
     const QString state = values.value(QStringLiteral("state"));
-    if (state != QLatin1String("trial") && state != QLatin1String("ended"))
+    if (state != QLatin1String("trial") && state != QLatin1String("ending") && state != QLatin1String("ended"))
         return look;
     const QDate ends = QDate::fromString(values.value(QStringLiteral("ends")), Qt::ISODate);
     if (!ends.isValid())
@@ -30,6 +30,8 @@ TrialLook readTrial(const QString &statusFile, const QDate &today, bool clockSet
     if (seen.isValid() && (!clockSet || seen > now))
         now = seen;
     look.known = true;
+    look.licence = values.value(QStringLiteral("what")) == QLatin1String("licence");
+    look.putOffLeft = qBound(0, values.value(QStringLiteral("put-off-left")).toInt(), 9);
     look.ends = ends;
     look.daysLeft = int(qMax<qint64>(0, now.daysTo(ends)));
     look.state = state == QLatin1String("ended") || look.daysLeft == 0 ? QStringLiteral("ended") : QStringLiteral("trial");

@@ -5921,6 +5921,21 @@ msgstr "Das Passwortfenster wurde ohne das richtige Passwort geschlossen, deshal
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Too many wrong passwords: this account is locked until %1, so nothing was changed. Try again then."
+msgstr "Zu viele falsche Passwörter: Dieses Konto ist bis %1 gesperrt, deshalb wurde nichts geändert. Versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Too many wrong passwords: this account is locked until %1 on %2, so nothing was changed. Try again then."
+msgstr "Zu viele falsche Passwörter: Dieses Konto ist bis %1 am %2 gesperrt, deshalb wurde nichts geändert. Versuchen Sie es dann erneut."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Too many wrong passwords: this account is locked until an administrator unlocks it, so nothing was changed."
+msgstr "Zu viele falsche Passwörter: Dieses Konto ist gesperrt, bis ein Administrator es entsperrt, deshalb wurde nichts geändert."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Nothing could be started."
 msgstr "Es ließ sich nichts starten."
 
@@ -7791,6 +7806,11 @@ msgstr "Shuffle-Testversion"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Shuffle licence"
+msgstr "Shuffle-Lizenz"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Nothing needs a look"
 msgstr "Nichts braucht Aufmerksamkeit"
 
@@ -7916,6 +7936,11 @@ msgstr "Ihre Testzeit ist zu Ende"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Your licence has ended"
+msgstr "Ihre Lizenz ist abgelaufen"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "1 day left"
 msgstr "Noch 1 Tag"
 
@@ -7926,8 +7951,33 @@ msgstr "Noch %1 Tage"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
-msgid "Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files. Add a key any time to bring Shuffle back."
-msgstr "Shuffle bleibt an, bis Sie sich abmelden. Danach startet dieser PC das normale KDE Plasma mit allen Ihren Apps und Dateien. Mit einem Schlüssel holen Sie Shuffle jederzeit zurück."
+msgid "Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files."
+msgstr "Shuffle bleibt an, bis Sie sich abmelden. Danach öffnet dieser PC das normale KDE Plasma mit allen Apps und Dateien."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Add a key any time to bring Shuffle back."
+msgstr "Mit einem Schlüssel holen Sie Shuffle jederzeit zurück."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Renew your licence any time to bring Shuffle back."
+msgstr "Verlängern Sie Ihre Lizenz, um Shuffle jederzeit zurückzuholen."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "\"Not now\" keeps Shuffle a week longer, one last time."
+msgstr "„Nicht jetzt“ behält Shuffle eine Woche länger, ein letztes Mal."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "\"Not now\" keeps Shuffle a week longer, up to %1 times."
+msgstr "„Nicht jetzt“ behält Shuffle eine Woche länger, bis zu %1 Mal."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Your licence has ended and Shuffle stays until %1. Without a renewed one, this PC then switches to plain KDE Plasma and keeps every app and file."
+msgstr "Ihre Lizenz ist abgelaufen. Shuffle bleibt noch bis zum %1. Ohne Verlängerung wechselt dieser PC dann zum normalen KDE Plasma und behält alle Apps und Dateien."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"

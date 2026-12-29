@@ -443,6 +443,9 @@ Nothing more was changed; the system's log has what happened.
 Installing %1 of %2: %3 <- %1 %2 of %3: %4
 Removing %1 of %2: %3 <- %1 %2 of %3: %4
 The password window closed without the right password, so nothing was changed.
+Too many wrong passwords: this account is locked until %1, so nothing was changed. Try again then.
+Too many wrong passwords: this account is locked until %1 on %2, so nothing was changed. Try again then.
+Too many wrong passwords: this account is locked until an administrator unlocks it, so nothing was changed.
 Nothing could be started.
 
 [src/app/RestorePoints.cpp]
@@ -847,6 +850,7 @@ Storage
 Focus
 Windows programs
 Shuffle trial
+Shuffle licence
 Nothing needs a look <- [src/core/Health.cpp] Nothing needs a look
 Checked just now <- [src/core/Updates.cpp] Checked just now
 Waiting since today <- [src/core/Updates.cpp] Waiting since today
@@ -872,9 +876,15 @@ While you were focused
 Not now
 Open
 Your trial has ended
+Your licence has ended
 1 day left
 %1 days left
-Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files. Add a key any time to bring Shuffle back.
+Shuffle stays on until you sign out. Then this PC opens plain KDE Plasma with all your apps and files.
+Add a key any time to bring Shuffle back. <-  Add a key any time to bring Shuffle back.
+Renew your licence any time to bring Shuffle back. <-  Renew your licence any time to bring Shuffle back.
+"Not now" keeps Shuffle a week longer, one last time. <-  "Not now" keeps Shuffle a week longer, one last time.
+"Not now" keeps Shuffle a week longer, up to %1 times. <-  "Not now" keeps Shuffle a week longer, up to %1 times.
+Your licence has ended and Shuffle stays until %1. Without a renewed one, this PC then switches to plain KDE Plasma and keeps every app and file.
 Your trial ends on %1. Without a key, this PC switches to plain KDE Plasma and keeps every app and file.
 Add key
 Buy Shuffle

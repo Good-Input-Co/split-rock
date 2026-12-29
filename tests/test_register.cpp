@@ -7,6 +7,7 @@
 // a passwd file, a scanner and an audit log of the test's own. Nothing here
 // reaches the computer's own settings, accounts or audit system.
 
+#include <QDateTime>
 #include "app/Admin.h"
 #include "app/Chore.h"
 #include "register/Authority.h"
@@ -14,6 +15,7 @@
 #include "register/Jobs.h"
 #include "register/Protector.h"
 #include "register/Quarantine.h"
+#include "register/Register.h"
 #include "register/Record.h"
 #include "register/Senses.h"
 #include "register/Upkeep.h"
@@ -132,6 +134,29 @@ private:
     }
 
 private Q_SLOTS:
+    void aLockedAccountIsToldUntilWhen()
+    {
+        // 0.2.test5 U1: three wrong tries lock the account for ten minutes.
+        const QDateTime base = QDateTime::fromString(QStringLiteral("2026-12-26 21:00:00"), QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+        const qint64 t = base.toSecsSinceEpoch();
+        const QString three = QStringLiteral("alex:\nWhen                Type  Source                                           Valid\n"
+                                             "2026-12-26 21:00:00 RHOST                                                   V\n"
+                                             "2026-12-26 21:00:20 RHOST                                                   V\n"
+                                             "2026-12-26 21:00:40 RHOST                                                   V\n");
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QString(), t + 60), t + 40 + 600);
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QString(), t + 700), qint64(0));        // the wait is over
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QStringLiteral("# deny = 3\ndeny = 10\n"), t + 60), qint64(0));
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QStringLiteral("unlock_time = 0\n"), t + 60), qint64(-1));
+        QCOMPARE(splitrock::reg::Register::lockedUntil(three, QStringLiteral("fail_interval = 30\n"), t + 60), qint64(0));
+        QString notCounted = three;
+        notCounted.replace(QStringLiteral("V\n"), QStringLiteral("I\n"));
+        QCOMPARE(splitrock::reg::Register::lockedUntil(notCounted, QString(), t + 60), qint64(0));
+        QVERIFY(Chore::whyFailed(QStringLiteral("Not allowed: this account is locked until %1.").arg(QDateTime::currentSecsSinceEpoch() + 300), 126, QString())
+                    .startsWith(QStringLiteral("Too many wrong passwords: this account is locked until ")));
+        QVERIFY(Chore::whyFailed(QStringLiteral("Not allowed: this account is locked until an administrator unlocks it."), 126, QString())
+                    .contains(QStringLiteral("an administrator")));
+    }
+
     void initTestCase()
     {
         QVERIFY(m_dir.isValid());

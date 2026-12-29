@@ -214,7 +214,16 @@ quiets it until the next. The day it ends: "Your trial has ended", "Shuffle
 stays on until you sign out. Then this PC opens plain KDE Plasma with all
 your apps and files. Add a key any time to bring Shuffle back.", and Not now's
 place says Switch now, which asks Plasma's Sign Out question: the next
-sign-in is plain Plasma. During Do Not Disturb it goes to the ticker, as any
+sign-in is plain Plasma.
+
+On the last day and once it has ended, while `put-off-left=` is above 0, Not
+now keeps Shuffle a week longer instead: Core runs `pkexec /usr/bin/keyportal
+put-off`, which inputOS allows without a password and counts, three times at
+most. The card says so, stays quiet until that week's last day, and comes back
+if inputOS couldn't. Closing the card puts nothing off. Without that line (as
+on Arch and CachyOS) nothing changes. `what=licence` with `state=ending` is a
+licence that ended, which keeps Shuffle 30 days: the same cards, titled
+"Shuffle licence". During Do Not Disturb it goes to the ticker, as any
 island does.
 
 ## Restart after an update

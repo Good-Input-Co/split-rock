@@ -125,6 +125,9 @@ public:
         // The backup to another drive, as its program left word of it
         // (core/Backups.h).
         std::function<BackupLook()> backup;
+        // Not now on its last cards: the switch to plain Plasma waits a week
+        // more (inputOS's keyportal put-off). Answers whether it does.
+        std::function<void(std::function<void(bool)>)> putOffSwitch;
         // Opens a web page in the person's browser, such as where to buy Shuffle.
         std::function<void(const QString &url)> openUrl;
         // Whether Shuffle is the desktop, for the notice's words.
@@ -415,6 +418,9 @@ private:
     QVariantMap automationsFact() const;
     QVariantMap trialFact() const;
     QVariantMap backupFact() const;
+    // Whether Not now puts the switch off now: from the last day on, while
+    // inputOS says some are left.
+    bool canPutOff() const;
     bool actAutomations(const QString &action);
     bool actMemory(const QString &action);
     // Asks Cards to bring back the saved session, and keeps layouts waiting

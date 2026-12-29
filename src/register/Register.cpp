@@ -5,6 +5,7 @@
 #include "register/Jobs.h"
 #include "register/Protector.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -24,6 +25,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <pwd.h>
 
 namespace splitrock::reg {
 
@@ -384,6 +386,59 @@ QString Register::Start(const QString &name, const QStringList &arguments)
     return run.ticket;
 }
 
+qint64 Register::lockedUntil(const QString &tally, const QString &conf, qint64 now)
+{
+    // pam_faillock's own defaults, then the file's.
+    qint64 deny = 3, interval = 900, unlock = 600;
+    static const QRegularExpression setting(QStringLiteral("^\\s*(deny|fail_interval|unlock_time)\\s*=\\s*(\\d+)\\s*$"));
+    for (const QString &line : conf.split(QLatin1Char('\n'))) {
+        const QRegularExpressionMatch m = setting.match(line);
+        if (!m.hasMatch())
+            continue;
+        const qint64 v = m.captured(2).toLongLong();
+        (m.captured(1) == QLatin1String("deny") ? deny : m.captured(1) == QLatin1String("fail_interval") ? interval : unlock) = v;
+    }
+    if (deny <= 0)
+        return 0;
+    // "2026-12-26 21:00:01 TTY /dev/pts/1 V": the tries still counted, in local time.
+    static const QRegularExpression entry(QStringLiteral("^(\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d)\\s+\\S+\\s+.*\\sV\\s*$"));
+    QList<qint64> tries;
+    for (const QString &line : tally.split(QLatin1Char('\n'))) {
+        const QRegularExpressionMatch m = entry.match(line);
+        if (!m.hasMatch())
+            continue;
+        const QDateTime when = QDateTime::fromString(m.captured(1), QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+        if (when.isValid())
+            tries << when.toSecsSinceEpoch();
+    }
+    std::sort(tries.begin(), tries.end());
+    if (tries.size() < deny)
+        return 0;
+    const qint64 last = tries.last();
+    // As pam_faillock counts: the last DENY tries within the interval.
+    if (last - tries.at(tries.size() - deny) > interval)
+        return 0;
+    if (unlock == 0)
+        return -1;
+    return last + unlock > now ? last + unlock : 0;
+}
+
+static qint64 accountLockedUntil(uint uid)
+{
+    const struct passwd *pw = getpwuid(uid);
+    if (!pw)
+        return 0;
+    QProcess tally;
+    tally.setProcessChannelMode(QProcess::SeparateChannels);
+    tally.start(QStringLiteral("faillock"), {QStringLiteral("--user"), QString::fromLocal8Bit(pw->pw_name)});
+    if (!tally.waitForFinished(5000) || tally.exitStatus() != QProcess::NormalExit)
+        return 0;
+    QFile conf(QStringLiteral("/etc/security/faillock.conf"));
+    const QString settings = conf.open(QIODevice::ReadOnly) ? QString::fromUtf8(conf.read(65536)) : QString();
+    return Register::lockedUntil(QString::fromUtf8(tally.readAllStandardOutput()), settings,
+                                 QDateTime::currentSecsSinceEpoch());
+}
+
 void Register::authorize(Run run, const Job &job)
 {
     // Nothing is written before the prompt says yes: an ask with no
@@ -395,7 +450,13 @@ void Register::authorize(Run run, const Job &job)
         if (answer != Authority::Answer::Allowed) {
             qInfo().noquote() << QStringLiteral("split-rock-register: %1 refused for uid %2").arg(run.job).arg(run.uid);
             // The cards read the line to tell a wrong password from a closed window.
+            // Too many wrong tries lock the account (pam_faillock): then even
+            // the right password is refused, and the cards say until when
+            // (0.2.test5 U1).
+            const qint64 locked = answer == Authority::Answer::Refused ? accountLockedUntil(run.uid) : 0;
             run.output = answer == Authority::Answer::Dismissed ? QStringLiteral("Not allowed: the password prompt was closed.")
+                : locked < 0 ? QStringLiteral("Not allowed: this account is locked until an administrator unlocks it.")
+                : locked > 0 ? QStringLiteral("Not allowed: this account is locked until %1.").arg(locked)
                 : answer == Authority::Answer::Refused ? QStringLiteral("Not allowed: the password wasn't right.")
                                                        : QStringLiteral("No password prompt could be asked.");
             send(run.caller, QStringLiteral("Line"), {run.ticket, run.output});
