@@ -1,262 +1,215 @@
 <p align="center">
-  <img src="assets/readme/hero-dec.jpg" alt="Check for updates: a drawing of parcels at a front door by a lake, and 8 updates waiting, with buttons for Update and Not now" width="100%">
+  <img src="assets/readme/banner.webp" alt="Split Rock. The Update Helper, with a drawing of a house front in the snow." width="100%">
 </p>
 
-<h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/name-dark.png"><img src="assets/readme/name-light.png" alt="Split Rock" width="346"></picture></h1>
+Split Rock looks after your computer. Its Helpers are windows that each do one
+job: update it, free up space, install an app, or put something back the way it was.
+Each one says what it found in plain words, and changes nothing until you tap its
+button.
 
-Split Rock looks after your KDE Plasma computer. Its Helpers are small windows
-that each do one job: update the computer, free up space, install an app, check
-that everything is healthy, or undo a recent change. Each one tells you what it
-found in plain words, and changes nothing until you tap its button. It's made
-for people who used Windows for years and are new to Linux.
+It's made for people who used Windows for years and are new to Linux.
 
 <p>
   <a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-install-dark.png"><img src="assets/readme/pill-install-light.png" alt="Install" width="88"></picture></a>
-  <a href="#controls"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-controls-dark.png"><img src="assets/readme/pill-controls-light.png" alt="Controls" width="106"></picture></a>
+  <a href="docs/INPUT.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-controls-dark.png"><img src="assets/readme/pill-controls-light.png" alt="Controls" width="106"></picture></a>
   <a href="docs/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-docs-dark.png"><img src="assets/readme/pill-docs-light.png" alt="Docs" width="80"></picture></a>
   <a href="https://shuffleplasma.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/pill-shuffle-dark.png"><img src="assets/readme/pill-shuffle-light.png" alt="Shuffle for Plasma" width="189"></picture></a>
 </p>
 
-For Arch-based systems with KDE Plasma 6, such as CachyOS. It doesn't work on
-Ubuntu or Fedora. Free and open source. Tested on CachyOS,
-on every Plasma release since 6.7.
+Free and open source, for Arch Linux, CachyOS and other Arch-based systems with KDE
+Plasma 6. It doesn't work on Ubuntu or Fedora. You don't need a touchscreen.
 
-## What you get
+## Update
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/update-page.jpg" alt="Check for updates in light colors, listing the big pieces and every app it will install"><br><b>Check for updates</b><br>See every update before it starts. If your computer is set up for restore points, it makes one first, so you can go back.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/space-page.jpg" alt="Free up space: a jar with one colored layer for each kind of file that can go, and the size of each"><br><b>Free up space</b><br>See what can be cleared, and how big it is, before anything goes. Tidy up Downloads moves old downloads to the Trash.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/install-page.jpg" alt="Install an app: a shop counter, and five photo editors found by searching for photo editor"><br><b>Install or remove an app</b><br>Search for an app by its name or by what you need it for. Your apps lists what you've added, biggest first.</td>
-    <td width="50%" valign="top"><img src="assets/readme/features/health-page.jpg" alt="Health check with one thing to look at, disk space, and everything else fine"><br><b>Health check</b><br>Looks at services, disk space, updates and restore points, and tells you what needs attention.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="assets/readme/features/changed-page.jpg" alt="What changed: a calendar with the days marked, and recent changes with buttons to undo them"><br><b>What changed</b><br>The last two weeks, with a way to undo a change or go back to before. Restore points have a Helper too.</td>
-    <td width="50%" valign="top"><b>Core</b><br>A background program with no window. It notices when space runs low, updates have waited too long, a problem turns up, a Windows program lands in Downloads or a new device is plugged in, and says so without nagging.</td>
-  </tr>
-  <tr>
-    <td colspan="2" valign="top"><b>Ask</b><br>Ask a question about your computer in plain words. A language model on your computer answers, and your question stays there. It needs <a href="https://github.com/Good-Input-Co/tettegouche">Tettegouche</a>, a separate search app, and a 2.5 GB download.</td>
-  </tr>
-</table>
+See every update before it starts, with the big ones first. If your computer makes
+restore points, the Helper makes one before it changes anything, so you can go back.
 
-Each Helper opens in a window of its own. Before it changes anything, it writes
-down what it will change, and how to undo it when it can be undone. The notes
-are plain files in `Documents/Notebook`.
+<img src="assets/readme/features/update.webp" alt="The Update Helper, under a drawing of a snowy porch. 9 updates are waiting, with the big ones first and an Update button." width="100%">
 
-**What it never does:**
+## Free up space
 
-- Ask you to use a terminal while a Helper is doing its job.
-- Change the computer from a Helper before you tap its button.
-- Keep your password. The system's own prompt asks for it. The only one you type into
-  a Helper opens an old system's locked drive, and it isn't kept.
-- Ask for money or card details to fix your computer.
+See what can go, and how much room each kind takes. You choose what to clear.
+
+<img src="assets/readme/features/space.webp" alt="The Free up space Helper. Up to 6.1 GB can come free, with a list of what can go." width="100%">
+
+## Install a new app
+
+Search for an app by name, or by what you need it for, such as "photo editor". You can
+remove apps too, and see the ones you've added, biggest first.
+
+<img src="assets/readme/features/install.webp" alt="The Install a new app Helper with a search for photo editor. It found six apps, such as digiKam and Krita, each with a button." width="100%">
+
+## Health check
+
+It looks at your disk, updates, restore points and the programs that run in the
+background, and tells you what needs attention.
+
+<img src="assets/readme/features/health.webp" alt="The Health check Helper. One thing to look at, old copies of past updates, and a list of what is fine." width="100%">
+
+## What changed
+
+The last two weeks on your computer, newest first. A change that can be put back has a
+button beside it: **Undo**, **Put back** or **Go back**.
+
+<img src="assets/readme/features/changed.webp" alt="The What changed Helper. The last two weeks, newest first, with a button beside each change to go back." width="100%">
+
+## Backup
+
+Keep a locked copy of your files on a USB drive. It runs by itself once a day while the
+drive is plugged in, and you can get back a file from any day it kept.
+
+<img src="assets/readme/features/backup.webp" alt="The Backup Helper, under a drawing of a boat carrying a locked chest. It backed up today, with a list of days to get files back from." width="100%">
+
+## All the Helpers
+
+| Helper | What it does |
+| --- | --- |
+| **Update** | Updates the system and your apps |
+| **Install a new app** | Finds an app and adds it, or removes one |
+| **Your apps** | Lists what you've added, biggest first |
+| **Free up space** | Clears files you don't need |
+| **Tidy up Downloads** | Moves old downloads to the Trash |
+| **Health check** | Looks for problems |
+| **What changed** | Shows recent changes and undoes them |
+| **Restore points** | Goes back to how the system was. It needs a Btrfs disk with snapper, as CachyOS has |
+| **Backup** | Keeps a locked copy of your files on another drive, once a day while it's plugged in |
+| **Bring your things** | Copies your files from Windows or another Linux on the same computer |
+| **Check this PC** | Says which parts of your computer work with Linux |
+
+**Protector,** a watch over downloads, saved passwords and programs that start by
+themselves, is installed but off. It hasn't been tested on a real computer yet.
+
+## Open a Helper
+
+<img src="assets/readme/features/ask.webp" alt="The Ask page in Search, with a row of seven Helpers, from Check for updates to Layouts, and a button for 7 more." width="100%">
+
+| To | Touch or mouse | Keys |
+| --- | --- | --- |
+| Open one from Search | Tap or click it | Type what you need, then `Enter` |
+| Open one without Search | Open **Helpers** in the app launcher | |
+| Go to another Helper | Tap or click the Helper's name | `F10` |
+| Do what it offers | Tap or click its button | `Tab` to it, then `Enter` |
+
+Search comes with [Tettegouche](https://github.com/Good-Input-Co/tettegouche), a
+separate launcher. It's the easiest way in: type "updates", or a name you know from
+Windows, such as "Disk Cleanup". Search calls the first two **Check for updates** and
+**Install an app**.
+
+[docs/INPUT.md](docs/INPUT.md) has everything a Helper takes.
+
+## Core
+
+Core is a small program that runs in the background. It tells you when space is low,
+when updates have waited too long, when a problem turns up, or when a Windows program
+lands in Downloads. Tap the notice, and the Helper for it opens. Core changes nothing
+by itself.
+
+## Ask
+
+Ask a question about your computer in plain words, in Tettegouche's Search. A language
+model on your own computer answers, so your question stays there, and Ask names the
+Helper that fits.
 
 <details>
-<summary>What else is included</summary>
+<summary>Set up Ask</summary>
 
-- **Bring your things:** copies your files, and what it can of your setup, from Windows
-  or another Linux on the same computer. It never changes the old system.
-- **Check this PC:** says which parts of your computer work. You can share the result,
-  and nothing is sent until you've read it and tapped Send.
-- **Report a problem:** on inputOS, puts what went wrong and what the computer knows in
-  one file for you to read and pass on.
-- **Restore points:** see them, go back to one or delete old ones.
-- **Backup:** keeps a locked copy of your files on another drive, once a day while it's
-  plugged in, and brings them back.
-- **Add the app store:** adds Discover, Flatpak and Flathub if any of them is
-  missing.
-- **Split Rock Settings:** turn Ask on or off, choose who answers, and remove the
-  model. It's in your app launcher.
-- **Ask Codex:** hands a bigger question to OpenAI's Codex, on your own ChatGPT
-  plan, only when you choose it. You don't need an account for anything else.
-- **Protector:** a security watch over downloads, saved passwords and programs
-  that start by themselves. It's installed but switched off, and it hasn't been
-  tested on a real computer yet. See [docs/REGISTER.md](docs/REGISTER.md).
+1. Open Search, choose **Ask** and type a question. Ask offers to download the model,
+   **Qwen3 4B**, an open model under the Apache 2.0 license.
+2. Tap **Download**. It's one file of about 2.5 GB. If it stops, it carries on from
+   there next time.
 
-What Split Rock doesn't do yet is in [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+Until the model is there, Ask still points you to the Helper that fits.
+
+If you have Codex's adapter installed, **Ask Codex** can hand a bigger question to
+OpenAI's Codex, online and on your own ChatGPT plan, only when you choose it. To turn
+Ask off, change who answers or remove the model, open **Split Rock Settings** from the
+app launcher.
 
 </details>
 
-## Controls
+## What it never does
 
-There are three ways to open a Helper:
+- Change the computer from a Helper before you tap its button.
+- Keep your password. The system's own prompt asks for it.
+- Ask you to use a terminal while a Helper is doing its job.
+- Ask for money or card details.
 
-- **With [Tettegouche](https://github.com/Good-Input-Co/tettegouche)**
-  (recommended): press `Meta` and type what you need, such as "updates" or
-  "Disk Cleanup". `Meta` is the Windows key.
-- **From a notice:** when Core notices something, tap the notice.
-- **From the app launcher:** open **Helpers**. It starts with Health check. The
-  Helper's name in the window lists all the others.
+Before a Helper changes anything, it writes down what it will change, and how to undo it
+when that's possible, in `Documents/Notebook`.
 
-<table>
-  <tr><th>Task</th><th>Touch</th><th>Keyboard</th></tr>
-  <tr><td><b>Open a Helper</b></td><td>Tap it in Search</td><td>Enter on it in Search</td></tr>
-  <tr><td><b>Act on a Helper</b></td><td>Tap its button</td><td>Tab to it, then Enter</td></tr>
-  <tr><td><b>Undo a past change</b></td><td>Tap Undo beside a change on What changed, then Do it</td><td>Tab to it, then Enter</td></tr>
-  <tr><td><b>Scroll</b></td><td>Drag the Helper</td><td>Up and Down</td></tr>
-  <tr><td><b>Close</b></td><td>Tap Close or Not now, or close the window</td><td>Your own shortcut for closing a window</td></tr>
-</table>
+## Before you install
 
-Search is Tettegouche's. Every input, and what happens, is in
-[docs/INPUT.md](docs/INPUT.md).
+- **It works only on Arch-based systems,** because updates and apps go through pacman
+  and Flatpak.
+- **Core starts each time you sign in.** It has no window.
+- **We test on CachyOS.**
+
+[Known limits](docs/LIMITATIONS.md) has the rest.
 
 ## Install
 
-**Quick start** for Arch Linux or CachyOS with Plasma 6. Paste this into Konsole,
-Plasma's terminal:
+Split Rock is built on your computer from the code on this page. Type the commands into
+Konsole, Plasma's terminal.
 
-```bash
-sudo pacman -Syu --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative qt6-svg llama-cpp pacman-contrib
-git clone https://github.com/Good-Input-Co/split-rock.git
-cd split-rock && ./install.sh
-```
+1. Update your computer, install what the build needs, and download Split Rock. Type
+   your password when asked, and answer `Y`.
 
-It brings your system up to date, builds Split Rock, runs its tests and installs
-it. It asks for your password. If the first line updated Plasma or the kernel,
-restart the computer. Otherwise sign out and back in. Then open a Helper in one
-of the ways above.
+   ```bash
+   sudo pacman -Syu --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative qt6-svg llama-cpp pacman-contrib
+   cd ~ && git clone https://github.com/Good-Input-Co/split-rock.git
+   ```
+
+   If that updated Plasma or the kernel, restart the computer now.
+
+2. Install it. It asks for your password after the tests, and ends with **Split Rock
+   installed**.
+
+   ```bash
+   cd ~/split-rock && ./install.sh
+   ```
+
+3. Sign out and back in, so that Core starts.
+
+4. Open **Helpers** from your app launcher. Health check opens and looks your computer
+   over. It changes nothing.
 
 <details>
-<summary>Step by step</summary>
+<summary>What else you can add</summary>
 
-Split Rock is built on your computer from the code on this page, so you type a
-few commands into **Konsole**, Plasma's terminal. Open it from the application
-launcher.
-
-### 1. What you need
-
-You need Arch Linux, or a system based on it such as CachyOS, with KDE Plasma 6.
-Updates and apps go through pacman and Flatpak. Restore points need a Btrfs disk
-with snapper set up, as CachyOS does.
-
-Bring the computer up to date. If you just did this for another Good Input app,
-skip it:
-
-```bash
-sudo pacman -Syu
-```
-
-Restart if that updated `kwin`, `plasma-workspace` or the kernel (`linux`, or
-`linux-cachyos` on CachyOS). Split Rock is built for the versions you have
-installed, so those need to be the ones that are running.
-
-Then install what the build needs. Type your password when asked, and answer
-`Y`:
-
-```bash
-sudo pacman -S --needed base-devel git cmake ninja python dbus bubblewrap noto-fonts qt6-base qt6-declarative qt6-svg llama-cpp
-```
-
-If pacman says a package **is up to date -- skipping**, or **there is nothing
-to do**, that is normal: it is already installed.
-
-`llama-cpp` runs the model Ask uses. If you leave it out, everything else works,
-and Ask offers to install it.
-
-These are optional. Install the ones you want:
+`llama-cpp` runs Ask's model, and `pacman-contrib` lets Core tell you when system
+updates are waiting. Both are in step 1. These are optional:
 
 | Package | What it adds |
 | --- | --- |
-| `pacman-contrib` | Core can tell you when system updates are waiting |
+| `restic` | Backup |
 | `flatpak` | Apps from Flathub |
 | `snapper` | Restore points, once it's set up on a Btrfs disk |
 | `clamav`, `audit`, `lynis`, `ufw`, `openssh` | What Protector's checks and switches use |
 
-### 2. Download
+</details>
 
-This puts the code in a folder called `split-rock` in your home folder. Use
-`git`, not GitHub's Download ZIP, because the installer's checks read the Git
-history.
-
-```bash
-cd ~
-git clone https://github.com/Good-Input-Co/split-rock.git
-cd split-rock
-```
-
-### 3. Install
-
-```bash
-./install.sh
-```
-
-The installer checks the code, builds it and runs every test. Then it asks for
-your password, to install Split Rock for every account on the computer. Nothing
-shows as you type the password. It ends with **Split Rock installed**.
-
-### 4. Finish
-
-Sign out and back in. Core, the background program that watches the computer,
-starts at each sign-in from then on. It has no window.
-
-### 5. Check it worked
-
-With [Tettegouche](https://github.com/Good-Input-Co/tettegouche) installed,
-press `Meta`, type **Health check** and press Enter. Without it, open
-**Helpers** from the app launcher, or run this in Konsole:
-
-```bash
-split-rock --card health
-```
-
-Health check opens in a window, looks the computer over and tells you what is
-fine and what needs attention. It changes nothing. The other names you can use
-after `--card` are `update`, `space`, `tidy`, `install`, `uninstall`, `apps`,
-`changes`, `restore`, `bring`, `pc`, `report`, `protector` and `appstore`.
-
-### 6. Update
+<details>
+<summary>Update or remove it</summary>
 
 To get a newer Split Rock:
 
 ```bash
-cd ~/split-rock
-git pull
-./install.sh
+cd ~/split-rock && git pull && ./install.sh
 ```
 
-It replaces the installed copy, and Core if it's running. A Helper that is
-already open keeps the old version until you close it.
-
-### 7. Uninstall
+To remove it, run this:
 
 ```bash
-cd ~/split-rock
-./uninstall.sh
+cd ~/split-rock && ./uninstall.sh
 ```
 
-It asks for your password and ends with **Split Rock removed**. These stay, and
-you can delete them yourself:
+These stay, and you can delete them yourself:
 
 | What | Where |
 | --- | --- |
 | Your notebook, with what each Helper changed | `Documents/Notebook` |
-| Ask's model, about 2.5 GB | `~/.local/share/split-rock/models` |
-| Everything Split Rock saved, including that model, Core's logbook and the copies Undo needs | `~/.local/share/split-rock` |
+| Ask's model, Core's logbook and the copies Undo needs | `~/.local/share/split-rock` |
 | Settings | `~/.config/split-rock-corerc` |
-| The download | `~/split-rock` |
-
-</details>
-
-<details>
-<summary>Setting up Ask</summary>
-
-Ask is a tab in Tettegouche's Search. It runs a language model on your computer,
-so your question stays there.
-
-1. Ask your first question. Ask offers to download the model, **Qwen3 4B**, an
-   open model under the Apache 2.0 license. It's one file of about 2.5 GB.
-2. Tap **Download**. It downloads once. If it stops, it carries on from there
-   next time.
-3. Ask checks the file, then keeps it in `~/.local/share/split-rock/models`.
-
-Until the model is there, Ask still points you to the Helper that fits.
-
-If you'd rather not download it and you have Codex's adapter installed, tap
-**Codex only**. Your questions then go to OpenAI's Codex, online, on your own
-ChatGPT plan, and only when you tap **Ask Codex**. To change your mind, open
-**Split Rock Settings** from the app launcher.
 
 </details>
 
@@ -272,7 +225,8 @@ before you propose a change. It checks the text, builds Split Rock and runs the
 tests.
 
 `tools/run.sh space` builds Split Rock and opens Free up space from your copy of
-the code. Any other name from step 5 works in place of `space`.
+the code. Other names are `update`, `tidy`, `install`, `uninstall`, `apps`, `health`,
+`changes`, `restore`, `backup`, `bring`, `pc`, `report`, `protector` and `appstore`.
 
 | Folder | What is in it |
 | --- | --- |
@@ -289,17 +243,13 @@ the code. Any other name from step 5 works in place of `space`.
 
 ## Part of Shuffle
 
-Split Rock works on any Arch-based Plasma desktop. More happens when these are
-installed:
+Split Rock works on its own, and does more with two of the parts below:
+[Tettegouche](https://github.com/Good-Input-Co/tettegouche) puts the Helpers and Ask in
+its Search, and [Gooseberry](https://github.com/Good-Input-Co/gooseberry) lets Ask find
+your notes and save an answer as one.
 
-- **[Tettegouche](https://github.com/Good-Input-Co/tettegouche)**, search from the
-  panel: the Helpers and Ask are in it, and Core's more important notices show
-  beside it.
-- **[Gooseberry](https://github.com/Good-Input-Co/gooseberry)**, notes: Ask can
-  find your notes and save an answer as one.
-- **[Shuffle for Plasma](https://shuffleplasma.com)**, a desktop for any PC,
-  especially tablets, with all the parts set up to work together. It calls Split
-  Rock's windows **Helpers**.
+In [Shuffle for Plasma](https://shuffleplasma.com), a desktop for any PC, especially
+tablets, Split Rock's windows are called Helpers, and it is already set up with these:
 
 <p align="center">
 <a href="https://github.com/Good-Input-Co/kadunce"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-kadunce-dark.png"><img src="assets/readme/dock-kadunce-light.png" alt="Kadunce" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/tettegouche"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-tettegouche-dark.png"><img src="assets/readme/dock-tettegouche-light.png" alt="Tettegouche" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/temperance"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-temperance-dark.png"><img src="assets/readme/dock-temperance-light.png" alt="Temperance" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/gooseberry"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-gooseberry-dark.png"><img src="assets/readme/dock-gooseberry-light.png" alt="Gooseberry" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/split-rock"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-split-rock-dark.png"><img src="assets/readme/dock-split-rock-light.png" alt="Split Rock" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/shuffle-keyboard"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-shuffle-keyboard-dark.png"><img src="assets/readme/dock-shuffle-keyboard-light.png" alt="Shuffle Keyboard" width="112"></picture></a> <a href="https://github.com/Good-Input-Co/output-browser"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dock-output-dark.png"><img src="assets/readme/dock-output-light.png" alt="Output Browser" width="112"></picture></a>
