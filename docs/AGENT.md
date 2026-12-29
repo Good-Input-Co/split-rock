@@ -84,7 +84,8 @@ one plan and one yes, written down and picked up as before.
   makes the plan itself. Where none comes of it, the person gets those first
   words.
 - **It doesn't go in circles.** The same look twice in a job is turned down,
-  with what to do instead, until something has been changed. What changed is read
+  with what to do instead, until something has been changed. Asked for a third
+  time, that look is no longer among the model's tools for the rest of the job. What changed is read
   first only where the words are about a change, and notes only where a note
   could answer. A setting Core
   has no such name for, but What changed does, is answered with the change to
@@ -107,6 +108,10 @@ one plan and one yes, written down and picked up as before.
   since Core deletes nothing, and "When did I last change it?" its date.
   One file asked to go "with my other papers" gets no new folder deep inside
   another.
+- **A vague trouble is asked about too.** "My desktop's been weird since
+  yesterday", where more than one thing changed, gets what changed and when, and
+  "Could it be one of these, or is it something else?" (`whichOfThese`). What
+  they have read above one plan isn't said again above the next.
 - **What it offers can be tapped.** "I can install it for you" is sent back, and
   the plan that opens Install an app comes instead. It never asks the person who
   removed or changed a thing, since that is what they came to ask. "Can

@@ -263,6 +263,8 @@ private:
     QVariantMap m_place;
     // What opens at sign-in, by its name.
     QStringList m_opens;
+    // Looks asked for again, and the tools it may not ask for any more.
+    QSet<QString> m_again, m_barred;
     // The files whose names have the person's words in them.
     QJsonObject m_named;
     // The folder they want cleaned up, where they haven't said what for.

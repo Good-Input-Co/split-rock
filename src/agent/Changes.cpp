@@ -6,6 +6,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDirIterator>
 #include <QFileInfo>
 #include <QLocale>
 #include <QProcess>
@@ -268,19 +269,26 @@ QVariantMap Changes::named(const QStringList &words) const
         return found;
     int seen = 0;
     const std::function<void(const QString &, int)> in = [&](const QString &path, int depth) {
-        const QFileInfoList all = QDir(path).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name | QDir::DirsLast);
-        for (const QFileInfo &info : all) {
+        // One at a time, so a folder with a hundred thousand files is left
+        // where the count ends.
+        QStringList inside;
+        for (QDirIterator all(path, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks); all.hasNext();) {
+            all.next();
+            const QFileInfo info = all.fileInfo();
             if (++seen > MostSeen || found.size() > MostNamed)
                 return;
             if (info.isDir()) {
-                if (depth < Deep)
-                    in(info.filePath(), depth + 1);
+                inside.append(info.filePath());
                 continue;
             }
             const QStringList name = Loop::tellingWords(info.completeBaseName());
             if (std::any_of(words.cbegin(), words.cend(), [&name](const QString &word) { return name.contains(word); }))
                 found.insert(said(info.filePath()), QStringLiteral("%1, %2").arg(QLocale::c().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat),
                                                                                    info.lastModified().toString(QStringLiteral("d MMM yyyy"))));
+        }
+        for (const QString &folder : std::as_const(inside)) {
+            if (depth < Deep)
+                in(folder, depth + 1);
         }
     };
     const QStringList usual{QStringLiteral("Desktop"), QStringLiteral("Documents"), QStringLiteral("Downloads"), QStringLiteral("Music"), QStringLiteral("Pictures"), QStringLiteral("Videos")};

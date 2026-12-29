@@ -1129,7 +1129,15 @@ private Q_SLOTS:
         };
         const auto [none, told] = run("Clean up my downloads");
         QCOMPARE(none, 0);
-        QCOMPARE(run("My downloads folder is a mess, can you tidy it").first, 1);
+        QCOMPARE(run("My downloads folder is a mess, can you tidy it").first, 0);
+        QCOMPARE(run("Tidy my downloads").first, 1);
+        // Core asks it itself, where it saw the whole folder.
+        Table mess({finish("answered", "The model.")});
+        mess.computer.tools += QStringLiteral("files_list");
+        mess.computer.seen.insert(QStringLiteral("files_list"), QJsonObject{{QStringLiteral("files"), QJsonObject{{QStringLiteral("a.pdf"), QStringLiteral("2 MB, 1 Dec")}, {QStringLiteral("b.zip"), QStringLiteral("1.5 GB, 1 Dec")}}}});
+        mess.job.start(1, QStringLiteral("My downloads folder is a mess"));
+        QVERIFY(mess.ended());
+        QCOMPARE(mess.text(), QStringLiteral("Downloads has 2 files, about 1.5 GB in all, and b.zip takes the most room at 1.5 GB. Do you want it tidier, or do you need the space?"));
         for (const char *ask : {"Clean up my downloads, I need the space", "Tidy the PDFs in Downloads", "Make it dark"})
             QCOMPARE(run(ask).first, 1);
     }
@@ -1488,6 +1496,17 @@ private Q_SLOTS:
         QVERIFY(stuck.ended());
         QCOMPARE(stuck.outcome(), QStringLiteral("gave_up"));
         QVERIFY(stuck.job.loop().turns() < Loop::MostTurns);
+    }
+
+    void aLookItGoesRoundInIsTakenAway()
+    {
+        const QJsonObject look = called({{QStringLiteral("settings_look"), {{QStringLiteral("area"), QStringLiteral("look")}}}});
+        Table t({look, look, look, finish("answered", "I can't tell.")});
+        t.job.start(1, QStringLiteral("everything is huge"));
+        QVERIFY(t.ended());
+        const QByteArray given = QJsonDocument(t.model.tools).toJson();
+        QVERIFY(!given.contains("\"name\": \"settings_look\""));
+        QVERIFY(given.contains("\"name\": \"settings_change\""));
     }
 
     void doesNotGoOnForEver()
@@ -1954,6 +1973,26 @@ private Q_SLOTS:
             QVERIFY(t.ended());
             QCOMPARE(t.text(), QStringLiteral("VLC was removed on Wednesday at 19:30."));
         }
+    }
+
+    // "It's been weird" doesn't say what is, so Core says what changed and asks.
+    void asksWhichChangeItIs()
+    {
+        const auto change = [](const char *what, const char *when) { return QJsonObject{{QStringLiteral("id"), QLatin1String(what)}, {QStringLiteral("what"), QLatin1String(what)}, {QStringLiteral("when"), QLatin1String(when)}}; };
+        const auto says = [&change](const char *ask, bool more) {
+            Table t({finish("answered", "The model.")});
+            t.computer.tools += QStringLiteral("core_history");
+            QJsonArray all{change("Built-in screen: scale 175% to 200%: This made everything on it bigger", "yesterday 18:12"), change("Removed: vlc", "Wednesday 19:30")};
+            if (more)
+                all.append(change("Wallpaper: Lake to Birches", "yesterday 11:30"));
+            t.computer.seen.insert(QStringLiteral("core_history"), all);
+            t.job.start(1, QString::fromUtf8(ask));
+            return t.ended() ? t.text() : QString();
+        };
+        QCOMPARE(says("My desktop's been weird since yesterday", true),
+                 QStringLiteral("This changed lately:\nBuilt-in screen: scale 175% to 200%, yesterday 18:12\nWallpaper: Lake to Birches, yesterday 11:30\nCould it be one of these, or is it something else?"));
+        QCOMPARE(says("My desktop's been weird since yesterday", false), QStringLiteral("The model."));
+        QCOMPARE(says("The sound is weird since yesterday", true), QStringLiteral("The model."));
     }
 
     void aColourPicksTheOneThatHasIt()

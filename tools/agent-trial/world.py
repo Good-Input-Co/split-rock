@@ -285,7 +285,8 @@ class World:
         if name == "helper_open":
             called = {"update": "Check for updates", "space": "Free up space", "install": "Install an app", "uninstall": "Remove an app", "tidy": "Tidy up Downloads",
                       "health": "Health check", "changes": "What changed", "restore": "Restore points", "fix": "Fix a problem"}.get(a["helper"], a["helper"])
-            return {"so": f"{called} is open, and nothing is done yet. You finish it there."}
+            for_ = f", for {a['about']}" if a.get("about") and a["helper"] in ("install", "uninstall", "fix") else ""
+            return {"words": f"Open {called}{for_}", "so": f"{called} is open, and nothing is done yet. You finish it there."}
         if name == "history_put_back":
             # Core turns the title round itself (Eyes::otherWay in src/agent/ThisComputer.cpp).
             return {"title": next(c["what"] for c in w["history"] if c["id"] == a["id"])}
