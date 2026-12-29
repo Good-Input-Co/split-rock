@@ -2274,7 +2274,7 @@ private Q_SLOTS:
         bring->close();
         // Another Linux with apps of its own.
         OldComputer apps;
-        QVERIFY(apps.make() && apps.makeApps());
+        QVERIFY(apps.make() && apps.makeApps(40));
         bring->setProgram(apps.program());
         QVERIFY(opens(QStringLiteral("bring")));
         QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
@@ -2284,6 +2284,22 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(find(full, QStringLiteral("bringNext")), "clicked");
         QCOMPARE(bring->stage(), QStringLiteral("programs"));
         shows(QStringLiteral("bringCard"), QStringLiteral("67a-bring-apps"));
+        // A long list goes by with the wheel, wherever the pointer is, and with
+        // the keys, down to its last row.
+        settle();
+        QQuickItem *lastApp = find(full, QStringLiteral("bringProgram-gone.desktop"));
+        QVERIFY(lastApp);
+        const auto below = [&] { return lastApp->mapToScene(QPointF(0, 0)).y(); };
+        for (const QPoint &at : {QPoint(280, 560), QPoint(280, 330), QPoint(280, 150)}) {
+            const qreal was = below();
+            QTest::wheelEvent(full, at, QPoint(0, -120));
+            QTRY_VERIFY2(below() < was - 40, qPrintable(QStringLiteral("the wheel at %1").arg(at.y())));
+            settle();
+        }
+        for (int n = 0; n < 12; ++n)
+            QTest::keyClick(full, Qt::Key_PageDown);
+        QTRY_VERIFY2(below() + lastApp->height() < 616, qPrintable(QString::number(below())));
+        shows(QStringLiteral("bringCard"), QStringLiteral("67b-bring-apps-end"));
         bring->close();
         // From the USB drive an install saved Windows' things to.
         OldComputer saved;

@@ -556,6 +556,7 @@ QVariantList BringOver::programs() const
                                                                                                : program.value(QStringLiteral("line")).toString()},
                                {QStringLiteral("trailing"), app.isEmpty() || same ? QString() : name},
                                {QStringLiteral("adds"), !app.isEmpty()},
+                               {QStringLiteral("byHand"), !windows() && instead.isEmpty()},
                                {QStringLiteral("chosen"), m_apps.contains(app)}});
     }
     return out;
@@ -598,14 +599,16 @@ QStringList BringOver::chosenParts() const
 
 qint64 BringOver::chosenKb() const
 {
-    qint64 kb = 0;
+    // Added up before it is rounded, as what came is: many small folders
+    // aren't a kilobyte each.
+    double bytes = 0;
     for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {
         const QJsonObject item = each.toObject();
         if (m_items.contains(item.value(QStringLiteral("id")).toString()))
             // What an earlier try brought already needs no more room.
-            kb += kilobytes(item.value(QStringLiteral("size"))) - kilobytes(item.value(QStringLiteral("same")));
+            bytes += item.value(QStringLiteral("size")).toDouble() - item.value(QStringLiteral("same")).toDouble();
     }
-    return kb;
+    return kilobytes(bytes);
 }
 
 double BringOver::usedShare() const
@@ -852,7 +855,7 @@ void BringOver::finish(const QJsonObject &setup)
                                 lost.size() == 1 ? QStringLiteral("One app from your old dock isn't here")
                                                  : QStringLiteral("%1 apps from your old dock aren't here").arg(lost.size()),
                                 QStringLiteral("%1. Pin %2 again once installed")
-                                    .arg(listed(lost), lost.size() == 1 ? QStringLiteral("it") : QStringLiteral("them"))));
+                                    .arg(listed(lost, 12), lost.size() == 1 ? QStringLiteral("it") : QStringLiteral("them"))));
     if (const qint64 beside = m_copied.value(QStringLiteral("beside")).toInteger(); beside > 0) {
         const QString example = m_copied.value(QStringLiteral("example")).toString();
         m_results.append(result(QStringLiteral("folder"),

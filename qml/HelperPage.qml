@@ -122,6 +122,21 @@ Item {
     }
     Keys.onDownPressed: step(1)
     Keys.onUpPressed: step(-1)
+    // A long page goes by a page at a time too.
+    function turn(to) {
+        scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height, to))
+    }
+    Keys.onPressed: event => {
+        const most = scroller.height - pinned - 40
+        switch (event.key) {
+        case Qt.Key_PageDown: turn(scroller.contentY + most); break
+        case Qt.Key_PageUp: turn(scroller.contentY - most); break
+        case Qt.Key_Home: turn(0); break
+        case Qt.Key_End: turn(scroller.contentHeight); break
+        default: return
+        }
+        event.accepted = true
+    }
     // What the keys reach is brought into view.
     Connections {
         target: page.Window.window
