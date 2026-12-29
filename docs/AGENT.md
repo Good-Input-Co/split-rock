@@ -109,8 +109,10 @@ one plan and one yes, written down and picked up as before.
   another.
 - **What it offers can be tapped.** "I can install it for you" is sent back, and
   the plan that opens Install an app comes instead. It never asks the person who
-  removed or changed a thing, since that is what they came to ask. Where one of
-  a setting's choices is refused, it is told how each of them looks.
+  removed or changed a thing, since that is what they came to ask. "Can
+  the pointer be black?" is the one theme whose maker says so, which Core picks
+  (`byItsLook`). The day in "yesterday at 19:30" is set right from What changed
+  (`onItsDay`).
 - **A question gets an answer.** Later in a conversation, "What's still in
   there?" or "Does dark save battery?" can add no change. "In there" is the
   folder or the settings last spoken of, which Core looks at again. Where nothing

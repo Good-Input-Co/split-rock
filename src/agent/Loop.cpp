@@ -492,6 +492,49 @@ QString mayNameFiles(const QString &ask)
     return QString(ask).remove(leaving()).remove(kinds);
 }
 
+// The one choice whose maker says it has the color they asked for, out of what
+// Changes::setting says of a choice it doesn't take.
+QString byItsLook(const QString &ask, const QString &says)
+{
+    static const QRegularExpression colour(QStringLiteral("\\b(black|white|dark|light|red|blue|green|yellow|amber|orange|pink|purple|gr[ae]y)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression each(QStringLiteral(" ([^\\s:]+): ([^:]*)(?= [^\\s:]+: |\\z)"));
+    const QString wanted = colour.match(ask).captured(1), looks = says.section(QStringLiteral("known how it looks:"), 1);
+    QStringList fits;
+    for (auto one = each.globalMatch(looks); !wanted.isEmpty() && one.hasNext();) {
+        const QRegularExpressionMatch choice = one.next();
+        if (choice.captured(2).contains(wanted, Qt::CaseInsensitive))
+            fits.append(choice.captured(1));
+    }
+    return fits.size() == 1 ? fits.first() : QString();
+}
+
+// A small model says "yesterday at 19:30" of what was on Wednesday.
+QString onItsDay(QString words, const QJsonArray &history)
+{
+    static const QRegularExpression said(QStringLiteral("\\b((on )?(today|yesterday|last night|this morning|(mon|tues|wednes|thurs|fri|satur|sun)day))(,? at|,? around|,)? (\\d\\d:\\d\\d)\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression was(QStringLiteral("\\A(today|yesterday|\\w+day)[ ,]+(\\d\\d:\\d\\d)\\z"), QRegularExpression::CaseInsensitiveOption);
+    QHash<QString, QSet<QString>> days;
+    for (const QJsonValue &change : history) {
+        if (const auto when = was.match(change.toObject().value(QStringLiteral("when")).toString()); when.hasMatch())
+            days[when.captured(2)].insert(when.captured(1));
+    }
+    QList<QRegularExpressionMatch> all;
+    for (auto each = said.globalMatch(words); each.hasNext();)
+        all.prepend(each.next());
+    for (const QRegularExpressionMatch &each : std::as_const(all)) {
+        const QSet<QString> right = days.value(each.captured(6));
+        if (right.size() != 1)
+            continue;
+        const QString day = *right.cbegin(), told = each.captured(3);
+        const bool same = told.compare(day, Qt::CaseInsensitive) == 0 || (told.compare(QLatin1String("last night"), Qt::CaseInsensitive) == 0 && day.compare(QLatin1String("yesterday"), Qt::CaseInsensitive) == 0)
+            || (told.compare(QLatin1String("this morning"), Qt::CaseInsensitive) == 0 && day.compare(QLatin1String("today"), Qt::CaseInsensitive) == 0);
+        const bool near = day.compare(QLatin1String("today"), Qt::CaseInsensitive) == 0 || day.compare(QLatin1String("yesterday"), Qt::CaseInsensitive) == 0;
+        if (!same)
+            words.replace(each.capturedStart(1), each.capturedLength(1), near ? day.toLower() : QStringLiteral("on ") + day);
+    }
+    return words;
+}
+
 // "Did anything else change?" is in Core's own history.
 QString whatElseChanged(const QString &ask, const QJsonArray &history, const QString &spoken)
 {
@@ -1965,6 +2008,16 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
         would.step.args = args;
         if (would.refused.isEmpty() && would.already.isEmpty())
             would.refused = twice(would.step);
+        // "Can the pointer be black?" One of them says it is, by a name that
+        // tells a small model nothing.
+        if (const QString named = byItsLook(m_ask, would.already + would.refused); tool == QLatin1String("settings_change") && !named.isEmpty() && named != args.value(QStringLiteral("value")).toString()
+            && !m_putRight.contains(keyOf(tool, args))) {
+            m_putRight.insert(keyOf(tool, args));
+            QVariantMap meant = args;
+            meant.insert(QStringLiteral("value"), named);
+            addChange(tool, meant);
+            return;
+        }
         if (!would.already.isEmpty()) {
             result(tool, QJsonObject{{QStringLiteral("note"), would.already + QStringLiteral(" So there is nothing to do for this one.")}});
             return;
@@ -1982,7 +2035,7 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
             // "Dark", where one choice alone has that in it. Core puts it
             // right itself: told to, a small model makes the same call again.
             QVariantMap meant = args;
-            if (static const QRegularExpression can(QStringLiteral(" can be: (.+)\\.$")); tool == QLatin1String("settings_change")) {
+            if (static const QRegularExpression can(QStringLiteral(" can be: (.+?)\\.( What their makers .*)?$")); tool == QLatin1String("settings_change")) {
                 const QString value = args.value(QStringLiteral("value")).toString().trimmed();
                 const QStringList near = can.match(would.refused).captured(1).split(QStringLiteral(", "), Qt::SkipEmptyParts).filter(value, Qt::CaseInsensitive);
                 if (value.size() > 2 && near.size() == 1)
@@ -2776,6 +2829,7 @@ void Loop::end(const QString &outcome, const QString &given)
         words.remove(whatElse);
     if (outcome == QLatin1String("answered") && !m_talk.isEmpty() && m_made.isEmpty() && m_read.isEmpty() && m_part.isEmpty())
         words = asAThought(m_ask, words);
+    words = onItsDay(words, m_history);
     // Where they said "our", and never inside a name or a quote.
     static const QRegularExpression ours(QStringLiteral("\\b(we|our|us)\\b"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression quotes(QStringLiteral("[\"\u201c]|\\w\\.\\w"));

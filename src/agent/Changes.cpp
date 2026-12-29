@@ -283,10 +283,16 @@ QVariantMap Changes::named(const QStringList &words) const
                                                                                    info.lastModified().toString(QStringLiteral("d MMM yyyy"))));
         }
     };
-    for (const char *folder : {"Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"}) {
+    const QStringList usual{QStringLiteral("Desktop"), QStringLiteral("Documents"), QStringLiteral("Downloads"), QStringLiteral("Music"), QStringLiteral("Pictures"), QStringLiteral("Videos")};
+    for (const QString &folder : usual) {
         QString problem;
-        if (const QString path = folderFor(QLatin1String(folder), false, &problem); !path.isEmpty())
+        if (const QString path = folderFor(folder, false, &problem); !path.isEmpty())
             in(path, 1);
+    }
+    // Then those they made beside them, and nothing further down there.
+    for (const QString &folder : QDir(m_setup.home).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name)) {
+        if (!usual.contains(folder))
+            in(m_setup.home + QLatin1Char('/') + folder, Deep);
     }
     // A word that half of them have names none.
     return found.size() > MostNamed ? QVariantMap() : found;

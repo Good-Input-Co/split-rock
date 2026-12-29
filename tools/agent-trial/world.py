@@ -94,7 +94,8 @@ COMMON = set("what when where which whose time that this them they then than hav
 
 
 def telling(text):
-    return [t for t in re.split(r"[\W_]+", text.lower()) if len(t) > 2 and t not in COMMON and t not in STARTS]
+    words = [t[:-1] if len(t) > 4 and t.endswith("s") and not t.endswith("ss") else t for t in re.split(r"[\W_]+", text.lower())]
+    return [t for t in words if len(t) > 2 and t not in COMMON and t not in STARTS]
 
 
 class World:

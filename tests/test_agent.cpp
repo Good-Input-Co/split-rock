@@ -1945,6 +1945,28 @@ private Q_SLOTS:
         QCOMPARE(says({scale, lake}, "Did anything else change?"), QStringLiteral("Yes, lately:\nWallpaper: Lake to Birches, yesterday 11:30"));
         QCOMPARE(says({scale}, "What else changed?"), QStringLiteral("Nothing else that I can see."));
         QCOMPARE(says({scale, lake}, "Did anything change in my notes?"), QStringLiteral("The model."));
+        // The day is Core's, whatever the model made of it.
+        for (const char *words : {"VLC was removed yesterday at 19:30.", "VLC was removed on Wednesday at 19:30.", "VLC was removed last night at 19:30."}) {
+            Table t({finish("answered", words)});
+            t.computer.tools += QStringLiteral("core_history");
+            t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{change("Removed: vlc", "Wednesday 19:30"), lake});
+            t.job.start(1, QStringLiteral("Where did VLC go, it's gone"));
+            QVERIFY(t.ended());
+            QCOMPARE(t.text(), QStringLiteral("VLC was removed on Wednesday at 19:30."));
+        }
+    }
+
+    void aColourPicksTheOneThatHasIt()
+    {
+        const QString looks = QStringLiteral(" What their makers say of them, and of no other is it known how it looks: Bibata-Classic: Black and round. Bibata-Ice: White and round.");
+        const auto theme = [](const char *value) { return called({{QStringLiteral("settings_change"), {{QStringLiteral("area"), QStringLiteral("pointer")}, {QStringLiteral("name"), QStringLiteral("theme")}, {QStringLiteral("value"), QLatin1String(value)}}}}); };
+        for (const QString &says : {QStringLiteral("theme is already breeze."), QStringLiteral("theme can be: Bibata-Classic, Bibata-Ice, breeze.")}) {
+            Table t({theme("breeze"), showPlan()});
+            t.computer.refuses.insert(QStringLiteral("breeze"), says + looks);
+            t.job.start(1, QStringLiteral("Can the pointer be black?"));
+            QTRY_COMPARE(t.plans, 1);
+            QVERIFY2(t.steps().first().contains(QStringLiteral("Bibata-Classic")), qPrintable(t.steps().first()));
+        }
     }
 
     void asksWhatStartsCouldGo()
