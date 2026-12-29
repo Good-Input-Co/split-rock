@@ -842,7 +842,7 @@ private Q_SLOTS:
         // The everyday ones first, then the now and then.
         QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("install"), QStringLiteral("apps"),
                                    QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("health"),
-                                   QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore"),
+                                   QStringLiteral("protector"), QStringLiteral("fix"), QStringLiteral("changes"), QStringLiteral("restore"),
                                    QStringLiteral("backup"), QStringLiteral("bring"), QStringLiteral("pc")}));
         for (const QVariantMap &action : Core::actions())
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
@@ -883,7 +883,8 @@ private Q_SLOTS:
             listed = listed || action.value(QStringLiteral("id")).toString() == QLatin1String("protector");
         QVERIFY(listed);
         QVERIFY(d.core->openAction(QStringLiteral("health"), QStringLiteral("health")));
-        // Only Install an app takes what was typed.
+        // Only Install an app and Fix a problem take what was typed.
+        QVERIFY(d.core->openAction(QStringLiteral("fix"), QStringLiteral("no sound")));
         QVERIFY(d.core->openAction(QStringLiteral("install"), QStringLiteral(" install pdf editor ")));
         QVERIFY(d.core->openAction(QStringLiteral("apps"), QStringLiteral("uninstall")));
         // A Windows installer's name asks for its program.
@@ -893,7 +894,7 @@ private Q_SLOTS:
         QVERIFY(d.core->removeApp(QStringLiteral("org.videolan.vlc.desktop")));
         QVERIFY(!d.core->removeApp(QStringLiteral("../vlc.desktop")));
         QVERIFY(!d.core->removeApp(QStringLiteral("vlc; rm -rf ~")));
-        QCOMPARE(d.opened, (QStringList{QStringLiteral("health"), QStringLiteral("install: install pdf editor"),
+        QCOMPARE(d.opened, (QStringList{QStringLiteral("health"), QStringLiteral("fix: no sound"), QStringLiteral("install: install pdf editor"),
                                         QStringLiteral("apps"), QStringLiteral("install: Zoom"),
                                         QStringLiteral("uninstall: org.videolan.vlc.desktop")}));
         QVERIFY(d.logbook().contains(QStringLiteral("Search  You opened Health check.")));
@@ -3380,7 +3381,7 @@ private Q_SLOTS:
             = bus.call(QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                       QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("Actions")));
         QVERIFY2(actions.isValid(), qPrintable(actions.error().message()));
-        QCOMPARE(actions.value().size(), 12);
+        QCOMPARE(actions.value().size(), 13);
         // Do Not Disturb ended, as the notifications tell it.
         QDBusMessage ended = QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                             QStringLiteral("io.github.carlsonjm.SplitRock.Core"),

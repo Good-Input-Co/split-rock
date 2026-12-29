@@ -2037,3 +2037,53 @@ the restart says so.
 Rejected: holding back the Helpers that offer a restart, since a restart from
 anywhere else does the same; and handing the backup to the daily timer's own
 run, which can't say how far it is.
+
+## A repair is a name, and is judged after
+
+Core's repairs of everyday faults are a fixed list. Whoever asks, a person, the
+model on this computer or an assistant, gives a repair's name, and for a few
+of them a package or an entry the look just named. Each is looked at before and after, and ends
+by saying whether it helped (`REPAIRS.md`).
+
+Why: a model or an assistant that can word a command can be talked into a harmful
+one, and a check of a command's words always misses some. A name can't be bent.
+And a repair that only says it ran leaves the person where they were, not knowing
+whether to go on.
+
+Rejected: a command an assistant writes, however it is checked; settings or paths
+as arguments; a "fix everything" that runs them all, which hides what helped and
+resets what wasn't broken; and calling a repair a success because nothing looked
+wrong after, when nothing looked wrong before either.
+
+## A problem gets several ways on, in one place
+
+Fix a problem shows what Core saw, the repair that fits best, the others that
+fit, and where to go when none does. The person picks; Core only puts the
+likeliest first. Each step has a way back to the one before.
+
+Why: what a person wants differs by the moment. One wants it put right in a tap,
+another wants to see what was wrong, and a third knows which repair they want.
+
+Rejected: one answer that opens one Helper, which is a search with extra steps;
+and starting the likeliest repair as the Helper opens.
+
+## One part goes back alone only when nothing leans on it
+
+`package-back` takes one package back only from a signed copy kept on this
+computer, together with what was built with it, and only when neither it nor what
+uses it would miss anything. The system's core, the kernel, Qt and Plasma go back
+only whole, with a restore point, and so does whatever runs as the administrator
+or guards it, judged by what the package holds.
+
+Why: one bad part after an update is common, and going back whole gives up every
+other fix with it. But a part taken back alone can stop others from opening, and
+that is found out later, by someone who no longer remembers why.
+
+An older service or an older program that runs as the administrator can also
+bring back a hole an update closed.
+
+Rejected: a list of names alone, which missed the package that mounts drives, the
+print service and remote sign-in; fetching old versions from the internet, which widens where software
+comes from; going back without checking what uses it, as pacman allows; and
+holding the part back from later updates, which leaves the system half updated
+for good.
