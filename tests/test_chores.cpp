@@ -2825,7 +2825,7 @@ private Q_SLOTS:
         check();
         QCOMPARE(health.attention(), 1);
         health.see(QStringLiteral("restore"));
-        QVERIFY(HealthCheck::seen().isEmpty());
+        QVERIFY2(HealthCheck::seen().isEmpty(), qPrintable(HealthCheck::seen().keys().join(QLatin1Char(' '))));
         health.see(QStringLiteral("services"));
         QCOMPARE(health.attention(), 0);
         QVERIFY(told.last().first().toString().contains(QStringLiteral("good\tservices\t")));
