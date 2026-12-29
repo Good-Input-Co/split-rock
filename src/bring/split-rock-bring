@@ -2699,7 +2699,22 @@ LOOK_FILES = {"kdeglobals": {r"\[KDE\]": "AnimationDurationFactor"},
               "shuffle-settingsrc": {r"\[Tuning\]": "state|lookColorList|looksAway"}}
 # inputOS's own moving wallpaper. Not what it notes about one run of a computer.
 LIGHT = "co.goodinput.inputos.light"
-LIGHT_KEYS = r"(?!Record$|ShowCost$)[A-Za-z]+"
+LIGHT_KEYS = ("Colours|HomeHue|SecondSide|Look|Ground|Motion|VisitSeed|KeepMoving|Warmth|Still|Seed|Opening|Opens")
+
+
+def look_kept(key, value):
+    """Whether one of LOOK_FILES' settings, off a drive that anyone may have
+    written, is one that its program could have made."""
+    if key == "AnimationDurationFactor":
+        return bool(re.fullmatch(r"\d(\.\d{1,6})?", value))
+    if key == "state":
+        try:
+            return len(value) < 1 << 17 and isinstance(json.loads(settings_words(value)), dict)
+        except (ValueError, RecursionError):
+            return False
+    return bool(re.fullmatch(r"[#\w ,]{0,1000}", value))
+
+
 ORDER = ["look", "wallpaper", "dock", "cards", "layouts", "workspaces", "status", "keys", "keyboard", "comfort",
          "notes", "browser"]
 TITLES = {"look": "Look and colors", "wallpaper": "Wallpaper", "dock": "Dock and top bar",
@@ -2762,11 +2777,15 @@ def pin_kept(pin, old=""):
     return pin if ok and there and os.path.isdir(there) and not os.path.islink(there) else ""
 
 
+def settings_words(value):
+    """What a value in a settings file says, without its backslashes."""
+    return re.sub(r"\\(.)", lambda m: {"s": " ", "t": "\t", "n": "\n", "r": "\r"}.get(m.group(1), m.group(1)), value)
+
+
 def dock_folders(value):
     """The dock's folders in a settings file's words, as a list."""
-    words = re.sub(r"\\(.)", lambda m: {"s": " ", "t": "\t", "n": "\n", "r": "\r"}.get(m.group(1), m.group(1)), value)
     try:
-        read = json.loads(words or "[]")
+        read = json.loads(settings_words(value) or "[]")
     except ValueError:
         return []
     return [f for f in read if isinstance(f, dict) and isinstance(f.get("apps"), list)] if isinstance(read, list) else []
@@ -2896,7 +2915,7 @@ class Setup:
         for screen, where in self.screens() if light_here() else []:
             if self.applets.get(where, "wallpaperplugin") == LIGHT:
                 keys = self.applets.groups.get("{}[Wallpaper][{}][General]".format(where, LIGHT), {})
-                keys = {k: v for k, v in keys.items() if re.fullmatch(LIGHT_KEYS, k) and not CONTROL.search(v)}
+                keys = {k: v for k, v in keys.items() if re.fullmatch(LIGHT_KEYS, k) and len(v) <= 200 and not CONTROL.search(v)}
                 # A screen can have an older desktop too: the one with the most set.
                 if len(keys) >= len(found.get(str(screen), {})):
                     found[str(screen)] = keys
@@ -3083,7 +3102,7 @@ class Setup:
         if "look" in parts:
             plan["commands"] = self.commands()
             for file, rules in self.look_files.items():
-                plan["files"].setdefault(file, []).extend(self.changes(file, rules))
+                plan["files"].setdefault(file, []).extend(c for c in self.changes(file, rules) if look_kept(*c[1:]))
         if "wallpaper" in parts:
             plan["lights"] = self.lights()
         if "wallpaper" in parts and self.picture():
