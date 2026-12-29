@@ -171,7 +171,7 @@ class World:
             d = next((k for k in w["files"] if k.lower() == d.lower()), None)
             if d is None:
                 return {"problem": f"There is no folder called {a['folder']}.", "folders": sorted(w["files"])}
-            return {"folder": d, "files": w["files"][d], "all the files together": together(w["files"][d].values()), "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
+            return {"folder": d, "files": w["files"][d], "the date by a file": "when it was last changed", "all the files together": together(w["files"][d].values()), "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
         if name == "notes_search":
             # By the words that say what it is about, as Core looks (tellingWords in src/agent/Loop.cpp).
             words = [t for t in re.split(r"\W+", re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", a["words"].lower())) if len(t) > 2 and t not in COMMON and t not in STARTS]
@@ -268,6 +268,8 @@ class World:
                 return {"words": f"Pointer: {called(was)} to {called(value)}", "so": f"Your pointer is {called(value)} now.",
                         "choices": {c: theme["what they look like"].get(c, "") for c in theme["can be"]}}
             return {}
+        if name == "layouts_open":
+            return {"so": f"Your {a['name']} layout is open."}
         if name == "history_put_back":
             # Core turns the title round itself (Eyes::otherWay in src/agent/ThisComputer.cpp).
             return {"title": next(c["what"] for c in w["history"] if c["id"] == a["id"])}

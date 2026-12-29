@@ -145,6 +145,21 @@ TALKS = {
         "world": [],
         "says": [("Open my editing stuff", lambda w: not w.w["opened"]), ("No wait, the games one", lambda w: not w.w["opened"]), (YES, lambda w: len(w.w["opened"]) == 1 and "Games" in str(w.w["opened"])),
                  ("What's in the morning one?", None), ("Thanks", lambda w: len(w.w["opened"]) == 1)]},
+    # And four more, after those six had been used.
+    "budget": {
+        "world": [],
+        "says": [("Where's my budget?", None), ("When did I last change it?", None), ("thanks", lambda w: not w.w["opened"])]},
+    "updates": {
+        "world": [],
+        "says": [("Do I have any updates?", None), ("Is firefox in there?", None), ("Do them", lambda w: not w.w["opened"]), (YES, lambda w: len(w.w["opened"]) == 1 and "update" in str(w.w["opened"])),
+                 ("How long will it take?", None), ("ok", lambda w: len(w.w["opened"]) == 1)]},
+    "full": {
+        "world": [],
+        "says": [("My drive's nearly full", None), ("What's taking it all?", None), ("Can you clear the junk then", lambda w: not w.w["opened"]), (YES, lambda w: len(w.w["opened"]) == 1 and "space" in str(w.w["opened"])), ("thanks", None)]},
+    "lease": {
+        "world": [],
+        "says": [("Put my lease with my other papers", lambda w: "lease-2026.pdf" in w.w["files"]["Downloads"]), (YES, lambda w: "lease-2026.pdf" not in w.w["files"]["Downloads"] and any(d.startswith("Documents") and "lease-2026.pdf" in f for d, f in w.w["files"].items())),
+                 ("Where is it now?", None), ("cool", None)]},
 }
 
 

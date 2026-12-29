@@ -97,6 +97,13 @@ one plan and one yes, written down and picked up as before.
   a file the person said to leave never reaches a plan. Nor does one
   of another kind, where they said "just the PDFs". The very plan they talked
   past goes back to the model once.
+- **It hears what a few words are for.** "Mom" and "dog" are enough to find a
+  note. "Bigger" is about size, so it never changes the colors. "Open my editing
+  stuff" is looked for among the layouts first. "Since last night, I think" said
+  to a plan only says when, so that plan is shown again. "The zoom thing, get rid
+  of that" names one file, and Core says where it is, since it deletes nothing.
+  One file asked to go "with my other papers" gets no new folder deep inside
+  another.
 - **A question gets an answer.** Later in a conversation, "What's still in
   there?" or "Does dark save battery?" can add no change. "In there" is the
   folder or the settings last spoken of, which Core looks at again. Where nothing

@@ -1907,6 +1907,10 @@ private Q_SLOTS:
         QCOMPARE(says({{QStringLiteral("files"), QJsonObject{}}}, "What's still in there?"), QStringLiteral("No files are in Downloads."));
         QCOMPARE(says({{QStringLiteral("files"), files}, {QStringLiteral("note"), QStringLiteral("Only the first 3 of 9.")}}, "What's still in there?"), QStringLiteral("The model."));
         QCOMPARE(says({{QStringLiteral("files"), files}}, "What's in there that I made?"), QStringLiteral("The model."));
+        // Core deletes nothing, and says where the one they mean is.
+        QCOMPARE(says({{QStringLiteral("files"), files}}, "And the dog one, get rid of that"), QStringLiteral("I can't delete files, but you can: dog.jpg is in Downloads, and takes 3 MB."));
+        QCOMPARE(says({{QStringLiteral("files"), files}}, "Get rid of Steam"), QStringLiteral("The model."));
+        QCOMPARE(says({{QStringLiteral("files"), files}}, "Don't delete the dog one"), QStringLiteral("The model."));
     }
 
     void whatElseChangedIsReadOff()
@@ -1990,6 +1994,17 @@ private Q_SLOTS:
             QVERIFY(t.ended());
             QCOMPARE(t.text(), QString::fromUtf8(stands));
         }
+        Table great;
+        great.job.start(2, QStringLiteral("great"), {}, talk);
+        QVERIFY(great.ended());
+        QCOMPARE(great.text(), QStringLiteral("Anytime."));
+        // Nor is a question asked twice when they have answered it.
+        Talk small;
+        small.add({QStringLiteral("I can barely read anything on here"), QStringLiteral("Is the text too small, or is it blurry?"), {}});
+        Table twice({finish("asked", "Is the text too small, or is it blurry?"), finish("answered", "The screen changed last night.")});
+        twice.job.start(2, QStringLiteral("Since last night I think"), {}, small);
+        QVERIFY(twice.ended());
+        QCOMPARE(twice.text(), QStringLiteral("The screen changed last night."));
         // A switch says when it was turned.
         Table taps({called({{QStringLiteral("history_put_back"), {{QStringLiteral("id"), QStringLiteral("c9")}}}}), showPlan()});
         taps.computer.tools += {QStringLiteral("core_history"), QStringLiteral("history_put_back")};
@@ -2024,6 +2039,11 @@ private Q_SLOTS:
         bigger.job.start(1, QStringLiteral("Can I make it even bigger?"));
         QVERIFY(bigger.ended());
         QCOMPARE(bigger.plans, 0);
+        // Nor when it is asked for twice.
+        Table twiceBigger({colours, colours, finish("cannot", "None of my settings makes that bigger.")});
+        twiceBigger.job.start(1, QStringLiteral("Can I make it even bigger?"));
+        QVERIFY(twiceBigger.ended());
+        QCOMPARE(twiceBigger.plans, 0);
         Table bright({colours, showPlan()});
         bright.job.start(1, QStringLiteral("It's so bright in here"));
         QTRY_COMPARE(bright.plans, 1);
@@ -2039,6 +2059,13 @@ private Q_SLOTS:
         loud.add(*fans.job.setAside(1));
         fans.job.start(2, QStringLiteral("The fans. Make it quieter"), {}, loud);
         QTRY_COMPARE(fans.plans, 2);
+        QCOMPARE(fans.steps(), quiet);
+        // "Since last night" only says when: the plan stands, and no model is asked.
+        Talk still;
+        still.add(*fans.job.setAside(2));
+        fans.model.turns = {};
+        fans.job.start(3, QStringLiteral("Since last night I think"), {}, still);
+        QCOMPARE(fans.plans, 3);
         QCOMPARE(fans.steps(), quiet);
         Table never;
         never.job.start(1, QStringLiteral("Okay, put it back when I'm done? No, never mind"));

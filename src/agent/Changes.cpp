@@ -249,6 +249,7 @@ QVariantMap Changes::files(const QString &folder) const
                                                                     info.lastModified().toString(QStringLiteral("d MMM yyyy"))));
     QVariantMap result{{QStringLiteral("folder"), said(path)},
                        {QStringLiteral("files"), names},
+                       {QStringLiteral("the date by a file"), QStringLiteral("when it was last changed")},
                        {QStringLiteral("all the files together"), QLocale::c().formattedDataSize(whole, 1, QLocale::DataSizeTraditionalFormat)},
                        {QStringLiteral("folders inside"), dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name).mid(0, MostFiles)}};
     if (all.size() > MostFiles)
