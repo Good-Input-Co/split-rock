@@ -549,7 +549,7 @@ private Q_SLOTS:
         shoot(window.get(), QStringLiteral("63-behind-restart"));
         QMetaObject::invokeMethod(find(window.get(), QStringLiteral("helperMenu")), "show");
         QTRY_VERIFY(isShown(window.get(), QStringLiteral("going-backup")));
-        QCOMPARE(find(window.get(), QStringLiteral("going-backup"))->property("text").toString(), QStringLiteral("17%"));
+        QCOMPARE(find(window.get(), QStringLiteral("going-backup"))->property("text").toString(), said("17%"));
         shoot(window.get(), QStringLiteral("63-behind-menu"));
 
         // A second one leaves it alone, and so does closing the window.
@@ -1957,7 +1957,7 @@ private Q_SLOTS:
         QTRY_COMPARE(install->stage(), QStringLiteral("results"));
         install->remove(QStringLiteral("web:%1.desktop").arg(web));
         QTRY_COMPARE(install->stage(), QStringLiteral("failed"));
-        QCOMPARE(find(full, QStringLiteral("installHeading"))->property("text").toString(), QStringLiteral("YouTube is already gone"));
+        QCOMPARE(find(full, QStringLiteral("installHeading"))->property("text").toString(), said("%1 is already gone").arg(QStringLiteral("YouTube")));
         shows(QStringLiteral("installCard"), QStringLiteral("51d-your-apps-already-gone"));
         install->close();
 

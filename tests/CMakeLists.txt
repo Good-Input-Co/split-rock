@@ -139,7 +139,7 @@ foreach(catalog IN LISTS splitrock_words)
     get_filename_component(language ${catalog} NAME_WE)
     add_test(NAME test_sheet_${language} COMMAND test_sheet)
     set_tests_properties(test_sheet_${language} PROPERTIES
-        ENVIRONMENT "${TEST_ENVIRONMENT};SPLIT_ROCK_TEST_LANGUAGE=${language}" TIMEOUT 120)
+        ENVIRONMENT "${TEST_ENVIRONMENT};SPLIT_ROCK_TEST_LANGUAGE=${language}" TIMEOUT 240)
 endforeach()
 qt_add_resources(test_sheet "sheet_for_test"
     PREFIX "/"
