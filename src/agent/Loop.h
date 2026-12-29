@@ -212,6 +212,7 @@ private:
     QString whenItChanged() const;
     // Putting back a change when nothing said is about it, or about anything
     // having changed: a small model takes the latest one.
+    QString notTheNamed(const Step &step) const;
     QString nobodyMeant(const Step &step) const;
     // Light or dark, where nothing they said is about that.
     QString noColours(const Step &step) const;
@@ -260,6 +261,8 @@ private:
     QVariantMap m_place;
     // What opens at sign-in, by its name.
     QStringList m_opens;
+    // The files whose names have the person's words in them.
+    QJsonObject m_named;
     // The folder they want cleaned up, where they haven't said what for.
     QString m_cleans;
     QVariantList m_changes;

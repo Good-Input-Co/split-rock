@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "agent/Changes.h"
 
+#include "agent/Loop.h"
 #include "app/Appearance.h"
 
 #include <QCryptographicHash>
@@ -13,6 +14,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <functional>
 #include <numeric>
 #include <utility>
 
@@ -255,6 +257,39 @@ QVariantMap Changes::files(const QString &folder) const
     if (all.size() > MostFiles)
         result.insert(QStringLiteral("note"), QStringLiteral("Only the first %1 of %2 files are listed.").arg(MostFiles).arg(all.size()));
     return result;
+}
+
+QVariantMap Changes::named(const QStringList &words) const
+{
+    // Far enough down for folders a person made, and no further than a moment.
+    constexpr int Deep = 3, MostSeen = 4000;
+    QVariantMap found;
+    if (words.isEmpty())
+        return found;
+    int seen = 0;
+    const std::function<void(const QString &, int)> in = [&](const QString &path, int depth) {
+        const QFileInfoList all = QDir(path).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name | QDir::DirsLast);
+        for (const QFileInfo &info : all) {
+            if (++seen > MostSeen || found.size() > MostNamed)
+                return;
+            if (info.isDir()) {
+                if (depth < Deep)
+                    in(info.filePath(), depth + 1);
+                continue;
+            }
+            const QStringList name = Loop::tellingWords(info.completeBaseName());
+            if (std::any_of(words.cbegin(), words.cend(), [&name](const QString &word) { return name.contains(word); }))
+                found.insert(said(info.filePath()), QStringLiteral("%1, %2").arg(QLocale::c().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat),
+                                                                                   info.lastModified().toString(QStringLiteral("d MMM yyyy"))));
+        }
+    };
+    for (const char *folder : {"Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"}) {
+        QString problem;
+        if (const QString path = folderFor(QLatin1String(folder), false, &problem); !path.isEmpty())
+            in(path, 1);
+    }
+    // A word that half of them have names none.
+    return found.size() > MostNamed ? QVariantMap() : found;
 }
 
 Changes::Worked Changes::setting(const QString &area, const QString &name, const QString &value) const

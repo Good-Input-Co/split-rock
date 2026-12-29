@@ -323,6 +323,9 @@ QString aboveThePlan(const QString &words, const QString &ask, const QString &se
             shown = figures.contains(each.next().captured());
         if (!shown && !unsure.match(sentence).hasMatch())
             continue;
+        // "I can't tell if you still need it" says nothing without the file.
+        if (kept.isEmpty() && !shown && sentence.contains(QLatin1String("need it")))
+            continue;
         // "Steam opens and is annoying" is mostly what they said themselves.
         const QSet<QString> all = wordsOf(sentence);
         const auto same = (all & wordsOf(ask)).size();
@@ -462,18 +465,31 @@ bool wantsGone(const QString &ask)
     return gone.match(said).hasMatch() && !no.match(said).hasMatch();
 }
 
-QString theirsToDelete(const QString &ask, const QString &folder, const QJsonObject &files)
+QString theirsToDelete(const QString &ask, const QJsonObject &named)
 {
-    QStringList named;
-    const QSet<QString> words = wordsOf(ask);
-    for (auto file = files.begin(); file != files.end(); ++file) {
-        // By its name, and not by what kind it is.
-        if (!(wordsOf(file.key().section(QLatin1Char('.'), 0, -2)) & words).isEmpty())
-            named.append(file.key());
-    }
-    if (named.size() != 1)
+    if (named.size() != 1 || !wantsGone(ask))
         return {};
-    return QStringLiteral("I can't delete files, but you can: %1 is in %2, and takes %3.").arg(shortName(named.first()), folder, files.value(named.first()).toString().section(QLatin1Char(','), 0, 0));
+    const QString path = named.constBegin().key();
+    return QStringLiteral("I can't delete files, but you can: %1 is in %2, and takes %3.").arg(shortName(path.section(QLatin1Char('/'), -1)), path.section(QLatin1Char('/'), 0, -2), named.constBegin().value().toString().section(QLatin1Char(','), 0, 0));
+}
+
+// "When did I last change it?" of the one file they named.
+QString whenTheyChanged(const QString &ask, const QJsonObject &named)
+{
+    static const QRegularExpression when(QStringLiteral("\\bwhen (did|have) i (last )?(change|edit|touch|update|save|work(ed)? on|open)\\w*\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (named.size() != 1 || !when.match(ask).hasMatch())
+        return {};
+    return QStringLiteral("%1 was last changed on %2.").arg(shortName(named.constBegin().key().section(QLatin1Char('/'), -1)), named.constBegin().value().toString().section(QLatin1String(", "), 1));
+}
+
+const QRegularExpression &leaving();
+
+// The words that may be in a file's name, without the ones for a kind of file:
+// "my photos" names none.
+QString mayNameFiles(const QString &ask)
+{
+    static const QRegularExpression kinds(QStringLiteral("\\b(photos?|pictures?|pics?|images?|songs?|music|videos?|films?|movies?|documents?|docs?|downloads?|desktop|files?|folders?|papers?|pdfs?|zips?|screenshots?|move|other|others|last|change\\w*|rid|delete|trash)\\b"), QRegularExpression::CaseInsensitiveOption);
+    return QString(ask).remove(leaving()).remove(kinds);
 }
 
 // "Did anything else change?" is in Core's own history.
@@ -1024,9 +1040,9 @@ void Loop::start(const QString &ask, const Talk &talk)
         return;
     }
     // "Great." says no more than thanks does.
-    static const QRegularExpression praise(QStringLiteral("\\A\\W*(oh |ok |okay |ah )?(great|good|nice|cool|perfect|awesome|lovely|excellent|wonderful|brilliant)( (one|job|work|stuff))?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression praise(QStringLiteral("\\A\\W*(oh |ok |okay |ah )?(ok|okay|alright|all right|got it|i see|great|good|nice|cool|perfect|awesome|lovely|excellent|wonderful|brilliant)( (one|job|work|stuff))?\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
     if (!m_talk.isEmpty() && !m_talk.asked() && m_pastSteps.isEmpty() && praise.match(said).hasMatch()) {
-        end(QStringLiteral("answered"), QStringLiteral("Anytime."));
+        end(QStringLiteral("answered"), QStringLiteral("oai").contains(said.trimmed().at(0).toLower()) && !said.contains(QLatin1String("awesome"), Qt::CaseInsensitive) ? QStringLiteral("Okay.") : QStringLiteral("Anytime."));
         return;
     }
     // "Put it back when I'm done? No, never mind."
@@ -1044,6 +1060,14 @@ void Loop::start(const QString &ask, const Talk &talk)
     }
     if (withoutThose())
         return;
+    // "Even bigger", once the screen is back to what it was: no setting of
+    // Core's goes further.
+    static const QRegularExpression bigger(QStringLiteral("\\A[^.]*\\b(it|everything|things|text|that|this)\\b[^.]*\\b(bigger|larger|smaller)\\W*\\z"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression scale(QStringLiteral("[^\\n]*\\bscale\\b[^\\n]*"));
+    if (m_pastSteps.isEmpty() && !m_talk.told(scale).isEmpty() && bigger.match(said).hasMatch() && m_talk.lastHeard().contains(QLatin1String("scale"))) {
+        end(QStringLiteral("answered"), QStringLiteral("I can only put it back to what it was. You can choose any size yourself in Settings, with your screens."));
+        return;
+    }
     // "Since last night, I think" to a plan only says when: the plan stands.
     static const QRegularExpression when(QStringLiteral("\\A\\W*(((i think|maybe|probably|about|around|only|just|it was|it's been|ever)\\W+)*(since|yesterday|last (night|week|month)|this (morning|week)|today|for (a|the|about)\\b))[^?]*\\z"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression asks(QStringLiteral("\\b(can|could|please|make|put|move|change|open|turn|set|show|you)\\b"), QRegularExpression::CaseInsensitiveOption);
@@ -1221,6 +1245,7 @@ void Loop::begin(const QString &ask, const Talk &talk)
     m_ownRepair = m_saidTwice = m_toldThePlace = m_toldInside = m_toldShort = m_toldRest = m_whole = m_toldPlain = m_toldPlan = false;
     m_part.clear();
     m_opens.clear();
+    m_named = {};
     m_wrong = {};
     m_offered.clear();
     m_leftOut.clear();
@@ -1261,12 +1286,15 @@ void Loop::lookFirst()
     // "What's in the morning one?" comes two questions later.
     if ((opens.match(m_ask).hasMatch() || opens.match(m_talk.lately(m_ask)).hasMatch()) && m_list.tool(QStringLiteral("layouts_list")))
         looks.append({QStringLiteral("layouts_list"), {}});
-    const bool gone = wantsGone(m_ask) && m_list.tool(QStringLiteral("files_list"));
-    if (gone) {
-        const QVariantMap last = m_talk.lastPlace();
-        looks.append({QStringLiteral("files_list"), last.value(QStringLiteral("tool")).toString() == QLatin1String("files_list") ? last.value(QStringLiteral("args")).toMap()
-                                                                                                                        : QVariantMap{{QStringLiteral("folder"), QStringLiteral("Downloads")}}});
-    }
+    // The file they name is found before the model is asked: it guesses at a
+    // folder, and moves what is there instead.
+    const bool ofFiles = m_list.tool(QStringLiteral("files_list")) && !Loop::tellingWords(mayNameFiles(m_talk.lately(m_ask))).isEmpty();
+    if (ofFiles)
+        looks.append({QStringLiteral("files_named"), {{QStringLiteral("words"), mayNameFiles(m_ask)}}});
+    // "When did I last change it?" is about the one named before.
+    static const QRegularExpression it(QStringLiteral("\\b(it|that|this|them|those)\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (ofFiles && !m_talk.isEmpty() && it.match(m_ask).hasMatch())
+        looks.append({QStringLiteral("files_named"), {{QStringLiteral("words"), mayNameFiles(m_talk.lately(m_ask))}}});
     m_cleans = m_talk.isEmpty() && m_list.tool(QStringLiteral("files_list")) ? cleansWhat(m_ask) : QString();
     if (!m_cleans.isEmpty())
         looks.append({QStringLiteral("files_list"), {{QStringLiteral("folder"), m_cleans}}});
@@ -1295,7 +1323,7 @@ void Loop::lookFirst()
     auto near = std::make_shared<QStringList>();
     auto next = std::make_shared<std::function<void(qsizetype)>>();
     const int generation = m_generation;
-    *next = [this, all, seen, near, next, generation, place, slow, room, keeps, gone](qsizetype i) {
+    *next = [this, all, seen, near, next, generation, place, slow, room, keeps](qsizetype i) {
         const QList<std::pair<QString, QVariantMap>> &looks = *all;
         if (generation != m_generation)
             return;
@@ -1331,11 +1359,16 @@ void Loop::lookFirst()
                 return;
             }
             if (const QString folder = m_whole ? m_place.value(QStringLiteral("args")).toMap().value(QStringLiteral("folder")).toString() : QString(); !folder.isEmpty()) {
-                if (const QString told = gone ? theirsToDelete(m_ask, folder, m_files) : whatIsThere(m_ask, folder, m_files); !told.isEmpty()) {
+                if (const QString told = whatIsThere(m_ask, folder, m_files); !told.isEmpty()) {
                     QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
                     end(QStringLiteral("answered"), told);
                     return;
                 }
+            }
+            if (const QString told = theirsToDelete(m_ask, m_named) + whenTheyChanged(m_ask, m_named); !told.isEmpty()) {
+                QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
+                end(QStringLiteral("answered"), told);
+                return;
             }
             if (const QString told = m_talk.isEmpty() ? QString() : whatElseChanged(m_ask, m_history, m_talk.whole()); !told.isEmpty()) {
                 QMetaObject::invokeMethod(this, [next] { *next = {}; }, Qt::QueuedConnection);
@@ -1405,6 +1438,15 @@ void Loop::lookFirst()
                 return;
             // Notes are worth saying only where some have the words in them.
             const bool notes = tool == QLatin1String("notes_search");
+            if (tool == QLatin1String("files_named")) {
+                // Those named just now go before those named earlier.
+                if (m_named.isEmpty() && !found.toObject().isEmpty()) {
+                    m_named = found.toObject();
+                    near->append(QStringLiteral("(Core) Files with their words in the name, with the size and when each was last changed:\n") + material(QStringLiteral("files_list"), m_named));
+                }
+                (*next)(i + 1);
+                return;
+            }
             if (tool == QLatin1String("core_history"))
                 m_history = found.toArray();
             if (tool == QLatin1String("core_overview"))
@@ -2009,7 +2051,7 @@ void Loop::addChange(const QString &tool, const QVariantMap &given)
             result(tool, QJsonObject{{QStringLiteral("refused"), never}});
             return;
         }
-        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, m_talk.lately(m_ask), would.step) + notWhatWasSaid(would.step) + justPutBack(would.step) + nobodyMeant(would.step); !doubt.isEmpty()) {
+        if (const QString doubt = m_doubts.contains(key) ? QString() : misfit(m_ask, m_talk.lately(m_ask), would.step) + notWhatWasSaid(would.step) + justPutBack(would.step) + nobodyMeant(would.step) + notTheNamed(would.step); !doubt.isEmpty()) {
             m_doubts.insert(key, would.step);
             // A window nobody asked for isn't missed, nor a change nobody meant.
             if (tool != QLatin1String("helper_open") && tool != QLatin1String("history_put_back") && justPutBack(would.step).isEmpty())
@@ -2201,6 +2243,20 @@ QString Loop::noColours(const Step &step) const
     if (step.tool != QLatin1String("settings_change") || step.args.value(QStringLiteral("area")).toString() != QLatin1String("look") || !size.match(m_ask).hasMatch() || colours.match(m_talk.lately(m_ask)).hasMatch())
         return {};
     return QStringLiteral("They said nothing of colours. If something changed lately that explains it, put that back. If none of your settings does what they ask, say so, and that Settings may have it.");
+}
+
+QString Loop::notTheNamed(const Step &step) const
+{
+    // "Put my lease with my other papers" is no word about the budget.
+    if (step.tool != QLatin1String("files_move") || m_named.isEmpty())
+        return {};
+    const QStringList takes = takenBy(step);
+    if (takes.isEmpty() || std::any_of(takes.cbegin(), takes.cend(), [this](const QString &path) {
+            const QStringList named = m_named.keys();
+            return std::any_of(named.cbegin(), named.cend(), [&path](const QString &one) { return path.endsWith(QLatin1Char('/') + one); });
+        }))
+        return {};
+    return QStringLiteral("The file they named is %1, and this doesn't take it. Move that one, and leave the others.").arg(m_named.keys().join(QStringLiteral(" or ")));
 }
 
 QString Loop::nobodyMeant(const Step &step) const

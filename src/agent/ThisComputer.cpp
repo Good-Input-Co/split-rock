@@ -557,6 +557,9 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
         fault(area, [done](const Repairs::Look &look) { done(faultInWords(look)); });
     } else if (tool == QLatin1String("files_list")) {
         done(QJsonObject::fromVariantMap(m_changes.files(args.value(QStringLiteral("folder")).toString())));
+    } else if (tool == QLatin1String("files_named")) {
+        // Core's own look, never offered to the model.
+        done(QJsonObject::fromVariantMap(m_changes.named(Loop::tellingWords(args.value(QStringLiteral("words")).toString()))));
     } else if (tool == QLatin1String("apps_find")) {
         done(appsHere(args.value(QStringLiteral("words")).toString()));
     } else if (tool == QLatin1String("notes_search")) {

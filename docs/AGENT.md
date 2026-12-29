@@ -100,8 +100,11 @@ one plan and one yes, written down and picked up as before.
 - **It hears what a few words are for.** "Mom" and "dog" are enough to find a
   note. "Bigger" is about size, so it never changes the colors. "Open my editing
   stuff" is looked for among the layouts first. "Since last night, I think" said
-  to a plan only says when, so that plan is shown again. "The zoom thing, get rid
-  of that" names one file, and Core says where it is, since it deletes nothing.
+  to a plan only says when, so that plan is shown again. A file they name
+  is found by Core before the model is asked (`files_named`, in the person's own
+  folders, by the words in its name), so "Put my lease with my other papers"
+  moves the lease. "The zoom thing, get rid of that" gets where that file is,
+  since Core deletes nothing, and "When did I last change it?" its date.
   One file asked to go "with my other papers" gets no new folder deep inside
   another.
 - **A question gets an answer.** Later in a conversation, "What's still in

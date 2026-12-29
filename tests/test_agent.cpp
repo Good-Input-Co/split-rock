@@ -1907,10 +1907,26 @@ private Q_SLOTS:
         QCOMPARE(says({{QStringLiteral("files"), QJsonObject{}}}, "What's still in there?"), QStringLiteral("No files are in Downloads."));
         QCOMPARE(says({{QStringLiteral("files"), files}, {QStringLiteral("note"), QStringLiteral("Only the first 3 of 9.")}}, "What's still in there?"), QStringLiteral("The model."));
         QCOMPARE(says({{QStringLiteral("files"), files}}, "What's in there that I made?"), QStringLiteral("The model."));
+    }
+
+    void theFileTheyNamedIsFound()
+    {
+        const QJsonObject lease{{QStringLiteral("Downloads/lease-2026.pdf"), QStringLiteral("1 MB, 19 Dec 2026")}};
+        const auto says = [](const QJsonObject &named, const char *ask, const Talk &talk = {}) {
+            Table t({finish("answered", "The model.")});
+            t.computer.tools += QStringLiteral("files_list");
+            t.computer.seen.insert(QStringLiteral("files_named"), named);
+            t.job.start(1, QString::fromUtf8(ask), {}, talk);
+            return t.ended() ? t.text() : QString();
+        };
         // Core deletes nothing, and says where the one they mean is.
-        QCOMPARE(says({{QStringLiteral("files"), files}}, "And the dog one, get rid of that"), QStringLiteral("I can't delete files, but you can: dog.jpg is in Downloads, and takes 3 MB."));
-        QCOMPARE(says({{QStringLiteral("files"), files}}, "Get rid of Steam"), QStringLiteral("The model."));
-        QCOMPARE(says({{QStringLiteral("files"), files}}, "Don't delete the dog one"), QStringLiteral("The model."));
+        QCOMPARE(says(lease, "Get rid of the old lease"), QStringLiteral("I can't delete files, but you can: lease-2026.pdf is in Downloads, and takes 1 MB."));
+        QCOMPARE(says({}, "Get rid of Steam"), QStringLiteral("The model."));
+        QCOMPARE(says(lease, "Don't delete the lease"), QStringLiteral("The model."));
+        Talk talk;
+        talk.add({QStringLiteral("Where's my lease?"), QStringLiteral("It's in Downloads."), {}});
+        QCOMPARE(says(lease, "When did I last change it?", talk), QStringLiteral("lease-2026.pdf was last changed on 19 Dec 2026."));
+        QCOMPARE(says(lease, "ok", talk), QStringLiteral("Okay."));
     }
 
     void whatElseChangedIsReadOff()
@@ -2992,6 +3008,12 @@ private Q_SLOTS:
         QCOMPARE(shown.size(), 1);
         QVERIFY(shown.first().startsWith(QStringLiteral("Move 3 files")));
         QCOMPARE(end.value(QStringLiteral("outcome")).toString(), QStringLiteral("done"));
+        // Another file is no answer to the one they named.
+        Call another = all;
+        another.second.insert(QStringLiteral("match"), QStringLiteral("invoice-april.pdf"));
+        std::tie(shown, end, heard) = run(QStringLiteral("Put my lease with my other papers"), {called({another}), finish("done", QString()), finish("done", QString())});
+        QVERIFY(shown.isEmpty());
+        QVERIFY2(heard.contains(QStringLiteral("The file they named is Downloads/lease.pdf")), qPrintable(heard));
         // It lets it drop: the person is told.
         std::tie(shown, end, heard) = run(QStringLiteral("Get the invoices out"), {called({all}), finish("done", QString()), finish("done", QString())});
         QVERIFY(shown.isEmpty());

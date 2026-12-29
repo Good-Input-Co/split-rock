@@ -55,6 +55,9 @@ public:
     // The names, sizes and dates of the files in one of the person's folders.
     // Never what is in them, and never a hidden one.
     QVariantMap files(const QString &folder) const;
+    // The files in the person's usual folders whose names have one of these
+    // words in them, by where they are: "Downloads/lease-2026.pdf".
+    QVariantMap named(const QStringList &words) const;
 
     Worked setting(const QString &area, const QString &name, const QString &value) const;
     // but names files to leave, by name, pattern or a word in the name, with a
@@ -62,6 +65,7 @@ public:
     Worked move(const QString &from, const QString &match, const QString &to, const QString &but = {}) const;
 
     static constexpr int MostFiles = 100;
+    static constexpr int MostNamed = 8;
     static constexpr int NamesInWords = 6;
 
 private:

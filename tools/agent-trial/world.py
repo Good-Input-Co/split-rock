@@ -93,6 +93,10 @@ COMMON = set("what when where which whose time that this them they then than hav
              "doesn from with into only like take thing never first else every still those these really good keep".split())
 
 
+def telling(text):
+    return [t for t in re.split(r"[\W_]+", text.lower()) if len(t) > 2 and t not in COMMON and t not in STARTS]
+
+
 class World:
     def __init__(self, patch=(), faults=()):
         self.w = copy.deepcopy(BASE)
@@ -172,9 +176,14 @@ class World:
             if d is None:
                 return {"problem": f"There is no folder called {a['folder']}.", "folders": sorted(w["files"])}
             return {"folder": d, "files": w["files"][d], "the date by a file": "when it was last changed", "all the files together": together(w["files"][d].values()), "folders inside": [k for k in w["files"] if k.startswith(d + "/")]}
+        if name == "files_named":
+            # Core's own look (Changes::named), never offered to the model.
+            words = telling(a["words"])
+            hit = {f"{d}/{n}": about for d, fs in w["files"].items() for n, about in fs.items() if set(telling(n.rsplit(".", 1)[0])) & set(words)}
+            return hit if len(hit) <= 8 else {}
         if name == "notes_search":
             # By the words that say what it is about, as Core looks (tellingWords in src/agent/Loop.cpp).
-            words = [t for t in re.split(r"\W+", re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", a["words"].lower())) if len(t) > 2 and t not in COMMON and t not in STARTS]
+            words = telling(re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", a["words"].lower()))
             out = []
             for i, n in w["notes"].items():
                 lines = [x for x in n["text"].split("\n") if any(t in x.lower() for t in words)]
@@ -270,6 +279,10 @@ class World:
             return {}
         if name == "layouts_open":
             return {"so": f"Your {a['name']} layout is open."}
+        if name == "helper_open":
+            called = {"update": "Check for updates", "space": "Free up space", "install": "Install an app", "uninstall": "Remove an app", "tidy": "Tidy up Downloads",
+                      "health": "Health check", "changes": "What changed", "restore": "Restore points", "fix": "Fix a problem"}.get(a["helper"], a["helper"])
+            return {"so": f"{called} is open, and nothing is done yet. You finish it there."}
         if name == "history_put_back":
             # Core turns the title round itself (Eyes::otherWay in src/agent/ThisComputer.cpp).
             return {"title": next(c["what"] for c in w["history"] if c["id"] == a["id"])}
