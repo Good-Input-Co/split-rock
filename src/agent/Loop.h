@@ -126,6 +126,7 @@ private:
     bool leftIt();
     // The parts of the computer they speak of: "sound", "printing".
     QStringList partsNow() const;
+    QStringList filesOf() const;
     // Something is off, and they can't say what: what changed, and a question.
     bool whichOfThese();
     bool putBackHere();
@@ -158,6 +159,8 @@ private:
     bool m_changed = false;
     bool m_saidNo = false;
     bool m_lookedAgain = false;
+    // What it answered with before it was sent back for repeating itself.
+    QStringList m_first;
     // Raised whenever a job starts or ends, so an answer that comes in late
     // is let go.
     int m_generation = 0;

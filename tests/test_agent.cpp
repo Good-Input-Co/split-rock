@@ -1356,6 +1356,8 @@ private Q_SLOTS:
         QCOMPARE(next(3, "do the usual thing"), QStringLiteral("Which one do you mean?"));
         QCOMPARE(next(4, "no"), QStringLiteral("Tell me more, then."));
         QCOMPARE(t.model.heard.size(), 2);
+        QCOMPARE(next(5, "ok cool"), QStringLiteral("Okay."));
+        QCOMPARE(t.model.heard.size(), 2);
         // The model has what was said, all the same.
         QVERIFY(QJsonDocument(t.model.heard.last()).toJson().contains("never mind, I'll open it"));
     }
@@ -1394,6 +1396,41 @@ private Q_SLOTS:
         QCOMPARE(t.computer.asked.size(), 1);
         QCOMPARE(t.computer.asked.last().value(QStringLiteral("from")).toString(), QStringLiteral("Downloads"));
         QVERIFY(QJsonDocument(t.model.heard.last()).toJson().contains("is Downloads.)"));
+    }
+
+    // Sent back for repeating itself, it doesn't end with a limit that has
+    // nothing to do with what was asked.
+    void noLimitThatNobodyAskedFor()
+    {
+        const QStringList lease{QStringLiteral("lease.pdf is in")};
+        Table t({answers(lease), answers(lease), answers({QStringLiteral("I can't delete")})});
+        t.computer.open();
+        t.job.start(1, QStringLiteral("where's my lease?"));
+        QVERIFY(t.ended());
+        const QString where = t.text();
+        t.job.start(2, QStringLiteral("is that the signed one?"), {}, t.job.loop().talk());
+        QTRY_COMPARE(t.ends, 2);
+        QCOMPARE(t.text(), where);
+    }
+
+    void couldTheUpdatesBeWhy()
+    {
+        Table t({answers({QStringLiteral("I can't delete")}, "a thought", QStringLiteral("They are only waiting, so no."))});
+        t.computer.open();
+        t.computer.seen.insert(QStringLiteral("core_history"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c5")}, {QStringLiteral("when"), QStringLiteral("today 08:12")}, {QStringLiteral("what"), QStringLiteral("Updated 31 apps and parts, among them linux 7.1.3, mesa 26.3.1")}}});
+        t.job.start(1, QStringLiteral("could the updates be why?"));
+        QVERIFY(t.ended());
+        QCOMPARE(t.text(), QStringLiteral("Today at 8:12 AM, 31 apps and parts were updated, among them linux 7.1.3, mesa 26.3.1. If it began after that, they could be why."));
+    }
+
+    void saysWhereAFileIsThatItCannotRead()
+    {
+        const QJsonObject own = answers({}, "general knowledge", QStringLiteral("I can't read inside files or notes, only their names and dates."));
+        Table t({own, own});
+        t.computer.open();
+        t.job.start(1, QStringLiteral("What's in my lease?"));
+        QVERIFY(t.ended());
+        QVERIFY2(t.text().startsWith(QStringLiteral("I can't see what's inside a file")) && t.text().contains(QStringLiteral("lease.pdf is in Downloads")), qPrintable(t.text()));
     }
 
     void saysNothingTwice()

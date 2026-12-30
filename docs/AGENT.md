@@ -102,9 +102,19 @@ one plan and one yes, written down and picked up as before.
   neither a yes nor a no. That plan is let go with nothing made, and its token is
   worth nothing from then on. The next plan is shown whole and needs a yes of its
   own.
-- **"Put it back" means what was done here.** Core takes it as the last thing it
-  made in this conversation. With nothing made, it says that and asks what they
-  mean. No model is asked.
+- **"Put it back" means what was done here.** Core takes it as everything the
+  last yes made in this conversation, newest first. With nothing made, it says
+  that and asks what they mean. No model is asked.
+- **"Thanks" and "never mind" end there.** Core answers them, and no model is
+  asked.
+- **"Something's off" gets a question back.** When the words don't say what is
+  wrong, Core says what changed lately and asks if it is one of those.
+- **A name that isn't here is asked about.** Told to turn off something this
+  computer doesn't have, Core says so and names the nearest thing it does have. It
+  doesn't take one for the other.
+- **"There" is the folder last spoken of**, and "is it working now?" is about the
+  part last spoken of, which is looked at again.
+- **Nothing is said twice** within three answers.
 - **What Core can't do gets no other plan in its place.** Asked to delete, copy
   or rename, Core says it can't, whatever plan the model had.
 - **A question gets an answer, not a plan**, unless it is a wish asked as one:
@@ -112,7 +122,8 @@ one plan and one yes, written down and picked up as before.
 - **"Them" is what was named.** "Move them" takes the files the person was just
   told of, or named themselves. A pattern that takes more than the files they named
   takes only those.
-- **A plan holds one value for one setting, and one repair.**
+- **A plan holds one value for one setting, and one repair.** A step of a kind
+  that the person's words never called for is left out.
 - **It looks further when what is there doesn't answer**, in notes, apps and file
   names, and stops after a few turns. Then it says that it doesn't know.
 - **An answer in words is known for one.** "Okay, thanks" or "never mind" to an
