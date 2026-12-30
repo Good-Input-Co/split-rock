@@ -131,6 +131,8 @@ private:
     bool whichOfThese();
     // A plain sum is Core's to work out.
     bool workedOut();
+    // "Are you sure?" of a fact that still stands.
+    bool surely();
     bool putBackHere();
     // One turn of the model, after says.
     void ask(const QString &says);

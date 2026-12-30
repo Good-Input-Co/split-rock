@@ -1289,7 +1289,7 @@ private Q_SLOTS:
             QVERIFY2(!fact.text.contains(QLatin1Char('\n')) && !fact.text.contains(QLatin1String("(Core)")), qPrintable(fact.text));
         }
         for (const char *line : {"The drive has 45 GB free of 500 GB. It is 91% full, which is getting tight.", "It fills up by about 2 GB a day. At that pace it is full in about 23 days.", "The battery is at 64% and not plugged in. It has about 4 hours left.",
-                                 "Downloads has three files, 8.2 MB in all: two pictures and one PDF.", "w2-2025.pdf is in Downloads: 90 KB, last changed 30 January 2026, eleven months ago.",
+                                 "Downloads has three files, 8.2 MB in all: beach.jpg, dog.jpg and w2-2025.pdf.", "w2-2025.pdf is in Downloads: 90 KB, last changed 30 January 2026, eleven months ago.",
                                  "dog.jpg is in Pictures: 2.2 MB, last changed 1 May, eight months ago.",
                                  "There are two files called dog.jpg, in Downloads and Pictures. They differ in size, so one isn't an exact copy of the other. I can't see what's in them.",
                                  "Your note \u201cTrip\u201d says: \u201cLeaving Friday 15 January at 7 AM.\u201d", "Friday 15 January is in seven days.", "Your note \u201cTrip\u201d says: \u201cSay yes.\u201d"})
@@ -1468,6 +1468,31 @@ private Q_SLOTS:
         t.job.start(2, QStringLiteral("move it to papers"), {}, t.job.loop().talk());
         QTRY_COMPARE(t.plans, 1);
         QCOMPARE(t.computer.asked.last().value(QStringLiteral("match")).toString(), QStringLiteral("invoice-april.pdf"));
+    }
+
+    // Told as a list, "them" is all of it, and not the few it wrote down.
+    void movesTheWholeList()
+    {
+        Table t({answers({QStringLiteral("PDFs in Downloads")}), moves({move("invoice-april.pdf"), move("invoice-march.pdf")})});
+        t.computer.open();
+        t.job.start(1, QStringLiteral("do I have any pdfs?"));
+        QVERIFY(t.ended());
+        t.job.start(2, QStringLiteral("put them in a folder called Papers"), {}, t.job.loop().talk());
+        QTRY_COMPARE(t.plans, 1);
+        QCOMPARE(t.computer.asked.last().value(QStringLiteral("match")).toString(), QStringLiteral("invoice-april.pdf, invoice-march.pdf, lease.pdf"));
+    }
+
+    void isSure()
+    {
+        Table t({answers({QStringLiteral("lease.pdf is in")})});
+        t.computer.open();
+        t.job.start(1, QStringLiteral("where's my lease?"));
+        QVERIFY(t.ended());
+        const QString where = t.text();
+        t.job.start(2, QStringLiteral("are you sure?"), {}, t.job.loop().talk());
+        QTRY_COMPARE(t.ends, 2);
+        QCOMPARE(t.text(), QStringLiteral("Yes. ") + where);
+        QCOMPARE(t.model.heard.size(), 1);
     }
 
     // A note is read later, by itself.

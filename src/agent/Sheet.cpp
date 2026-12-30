@@ -273,7 +273,7 @@ Sheet::Sheet(const From &from)
     apps(from);
     m_head = QStringLiteral("WHAT YOU CAN'T DO");
     int n = 0;
-    for (const QString &limit : {NoDeleting, QStringLiteral("Deleting can't be undone, so I leave that to you. That is why I can't."), NoCopying, QStringLiteral("I can't see what's inside a file or a picture, only its name, size and date. Your notes I can read."),
+    for (const QString &limit : {NoDeleting, QStringLiteral("I couldn't bring a deleted file back, so I leave deleting to you. What you delete in Files usually waits in the Trash, where you can restore it."), NoCopying, QStringLiteral("I can't see what's inside a file or a picture, only its name, size and date. Your notes I can read."),
                                  NoOpening, QStringLiteral("I can't see what's on your screen."),
                                  QStringLiteral("I can't set an alarm or a reminder. I can save a note."), QStringLiteral("I can't pick one update out of those waiting. They go in together, from Check for updates."),
                                  QStringLiteral("I can't look things up on the internet, or see inside an app or a website."), QStringLiteral("I can't see or show your passwords."),
@@ -663,6 +663,12 @@ void Sheet::files(const From &from)
             kinds.append(count(n) + QLatin1Char(' ') + QLatin1String(n == 1 ? Other.one : Other.many));
         for (const File &f : std::as_const(all))
             bytes += f.bytes;
+        // A few are named, and more are counted.
+        if (all.size() < 5) {
+            kinds.clear();
+            for (const File &f : std::as_const(all))
+                kinds.append(f.name);
+        }
         add(QStringLiteral("folder ") + folder, QStringLiteral("%1 has %2, %3 in all: %4.").arg(folder, counted(all.size(), QStringLiteral("file")), sizeOf(bytes), joined(kinds)));
         if (all.size() > 1) {
             const File &big = *std::max_element(all.cbegin(), all.cend(), smaller);
@@ -720,7 +726,9 @@ void Sheet::files(const From &from)
             all.append(f.name);
         all.removeDuplicates();
         // Each by its name: "those" could be taken for all there are.
-        if (all.size() == named.size() && all.size() == 2)
+        if (all.size() == named.size() && all.size() == 2 && named.first().name == big.name)
+            add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is both the newer and the bigger.").arg(joined(all), big.name));
+        else if (all.size() == named.size() && all.size() == 2)
             add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is the newer and %3 is the bigger.").arg(joined(all), named.first().name, big.name));
         else if (all.size() == named.size() && all.size() < 5)
             add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is the newest, %3 the oldest and %4 the biggest.").arg(joined(all), named.first().name, named.last().name, big.name));

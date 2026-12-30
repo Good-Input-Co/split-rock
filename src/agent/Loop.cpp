@@ -350,7 +350,7 @@ void Loop::start(const QString &ask, const Talk &talk)
     begin(ask, talk);
     gather(firstLooks(), [this] {
         m_sheet = sheet();
-        if (!putBackHere() && !leftIt() && !workedOut() && !whichOfThese())
+        if (!putBackHere() && !leftIt() && !surely() && !workedOut() && !whichOfThese())
             this->ask(QStringLiteral("The person says: ") + notCore(m_ask));
     });
 }
@@ -516,6 +516,24 @@ bool Loop::leftIt()
     answered({{QStringLiteral("wants"), QStringLiteral("nothing more")}, {QStringLiteral("does"), QStringLiteral("answer")}, {QStringLiteral("adds"), QStringLiteral("friendly words")}, {QStringLiteral("say"), back}});
     say(QStringLiteral("answered"), {}, back);
     return true;
+}
+
+bool Loop::surely()
+{
+    // "Are you sure?" of a fact that still stands.
+    static const QRegularExpression sure(QStringLiteral("\\A\\W*(?:(?:hm+|oh|wait|wow|huh|ok|okay)\\W+)*(?:(?:are )?you sure(?: about that)?|really|for real|seriously|is that (?:right|true|so))\\W*\\z"), Folded);
+    if (!sure.match(m_ask).hasMatch() || m_talk.all.isEmpty() || m_talk.news == TalkedPast)
+        return false;
+    const QStringList told = m_talk.told;
+    for (const QString &key : told) {
+        const Sheet::Fact *fact = m_sheet.fact(key);
+        if (!fact || Sheet::isLimit(key) || !m_talk.all.last().heard.contains(fact->text))
+            continue;
+        answered({{QStringLiteral("wants"), QStringLiteral("to know if that is right")}, {QStringLiteral("does"), QStringLiteral("answer")}, {QStringLiteral("adds"), QStringLiteral("nothing")}});
+        say(QStringLiteral("answered"), {QStringLiteral("Yes."), fact->text}, {});
+        return true;
+    }
+    return false;
 }
 
 bool Loop::workedOut()
@@ -838,7 +856,7 @@ void Loop::took(const Mind::Turn &turn)
             facts = all;
     }
     // "Where are my invoices" is about all of them, and not the folder.
-    if (const QStringList its = filesOf(m_ask); its.size() > 1 && its.size() < 5 && std::any_of(facts.cbegin(), facts.cend(), [&its](const QString &key) { return its.contains(key); })) {
+    if (const QStringList its = filesOf(m_ask); !its.isEmpty() && its.size() < 5 && std::any_of(facts.cbegin(), facts.cend(), [&its](const QString &key) { return its.contains(key); })) {
         facts.removeIf([&its](const QString &key) { return its.contains(key) || key.startsWith(QLatin1String("folder ")) || key.startsWith(QLatin1String("biggest ")) || key.startsWith(QLatin1String("newest ")) || key.startsWith(QLatin1String("kind ")); });
         facts = its + facts;
     }
@@ -1044,12 +1062,26 @@ QList<Step> Loop::movesOf(const QJsonArray &moves) const
     static const QRegularExpression where(QStringLiteral("\\b(to|in|into|with)\\b"), Folded);
     const QString what = m_ask.section(where, 0, 0);
     if (them.match(what).hasMatch() && Words::telling(QString(what).remove(QRegularExpression(QStringLiteral("\\b(move|put|file|folder|over)\\w*"), Folded))).isEmpty()) {
+        static const QRegularExpression many(QStringLiteral("\\b(them|those|these|both)\\b"), Folded);
         QMap<QString, QStringList> named;
         const auto add = [&named](const QString &key) {
             if (key.startsWith(QLatin1String("file ")))
                 named[key.mid(5).section(QLatin1Char('/'), 0, -2)].append(key.section(QLatin1Char('/'), -1));
         };
         std::for_each(m_talk.told.cbegin(), m_talk.told.cend(), add);
+        // Told as a list, "PDFs in Downloads: a.pdf, 2 MB, 3 May; b.pdf, …",
+        // them is all of it.
+        for (const QString &key : m_talk.told) {
+            const Sheet::Fact *list = key.startsWith(QLatin1String("kind ")) && many.match(what).hasMatch() ? m_sheet.fact(key) : nullptr;
+            static const QRegularExpression in(QStringLiteral("\\A.+? in (.+?)(?:, the newest first)?: (.+)\\.\\z"));
+            if (const auto m = list ? in.match(list->text) : QRegularExpressionMatch(); m.hasMatch()) {
+                for (const QString &file : m.captured(2).split(QStringLiteral("; "))) {
+                    const QString path = QStringLiteral("file ") + m.captured(1) + QLatin1Char('/') + file.section(QStringLiteral(", "), 0, -3);
+                    if (!file.startsWith(QLatin1String("and ")) && !m_talk.told.contains(path))
+                        add(path);
+                }
+            }
+        }
         // "Move it", of two they were told of: the one it says itself.
         static const QRegularExpression one(QStringLiteral("\\b(it|that)\\b"), Folded);
         if (m_talk.told.size() > 1 && one.match(what).hasMatch() && moves.size() == 1) {
@@ -1058,7 +1090,6 @@ QList<Step> Loop::movesOf(const QJsonArray &moves) const
                 named = {{from, {files}}};
         }
         // "Where are my invoices", and one of the two was told: them is both.
-        static const QRegularExpression many(QStringLiteral("\\b(them|those|these|both)\\b"), Folded);
         if (const QStringList asked = m_talk.all.isEmpty() || !many.match(what).hasMatch() ? QStringList() : filesOf(m_talk.all.last().said);
             std::any_of(asked.cbegin(), asked.cend(), [this](const QString &key) { return m_talk.told.contains(key); })) {
             for (const QString &key : asked)
