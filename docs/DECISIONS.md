@@ -1188,6 +1188,38 @@ and a forgotten password can be changed from here.
 
 **Why:** the drive leaves the house in a pocket, with everything the person has on it.
 
+## Core and the Health check give one answer
+
+Both keep, count and list the same look, whoever made it. A person who opens
+what Core sees reads a look no older than 15 minutes. Core speaks up only for
+problems, but its line counts everything the Health check does.
+
+**Why:** Core looked by itself once a week and left out what other topics speak for,
+so its corner said "All good" from days before while the window listed three
+things. Two answers to one question are worse than none.
+
+Only the person's own crashes count, and only while they go on: at least three,
+the last today or yesterday. A desktop run aside for tests has a bus of its own
+and leaves its crashes in the same records.
+
+**Rejected:** a smaller count in the corner with a note on what it leaves out.
+
+## Everything the Health check finds can be done with
+
+Each row to look at has a Helper that settles it, or "Got it". A row counts only
+what the person can settle: old copies are those Free up space clears, and a
+program stopped for want of a screen is no crash.
+
+**Why:** a person with a healthy computer couldn't get the Health check to say so. Of
+22 crashes, 21 were tools run with no screen, the only button copied words for a
+forum, and old copies also counted those that always stay.
+
+Got it deletes nothing and shows on the row, with Undo. What was seen counts
+again when it changes, so a new fault is never hidden behind an old one.
+
+**Rejected:** clearing the crash records, which are the person's to keep; a switch
+that turns a row off for good; and a failing drive or battery that can be waved away.
+
 **We decided against:**
 
 - No lock.

@@ -16,8 +16,9 @@ The program is `split-rock`.
 | `--notebook DIR` | The notebook folder, `~/Documents/Notebook` by default (`MEMORY.md`) |
 | `--codex` | Opens Ask Codex. Add `--question TEXT` to ask it something; without it, the window only signs in |
 | `--settings` | Opens Split Rock Settings |
+| `--turn-off ENTRY` | With `--card health`: turns off that one entry, if the look finds that it starts a program that is gone. Core uses it for the button in its corner |
 | `--health-report` | Prints what Health check finds, for a person to read |
-| `--health-facts` | Prints the same for a program: one line an item, with its state (`good`, `look` or `problem`), id, title and detail, separated by tabs. Core uses it |
+| `--health-facts` | Prints the same for a program: one line an item, with its state (`good`, `look` or `problem`), id, title and detail, separated by tabs. If Health check can turn off an entry whose program is gone, the entry comes last. Core uses it, and Health check keeps it as its last look |
 | `--look update`, `--look space` | Prints what Check for updates or Free up space finds, as one line of JSON |
 | `--set-shortcut COMPONENT ACTION KEYS [NAME]` | Sets a KDE shortcut. Split Rock uses it to put a changed shortcut back |
 

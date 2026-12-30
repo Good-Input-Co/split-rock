@@ -124,7 +124,12 @@ set_tests_properties(test_battery PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMEN
 # The Helpers' window and its cards.
 split_rock_test(test_sheet)
 # Every Helper in every state, one after another.
-set_tests_properties(test_sheet PROPERTIES TIMEOUT 240)
+# A home of its own: what it marks as seen is not test_chores' to find.
+set(TEST_SHEET_HOME "${TEST_HOME}/sheet")
+file(MAKE_DIRECTORY "${TEST_SHEET_HOME}/runtime")
+file(CHMOD "${TEST_SHEET_HOME}/runtime" DIRECTORY_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+string(REPLACE "${TEST_HOME}" "${TEST_SHEET_HOME}" TEST_SHEET_ENVIRONMENT "${TEST_ENVIRONMENT}")
+set_tests_properties(test_sheet PROPERTIES ENVIRONMENT "${TEST_SHEET_ENVIRONMENT}" TIMEOUT 240)
 target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
 splitrock_topbar(test_sheet)

@@ -31,7 +31,13 @@ yes
 @@ pacnew
 /etc/pacman.conf.pacnew
 @@ crashes
-[{"time":1,"pid":10,"exe":"/usr/bin/plasmashell"},{"time":2,"pid":11,"exe":"/usr/bin/plasmashell"},{"time":3,"pid":12,"exe":"/usr/bin/kwin_wayland"},{"time":120000000,"pid":13,"exe":"/opt/onlyoffice/desktopeditors/DesktopEditors"},{"time":240000000,"pid":14,"exe":"/opt/onlyoffice/desktopeditors/DesktopEditors"},{"time":360000000,"pid":15,"exe":"/usr/bin/unknown_tool"}]
+read
+1791576000000000	/usr/bin/plasmashell
+1791576000000001	/usr/bin/plasmashell
+1791576000000002	/usr/bin/kwin_wayland
+1791576120000000	/opt/onlyoffice/desktopeditors/DesktopEditors
+1791576240000000	/opt/onlyoffice/desktopeditors/DesktopEditors
+1791576360000000	/usr/bin/unknown_tool
 @@ pkgcache
 7340032
 @@ end

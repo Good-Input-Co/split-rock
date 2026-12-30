@@ -101,6 +101,9 @@ public:
     // Install an app to remove the app whose desktop file id query is. False
     // when it didn't open.
     Q_INVOKABLE bool openChore(const QString &name, const QString &query = QString());
+    // Opens Health check to turn off this entry, for the button beside it in
+    // Core's corner. Not for QML, Ask or Codex.
+    bool turnOff(const QString &entry);
     // Undo, from What changed: puts a change back.
     Q_INVOKABLE bool undoChange(const QString &id);
     // Put back, from What changed: sets a setting that changed back to its
