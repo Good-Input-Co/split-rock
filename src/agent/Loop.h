@@ -126,7 +126,7 @@ private:
     bool leftIt();
     // The parts of the computer they speak of: "sound", "printing".
     QStringList partsNow() const;
-    QStringList filesOf() const;
+    QStringList filesOf(const QString &words) const;
     // Something is off, and they can't say what: what changed, and a question.
     bool whichOfThese();
     // A plain sum is Core's to work out.

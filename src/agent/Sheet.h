@@ -63,7 +63,7 @@ public:
     QString atSignIn(const QString &startup) const { return m_called.value(startup, startup); }
 
     // What Core can't do, which are facts too.
-    static const QString NoDeleting, NoCopying, NotFromHere, NoKnowing;
+    static const QString NoDeleting, NoCopying, NotFromHere, NoReasons, NoOpening, NoKnowing;
     static bool isLimit(const QString &key) { return key.startsWith(QLatin1String("not ")); }
     // Something that changed, or is off: what could be the reason for
     // something else.
@@ -108,6 +108,10 @@ public:
     QList<Line> doings;
     QList<int> standing() const;
     QStringList possible() const;
+    // The facts picked for what it would say, held to the ones that say it: one
+    // that holds nothing of it is out, and one that holds most of it is in. "All" where
+    // the facts are the whole answer.
+    QStringList drawnOn(const QString &draft, const QStringList &picked, bool all) const;
     // The numbers of what shares telling words with these, the closest first.
     QStringList near(const QString &words, const QString &heard, const QStringList &parts) const;
 };

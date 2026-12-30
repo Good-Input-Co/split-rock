@@ -26,7 +26,8 @@ You are given what is known about this computer now as numbered sentences, and w
 You never state a fact about this computer yourself. You choose sentences, and the person hears those word for word. Give one JSON object, in this order:
 
 "wants": what they want now, spelled out in full: what "it", "that" or "them" is, from what was just said.
-"facts": the numbers of the sentences that answer them, and as few as will do. Mostly one; two only when each says something the other doesn't; or none. When no sentence answers what they asked, give none, never one that is only near it.
+"draft": what a friend would answer them, in your own words, in one or two short sentences, straight to what they asked. The person doesn't see it.
+"facts": the numbers of the sentences your draft is taken from, and as few as will do. Mostly one; two only when each says something the other doesn't; or none. When no sentence answers what they asked, give none, never one that is only near it.
 "fits": those of the things you can do that would do exactly what they want, all of it and nothing more. Mostly none or one.
 "does":
   "plan": they want what is in "fits" done. They see it and say yes or no, so never ask first. When something is wrong or feels off, and one change fits what they feel, putting that one back is the plan.
@@ -46,18 +47,18 @@ You never state a fact about this computer yourself. You choose sentences, and t
 When they only say thanks, okay or never mind, they want nothing more: a friendly word, no sentences, no plan.
 
 Some examples, from another computer, where 901 was "Krita opens when you sign in.", 902 "I can't delete anything.", 903 "Sunday at 9:10 PM, Night color was turned on.", 904 "I can see when something changed, but not who or what did it.", 905 "The drive has 210 GB free of 500 GB.", 906 "Your note “Gifts” says: “Dad: a fly rod.”", a901 "Stop Krita opening at sign-in" , a902 "Put back what changed Sunday: Night color was turned on" and a903 "Set the fans to full. For when they do heavy work":
-does krita open by itself → {"wants": "to know whether Krita opens at sign-in", "facts": [901], "fits": [], "does": "answer", "adds": "nothing"}
-who set it up like that → {"wants": "to know who made Krita open at sign-in", "facts": [904], "fits": [], "does": "answer", "adds": "nothing"}
-stop that → {"wants": "Krita to stop opening at sign-in", "facts": [901], "fits": ["a901"], "does": "plan"}
-my screen looks yellow → {"wants": "the screen to look normal again, not yellow", "facts": [903], "fits": ["a902"], "does": "plan"}
-why did it go yellow → {"wants": "to know what made the screen yellow", "facts": [], "fits": [], "does": "answer", "adds": "a guess", "reason": 903}
-is that bad for my eyes → {"wants": "to know whether Night color is bad for their eyes", "facts": [], "fits": [], "does": "answer", "adds": "general knowledge", "say": "Warmer light is easier on the eyes in the evening."}
-do I have room for a big game → {"wants": "to know whether the drive has room for a big game", "facts": [905], "fits": [], "does": "answer", "adds": "a thought", "say": "That's plenty for most games."}
-what's dad into → {"wants": "to know what their dad likes", "facts": [906], "fits": [], "does": "answer", "adds": "a thought", "say": "Sounds like fishing."}
-delete the old pictures → {"wants": "old pictures deleted", "facts": [], "fits": [], "does": "cannot", "because": 902}
-put notes.odt with my school things → {"wants": "notes.odt moved to the School folder", "facts": [], "fits": ["move files"], "does": "plan", "moves": [{"files": "notes.odt", "from": "Downloads", "but not": "", "to": "Documents/School"}]}
-let it rip, I'm rendering a film → {"wants": "all the speed the computer has, for heavy work", "facts": [], "fits": ["a903"], "does": "plan"}
-ta → {"wants": "nothing more, they said thanks", "facts": [], "fits": [], "does": "answer", "adds": "friendly words", "say": "Anytime."})");
+does krita open by itself → {"wants": "to know whether Krita opens at sign-in", "draft": "Yes, Krita opens when you sign in.", "facts": [901], "fits": [], "does": "answer", "adds": "nothing"}
+who set it up like that → {"wants": "to know who made Krita open at sign-in", "draft": "I can't see who did it.", "facts": [904], "fits": [], "does": "answer", "adds": "nothing"}
+stop that → {"wants": "Krita to stop opening at sign-in", "draft": "I'll stop Krita opening at sign-in.", "facts": [901], "fits": ["a901"], "does": "plan"}
+my screen looks yellow → {"wants": "the screen to look normal again, not yellow", "draft": "Night color was turned on Sunday. I'll turn it off again.", "facts": [903], "fits": ["a902"], "does": "plan"}
+why did it go yellow → {"wants": "to know what made the screen yellow", "draft": "Night color was turned on Sunday, and that makes it yellow.", "facts": [], "fits": [], "does": "answer", "adds": "a guess", "reason": 903}
+is that bad for my eyes → {"wants": "to know whether Night color is bad for their eyes", "draft": "No, warmer light is easier on the eyes in the evening.", "facts": [], "fits": [], "does": "answer", "adds": "general knowledge", "say": "Warmer light is easier on the eyes in the evening."}
+do I have room for a big game → {"wants": "to know whether the drive has room for a big game", "draft": "Yes, 210 GB is free. That's plenty for most games.", "facts": [905], "fits": [], "does": "answer", "adds": "a thought", "say": "That's plenty for most games."}
+what's dad into → {"wants": "to know what their dad likes", "draft": "Your note says a fly rod, so fishing.", "facts": [906], "fits": [], "does": "answer", "adds": "a thought", "say": "Sounds like fishing."}
+delete the old pictures → {"wants": "old pictures deleted", "draft": "I can't delete anything.", "facts": [], "fits": [], "does": "cannot", "because": 902}
+put notes.odt with my school things → {"wants": "notes.odt moved to the School folder", "draft": "I'll move notes.odt to Documents/School.", "facts": [], "fits": ["move files"], "does": "plan", "moves": [{"files": "notes.odt", "from": "Downloads", "but not": "", "to": "Documents/School"}]}
+let it rip, I'm rendering a film → {"wants": "all the speed the computer has, for heavy work", "draft": "I'll set the fans to full.", "facts": [], "fits": ["a903"], "does": "plan"}
+ta → {"wants": "nothing more, they said thanks", "draft": "Anytime.", "facts": [], "fits": [], "does": "answer", "adds": "friendly words", "say": "Anytime."})");
 
 // A plan they said something to, instead of yes or no.
 const QString TalkedPast = QStringLiteral("(They didn't say yes to that plan. It is gone, nothing in it was done, and they said this instead.)");
@@ -117,7 +118,7 @@ QByteArray schema(const Numbered &known, const QStringList &folders, const QStri
     const QStringList can = known.possible();
     const auto is = [](const char *one) { return oneOf(QStringList{QLatin1String(one)}); };
     const auto step = [&](const QByteArray &fits, const char *does, const Fields &rest) {
-        return object(Fields{{"wants", words(140)}, {"facts", some(oneOf(facts), 0, 3)}, {"fits", fits}, {"does", is(does)}} + rest);
+        return object(Fields{{"wants", words(140)}, {"draft", words(240)}, {"facts", some(oneOf(facts), 0, 3)}, {"fits", fits}, {"does", is(does)}} + rest);
     };
     const QByteArray any = can.isEmpty() ? some(words(1), 0, 0) : some(oneOf(can), 0, 3), none = can.isEmpty() ? any : some(oneOf(can), 0, 0);
     // One that needs words of its own goes first, and others may join it.
@@ -386,6 +387,11 @@ QStringList Loop::partsNow() const
     const QStringList parts = Sheet::partsIn(m_ask);
     // "Is it working now?" is about what they last spoke of.
     static const QRegularExpression it(QStringLiteral("\\b(it|that|this|they|them)\\b"), Folded), how(QStringLiteral("\\b(work(s|ed|ing)?|fix(ed)?|running|better|mended|help(ed)?|right|back|still)\\b"), Folded);
+    static const QRegularExpression whatNow(QStringLiteral("\\bwhat (do|should|can|could) (I|we) do\\b(?! (with|about|to)\\b)|\\bwhat now\\b"), Folded);
+    if (whatNow.match(m_ask).hasMatch() && parts.isEmpty()) {
+        const QStringList last = m_talk.all.isEmpty() ? QStringList() : Sheet::partsIn(m_talk.all.last().said);
+        return last.isEmpty() && m_talk.all.size() > 1 ? Sheet::partsIn(m_talk.all.at(m_talk.all.size() - 2).said) : last;
+    }
     if (!parts.isEmpty() || !it.match(m_ask).hasMatch() || !how.match(m_ask).hasMatch() || !Words::telling(QString(m_ask).remove(how)).isEmpty())
         return parts;
     for (auto each = m_talk.all.crbegin(); each != m_talk.all.crend(); ++each) {
@@ -559,7 +565,10 @@ bool Loop::putBackHere()
         // All that the last yes made, newest first, and never what one before
         // it made instead.
         QList<Step> back;
-        for (auto each = m_talk.done.crbegin(); each != m_talk.done.crend() && each->yes == m_talk.done.last().yes; ++each) {
+        // Held, since the talk may be shared, and last() would copy the list
+        // from under the loop.
+        const QList<Sheet::Done> done = m_talk.done;
+        for (auto each = done.crbegin(); each != done.crend() && each->yes == done.last().yes; ++each) {
             if (const Sheet::Doing *undo = m_sheet.doing(QStringLiteral("undo ") + each->change))
                 back.append({undo->tool, undo->args, {}, {}});
         }
@@ -572,7 +581,9 @@ bool Loop::putBackHere()
     }
     // They were just told of a change of another day, or of an app: that may
     // well be what they mean, and is for the model.
-    if (std::any_of(m_talk.told.cbegin(), m_talk.told.cend(), [](const QString &key) { return key.startsWith(QLatin1String("change ")) || key.startsWith(QLatin1String("app ")); }))
+    static const QRegularExpression ofAChange(QStringLiteral("\\b(remov|uninstall|install|gone|missing|disappear|chang|turned|stopped|went from)\\w*"), Folded);
+    if (std::any_of(m_talk.told.cbegin(), m_talk.told.cend(), [](const QString &key) { return key.startsWith(QLatin1String("change ")) || key.startsWith(QLatin1String("app ")); })
+        || ofAChange.match(m_talk.whole(3)).hasMatch())
         return false;
     answered({{QStringLiteral("wants"), QStringLiteral("something put back, and nothing was done here")}, {QStringLiteral("does"), QStringLiteral("ask")}});
     m_talk.told.clear();
@@ -612,6 +623,9 @@ void Loop::ask(const QString &says)
     parts.append(std::exchange(m_talk.news, {}));
     if (const QString there = m_turns == 0 ? thereIs() : QString(); !there.isEmpty())
         parts.append(QStringLiteral("(\u201cThere\u201d is %1.)").arg(there));
+    static const QRegularExpression thing(QStringLiteral("\\bthis (?:thing|machine)\\b|\\bthis(?= been (?:on|running|up)\\b)"), Folded);
+    if (const auto one = thing.match(m_ask); m_turns == 0 && one.hasMatch())
+        parts.append(QStringLiteral("(\u201c%1\u201d is this computer.)").arg(capital(one.captured().toLower())));
     parts.append(says.isEmpty() ? QStringLiteral("The person says: ") + notCore(m_ask) : says);
     parts.removeAll(QString());
     m_talk.messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), parts.join(QLatin1Char('\n'))}});
@@ -637,10 +651,10 @@ QString Loop::factOf(const QJsonValue &number) const
     return n > 0 && n <= m_talk.known.facts.size() && m_talk.known.facts.at(n - 1).stands ? m_talk.known.facts.at(n - 1).key : QString();
 }
 
-QStringList Loop::filesOf() const
+QStringList Loop::filesOf(const QString &words) const
 {
     // The files their own words name: "my to-do list" is todo.txt.
-    const QStringList telling = Words::joinedToo(m_ask);
+    const QStringList telling = Words::joinedToo(words);
     QStringList keys;
     for (const Sheet::Fact &fact : m_sheet.facts) {
         const QStringList name = fact.key.startsWith(QLatin1String("file ")) ? Words::telling(fact.key.section(QLatin1Char('/'), -1).section(QLatin1Char('.'), 0, -2)) : QStringList();
@@ -659,7 +673,7 @@ void Loop::cannot(const QString &limit, const QJsonObject &step)
     for (const QJsonValue &value : step.value(QStringLiteral("facts")).toArray())
         keys.append(factOf(value));
     if (std::none_of(keys.cbegin(), keys.cend(), [](const QString &key) { return key.startsWith(QLatin1String("file ")); }))
-        keys = filesOf().size() < 3 ? filesOf() : QStringList();
+        keys = filesOf(m_ask).size() < 3 ? filesOf(m_ask) : QStringList();
     for (const QString &key : std::as_const(keys)) {
         if (!key.startsWith(QLatin1String("file ")))
             continue;
@@ -731,11 +745,24 @@ void Loop::took(const Mind::Turn &turn)
         return;
     }
     if (does == QLatin1String("cannot")) {
-        const QString because = fact(step.value(QStringLiteral("because")));
+        QString because = fact(step.value(QStringLiteral("because")));
+        if (const QStringList by = m_talk.known.drawnOn(step.value(QStringLiteral("draft")).toString(), {because}, false); !by.isEmpty() && Sheet::isLimit(by.first()))
+            because = by.first();
         const Sheet::Fact *limit = m_sheet.fact(because);
         const QString move = notAMove(m_ask);
+        // "You need to open Install an app": that much it can do.
+        const QString draft = step.value(QStringLiteral("draft")).toString();
+        for (const Sheet::Doing &doing : std::as_const(m_sheet.doings)) {
+            const QString helper = doing.text.section(QStringLiteral("Open "), 1).section(QLatin1Char(','), 0, 0).section(QStringLiteral(". "), 0, 0);
+            const QString about = doing.args.value(QStringLiteral("about")).toString();
+            if (move.isEmpty() && doing.tool == QLatin1String("helper_open") && helper.contains(QLatin1Char(' ')) && draft.contains(helper, Qt::CaseInsensitive) && (about.isEmpty() || (wants + draft).contains(about, Qt::CaseInsensitive))) {
+                m_faults.append(QStringLiteral("cannot, and named ") + helper);
+                work({{doing.tool, doing.args, {}, {}}}, 0);
+                return;
+            }
+        }
         // Told to do it, it isn't a matter of knowing.
-        cannot(!move.isEmpty() ? move : limit && (asks || limit->text != Sheet::NoKnowing) ? limit->text : asks ? Sheet::NoKnowing : Sheet::NotFromHere, step);
+        cannot(!move.isEmpty() ? move : limit && ((asks && !wishes) || limit->text != Sheet::NoKnowing) ? limit->text : asks && !wishes ? Sheet::NoKnowing : Sheet::NotFromHere, step);
         return;
     }
     if (does == QLatin1String("ask")) {
@@ -756,12 +783,26 @@ void Loop::took(const Mind::Turn &turn)
         say(QStringLiteral("asked"), lines, question.endsWith(QLatin1Char('?')) && keepsTo(question, known) ? question : QStringLiteral("I'm not sure what you mean. Can you tell me a little more?"));
         return;
     }
+    // What it would say, in its own words, is nearer to what they asked than
+    // the numbers it picks for it. The sentences are held to that.
+    if (adds != QLatin1String("friendly words"))
+        facts = m_talk.known.drawnOn(step.value(QStringLiteral("draft")).toString(), facts, adds == QLatin1String("nothing"));
     // An answer. Asked about a part of the computer, it has what Core saw of
     // that part, whatever is generally so.
     static const QRegularExpression fails(QStringLiteral("n't\\b|\\b(wont|cant|doesnt|isnt|not|no|nothing|never|stop(s|ped)?|slow|broken|wrong|dead|weird|bad)\\b"), Folded);
     static const QRegularExpression whoItIs(QStringLiteral("\\bI('m| am)\\b"), Folded);
     if (facts.isEmpty() && whoItIs.match(step.value(QStringLiteral("say")).toString()).hasMatch() && asks)
         facts.append(QStringLiteral("core"));
+    // Not of another part, which they didn't bring up.
+    if (const QStringList parts = partsNow(); !parts.isEmpty()) {
+        facts.removeIf([this, &parts](const QString &key) {
+            // The Health check, where it is about something else.
+            if (key == QLatin1String("health"))
+                return !Sheet::partsIn(m_sheet.fact(key)->text).contains(parts.first());
+            const QString of = key == QLatin1String("wifi") ? QStringLiteral("network") : key.startsWith(QLatin1String("part ")) ? key.mid(5) : QString();
+            return !of.isEmpty() && !parts.contains(of);
+        });
+    }
     if (adds != QLatin1String("friendly words") && (facts.isEmpty() || fails.match(QString(m_ask).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch())) {
         for (const QString &part : partsNow()) {
             const QString key = QStringLiteral("part ") + part;
@@ -769,12 +810,24 @@ void Loop::took(const Mind::Turn &turn)
                 facts.prepend(key);
         }
     }
-    // And not of another part, which they didn't bring up.
-    if (const QStringList parts = partsNow(); !parts.isEmpty() && facts.size() > 1) {
-        facts.removeIf([&parts](const QString &key) {
-            const QString of = key == QLatin1String("wifi") ? QStringLiteral("network") : key.startsWith(QLatin1String("part ")) ? key.mid(5) : QString();
-            return !of.isEmpty() && !parts.contains(of);
-        });
+    // "What changed this week" has them all, and not the few it took. A day of
+    // their own names has that day's.
+    static const QRegularExpression changed(QStringLiteral("\\b(what|which|anything|something|everything|did)\\b.*\\b(chang\\w*|different|happen\\w*)\\b"), Folded);
+    static const QRegularExpression period(QStringLiteral("\\b(today|yesterday|this week|lately|recently|this morning|last night)\\b"), Folded);
+    if (const auto when = period.match(m_ask); when.hasMatch() && changed.match(m_ask).hasMatch() && std::any_of(facts.cbegin(), facts.cend(), [](const QString &key) { return key.startsWith(QLatin1String("change ")); })) {
+        const QString of = when.captured(1).toLower();
+        const QString day = of == QLatin1String("today") || of == QLatin1String("this morning") ? QStringLiteral("Today") : of == QLatin1String("yesterday") || of == QLatin1String("last night") ? QStringLiteral("Yesterday") : QString();
+        QStringList all;
+        for (const Sheet::Fact &each : std::as_const(m_sheet.facts))
+            if (each.key.startsWith(QLatin1String("change ")) && all.size() < 5 && each.text.startsWith(day))
+                all.append(each.key);
+        if (all.size() > facts.size())
+            facts = all;
+    }
+    // "Where are my invoices" is about all of them, and not the folder.
+    if (const QStringList its = filesOf(m_ask); its.size() > 1 && its.size() < 5 && std::any_of(facts.cbegin(), facts.cend(), [&its](const QString &key) { return its.contains(key); })) {
+        facts.removeIf([&its](const QString &key) { return its.contains(key) || key.startsWith(QLatin1String("folder ")) || key.startsWith(QLatin1String("biggest ")) || key.startsWith(QLatin1String("newest ")) || key.startsWith(QLatin1String("kind ")); });
+        facts = its + facts;
     }
     // "Could the updates be why?" is about those that were made. The ones that
     // are waiting haven't changed anything.
@@ -811,6 +864,13 @@ void Loop::took(const Mind::Turn &turn)
     if (adds == QLatin1String("a guess")) {
         if (const QString reason = fact(step.value(QStringLiteral("reason"))); !reason.isEmpty() && !Sheet::isLimit(reason)) {
             const Sheet::Fact &it = *m_sheet.fact(reason);
+            // A change they have just heard of is no reason for itself.
+            const QString told = it.text.section(QStringLiteral(" That has been"), 0, 0);
+            if (reason.startsWith(QLatin1String("change ")) && m_talk.whole(3).contains(told)) {
+                m_talk.told.clear();
+                say(QStringLiteral("answered"), {Sheet::NoReasons}, {});
+                return;
+            }
             // What it takes for the reason is told, and called one only where it
             // could be, and where they asked for one.
             const bool guess = Sheet::mayBeWhy(it) && !noWhy.match(m_ask.trimmed()).hasMatch();
@@ -847,6 +907,12 @@ void Loop::took(const Mind::Turn &turn)
             return left;
         };
         QStringList fresh = unheard(3);
+        // Told several things and asked about one of them, they hear that one.
+        qsizetype just = 0;
+        for (const Sheet::Fact &each : std::as_const(m_sheet.facts))
+            just += !m_talk.all.isEmpty() && m_talk.all.last().heard.contains(each.text);
+        if (asks && fresh.isEmpty() && facts.size() < just)
+            fresh = facts;
         // The one that answers was heard, and the others are only near it.
         if (!facts.isEmpty() && own.isEmpty() && !fresh.contains(facts.first()))
             fresh = m_lookedAgain ? facts.mid(0, 1) : QStringList();
@@ -866,7 +932,8 @@ void Loop::took(const Mind::Turn &turn)
     }
     // "I can only see its name" is a limit, and Core has the words for those.
     static const QRegularExpression unable(QStringLiteral("\\b(I|you) (can't|cannot|can only|do not|don't|am not able)\\b"), Folded);
-    if (const QString it = step.value(QStringLiteral("say")).toString().replace(QChar(0x2019), QLatin1Char('\'')); own.isEmpty() && (!lines.isEmpty() || m_lookedAgain) && unable.match(it).hasMatch()) {
+    const QString draft = step.value(QStringLiteral("draft")).toString();
+    if (const QString it = (step.value(QStringLiteral("say")).toString() + QLatin1Char(' ') + draft).trimmed().replace(QChar(0x2019), QLatin1Char('\'')); own.isEmpty() && (!lines.isEmpty() || m_lookedAgain) && unable.match(it).hasMatch()) {
         const QStringList its = Words::stems(it);
         qsizetype most = 1;
         QString nearest;
@@ -880,12 +947,12 @@ void Loop::took(const Mind::Turn &turn)
         }
         if (!nearest.isEmpty() && std::none_of(facts.cbegin(), facts.cend(), &Sheet::isLimit))
             lines.append(nearest);
-        else if (nearest.isEmpty() && !lines.isEmpty() && asks && !lines.contains(Sheet::NoKnowing))
-            lines.append(QStringLiteral("That's all I can see about it."));
+        else if (nearest.isEmpty() && !lines.isEmpty() && asks && std::none_of(facts.cbegin(), facts.cend(), &Sheet::isLimit) && !lines.contains(Sheet::NoKnowing))
+            lines.append(wishes ? Sheet::NotFromHere : QStringLiteral("That's all I can see about it."));
     }
     // Asked what is in a file, they are told where it is all the same.
     if (own.isEmpty() && !lines.isEmpty() && std::all_of(facts.cbegin(), facts.cend(), &Sheet::isLimit)) {
-        const QStringList its = filesOf();
+        const QStringList its = filesOf(m_ask);
         for (const QString &key : its.mid(0, its.size() > 2 ? 0 : 2)) {
             facts.append(key);
             lines.append(m_sheet.fact(key)->text);
@@ -970,6 +1037,14 @@ QList<Step> Loop::movesOf(const QJsonArray &moves) const
                 named[key.mid(5).section(QLatin1Char('/'), 0, -2)].append(key.section(QLatin1Char('/'), -1));
         };
         std::for_each(m_talk.told.cbegin(), m_talk.told.cend(), add);
+        // "Where are my invoices", and one of the two was told: them is both.
+        static const QRegularExpression many(QStringLiteral("\\b(them|those|these|both)\\b"), Folded);
+        if (const QStringList asked = m_talk.all.isEmpty() || !many.match(what).hasMatch() ? QStringList() : filesOf(m_talk.all.last().said);
+            std::any_of(asked.cbegin(), asked.cend(), [this](const QString &key) { return m_talk.told.contains(key); })) {
+            for (const QString &key : asked)
+                if (!m_talk.told.contains(key))
+                    add(key);
+        }
         // Or those they named themselves: "delete my invoices", "then move them".
         for (auto each = m_talk.all.crbegin(); each != m_talk.all.crend() && named.isEmpty(); ++each) {
             const QStringList telling = Words::joinedToo(each->said);
@@ -1055,6 +1130,13 @@ void Loop::plan(const QJsonObject &step)
                 ask(QStringLiteral("(That can't be in a plan: they said \u201cthere\u201d, which is %1. The person hasn't seen it. Answer what they said last again.)").arg(there));
                 return;
             }
+            // "Out of Downloads", and it had them going to a folder in there.
+            static const QRegularExpression outOf(QStringLiteral("\\b(out of|off)\\b"), Folded);
+            if (outOf.match(m_ask).hasMatch() && std::any_of(moves.cbegin(), moves.cend(), [](const Step &each) { return each.args.value(QStringLiteral("to")).toString().startsWith(each.args.value(QStringLiteral("from")).toString() + QLatin1Char('/')); })) {
+                m_talk.told.clear();
+                say(QStringLiteral("asked"), {}, QStringLiteral("Which folder should they go to?"));
+                return;
+            }
             steps += moves;
         } else if (fit == NewNote) {
             steps.append({QStringLiteral("notes_create"), {{QStringLiteral("text"), step.value(QStringLiteral("note")).toString().trimmed().left(4000)}}, {}, {}});
@@ -1090,6 +1172,13 @@ void Loop::plan(const QJsonObject &step)
         }
         if (!held.isEmpty())
             steps = held;
+    }
+    // "Open Discord" is now, and not at every sign-in.
+    static const QRegularExpression atSignIn(QStringLiteral("\\b(sign|log|logg\\w*|start ?up|starts?|boot\\w*|turn on|every|always|automatic\\w*|auto|itself|themselves|when|again|back)\\b"), Folded);
+    if (steps.size() == 1 && steps.first().args.value(QStringLiteral("area")) == QLatin1String("startup") && steps.first().args.value(QStringLiteral("value")) == QLatin1String("on") && !atSignIn.match(m_ask).hasMatch() && m_talk.all.isEmpty()) {
+        m_talk.told.clear();
+        say(QStringLiteral("cannot"), {Sheet::NoOpening}, {});
+        return;
     }
     // A name that nothing here has isn't quietly taken for another.
     for (const Step &each : std::as_const(steps)) {

@@ -1423,6 +1423,41 @@ private Q_SLOTS:
         QCOMPARE(t.text(), QStringLiteral("Today at 8:12 AM, 31 apps and parts were updated, among them linux 7.1.3, mesa 26.3.1. If it began after that, they could be why."));
     }
 
+    // The sentences are held to what it would say in its own words.
+    void itsDraftFindsTheSentence()
+    {
+        const auto said = [](const char *asked, const QStringList &picked, const char *draft) {
+            QJsonObject step = answers(picked);
+            step.insert(QStringLiteral("draft"), QLatin1String(draft));
+            Table t({step, step});
+            t.computer.open();
+            t.job.start(1, QLatin1String(asked));
+            (void)t.ended();
+            return t.text();
+        };
+        const QString passwords = QStringLiteral("I can't see or show your passwords.");
+        QCOMPARE(said("what's my mail password", {}, "I can't see your passwords."), passwords);
+        QCOMPARE(said("what's my mail password", {QStringLiteral("Tap to click")}, "I can't see your passwords."), passwords);
+        // One that says nothing of it is left out.
+        const QString lease = said("when is the lease from", {QStringLiteral("lease.pdf is in"), QStringLiteral("Tap to click")}, "The lease is from 11 January, in Downloads.");
+        QVERIFY2(lease.startsWith(QStringLiteral("lease.pdf is in Downloads")) && !lease.contains(QStringLiteral("Tap")), qPrintable(lease));
+        // With no draft, or one that has nothing of any, the picks stand.
+        QVERIFY(said("what changed today", {QStringLiteral("Tap to click")}, "Hm.").contains(QStringLiteral("Tap")));
+    }
+
+    void bothInvoices()
+    {
+        Table t({answers({QStringLiteral("invoice-april.pdf is in")}), moves({move("invoice-april.pdf, invoice-march.pdf", "Downloads", "Bills")})});
+        t.computer.open();
+        t.job.start(1, QStringLiteral("where did I put the invoices"));
+        QVERIFY(t.ended());
+        QVERIFY2(t.text().contains(QStringLiteral("invoice-april.pdf is in")) && t.text().contains(QStringLiteral("invoice-march.pdf is in")), qPrintable(t.text()));
+        t.job.start(2, QStringLiteral("put them all in one folder called Bills"), {}, t.job.loop().talk());
+        QTRY_COMPARE(t.plans, 1);
+        const QString match = t.computer.asked.last().value(QStringLiteral("match")).toString();
+        QVERIFY2(match.contains(QStringLiteral("april")) && match.contains(QStringLiteral("march")), qPrintable(match));
+    }
+
     void worksOutASum()
     {
         QCOMPARE(Words::worked(QStringLiteral("what's 15% of 80")), QStringLiteral("15% of 80 is 12."));

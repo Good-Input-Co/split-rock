@@ -205,6 +205,8 @@ const QJsonArray listOf(const QJsonValue &value) { return value.isString() ? QJs
 const QString Sheet::NoDeleting = QStringLiteral("I can't delete anything. You can, in Files.");
 const QString Sheet::NoCopying = QStringLiteral("I can't copy or rename a file. I can only move it.");
 const QString Sheet::NotFromHere = QStringLiteral("That isn't something I can do from here.");
+const QString Sheet::NoReasons = QStringLiteral("I can see when something changed, but not who or what did it, or why.");
+const QString Sheet::NoOpening = QStringLiteral("I can't open or close a single file or app, or play anything. I can open one of your layouts.");
 const QString Sheet::NoKnowing = QStringLiteral("I don't know that, and nothing on this computer tells me.");
 
 bool Sheet::mayBeWhy(const Fact &fact)
@@ -226,9 +228,9 @@ QStringList Sheet::partsIn(const QString &words)
 QStringList Sheet::looksFor(const QString &words)
 {
     static const QList<std::pair<QString, QRegularExpression>> looks{
-        {QStringLiteral("space_look"), QRegularExpression(QStringLiteral("\\b(space|storage|room|full|clear|junk|clean ?up|drive|disk|gigs?|gb)\\b"), Folded)},
+        {QStringLiteral("space_look"), QRegularExpression(QStringLiteral("\\b(space|storage|room|tak(?:es|ing|en)? (?:up|the most)|using the most|eating|full|clear|junk|clean ?up|drive|disk|gigs?|gb)\\b"), Folded)},
         {QStringLiteral("updates_look"), QRegularExpression(QStringLiteral("\\b(updates?|updated|updating|upgrades?|newer|versions?)\\b"), Folded)},
-        {QStringLiteral("health_check"), QRegularExpression(QStringLiteral("\\b(health|healthy|wrong|problems?|broken|errors?|check(?:ed)?|okay with|crash(?:ed|es|ing)?|slow|battery)\\b"), Folded)}};
+        {QStringLiteral("health_check"), QRegularExpression(QStringLiteral("\\b(health|healthy|wrong|problems?|broken|errors?|check(?:ed)?|okay with|(?:should|need to) know|how(?:'s| is) (?:my|this|the) (?:computer|laptop|pc|thing)|crash(?:ed|es|ing)?|slow|battery)\\b"), Folded)}};
     QStringList found;
     for (const auto &[look, about] : looks) {
         if (about.match(words).hasMatch())
@@ -272,10 +274,10 @@ Sheet::Sheet(const From &from)
     m_head = QStringLiteral("WHAT YOU CAN'T DO");
     int n = 0;
     for (const QString &limit : {NoDeleting, QStringLiteral("Deleting can't be undone, so I leave that to you. That is why I can't."), NoCopying, QStringLiteral("I can't see what's inside a file or a picture, only its name, size and date. Your notes I can read."),
-                                 QStringLiteral("I can't open or close a single file or app, or play anything. I can open one of your layouts."),
-                                 QStringLiteral("I can't set an alarm or a reminder. I can save a note."), QStringLiteral("I can't install one update by itself. They go in together, from Check for updates."),
+                                 NoOpening,
+                                 QStringLiteral("I can't set an alarm or a reminder. I can save a note."), QStringLiteral("I can't pick one update out of those waiting. They go in together, from Check for updates."),
                                  QStringLiteral("I can't look things up on the internet, or see inside an app or a website."), QStringLiteral("I can't see or show your passwords."),
-                                 QStringLiteral("I can see when something changed, but not who or what did it, or why."), QStringLiteral("I can't see how old this computer is, or what it cost."), QStringLiteral("I can't see when a note was written down, recently or long ago."), NotFromHere, NoKnowing})
+                                 NoReasons, QStringLiteral("I can't see how old this computer is, or what it cost."), QStringLiteral("I can't see when a note was written down, recently or long ago."), NotFromHere, NoKnowing})
         add(QStringLiteral("not %1").arg(++n), limit);
 }
 
@@ -295,7 +297,7 @@ void Sheet::now(const From &from)
     if (!each("processor").isEmpty())
         add(QStringLiteral("processor"), QStringLiteral("Its processor is %1.").arg(each("processor")));
     add(QStringLiteral("system"), each("system").isEmpty() ? QString() : QStringLiteral("It runs %1.").arg(each("system")));
-    add(QStringLiteral("uptime"), each("uptime").isEmpty() ? QString() : QStringLiteral("It has been on for %1.").arg(each("uptime")));
+    add(QStringLiteral("uptime"), each("uptime").isEmpty() ? QString() : QStringLiteral("This computer has been on for %1.").arg(each("uptime")));
 
     static const QRegularExpression drive(QStringLiteral("\\A(\\d+)% full, ([\\d.]+ [MGT]B) free of ([\\d.]+ [MGT]B)(?:, filling about ([\\d.]+ [MGT]B) a day)?"));
     if (const auto m = drive.match(each("drive")); m.hasMatch()) {
@@ -379,6 +381,9 @@ void Sheet::now(const From &from)
         const bool wrong = found.value(QStringLiteral("wrong")).isArray();
         if (!wrong) {
             add(QStringLiteral("part ") + id, (QStringList{QStringLiteral("I looked at %1 just now and see nothing wrong there.").arg(QLatin1String(part.name))} + also).join(QLatin1Char(' ')));
+            // It is wrong for them all the same, and the Helper goes further.
+            can(QStringLiteral("fix ") + id, QStringLiteral("Open Fix a problem, for %1").arg(id), QStringLiteral("%1 all the same, and they ask what to do").arg(QLatin1String(part.felt)),
+                QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("fix")}, {QStringLiteral("about"), id}});
         } else {
             QStringList words;
             for (const QJsonValue &value : found.value(QStringLiteral("wrong")).toArray())
@@ -865,6 +870,62 @@ QStringList Numbered::possible() const
             all.append(QStringLiteral("a%1").arg(i + 1));
     }
     return all;
+}
+
+QStringList Numbered::drawnOn(const QString &draft, const QStringList &picked, bool whole) const
+{
+    // How much of each sentence is in the draft: its words, and above all its
+    // numbers and names. A word that few of them have says more.
+    static const QRegularExpression number(QStringLiteral("\\d+(?:[.:]\\d+)*"));
+    const auto marks = [](const QString &text) {
+        QStringList all = Words::stems(text);
+        for (auto it = number.globalMatch(text); it.hasNext();)
+            all.append(it.next().captured());
+        all.removeDuplicates();
+        return all;
+    };
+    const QStringList mine = marks(draft);
+    struct Row {
+        QString key;
+        QStringList has;
+        double score = 0;
+    };
+    QList<Row> rows;
+    for (const Line &fact : facts) {
+        if (fact.stands)
+            rows.append({fact.key, marks(fact.text)});
+    }
+    double all = 0;
+    for (const QString &word : mine) {
+        const qsizetype often = std::count_if(rows.cbegin(), rows.cend(), [&word](const Row &row) { return row.has.contains(word); });
+        if (often == 0)
+            continue;
+        all += 1.0 / double(often);
+        for (Row &row : rows)
+            row.score += row.has.contains(word) ? 1.0 / double(often) : 0;
+    }
+    if (all == 0)
+        return picked;
+    const auto score = [&rows](const QString &key) {
+        const auto at = std::find_if(rows.cbegin(), rows.cend(), [&key](const Row &row) { return row.key == key; });
+        return at == rows.cend() ? 0.0 : at->score;
+    };
+    double best = 0;
+    for (const QString &key : picked)
+        best = std::max(best, score(key));
+    // One that holds far more of it than any it picked is what it meant.
+    QStringList kept = picked;
+    const auto top = std::max_element(rows.cbegin(), rows.cend(), [](const Row &a, const Row &b) { return a.score < b.score; });
+    const bool limits = std::all_of(picked.cbegin(), picked.cend(), &Sheet::isLimit);
+    if ((Sheet::isLimit(top->key) ? limits || best < all * 0.05 : whole || !picked.isEmpty()) && !kept.contains(top->key) && top->score >= all * 0.6 && top->score > best * 2) {
+        kept.prepend(top->key);
+        best = top->score;
+    }
+    // "I can't see who did it" says a limit in few of its words.
+    static const QRegularExpression unable(QStringLiteral("\\b(can't|cannot|can only|don't know|not able)\\b"), Folded);
+    const bool limited = unable.match(QString(draft).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch();
+    kept.removeIf([&](const QString &key) { return best > 0 && score(key) < best * 0.15 && !(limited && Sheet::isLimit(key)); });
+    return kept;
 }
 
 QStringList Numbered::near(const QString &words, const QString &heard, const QStringList &parts) const
