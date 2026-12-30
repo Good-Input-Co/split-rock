@@ -932,6 +932,8 @@ QStringList Numbered::near(const QString &words, const QString &heard, const QSt
 {
     constexpr qsizetype Most = 6;
     const QStringList mine = Words::stems(words);
+    static const QRegularExpression pronoun(QStringLiteral("\\b(it|that|this|them)\\b"), Folded);
+    const bool it = !heard.isEmpty() && pronoun.match(words).hasMatch();
     // "And the biggest?" is still about the folder they just heard of, though
     // less surely.
     QStringList before = Words::stems(heard);
@@ -946,7 +948,12 @@ QStringList Numbered::near(const QString &words, const QString &heard, const QSt
     for (qsizetype i = 0; i < facts.size(); ++i) {
         if (!facts.at(i).stands)
             continue;
-        rows.append({QString::number(i + 1), Words::stems(facts.at(i).text)});
+        // "Should I restart it", with a note on restarting the router: "it" is
+        // what they spoke of, and one word doesn't make it the note's.
+        const QStringList its = Words::stems(facts.at(i).text);
+        if (it && facts.at(i).key.startsWith(QLatin1String("note ")) && std::count_if(mine.cbegin(), mine.cend(), [&its](const QString &w) { return its.contains(w); }) < 2 && std::none_of(before.cbegin(), before.cend(), [&its](const QString &w) { return its.contains(w); }))
+            continue;
+        rows.append({QString::number(i + 1), its});
         if (std::any_of(parts.cbegin(), parts.cend(), [&](const QString &part) { return facts.at(i).key == QLatin1String("part ") + part || facts.at(i).key == QLatin1String("not ") + part; }))
             first.append(QString::number(i + 1));
     }

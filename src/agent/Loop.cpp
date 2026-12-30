@@ -793,6 +793,13 @@ void Loop::took(const Mind::Turn &turn)
     static const QRegularExpression whoItIs(QStringLiteral("\\bI('m| am)\\b"), Folded);
     if (facts.isEmpty() && whoItIs.match(step.value(QStringLiteral("say")).toString()).hasMatch() && asks)
         facts.append(QStringLiteral("core"));
+    // Why it is slow to start: what starts with it, if anything here says.
+    static const QRegularExpression slowStart(QStringLiteral("\\b(slow|forever|ages|so long|long time|takes? long)\\b.*\\b(start|boot|turn on|sign(ing)? in|log(ging)? in|load)|\\b(start|boot|sign(ing)? in|log(ging)? in)\\w*\\b.*\\b(slow|forever|ages|so long|long time|takes? long)\\b"), Folded);
+    if (facts.isEmpty() && slowStart.match(m_ask).hasMatch() && m_sheet.fact(QStringLiteral("opens")) && !m_talk.whole(3).contains(m_sheet.fact(QStringLiteral("opens"))->text)) {
+        m_talk.told = {QStringLiteral("opens")};
+        say(QStringLiteral("answered"), {m_sheet.fact(QStringLiteral("opens"))->text}, QStringLiteral("My guess is that's the reason."));
+        return;
+    }
     // Not of another part, which they didn't bring up.
     if (const QStringList parts = partsNow(); !parts.isEmpty()) {
         facts.removeIf([this, &parts](const QString &key) {
@@ -1179,6 +1186,17 @@ void Loop::plan(const QJsonObject &step)
         m_talk.told.clear();
         say(QStringLiteral("cannot"), {Sheet::NoOpening}, {});
         return;
+    }
+    // Nor is it a layout with Discord and three more in it.
+    static const QRegularExpression opening(QStringLiteral("\\A\\W*(?:(?:please|can you|could you|just)\\W+)*(open|start|launch|run)\\b"), Folded);
+    if (steps.size() == 1 && steps.first().tool == QLatin1String("layouts_open") && opening.match(m_ask).hasMatch()) {
+        const QStringList name = Words::stems(steps.first().args.value(QStringLiteral("name")).toString() + QStringLiteral(" layout setup")), mine = Words::stems(m_ask);
+        const auto app = [this](const QString &word) { return std::any_of(m_sheet.facts.cbegin(), m_sheet.facts.cend(), [&word](const Sheet::Fact &each) { return (each.key.startsWith(QLatin1String("layout")) || each.key.startsWith(QLatin1String("app "))) && Words::stems(each.text).contains(word); }); };
+        if (std::none_of(mine.cbegin(), mine.cend(), [&name](const QString &w) { return name.contains(w); }) && std::any_of(mine.cbegin(), mine.cend(), app)) {
+            m_talk.told.clear();
+            say(QStringLiteral("cannot"), {Sheet::NoOpening}, {});
+            return;
+        }
     }
     // A name that nothing here has isn't quietly taken for another.
     for (const Step &each : std::as_const(steps)) {
