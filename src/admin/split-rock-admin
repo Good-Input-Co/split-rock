@@ -373,12 +373,19 @@ not_inside() {
     refuse "started from a restore point"
 }
 
+# The last one inputOS knows works, from its own record and from its note in
+# snapper: for a moment the two can differ, and then both stay.
+works_point() {
+    grep -xE '[0-9]+' "$worked" 2>/dev/null
+    snapper --csvout -c root list --columns number,userdata 2>/dev/null | sed -n 's/^\([0-9][0-9]*\),.*inputos-kept=.*/\1/p'
+}
+
 # The older restore points, all but the newest 3, a pair counted once by
 # the number taken before; never one held, nor a pair half of which is, nor
 # the one inputOS keeps because it is known to work. That one goes only when
 # the person deletes it by itself.
 older_points() {
-    held="$(held_points "$1" | tr '\n' ' ') $(grep -xE '[0-9]+' "$worked" 2>/dev/null)"
+    held="$(held_points "$1" | tr '\n' ' ') $(works_point | tr '\n' ' ')"
     printf '%s\n' "$1" | awk -F, -v held="$held" '
         BEGIN { n = split(held, h, " "); for (i = 1; i <= n; i++) keep[h[i]] = 1 }
         NR > 1 { if ($2 == "post") after[$1] = $3; else if ($1 != 0) point[++count] = $1 }
@@ -404,6 +411,14 @@ delete_points() {
     for t in $targets; do
         printf '%s\n' "$held" | grep -qx -- "$t" && refuse "$t is the one this computer runs on or starts from"
     done
+    # Several at once is a list made a while ago, and the last one inputOS knows
+    # works can have changed since. By itself a person may still delete it.
+    if [ $# -gt 1 ]; then
+        works=$(works_point)
+        for t in $targets; do
+            printf '%s\n' "$works" | grep -qx -- "$t" && refuse "$t is the last one known to work"
+        done
+    fi
     # shellcheck disable=SC2086 # each number is its own word
     snapper -c root delete --sync $targets
 }

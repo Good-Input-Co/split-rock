@@ -2278,6 +2278,18 @@ private Q_SLOTS:
             QCOMPARE(job(QStringList{QStringLiteral("restore-delete")} + refused), 2);
             QCOMPARE(said(), QString());
         }
+        // The last one known to work never goes with others, for that list can
+        // be older than it. By itself the person may still delete it.
+        const QString worked = standIns.path() + QStringLiteral("/worked");
+        QFile record(worked);
+        QVERIFY(record.open(QIODevice::WriteOnly) && record.write("5\n") > 0);
+        record.close();
+        qputenv("SPLIT_ROCK_ADMIN_WORKED", worked.toUtf8());
+        QCOMPARE(job({QStringLiteral("restore-delete"), QStringLiteral("4"), QStringLiteral("6")}), 2);
+        QCOMPARE(said(), QString());
+        QCOMPARE(job({QStringLiteral("restore-delete"), QStringLiteral("4")}), 0);
+        QCOMPARE(said(), QStringLiteral("snapper -c root delete --sync 4 5\n"));
+        qunsetenv("SPLIT_ROCK_ADMIN_WORKED");
         // Nor the one the computer was started from in the startup menu, which
         // only the kernel's own line tells, whatever folder they are kept in.
         const QString line = standIns.path() + QStringLiteral("/cmdline");
