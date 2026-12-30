@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "agent/Words.h"
 
+#include <QHash>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSet>
@@ -75,9 +76,14 @@ QStringList stems(const QString &text)
     // Said of nearly every sentence.
     static const QStringList everywhere{QStringLiteral("opens"), QStringLiteral("computer")};
     QStringList stems;
-    for (QString word : apart(text)) {
+    // The key is no window.
+    for (QString word : apart(QString(text).replace(QLatin1String("Windows key"), QLatin1String("winkey"), Qt::CaseInsensitive))) {
         if (word.size() < 3 || tellsNothing(word) || everywhere.contains(word))
             continue;
+        // What some call it, and what it is called here.
+        static const QHash<QString, QString> same{{QStringLiteral("mouse"), QStringLiteral("pointer")}, {QStringLiteral("cursor"), QStringLiteral("pointer")}, {QStringLiteral("trackpad"), QStringLiteral("touchpad")},
+                                                  {QStringLiteral("color"), QStringLiteral("colour")}, {QStringLiteral("colors"), QStringLiteral("colour")}, {QStringLiteral("photo"), QStringLiteral("picture")}, {QStringLiteral("photos"), QStringLiteral("picture")}};
+        word = same.value(word, word);
         if (word.size() > 4)
             word.remove(ending);
         if (!stems.contains(word))

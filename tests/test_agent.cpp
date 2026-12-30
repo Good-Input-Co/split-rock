@@ -1256,7 +1256,7 @@ private Q_SLOTS:
             QCOMPARE(Sheet::happened(QString::fromUtf8(title)), QString::fromUtf8(happened));
             QCOMPARE(Sheet::feltAs(QString::fromUtf8(title)), QString::fromUtf8(felt));
         };
-        says("Built-in screen: scale 175% to 150%", "everything on the built-in screen went from 175% to 150%, so it all got smaller", "everything looks too small, or is hard to read");
+        says("Built-in screen: scale 175% to 150%", "everything on the built-in screen went from 175% to 150%, so it all got smaller", "everything looks too small or is hard to read, or they want it all bigger");
         says("Keyboard shortcut: Meta+E, from Dolphin to nothing", "the Windows key and E stopped opening Files", "the Windows key and E does nothing");
         says("Pointer and touchpad: tap to click turned off", "tap to click was turned off (Pointer and touchpad)", "tap to click doesn't work any more");
         says("Power: balanced to performance", "the power went from balanced to performance");
@@ -1480,6 +1480,17 @@ private Q_SLOTS:
         t.job.start(2, QStringLiteral("put them in a folder called Papers"), {}, t.job.loop().talk());
         QTRY_COMPARE(t.plans, 1);
         QCOMPARE(t.computer.asked.last().value(QStringLiteral("match")).toString(), QStringLiteral("invoice-april.pdf, invoice-march.pdf, lease.pdf"));
+    }
+
+    void thatAndAnother()
+    {
+        Table t({answers({QStringLiteral("lease.pdf is in")}), moves({move("lease.pdf, invoice-april.pdf")})});
+        t.computer.open();
+        t.job.start(1, QStringLiteral("when did I last change my lease"));
+        QVERIFY(t.ended());
+        t.job.start(2, QStringLiteral("move that and my april invoice to a folder called Papers"), {}, t.job.loop().talk());
+        QTRY_COMPARE(t.plans, 1);
+        QCOMPARE(t.computer.asked.last().value(QStringLiteral("match")).toString(), QStringLiteral("lease.pdf, invoice-april.pdf"));
     }
 
     void isSure()

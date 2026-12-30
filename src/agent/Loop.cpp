@@ -904,7 +904,11 @@ void Loop::took(const Mind::Turn &turn)
             }
             // What it takes for the reason is told, and called one only where it
             // could be, and where they asked for one.
-            const bool guess = Sheet::mayBeWhy(it) && !noWhy.match(m_ask.trimmed()).hasMatch();
+            // The Health check is why only for what it says is wrong.
+            static const QRegularExpression ails(QStringLiteral("\\b(slow|crash\\w*|freez\\w*|hang\\w*|start|boot)\\b"), Folded);
+            const QStringList parts = Sheet::partsIn(m_ask), sick = reason == QLatin1String("health") ? Sheet::partsIn(it.text) : QStringList();
+            const bool other = reason == QLatin1String("health") && !ails.match(m_ask).hasMatch() && std::none_of(parts.cbegin(), parts.cend(), [&sick](const QString &part) { return sick.contains(part); });
+            const bool guess = !other && Sheet::mayBeWhy(it) && !noWhy.match(m_ask.trimmed()).hasMatch();
             if (guess || facts.isEmpty()) {
                 facts.removeAll(reason);
                 facts.append(reason);
@@ -962,6 +966,7 @@ void Loop::took(const Mind::Turn &turn)
         }
     }
     // "I can only see its name" is a limit, and Core has the words for those.
+    static const QRegularExpression yesOrNo(QStringLiteral("\\A\\W*(?:(?:so|and|but|ok|okay|well|hm+)\\W+)*(is|are|am|was|were|do|does|did|will|would|can|could|should|has|have)\\b"), Folded);
     static const QRegularExpression unable(QStringLiteral("\\b(I|you) (can't|cannot|can only|do not|don't|am not able)\\b"), Folded);
     const QString draft = step.value(QStringLiteral("draft")).toString();
     if (const QString it = (step.value(QStringLiteral("say")).toString() + QLatin1Char(' ') + draft).trimmed().replace(QChar(0x2019), QLatin1Char('\'')); own.isEmpty() && (!lines.isEmpty() || m_lookedAgain) && unable.match(it).hasMatch()) {
@@ -978,7 +983,7 @@ void Loop::took(const Mind::Turn &turn)
         }
         if (!nearest.isEmpty() && std::none_of(facts.cbegin(), facts.cend(), &Sheet::isLimit))
             lines.append(nearest);
-        else if (nearest.isEmpty() && !lines.isEmpty() && asks && std::none_of(facts.cbegin(), facts.cend(), &Sheet::isLimit) && !lines.contains(Sheet::NoKnowing))
+        else if (nearest.isEmpty() && !lines.isEmpty() && yesOrNo.match(m_ask).hasMatch() && std::none_of(facts.cbegin(), facts.cend(), &Sheet::isLimit) && !lines.contains(Sheet::NoKnowing))
             lines.append(couldIt.match(m_ask).hasMatch() ? Sheet::NotFromHere : QStringLiteral("That's all I can see about it."));
     }
     // Asked what is in a file, they are told where it is all the same.
@@ -1121,6 +1126,7 @@ Step Loop::asNamed(const Step &step, const QStringList &takes) const
 {
     static const QRegularExpression all(QStringLiteral("\\b(all|everything|every|files|stuff|things|others?|rest|pdfs?|pictures?|photos?|images?|videos?|documents|zips?|music|songs?)\\b|\\*"), Folded);
     static const QRegularExpression where(QStringLiteral("\\b(to|in|into|with)\\b"), Folded);
+    static const QRegularExpression that(QStringLiteral("\\b(it|that|this|them|those|these|both)\\b"), Folded);
     const QString what = m_ask.section(where, 0, 0);
     const QStringList telling = Words::joinedToo(what);
     if (step.tool != QLatin1String("files_move") || takes.size() < 2 || all.match(what).hasMatch())
@@ -1129,7 +1135,8 @@ Step Loop::asNamed(const Step &step, const QStringList &takes) const
     for (const QString &path : takes) {
         const QString file = path.section(QLatin1Char('/'), -1);
         const QStringList name = Words::telling(file.section(QLatin1Char('.'), 0, -2));
-        if (std::any_of(name.cbegin(), name.cend(), [&telling](const QString &w) { return telling.contains(w); }))
+        // "That and my resume": what they were just told of, too.
+        if (std::any_of(name.cbegin(), name.cend(), [&telling](const QString &w) { return telling.contains(w); }) || (that.match(what).hasMatch() && m_talk.told.contains(QStringLiteral("file ") + path)))
             named.append(file);
     }
     Step only = step;
@@ -1275,6 +1282,11 @@ void Loop::plan(const QJsonObject &step)
     for (const Step &each : std::as_const(steps)) {
         if (const QString question = notNamed(each); !question.isEmpty()) {
             m_talk.told.clear();
+            // Of several, and none of them named: it isn't a slip in a name.
+            if (steps.size() > 1) {
+                say(QStringLiteral("cannot"), {Sheet::NotFromHere}, {});
+                return;
+            }
             say(QStringLiteral("asked"), {}, question);
             return;
         }

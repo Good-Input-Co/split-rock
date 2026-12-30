@@ -560,7 +560,7 @@ QString Sheet::feltAs(const QString &title)
     static const QRegularExpression keys(QStringLiteral("\\AKeyboard shortcut: (\\S+), from .+ to nothing\\z"));
     static const QRegularExpression turned(QStringLiteral("\\A.+: (.+) turned (on|off)\\z"));
     if (const auto m = scale.match(title); m.hasMatch())
-        return m.captured(2).toInt() > m.captured(1).toInt() ? QStringLiteral("everything looks too big") : QStringLiteral("everything looks too small, or is hard to read");
+        return m.captured(2).toInt() > m.captured(1).toInt() ? QStringLiteral("everything looks too big, or they want it all smaller") : QStringLiteral("everything looks too small or is hard to read, or they want it all bigger");
     if (const auto m = keys.match(title); m.hasMatch())
         return QStringLiteral("%1 does nothing").arg(Words::keys(m.captured(1)));
     if (const auto m = turned.match(title); m.hasMatch())
