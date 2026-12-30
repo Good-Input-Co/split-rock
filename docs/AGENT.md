@@ -64,7 +64,13 @@ do stands beside them the same way, each with when it is for: "a7. Set the
 colors to Breeze Dark. For when it is too bright." A repair, a setting's value
 and an earlier change to put back are each on the sheet whole.
 
-**The answer.** The model gives back only which numbers it picks and what kind
+**The draft.** The model first writes what it would say, in its own words. The
+person never sees it. A small model says the right thing more often than it picks
+the right number for it, so Core holds the picks to the draft
+(`Numbered::drawnOn`): a picked sentence that has nothing of the draft is left out,
+and one that has most of it is put in.
+
+**The answer.** Then it gives which numbers it picks and what kind
 of answer it is, held to that shape by the engine (`Loop::ask`). A number
 that isn't standing can't be picked. It has no way to give a tool, a path or a
 command. Core then says the picked sentences as they are.
@@ -124,6 +130,11 @@ one plan and one yes, written down and picked up as before.
   takes only those.
 - **A plan holds one value for one setting, and one repair.** A step of a kind
   that the person's words never called for is left out.
+- **A plan is held to the names in the model's own words**, its account of what is
+  wanted and its draft, over the numbers it picked. "Only keep Nextcloud" stops the
+  others, and "Steam too" isn't the way back for Spotify.
+- **"Hmm, no" after a change** shows the way back, as a plan with its own yes.
+- **A plain sum is Core's**, worked out in `Words::worked`. No model is asked.
 - **It looks further when what is there doesn't answer**, in notes, apps and file
   names, and stops after a few turns. Then it says that it doesn't know.
 - **An answer in words is known for one.** "Okay, thanks" or "never mind" to an
