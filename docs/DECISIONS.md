@@ -2165,6 +2165,19 @@ rule for every mistake seen, and passed what it hadn't seen; letting it say fact
 where it seems sure, since it is as sure when wrong; and taking its own words away
 altogether, which leaves a menu that never says which of two things matters.
 
+## The model answers in its own words first, and nobody sees that answer
+
+Before it picks, the model writes what it would say. Core drops a picked fact or
+step that has nothing to do with that sentence and adds the fact that says it best.
+The sentence is kept in the record and never shown.
+
+Why: a small model often knows the answer and gives the wrong number for it. Its
+sentence says which one it meant.
+
+Rejected: showing the sentence, which brings back everything it gets wrong; and
+picking without it, which put the wrong fact in about half of the conversations
+nobody had tuned it for.
+
 ## "Put it back" means what was done in this conversation
 
 With nothing done here, Core says so and asks. Earlier changes are put back when
