@@ -39,6 +39,10 @@ bool wishes(const QString &text);
 // "Meta+E" as it is said: "the Windows key and E".
 QString keys(const QString &shortcut);
 QStringList sentences(const QString &text);
+// A file's or an app's name in a sentence of Core's: in quotes where it could
+// pass for more of the sentence. Whoever makes a file or an app picks its name.
+QString file(const QString &name);
+QString named(const QString &name);
 
 } // namespace Words
 

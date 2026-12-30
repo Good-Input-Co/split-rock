@@ -381,8 +381,8 @@ Changes::Worked Changes::setting(const QString &area, const QString &name, const
         const QString script = QStringLiteral("sh %1 ").arg(quoted(m_setup.skills + QStringLiteral("/startup-app.sh")));
         const QString is = setting.value(QStringLiteral("is")).toString();
         const QString app = readsPlainly(is) ? is.left(60) : name;
-        p.title = value == QLatin1String("off") ? QStringLiteral("%1 no longer opens at sign-in").arg(app)
-                                                : QStringLiteral("%1 opens at sign-in").arg(app);
+        p.title = value == QLatin1String("off") ? QStringLiteral("%1 no longer opens at sign-in").arg(Words::named(app))
+                                                : QStringLiteral("%1 opens at sign-in").arg(Words::named(app));
         p.command = script + value + QLatin1Char(' ') + quoted(name);
         p.undo = script + was + QLatin1Char(' ') + quoted(name);
         p.check = script + QStringLiteral("state ") + quoted(name);
@@ -473,9 +473,9 @@ Changes::Worked Changes::move(const QString &fromWords, const QString &match, co
 
     ChangeProposal p;
     p.why = QStringLiteral("You asked for it.");
-    p.title = names.size() == 1 ? QStringLiteral("Moved %1 to %2").arg(names.first(), said(to))
+    p.title = names.size() == 1 ? QStringLiteral("Moved %1 to %2").arg(Words::file(names.first()), said(to))
                                 : QStringLiteral("Moved %1 files to %2").arg(names.size()).arg(said(to));
-    p.what = names.size() == 1 ? QStringLiteral("Move %1").arg(names.first())
+    p.what = names.size() == 1 ? QStringLiteral("Move %1").arg(Words::file(names.first()))
                                : QStringLiteral("Move %1 files: %2").arg(names.size()).arg(listed(names));
     p.what += QStringLiteral(", from ") + said(from) + QStringLiteral(" to ") + said(to);
     if (!makes.isEmpty())

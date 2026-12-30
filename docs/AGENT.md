@@ -85,6 +85,9 @@ through (`itsOwn` in `src/agent/Loop.cpp`) unless it
 - offers, promises or refuses something for Core,
 - says the fact beside it over again.
 
+A question it asks is one sentence and is held to the same: "I fixed your sound,
+anything else?" is not asked.
+
 What is left is marked: "I'd say", "As far as I know". The check is of words, so
 a wrong opinion that names nothing can pass, and a harmless one is sometimes
 lost. Either way the facts stand.
@@ -143,9 +146,12 @@ one plan and one yes, written down and picked up as before.
   `src/agent/Talk.cpp`), and only where the whole message is nothing else.
 - **What was found stands above the plan**, headed "What Core found": when the
   setting changed, or what is wrong with the sound.
-- **Nothing found can speak as Core.** Core speaks to the model as "(Core)", so
-  that is broken wherever it stands in a note, a file name or any other look
-  (`notCore`). A note is quoted line by line, and can't close its own quote.
+- **Nothing found can speak as Core.** "(Core)" and "The person says:" are broken
+  wherever they stand in a note, a file name or any other look (`notCore`). A
+  note's title and lines are quoted, and can't close their own quotes. A file name
+  with a space in it, and an app's or a folder's that could read as a sentence,
+  stand in quotes too (`Words::file`, `Words::named`): a website picks what a
+  download is called.
 - **A yes is to where a thing ends up.** Putting back "scale 175% to 200%" reads
   "scale 200% back to 175%" (`Eyes::otherWay`), since the change's own title says
   the opposite of what the yes would do.

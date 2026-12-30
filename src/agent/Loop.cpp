@@ -225,6 +225,33 @@ QString itsOwn(const QString &say, const QString &kind, const QString &facts, co
     return (general ? QStringLiteral("As far as I know, ") : QStringLiteral("I'd say ")) + own;
 }
 
+// A name as it is on the drive, out of the quotes Core says it in.
+QString bare(QString name)
+{
+    static const QRegularExpression quotes(QStringLiteral("[\\x{201c}\\x{201d}]"));
+    return name.remove(quotes);
+}
+
+// A name as a pattern that fits no more than it: "a, b.pdf" is one file, and
+// "*" in a name is not all of them.
+QString only(QString name)
+{
+    static const QRegularExpression means(QStringLiteral("[,*\\[\\]]"));
+    return name.replace(means, QStringLiteral("?"));
+}
+
+// A question of the model's own: one sentence, which says of nothing that it
+// is so, was done or will be. What comes ahead of it is left out.
+QString itsQuestion(const QString &given, const QString &known)
+{
+    static const QRegularExpression says(QStringLiteral("\\b(I|we|Core)(?:'ve|'ll|'d| have| had| will| can| could| did| am| was)?(?: just| already| now| also)* (?:be |been )?(\\p{L}+ed|put|set|made|took|got|sent|found|saw|see|know|undid|kept|cut|ran|shut|did|going)\\b"
+                                                        "|\\b(I|we)(?:'ll| will| have| can't| cannot|'m)\\b|\\b(because|due to|caused by|that's why|the reason is)\\b"), Folded);
+    static const QRegularExpression ofThis(QStringLiteral("(?:\\A|[,;:] *|\\b(?:and|but|so|since|as|that) )(your|this|the|these|my) (?:[\\w'-]+ ){0,3}?(is|are|was|were|has|have|had|isn't|aren't|needs?)\\b"), Folded);
+    const QStringList all = Words::sentences(notCore(QString(given).replace(QChar(0x2019), QLatin1Char('\'')).simplified()));
+    const QString question = all.isEmpty() ? QString() : all.last();
+    return question.endsWith(QLatin1Char('?')) && !says.match(question).hasMatch() && !ofThis.match(question).hasMatch() && keepsTo(question, known) ? question : QString();
+}
+
 // The sentence that says no to what a move isn't, or empty.
 QString notAMove(const QString &wants)
 {
@@ -793,7 +820,7 @@ void Loop::took(const Mind::Turn &turn)
         QString known = m_talk.whole() + QLatin1Char('\n') + m_ask;
         for (const Sheet::Fact &each : m_sheet.facts)
             known += QLatin1Char('\n') + each.text;
-        const QString question = notCore(step.value(QStringLiteral("question")).toString().simplified());
+        const QString question = step.value(QStringLiteral("question")).toString(), own = itsQuestion(question, known);
         static const QRegularExpression offers(QStringLiteral("\\b(want|like) me to\\b|\\b(shall|should) I\\b"), Folded);
         QStringList lines;
         for (const QString &key : std::as_const(facts))
@@ -804,7 +831,7 @@ void Loop::took(const Mind::Turn &turn)
             plan(step);
             return;
         }
-        say(QStringLiteral("asked"), lines, question.endsWith(QLatin1Char('?')) && keepsTo(question, known) ? question : QStringLiteral("I'm not sure what you mean. Can you tell me a little more?"));
+        say(QStringLiteral("asked"), lines, own.isEmpty() ? QStringLiteral("I'm not sure what you mean. Can you tell me a little more?") : own);
         return;
     }
     // What it would say, in its own words, is nearer to what they asked than
@@ -1071,7 +1098,7 @@ QList<Step> Loop::movesOf(const QJsonArray &moves) const
         QMap<QString, QStringList> named;
         const auto add = [&named](const QString &key) {
             if (key.startsWith(QLatin1String("file ")))
-                named[key.mid(5).section(QLatin1Char('/'), 0, -2)].append(key.section(QLatin1Char('/'), -1));
+                named[key.mid(5).section(QLatin1Char('/'), 0, -2)].append(only(key.section(QLatin1Char('/'), -1)));
         };
         std::for_each(m_talk.told.cbegin(), m_talk.told.cend(), add);
         // Told as a list, "PDFs in Downloads: a.pdf, 2 MB, 3 May; b.pdf, …",
@@ -1081,7 +1108,7 @@ QList<Step> Loop::movesOf(const QJsonArray &moves) const
             static const QRegularExpression in(QStringLiteral("\\A.+? in (.+?)(?:, the newest first)?: (.+)\\.\\z"));
             if (const auto m = list ? in.match(list->text) : QRegularExpressionMatch(); m.hasMatch()) {
                 for (const QString &file : m.captured(2).split(QStringLiteral("; "))) {
-                    const QString path = QStringLiteral("file ") + m.captured(1) + QLatin1Char('/') + file.section(QStringLiteral(", "), 0, -3);
+                    const QString path = QStringLiteral("file ") + bare(m.captured(1)) + QLatin1Char('/') + bare(file.section(QStringLiteral(", "), 0, -3));
                     if (!file.startsWith(QLatin1String("and ")) && !m_talk.told.contains(path))
                         add(path);
                 }
@@ -1090,7 +1117,7 @@ QList<Step> Loop::movesOf(const QJsonArray &moves) const
         // "Move it", of two they were told of: the one it says itself.
         static const QRegularExpression one(QStringLiteral("\\b(it|that)\\b"), Folded);
         if (m_talk.told.size() > 1 && one.match(what).hasMatch() && moves.size() == 1) {
-            const QString from = moves.first().toObject().value(QStringLiteral("from")).toString(), files = moves.first().toObject().value(QStringLiteral("files")).toString().trimmed();
+            const QString from = moves.first().toObject().value(QStringLiteral("from")).toString(), files = only(bare(moves.first().toObject().value(QStringLiteral("files")).toString().trimmed()));
             if (named.value(from).contains(files))
                 named = {{from, {files}}};
         }
@@ -1117,7 +1144,7 @@ QList<Step> Loop::movesOf(const QJsonArray &moves) const
     }
     for (const QJsonValue &value : moves) {
         const auto each = [move = value.toObject()](const char *name) { return move.value(QLatin1String(name)).toString().trimmed().left(400); };
-        steps.append(step(each("files"), each("from"), each("but not"), each("to")));
+        steps.append(step(bare(each("files")), bare(each("from")), bare(each("but not")), bare(each("to"))));
     }
     return steps;
 }
@@ -1137,12 +1164,12 @@ Step Loop::asNamed(const Step &step, const QStringList &takes) const
         const QStringList name = Words::telling(file.section(QLatin1Char('.'), 0, -2));
         // "That and my resume": what they were just told of, too.
         if (std::any_of(name.cbegin(), name.cend(), [&telling](const QString &w) { return telling.contains(w); }) || (that.match(what).hasMatch() && m_talk.told.contains(QStringLiteral("file ") + path)))
-            named.append(file);
+            named.append(only(file));
     }
-    Step only = step;
+    Step these = step;
     if (!named.isEmpty() && named.size() < takes.size())
-        only.args.insert(QStringLiteral("match"), named.join(QStringLiteral(", ")));
-    return only;
+        these.args.insert(QStringLiteral("match"), named.join(QStringLiteral(", ")));
+    return these;
 }
 
 QString Loop::notNamed(const Step &step) const

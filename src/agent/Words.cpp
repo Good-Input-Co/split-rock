@@ -172,4 +172,16 @@ QStringList sentences(const QString &text)
     return text.trimmed().split(ends, Qt::SkipEmptyParts);
 }
 
+QString file(const QString &name)
+{
+    static const QRegularExpression quotes(QStringLiteral("[\\x{201c}-\\x{201f}\\x{00ab}\\x{00bb}\"]")), apart(QStringLiteral("\\s"));
+    return name.contains(apart) || name.contains(quotes) ? QChar(0x201c) + QString(name).remove(quotes) + QChar(0x201d) : name;
+}
+
+QString named(const QString &name)
+{
+    static const QRegularExpression says(QStringLiteral("[.!?:;,\\p{Pd}]\\s|(\\S+\\s+){4}\\S|[\\x{201c}-\\x{201f}\\x{00ab}\\x{00bb}\"]"));
+    return says.match(name).hasMatch() ? file(name) : name;
+}
+
 } // namespace splitrock::agent::Words

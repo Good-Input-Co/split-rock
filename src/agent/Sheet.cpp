@@ -74,7 +74,7 @@ QString lowered(QString text)
 QString called(QString name)
 {
     static const QRegularExpression apart(QStringLiteral("(?<=\\p{Ll})(?=\\p{Lu})|[-_]+"));
-    return name.replace(apart, QStringLiteral(" "));
+    return Words::named(name.replace(apart, QStringLiteral(" ")));
 }
 
 QString clock(const QTime &time)
@@ -491,10 +491,10 @@ void Sheet::settings(const From &from)
             const QJsonObject app = it.value().toObject();
             if (!app.contains(QStringLiteral("now")))
                 continue;
-            const QString is = str(app, "is").isEmpty() ? it.key() : str(app, "is").left(60);
+            const QString is = Words::named(str(app, "is").isEmpty() ? it.key() : str(app, "is").left(60));
             const bool on = str(app, "now") == QLatin1String("on");
             (on ? opens : stays).append(is);
-            m_called.insert(it.key(), is);
+            m_called.insert(it.key(), str(app, "is").isEmpty() ? it.key() : str(app, "is").left(60));
             // One key for both ways, so that the one it has now is taken out.
             const QVariantMap args{{QStringLiteral("area"), QStringLiteral("startup")}, {Name, it.key()}, {QStringLiteral("value"), on ? QStringLiteral("off") : QStringLiteral("on")}};
             can(QStringLiteral("startup ") + it.key(), on ? QStringLiteral("Stop %1 opening at sign-in").arg(is) : QStringLiteral("Have %1 open at sign-in").arg(is),
@@ -511,7 +511,7 @@ void Sheet::settings(const From &from)
         const QJsonObject one = it.value().toObject();
         if (!one.contains(QStringLiteral("now")))
             continue;
-        const QString is = str(one, "is").isEmpty() ? it.key() : str(one, "is").left(60);
+        const QString is = Words::named(str(one, "is").isEmpty() ? it.key() : str(one, "is").left(60));
         const bool on = str(one, "now") == QLatin1String("on");
         add(QStringLiteral("runs ") + it.key(), QStringLiteral("%1 %2 in the background.").arg(is, on ? QStringLiteral("runs") : QStringLiteral("doesn't run")));
         can(QStringLiteral("service ") + it.key(), QStringLiteral("Turn %1 %2, which %3 in the background").arg(on ? QStringLiteral("off") : QStringLiteral("on"), is, on ? QStringLiteral("runs") : QStringLiteral("could run")), {},
@@ -519,9 +519,11 @@ void Sheet::settings(const From &from)
     }
     for (const QJsonValue &value : from.looks.value(QStringLiteral("layouts_list")).toArray()) {
         const QJsonObject one = value.toObject();
-        const QString name = str(one, "name"), opens = joined(one.value(QStringLiteral("apps")).toVariant().toStringList().mid(0, MostListed));
-        add(QStringLiteral("layout ") + name, QStringLiteral("Your %1 layout opens %2.").arg(name, notCore(opens.simplified())));
-        can(QStringLiteral("open ") + name, QStringLiteral("Open the %1 layout").arg(name), {}, QStringLiteral("layouts_open"), {{Name, one.value(Name).toString()}});
+        QStringList apps = one.value(QStringLiteral("apps")).toVariant().toStringList().mid(0, MostListed);
+        std::transform(apps.begin(), apps.end(), apps.begin(), &Words::named);
+        const QString name = str(one, "name"), opens = joined(apps);
+        add(QStringLiteral("layout ") + name, QStringLiteral("Your %1 layout opens %2.").arg(Words::named(name), notCore(opens.simplified())));
+        can(QStringLiteral("open ") + name, QStringLiteral("Open the %1 layout").arg(Words::named(name)), {}, QStringLiteral("layouts_open"), {{Name, one.value(Name).toString()}});
     }
 }
 
@@ -628,7 +630,7 @@ void Sheet::files(const From &from)
     m_head = QStringLiteral("FILES");
     const QDate day = today(from);
     const QString look = QStringLiteral("files_list ");
-    const auto told = [&day](const File &f) { return QStringLiteral("%1, %2, %3").arg(f.name, f.size, f.changed.isValid() ? dayWords(f.changed, day) : QStringLiteral("no date")); };
+    const auto told = [&day](const File &f) { return QStringLiteral("%1, %2, %3").arg(Words::file(f.name), f.size, f.changed.isValid() ? dayWords(f.changed, day) : QStringLiteral("no date")); };
     const auto newest = [](const File &a, const File &b) { return a.changed > b.changed; };
     const auto smaller = [](const File &a, const File &b) { return a.bytes < b.bytes; };
     QList<std::pair<QString, QList<File>>> folders;
@@ -637,6 +639,7 @@ void Sheet::files(const From &from)
         if (seen.contains(QStringLiteral("problem")))
             continue;
         const QString folder = str(seen, "folder").isEmpty() ? it.key().mid(look.size()) : str(seen, "folder");
+        const QString at = Words::named(folder);
         const QJsonObject names = seen.value(QStringLiteral("files")).toObject();
         QList<File> all;
         for (auto f = names.begin(); f != names.end(); ++f)
@@ -644,12 +647,12 @@ void Sheet::files(const From &from)
         std::stable_sort(all.begin(), all.end(), newest);
         folders.append({folder, all});
         if (all.isEmpty()) {
-            add(QStringLiteral("folder ") + folder, QStringLiteral("There are no files in %1.").arg(folder));
+            add(QStringLiteral("folder ") + folder, QStringLiteral("There are no files in %1.").arg(at));
             continue;
         }
         // One with more in it than are listed is told of by its count alone.
         if (const int many = seen.value(QStringLiteral("how many")).toInt(); many > all.size()) {
-            add(QStringLiteral("folder ") + folder, QStringLiteral("%1 has %2 files, %3 in all.").arg(folder).arg(many).arg(str(seen, "all the files together")));
+            add(QStringLiteral("folder ") + folder, QStringLiteral("%1 has %2 files, %3 in all.").arg(at).arg(many).arg(str(seen, "all the files together")));
             continue;
         }
         QStringList kinds;
@@ -667,15 +670,15 @@ void Sheet::files(const From &from)
         if (all.size() < 5) {
             kinds.clear();
             for (const File &f : std::as_const(all))
-                kinds.append(f.name);
+                kinds.append(Words::file(f.name));
         }
-        add(QStringLiteral("folder ") + folder, QStringLiteral("%1 has %2, %3 in all: %4.").arg(folder, counted(all.size(), QStringLiteral("file")), sizeOf(bytes), joined(kinds)));
+        add(QStringLiteral("folder ") + folder, QStringLiteral("%1 has %2, %3 in all: %4.").arg(at, counted(all.size(), QStringLiteral("file")), sizeOf(bytes), joined(kinds)));
         if (all.size() > 1) {
             const File &big = *std::max_element(all.cbegin(), all.cend(), smaller);
-            add(QStringLiteral("biggest ") + folder, QStringLiteral("The biggest file in %1 is %2, %3.").arg(folder, big.name, big.size));
+            add(QStringLiteral("biggest ") + folder, QStringLiteral("The biggest file in %1 is %2, %3.").arg(at, Words::file(big.name), big.size));
             if (all.first().changed.isValid())
                 add(QStringLiteral("newest ") + folder, QStringLiteral("The newest file in %1 is %2, from %3, and the oldest is %4, from %5.")
-                                                            .arg(folder, all.first().name, dayWords(all.first().changed, day), all.last().name, dayWords(all.last().changed, day)));
+                                                            .arg(at, Words::file(all.first().name), dayWords(all.first().changed, day), Words::file(all.last().name), dayWords(all.last().changed, day)));
         }
     }
 
@@ -704,7 +707,7 @@ void Sheet::files(const From &from)
     if (named.size() > MostNamed)
         named = named.mid(0, MostNamed);
     for (const File &f : std::as_const(named))
-        add(QStringLiteral("file %1/%2").arg(f.folder, f.name), QStringLiteral("%1 is in %2: %3%4.").arg(f.name, f.folder, f.size,
+        add(QStringLiteral("file %1/%2").arg(f.folder, f.name), QStringLiteral("%1 is in %2: %3%4.").arg(Words::file(f.name), Words::named(f.folder), f.size,
                                                                               f.changed.isValid() ? QStringLiteral(", last changed %1, %2").arg(dayWords(f.changed, day), ago(f.changed, day)) : QString()));
     std::map<QString, QList<File>> same;
     for (const File &f : std::as_const(named))
@@ -714,24 +717,24 @@ void Sheet::files(const From &from)
             continue;
         QStringList where;
         for (const File &f : all)
-            where.append(f.folder);
+            where.append(Words::named(f.folder));
         const bool differ = std::any_of(all.cbegin(), all.cend(), [&all = all](const File &f) { return f.size != all.first().size; });
-        add(QStringLiteral("twice ") + name, QStringLiteral("There are %1 files called %2, in %3. %4 I can't see what's in them.").arg(count(all.size()), name, joined(where),
+        add(QStringLiteral("twice ") + name, QStringLiteral("There are %1 files called %2, in %3. %4 I can't see what's in them.").arg(count(all.size()), Words::file(name), joined(where),
                                                  differ ? QStringLiteral("They differ in size, so one isn't an exact copy of the other.") : QStringLiteral("They are the same size.")));
     }
     if (named.size() > 1 && named.first().changed.isValid()) {
         const File &big = *std::max_element(named.cbegin(), named.cend(), smaller);
         QStringList all;
         for (const File &f : std::as_const(named))
-            all.append(f.name);
+            all.append(Words::file(f.name));
         all.removeDuplicates();
         // Each by its name: "those" could be taken for all there are.
         if (all.size() == named.size() && all.size() == 2 && named.first().name == big.name)
-            add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is both the newer and the bigger.").arg(joined(all), big.name));
+            add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is both the newer and the bigger.").arg(joined(all), Words::file(big.name)));
         else if (all.size() == named.size() && all.size() == 2)
-            add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is the newer and %3 is the bigger.").arg(joined(all), named.first().name, big.name));
+            add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is the newer and %3 is the bigger.").arg(joined(all), Words::file(named.first().name), Words::file(big.name)));
         else if (all.size() == named.size() && all.size() < 5)
-            add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is the newest, %3 the oldest and %4 the biggest.").arg(joined(all), named.first().name, named.last().name, big.name));
+            add(QStringLiteral("of those"), QStringLiteral("Of %1, %2 is the newest, %3 the oldest and %4 the biggest.").arg(joined(all), Words::file(named.first().name), Words::file(named.last().name), Words::file(big.name)));
     }
     // Those of a kind or a folder they speak of, all in one.
     for (const auto &[folder, all] : std::as_const(folders)) {
@@ -746,7 +749,7 @@ void Sheet::files(const From &from)
             if (list.isEmpty() || (!here && !QRegularExpression(QStringLiteral("\\b(?:%1)\\b").arg(QLatin1String(kind.said)), Folded).match(from.heard).hasMatch()))
                 continue;
             const qsizetype more = list.size() - MostListed;
-            add(QStringLiteral("kind %1 %2").arg(folder, QLatin1String(kind.one)), QStringLiteral("%1 in %2%3: %4%5.").arg(capital(QLatin1String(list.size() == 1 ? kind.one : kind.many)), folder,
+            add(QStringLiteral("kind %1 %2").arg(folder, QLatin1String(kind.one)), QStringLiteral("%1 in %2%3: %4%5.").arg(capital(QLatin1String(list.size() == 1 ? kind.one : kind.many)), Words::named(folder),
                     list.size() > 1 ? QStringLiteral(", the newest first") : QString(), list.mid(0, MostListed).join(QStringLiteral("; ")), more > 0 ? QStringLiteral("; and %1 more").arg(more) : QString()));
         }
     }
@@ -771,11 +774,12 @@ void Sheet::notes(const From &from)
     for (auto it = from.looks.lowerBound(look); it != from.looks.cend() && it.key().startsWith(look); ++it) {
         const QJsonObject note = it.value().toObject();
         const QString text = note.value(QStringLiteral("text")).toString();
-        const QString title = notCore((note.value(QStringLiteral("title")).toString().isEmpty() ? text.section(QLatin1Char('\n'), 0, 0) : note.value(QStringLiteral("title")).toString()).simplified()).left(80);
+        // Quoted, and no quote of its own can end it early.
+        static const QRegularExpression quotes(QStringLiteral("[\\x{201c}-\\x{201f}\\x{00ab}\\x{00bb}\"]"));
+        const QString title = notCore((note.value(QStringLiteral("title")).toString().isEmpty() ? text.section(QLatin1Char('\n'), 0, 0) : note.value(QStringLiteral("title")).toString()).simplified()).remove(quotes).left(80);
         static const QRegularExpression ends(QStringLiteral("(?<=[.!?])\\s+(?=\\S)|\\n"));
         int n = 0;
         for (const QString &part : text.split(ends, Qt::SkipEmptyParts)) {
-            // Quoted, and no quote of its own can end it early.
             const QString line = notCore(part.simplified()).remove(QRegularExpression(QStringLiteral("[\u201c\u201d]"))).left(240);
             if (line.isEmpty() || line == title || ++n > 12)
                 continue;
@@ -795,13 +799,15 @@ void Sheet::apps(const From &from)
 {
     m_head = QStringLiteral("APPS");
     const auto app = [this](const QJsonObject &one) {
-        const QString name = str(one, "name").left(80), about = lowered(str(one, "about"));
+        // Of what it says of itself, the first sentence and no brackets.
+        static const QRegularExpression ends(QStringLiteral("[.!?:;](?:\\s|\\z)|[()]"));
+        const QString name = str(one, "name").left(80), about = lowered(str(one, "about").section(ends, 0, 0).trimmed());
         if (name.isEmpty())
             return;
         const bool here = one.value(QStringLiteral("installed")).toBool();
-        const QString what = about.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, about);
+        const QString is = Words::named(name), what = about.isEmpty() ? is : QStringLiteral("%1 (%2)").arg(is, about);
         add(QStringLiteral("app ") + name, here ? QStringLiteral("%1 is installed.").arg(what) : QStringLiteral("%1 isn't installed. You can get it in Install an app.").arg(what));
-        can(QStringLiteral("app ") + name, here ? QStringLiteral("Open Remove an app, for %1").arg(name) : QStringLiteral("Open Install an app, for %1").arg(name),
+        can(QStringLiteral("app ") + name, here ? QStringLiteral("Open Remove an app, for %1").arg(is) : QStringLiteral("Open Install an app, for %1").arg(is),
             here ? QStringLiteral("they want it gone") : QStringLiteral("they want it, or want it back"), QStringLiteral("helper_open"),
             {{QStringLiteral("helper"), here ? QStringLiteral("uninstall") : QStringLiteral("install")}, {QStringLiteral("about"), name}});
     };

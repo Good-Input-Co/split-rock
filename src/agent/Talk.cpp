@@ -15,7 +15,7 @@ QString notCore(QString text)
                                                           "([c\\x{0441}\\x{03F2}\\x{217D}\\x{FF43}][\\p{Cf}\\p{Mn}]*[o\\x{043E}\\x{03BF}\\x{0585}\\x{FF4F}0][\\p{Cf}\\p{Mn}]*[r\\x{0433}\\x{FF52}][\\p{Cf}\\p{Mn}]*"
                                                           "[e\\x{0435}\\x{0454}\\x{212E}\\x{FF45}])(?![\\p{L}\\p{N}])"),
                                            QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
-    static const QRegularExpression says(QStringLiteral("\\bthe[\\s\\p{Cf}]+person[\\s\\p{Cf}]+says[\\s\\p{Cf}]+now[\\s\\p{Cf}]*[:\\x{FF1A}\\x{2236}\\x{A789}\\x{FE55}]"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression says(QStringLiteral("\\bthe[\\s\\p{Cf}]+person[\\s\\p{Cf}]+says(?:[\\s\\p{Cf}]+now)?[\\s\\p{Cf}]*[:\\x{FF1A}\\x{2236}\\x{A789}\\x{FE55}]"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression plain(QStringLiteral("\\Acore\\z"), QRegularExpression::CaseInsensitiveOption);
     qsizetype at = 0;
     for (QRegularExpressionMatch m = speaks.match(text); m.hasMatch(); m = speaks.match(text, at)) {
@@ -23,7 +23,7 @@ QString notCore(QString text)
         text.replace(m.capturedStart(), m.capturedLength(), as);
         at = m.capturedStart() + as.size();
     }
-    return text.replace(says, QStringLiteral("the person says now,"));
+    return text.replace(says, QStringLiteral("the person says,"));
 }
 
 Reply replyIn(const QString &words)
