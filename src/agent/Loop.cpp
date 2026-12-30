@@ -173,8 +173,11 @@ bool keepsTo(const QString &sentence, const QString &known, const QString &said 
 // Core's to say.
 QString itsOwn(const QString &say, const QString &kind, const QString &facts, const QString &talked)
 {
-    static const QRegularExpression offers(QStringLiteral("\\b(I|we)('ll| will| can| could|'ve| have| just| did| am going| 'm going| don't know| do not know| can't| cannot)\\b|\\byou (can't|cannot)\\b|\\blet me\\b|\\b(shall|should) I\\b|\\bwant me to\\b|\\blike me to\\b"), Folded);
+    static const QRegularExpression offers(QStringLiteral("\\b(I|we)('ll| will| can| could|'ve| have| just| did| am going| 'm going| don't know| do not know| can't| cannot)\\b|\\byou (can't|cannot)\\b|\\bI('m| am)\\b|\\blet me\\b|\\b(shall|should) I\\b|\\bwant me to\\b|\\blike me to\\b"), Folded);
     static const QRegularExpression ofThis(QStringLiteral("\\b(your|this|these|my)\\s+(?:[\\w'-]+\\s+){0,2}(is|are|was|were|has|have|had|isn't|aren't|wasn't|doesn't|don't|needs?|runs?|shows?|uses?|takes?|looks?|seems?)\\b"), Folded);
+    // Which is the newest or the only one is a fact, and can be wrong.
+    static const QRegularExpression most(QStringLiteral("\\b(newest|newer|oldest|older|biggest|bigger|largest|larger|smallest|smaller|latest|only one|the same|identical|(is|are|was|were|isn't|aren't) (?:already |still |not |also )?(installed|open|running|connected|there|gone))\\b"), Folded);
+    static const QRegularExpression often(QStringLiteral("\\b(often|usually|generally|normally|typically|sometimes)\\b"), Folded);
     static const QRegularExpression ofPart(QStringLiteral("\\b(bluetooth|wi-?fi|internet|network|connection|router|radio|sound|speakers?|battery|drive|disk|screens?|printer|power|computer|laptop|memory|updates?|issue|problem)\\s+(is|are|was|were|has|have|isn't|aren't|seems?|looks?)\\b|;"), Folded);
     static const QRegularExpression done(QStringLiteral("\\b(fixed|moved|changed|installed|removed|deleted|updated|restored|cleared|saved|undone|turned (on|off)|put back|all set)\\b"), Folded);
     static const QRegularExpression cause(QStringLiteral("\\b(because|caus(e|es|ed|ing)|due to|that's why|the reason|thanks to)\\b"), Folded);
@@ -188,13 +191,15 @@ QString itsOwn(const QString &say, const QString &kind, const QString &facts, co
         one.replace(QStringLiteral("this person's"), QStringLiteral("your"));
         if (kept.size() == (chat ? 2 : 1) || !ends.match(one).hasMatch() || offers.match(one).hasMatch() || !keepsTo(one, known, chat ? QString() : talked))
             continue;
-        if (!chat && (ofThis.match(one).hasMatch() || ofPart.match(one).hasMatch() || (!general && (cause.match(one).hasMatch() || done.match(one).hasMatch()))))
+        if (!chat && (most.match(one).hasMatch() || ofThis.match(one).hasMatch() || (ofPart.match(one).hasMatch() && !(general && often.match(one).hasMatch())) || (!general && (cause.match(one).hasMatch() || done.match(one).hasMatch()))))
             continue;
         if (chat && (done.match(one).hasMatch() || ofThis.match(one).hasMatch()))
             continue;
         const QStringList its = Words::stems(one);
         const qsizetype again = std::count_if(its.cbegin(), its.cend(), [&about](const QString &w) { return about.contains(w); });
-        // Said already, by Core.
+        // Said already, by Core, or nothing in itself: "No, it doesn't."
+        if (!chat && its.isEmpty() && !judges.match(one).hasMatch())
+            continue;
         if (!its.isEmpty() && again * 10 >= its.size() * 6)
             continue;
         kept.append(one);
@@ -332,7 +337,7 @@ void Loop::start(const QString &ask, const Talk &talk)
     begin(ask, talk);
     gather(firstLooks(), [this] {
         m_sheet = sheet();
-        if (!putBackHere())
+        if (!putBackHere() && !leftIt() && !whichOfThese())
             this->ask(QStringLiteral("The person says: ") + notCore(m_ask));
     });
 }
@@ -368,6 +373,20 @@ QString Loop::keyOf(const Look &look)
     return parts.join(QLatin1Char(' '));
 }
 
+QStringList Loop::partsNow() const
+{
+    const QStringList parts = Sheet::partsIn(m_ask);
+    // "Is it working now?" is about what they last spoke of.
+    static const QRegularExpression it(QStringLiteral("\\b(it|that|this|they|them)\\b"), Folded), how(QStringLiteral("\\b(work(s|ed|ing)?|fix(ed)?|running|better|mended|help(ed)?|right|back|still)\\b"), Folded);
+    if (!parts.isEmpty() || !it.match(m_ask).hasMatch() || !how.match(m_ask).hasMatch() || !Words::telling(QString(m_ask).remove(how)).isEmpty())
+        return parts;
+    for (auto each = m_talk.all.crbegin(); each != m_talk.all.crend(); ++each) {
+        if (const QStringList last = Sheet::partsIn(each->said + QLatin1Char('\n') + each->heard); !last.isEmpty())
+            return last;
+    }
+    return {};
+}
+
 QList<Loop::Look> Loop::firstLooks() const
 {
     const QStringList can = m_sight->offers();
@@ -393,7 +412,7 @@ QList<Loop::Look> Loop::firstLooks() const
         add("notes_search", arg("words", named));
         add("apps_find", arg("words", named));
     }
-    for (const QString &part : Sheet::partsIn(m_ask))
+    for (const QString &part : partsNow())
         add("fault_look", arg("part", part));
     for (const QString &look : Sheet::looksFor(m_ask))
         add(look.toLatin1().constData());
@@ -460,22 +479,67 @@ Sheet Loop::sheet(bool base) const
     return Sheet(from);
 }
 
+void Loop::answered(const QJsonObject &step)
+{
+    // As the model would have answered it, for its next turn.
+    ask({});
+    m_talk.messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("assistant")}, {QStringLiteral("content"), QString::fromUtf8(QJsonDocument(step).toJson(QJsonDocument::Compact))}});
+}
+
+bool Loop::leftIt()
+{
+    // "Never mind, I'll open it" and "ty" want nothing more. "No" to a question
+    // is an answer.
+    if (replyIn(m_ask) != Reply::Leaves || (!m_talk.all.isEmpty() && m_talk.all.last().heard.endsWith(QLatin1Char('?'))) || m_talk.news == TalkedPast)
+        return false;
+    static const QRegularExpression thanks(QStringLiteral("\\b(thanks|thank you|thx|ty|cheers)\\b"), Folded);
+    const QString back = thanks.match(m_ask).hasMatch() ? QStringLiteral("Anytime.") : QStringLiteral("Okay.");
+    answered({{QStringLiteral("wants"), QStringLiteral("nothing more")}, {QStringLiteral("does"), QStringLiteral("answer")}, {QStringLiteral("adds"), QStringLiteral("friendly words")}, {QStringLiteral("say"), back}});
+    say(QStringLiteral("answered"), {}, back);
+    return true;
+}
+
+bool Loop::whichOfThese()
+{
+    // "Something's off", with nothing that says what: what changed lately, and
+    // whether it is one of those.
+    static const QRegularExpression off(QStringLiteral("\\b(weird|strange|off|odd|different|funny|wrong|acting up|messed up|not right|isn't right|not the same)\\b"), Folded);
+    static const QRegularExpression filler(QStringLiteral("\\b(weird|strange|odd|different|funny|wrong|acting|messed|right|same|some(thing|how)|feel(s|ing)?|seem(s|ed)?|look(s|ing|ed)?|laptop|desktop|pc|machine|know|bit|just|gone|went|been|lately|really|kinda|sort|kind|idk|dunno)\\b"), Folded);
+    const QString said = QString(m_ask).replace(QChar(0x2019), QLatin1Char('\''));
+    if (!off.match(said).hasMatch() || Words::asks(said) || !Words::telling(QString(said).remove(filler)).isEmpty() || m_talk.news == TalkedPast)
+        return false;
+    const QString heard = m_talk.whole();
+    QStringList lines;
+    m_talk.told.clear();
+    for (const Sheet::Fact &fact : std::as_const(m_sheet.facts)) {
+        if (lines.size() < 3 && fact.key.startsWith(QLatin1String("change ")) && !heard.contains(fact.text)) {
+            lines.append(fact.text);
+            m_talk.told.append(fact.key);
+        }
+    }
+    if (lines.isEmpty())
+        return false;
+    answered({{QStringLiteral("wants"), QStringLiteral("to know what is different")}, {QStringLiteral("does"), QStringLiteral("ask")}, {QStringLiteral("question"), QStringLiteral("Could it be one of these, or is it something else?")}});
+    say(QStringLiteral("asked"), lines, lines.size() == 1 ? QStringLiteral("Could it be that, or is it something else?") : QStringLiteral("Could it be one of these, or is it something else?"));
+    return true;
+}
+
 bool Loop::putBackHere()
 {
     // Said to a plan, it is about that plan, and is for the model.
     if (!Words::bareUndo(m_ask) || m_talk.news == TalkedPast)
         return false;
-    const auto answered = [this](const QJsonObject &step) {
-        // As the model would have answered it, for its next turn.
-        ask({});
-        m_talk.messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("assistant")}, {QStringLiteral("content"), QString::fromUtf8(QJsonDocument(step).toJson(QJsonDocument::Compact))}});
-    };
     if (!m_talk.done.isEmpty()) {
-        // The last thing made here, and never one before it instead.
-        const Sheet::Doing *back = m_sheet.doing(QStringLiteral("undo ") + m_talk.done.last().change);
-        answered({{QStringLiteral("wants"), QStringLiteral("what was done here put back")}, {QStringLiteral("does"), back ? QStringLiteral("plan") : QStringLiteral("cannot")}});
-        if (back)
-            work({{back->tool, back->args, {}, {}}}, 0);
+        // All that the last yes made, newest first, and never what one before
+        // it made instead.
+        QList<Step> back;
+        for (auto each = m_talk.done.crbegin(); each != m_talk.done.crend() && each->yes == m_talk.done.last().yes; ++each) {
+            if (const Sheet::Doing *undo = m_sheet.doing(QStringLiteral("undo ") + each->change))
+                back.append({undo->tool, undo->args, {}, {}});
+        }
+        answered({{QStringLiteral("wants"), QStringLiteral("what was done here put back")}, {QStringLiteral("does"), back.isEmpty() ? QStringLiteral("cannot") : QStringLiteral("plan")}});
+        if (!back.isEmpty())
+            work(back, 0);
         else
             say(QStringLiteral("cannot"), {QStringLiteral("The last thing I did here can't be put back from here.")}, {});
         return true;
@@ -517,7 +581,7 @@ void Loop::ask(const QString &says)
     const QString heard = m_turns == 0 && !m_talk.all.isEmpty() ? m_talk.all.last().heard : QString();
     if (!heard.isEmpty() && m_talk.news.isEmpty())
         parts.append(QStringLiteral("(They last heard: %1)").arg(notCore(heard).simplified()));
-    if (const QStringList near = m_turns == 0 ? m_talk.known.near(m_ask, heard, Sheet::partsIn(m_ask)) : QStringList(); !near.isEmpty())
+    if (const QStringList near = m_turns == 0 ? m_talk.known.near(m_ask, heard, partsNow()) : QStringList(); !near.isEmpty())
         parts.append(QStringLiteral("(These share words with what they say, and may be about it or not: %1)").arg(near.join(QStringLiteral(", "))));
     parts.append(std::exchange(m_talk.news, {}));
     if (const QString there = m_turns == 0 ? thereIs() : QString(); !there.isEmpty())
@@ -539,6 +603,29 @@ void Loop::ask(const QString &says)
         if (generation == m_generation)
             took(turn);
     });
+}
+
+QString Loop::factOf(const QJsonValue &number) const
+{
+    const int n = number.toInt();
+    return n > 0 && n <= m_talk.known.facts.size() && m_talk.known.facts.at(n - 1).stands ? m_talk.known.facts.at(n - 1).key : QString();
+}
+
+void Loop::cannot(const QString &limit, const QJsonObject &step)
+{
+    // With the files it is about, where they haven't heard of them: which one
+    // is the older is theirs to act on.
+    QStringList lines{limit};
+    m_talk.told.clear();
+    for (const QJsonValue &value : step.value(QStringLiteral("facts")).toArray()) {
+        const QString key = factOf(value);
+        if (!key.startsWith(QLatin1String("file ")))
+            continue;
+        m_talk.told.append(key);
+        if (const QString text = m_sheet.fact(key)->text; lines.size() < 3 && (m_talk.all.isEmpty() || !m_talk.all.last().heard.contains(text)))
+            lines.append(text);
+    }
+    say(QStringLiteral("cannot"), lines, {});
 }
 
 void Loop::took(const Mind::Turn &turn)
@@ -564,10 +651,7 @@ void Loop::took(const Mind::Turn &turn)
 
     // By number, and only what stands: the schema says so too, and an engine
     // could ignore it.
-    const auto fact = [this](const QJsonValue &value) {
-        const int n = value.toInt();
-        return n > 0 && n <= m_talk.known.facts.size() && m_talk.known.facts.at(n - 1).stands ? m_talk.known.facts.at(n - 1).key : QString();
-    };
+    const auto fact = [this](const QJsonValue &value) { return factOf(value); };
     QStringList facts;
     for (const QJsonValue &value : step.value(QStringLiteral("facts")).toArray()) {
         if (const QString key = fact(value); !key.isEmpty() && !facts.contains(key))
@@ -583,7 +667,7 @@ void Loop::took(const Mind::Turn &turn)
         return;
     }
     if (does == QLatin1String("plan")) {
-        static const QRegularExpression why(QStringLiteral("\\bwhy\\b|\\bcaus|\\breason\\b"), Folded);
+        static const QRegularExpression why(QStringLiteral("\\bwhy\\b|\\bwhat (?:is |was |has |may |might )*(?:caus|made\\b|mak)|\\breason\\b"), Folded);
         // "Could the updates be why?" is answered, not acted on.
         if (!(knows && !facts.isEmpty() && ((asks && !wishes) || why.match(wants).hasMatch()))) {
             plan(step);
@@ -598,7 +682,7 @@ void Loop::took(const Mind::Turn &turn)
     if (does == QLatin1String("cannot")) {
         const QString because = fact(step.value(QStringLiteral("because")));
         const Sheet::Fact *limit = m_sheet.fact(because);
-        say(QStringLiteral("cannot"), {limit ? limit->text : Sheet::NoKnowing}, {});
+        cannot(limit ? limit->text : Sheet::NoKnowing, step);
         return;
     }
     if (does == QLatin1String("ask")) {
@@ -622,26 +706,32 @@ void Loop::took(const Mind::Turn &turn)
     // An answer. Asked about a part of the computer, it has what Core saw of
     // that part, whatever is generally so.
     static const QRegularExpression fails(QStringLiteral("n't\\b|\\b(wont|cant|doesnt|isnt|not|no|nothing|never|stop(s|ped)?|slow|broken|wrong|dead|weird|bad)\\b"), Folded);
+    static const QRegularExpression whoItIs(QStringLiteral("\\bI('m| am)\\b"), Folded);
+    if (facts.isEmpty() && whoItIs.match(step.value(QStringLiteral("say")).toString()).hasMatch() && asks)
+        facts.append(QStringLiteral("core"));
     if (adds != QLatin1String("friendly words") && (facts.isEmpty() || fails.match(QString(m_ask).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch())) {
-        for (const QString &part : Sheet::partsIn(m_ask)) {
+        for (const QString &part : partsNow()) {
             const QString key = QStringLiteral("part ") + part;
-            if (m_sheet.fact(key) && !facts.contains(key) && !m_talk.told.contains(key))
+            if (const Sheet::Fact *it = m_sheet.fact(key); it && !facts.contains(key) && (facts.isEmpty() || m_talk.all.isEmpty() || !m_talk.all.last().heard.contains(it->text)))
                 facts.prepend(key);
         }
     }
     // And not of another part, which they didn't bring up.
-    if (const QStringList parts = Sheet::partsIn(m_ask); !parts.isEmpty() && facts.size() > 1) {
+    if (const QStringList parts = partsNow(); !parts.isEmpty() && facts.size() > 1) {
         facts.removeIf([&parts](const QString &key) {
             const QString of = key == QLatin1String("wifi") ? QStringLiteral("network") : key.startsWith(QLatin1String("part ")) ? key.mid(5) : QString();
             return !of.isEmpty() && !parts.contains(of);
         });
     }
-    // A list of files adds nothing to a sentence that has named them.
+    // A sentence that is all in those before it adds nothing, nor does a list
+    // of files to one that has named them.
     static const QRegularExpression names(QStringLiteral("[\\w-]+\\.[a-z0-9]{2,5}\\b"), Folded);
     QString before;
     facts.removeIf([this, &before](const QString &key) {
         const QString text = m_sheet.fact(key)->text;
-        bool more = !key.startsWith(QLatin1String("kind ")) && key != QLatin1String("of those");
+        const QStringList its = Words::stems(text), has = Words::stems(before);
+        bool more = !key.startsWith(QLatin1String("kind ")) && key != QLatin1String("of those")
+            && (before.isEmpty() || std::count_if(its.cbegin(), its.cend(), [&has](const QString &w) { return has.contains(w); }) * 4 < its.size() * 3 || !within(text, before, QStringLiteral("(\\d+(?:[.:]\\d+)*)")));
         for (auto it = names.globalMatch(text); it.hasNext() && !more;)
             more = !before.contains(it.next().captured());
         before += text;
@@ -654,12 +744,21 @@ void Loop::took(const Mind::Turn &turn)
     // "did I" ask for no reason.
     static const QRegularExpression noWhy(QStringLiteral("\\A(?!.*\\b(why|how come|becau|bc\\b|cos\\b|caus|reason))((did|do|does|is|are|was|were|has|have|had|can|when|where|who|which|how (many|much|old|long|big))\\b|what (is|are|was|were|do|does|did)\\b.*\\b(do|doing|for|mean)\\b)"), Folded);
     QString own;
-    if (adds == QLatin1String("a guess") && !noWhy.match(m_ask.trimmed()).hasMatch()) {
-        const QString reason = fact(step.value(QStringLiteral("reason")));
-        if (!reason.isEmpty() && Sheet::mayBeWhy(*m_sheet.fact(reason))) {
-            facts.removeAll(reason);
-            facts.append(reason);
-            own = m_sheet.fact(reason)->text.contains(QLatin1String(" That is why ")) ? QString() : QStringLiteral("My guess is that's the reason.");
+    bool guessed = false;
+    if (adds == QLatin1String("a guess")) {
+        if (const QString reason = fact(step.value(QStringLiteral("reason"))); !reason.isEmpty() && !Sheet::isLimit(reason)) {
+            const Sheet::Fact &it = *m_sheet.fact(reason);
+            // What it takes for the reason is told, and called one only where it
+            // could be, and where they asked for one.
+            const bool guess = Sheet::mayBeWhy(it) && !noWhy.match(m_ask.trimmed()).hasMatch();
+            if (guess || facts.isEmpty()) {
+                facts.removeAll(reason);
+                facts.append(reason);
+            }
+            guessed = guess;
+            if (guess)
+                facts.removeIf(&Sheet::isLimit);
+            own = !guess || it.text.contains(QLatin1String(" That is why ")) ? QString() : QStringLiteral("My guess is that's the reason.");
         }
     }
     QStringList lines;
@@ -667,12 +766,26 @@ void Loop::took(const Mind::Turn &turn)
         lines.append(m_sheet.fact(key)->text);
     if (own.isEmpty())
         own = itsOwn(step.value(QStringLiteral("say")).toString(), adds, lines.join(QLatin1Char('\n')), m_talk.whole(3) + QLatin1Char('\n') + m_ask);
-    // What they were just told isn't said over again.
-    const auto toldNow = [this](const QString &key) { return m_talk.told.contains(key); };
-    if (adds != QLatin1String("a guess") && std::any_of(facts.cbegin(), facts.cend(), toldNow)) {
-        QStringList fresh = facts;
-        fresh.removeIf(toldNow);
-        if (fresh.isEmpty() && own.isEmpty() && !m_lookedAgain) {
+    // What it made of a change in words that can't stand, kept to what it meant.
+    static const QRegularExpression maybe(QStringLiteral("\\b(could (?:have|be)|might|may|probably|likely|perhaps|caus\\w*|because|why|reason)\\b"), Folded);
+    if (own.isEmpty() && !facts.isEmpty() && facts.first().startsWith(QLatin1String("change ")) && maybe.match(step.value(QStringLiteral("say")).toString()).hasMatch())
+        own = QStringLiteral("That could be why.");
+    // What they heard in the last few answers isn't said over again, unless it
+    // is all there is and they ask once more.
+    if (!guessed) {
+        const auto unheard = [this, &facts](qsizetype back) {
+            QStringList left = facts;
+            left.removeIf([&](const QString &key) {
+                const QString &text = m_sheet.fact(key)->text;
+                return std::any_of(m_talk.all.cend() - std::min(back, m_talk.all.size()), m_talk.all.cend(), [&text](const Talk::Exchange &each) { return each.heard.contains(text); });
+            });
+            return left;
+        };
+        QStringList fresh = unheard(3);
+        // The one that answers was heard, and the others are only near it.
+        if (!facts.isEmpty() && own.isEmpty() && !fresh.contains(facts.first()))
+            fresh = m_lookedAgain ? facts.mid(0, 1) : QStringList();
+        if (fresh.isEmpty() && !facts.isEmpty() && own.isEmpty() && !m_lookedAgain) {
             m_lookedAgain = true;
             ask(QStringLiteral("(They have just heard that. Answer what they say now with something else: another sentence, one that says you can't, a plan, or a thought of your own.)"));
             return;
@@ -682,6 +795,23 @@ void Loop::took(const Mind::Turn &turn)
             for (const QString &key : std::as_const(fresh))
                 lines.append(m_sheet.fact(key)->text);
         }
+    }
+    // "I can only see its name" is a limit, and Core has the words for those.
+    static const QRegularExpression unable(QStringLiteral("\\b(I|you) (can't|cannot|can only|do not|don't|am not able)\\b"), Folded);
+    if (const QString it = step.value(QStringLiteral("say")).toString().replace(QChar(0x2019), QLatin1Char('\'')); own.isEmpty() && (!lines.isEmpty() || m_lookedAgain) && unable.match(it).hasMatch()) {
+        const QStringList its = Words::stems(it);
+        qsizetype most = 1;
+        QString nearest;
+        for (const Sheet::Fact &each : std::as_const(m_sheet.facts)) {
+            const QStringList has = Sheet::isLimit(each.key) ? Words::stems(each.text) : QStringList();
+            const qsizetype both = std::count_if(its.cbegin(), its.cend(), [&has](const QString &w) { return has.contains(w); });
+            if (both > most && !lines.contains(each.text)) {
+                most = both;
+                nearest = each.text;
+            }
+        }
+        if (!nearest.isEmpty() && std::none_of(facts.cbegin(), facts.cend(), &Sheet::isLimit))
+            lines.append(nearest);
     }
     if (lines.isEmpty() && own.isEmpty()) {
         if (!m_lookedAgain && adds != QLatin1String("friendly words")) {
@@ -837,7 +967,7 @@ void Loop::plan(const QJsonObject &step)
         const QString fit = value.toString();
         if (fit == MoveFiles) {
             if (const QString no = notAMove(step.value(QStringLiteral("wants")).toString() + QLatin1Char(' ') + m_ask); !no.isEmpty()) {
-                say(QStringLiteral("cannot"), {no}, {});
+                cannot(no, step);
                 return;
             }
             const QList<Step> moves = movesOf(step.value(QStringLiteral("moves")).toArray());
@@ -864,6 +994,31 @@ void Loop::plan(const QJsonObject &step)
             say(QStringLiteral("asked"), {}, question);
             return;
         }
+    }
+    // "Give me all it's got, I'm about to play" is about speed, and not about
+    // the colours too: where their words call for some of these, one of another
+    // kind that no word of theirs is about isn't joined to them.
+    if (steps.size() > 1) {
+        // What they answer to a question goes with what they had asked.
+        const bool answers = !m_talk.all.isEmpty() && m_talk.all.last().heard.endsWith(QLatin1Char('?'));
+        const QStringList mine = Words::stems(answers ? m_talk.all.last().said + QLatin1Char(' ') + m_ask : m_ask);
+        const auto kind = [](const Step &each) { return each.tool + QLatin1Char(' ') + each.args.value(QStringLiteral("area")).toString(); };
+        const auto called = [&](const Step &each) {
+            for (const Sheet::Doing &doing : std::as_const(m_sheet.doings)) {
+                if (doing.tool != each.tool || doing.args != each.args)
+                    continue;
+                const QStringList its = Words::stems(doing.text + QLatin1Char(' ') + doing.use);
+                return std::any_of(mine.cbegin(), mine.cend(), [&its](const QString &w) { return its.contains(w); });
+            }
+            // One in words of the model's own: a move, a note, an app to get.
+            return true;
+        };
+        QStringList kinds;
+        for (const Step &each : std::as_const(steps))
+            if (called(each))
+                kinds.append(kind(each));
+        if (!kinds.isEmpty())
+            steps.removeIf([&](const Step &each) { return !kinds.contains(kind(each)); });
     }
     // One value for one setting, the first it named; a setting is either put
     // back or changed; and one repair, with a look at whether it helped before
@@ -970,7 +1125,7 @@ void Loop::answer(bool yes, const QList<Made> &made)
             m_talk.putBack.append(step.args.value(QStringLiteral("id")).toString());
         // A window that was opened is nothing done.
         if (step.tool != QLatin1String("helper_open") && step.tool != QLatin1String("layouts_open"))
-            m_talk.done.append({inWords(step), step.tool == QLatin1String("history_put_back") ? QString() : went.change});
+            m_talk.done.append({inWords(step), step.tool == QLatin1String("history_put_back") ? QString() : went.change, m_talk.all.size()});
     }
     // What was wrong may not be any more.
     if (yes)

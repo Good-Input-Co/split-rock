@@ -36,6 +36,8 @@ public:
     struct Done {
         QString words;
         QString change;
+        // The yes it was made on: those of one yes are one thing to a person.
+        qsizetype yes = 0;
     };
     struct From {
         // Each look's answer, by its tool and what it was at: "files_list Downloads".

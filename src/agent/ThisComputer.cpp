@@ -487,6 +487,11 @@ Eyes::Back Eyes::otherWay(const QString &title)
         const QString to = m.captured(2) == QLatin1String("on") ? QStringLiteral("off") : QStringLiteral("on");
         return {QStringLiteral("%1 turned back %2").arg(m.captured(1), to), QStringLiteral("%1 is back %2.").arg(m.captured(1), to)};
     }
+    static const QRegularExpression keys(QStringLiteral("\\AKeyboard shortcut: (\\S+), from (.+) to nothing\\z"));
+    if (const auto m = keys.match(title); m.hasMatch()) {
+        const QString both = Words::keys(m.captured(1)), app = m.captured(2) == QLatin1String("Dolphin") ? QStringLiteral("Files") : m.captured(2);
+        return {QStringLiteral("Have %1 open %2 again").arg(both, app), QStringLiteral("%1 opens %2 again.").arg(capital(both), app)};
+    }
     // "Built-in screen: scale 175% to 200%", with what it is ahead of the two.
     static const QRegularExpression values(QStringLiteral("\\A([^:]+: )((?:\\p{Ll}+ )*)(\\S.*?) to (\\S.*)\\z"));
     if (const auto m = values.match(title); m.hasMatch()) {

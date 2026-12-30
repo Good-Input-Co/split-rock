@@ -117,6 +117,17 @@ private:
     Sheet sheet(bool base = false) const;
     // "Put it back", with nothing said of what: what was done here, or a
     // question. False where the talk was of something else that can go back.
+    // The fact with that number, by its key, where it still stands.
+    QString factOf(const QJsonValue &number) const;
+    void cannot(const QString &limit, const QJsonObject &step);
+    // Core's own answer, set down as if the model had given it.
+    void answered(const QJsonObject &step);
+    // They want nothing more: Core says so, and asks no model.
+    bool leftIt();
+    // The parts of the computer they speak of: "sound", "printing".
+    QStringList partsNow() const;
+    // Something is off, and they can't say what: what changed, and a question.
+    bool whichOfThese();
     bool putBackHere();
     // One turn of the model, after says.
     void ask(const QString &says);

@@ -64,6 +64,8 @@ class Pretend : public agent::Sight, public agent::Hands
 public:
     QStringList made, back;
     QString fails;
+    // How long a step takes.
+    int takes = 0;
     // The program is cut off just after this step is made.
     QString cut;
     std::function<void()> gone;
@@ -127,6 +129,13 @@ public:
         made.append(step.words);
         if (!cut.isEmpty() && step.words.startsWith(cut)) {
             QTimer::singleShot(0, gone);
+            return;
+        }
+        if (takes > 0) {
+            QTimer::singleShot(std::exchange(takes, 0), [this, step, mark, done] {
+                made.removeLast();
+                make(step, {}, mark, done);
+            });
             return;
         }
         if (!fails.isEmpty() && step.words.startsWith(fails))
@@ -359,7 +368,7 @@ private Q_SLOTS:
     {
         Desk d;
         d.engine.turns = {asks(QStringLiteral("Just the PDFs, or all of it?"), {QStringLiteral("Downloads has")})};
-        d.type(QStringLiteral("Sort out my downloads"));
+        d.type(QStringLiteral("Sort out my downloads, and make the pointer bigger"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QVERIFY(d.words().contains(QStringLiteral("One question first")));
         QVERIFY(d.words().contains(QStringLiteral("Just the PDFs, or all of it?")));
@@ -367,7 +376,7 @@ private Q_SLOTS:
         d.engine.turns = {moves({move("*.pdf", "Downloads", "Documents/Papers")}, {Bigger})};
         d.type(QStringLiteral("just the PDFs"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
-        QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads")));
+        QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads, and make the pointer bigger")));
         d.shoot(QStringLiteral("talk-2-plan"));
         d.engine.turns = {moves({move("*.pdf", "Downloads", "Documents/Papers")})};
         d.type(QStringLiteral("leave the pointer as it is"));
@@ -383,7 +392,7 @@ private Q_SLOTS:
         d.engine.turns = {chats(QStringLiteral("Anytime."))};
         d.type(QStringLiteral("thanks"));
         QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("ended") && d.words().contains(QStringLiteral("Anytime.")), 5000);
-        QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads")));
+        QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads, and make the pointer bigger")));
         d.shoot(QStringLiteral("talk-5-thanks"));
     }
 
@@ -504,6 +513,7 @@ private Q_SLOTS:
         Desk d;
         QSignalSpy waiting(d.agent.get(), &agent::Agent::waiting);
         d.engine.turns = {plans({Dark})};
+        d.computer.takes = 300;
         d.type(QStringLiteral("dark mode"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.job->kept());

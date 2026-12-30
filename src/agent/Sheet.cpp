@@ -50,6 +50,14 @@ QString joined(const QStringList &all)
     return all.mid(0, all.size() - 1).join(QStringLiteral(", ")) + QStringLiteral(" and ") + all.last();
 }
 
+// A name found on the computer can't end its line and begin one of its own, nor
+// speak as Core.
+QString oneLine(QString text)
+{
+    static const QRegularExpression breaks(QStringLiteral("[\\p{Cc}\\p{Cf}\\x{2028}\\x{2029}]+"), QRegularExpression::UseUnicodePropertiesOption);
+    return notCore(text.replace(breaks, QStringLiteral(" ")));
+}
+
 QString lowered(QString text)
 {
     // The days keep their capital, but for these two.
@@ -200,8 +208,8 @@ const QString Sheet::NoKnowing = QStringLiteral("I don't know that, and nothing 
 
 bool Sheet::mayBeWhy(const Fact &fact)
 {
-    static const QStringList never{QStringLiteral("core"), QStringLiteral("does"), QStringLiteral("today"), QStringLiteral("computer"), QStringLiteral("processor"), QStringLiteral("system"), QStringLiteral("came"), QStringLiteral("went")};
-    return !isLimit(fact.key) && !never.contains(fact.key) && (!fact.key.startsWith(QLatin1String("part ")) || fact.text.contains(QLatin1String(" That is why ")));
+    static const QRegularExpression may(QStringLiteral("\\A(change .*|drive|filling|battery|power|colours|pointer size|pointer theme|opens|health|uptime)\\z"));
+    return may.match(fact.key).hasMatch() || (fact.key.startsWith(QLatin1String("part ")) && fact.text.contains(QLatin1String(" That is why ")));
 }
 
 QStringList Sheet::partsIn(const QString &words)
@@ -243,13 +251,13 @@ const Sheet::Doing *Sheet::doing(const QString &key) const
 void Sheet::add(const QString &key, const QString &text)
 {
     if (!text.isEmpty() && !fact(key))
-        facts.append({key, m_head, text});
+        facts.append({key, m_head, oneLine(text)});
 }
 
 void Sheet::can(const QString &key, const QString &text, const QString &use, const QString &tool, const QVariantMap &args)
 {
     if (!doing(key))
-        doings.append({key, text, use, tool, args});
+        doings.append({key, oneLine(text), oneLine(use), tool, args});
 }
 
 Sheet::Sheet(const From &from)
@@ -335,8 +343,8 @@ void Sheet::now(const From &from)
             named.append((str(value.toObject(), "name") + QLatin1Char(' ') + str(value.toObject(), "to")).trimmed());
     }
     if (!waiting.isEmpty())
-        add(QStringLiteral("updates"), (waiting == QLatin1String("1") ? QStringLiteral("One update is waiting") : QStringLiteral("%1 updates are waiting").arg(waiting))
-                                           + (named.isEmpty() ? QString() : (named.size() < waiting.toInt() ? QStringLiteral(", among them ") : QStringLiteral(": ")) + joined(named)) + QLatin1Char('.'));
+        add(QStringLiteral("updates"), (waiting == QLatin1String("1") ? QStringLiteral("One update is waiting, not installed yet") : QStringLiteral("%1 updates are waiting, not installed yet").arg(waiting))
+                                           + (named.isEmpty() ? QString() : (named.size() < waiting.toInt() ? QStringLiteral(". Among them: ") : QStringLiteral(": ")) + joined(named)) + QLatin1Char('.'));
     else if (!each("updates").isEmpty())
         add(QStringLiteral("updates"), QStringLiteral("Updates: %1.").arg(lowered(each("updates"))));
 
@@ -565,6 +573,8 @@ void Sheet::lately(const From &from)
         const bool back = from.putBack.contains(done.change) && !done.change.isEmpty();
         add(QStringLiteral("done %1").arg(i), QStringLiteral("Done here, with your yes: %1.%2").arg(lowered(done.words), back ? QStringLiteral(" That has been put back since.") : QString()));
         mine.append(done.change);
+        if (done.words.startsWith(QLatin1String("Move")))
+            add(QStringLiteral("moving"), QStringLiteral("Moving a file changes where it is, and nothing in it."));
         if (!done.change.isEmpty() && !back)
             can(QStringLiteral("undo ") + done.change, QStringLiteral("Put back what was done here: %1").arg(lowered(done.words)), QStringLiteral("they want that undone"), QStringLiteral("history_put_back"),
                 {{QStringLiteral("id"), done.change}});
@@ -756,8 +766,8 @@ void Sheet::apps(const From &from)
         if (name.isEmpty())
             return;
         const bool here = one.value(QStringLiteral("installed")).toBool();
-        add(QStringLiteral("app ") + name, QStringLiteral("%1 %2 installed.%3").arg(name, here ? QStringLiteral("is") : QStringLiteral("isn't"),
-                                               about.isEmpty() ? QString() : here ? QStringLiteral(" It is for this: %1.").arg(about) : QStringLiteral(" It is for this: %1. You can get it in Install an app.").arg(about)));
+        const QString what = about.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, about);
+        add(QStringLiteral("app ") + name, here ? QStringLiteral("%1 is installed.").arg(what) : QStringLiteral("%1 isn't installed. You can get it in Install an app.").arg(what));
         can(QStringLiteral("app ") + name, here ? QStringLiteral("Open Remove an app, for %1").arg(name) : QStringLiteral("Open Install an app, for %1").arg(name),
             here ? QStringLiteral("they want it gone") : QStringLiteral("they want it, or want it back"), QStringLiteral("helper_open"),
             {{QStringLiteral("helper"), here ? QStringLiteral("uninstall") : QStringLiteral("install")}, {QStringLiteral("about"), name}});
