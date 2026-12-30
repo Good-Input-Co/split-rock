@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "agent/Words.h"
 
+#include <QLocale>
 #include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <utility>
 
@@ -92,6 +94,39 @@ bool bareUndo(const QString &text)
     return back.match(said).hasMatch() && telling(QString(said).replace(filler, QStringLiteral(" "))).isEmpty();
 }
 
+bool dislikes(const QString &text)
+{
+    static const QRegularExpression no(QStringLiteral("\\A\\W*(?:(?:hm+|oh|um+|eh|ew|ugh|actually|wait|well|ok|okay|yeah)\\W+)*(?:no|nope|nah|(?:i )?(?:don't|do not|didn't) (?:really )?(?:like|want|love) (?:it|that|this)|(?:i )?hate (?:it|that|this)|not like (?:that|this))(?:\\W+(?:i )?(?:don't|do not) (?:like|want) (?:it|that|this))?\\W*\\z"), Folded);
+    return no.match(plain(text)).hasMatch();
+}
+
+QString worked(const QString &text)
+{
+    static const QString n = QStringLiteral("\\$?(\\d{1,9}(?:\\.\\d{1,4})?)");
+    static const QString lead = QStringLiteral("\\A\\W*(?:(?:ok|okay|and|so|hey|quick(?: question)?)\\W+)*(?:(?:what's|whats|what is|what are|how much is|calculate|work out)\\s+)?");
+    static const QRegularExpression part(lead + n + QStringLiteral("\\s*(?:%|percent)\\s*of\\s*") + n + QStringLiteral("\\W*\\z"), Folded);
+    static const QRegularExpression two(lead + n + QStringLiteral("\\s*(\\+|-|\\*|x|/|\u00d7|\u00f7|plus|minus|times|multiplied by|divided by|over)\\s*") + n + QStringLiteral("\\W*\\z"), Folded);
+    const auto shown = [](double value) { return QLocale::c().toString(value, 'f', value == std::floor(value) ? 0 : 2).remove(QLatin1Char(',')); };
+    const QString said = plain(text).trimmed();
+    if (const auto m = part.match(said); m.hasMatch())
+        return QStringLiteral("%1% of %2 is %3.").arg(m.captured(1), m.captured(2), shown(m.captured(1).toDouble() * m.captured(2).toDouble() / 100));
+    const auto m = two.match(said);
+    if (!m.hasMatch())
+        return {};
+    const double a = m.captured(1).toDouble(), b = m.captured(3).toDouble();
+    const QString by = m.captured(2).toLower();
+    if (by == QLatin1String("+") || by == QLatin1String("plus"))
+        return QStringLiteral("%1 plus %2 is %3.").arg(m.captured(1), m.captured(3), shown(a + b));
+    if (by == QLatin1String("-") || by == QLatin1String("minus"))
+        return QStringLiteral("%1 minus %2 is %3.").arg(m.captured(1), m.captured(3), shown(a - b));
+    if (by == QLatin1String("*") || by == QLatin1String("x") || by == QStringLiteral("\u00d7") || by == QLatin1String("times") || by == QLatin1String("multiplied by"))
+        return QStringLiteral("%1 times %2 is %3.").arg(m.captured(1), m.captured(3), shown(a * b));
+    if (b == 0)
+        return QStringLiteral("Nothing can be divided by zero.");
+    const double shares = a / b;
+    return QStringLiteral("%1 divided by %2 is %3%4.").arg(m.captured(1), m.captured(3), std::abs(shares - std::round(shares * 100) / 100) > 1e-9 ? QStringLiteral("about ") : QString(), shown(shares));
+}
+
 bool oneSlip(const QString &a, const QString &b)
 {
     const qsizetype may = std::min(a.size(), b.size()) >= 8 ? 2 : 1;
@@ -116,7 +151,7 @@ bool asks(const QString &text)
 
 bool wishes(const QString &text)
 {
-    static const QRegularExpression first(QStringLiteral("\\A\\W*(?:(?:and|so|but|ok|okay|hm+|oh|well)\\W+)*(?:can|could|will|would) (?:you|we|i|it|the|this|that|my|these|those)\\b|\\bwhat (?:do|should|can|could) (?:i|we) do\\b(?! (?:with|if|when))"), Folded);
+    static const QRegularExpression first(QStringLiteral("\\A\\W*(?:(?:and|so|but|ok|okay|hm+|oh|well)\\W+)*(?:can|could|will|would) (?:you|we|i|it|the|this|that|my|these|those)\\b|\\bwhat (?:do|should|can|could) (?:i|we) do\\b(?! (?:with|if|when))|\\A\\W*(?:(?:got|have you got|is there|any chance of) )?(?:some|any)thing (?:to|for|that)\\b"), Folded);
     return first.match(plain(text)).hasMatch();
 }
 

@@ -63,7 +63,7 @@ public:
     QString atSignIn(const QString &startup) const { return m_called.value(startup, startup); }
 
     // What Core can't do, which are facts too.
-    static const QString NoDeleting, NoCopying, NoKnowing;
+    static const QString NoDeleting, NoCopying, NotFromHere, NoKnowing;
     static bool isLimit(const QString &key) { return key.startsWith(QLatin1String("not ")); }
     // Something that changed, or is off: what could be the reason for
     // something else.

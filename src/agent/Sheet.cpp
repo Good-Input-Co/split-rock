@@ -204,6 +204,7 @@ const QJsonArray listOf(const QJsonValue &value) { return value.isString() ? QJs
 
 const QString Sheet::NoDeleting = QStringLiteral("I can't delete anything. You can, in Files.");
 const QString Sheet::NoCopying = QStringLiteral("I can't copy or rename a file. I can only move it.");
+const QString Sheet::NotFromHere = QStringLiteral("That isn't something I can do from here.");
 const QString Sheet::NoKnowing = QStringLiteral("I don't know that, and nothing on this computer tells me.");
 
 bool Sheet::mayBeWhy(const Fact &fact)
@@ -272,9 +273,9 @@ Sheet::Sheet(const From &from)
     int n = 0;
     for (const QString &limit : {NoDeleting, QStringLiteral("Deleting can't be undone, so I leave that to you. That is why I can't."), NoCopying, QStringLiteral("I can't see what's inside a file or a picture, only its name, size and date. Your notes I can read."),
                                  QStringLiteral("I can't open or close a single file or app, or play anything. I can open one of your layouts."),
-                                 QStringLiteral("I can't set an alarm or a reminder. I can save a note."),
+                                 QStringLiteral("I can't set an alarm or a reminder. I can save a note."), QStringLiteral("I can't install one update by itself. They go in together, from Check for updates."),
                                  QStringLiteral("I can't look things up on the internet, or see inside an app or a website."), QStringLiteral("I can't see or show your passwords."),
-                                 QStringLiteral("I can see when something changed, but not who or what did it, or why."), QStringLiteral("I can't see how old this computer is, or what it cost."), QStringLiteral("I can't see when a note was written down, recently or long ago."), QStringLiteral("That isn't something I can do from here."), NoKnowing})
+                                 QStringLiteral("I can see when something changed, but not who or what did it, or why."), QStringLiteral("I can't see how old this computer is, or what it cost."), QStringLiteral("I can't see when a note was written down, recently or long ago."), NotFromHere, NoKnowing})
         add(QStringLiteral("not %1").arg(++n), limit);
 }
 
@@ -344,7 +345,7 @@ void Sheet::now(const From &from)
     }
     if (!waiting.isEmpty())
         add(QStringLiteral("updates"), (waiting == QLatin1String("1") ? QStringLiteral("One update is waiting, not installed yet") : QStringLiteral("%1 updates are waiting, not installed yet").arg(waiting))
-                                           + (named.isEmpty() ? QString() : (named.size() < waiting.toInt() ? QStringLiteral(". Among them: ") : QStringLiteral(": ")) + joined(named)) + QLatin1Char('.'));
+                                           + (named.isEmpty() ? QString() : (named.size() < waiting.toInt() ? QStringLiteral(". Among the new versions: ") : QStringLiteral(": ")) + joined(named)) + QLatin1Char('.'));
     else if (!each("updates").isEmpty())
         add(QStringLiteral("updates"), QStringLiteral("Updates: %1.").arg(lowered(each("updates"))));
 
@@ -590,6 +591,14 @@ void Sheet::lately(const From &from)
             (m.captured(2) == QLatin1String("installed") ? came : went).append(m.captured(1));
         if (mine.contains(id) || ++listed > MostChanges)
             continue;
+        // "Which version do I have" is what was put in last, and not what waits.
+        static const QRegularExpression asked(QStringLiteral("\\bversions?\\b"), Folded), numbered(QStringLiteral("([a-z][\\w.+-]*) (\\d+(?:\\.\\w+)+)"));
+        if (!from.said.isEmpty() && asked.match(from.said.last()).hasMatch() && !what.contains(QLatin1String(" removed"))) {
+            for (auto it = numbered.globalMatch(what); it.hasNext();) {
+                const auto m = it.next();
+                add(QStringLiteral("version ") + m.captured(1), QStringLiteral("%1 is at version %2 here.").arg(capital(m.captured(1)), m.captured(2)));
+            }
+        }
         const bool back = from.putBack.contains(id);
         add(QStringLiteral("change ") + id, QStringLiteral("%1, %2.%3").arg(when, what, back ? QStringLiteral(" That has been put back since.") : QString()));
         if (change.value(QStringLiteral("can put back")).toBool() && !back)
@@ -734,6 +743,17 @@ void Sheet::notes(const From &from)
 {
     m_head = QStringLiteral("NOTES");
     const QDate day = today(from);
+    // "What day is that", of a Tuesday that was just named: the next one.
+    static const QRegularExpression which(QStringLiteral("\\b(what|which) (day|date)\\b|\\bhow (long|many days)\\b|\\bwhen\\b"), Folded);
+    if (!from.said.isEmpty() && which.match(from.said.last()).hasMatch()) {
+        const QString named = from.said.mid(std::max<qsizetype>(0, from.said.size() - 3)).join(QLatin1Char('\n'));
+        for (int i = 1; i <= 7; ++i) {
+            const QDate then = day.addDays(i);
+            const QString name = QLocale::c().dayName(then.dayOfWeek());
+            if (named.contains(name, Qt::CaseInsensitive))
+                add(QStringLiteral("until %1").arg(then.toString(Qt::ISODate)), QStringLiteral("The next %1 is %2, %3.").arg(name, QLocale::c().toString(then, QStringLiteral("d MMMM")), i == 1 ? QStringLiteral("tomorrow") : QStringLiteral("in %1").arg(counted(i, QStringLiteral("day")))));
+        }
+    }
     const QString look = QStringLiteral("notes_read ");
     for (auto it = from.looks.lowerBound(look); it != from.looks.cend() && it.key().startsWith(look); ++it) {
         const QJsonObject note = it.value().toObject();

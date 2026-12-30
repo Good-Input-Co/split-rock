@@ -1317,7 +1317,7 @@ private Q_SLOTS:
 
     void somethingIsOff()
     {
-        for (const char *asked : {"Something's different", "my laptop's been weird since yesterday", "idk it just feels off"}) {
+        for (const char *asked : {"Something's different", "my laptop's been weird since yesterday", "idk it just feels off", "something is off"}) {
             Table t({chats(QStringLiteral("Hm."))});
             t.computer.open();
             t.job.start(1, QLatin1String(asked));
@@ -1330,7 +1330,7 @@ private Q_SLOTS:
             QTRY_COMPARE(t.ends, 2);
             QCOMPARE(t.model.heard.size(), 1);
         }
-        for (const char *asked : {"What's different?", "turn it off", "the screen looks weird", "my wifi is off"}) {
+        for (const char *asked : {"What's different?", "turn it off", "the screen looks weird", "my wifi is off", "its off now"}) {
             Table t({chats(QStringLiteral("Hm."))});
             t.computer.open();
             t.job.start(1, QLatin1String(asked));
@@ -1423,6 +1423,54 @@ private Q_SLOTS:
         QCOMPARE(t.text(), QStringLiteral("Today at 8:12 AM, 31 apps and parts were updated, among them linux 7.1.3, mesa 26.3.1. If it began after that, they could be why."));
     }
 
+    void worksOutASum()
+    {
+        QCOMPARE(Words::worked(QStringLiteral("what's 15% of 80")), QStringLiteral("15% of 80 is 12."));
+        QCOMPARE(Words::worked(QStringLiteral("What is 7 / 2?")), QStringLiteral("7 divided by 2 is 3.50."));
+        QCOMPARE(Words::worked(QStringLiteral("10 / 3")), QStringLiteral("10 divided by 3 is about 3.33."));
+        QCOMPARE(Words::worked(QStringLiteral("12 times 12")), QStringLiteral("12 times 12 is 144."));
+        for (const char *no : {"what's 15% of my drive", "is it 80", "the 8-9 meeting", "what's 9 times the size"})
+            QVERIFY2(Words::worked(QLatin1String(no)).isEmpty(), no);
+        Table t({});
+        t.computer.open();
+        t.job.start(1, QStringLiteral("what's 15% of 80"));
+        QVERIFY(t.ended());
+        QCOMPARE(t.text(), QStringLiteral("15% of 80 is 12."));
+        QCOMPARE(t.model.heard.size(), 0);
+    }
+
+    // What it says they want names the apps, and the numbers it picked are held
+    // to that.
+    void keepsTheOneTheyKeep()
+    {
+        const auto picked = [](const char *asked, const QString &wants) {
+            QJsonObject step = plans({QStringLiteral("Stop Nextcloud"), QStringLiteral("Stop Spotify")});
+            step.insert(QStringLiteral("wants"), wants);
+            Table t({step});
+            t.computer.open();
+            t.computer.here.append(QStringLiteral("startup"));
+            const auto app = [](const char *is) { return QJsonObject{{QStringLiteral("now"), QStringLiteral("on")}, {QStringLiteral("is"), QLatin1String(is)}}; };
+            t.computer.seen.insert(QStringLiteral("settings_look startup"), QJsonObject{{QStringLiteral("nextcloud"), app("Nextcloud desktop sync")}, {QStringLiteral("spotify"), app("Spotify")}, {QStringLiteral("steam"), app("Steam")}});
+            t.job.start(1, QLatin1String(asked));
+            (void)QTest::qWaitFor([&t] { return t.plans + t.ends > 0; }, 5000);
+            QStringList off;
+            for (const QVariantMap &one : std::as_const(t.computer.asked))
+                off.append(one.value(QStringLiteral("name")).toString());
+            return off.join(QLatin1Char(' '));
+        };
+        QCOMPARE(picked("only keep nextcloud", QStringLiteral("to stop Spotify and Steam from opening at sign-in, while keeping Nextcloud")), QStringLiteral("spotify steam"));
+        QCOMPARE(picked("don't keep nextcloud and spotify", QStringLiteral("Nextcloud and Spotify to stop opening")), QStringLiteral("nextcloud spotify"));
+    }
+
+    // "Hmm, no" right after a change is for that change.
+    void takesBackWhatTheyDislike()
+    {
+        QVERIFY(Words::dislikes(QStringLiteral("hmm no")));
+        QVERIFY(Words::dislikes(QStringLiteral("I don't like it")));
+        QVERIFY(!Words::dislikes(QStringLiteral("no more spotify")));
+        QVERIFY(!Words::dislikes(QStringLiteral("no thanks")));
+    }
+
     void saysWhereAFileIsThatItCannotRead()
     {
         const QJsonObject own = answers({}, "general knowledge", QStringLiteral("I can't read inside files or notes, only their names and dates."));
@@ -1483,7 +1531,7 @@ private Q_SLOTS:
                       {QStringLiteral("files_list Pictures"), QJsonObject{{QStringLiteral("folder"), QStringLiteral("Pictures")}, {QStringLiteral("how many"), 5210}, {QStringLiteral("all the files together"), QStringLiteral("31.0 GB")},
                                                                           {QStringLiteral("files"), QJsonObject{{QStringLiteral("a.jpg"), QStringLiteral("2.2 MB, 1 May 2026")}, {QStringLiteral("b.jpg"), QStringLiteral("2.2 MB, 1 May 2026")}}}}}};
         const Sheet sheet(from);
-        QCOMPARE(sheet.fact(QStringLiteral("updates"))->text, QStringLiteral("12 updates are waiting, not installed yet. Among them: Firefox."));
+        QCOMPARE(sheet.fact(QStringLiteral("updates"))->text, QStringLiteral("12 updates are waiting, not installed yet. Among the new versions: Firefox."));
         QCOMPARE(sheet.fact(QStringLiteral("drive"))->text, QStringLiteral("The drive has 1.1 GB free of 1.9 GB. It is 42% full."));
         QCOMPARE(sheet.fact(QStringLiteral("folder Pictures"))->text, QStringLiteral("Pictures has 5210 files, 31.0 GB in all."));
         QVERIFY(!sheet.fact(QStringLiteral("biggest Pictures")));

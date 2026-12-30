@@ -26,6 +26,10 @@ QStringList joinedToo(const QString &text);
 QStringList stems(const QString &text);
 // "Put it back", with nothing in it that says what.
 bool bareUndo(const QString &text);
+// "Hmm, no" and "I don't like it", said of what was just done, and nothing else.
+bool dislikes(const QString &text);
+// "What's 15% of 80": the sum with its answer, or empty.
+QString worked(const QString &text);
 // The same word but for a letter or two, in one that is long enough to tell.
 bool oneSlip(const QString &a, const QString &b);
 // A question by its first word or its last mark.

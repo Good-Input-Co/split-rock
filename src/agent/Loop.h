@@ -129,6 +129,8 @@ private:
     QStringList filesOf() const;
     // Something is off, and they can't say what: what changed, and a question.
     bool whichOfThese();
+    // A plain sum is Core's to work out.
+    bool workedOut();
     bool putBackHere();
     // One turn of the model, after says.
     void ask(const QString &says);
