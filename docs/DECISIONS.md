@@ -276,7 +276,8 @@ as snap-pac does on CachyOS. The card says how many the computer keeps before it
 clears old ones.
 
 The person can delete one, or all but the newest 3. The newest 3 always stay when they
-clear the rest. Each asks first, says it can't be undone, and says how much space came
+clear the rest. On inputOS, so does the last one known to work, which inputOS picks.
+Each asks first, says it can't be undone, and says how much space came
 back. The `restore-delete` job refuses the point the computer runs from, the one it
 starts from next, and the system as it is now. It deletes a before-and-after pair
 together.
@@ -307,7 +308,7 @@ its commands; a model can only open one.
   - Show which names each part by its launcher or a short list of well-known parts, and
     folds the rest into System parts.
   - Older restore points are a row too, unticked, if they can be counted without a
-    password. The newest 3 stay. How much they held shows only once they're gone, because
+    password. The same ones stay as in Restore points. How much they held shows only once they're gone, because
     counting it first is slow.
 - **Install an app** searches the system's packages and Flathub. The best match comes
   first, and the system's package comes first on a tie. Apps made for GNOME come last

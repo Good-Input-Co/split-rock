@@ -138,6 +138,7 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     trace=LD_TRACE_LOADED_OBJECTS
     nmhook=/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network
     guard=/usr/lib/inputos/update-guard
+    worked=/var/lib/inputos/kept-restore-point
     sys=/sys
     modules=/usr/lib/modules
 else
@@ -160,6 +161,8 @@ else
     nmhook=${SPLIT_ROCK_ADMIN_NMHOOK:-/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network}
     # inputOS's keeper of a cut-off update (update-guard).
     guard=${SPLIT_ROCK_ADMIN_GUARD:-/usr/lib/inputos/update-guard}
+    # The number of the restore point inputOS keeps because it is known to work.
+    worked=${SPLIT_ROCK_ADMIN_WORKED:-/var/lib/inputos/kept-restore-point}
     # What the kernel says of the adapters, and its drivers.
     sys=${SPLIT_ROCK_ADMIN_SYS:-/sys}
     modules=${SPLIT_ROCK_ADMIN_MODULES:-/usr/lib/modules}
@@ -371,9 +374,11 @@ not_inside() {
 }
 
 # The older restore points, all but the newest 3, a pair counted once by
-# the number taken before; never one held, nor a pair half of which is.
+# the number taken before; never one held, nor a pair half of which is, nor
+# the one inputOS keeps because it is known to work. That one goes only when
+# the person deletes it by itself.
 older_points() {
-    held=$(held_points "$1" | tr '\n' ' ')
+    held="$(held_points "$1" | tr '\n' ' ') $(grep -xE '[0-9]+' "$worked" 2>/dev/null)"
     printf '%s\n' "$1" | awk -F, -v held="$held" '
         BEGIN { n = split(held, h, " "); for (i = 1; i <= n; i++) keep[h[i]] = 1 }
         NR > 1 { if ($2 == "post") after[$1] = $3; else if ($1 != 0) point[++count] = $1 }

@@ -13,7 +13,7 @@ HelperPage {
     readonly property var points: card.job.points
     readonly property var chosen: card.job.chosen
     property bool all: false
-    readonly property int kept: card.job.kept
+    readonly property string staying: card.job.staying
     readonly property bool limineKeeps: card.job.keepTool === "limine-snapper-restore"
     readonly property string keepName: card.limineKeeps ? "Limine's restore tool" : card.job.keepTool.indexOf("btrfs-assistant") === 0 ? "Btrfs Assistant" : card.job.keepTool
     readonly property bool stopped: card.job.pointsState !== "" && (card.stage === "ready" || card.stage === "nothing" || card.stage === "denied")
@@ -47,7 +47,7 @@ HelperPage {
         case "chosen": return (card.job.note !== "" ? card.job.note + " " : "") + card.chosen.what + "."
                               + (card.job.homeSeparate ? " Your own files stay as they are now." : "")
         case "booted": return "Nothing is kept yet. Restarting normally comes back to how it was."
-        case "confirmClear": return "The newest " + card.kept + " stay, so you can still go back to before the last change. "
+        case "confirmClear": return "The " + card.staying + " stay, so you can still go back to before the last change. "
                                     + "You can't go back to the cleared ones afterwards."
         case "confirmDelete": return card.chosen.what + ", " + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
                                      + ". You can't go back to it afterwards."
@@ -197,7 +197,7 @@ HelperPage {
             objectName: "restoreClearOlder"
             icon: Icons.trash
             title: card.job.olderCount === 1 ? "1 older one" : card.job.olderCount + " older ones"
-            detail: "The newest " + card.kept + " always stay. Needs your password."
+            detail: "The " + card.staying + " always stay. Needs your password."
             button: "Clear"
             onClicked: card.job.askClearOlder()
         }
@@ -208,7 +208,7 @@ HelperPage {
         CardRow {
             icon: Icons.trash
             title: card.job.deletingCount + " older ones"
-            detail: "The newest " + card.kept + " stay."
+            detail: "The " + card.staying + " stay."
         }
     }
     // Whose they are, and that nobody needs to tidy them away.

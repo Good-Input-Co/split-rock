@@ -55,7 +55,7 @@ class RestorePoints : public Chore
     // How many restore points Clear older ones would delete: all but the
     // newest Kept, and never the one the computer was started from.
     Q_PROPERTY(int olderCount READ olderCount NOTIFY changed)
-    Q_PROPERTY(int kept READ kept CONSTANT)
+    Q_PROPERTY(QString staying READ staying NOTIFY changed)
     // How many the confirm step is about to delete.
     Q_PROPERTY(int deletingCount READ deletingCount NOTIFY changed)
     // What the last delete did, or why it didn't, in words; empty otherwise.
@@ -68,6 +68,8 @@ public:
         QString what;
         QString kind;
         bool own = false;
+        // inputOS keeps it, as the last one known to work.
+        bool works = false;
         QVariantMap toMap() const;
     };
 
@@ -109,7 +111,7 @@ public:
     QString notShown() const { return m_notShown; }
     int olderCount() const { return int(older().size()); }
     int deletingCount() const { return int(m_deleting.size()); }
-    int kept() const { return Kept; }
+    QString staying() const { return stayingIn(m_look); }
     QString note() const { return m_note; }
 
     // The newest restore points Clear older ones always keeps.
@@ -131,8 +133,12 @@ public:
 
     static Look readLook(const QString &output);
     // The ones Clear older ones deletes from what a look found: all but the
-    // newest Kept, and never the one the computer was started from.
+    // newest Kept, and never the one the computer was started from or the one
+    // known to work.
     static QList<int> olderIn(const Look &look);
+    // The ones it leaves, in words: "newest 3", with the one known to work
+    // where that is an older one.
+    static QString stayingIn(const Look &look);
     // snapper's JSON list, pairs joined, newest first.
     static QList<Point> readList(const QString &json);
     // What a restore point's description says was about to happen.
