@@ -59,6 +59,10 @@ told to keep on another drive (`User Shell Folders`) isn't here to copy, so the
 card says where it was. Fonts the person added come too, and each Chrome-like
 browser's bookmarks as a page that any browser imports.
 
+A project kept with git that came before and was worked on here since keeps its
+own history: nothing from the old one's is put among it, and the list says so.
+One that was only cut short is finished.
+
 ### What is asked about
 
 These hold passwords, keys or sign-ins, so none comes unless it is ticked, and
@@ -130,6 +134,17 @@ record, has the old ones.
 `~/.local/share/split-rock/bring`, names what couldn't come and why. From a USB
 drive it also names what the save itself couldn't take, counted as `unsaved`:
 the old system may be erased by then.
+
+## Apps from another Linux
+
+`look` names in `programs` the apps the old system had from Flathub, and those its own
+packages brought that Flathub has too (`ON_FLATHUB`). The card shows them after the files,
+ticked, and adds them the way it adds a Windows PC's.
+
+- An app that was in the dock and isn't on Flathub is named there, to add by hand.
+- They are added before the setup comes, so the dock finds them. A pin of a packaged
+  app becomes a pin of the same app from Flathub.
+- A Linux home kept on a USB drive doesn't carry the list yet.
 
 ## From Windows
 

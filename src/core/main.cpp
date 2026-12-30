@@ -738,7 +738,27 @@ int main(int argc, char **argv)
     // Shuffle's trial, where inputOS keeps one (its keyportal writes this).
     hooks.trial = [](const QDate &today) {
         return readTrial(qEnvironmentVariable("SPLIT_ROCK_TRIAL_STATUS", QStringLiteral("/var/lib/inputos/shuffle/status")),
-                         today);
+                         today, clockSetByNetwork());
+    };
+    // Its own polkit action allows this one command to whoever is at the PC,
+    // without a password. A look that is at work is waited for.
+    hooks.putOffSwitch = [&core](std::function<void(bool)> done) {
+        auto *process = new QProcess;
+        process->setProcessChannelMode(QProcess::ForwardedChannels);
+        process->setStandardInputFile(QProcess::nullDevice());
+        QObject::connect(process, &QProcess::finished, process, [process, done, &core](int code, QProcess::ExitStatus status) {
+            process->deleteLater();
+            if (core)
+                done(status == QProcess::NormalExit && code == 0);
+        });
+        QObject::connect(process, &QProcess::errorOccurred, process, [process, done, &core](QProcess::ProcessError error) {
+            if (error != QProcess::FailedToStart)
+                return;
+            process->deleteLater();
+            if (core)
+                done(false);
+        });
+        process->start(QStringLiteral("pkexec"), {QStringLiteral("/usr/bin/keyportal"), QStringLiteral("put-off")});
     };
     // The backup to another drive, by the note its program keeps.
     hooks.backup = [] { return readBackup(backupNote()); };

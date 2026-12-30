@@ -33,8 +33,8 @@ struct Group {
 const QList<Group> &groups()
 {
     static const QList<Group> all{
-        {QStringLiteral("wallpaper"), QStringLiteral("Wallpaper"), QStringLiteral("Your own picture"), {QStringLiteral("wallpaper")}},
-        {QStringLiteral("look"), QStringLiteral("Look and colors"), QStringLiteral("Tint and title buttons"), {QStringLiteral("look")}},
+        {QStringLiteral("wallpaper"), QStringLiteral("Wallpaper"), QStringLiteral("As it was there"), {QStringLiteral("wallpaper")}},
+        {QStringLiteral("look"), QStringLiteral("Look and colors"), QStringLiteral("Colors, pointer, icons, motion"), {QStringLiteral("look")}},
         {QStringLiteral("dock"), QStringLiteral("Dock and top bar"), QStringLiteral("Apps, folders, clock"), {QStringLiteral("dock")}},
         {QStringLiteral("cards"), QStringLiteral("Cards and layouts"), QStringLiteral("Workspaces too"),
          {QStringLiteral("cards"), QStringLiteral("layouts"), QStringLiteral("workspaces")}},
@@ -435,7 +435,7 @@ void BringOver::show(const QJsonObject &person)
 }
 
 // What an app's things are, for a row that is ticked only by name.
-static QString appDetail(const QJsonObject &item)
+static QString appDetail(const QJsonObject &item, bool appsNext)
 {
     const QString id = item.value(QStringLiteral("id")).toString();
     const bool here = item.value(QStringLiteral("here")).toBool();
@@ -445,7 +445,8 @@ static QString appDetail(const QJsonObject &item)
         QStringList names;
         for (const QJsonValue &each : item.value(QStringLiteral("names")).toArray())
             names.append(each.toString());
-        return QStringLiteral("%1. Add each app here to use them").arg(listed(names));
+        return (appsNext ? QStringLiteral("%1. The apps themselves are on the next page")
+                         : QStringLiteral("%1. Add each app here to use them")).arg(listed(names));
     }
     if (id == QLatin1String("app/thunderbird"))
         return here ? QStringLiteral("Mail, accounts and passwords. What's here now is kept beside it")
@@ -470,7 +471,7 @@ QVariantList BringOver::files() const
         const qint64 projects = item.value(QStringLiteral("projects")).toInteger();
         QString detail;
         if (asked)
-            detail = appDetail(item);
+            detail = appDetail(item, !programs().isEmpty());
         else if (projects > 0)
             detail = QStringLiteral("%1, kept whole").arg(counted(projects, QStringLiteral("project"), QStringLiteral("projects")));
         else
@@ -551,10 +552,14 @@ QVariantList BringOver::programs() const
         out.append(QVariantMap{{QStringLiteral("id"), program.value(QStringLiteral("id")).toString()},
                                {QStringLiteral("title"), program.value(QStringLiteral("name")).toString()},
                                {QStringLiteral("detail"), here ? QStringLiteral("%1, already here").arg(name)
+                                                              // The name is the old drive's own word, so what is
+                                                              // really added is said beside it.
+                                                              : !windows() && !app.isEmpty() ? QStringLiteral("From Flathub: %1").arg(app)
                                                               : same && works && !app.isEmpty() ? QStringLiteral("The same app")
                                                                                                : program.value(QStringLiteral("line")).toString()},
                                {QStringLiteral("trailing"), app.isEmpty() || same ? QString() : name},
                                {QStringLiteral("adds"), !app.isEmpty()},
+                               {QStringLiteral("byHand"), !windows() && instead.isEmpty()},
                                {QStringLiteral("chosen"), m_apps.contains(app)}});
     }
     return out;
@@ -597,14 +602,16 @@ QStringList BringOver::chosenParts() const
 
 qint64 BringOver::chosenKb() const
 {
-    qint64 kb = 0;
+    // Added up before it is rounded, as what came is: many small folders
+    // aren't a kilobyte each.
+    double bytes = 0;
     for (const QJsonValue &each : m_person.value(QStringLiteral("items")).toArray()) {
         const QJsonObject item = each.toObject();
         if (m_items.contains(item.value(QStringLiteral("id")).toString()))
             // What an earlier try brought already needs no more room.
-            kb += kilobytes(item.value(QStringLiteral("size"))) - kilobytes(item.value(QStringLiteral("same")));
+            bytes += item.value(QStringLiteral("size")).toDouble() - item.value(QStringLiteral("same")).toDouble();
     }
-    return kb;
+    return kilobytes(bytes);
 }
 
 double BringOver::usedShare() const
@@ -851,7 +858,7 @@ void BringOver::finish(const QJsonObject &setup)
                                 lost.size() == 1 ? QStringLiteral("One app from your old dock isn't here")
                                                  : QStringLiteral("%1 apps from your old dock aren't here").arg(lost.size()),
                                 QStringLiteral("%1. Pin %2 again once installed")
-                                    .arg(listed(lost), lost.size() == 1 ? QStringLiteral("it") : QStringLiteral("them"))));
+                                    .arg(listed(lost, 12), lost.size() == 1 ? QStringLiteral("it") : QStringLiteral("them"))));
     if (const qint64 beside = m_copied.value(QStringLiteral("beside")).toInteger(); beside > 0) {
         const QString example = m_copied.value(QStringLiteral("example")).toString();
         m_results.append(result(QStringLiteral("folder"),

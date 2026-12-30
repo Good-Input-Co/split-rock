@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <QLocale>
 #include "app/Chore.h"
 
 #include "app/Admin.h"
@@ -9,6 +10,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QLocale>
 #include <QMap>
 #include <QProcess>
 #include <QRegularExpression>
@@ -351,6 +353,17 @@ QString Chore::whyFailed(const QString &output, int exitCode, const QString &wha
     // polkit-qt answers every ending, Cancel included, as a failure, so
     // polkit never marks it dismissed (0.2.test5 U1). A refusal then reads
     // true either way.
+    static const QRegularExpression locked(QStringLiteral("Not allowed: this account is locked until (\\d+)\\."));
+    if (const QRegularExpressionMatch m = locked.match(output); exitCode == 126 && m.hasMatch()) {
+        const QDateTime until = QDateTime::fromSecsSinceEpoch(m.captured(1).toLongLong());
+        const QString at = QLocale().toString(until.time(), QLocale::ShortFormat);
+        return until.date() == QDate::currentDate()
+            ? QStringLiteral("Too many wrong passwords: this account is locked until %1, so nothing was changed. Try again then.").arg(at)
+            : QStringLiteral("Too many wrong passwords: this account is locked until %1 on %2, so nothing was changed. Try again then.")
+                  .arg(at, QLocale().toString(until.date(), QLocale::ShortFormat));
+    }
+    if (exitCode == 126 && output.contains(QLatin1String("Not allowed: this account is locked until an administrator unlocks it.")))
+        return QStringLiteral("Too many wrong passwords: this account is locked until an administrator unlocks it, so nothing was changed.");
     if (exitCode == 126 && output.contains(QLatin1String("Not allowed: the password wasn't right.")))
         return QStringLiteral("The password window closed without the right password, so nothing was changed.");
     // pkexec's own: the prompt was dismissed, or not allowed.
