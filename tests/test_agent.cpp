@@ -706,7 +706,8 @@ private Q_SLOTS:
         QCOMPARE(t.outcome(), QStringLiteral("asked"));
         QVERIFY(t.text().endsWith(QStringLiteral("(Pointer and touchpad). Which one do you mean?")));
         // One that has something in it that isn't so is not asked.
-        for (const char *bad : {"Do you mean the 14 files in Work?", "Is it since Sunday?", "It's broken.", "I fixed your sound and removed the old driver, anything else?", "Your drive is failing, do you want help?", "I'll delete it now, okay?"}) {
+        for (const char *bad : {"Do you mean the 14 files in Work?", "Is it since Sunday?", "It's broken.", "I fixed your sound and removed the old driver, anything else?", "Your drive is failing, do you want help?", "I'll delete it now, okay?",
+                                "Did you know your files were deleted?", "Did you notice the sound driver was removed?", "Sound is fixed now, anything else?", "Everything got moved to the cloud, okay?"}) {
             Table made({asks(QString::fromUtf8(bad))});
             made.computer.open();
             made.job.start(1, QStringLiteral("do the usual thing"));
@@ -1648,6 +1649,8 @@ private Q_SLOTS:
             QVERIFY2(!bare(doing.text), qPrintable(doing.text));
         QVERIFY(held > 6);
         QCOMPARE(Words::file(QStringLiteral("b.pdf")), QStringLiteral("b.pdf"));
+        QCOMPARE(Words::file(QStringLiteral("a.\u3164b.pdf")).at(0), QChar(0x201c));
+        QCOMPARE(Words::named(QStringLiteral("Krita is broken")).at(0), QChar(0x201c));
         QCOMPARE(Words::named(QStringLiteral("Nextcloud desktop sync")), QStringLiteral("Nextcloud desktop sync"));
         QCOMPARE(Words::named(QStringLiteral("Krita and your drive fails")), QStringLiteral("\u201cKrita and your drive fails\u201d"));
     }

@@ -174,13 +174,13 @@ QStringList sentences(const QString &text)
 
 QString file(const QString &name)
 {
-    static const QRegularExpression quotes(QStringLiteral("[\\x{201c}-\\x{201f}\\x{00ab}\\x{00bb}\"]")), apart(QStringLiteral("\\s"));
+    static const QRegularExpression quotes(QStringLiteral("[\\x{201c}-\\x{201f}\\x{00ab}\\x{00bb}\"]")), apart(QStringLiteral("[\\s\\p{Z}\\p{C}\\x{115f}\\x{1160}\\x{3164}\\x{ffa0}\\x{2800}]"), QRegularExpression::UseUnicodePropertiesOption);
     return name.contains(apart) || name.contains(quotes) ? QChar(0x201c) + QString(name).remove(quotes) + QChar(0x201d) : name;
 }
 
 QString named(const QString &name)
 {
-    static const QRegularExpression says(QStringLiteral("[.!?:;,\\p{Pd}]\\s|(\\S+\\s+){4}\\S|[\\x{201c}-\\x{201f}\\x{00ab}\\x{00bb}\"]"));
+    static const QRegularExpression says(QStringLiteral("[.!?:;,\\p{Pd}]\\s|(\\S+\\s+){4}\\S|\\b(is|are|was|were|has|have|had|can|can't|will|isn't|must|needs?)\\b|[\\x{115f}\\x{1160}\\x{3164}\\x{ffa0}\\x{2800}]|[\\x{201c}-\\x{201f}\\x{00ab}\\x{00bb}\"]"));
     return says.match(name).hasMatch() ? file(name) : name;
 }
 

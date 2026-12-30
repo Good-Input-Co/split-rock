@@ -249,7 +249,11 @@ QString itsQuestion(const QString &given, const QString &known)
     static const QRegularExpression ofThis(QStringLiteral("(?:\\A|[,;:] *|\\b(?:and|but|so|since|as|that) )(your|this|the|these|my) (?:[\\w'-]+ ){0,3}?(is|are|was|were|has|have|had|isn't|aren't|needs?)\\b"), Folded);
     const QStringList all = Words::sentences(notCore(QString(given).replace(QChar(0x2019), QLatin1Char('\'')).simplified()));
     const QString question = all.isEmpty() ? QString() : all.last();
-    return question.endsWith(QLatin1Char('?')) && !says.match(question).hasMatch() && !ofThis.match(question).hasMatch() && keepsTo(question, known) ? question : QString();
+    // "Did you know your files were deleted?", "Sound is fixed now, okay?" What
+    // it asks to have done is no such thing: "Do you want them moved?"
+    static const QRegularExpression done(QStringLiteral("\\b(?:is|are|was|were|be|been|being|got|gets|'s|'re)\\b(?: \\w+){0,2} (fixed|moved|changed|installed|removed|deleted|updated|restored|cleared|saved|undone|broken|lost|gone|failing|erased|sent|stolen|locked|turned (?:on|off)|put back|all set)\\b"
+                                                        "|\\b(did you (?:know|notice|see|hear)|(?:are|were) you aware)\\b|[,;:-] *(?:okay|ok|right|anything else)\\?\\z"), Folded);
+    return question.endsWith(QLatin1Char('?')) && !done.match(question).hasMatch() && !says.match(question).hasMatch() && !ofThis.match(question).hasMatch() && keepsTo(question, known) ? question : QString();
 }
 
 // The sentence that says no to what a move isn't, or empty.
