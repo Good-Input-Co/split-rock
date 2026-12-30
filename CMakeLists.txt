@@ -268,14 +268,14 @@ add_library(splitrock_agent STATIC
     src/agent/Kept.cpp
     src/agent/Loop.cpp
     src/agent/Notice.cpp
+    src/agent/Sheet.cpp
     src/agent/ThisComputer.cpp
     src/agent/Talk.cpp
-    src/agent/ToolList.cpp
+    src/agent/Words.cpp
 )
 target_include_directories(splitrock_agent PUBLIC src)
 target_link_libraries(splitrock_agent PUBLIC splitrock_ask splitrock_core splitrock_tools Qt6::Core Qt6::DBus Qt6::Network)
 target_compile_options(splitrock_agent PRIVATE -Wall -Wextra)
-qt_add_resources(splitrock_agent agent_tools PREFIX /agent BASE src/agent FILES src/agent/tools.json)
 # The window's side of a job, over the bus: it holds no model and no hands.
 add_library(splitrock_asking STATIC src/agent/Client.cpp)
 target_include_directories(splitrock_asking PUBLIC src)

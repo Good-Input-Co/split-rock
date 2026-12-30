@@ -71,9 +71,26 @@ public:
     QStringList offers() const override
     {
         return {QStringLiteral("core_overview"), QStringLiteral("settings_look"), QStringLiteral("files_list"),
-                QStringLiteral("settings_change"), QStringLiteral("files_move")};
+                QStringLiteral("settings_change"), QStringLiteral("files_move"), QStringLiteral("core_history"), QStringLiteral("history_put_back")};
     }
-    void look(const QString &, const QVariantMap &, const std::function<void(const QJsonValue &)> &done) override { done(QJsonObject{}); }
+    QStringList areas() const override { return {QStringLiteral("look"), QStringLiteral("pointer")}; }
+    void look(const QString &tool, const QVariantMap &args, const std::function<void(const QJsonValue &)> &done) override
+    {
+        const auto can = [](const char *name, const char *now, const char *other) {
+            return QJsonObject{{QLatin1String(name), QJsonObject{{QStringLiteral("now"), QLatin1String(now)}, {QStringLiteral("can be"), QJsonArray{QLatin1String(now), QLatin1String(other)}}}}};
+        };
+        if (tool == QLatin1String("settings_look"))
+            return done(args.value(QStringLiteral("area")) == QLatin1String("look") ? can("colours", "BreezeLight", "BreezeDark") : can("size", "24", "32"));
+        if (tool == QLatin1String("core_history"))
+            return done(QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c9")}, {QStringLiteral("when"), QStringLiteral("today 08:12")},
+                                               {QStringLiteral("what"), QStringLiteral("Pointer and touchpad: Tap to click turned off")}, {QStringLiteral("can put back"), true}}});
+        if (tool != QLatin1String("files_list") || args.value(QStringLiteral("folder")) != QLatin1String("Downloads"))
+            return done(QJsonObject{});
+        QJsonObject files{{QStringLiteral("lake-photos.zip"), QStringLiteral("2 GB, 4 Jul 2026")}};
+        for (const QString &name : moved({}))
+            files.insert(name, QStringLiteral("100 KB, 2 Apr 2026"));
+        done(QJsonObject{{QStringLiteral("folder"), QStringLiteral("Downloads")}, {QStringLiteral("files"), files}});
+    }
     static QStringList moved(const QVariantMap &args)
     {
         QStringList names{QStringLiteral("invoice-april.pdf"), QStringLiteral("invoice-march.pdf"), QStringLiteral("lease-2026.pdf")};
@@ -88,6 +105,8 @@ public:
         if (const QStringList names = moved(args); tool == QLatin1String("files_move"))
             return QStringLiteral("Move %1 files: %2 and %3 more, from Downloads to %4, a new folder")
                 .arg(names.size()).arg(names.mid(0, 6).join(QStringLiteral(", "))).arg(names.size() - 6).arg(args.value(QStringLiteral("to")).toString());
+        if (tool == QLatin1String("history_put_back"))
+            return QStringLiteral("Put back: Tap to click, on");
         return args.value(QStringLiteral("area")) == QLatin1String("look") ? QStringLiteral("Colours: Breeze Light to Breeze Dark") : QStringLiteral("Pointer size: 24 to 32");
     }
     void would(const QString &tool, const QVariantMap &args, const std::function<void(const Would &)> &done) override
@@ -127,10 +146,8 @@ public:
     }
 };
 
-Call setting(const char *area, const char *name, const char *value)
-{
-    return {QStringLiteral("settings_change"), {{QStringLiteral("area"), QLatin1String(area)}, {QStringLiteral("name"), QLatin1String(name)}, {QStringLiteral("value"), QLatin1String(value)}}};
-}
+const QString Dark = QStringLiteral("Set the colours to Breeze Dark");
+const QString Bigger = QStringLiteral("size 32");
 
 // Serves the model's file.
 class FileServer : public QObject
@@ -312,8 +329,7 @@ private Q_SLOTS:
         QVERIFY(d.window);
         QVERIFY(d.words().contains(QStringLiteral("nothing you ask leaves it")));
         d.shoot(QStringLiteral("1-ask"));
-        d.engine.turns = {called({{QStringLiteral("files_list"), {{QStringLiteral("folder"), QStringLiteral("Downloads")}}}, {QStringLiteral("settings_look"), {{QStringLiteral("area"), QStringLiteral("pointer")}}}}),
-                          called({move("*.pdf", "Downloads", "Documents/Papers"), setting("pointer", "size", "32")}), showPlan(), finish("done", QStringLiteral("I did everything!"))};
+        d.engine.turns = {moves({move("*.pdf", "Downloads", "Documents/Papers")}, {Bigger})};
         d.type(QStringLiteral("Put the PDFs in Downloads into a folder called Papers, and make the pointer bigger"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.words().contains(QStringLiteral("2 steps, if you say yes")));
@@ -327,8 +343,7 @@ private Q_SLOTS:
         QVERIFY(d.tap("ask-yes"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QCOMPARE(d.computer.made.size(), 2);
-        // Core's account of it, and none of the model's.
-        QVERIFY(!d.words().contains(QStringLiteral("I did everything")));
+        // Core's account of it.
         QVERIFY(d.words().contains(QStringLiteral("14 of 14 are there")));
         d.shoot(QStringLiteral("6-done"));
         QVERIFY(d.tap("ask-put-back"));
@@ -343,19 +358,18 @@ private Q_SLOTS:
     void talksItThrough()
     {
         Desk d;
-        d.engine.turns = {called({{QStringLiteral("files_list"), {{QStringLiteral("folder"), QStringLiteral("Downloads")}}}}),
-                          called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("There are 14 PDFs and 3 big videos in there. Just the PDFs, or all of it?")}}}})};
+        d.engine.turns = {asks(QStringLiteral("Just the PDFs, or all of it?"), {QStringLiteral("Downloads has")})};
         d.type(QStringLiteral("Sort out my downloads"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QVERIFY(d.words().contains(QStringLiteral("One question first")));
         QVERIFY(d.words().contains(QStringLiteral("Just the PDFs, or all of it?")));
         d.shoot(QStringLiteral("talk-1-asks"));
-        d.engine.turns = {called({move("*.pdf", "Downloads", "Documents/Papers"), setting("pointer", "size", "32")}), showPlan()};
+        d.engine.turns = {moves({move("*.pdf", "Downloads", "Documents/Papers")}, {Bigger})};
         d.type(QStringLiteral("just the PDFs"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads")));
         d.shoot(QStringLiteral("talk-2-plan"));
-        d.engine.turns = {called({move("*.pdf", "Downloads", "Documents/Papers")}), showPlan(), finish("done", QStringLiteral("There you go. Anything else?"))};
+        d.engine.turns = {moves({move("*.pdf", "Downloads", "Documents/Papers")})};
         d.type(QStringLiteral("leave the pointer as it is"));
         QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("plan") && d.words().contains(QStringLiteral("1 step, if you say yes")), 5000);
         QVERIFY(d.computer.made.isEmpty());
@@ -365,8 +379,8 @@ private Q_SLOTS:
         QVERIFY(d.tap("ask-yes"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QCOMPARE(d.computer.made.size(), 1);
-        QVERIFY(d.words().contains(QStringLiteral("Anything else?")));
         d.shoot(QStringLiteral("talk-4-done"));
+        d.engine.turns = {chats(QStringLiteral("Anytime."))};
         d.type(QStringLiteral("thanks"));
         QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("ended") && d.words().contains(QStringLiteral("Anytime.")), 5000);
         QVERIFY(d.words().contains(QStringLiteral("Sort out my downloads")));
@@ -377,21 +391,21 @@ private Q_SLOTS:
     void cleansUpByTalking()
     {
         Desk d;
-        d.engine.turns = {called({{QStringLiteral("ask_person"), {{QStringLiteral("question"), QStringLiteral("Your Downloads folder is mostly PDFs, and lake-photos.zip takes the most room at 2 GB. Do you want it tidier, or do you need the space?")}}}})};
+        d.engine.turns = {asks(QStringLiteral("Do you want it tidier, or do you need the space?"), {QStringLiteral("Downloads has")})};
         d.type(QStringLiteral("Clean up my downloads"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         d.shoot(QStringLiteral("clean-1-asks"));
-        d.engine.turns = {called({move("*.pdf", "Downloads", "Documents/PDFs")}), showPlan()};
+        d.engine.turns = {moves({move("*.pdf", "Downloads", "Documents/PDFs")})};
         d.type(QStringLiteral("Tidier. Just the PDFs"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         d.shoot(QStringLiteral("clean-2-plan"));
-        // No model is asked for the same plan with less in it.
-        d.engine.turns = {};
+        QJsonObject fewer = move("*.pdf", "Downloads", "Documents/PDFs");
+        fewer.insert(QStringLiteral("but not"), QStringLiteral("invoice-april.pdf, invoice-march.pdf"));
+        d.engine.turns = {moves({fewer})};
         d.type(QStringLiteral("Not the invoices"));
         QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("plan") && d.words().contains(QStringLiteral("Move 12 files")), 5000);
         QVERIFY(d.computer.made.isEmpty());
         d.shoot(QStringLiteral("clean-3-changed"));
-        d.engine.turns = {finish("done", QString())};
         QVERIFY(d.tap("ask-yes"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         d.shoot(QStringLiteral("clean-4-done"));
@@ -401,17 +415,16 @@ private Q_SLOTS:
     void answersThePlanInWords()
     {
         Desk d;
-        const QString big = QStringLiteral("The biggest is lake-photos.zip, 2 GB. I can't tell if you still need it.");
-        d.engine.turns = {called({move("*.zip", "Downloads", "Documents/Old")}), called({{QStringLiteral("show_plan"), {{QStringLiteral("title"), QStringLiteral("Move")}, {QStringLiteral("found"), big}}}})};
-        d.type(QStringLiteral("Put the zips away somewhere"));
+        const QString big = QStringLiteral("Today at 8:12 AM, Tap to click was turned off (Pointer and touchpad).");
+        d.engine.turns = {plans({QStringLiteral("Put back what changed today")})};
+        d.type(QStringLiteral("Tapping does nothing any more"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.words().contains(big));
-        QVERIFY(d.words().contains(QStringLiteral("What Ask makes of it")));
+        QVERIFY(d.words().contains(QStringLiteral("What Core found")));
         d.shoot(QStringLiteral("talk-6-found"));
         d.type(QStringLiteral("yes"));
         QTRY_VERIFY_WITH_TIMEOUT(d.phase() == QStringLiteral("plan") && d.words().contains(QStringLiteral("Tap Do it, and I will.")), 5000);
         QVERIFY(d.computer.made.isEmpty());
-        d.engine.turns = {finish("cannot", QString())};
         d.type(QStringLiteral("Okay, thanks"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QVERIFY(d.words().contains(QStringLiteral("Okay, I left it alone. Nothing was changed.")));
@@ -421,7 +434,7 @@ private Q_SLOTS:
     void notNowChangesNothing()
     {
         Desk d;
-        d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan(), finish("cannot", QStringLiteral("No."))};
+        d.engine.turns = {plans({Dark})};
         d.type(QStringLiteral("dark mode"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.tap("ask-no"));
@@ -432,7 +445,7 @@ private Q_SLOTS:
 
         // Closing the window with a plan open changes nothing either, and the
         // plan is there when they come back.
-        d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan()};
+        d.engine.turns = {plans({Dark})};
         d.type(QStringLiteral("dark mode, then"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         d.window->close();
@@ -456,7 +469,7 @@ private Q_SLOTS:
         Desk d;
         d.computer.cut = QStringLiteral("Move 14");
         d.computer.gone = [&d] { d.stopProgram(); };
-        d.engine.turns = {called({move("*.pdf", "Downloads", "Documents/Papers"), setting("look", "colours", "BreezeDark"), setting("pointer", "size", "32")}), showPlan()};
+        d.engine.turns = {moves({move("*.pdf", "Downloads", "Documents/Papers")}, {Dark, Bigger})};
         d.type(QStringLiteral("Put the PDFs in Papers, turn on dark mode and make the pointer bigger"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.tap("ask-yes"));
@@ -474,7 +487,6 @@ private Q_SLOTS:
         QVERIFY(d.words().contains(QStringLiteral("it had been made")));
         QCOMPARE(d.computer.made.size(), 1);
         d.shoot(QStringLiteral("11-go-on"));
-        d.engine.turns = {finish("done", QString())};
         QVERIFY(d.tap("ask-yes"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QCOMPARE(d.computer.made.size(), 3);
@@ -491,7 +503,7 @@ private Q_SLOTS:
     {
         Desk d;
         QSignalSpy waiting(d.agent.get(), &agent::Agent::waiting);
-        d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan(), finish("done", QString())};
+        d.engine.turns = {plans({Dark})};
         d.type(QStringLiteral("dark mode"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.job->kept());
@@ -529,24 +541,24 @@ private Q_SLOTS:
     {
         Desk d;
         d.computer.fails = QStringLiteral("Pointer");
-        d.engine.turns = {called({setting("look", "colours", "BreezeDark"), setting("pointer", "size", "32")}), showPlan(), finish("done", QStringLiteral("Both are done."))};
+        d.engine.turns = {plans({Dark, Bigger})};
         d.type(QStringLiteral("Turn on dark mode and make the pointer bigger"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         QVERIFY(d.tap("ask-yes"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
         QVERIFY(d.words().contains(QStringLiteral("Part of it is done")));
         QVERIFY(d.words().contains(QStringLiteral("It was tried, and it did not take.")));
-        QVERIFY(!d.words().contains(QStringLiteral("Both are done")));
         d.shoot(QStringLiteral("8-part"));
     }
 
     void answersAQuestion()
     {
         Desk d;
-        d.engine.turns = {finish("answered", QStringLiteral("Tap to click was turned off this morning, and the built-in screen went from 175% to 150% yesterday. Twelve updates are waiting."))};
-        d.type(QStringLiteral("What changed on this computer this week?"));
+        d.engine.turns = {answers({QStringLiteral("The biggest file in Downloads"), QStringLiteral("Downloads has")}, "a thought", QStringLiteral("That's the one I'd look at first."))};
+        d.type(QStringLiteral("What takes the most room in my downloads?"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("ended"), 5000);
-        QVERIFY(d.words().contains(QStringLiteral("Tap to click was turned off")));
+        QVERIFY(d.words().contains(QStringLiteral("The biggest file in Downloads is lake-photos.zip, 2 GB.")));
+        QVERIFY(d.words().contains(QStringLiteral("look at first")));
         QVERIFY(d.words().contains(QStringLiteral("Nothing was changed.")));
         d.shoot(QStringLiteral("9-answer"));
     }
@@ -608,7 +620,7 @@ private Q_SLOTS:
     void saysWhenItsProgramGoes()
     {
         Desk d;
-        d.engine.turns = {called({setting("look", "colours", "BreezeDark")}), showPlan()};
+        d.engine.turns = {plans({Dark})};
         d.type(QStringLiteral("dark mode"));
         QTRY_COMPARE_WITH_TIMEOUT(d.phase(), QStringLiteral("plan"), 5000);
         d.stopProgram();

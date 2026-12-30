@@ -9,7 +9,6 @@
 #include <QTimer>
 #include <QVariantMap>
 
-#include <optional>
 
 namespace splitrock::agent {
 
@@ -40,9 +39,11 @@ public:
     bool start(uint id, const QString &ask, const QString &through = {}, const Talk &talk = {});
     // The person answered the waiting plan by saying something else. The plan
     // is let go with its token, nothing in it is made, and their words begin a
-    // job of their own, with this in the conversation. Empty where no plan
-    // waits that can be let go.
-    std::optional<Talk::Exchange> setAside(uint id);
+    // job of their own, in the conversation loop().talk() has. False where no
+    // plan waits that can be let go.
+    bool setAside(uint id);
+    // The changes that job made that can still be put back.
+    QStringList changesOf(uint id) const { return m_changes.value(id); }
     // Words to an open plan that are only an answer to it: leaving it is a no,
     // and agreeing shows the plan again, since the yes is the tap. False where
     // they are something else, for the model to hear.

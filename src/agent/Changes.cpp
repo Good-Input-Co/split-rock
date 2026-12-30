@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "agent/Changes.h"
 
-#include "agent/Loop.h"
+#include "agent/Words.h"
 #include "app/Appearance.h"
 
 #include <QCryptographicHash>
@@ -247,16 +247,17 @@ QVariantMap Changes::files(const QString &folder) const
     QVariantMap names;
     // Added up here: a model that is left to do it says a wrong number.
     const qint64 whole = std::accumulate(all.cbegin(), all.cend(), qint64(0), [](qint64 sum, const QFileInfo &info) { return sum + info.size(); });
-    for (const QFileInfo &info : all.mid(0, MostFiles))
+    for (const QFileInfo &info : all.mid(0, MostListed))
         names.insert(info.fileName(), QStringLiteral("%1, %2").arg(QLocale::c().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat),
                                                                     info.lastModified().toString(QStringLiteral("d MMM yyyy"))));
     QVariantMap result{{QStringLiteral("folder"), said(path)},
                        {QStringLiteral("files"), names},
+                       {QStringLiteral("how many"), int(all.size())},
                        {QStringLiteral("the date by a file"), QStringLiteral("when it was last changed")},
                        {QStringLiteral("all the files together"), QLocale::c().formattedDataSize(whole, 1, QLocale::DataSizeTraditionalFormat)},
                        {QStringLiteral("folders inside"), dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name).mid(0, MostFiles)}};
-    if (all.size() > MostFiles)
-        result.insert(QStringLiteral("note"), QStringLiteral("Only the first %1 of %2 files are listed.").arg(MostFiles).arg(all.size()));
+    if (all.size() > MostListed)
+        result.insert(QStringLiteral("note"), QStringLiteral("Only the first %1 of %2 files are listed.").arg(MostListed).arg(all.size()));
     return result;
 }
 
@@ -281,7 +282,7 @@ QVariantMap Changes::named(const QStringList &words) const
                 inside.append(info.filePath());
                 continue;
             }
-            const QStringList name = Loop::tellingWords(info.completeBaseName());
+            const QStringList name = Words::telling(info.completeBaseName());
             if (std::any_of(words.cbegin(), words.cend(), [&name](const QString &word) { return name.contains(word); }))
                 found.insert(said(info.filePath()), QStringLiteral("%1, %2").arg(QLocale::c().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat),
                                                                                    info.lastModified().toString(QStringLiteral("d MMM yyyy"))));

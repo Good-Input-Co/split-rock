@@ -34,7 +34,7 @@ public:
     void sleep(const std::function<void()> &wake);
     void none();
     bool waits() const { return m_waits != nullptr; }
-    void turn(const QJsonArray &messages, const QJsonArray &tools, const std::function<void(const Turn &)> &done) override;
+    void turn(const QJsonArray &messages, const QByteArray &schema, const std::function<void(const Turn &)> &done) override;
     void cancel() override;
 
 private:
@@ -113,6 +113,8 @@ private:
     // The conversation in Ask Core's own window, and whose window it is.
     Talk m_talk;
     QString m_talksWith;
+    // The changes the Put back under way is for.
+    QStringList m_puttingBack;
     LocalModel *m_model;
     LocalMind m_mind;
     Job m_job;

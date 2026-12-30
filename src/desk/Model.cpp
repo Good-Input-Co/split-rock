@@ -137,25 +137,26 @@ static QString endedEarly(QNetworkReply *reply)
     return {};
 }
 
-void Model::turn(const QJsonArray &messages, const QJsonArray &tools, int slot, int maxTokens, const Said &done, int timeLimit)
+void Model::turn(const QJsonArray &messages, const QByteArray &schema, int slot, int maxTokens, const Said &done, int timeLimit)
 {
     if (m_reply) {
         done({}, QStringLiteral("busy"), false);
         return;
     }
-    QNetworkReply *reply = send(QStringLiteral("/v1/chat/completions"),
-                                {{QStringLiteral("messages"), messages},
-                                 {QStringLiteral("tools"), tools},
-                                 {QStringLiteral("tool_choice"), QStringLiteral("auto")},
-                                 {QStringLiteral("parallel_tool_calls"), true},
-                                 {QStringLiteral("temperature"), 0.2},
-                                 {QStringLiteral("seed"), 7},
-                                 {QStringLiteral("max_tokens"), maxTokens},
-                                 {QStringLiteral("stream"), false},
-                                 {QStringLiteral("cache_prompt"), true},
-                                 {QStringLiteral("id_slot"), slot},
-                                 {QStringLiteral("chat_template_kwargs"), QJsonObject{{QStringLiteral("enable_thinking"), false}}}},
-                                timeLimit);
+    // The schema goes in as it was written: QJsonObject would sort its fields,
+    // and the model writes them in the order they stand.
+    const QJsonObject body{{QStringLiteral("messages"), messages},
+                           {QStringLiteral("temperature"), 0.2},
+                           {QStringLiteral("seed"), 7},
+                           {QStringLiteral("max_tokens"), maxTokens},
+                           {QStringLiteral("stream"), false},
+                           {QStringLiteral("cache_prompt"), true},
+                           {QStringLiteral("id_slot"), slot},
+                           {QStringLiteral("chat_template_kwargs"), QJsonObject{{QStringLiteral("enable_thinking"), false}}}};
+    QByteArray written = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    written.chop(1);
+    written += R"(,"response_format":{"type":"json_schema","json_schema":{"name":"step","strict":true,"schema":)" + schema + "}}}";
+    QNetworkReply *reply = send(QStringLiteral("/v1/chat/completions"), written, timeLimit);
     connect(reply, &QNetworkReply::finished, this, [this, reply, done] {
         reply->deleteLater();
         if (m_reply == reply)
@@ -171,11 +172,11 @@ void Model::turn(const QJsonArray &messages, const QJsonArray &tools, int slot, 
         if (choices.isEmpty())
             done({}, QStringLiteral("The engine's answer couldn't be read."), true);
         else
-            done(choices.first().toObject().value(QStringLiteral("message")).toObject(), {}, true);
+            done(withoutThinking(choices.first().toObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("content")).toString()).trimmed(), {}, true);
     });
 }
 
-QNetworkReply *Model::send(const QString &path, const QJsonObject &body, int timeLimit)
+QNetworkReply *Model::send(const QString &path, const QByteArray &body, int timeLimit)
 {
     QUrl url = m_server;
     url.setPath(path);
@@ -183,7 +184,7 @@ QNetworkReply *Model::send(const QString &path, const QJsonObject &body, int tim
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     if (!m_key.isEmpty())
         request.setRawHeader("Authorization", "Bearer " + m_key.toUtf8());
-    QNetworkReply *reply = m_network->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    QNetworkReply *reply = m_network->post(request, body);
     m_reply = reply;
     auto *limit = new QTimer(reply);
     limit->setSingleShot(true);
@@ -195,7 +196,7 @@ QNetworkReply *Model::send(const QString &path, const QJsonObject &body, int tim
 void Model::post(const QString &path, const QJsonObject &body,
                  const std::function<void(const QByteArray &, const QString &)> &done, int timeLimit)
 {
-    QNetworkReply *reply = send(path, body, timeLimit);
+    QNetworkReply *reply = send(path, QJsonDocument(body).toJson(QJsonDocument::Compact), timeLimit);
     connect(reply, &QNetworkReply::finished, this, [this, reply, done] {
         reply->deleteLater();
         if (m_reply == reply)
@@ -207,7 +208,7 @@ void Model::post(const QString &path, const QJsonObject &body,
 
 void Model::stream(const QJsonObject &body, const Chunk &chunk, const Done &done, int timeLimit)
 {
-    QNetworkReply *reply = send(QStringLiteral("/v1/chat/completions"), body, timeLimit);
+    QNetworkReply *reply = send(QStringLiteral("/v1/chat/completions"), QJsonDocument(body).toJson(QJsonDocument::Compact), timeLimit);
     // The words written so far, what of the stream is not yet a line, and how
     // much has been shown.
     auto written = std::make_shared<QString>();

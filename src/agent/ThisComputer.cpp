@@ -2,6 +2,8 @@
 #include "agent/ThisComputer.h"
 
 #include "agent/Loop.h"
+#include "agent/Words.h"
+#include "app/Chore.h"
 #include "app/NeverWritten.h"
 #include "app/Notebook.h"
 #include "tools/Capabilities.h"
@@ -18,6 +20,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QStorageInfo>
 #include <QTimer>
 
 #include <algorithm>
@@ -176,7 +179,7 @@ void Eyes::findNotes(const QString &words, const std::function<void(const QJsonV
     const auto tries = std::make_shared<QStringList>();
     if (const QString whole = words.simplified(); !whole.isEmpty() && whole.size() <= 200)
         tries->append(whole);
-    for (const QString &word : Loop::tellingWords(words)) {
+    for (const QString &word : Words::telling(words)) {
         if (tries->size() < MostTries && !tries->contains(word, Qt::CaseInsensitive))
             tries->append(word);
     }
@@ -380,7 +383,8 @@ QJsonValue Eyes::overview(const QVariant &sees) const
     for (const QVariant &value : sees.toList()) {
         const QVariantMap seen = value.toMap();
         const QString id = seen.value(QStringLiteral("id")).toString();
-        if (id == QLatin1String("settings") || id == QLatin1String("focus") || !seen.value(QStringLiteral("on")).toBool())
+        // How full the drive is, is read below, whole.
+        if (id == QLatin1String("storage") || id == QLatin1String("settings") || id == QLatin1String("focus") || !seen.value(QStringLiteral("on")).toBool())
             continue;
         QString says = seen.value(QStringLiteral("value")).toString();
         // Only how many, so a model that isn't told where to look guesses.
@@ -388,6 +392,11 @@ QJsonValue Eyes::overview(const QVariant &sees) const
         if (id == QLatin1String("health") && some.match(says).hasMatch())
             says += QStringLiteral(". health_check says what");
         now.insert(seen.value(QStringLiteral("title")).toString().toLower(), says);
+    }
+    if (const QStorageInfo home(QDir::homePath()); home.isValid() && home.bytesTotal() > 0) {
+        const qint64 all = home.bytesTotal() / 1024, left = home.bytesAvailable() / 1024;
+        const auto said = [](qint64 kb) { return Chore::size(kb); };
+        add("drive", QStringLiteral("%1% full, %2 free of %3").arg(100 - std::lround(100.0 * double(left) / double(all))).arg(said(left), said(all)));
     }
     // The battery, as the kernel says it.
     for (const QString &name : QDir(QStringLiteral("/sys/class/power_supply")).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -519,6 +528,7 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
             for (const QVariant &value : changes.mid(0, 30)) {
                 const QVariantMap change = value.toMap();
                 const QString action = change.value(QStringLiteral("action")).toString();
+                const QDateTime at = QDateTime::fromString(change.value(QStringLiteral("at")).toString(), Qt::ISODate);
                 QString detail = change.value(QStringLiteral("detail")).toString().left(160);
                 // What it is like to live with, which is how a person says it.
                 static const QRegularExpression scale(QStringLiteral("\\bscale (\\d+)% to (\\d+)%"));
@@ -526,7 +536,8 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
                     detail += (detail.isEmpty() ? QString() : QStringLiteral(". "))
                         + (size.captured(2).toInt() > size.captured(1).toInt() ? QStringLiteral("This made everything on it bigger, which is felt at once") : QStringLiteral("This made everything on it smaller, which is felt at once"));
                 QJsonObject line{{QStringLiteral("id"), change.value(QStringLiteral("id")).toString()},
-                                 {QStringLiteral("when"), change.value(QStringLiteral("day")).toString()},
+                                 {QStringLiteral("when"), at.isValid() ? change.value(QStringLiteral("day")).toString() + at.toLocalTime().toString(QStringLiteral(" HH:mm")) : change.value(QStringLiteral("day")).toString()},
+                                 {QStringLiteral("title"), change.value(QStringLiteral("title")).toString()},
                                  {QStringLiteral("what"), change.value(QStringLiteral("title")).toString()
                                       + (detail.isEmpty() ? QString() : QStringLiteral(": ") + detail)},
                                  {QStringLiteral("can put back"), action == QLatin1String("undo") || action == QLatin1String("putback")}};
@@ -559,7 +570,7 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
         done(QJsonObject::fromVariantMap(m_changes.files(args.value(QStringLiteral("folder")).toString())));
     } else if (tool == QLatin1String("files_named")) {
         // Core's own look, never offered to the model.
-        done(QJsonObject::fromVariantMap(m_changes.named(Loop::tellingWords(args.value(QStringLiteral("words")).toString()))));
+        done(QJsonObject::fromVariantMap(m_changes.named(Words::telling(args.value(QStringLiteral("words")).toString()))));
     } else if (tool == QLatin1String("apps_find")) {
         done(appsHere(args.value(QStringLiteral("words")).toString()));
     } else if (tool == QLatin1String("notes_search")) {
@@ -611,7 +622,15 @@ void Eyes::look(const QString &tool, const QVariantMap &args, const std::functio
     } else if (tool == QLatin1String("updates_look")) {
         helperLook({QStringLiteral("--look"), QStringLiteral("update")}, [done](const QByteArray &printed) {
             const QJsonObject found = QJsonDocument::fromJson(printed).object().value(QStringLiteral("found")).toObject();
-            done(found.isEmpty() ? no(QStringLiteral("The updates waiting couldn't be read.")) : found);
+            if (found.isEmpty()) {
+                done(no(QStringLiteral("The updates waiting couldn't be read.")));
+                return;
+            }
+            // The apps people know by name. The rest are the system's parts.
+            QJsonArray list;
+            for (const QJsonValue &value : found.value(QStringLiteral("named")).toArray())
+                list.append(QJsonObject{{QStringLiteral("name"), value.toObject().value(QStringLiteral("name"))}});
+            done(list);
         });
     } else {
         done(no(QStringLiteral("That isn't offered here.")));

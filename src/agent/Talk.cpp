@@ -1,22 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "agent/Talk.h"
 
-#include <QJsonObject>
 #include <QRegularExpression>
-#include <QStringList>
 
 #include <algorithm>
 
 namespace splitrock::agent {
-
-namespace {
-
-QString after(const QString &note, const QString &words)
-{
-    return note.isEmpty() ? words : QStringLiteral("(Core) %1\n\nThe person says now:\n%2").arg(note, words);
-}
-
-} // namespace
 
 QString notCore(QString text)
 {
@@ -59,64 +48,28 @@ Reply replyIn(const QString &words)
     return thanks.match(said).hasMatch() ? Reply::Leaves : Reply::Agrees;
 }
 
-QJsonArray Talk::messages() const
-{
-    QJsonArray messages;
-    QString note;
-    for (const Exchange &each : m_all) {
-        messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), after(note, each.said)}});
-        // Core's account of what was made isn't put in the model's mouth.
-        const bool made = !each.calls.isEmpty() && each.made;
-        QJsonObject answer{{QStringLiteral("role"), QStringLiteral("assistant")},
-                           {QStringLiteral("content"), each.heard.isEmpty() && each.calls.isEmpty() ? QStringLiteral("Here's the plan.") : made ? QString() : each.heard}};
-        if (!each.calls.isEmpty())
-            answer.insert(QStringLiteral("tool_calls"), each.calls);
-        messages.append(answer);
-        for (const QJsonValue &call : each.calls)
-            messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("tool")}, {QStringLiteral("tool_call_id"), call.toObject().value(QStringLiteral("id"))},
-                                        {QStringLiteral("content"), QStringLiteral("(Core) The person read this in the plan.")}});
-        if (made) {
-            QJsonObject last = messages.last().toObject();
-            last.insert(QStringLiteral("content"), QStringLiteral("(Core) The person said yes, and then read this: ") + notCore(each.heard));
-            messages.replace(messages.size() - 1, last);
-        }
-        note = each.note;
-    }
-    return messages;
-}
-
-QString Talk::next(const QString &words) const
-{
-    return after(m_all.isEmpty() ? QString() : m_all.last().note, words);
-}
-
-QString Talk::told(const QRegularExpression &words) const
-{
-    for (auto each = m_all.crbegin(); each != m_all.crend(); ++each) {
-        for (const QString &text : {each->heard, each->note}) {
-            if (const auto found = words.match(text); found.hasMatch())
-                return found.captured().trimmed();
-        }
-    }
-    return {};
-}
-
-QString Talk::whole() const
+QString Talk::whole(qsizetype last) const
 {
     QStringList lines;
-    for (const Exchange &each : m_all)
-        lines << each.said << each.heard;
+    for (qsizetype i = last < 0 ? 0 : std::max<qsizetype>(0, all.size() - last); i < all.size(); ++i)
+        lines << all.at(i).said << all.at(i).heard;
     lines.removeAll(QString());
     return lines.join(QLatin1Char('\n'));
 }
 
-QString Talk::lately(const QString &words) const
+QStringList Talk::said() const
 {
-    QStringList said;
-    for (qsizetype i = std::max<qsizetype>(0, m_all.size() - 2); i < m_all.size(); ++i)
-        said.append(m_all.at(i).said);
-    said.append(words);
-    return said.join(QStringLiteral(".\n"));
+    QStringList words;
+    for (const Exchange &each : all)
+        words.append(each.said);
+    return words;
+}
+
+void Talk::wentBack(bool whole, const QStringList &changes)
+{
+    if (whole)
+        putBack += changes;
+    news = (news + (whole ? QStringLiteral(" (Then they tapped Put back, and that is as it was before.)") : QStringLiteral(" (Then they tapped Put back, and not all of it went back.)"))).trimmed();
 }
 
 } // namespace splitrock::agent

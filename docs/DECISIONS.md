@@ -2146,3 +2146,32 @@ once.
 Rejected: more rules in the model's instructions, which mended one answer and
 bent another; a bigger model for everyone, which most computers can't hold and
 which made the same kind of slip.
+
+## In a conversation the model picks facts by number and never words one
+
+Core writes every sentence about this computer and what was done, numbers them,
+and hands them to the model with what it can do, numbered too. The model answers
+with numbers, a question, small talk, or one sentence of judgment that Core checks
+and marks as a guess or advice (`AGENT.md`, Who says what).
+
+Why: on conversations nobody had tuned it for, a small model and one three times
+its size both told people things that weren't so, in the same places: a count, a
+day, a cause, something said to be done. Correcting their sentences afterwards
+took a rule for each slip, and the next conversation found another. A number either
+stands on the sheet or it doesn't, so there is nothing to correct.
+
+Rejected: checking the model's sentences against the facts, which was built, had a
+rule for every mistake seen, and passed what it hadn't seen; letting it say facts
+where it seems sure, since it is as sure when wrong; and taking its own words away
+altogether, which leaves a menu that never says which of two things matters.
+
+## "Put it back" means what was done in this conversation
+
+With nothing done here, Core says so and asks. Earlier changes are put back when
+the person says which.
+
+Why: a change from another day, put back because it was the newest, is a change
+nobody asked for.
+
+Rejected: the newest change in What changed; and asking the model which one, which
+picked by what sounded alike.

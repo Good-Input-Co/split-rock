@@ -204,21 +204,20 @@ class Remembers(World):
         return [{k: v for k, v in c.items() if k != "_before"} for c in seen] if name == "core_history" else seen
 
 
-def sent_back(messages):
-    """What the model said that Core sent back, since the person's last words."""
-    last = max((i for i, m in enumerate(messages) if m["role"] == "user" and not m["content"].startswith("(Core)") or "The person says now:" in m["content"] or m["content"].startswith("(Core looked")), default=-1)
-    for m, reply in zip(messages[last:], messages[last + 1:]):
-        text = reply.get("content", "")
-        if m["role"] == "assistant" and ("refused" in text[:80] or text.startswith("(Core)")):
-            said = m.get("content") or json.dumps([c["function"] for c in m.get("tool_calls", [])], ensure_ascii=False)
-            yield f"{said[:300]} -> {text[:160]}".replace("\n", " ")
+def picked(messages):
+    """What the model answered since the person's last words, as it wrote it."""
+    last = max((i for i, m in enumerate(messages) if m["role"] == "user" and "The person says: " in m["content"]), default=0)
+    for m in messages[last:]:
+        if m["role"] == "assistant":
+            yield m["content"][:400]
 
 
 def hold(program, talk, write):
     """One conversation, and the checks that failed."""
     # A name is another talk's world.
     world = Remembers(TALKS[talk["world"]]["world"] if isinstance(talk["world"], str) else talk["world"])
-    areas = list(world.w["settings"])
+    # Those a computer has: background services are only in the jobs (tasks.py).
+    areas = [a for a in world.w["settings"] if a != "services"]
     says = list(talk["says"])
     bad = []
 
@@ -243,8 +242,10 @@ def hold(program, talk, write):
                 raise SystemExit("split-rock-ask ended")
             d = json.loads(line)
             if d["want"] == "nothing":
-                for told in sent_back(d["messages"]):
-                    write(f"   sent back: {told}")
+                for each in picked(d["messages"]):
+                    write(f"   the model: {each}")
+                for each in d["faults"]:
+                    write(f"   turned down: {each}")
                 write(f"Core: {d['words']}   [{d['outcome']}, {d['seconds']:.0f} s]")
                 break
             if d["want"] == "look":
@@ -259,7 +260,7 @@ def hold(program, talk, write):
             elif d["want"] == "make":
                 ok, how = world.do(d["tool"], d["args"])
                 write(f"   {'✓' if ok else '✗'} {how}")
-                tell({"went": "done" if ok else "failed", "says": how, "change": "x" if ok and d["tool"] != "notes_create" else ""})
+                tell({"went": "done" if ok else "failed", "says": how, "change": world.w["history"][0]["id"] if ok and world.w["history"][0]["id"].startswith("u") and d["tool"] in ("files_move", "settings_change") else ""})
             else:
                 if d.get("found"):
                     write(f"Core: {d['found']}")

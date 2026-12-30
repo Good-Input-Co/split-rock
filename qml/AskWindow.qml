@@ -276,8 +276,7 @@ Window {
                 }
             }
 
-            // What the model makes of it, said to be that, apart from what a
-            // yes does, which is Core's own word.
+            // What Core found, apart from what a yes does.
             Column {
                 visible: askWindow.phase === "plan" && job.found !== ""
                 width: frame.innerWidth
@@ -285,7 +284,7 @@ Window {
                 Text {
                     objectName: "ask-found-whose"
                     textFormat: Text.PlainText
-                    text: "What Ask makes of it"
+                    text: "What Core found"
                     color: theme.quiet
                     font.pixelSize: 13
                     font.weight: Font.Medium

@@ -65,6 +65,8 @@ public:
     Worked move(const QString &from, const QString &match, const QString &to, const QString &but = {}) const;
 
     static constexpr int MostFiles = 100;
+    // And listed: a folder is told of whole, as far as anyone has one.
+    static constexpr int MostListed = 2000;
     static constexpr int MostNamed = 8;
     static constexpr int NamesInWords = 6;
 

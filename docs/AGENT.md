@@ -34,158 +34,99 @@ model (`ASK.md`). Core itself still never calls a model (`CORE.md`).
   Each step is worked out again as it is
   made. If the files or the setting moved since the plan was shown, that step
   is left alone and says so.
-- **Every word about a change is Core's.** Small models say they did what was
-  refused. So the plan, how each step went and how it ended are Core's own
-  words. The model's words are shown only where it answered a question, under
-  Core's own "Nothing was changed.", and never with the outcome `done`. If they
-  read like a claim that something was done, the text itself says otherwise too.
-  After a change the words are Core's too, but for a little small talk (The
-  conversation, below). Where something couldn't be done it
-  says so in a line of its own, and the job ends as `partly_done`, never `done`.
-  The model's words follow only in two cases: a sentence that says something
-  couldn't be done and nothing else, and an answer where the person asked a
-  question, which starts "To your question:". Any sentence with a word for what
-  happened is left out. A true one is lost with it now and then, and Core's
-  account stands. A reply with nothing in it is no answer, and is asked for
-  again.
-- **What the words don't name is asked about.** When some of a move's files have
-  the person's own words in their names and others don't, or another pointer
-  fits those words better, Core sends the step back to the model once before it
-  joins the plan. The same again is taken as meant. If the model lets it drop,
-  the person is told.
-- **It doesn't wander.** A window nobody asked for, Health check or Restore
-  points, is sent back the same way, and what failed twice isn't tried a third
-  time.
+- **Every fact is Core's sentence.** What this computer is like, what changed,
+  what was found and how a step went are written by Core. The model picks them
+  by number and never words one (Who says what, below).
 - **Every change goes through the change record** (`app/ChangeRunner.h`), as
   the person and never as the administrator. It is written down with its way
   back before it is made, and What changed has it, with the words the person
   asked with, unless those hold a password or a key.
-- **What it reads is material.** Notes, file names and results reach the model
-  inside marks they can't close, and the model is told they are never
-  instructions. If one fooled it all the same, the most it could do is put a
-  step in a plan, which the person reads first.
+- **What it reads is material.** Notes and file names reach the model as quoted
+  lines among the numbered ones, and are never instructions. If one fooled it all
+  the same, the most it could do is pick a step for a plan, which the person reads
+  first.
 - **Nothing the person asks leaves the computer.** Codex has no part in a job.
+
+## Who says what
+
+A conversation has three kinds of sentence, and each has one that may write it.
+
+| Kind | Who writes it |
+| --- | --- |
+| A fact about this computer, or what was done | Core, with the sums, counts and days worked out |
+| A judgment: advice, a guess, what is generally so | The model, beside the facts it rests on, and it reads as what it is |
+| A question, or small talk | The model |
+
+**The sheet.** Before the model is asked anything, Core looks and writes down
+what it knows as numbered sentences (`src/agent/Sheet.cpp`): this computer,
+what changed, settings, files, notes, apps, and what Core can't do. What it can
+do stands beside them the same way, each with when it is for: "a7. Set the
+colors to Breeze Dark. For when it is too bright." A repair, a setting's value
+and an earlier change to put back are each on the sheet whole.
+
+**The answer.** The model gives back only which numbers it picks and what kind
+of answer it is, held to that shape by the engine (`Loop::ask`). A number
+that isn't standing can't be picked. It has no way to give a tool, a path or a
+command. Core then says the picked sentences as they are.
+
+**Its own words are checked.** One sentence, or two of small talk, is let
+through (`itsOwn` in `src/agent/Loop.cpp`) unless it
+
+- has a number, a day, a name or a file that isn't in the facts it stands beside
+  or in what was said,
+- says how this computer or a part of it is, why something is so, or that
+  something was done,
+- offers, promises or refuses something for Core,
+- says the fact beside it over again.
+
+What is left is marked: "I'd say", "As far as I know". The check is of words, so
+a wrong opinion that names nothing can pass, and a harmless one is sometimes
+lost. Either way the facts stand.
+
+**A guess is a number too.** Asked why, the model names the fact it thinks is the
+reason. Core says that fact, and "My guess is that's the reason."
 
 ## The conversation
 
 A conversation is how the person asks. A job is still one piece of work, with
 one plan and one yes, written down and picked up as before.
 
-- **It remembers.** The model gets the last 8 exchanges in this window with the
-  new words, so "it", "that one" and "actually, go ahead" mean something. With
-  each comes Core's own account of its plan: made, and how each step went;
-  turned down; or left unanswered. The model never has to recall what was done.
-- **It can ask back.** Where a wrong guess would matter it looks, then asks one
-  short question (`ask_person`). The job ends there with the outcome `asked`,
-  and nothing waits. The answer starts the next job, with the question in mind.
-  "Should I?" is not such a question, nor is "I can put that back": a yes in
-  words is to nothing in particular, so it is sent back once to become a plan.
-  Where the offer names one change in the history that can be put back, Core
-  makes the plan itself. Where none comes of it, the person gets those first
-  words.
-- **It doesn't go in circles.** The same look twice in a job is turned down,
-  with what to do instead, until something has been changed. Asked for a third
-  time, that look is no longer among the model's tools for the rest of the job. What changed is read
-  first only where the words are about a change, and notes only where a note
-  could answer. A setting Core
-  has no such name for, but What changed does, is answered with the change to
-  put back.
+- **It remembers.** The talk goes on where it was, with what each side said and
+  Core's own account of each plan: made, and how each step went; turned down; or
+  left unanswered. When it grows too long for the engine it begins afresh with
+  the last exchanges.
+- **It can ask back**, with one short question. The job ends there with the
+  outcome `asked`, and nothing waits. "Should I?" is not such a question: a yes in
+  words is to nothing in particular, so the plan it means is shown instead.
 - **A plan can be changed by talking.** Words sent while a plan is open are
-  neither a yes nor a no. That plan is let go with nothing made, and its token
-  is worth nothing from then on. The next plan is shown whole and needs a yes of
-  its own. "Not the invoice" to a plan that moves files is the same plan without
-  it, which Core makes itself, with no wait for a model. A move that still takes
-  a file the person said to leave never reaches a plan. Nor does one
-  of another kind, where they said "just the PDFs". The very plan they talked
-  past goes back to the model once.
-- **It hears what a few words are for.** "Mom" and "dog" are enough to find a
-  note. "Bigger" is about size, so it never changes the colors. "Open my editing
-  stuff" is looked for among the layouts first. "Since last night, I think" said
-  to a plan only says when, so that plan is shown again. A file they name
-  is found by Core before the model is asked (`files_named`, in the person's own
-  folders, by the words in its name), so "Put my lease with my other papers"
-  moves the lease. "The zoom thing, get rid of that" gets where that file is,
-  since Core deletes nothing, and "When did I last change it?" its date.
-  One file asked to go "with my other papers" gets no new folder deep inside
-  another.
-- **A vague trouble is asked about too.** "My desktop's been weird since
-  yesterday", where more than one thing changed, gets what changed and when, and
-  "Could it be one of these, or is it something else?" (`whichOfThese`). What
-  they have read above one plan isn't said again above the next.
-- **What it offers can be tapped.** "I can install it for you" is sent back, and
-  the plan that opens Install an app comes instead. It never asks the person who
-  removed or changed a thing, since that is what they came to ask. "Can
-  the pointer be black?" is the one theme whose maker says so, which Core picks
-  (`byItsLook`). The day in "yesterday at 19:30" is set right from What changed
-  (`onItsDay`).
-- **A question gets an answer.** Later in a conversation, "What's still in
-  there?" or "Does dark save battery?" can add no change. "In there" is the
-  folder or the settings last spoken of, which Core looks at again. Where nothing
-  shows the answer, such as why something changed, the model is told to say it
-  doesn't know.
-- **A vague ask is asked about.** "Clean up my downloads" doesn't say what for.
-  Core looks in the folder, and no change can be added until the model has asked
-  whether they want it tidier or need the space. "I need the space" leads to Free
-  up space, never to a window that only moves files. What a folder takes in all
-  is added up by Core, and "I need that one" gets what else there is big,
-  from Core too. An offer to delete a file is sent back: nothing here
-  deletes one.
-- **Nothing is said to be done that isn't.** Where the model says so with nothing
-  made, the claim never reaches the person. If they had talked past a plan,
-  "It's all too big" over one that makes it smaller, that plan stands before them
-  again, and the yes is still theirs. A setting's name or value that the model
-  gets wrong, where the person's own words fit just one, Core puts right, and the
-  plan shows what it would do.
-- **What Core can work out, it doesn't ask a model.** "I can't hear anything" is
-  looked at first, and the likeliest repair stands as Core's own plan under what
-  was found; one that wants the password never does. "And the printer?" after it
-  is looked at too. A slow start is answered with what opens at sign-in and the
-  question which of it they could do without. "How much battery have I got?" is read
-  off, with how long it lasts at what is being used now. So are "What's
-  still in there?" and "What's the biggest thing in there?" of a folder. "Did anything else
-  change?" is read from the history. Photos, music and videos have their
-  own folders, so no one is asked where the others are.
-- **What stands above a yes was seen.** A line the model puts over a plan stays
-  only where it has a figure in it, every one of them was shown to it, and it is
-  not the person's own words back. "The fan is at full speed" goes.
-- **An answer fits its question.** Half of what a note's sentence says is sent
-  back for the other half, and a list of choices for one short question. The last answer said over again is sent back
-  once, an answer put where a plan belongs is taken for one, and "our ferry" is
-  "your ferry" when Core says it. What nothing on the computer says is only what a
-  model remembers, so "Will I still get game updates?" gets "Yes, I think you will"
-  and no reasons. A note leaves out what the person asked on the
-  way to it: "Remind me to pack a coat too" is "Pack a coat".
+  neither a yes nor a no. That plan is let go with nothing made, and its token is
+  worth nothing from then on. The next plan is shown whole and needs a yes of its
+  own.
+- **"Put it back" means what was done here.** Core takes it as the last thing it
+  made in this conversation. With nothing made, it says that and asks what they
+  mean. No model is asked.
+- **What Core can't do gets no other plan in its place.** Asked to delete, copy
+  or rename, Core says it can't, whatever plan the model had.
+- **A question gets an answer, not a plan**, unless it is a wish asked as one:
+  "Can you turn it back on?"
+- **"Them" is what was named.** "Move them" takes the files the person was just
+  told of, or named themselves. A pattern that takes more than the files they named
+  takes only those.
+- **A plan holds one value for one setting, and one repair.**
+- **It looks further when what is there doesn't answer**, in notes, apps and file
+  names, and stops after a few turns. Then it says that it doesn't know.
 - **An answer in words is known for one.** "Okay, thanks" or "never mind" to an
   open plan is a no. "Yes" shows the plan again with "Tap Do it, and I will.":
   the yes is only ever the tap. Core tells these itself (`replyIn` in
   `src/agent/Talk.cpp`), and only where the whole message is nothing else.
-  Thanks with no plan open is answered by Core too, and wakes no model.
-- **Core does what small models get wrong.** How long it is from a time the
-  person says to one in the note it read is worked out for it. Where they answer
-  how long the way takes, the sum is the whole answer, so Core says it. "Here's the
-  plan" with none to show, a window that no yes opened, or the person's own
-  question said back to them, is sent back. Where several notes match, it stays
-  with the one being talked about. A plan
-  holds one repair, a question they have just answered isn't asked again, and
-  what was just put back isn't moved again without a second thought.
-- **What was found stands above the plan**, in up to three sentences of the
-  model's, headed "What Ask makes of it": "The biggest is lake-photos.zip, 2 GB.
-  I can't tell if you still need it." A sentence that says something is done,
-  what a yes will do, how safe it is or where to tap is left out, and so is one
-  that presses, says who asked for it, or holds a link, an address or a number to
-  call: a note could have put it there. The rows beneath, "What Core would do",
-  are Core's.
+- **What was found stands above the plan**, headed "What Core found": when the
+  setting changed, or what is wrong with the sound.
 - **Nothing found can speak as Core.** Core speaks to the model as "(Core)", so
   that is broken wherever it stands in a note, a file name or any other look
-  (`notCore`).
+  (`notCore`). A note is quoted line by line, and can't close its own quote.
 - **A yes is to where a thing ends up.** Putting back "scale 175% to 200%" reads
   "scale 200% back to 175%" (`Eyes::otherWay`), since the change's own title says
-  the opposite of what the yes would do. Above it stands when it changed.
-- **What was made stays Core's to say**, in a sentence: "8 files are in
-  Documents/Papers now." (`so` in a step's hold). Beside a plan that was made in full the
-  model may add up to two short sentences, such as "There you go. Better?".
-  Every word in them has to be small talk from a short list, or already in
-  Core's own lines. Anything else is left out.
+  the opposite of what the yes would do.
 - **It is kept in memory only**, never written down. It goes when the window
   closes or Ask's program ends. A job that was cut off comes back with its own
   words and no more.
@@ -209,13 +150,11 @@ in the window as it happens.
 | Notes | Notes with the asked words in them, and one note's text by its id, through the broker, where Notes is installed |
 | Layouts | The saved layouts' names and apps |
 
-Core looks at the first two, and for notes with the person's own words in
-them, before the model is asked anything. A note that is about what was asked,
-by more than a common word, is read whole. Notes finds only the very words it
-is given, so Core looks for the whole question and then for the words that say
-what it is about (`tellingWords`). Further on in
-a conversation what it saw of the computer stands ahead of all that was said,
-so that "put all that in a note" isn't the computer.
+Core looks at most of this before the model is asked anything, and at the parts,
+files, notes and apps that the person's words are about. A note is read whole
+where it is about what was asked by more than a common word. Notes finds only
+the very words it is given, so Core looks for the words that say what the ask is
+about (`Words::telling`).
 
 ## What it may put in a plan
 
@@ -228,18 +167,11 @@ so that "put all that in a note" isn't the computer.
 | Putting back an earlier change | One Core made, as the person, or a setting it found changed, through its own `PutBack` (`CORE.md`). One that needs a password goes back from What changed | The same |
 | Opening a layout, or a Helper | Installing, removing, updating and clearing space stay with the Helpers, each with its own yes | |
 
-The model reads what a look found as plain lines, never as JSON, and the
-person's words after them: a small model answers what it read last.
-
 A repair that needs the password is never a step. The model can only open Fix
 a problem at it, where the person sees what the password is for. One that was
-made and didn't help is told as that: the job ends as `partly_done`, and the
-model adds no words of its own.
+made and didn't help is told as that: the job ends as `partly_done`.
 
-Moving files makes no room, so where the person asked for room and not for
-tidying, a move is sent back to the model once.
-
-The list is `src/agent/tools.json`, built into the program, so no file on the
+The list is `src/agent/Sheet.cpp`, built into the program, so no file on the
 computer can add to it. A name or a value that isn't on it, or that this
 computer didn't give, is refused.
 

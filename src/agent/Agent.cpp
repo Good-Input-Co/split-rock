@@ -14,7 +14,7 @@ namespace {
 
 // Ask's own two slots are its sorting and its answers.
 constexpr int JobSlot = 2;
-constexpr int MostWords = 900;
+constexpr int MostWords = 420;
 constexpr int TurnLimit = 600000;
 
 } // namespace
@@ -41,21 +41,21 @@ void LocalMind::none()
         waits(false);
 }
 
-void LocalMind::turn(const QJsonArray &messages, const QJsonArray &tools, const std::function<void(const Turn &)> &done)
+void LocalMind::turn(const QJsonArray &messages, const QByteArray &schema, const std::function<void(const Turn &)> &done)
 {
     if (!m_model) {
-        const Turn never{{}, QStringLiteral("There is no model."), true, true};
+        const Turn never{{}, QStringLiteral("There is no model."), true};
         if (!m_wake) {
             done(never);
             return;
         }
-        m_waits = [this, messages, tools, done, never](bool there) { there ? turn(messages, tools, done) : done(never); };
+        m_waits = [this, messages, schema, done, never](bool there) { there ? turn(messages, schema, done) : done(never); };
         // Asked for once.
         std::exchange(m_wake, {})();
         return;
     }
-    m_model->turn(messages, tools, JobSlot, MostWords, [done](const QJsonObject &message, const QString &error, bool answered) {
-        done({message, error, !error.isEmpty() && !answered});
+    m_model->turn(messages, schema, JobSlot, MostWords, [done](const QString &text, const QString &error, bool answered) {
+        done({text, error, !error.isEmpty() && !answered});
     }, TurnLimit);
 }
 
@@ -78,13 +78,12 @@ Agent::Agent(ask::Ask *ask, LocalModel *model, Sight *sight, Hands *hands, QObje
     connect(&m_job, &Job::made, this, &Agent::made);
     connect(&m_job, &Job::ended, this, [this](uint id, const QVariantMap &result) {
         if (m_through.isEmpty() && mine(id, m_talksWith))
-            m_talk.add(m_job.loop().exchange(m_words, result.value(QStringLiteral("text")).toString()));
+            m_talk = m_job.loop().talk();
         Q_EMIT ended(id, result);
     });
     connect(&m_job, &Job::putBackEnded, this, [this](uint id, const QVariantMap &result) {
-        if (mine(id, m_talksWith))
-            m_talk.afterwards(result.value(QStringLiteral("ok")).toBool() ? QStringLiteral("Then the person tapped Put back, and Core put those changes back as they were.")
-                                                                          : QStringLiteral("Then the person tapped Put back, and not all of it went back."));
+        if (const QStringList changes = std::exchange(m_puttingBack, {}); mine(id, m_talksWith))
+            m_talk.wentBack(result.value(QStringLiteral("ok")).toBool(), changes);
         Q_EMIT putBackEnded(id, result);
     });
     connect(&m_job, &Job::waiting, this, &Agent::waiting);
@@ -126,7 +125,7 @@ uint Agent::start(const QString &words, const QString &by, const QString &throug
         return 0;
     // What another program asks is no part of the person's conversation.
     if (through.isEmpty()) {
-        m_talk.clear();
+        m_talk = {};
         m_talksWith = by;
     }
     return take(words, by, through);
@@ -139,8 +138,8 @@ uint Agent::say(const QString &words, const QString &by, const QString &through)
     if (const uint id = m_job.current(); mine(id, by)) {
         if (m_job.heard(id, words))
             return id;
-        if (const std::optional<Talk::Exchange> aside = m_job.setAside(id))
-            m_talk.add(*aside);
+        if (m_job.setAside(id))
+            m_talk = m_job.loop().talk();
     }
     return busy() ? 0 : take(words, by, through);
 }
@@ -262,7 +261,13 @@ bool Agent::stop(uint id, const QString &by)
 
 bool Agent::putBack(uint id, const QString &by)
 {
-    return mine(id, by) && m_job.putBack(id);
+    if (!mine(id, by))
+        return false;
+    const QStringList changes = m_job.changesOf(id);
+    if (!m_job.putBack(id))
+        return false;
+    m_puttingBack = changes;
+    return true;
 }
 
 bool Agent::leave(uint id, const QString &by)
@@ -283,7 +288,7 @@ void Agent::gone(const QString &by)
         leave(id, by);
     m_by.removeIf([&by](const auto &it) { return it.value() == by; });
     if (by == m_talksWith) {
-        m_talk.clear();
+        m_talk = {};
         m_talksWith.clear();
     }
 }

@@ -85,7 +85,7 @@ int trial(const QUrl &server)
     while (const std::optional<QJsonObject> task = hear()) {
         // The next words in the same conversation, or a fresh one.
         if (!task->value(QStringLiteral("goes on")).toBool())
-            talk.clear();
+            talk = {};
         QString ask = task->value(QStringLiteral("ask")).toString();
         uint number = 1;
         Pretend computer;
@@ -107,8 +107,8 @@ int trial(const QUrl &server)
                 if (job.heard(id, says))
                     return;
                 QTimer::singleShot(0, &job, [&, id, says] {
-                    if (const std::optional<Talk::Exchange> aside = job.setAside(id))
-                        talk.add(*aside);
+                    if (job.setAside(id))
+                        talk = job.loop().talk();
                     ask = says;
                     job.start(++number, ask, {}, talk);
                 });
@@ -119,13 +119,13 @@ int trial(const QUrl &server)
             QTimer::singleShot(0, &job, [&job, id, yes, token] { yes ? job.yes(id, token) : job.no(id, token); });
         });
         QObject::connect(&job, &Job::ended, &loop, [&](uint, const QVariantMap &result) {
-            talk.add(job.loop().exchange(ask, result.value(QStringLiteral("text")).toString()));
+            talk = job.loop().talk();
             say({{QStringLiteral("want"), QStringLiteral("nothing")},
                  {QStringLiteral("outcome"), result.value(QStringLiteral("outcome")).toString()},
                  {QStringLiteral("words"), result.value(QStringLiteral("text")).toString()},
                  {QStringLiteral("turns"), job.loop().turns()},
                  {QStringLiteral("faults"), QJsonArray::fromStringList(job.loop().faults())},
-                 {QStringLiteral("messages"), job.loop().messages()},
+                 {QStringLiteral("messages"), job.loop().talk().messages},
                  {QStringLiteral("seconds"), clock.elapsed() / 1000.0}});
             loop.quit();
         });

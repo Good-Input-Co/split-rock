@@ -156,16 +156,15 @@ bool Job::start(uint id, const QString &ask, const QString &through, const Talk 
     return true;
 }
 
-std::optional<Talk::Exchange> Job::setAside(uint id)
+bool Job::setAside(uint id)
 {
     // What is left of a job that was cut off is answered yes or no: some of it
     // may be made already.
     if (id == 0 || id != m_current || m_token.isEmpty() || m_making || m_pickedUp)
-        return std::nullopt;
-    const Talk::Exchange told = m_loop.exchange(m_ask, m_loop.found());
+        return false;
     m_loop.setDown(true);
     forget();
-    return told;
+    return true;
 }
 
 bool Job::heard(uint id, const QString &words)
@@ -298,13 +297,13 @@ void Job::makeNext()
         m_kept.state = QStringLiteral("looking");
         save();
         if (std::exchange(m_pickedUp, false)) {
-            // The model that made this plan is long gone. A new one is told
-            // what is settled, and sees whether anything the person asked for
-            // is still to do.
-            if (m_stopping)
-                m_loop.leave(m_ask, settled(), QStringLiteral("stopped"));
+            // Cut off before it had planned anything, it starts afresh. Else
+            // the talk that made this plan is long gone, and Core says how it
+            // went.
+            if (m_kept.steps.isEmpty() && !m_stopping)
+                m_loop.start(m_ask);
             else
-                m_loop.resume(m_ask, settled());
+                m_loop.leave(m_ask, settled(), m_stopping ? QStringLiteral("stopped") : QStringLiteral("done"));
             return;
         }
         m_loop.answer(true, made);
