@@ -567,7 +567,7 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `LayoutOpened(s id, i placed, i missed, as missedNames)` | A layout's run is over: how many apps went to their place, how many didn't, and their names |
 | `Awake() → b`, `SetAwake(b)`, `AwakeChanged(b)` | Whether Core looks at all, as `[General] Enabled` says; switching it writes that key (What Core sees, below) |
 | `Looking(s topic, b begun)` | A look began or ended |
-| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look), and for updates `detail`, when the last was |
+| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look), and `detail` for updates, when the last was, and for devices, how many Bluetooth devices are saved |
 | `Looks() → aa{sv}` | Today's looks, the latest first: `topic`, `title`, `found` and `at` |
 | `ToLookAt() → aa{sv}` | What the last look at the computer's health found to look at, problems first: `id`, `title`, `detail`, `problem` (`b`) and `helper`, the id `OpenAction` takes. `entry` is set where it is something that starts a program that is gone. Empty when all is good |
 | `TurnOff(s entry) → b` | The person tapped "Turn it off" beside an item with that `entry`: Health check opens, looks again, and turns off that one and no other. False for one the last look didn't find |

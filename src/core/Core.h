@@ -599,7 +599,10 @@ private:
     QHash<QString, QDateTime> m_lookedAt;
     qint64 m_tidyKb = -1;
     int m_settingsKept = -1;
-    QHash<QString, int> m_devicesHere;
+    // What is connected now, by kind, and how many Bluetooth devices are
+    // saved, connected or not.
+    QHash<QString, QStringList> m_devicesHere;
+    int m_bluetoothSaved = 0;
     // The facts on the island now, by topic, to take off when its eyes close.
     QHash<QString, QVariantMap> m_shown;
     QList<QVariantMap> m_history;

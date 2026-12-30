@@ -476,7 +476,14 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
         return;
     const QString name = deviceKindName(kind);
     const bool first = !m_devicesKnown.contains(name);
-    m_devicesHere.insert(name, int(present.size()));
+    QStringList &here = m_devicesHere[name];
+    here.clear();
+    for (const Device &device : present) {
+        if (device.connected)
+            here.append(device.id);
+    }
+    if (kind == DeviceKind::Bluetooth)
+        m_bluetoothSaved = int(present.size());
     QStringList &known = m_devicesKnown[name];
     bool changed = first;
     for (const Device &device : present) {

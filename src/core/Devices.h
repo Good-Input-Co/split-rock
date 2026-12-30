@@ -28,6 +28,10 @@ struct Device {
     QString id;
     // What the person would call it, such as "SanDisk Cruzer Blade".
     QString name;
+    // Whether the person has it connected now. A paired Bluetooth device
+    // that is off or away is only saved, and the computer's own screen was
+    // never connected by anyone.
+    bool connected = true;
 };
 
 // "printer", "drive", "bluetooth", "controller" or "screen", for the saved

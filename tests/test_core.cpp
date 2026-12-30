@@ -1941,6 +1941,11 @@ private Q_SLOTS:
                                      {QStringLiteral("Paired"), true}};
         QCOMPARE(bluetoothFrom(headphones)->name, QStringLiteral("WH-1000XM4"));
         QCOMPARE(bluetoothFrom(headphones)->id, QStringLiteral("AC:80:0A:12:34:56"));
+        // Saved, and connected only while BlueZ says so.
+        QVERIFY(!bluetoothFrom(headphones)->connected);
+        QVariantMap on = headphones;
+        on.insert(QStringLiteral("Connected"), true);
+        QVERIFY(bluetoothFrom(on)->connected);
         QVariantMap unpaired = headphones;
         unpaired.insert(QStringLiteral("Paired"), false);
         QVERIFY(!bluetoothFrom(unpaired));
@@ -2238,6 +2243,9 @@ private Q_SLOTS:
         put(QStringLiteral("drm/card1-HDMI-A-1/edid"), QByteArray());
         const QList<Device> screens = screensIn(sys.filePath(QStringLiteral("drm")));
         QCOMPARE(screens.size(), 2);
+        // The computer's own screen is not one the person connected.
+        for (const Device &screen : screens)
+            QCOMPARE(screen.connected, screen.name == dell->name && screen.id == dell->id);
 
         // Through Core: what is there at first is known; a screen plugged in
         // later is news, and opens Display Configuration.
@@ -2261,6 +2269,37 @@ private Q_SLOTS:
         QVERIFY(d.core->act(QStringLiteral("devices"), QStringLiteral("open")));
         QCOMPARE(d.settingsOpened.last(), QStringLiteral("kcm_gamecontroller"));
         QVERIFY(d.logbook().contains(QStringLiteral("Devices  You opened the game controller settings.")));
+    }
+
+    void theDevicesRowCountsWhatIsConnectedNow()
+    {
+        Desk d;
+        const auto row = [&d] {
+            for (const QVariantMap &seen : d.core->sees()) {
+                if (seen.value(QStringLiteral("id")).toString() == QLatin1String("devices"))
+                    return seen.value(QStringLiteral("value")).toString() + QLatin1String(" | ") + seen.value(QStringLiteral("detail")).toString();
+            }
+            return QString();
+        };
+        const auto paired = [](const char *address, bool connected) {
+            return Device{DeviceKind::Bluetooth, QLatin1String(address), QStringLiteral("Mouse"), connected};
+        };
+        QCOMPARE(row(), QStringLiteral("Not looked yet | "));
+        // The same mouse saved three times, and in use once.
+        d.core->seeDevices(DeviceKind::Bluetooth, {paired("AC:01", false), paired("AC:02", false), paired("AC:03", true)});
+        QCOMPARE(row(), QStringLiteral("1 connected | 3 saved Bluetooth devices"));
+        d.core->seeDevices(DeviceKind::Drive, {{DeviceKind::Drive, QStringLiteral("a"), QStringLiteral("Backup")}});
+        d.core->seeDevices(DeviceKind::Screen, {{DeviceKind::Screen, QStringLiteral("own"), QStringLiteral("Panel"), false},
+                                                {DeviceKind::Screen, QStringLiteral("dell"), QStringLiteral("DELL")}});
+        QCOMPARE(row(), QStringLiteral("3 connected | 3 saved Bluetooth devices"));
+        // A pad on Bluetooth is one device, though two lists hold it.
+        d.core->seeDevices(DeviceKind::Bluetooth, {paired("AC:03", true), paired("98:7A", true)});
+        d.core->seeDevices(DeviceKind::Controller, {{DeviceKind::Controller, QStringLiteral("045e:0b13:98:7a"), QStringLiteral("Pad")}});
+        QCOMPARE(row(), QStringLiteral("4 connected | 2 saved Bluetooth devices"));
+        // All of them forgotten.
+        d.core->seeDevices(DeviceKind::Controller, {});
+        d.core->seeDevices(DeviceKind::Bluetooth, {});
+        QCOMPARE(row(), QStringLiteral("2 connected | "));
     }
 
     void devicesSwitchedOffAreSilent()
