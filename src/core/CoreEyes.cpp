@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 
+#include <algorithm>
 #include <utility>
 
 namespace splitrock::core {
@@ -221,12 +222,24 @@ QList<QVariantMap> Core::sees() const
         m_tidyKb < 0 ? QString() : sizeText(m_tidyKb),
         QStringLiteral("Their size. It reads names only to spot Windows installers."), QStringLiteral("When files arrive, and every 30 minutes"));
     int devices = 0;
-    for (const int count : m_devicesHere)
-        devices += count;
+    const QStringList bluetooth = m_devicesHere.value(deviceKindName(DeviceKind::Bluetooth));
+    for (auto it = m_devicesHere.cbegin(); it != m_devicesHere.cend(); ++it) {
+        for (const QString &id : it.value()) {
+            // A game controller on Bluetooth is listed as both, and its
+            // Bluetooth address ends the controller's id.
+            const bool twice = it.key() == deviceKindName(DeviceKind::Controller)
+                && std::any_of(bluetooth.cbegin(), bluetooth.cend(),
+                               [&id](const QString &address) { return id.endsWith(address, Qt::CaseInsensitive); });
+            devices += twice ? 0 : 1;
+        }
+    }
     add(QStringLiteral("devices"), watchesDevices(),
         m_devicesHere.isEmpty() ? QString() : QStringLiteral("%1 connected").arg(devices),
         QStringLiteral("The names of printers, drives, controllers, screens and paired Bluetooth."),
         QStringLiteral("When you connect one"));
+    list.last().insert(QStringLiteral("detail"), !watchesDevices() || m_bluetoothSaved == 0
+                           ? QString()
+                           : counted(m_bluetoothSaved, QStringLiteral("saved Bluetooth device"), QStringLiteral("saved Bluetooth devices")));
     add(QStringLiteral("settings"), on,
         m_settingsKept < 0 ? QString()
                            : counted(m_settingsKept, QStringLiteral("change kept"), QStringLiteral("changes kept")),

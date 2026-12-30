@@ -331,6 +331,9 @@ speaks during Do Not Disturb too.
   wheel's axes and no mouse buttons. The kernel also calls an absolute pointer,
   such as a virtual machine's mouse, a joystick. Its mouse buttons rule it out.
 - It remembers the last 200 of each kind.
+- The count in what Core sees is what is connected now. A Bluetooth device that is
+  paired but off or away is only saved, the computer's own screen is left out, and a
+  controller on Bluetooth counts once.
 - If a kind's settings page isn't installed, only the logbook records the device.
 
 ## Saved things
@@ -582,7 +585,7 @@ A **fact** is what Core knows now about one topic.
 | `LayoutOpened(s id, i placed, i missed, as missedNames)` | A layout's run is over: how many apps went to their place, how many didn't, and their names |
 | `Awake() → b`, `SetAwake(b)`, `AwakeChanged(b)` | Whether Core looks at all, as `[General] Enabled` says. Switching it writes that key (What Core sees, below) |
 | `Looking(s topic, b begun)` | A look began or ended |
-| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look), and for updates `detail`, when the last was |
+| `Sees() → aa{sv}` | Everything Core can see, one entry each: `id`, `title`, `on` (`b`), `value`, `what`, `when`, `looking` (`b`) and `at` (ISO 8601 in UTC, empty before a look), and `detail` for updates, when the last was, and for devices, how many Bluetooth devices are saved |
 | `Looks() → aa{sv}` | Today's looks, the latest first: `topic`, `title`, `found` and `at` |
 | `ToLookAt() → aa{sv}` | What the last look at the computer's health found to look at, problems first: `id`, `title`, `detail`, `problem` (`b`) and `helper`, the id `OpenAction` takes. `entry` is set where it is something that starts a program that is gone. Empty when all is good |
 | `TurnOff(s entry) → b` | The person tapped "Turn it off" beside an item with that `entry`: Health check opens, looks again, and turns off that one and no other. False for one the last look didn't find |

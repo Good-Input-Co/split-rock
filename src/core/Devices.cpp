@@ -120,7 +120,8 @@ std::optional<Device> bluetoothFrom(const QVariantMap &device)
     QString name = tidy(device.value(QStringLiteral("Alias")).toString());
     if (name.isEmpty())
         name = tidy(device.value(QStringLiteral("Name")).toString());
-    return Device{DeviceKind::Bluetooth, address, name.isEmpty() ? address : name};
+    return Device{DeviceKind::Bluetooth, address, name.isEmpty() ? address : name,
+                  device.value(QStringLiteral("Connected")).toBool()};
 }
 
 std::optional<Device> printerFrom(const QString &description)
@@ -257,8 +258,12 @@ QList<Device> screensIn(const QString &root)
         bool again = false;
         for (const Device &d : found)
             again = again || d.id == screen->id;
-        if (!again)
-            found.append(*screen);
+        if (again)
+            continue;
+        found.append(*screen);
+        // The computer's own, by the connectors only a built-in panel has.
+        static const QRegularExpression builtIn(QStringLiteral("^(eDP|LVDS|DSI)-"));
+        found.last().connected = !builtIn.match(connector).hasMatch();
     }
     return found;
 }
