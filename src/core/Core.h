@@ -127,6 +127,9 @@ public:
         // The backup to another drive, as its program left word of it
         // (core/Backups.h).
         std::function<BackupLook()> backup;
+        // Whether a backup may be suggested here, once: on inputOS, where Backup
+        // comes with what it needs.
+        std::function<bool()> suggestsBackup = [] { return false; };
         // Opens a web page in the person's browser, such as where to buy Shuffle.
         std::function<void(const QString &url)> openUrl;
         // Whether Shuffle is the desktop, for the notice's words.
@@ -212,6 +215,9 @@ public:
     // or something only the person can put right, goes to the ticker; two
     // weeks, or damage, to the island. Looked at with each check.
     void lookAtBackup();
+    // A person who has set none up hears of Backup once, some days after Core
+    // first met them, and never again.
+    void suggestBackup(const QDateTime &now);
     // The backup in the Health check's answer as it is now, not as it was at
     // the last look.
     void countBackup();
@@ -512,6 +518,10 @@ private:
     // The backup to another drive as last read, and what was said about it.
     BackupFact m_backup;
     Attention m_backupAttention;
+    // When Core first saw no backup here, and whether one was suggested, or
+    // was set up, so none ever is again.
+    QDateTime m_backupMet;
+    bool m_backupSuggested = false;
 
     // The devices of each kind Core knows, by id, and the kinds it has
     // looked at; the kind it spoke of last, which a tap on the ticker opens.

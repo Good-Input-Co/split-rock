@@ -93,6 +93,7 @@ struct Desk {
     TrialLook trial;
     // The backup to another drive, as its program left word of it.
     BackupLook backup;
+    bool suggestsBackup = false;
     QStringList urlsOpened;
     SavedThings savedThings;
     Welcome welcome = Welcome::None;
@@ -134,6 +135,7 @@ struct Desk {
         hooks.shuffle = [this] { return shuffle; };
         hooks.trial = [this](const QDate &) { return trial; };
         hooks.backup = [this] { return backup; };
+        hooks.suggestsBackup = [this] { return suggestsBackup; };
         hooks.openUrl = [this](const QString &url) { urlsOpened.append(url); };
         hooks.savedThings = [this] { return savedThings; };
         hooks.welcome = [this] { return welcome; };
@@ -1553,6 +1555,81 @@ private Q_SLOTS:
         QVERIFY(d.logbook().contains(QStringLiteral("Backup  Settled at Backed up today, To Samsung T7.")));
         after(8);
         QCOMPARE(d.ticker.size(), 2);
+    }
+
+    void aBackupIsSuggestedOnceOnInputOS()
+    {
+        const QString topic = QStringLiteral("backup");
+        const auto after = [](Desk &d, int days) {
+            d.now = Start.addDays(days).addSecs(60);
+            d.core->check();
+        };
+        // Anywhere else: never.
+        Desk other;
+        for (int day : {0, 3, 30})
+            after(other, day);
+        QVERIFY(other.ticker.isEmpty());
+
+        Desk d;
+        d.suggestsBackup = true;
+        after(d, 0);
+        after(d, 2);
+        QVERIFY(d.ticker.isEmpty());
+        QVERIFY(!d.core->act(topic, QStringLiteral("open")));
+        // Kept through restarts, and it waits for a quiet moment.
+        d.make();
+        d.doNotDisturb = true;
+        after(d, 3);
+        d.doNotDisturb = false;
+        d.welcome = Welcome::StartPage;
+        after(d, 3);
+        QVERIFY(!d.ticker.join(QString()).contains(QStringLiteral("second copy")));
+        d.welcome = Welcome::None;
+        d.ticker.clear();
+        after(d, 4);
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Keep a copy of your files | With a backup on a USB drive, you can get them "
+                                                      "back if this computer breaks or is lost")});
+        // It is no trouble: nothing on the island, nothing in Search.
+        QVERIFY(d.fact(topic).isEmpty());
+        QVERIFY(d.core->act(topic, QStringLiteral("open")));
+        QCOMPARE(d.opened, QStringList{topic});
+        // Once: not after a week, a year or a restart.
+        after(d, 12);
+        d.make();
+        after(d, 400);
+        QCOMPARE(d.ticker.size(), 1);
+
+        // Someone who set one up by themselves never hears of it, also not
+        // after they stop it.
+        Desk own;
+        own.suggestsBackup = true;
+        after(own, 0);
+        own.backup.known = true;
+        own.backup.made = own.backup.last = Start;
+        after(own, 1);
+        own.backup = BackupLook();
+        after(own, 20);
+        QVERIFY(own.ticker.isEmpty());
+
+        // Nor someone who turned the topic off.
+        Desk off;
+        off.suggestsBackup = true;
+        {
+            QSettings settings(off.dir.filePath(QStringLiteral("corerc")), QSettings::IniFormat);
+            settings.setValue(QStringLiteral("Backup/Enabled"), false);
+        }
+        off.make();
+        after(off, 0);
+        after(off, 20);
+        QVERIFY(off.ticker.isEmpty());
+        // A clock that was years ahead at first starts the count again.
+        Desk ahead;
+        ahead.suggestsBackup = true;
+        after(ahead, 4000);
+        after(ahead, 1);
+        QVERIFY(ahead.ticker.isEmpty());
+        after(ahead, 4);
+        QCOMPARE(ahead.ticker.size(), 1);
     }
 
     void aBackupThatNeedsThePersonIsSaidTheSameDay()

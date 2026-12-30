@@ -193,7 +193,12 @@ or send to someone. Nothing is sent anywhere.
 
 With each look, Core reads the note that `split-rock-backup` keeps (`BACKUP.md`). The
 daily backup runs without Core, and Core never starts one. It speaks when a backup hasn't
-happened. If no backup is set up, it says nothing and never suggests one.
+happened. If no backup is set up, it says nothing.
+
+inputOS is the exception. There, once, Core suggests a backup to someone who has none: the
+ticker says "Keep a copy of your files". It comes on the third day after Core first ran for
+them, or later if they had Do Not Disturb or a welcome screen up. Tapping it opens Backup.
+It never comes again, and never to someone who has had a backup.
 
 | Level | When | Where it shows |
 | --- | --- | --- |

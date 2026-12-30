@@ -1273,13 +1273,19 @@ Core speaks after a week without a backup, or the same day about something only 
 fix. Health check has a Backup row once a backup is set up. It calls damage a problem, and an
 overdue backup worth a look. With no backup set up, both say nothing.
 
+On inputOS, Core suggests one, a single time, in the first week.
+
 **Why:** the daily backup waits for its drive in silence, so something has to say when it has
-waited too long. A day or two without one is normal for a drive kept in a drawer.
+waited too long. A day or two without one is normal for a drive kept in a drawer. inputOS
+puts Split Rock on every computer, so it also has people who never went looking for a backup.
+Restore points bring the system back, but never a person's files.
 
 **We decided against:**
 
 - A row that asks for a backup until there is one. A computer with nothing wrong would never be
   all good.
+- Suggesting it on other systems, or a second time. People there chose their own tools, and a
+  no is an answer.
 - A notice each time a drive is pulled out halfway, when the next backup carries on.
 
 ## Files that come back never replace what is there
