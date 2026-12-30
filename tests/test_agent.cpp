@@ -1458,6 +1458,36 @@ private Q_SLOTS:
         QVERIFY2(match.contains(QStringLiteral("april")) && match.contains(QStringLiteral("march")), qPrintable(match));
     }
 
+    // Told of two, "move it" is the one it says itself.
+    void movesTheOneItMeans()
+    {
+        Table t({answers({QStringLiteral("invoice-april.pdf is in"), QStringLiteral("invoice-march.pdf is in")}), moves({move("invoice-april.pdf")})});
+        t.computer.open();
+        t.job.start(1, QStringLiteral("which invoice is newer?"));
+        QVERIFY(t.ended());
+        t.job.start(2, QStringLiteral("move it to papers"), {}, t.job.loop().talk());
+        QTRY_COMPARE(t.plans, 1);
+        QCOMPARE(t.computer.asked.last().value(QStringLiteral("match")).toString(), QStringLiteral("invoice-april.pdf"));
+    }
+
+    // A note is read later, by itself.
+    void aNoteSaysWhose()
+    {
+        const auto note = [](const char *words) {
+            QJsonObject step = plans({QStringLiteral("new note")});
+            step.insert(QStringLiteral("note"), QLatin1String(words));
+            return step;
+        };
+        Table t({chats(QStringLiteral("Nice.")), note("his birthday is in March"), note("Sam's birthday is in March")});
+        t.computer.open();
+        t.computer.tools.append(QStringLiteral("notes_create"));
+        t.job.start(1, QStringLiteral("I like Sam"));
+        QVERIFY(t.ended());
+        t.job.start(2, QStringLiteral("write down that his birthday is in march"), {}, t.job.loop().talk());
+        QTRY_COMPARE(t.plans, 1);
+        QCOMPARE(t.computer.asked.last().value(QStringLiteral("text")).toString(), QStringLiteral("Sam's birthday is in March"));
+    }
+
     void worksOutASum()
     {
         QCOMPARE(Words::worked(QStringLiteral("what's 15% of 80")), QStringLiteral("15% of 80 is 12."));
@@ -1494,6 +1524,7 @@ private Q_SLOTS:
             return off.join(QLatin1Char(' '));
         };
         QCOMPARE(picked("only keep nextcloud", QStringLiteral("to stop Spotify and Steam from opening at sign-in, while keeping Nextcloud")), QStringLiteral("spotify steam"));
+        QCOMPARE(picked("steam too", QStringLiteral("to stop Steam from opening when the computer starts up")), QStringLiteral("steam"));
         QCOMPARE(picked("don't keep nextcloud and spotify", QStringLiteral("Nextcloud and Spotify to stop opening")), QStringLiteral("nextcloud spotify"));
     }
 

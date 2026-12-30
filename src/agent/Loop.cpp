@@ -138,7 +138,7 @@ QByteArray schema(const Numbered &known, const QStringList &folders, const QStri
     if (offers.contains(QStringLiteral("helper_open")))
         ways.append(step(with(GetApp), "plan", {{"app", words(60)}}));
     ways += {step(any, "answer", {{"adds", is("nothing")}}), step(any, "answer", {{"adds", is("a guess")}, {"reason", oneOf(reasons)}}),
-             step(any, "answer", {{"adds", oneOf(QStringList{QStringLiteral("a thought"), QStringLiteral("general knowledge"), QStringLiteral("friendly words")})}, {"say", words(200)}}),
+             step(any, "answer", {{"adds", oneOf(QStringList{QStringLiteral("a thought"), QStringLiteral("general knowledge"), QStringLiteral("friendly words")})}, {"say", words(300)}}),
              step(none, "cannot", {{"because", oneOf(cannot)}}), step(any, "ask", {{"question", words(200)}}),
              step(none, "look", {{"at", oneOf(QStringList{QStringLiteral("notes"), QStringLiteral("apps"), QStringLiteral("files")})}, {"words", words(60)}})};
     return "{\"anyOf\":[" + ways.join(',') + "]}";
@@ -188,7 +188,11 @@ QString itsOwn(const QString &say, const QString &kind, const QString &facts, co
     const QString known = facts + QLatin1Char('\n') + talked;
     const QStringList about = Words::stems(facts);
     QStringList kept;
-    for (QString one : Words::sentences(notCore(QString(say).replace(QChar(0x2019), QLatin1Char('\'')).simplified()))) {
+    QString whole = say.trimmed();
+    // Cut off at its length: as far as it says something.
+    if (whole.size() > 240 && !ends.match(whole).hasMatch() && whole.lastIndexOf(QLatin1Char(',')) > 60)
+        whole = whole.left(whole.lastIndexOf(QLatin1Char(','))) + QLatin1Char('.');
+    for (QString one : Words::sentences(notCore(QString(whole).replace(QChar(0x2019), QLatin1Char('\'')).simplified()))) {
         one.replace(QStringLiteral("this person's"), QStringLiteral("your"));
         // What a setting here does is Core's to say.
         static const QString setting = QStringLiteral("\\b(performance|power-?saver|balanced|breeze)\\b");
@@ -734,7 +738,9 @@ void Loop::took(const Mind::Turn &turn)
     if (does == QLatin1String("plan")) {
         static const QRegularExpression why(QStringLiteral("\\bwhy\\b|\\bwhat (?:is |was |has |may |might )*(?:caus|made\\b|mak)|\\breason\\b"), Folded);
         // "Could the updates be why?" is answered, not acted on.
-        if (!(knows && !facts.isEmpty() && ((asks && !wishes) || why.match(wants).hasMatch()))) {
+        // "How do I fix that" is, where there is something to open for it.
+        static const QRegularExpression howTo(QStringLiteral("\\bhow (do|can|could|would|should) (I|we)\\b(?!.*\\bif\\b)"), Folded);
+        if (!(knows && !facts.isEmpty() && ((asks && !wishes && !howTo.match(m_ask).hasMatch()) || why.match(wants).hasMatch()))) {
             plan(step);
             return;
         }
@@ -828,7 +834,7 @@ void Loop::took(const Mind::Turn &turn)
         for (const Sheet::Fact &each : std::as_const(m_sheet.facts))
             if (each.key.startsWith(QLatin1String("change ")) && all.size() < 5 && each.text.startsWith(day))
                 all.append(each.key);
-        if (all.size() > facts.size())
+        if (all.size() > facts.size() || (!day.isEmpty() && !all.isEmpty()))
             facts = all;
     }
     // "Where are my invoices" is about all of them, and not the folder.
@@ -955,7 +961,7 @@ void Loop::took(const Mind::Turn &turn)
         if (!nearest.isEmpty() && std::none_of(facts.cbegin(), facts.cend(), &Sheet::isLimit))
             lines.append(nearest);
         else if (nearest.isEmpty() && !lines.isEmpty() && asks && std::none_of(facts.cbegin(), facts.cend(), &Sheet::isLimit) && !lines.contains(Sheet::NoKnowing))
-            lines.append(wishes ? Sheet::NotFromHere : QStringLiteral("That's all I can see about it."));
+            lines.append(couldIt.match(m_ask).hasMatch() ? Sheet::NotFromHere : QStringLiteral("That's all I can see about it."));
     }
     // Asked what is in a file, they are told where it is all the same.
     if (own.isEmpty() && !lines.isEmpty() && std::all_of(facts.cbegin(), facts.cend(), &Sheet::isLimit)) {
@@ -1044,6 +1050,13 @@ QList<Step> Loop::movesOf(const QJsonArray &moves) const
                 named[key.mid(5).section(QLatin1Char('/'), 0, -2)].append(key.section(QLatin1Char('/'), -1));
         };
         std::for_each(m_talk.told.cbegin(), m_talk.told.cend(), add);
+        // "Move it", of two they were told of: the one it says itself.
+        static const QRegularExpression one(QStringLiteral("\\b(it|that)\\b"), Folded);
+        if (m_talk.told.size() > 1 && one.match(what).hasMatch() && moves.size() == 1) {
+            const QString from = moves.first().toObject().value(QStringLiteral("from")).toString(), files = moves.first().toObject().value(QStringLiteral("files")).toString().trimmed();
+            if (named.value(from).contains(files))
+                named = {{from, {files}}};
+        }
         // "Where are my invoices", and one of the two was told: them is both.
         static const QRegularExpression many(QStringLiteral("\\b(them|those|these|both)\\b"), Folded);
         if (const QStringList asked = m_talk.all.isEmpty() || !many.match(what).hasMatch() ? QStringList() : filesOf(m_talk.all.last().said);
@@ -1146,6 +1159,13 @@ void Loop::plan(const QJsonObject &step)
             }
             steps += moves;
         } else if (fit == NewNote) {
+            // A note is read later, by itself: "his birthday" is nobody's then.
+            static const QRegularExpression whose(QStringLiteral("\\A\\W*(his|her|their|its|he|she|they|it)\\b"), Folded);
+            if (const auto of = whose.match(step.value(QStringLiteral("note")).toString()); of.hasMatch() && m_faults.isEmpty() && !m_talk.all.isEmpty()) {
+                m_faults.append(QStringLiteral("notes_create: whose"));
+                ask(QStringLiteral("(The note is read later by itself. Write the name in place of \u201c%1\u201d. The person hasn't seen it. Answer what they said last again.)").arg(of.captured(1)));
+                return;
+            }
             steps.append({QStringLiteral("notes_create"), {{QStringLiteral("text"), step.value(QStringLiteral("note")).toString().trimmed().left(4000)}}, {}, {}});
         } else if (fit == GetApp) {
             steps.append({QStringLiteral("helper_open"), {{QStringLiteral("helper"), QStringLiteral("install")}, {QStringLiteral("about"), step.value(QStringLiteral("app")).toString().simplified().left(80)}}, {}, {}});
@@ -1155,27 +1175,49 @@ void Loop::plan(const QJsonObject &step)
         }
     }
     // Its own account of what they want has the names, and is held to over the
-    // numbers it picked: "only keep Nextcloud" doesn't stop Nextcloud.
-    if (std::any_of(steps.cbegin(), steps.cend(), [](const Step &each) { return each.args.value(QStringLiteral("area")) == QLatin1String("startup"); })) {
-        static const QRegularExpression keep(QStringLiteral("(?<!n't )(?<!not )(?<!stop )\\b(keep(?:ing)?|except(?: for)?|but not|leav(?:e|ing)|other than|besides|apart from)\\b[^.;]*?(?=$|[.;]|, (?!and\\b))"), Folded);
-        const QString wants = step.value(QStringLiteral("wants")).toString() + QLatin1Char(';') + m_ask;
-        QString kept;
-        for (auto it = keep.globalMatch(wants); it.hasNext();)
-            kept += it.next().captured() + QLatin1Char(' ');
-        const QStringList stays = Words::stems(kept), goes = Words::stems(QString(wants).remove(keep));
-        const auto in = [this](const QVariantMap &args, const QStringList &words) {
-            const QStringList its = Words::stems(m_sheet.atSignIn(args.value(QStringLiteral("name")).toString()));
-            return std::any_of(its.cbegin(), its.cend(), [&words](const QString &w) { return words.contains(w); });
-        };
-        const auto startup = [](const auto &each) { return each.args.value(QStringLiteral("area")) == QLatin1String("startup"); };
-        const QVariant to = std::find_if(steps.cbegin(), steps.cend(), startup)->args.value(QStringLiteral("value"));
-        QList<Step> held = steps;
-        held.removeIf([&](const Step &each) { return startup(each) && in(each.args, stays); });
-        const bool wrong = held.size() < steps.size();
-        for (const Sheet::Doing &doing : std::as_const(m_sheet.doings)) {
-            if (wrong && startup(doing) && doing.args.value(QStringLiteral("value")) == to && in(doing.args, goes) && !in(doing.args, stays)
-                && std::none_of(held.cbegin(), held.cend(), [&doing](const Step &each) { return each.args == doing.args; }))
-                held.append({doing.tool, doing.args, {}, {}});
+    // numbers it picked: "only keep Nextcloud" doesn't stop Nextcloud, and
+    // "Steam too" is not the way back for Spotify.
+    static const QRegularExpression keep(QStringLiteral("(?<!n't )(?<!not )(?<!stop )\\b(keep(?:ing)?|except(?: for)?|but not|leav(?:e|ing)|other than|besides|apart from)\\b[^.;]*?(?=$|[.;]|, (?!and\\b))"), Folded);
+    const QString account = step.value(QStringLiteral("wants")).toString() + QLatin1Char(';') + step.value(QStringLiteral("draft")).toString() + QLatin1Char(';') + m_ask;
+    QString kept;
+    for (auto it = keep.globalMatch(account); it.hasNext();)
+        kept += it.next().captured() + QLatin1Char(' ');
+    const QStringList stays = Words::stems(kept), goes = Words::stems(QString(account).remove(keep));
+    QList<std::pair<Step, QString>> atSignIns;
+    for (const Sheet::Doing &doing : std::as_const(m_sheet.doings)) {
+        const QStringList its = doing.args.value(QStringLiteral("area")) == QLatin1String("startup") ? Words::stems(m_sheet.atSignIn(doing.args.value(QStringLiteral("name")).toString())) : QStringList();
+        if (!its.isEmpty())
+            atSignIns.append({{doing.tool, doing.args, {}, {}}, its.first()});
+    }
+    const auto appOf = [&](const Step &each) {
+        QString words = m_sheet.atSignIn(each.args.value(QStringLiteral("name")).toString());
+        if (each.tool == QLatin1String("history_put_back")) {
+            for (const Sheet::Doing &doing : std::as_const(m_sheet.doings))
+                if (doing.tool == each.tool && doing.args == each.args && doing.text.contains(QLatin1String("sign-in")))
+                    words = doing.text;
+        } else if (each.args.value(QStringLiteral("area")) != QLatin1String("startup")) {
+            return QString();
+        }
+        const QStringList its = Words::stems(words);
+        const auto at = std::find_if(atSignIns.cbegin(), atSignIns.cend(), [&its](const auto &one) { return its.contains(one.second); });
+        return at == atSignIns.cend() ? QString() : at->second;
+    };
+    QList<Step> held;
+    bool wrong = false, off = false;
+    for (const Step &each : std::as_const(steps)) {
+        const QString app = appOf(each);
+        const bool other = !app.isEmpty() && (stays.contains(app) || (!goes.contains(app) && std::any_of(atSignIns.cbegin(), atSignIns.cend(), [&goes](const auto &one) { return goes.contains(one.second); })));
+        wrong = wrong || other;
+        if (!other)
+            held.append(each);
+    }
+    if (wrong) {
+        static const QRegularExpression stops(QStringLiteral("\\b(stop|no longer|not|off|never|prevent|disable|quit|don't)\\w*\\b"), Folded);
+        off = stops.match(QString(account).remove(keep)).hasMatch();
+        for (const auto &[doing, app] : std::as_const(atSignIns)) {
+            if (goes.contains(app) && !stays.contains(app) && (doing.args.value(QStringLiteral("value")) == QLatin1String("off")) == off
+                && std::none_of(held.cbegin(), held.cend(), [&doing = doing](const Step &each) { return each.args == doing.args; }))
+                held.append(doing);
         }
         if (!held.isEmpty())
             steps = held;
@@ -1312,6 +1354,22 @@ void Loop::show(const QList<Step> &steps)
     for (const QString &key : std::as_const(keys)) {
         if (const Sheet::Fact *fact = m_sheet.fact(key))
             above.append(fact->text);
+    }
+    // "Still loud", and the plan is the way back to louder.
+    static const QRegularExpression still(QStringLiteral("\\bstill\\b|\\b(didn't|doesn't|did not) (help|work|do)|\\bno better\\b"), Folded);
+    if (steps.size() == 1 && !m_talk.done.isEmpty() && still.match(QString(m_ask).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch()) {
+        const auto sides = [](const QString &words) {
+            static const QRegularExpression way(QStringLiteral("\\A(.+): (.+?) (?:back )?to (.+)\\z"));
+            const auto m = way.match(words);
+            return m.hasMatch() ? QStringList{m.captured(1), m.captured(2), m.captured(3)} : QStringList();
+        };
+        const QStringList was = sides(std::as_const(m_talk.done).last().words), now = sides(inWords(steps.first()));
+        if (was.size() == 3 && now.size() == 3 && was.at(0) == now.at(0) && was.at(1) == now.at(2)) {
+            m_steps.clear();
+            m_talk.told.clear();
+            say(QStringLiteral("answered"), {QStringLiteral("That was the one thing I can change for it. If it's no use to you, say put it back.")}, {});
+            return;
+        }
     }
     m_talk.told = keys;
     m_found = above.join(QLatin1Char(' '));

@@ -274,7 +274,7 @@ Sheet::Sheet(const From &from)
     m_head = QStringLiteral("WHAT YOU CAN'T DO");
     int n = 0;
     for (const QString &limit : {NoDeleting, QStringLiteral("Deleting can't be undone, so I leave that to you. That is why I can't."), NoCopying, QStringLiteral("I can't see what's inside a file or a picture, only its name, size and date. Your notes I can read."),
-                                 NoOpening,
+                                 NoOpening, QStringLiteral("I can't see what's on your screen."),
                                  QStringLiteral("I can't set an alarm or a reminder. I can save a note."), QStringLiteral("I can't pick one update out of those waiting. They go in together, from Check for updates."),
                                  QStringLiteral("I can't look things up on the internet, or see inside an app or a website."), QStringLiteral("I can't see or show your passwords."),
                                  NoReasons, QStringLiteral("I can't see how old this computer is, or what it cost."), QStringLiteral("I can't see when a note was written down, recently or long ago."), NotFromHere, NoKnowing})
@@ -916,14 +916,14 @@ QStringList Numbered::drawnOn(const QString &draft, const QStringList &picked, b
     // One that holds far more of it than any it picked is what it meant.
     QStringList kept = picked;
     const auto top = std::max_element(rows.cbegin(), rows.cend(), [](const Row &a, const Row &b) { return a.score < b.score; });
-    const bool limits = std::all_of(picked.cbegin(), picked.cend(), &Sheet::isLimit);
-    if ((Sheet::isLimit(top->key) ? limits || best < all * 0.05 : whole || !picked.isEmpty()) && !kept.contains(top->key) && top->score >= all * 0.6 && top->score > best * 2) {
-        kept.prepend(top->key);
-        best = top->score;
-    }
     // "I can't see who did it" says a limit in few of its words.
     static const QRegularExpression unable(QStringLiteral("\\b(can't|cannot|can only|don't know|not able)\\b"), Folded);
     const bool limited = unable.match(QString(draft).replace(QChar(0x2019), QLatin1Char('\''))).hasMatch();
+    const bool limits = limited && std::all_of(picked.cbegin(), picked.cend(), &Sheet::isLimit);
+    if ((Sheet::isLimit(top->key) ? limits || (limited && best < all * 0.05) : whole || !picked.isEmpty()) && !kept.contains(top->key) && top->score >= all * 0.6 && top->score > best * 2) {
+        kept.prepend(top->key);
+        best = top->score;
+    }
     kept.removeIf([&](const QString &key) { return best > 0 && score(key) < best * 0.15 && !(limited && Sheet::isLimit(key)); });
     return kept;
 }
