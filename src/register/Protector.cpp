@@ -1192,6 +1192,8 @@ void Protector::readAudit()
         const QString family = familyOf(read.path);
         if (allowedReader(family, read.exe, allowed.value(family).toVariant().toStringList()))
             continue;
+        if (family == QLatin1String("browser") && ownKitRead(read.exe, read.path))
+            continue;
         const QString said = family + QLatin1Char('|') + read.exe;
         if (m_said.value(said) == QDate::currentDate())
             continue;
@@ -1214,7 +1216,7 @@ void Protector::readAudit()
              QStringLiteral("%1 (%2) opened %3, which only the program they belong to should read. Programs that steal "
                             "passwords do exactly this. If you don't know why it did, get help before signing in to "
                             "anything.")
-                 .arg(program, read.exe, QFileInfo(read.path).fileName())},
+                 .arg(program, read.exe, read.path)},
             {QStringLiteral("actions"), actions({"keep", "open"})}});
     }
 }
