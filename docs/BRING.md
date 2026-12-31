@@ -96,9 +96,17 @@ The program has to be closed, since it writes over its list as it closes.
 and won't find, and what to do about it while the old system is still there:
 passwords in Chrome-like browsers, which their system locks, Wi-Fi and other
 passwords the system kept, games and their saves, mail kept on that computer,
-virtual machines, programs' own settings, and the files of anyone whose
+virtual machines, rules made by hand for the whole computer, programs' own
+settings, and the files of anyone whose
 folder the person can't read. Only what is on that drive is named. A save on a
 USB drive keeps the names, and shows them when it is brought in.
+
+Rules made by hand are files in `/etc`'s folders for udev, modprobe,
+modules-load, sysctl and systemd that no package of the old system lists, such
+as the one that lets a keyboard's set-up page reach the keyboard. pacman's and
+dpkg's lists are read; under another package system every one found is named.
+They are named and never copied: they run as the administrator, and one written
+for another system can stop a device here.
 
 The installer gets what is asked about in `offers`, not in `items`, since a
 save isn't locked on the USB drive. It shows both `offers` and `stays` before
