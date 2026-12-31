@@ -674,7 +674,9 @@ turns away apps that would open.
 The card looks first, as the person: what is waiting and what of it a person
 notices, the notices Arch posted since the last update, the power, the free
 space, whether something else is installing, and whether restore points are
-taken. On battery under half, under 2 GB free, or while something else
+taken. On inputOS Arch's notices are left out: its releases take those steps, so
+the person has nothing to do about them. Our own packages go by fixed names, not
+by the first app they hold. On battery under half, under 2 GB free, or while something else
 installs, Update is unavailable and the card says why. A lock left by an update
 that was cut off is told apart from one in use, and points to Health check. In a
 restore point started from the startup menu, updates and installs wait until it
