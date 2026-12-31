@@ -1100,7 +1100,7 @@ private Q_SLOTS:
         QVERIFY(list.waitForFinished());
         int twins = 0;
         for (const QString &rule : QString::fromUtf8(list.readAllStandardOutput()).split(QLatin1Char('\n'))) {
-            if (!rule.contains(QStringLiteral("split-rock-secrets")))
+            if (!rule.contains(QStringLiteral("split-rock-secrets")) || rule.contains(QStringLiteral("split-rock-secrets-moved")))
                 continue;
             QString twin = rule;
             // auditctl lists a plain watch in its short form.
@@ -1145,6 +1145,43 @@ private Q_SLOTS:
         QCOMPARE(alerted.first().first().toJsonObject().value(QStringLiteral("program")).toString(),
                  QStandardPaths::findExecutable(QStringLiteral("sha256sum")));
         QCOMPARE(alerted.first().first().toJsonObject().value(QStringLiteral("path")).toString(), wallet);
+    }
+
+    // On the real kernel too: a watched file moved away is not a read, and
+    // read under its new name the read watch never sees it, so the move
+    // itself is said.
+    void aSecretMovedAwayIsSaid()
+    {
+        const QString home = qEnvironmentVariable("SPLIT_ROCK_REAL_AUDIT_HOME");
+        if (home.isEmpty() || ::geteuid() != 0)
+            QSKIP("Needs tests/real-audit.sh, as root on a real kernel.");
+        const QString wallet = home + QStringLiteral("/.local/share/kwalletd/kdewallet.salt");
+        QVERIFY(QFileInfo::exists(wallet));
+        QTemporaryDir dir;
+        write(dir.filePath(QStringLiteral("passwd")), "pat:x:1000:1000::" + home.toUtf8() + ":/bin/bash\n");
+        Record record(dir.filePath(QStringLiteral("record")));
+        Protector::Options options;
+        options.folder = dir.filePath(QStringLiteral("protector"));
+        options.passwd = dir.filePath(QStringLiteral("passwd"));
+        options.systemRoot = dir.filePath(QStringLiteral("root"));
+        options.scanner = {QStringLiteral("/bin/true")};
+        options.auditctl = {QStringLiteral("auditctl")};
+        options.auditLog = QStringLiteral("/var/log/audit/audit.log");
+        options.auditPoll = 3000;
+        Protector protector(&record, options);
+        QSignalSpy alerted(&protector, &Protector::alerted);
+        protector.start();
+        const QString away = home + QStringLiteral("/stolen.bin");
+        QCOMPARE(QProcess::execute(QStringLiteral("mv"), {wallet, away}), 0);
+        QCOMPARE(QProcess::execute(QStringLiteral("cat"), {away}), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(alerted.size() >= 1, 15000);
+        QProcess::execute(QStringLiteral("mv"), {away, wallet});
+        for (const char *key : {"split-rock-secrets", "split-rock-secrets-moved"})
+            QProcess::execute(QStringLiteral("auditctl"), {QStringLiteral("-D"), QStringLiteral("-k"), QString::fromLatin1(key)});
+        const QJsonObject alert = alerted.first().first().toJsonObject();
+        QCOMPARE(alert.value(QStringLiteral("program")).toString(), QStandardPaths::findExecutable(QStringLiteral("mv")));
+        QCOMPARE(alert.value(QStringLiteral("path")).toString(), wallet);
+        QVERIFY(alert.value(QStringLiteral("title")).toString().startsWith(QStringLiteral("mv moved ")));
     }
 
     void aFileIsBroughtBackFromAnHourlyCopy()

@@ -33,3 +33,5 @@ for read in link collision; do
     SPLIT_ROCK_REAL_AUDIT_HOME="$home" SPLIT_ROCK_REAL_AUDIT_COLLISION="$work/log/f$n" SPLIT_ROCK_REAL_AUDIT_READ=$read \
         dbus-run-session -- "$build/tests/test_register" theRegistersOwnLooksNeverFeedTheWatch
 done
+# Moved away and read under another name: the move is said.
+SPLIT_ROCK_REAL_AUDIT_HOME="$home" dbus-run-session -- "$build/tests/test_register" aSecretMovedAwayIsSaid

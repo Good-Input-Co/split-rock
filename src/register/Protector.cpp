@@ -42,6 +42,9 @@ bool cameWithRestorePoint(const QDateTime &date, const QString &proc)
 }
 
 const QString SecretsKey = QStringLiteral("split-rock-secrets");
+// A watched file moved or given another name, which is not a read: then read
+// under the new name, the read watch would never see it.
+const QString MovedKey = QStringLiteral("split-rock-secrets-moved");
 
 QJsonObject readJson(const QString &path)
 {
@@ -1106,6 +1109,7 @@ void Protector::watchSecrets()
     // is gone: they go, so each file has one watch, made for this one.
     if (!m_secretRulesCleared) {
         quick(m_options.auditctl + QStringList{QStringLiteral("-D"), QStringLiteral("-k"), SecretsKey});
+        quick(m_options.auditctl + QStringList{QStringLiteral("-D"), QStringLiteral("-k"), MovedKey});
         m_secretRulesCleared = true;
     }
     // The register's own looks at a file (it checks each name a read gave)
@@ -1122,8 +1126,23 @@ void Protector::watchSecrets()
                                         QStringLiteral("path=") + file.path, QStringLiteral("-F"),
                                         QStringLiteral("perm=r"), QStringLiteral("-F"), self, QStringLiteral("-k"),
                                         SecretsKey})
-                == 0)
+                == 0) {
                 m_secretWatches.insert(file.path);
+                // Its moves and second names too. Where the system has no
+                // plain rename or link call (aarch64), the ones it has.
+                const QStringList moved{QStringLiteral("-F"), QStringLiteral("path=") + file.path, QStringLiteral("-F"), self,
+                                        QStringLiteral("-k"), MovedKey};
+                const QStringList head{QStringLiteral("-a"), QStringLiteral("always,exit"), QStringLiteral("-F"),
+                                       QStringLiteral("arch=b64")};
+                const auto calls = [](std::initializer_list<const char *> names) {
+                    QStringList list;
+                    for (const char *name : names)
+                        list << QStringLiteral("-S") << QString::fromLatin1(name);
+                    return list;
+                };
+                if (quick(m_options.auditctl + head + calls({"rename", "renameat", "renameat2", "link", "linkat"}) + moved) != 0)
+                    quick(m_options.auditctl + head + calls({"renameat", "renameat2", "linkat"}) + moved);
+            }
         }
     }
     if (m_auditAt < 0)
@@ -1172,7 +1191,12 @@ void Protector::readAudit()
         }
     }
     const QString self = QString::number(::getpid());
-    for (AuditRead read : parseAudit(chunk, SecretsKey)) {
+    QList<AuditRead> reads = parseAudit(chunk, SecretsKey);
+    for (AuditRead read : parseAudit(chunk, MovedKey)) {
+        read.moved = true;
+        reads.append(read);
+    }
+    for (AuditRead read : std::as_const(reads)) {
         // Never the register's own look, which the kernel already leaves
         // out; checking it would make another.
         if (read.pid == self)
@@ -1220,16 +1244,19 @@ void Protector::readAudit()
             {QStringLiteral("program"), read.exe},
             {QStringLiteral("uid"), int(read.uid)},
             {QStringLiteral("path"), read.path},
-            {QStringLiteral("title"), QStringLiteral("%1 read %2").arg(program, familyWords(family))},
+            {QStringLiteral("title"),
+             (read.moved ? QStringLiteral("%1 moved %2") : QStringLiteral("%1 read %2")).arg(program, familyWords(family))},
             {QStringLiteral("body"),
-             QStringLiteral("%1 (%2) opened %3, which only the program they belong to should read. Programs that steal "
-                            "passwords do exactly this. If you don't know why it did, get help before signing in to "
-                            "anything.%4")
-                 .arg(program, read.exe, read.path,
-                      installed ? QString()
-                                : QStringLiteral(" It runs from a folder of yours, not from the system, so if you allow "
-                                                 "it, it may read only your own files, and only while no one else can "
-                                                 "change it."))},
+             (read.moved ? QStringLiteral("%1 (%2) moved %3 or gave it a second name, which only the program it belongs to "
+                                          "should do; read under another name, it would go unseen. ")
+                         : QStringLiteral("%1 (%2) opened %3, which only the program they belong to should read. "))
+                     .arg(program, read.exe, read.path)
+                 + QStringLiteral("Programs that steal passwords do exactly this. If you don't know why it did, get help "
+                                  "before signing in to anything.")
+                 + (installed ? QString()
+                              : QStringLiteral(" It runs from a folder of yours, not from the system, so if you allow "
+                                               "it, it may read only your own files, and only while no one else can "
+                                               "change it."))},
             {QStringLiteral("actions"), actions({"keep", "open"})}});
     }
 }
