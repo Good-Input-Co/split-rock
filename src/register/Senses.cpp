@@ -574,40 +574,59 @@ bool onlySetsVariables(const QByteArray &script)
     return ifs == 0 && loops.isEmpty();
 }
 
+namespace {
+// The path is the file itself: no link on the way, no other name for it.
+bool plainFile(const QString &path, struct stat *st)
+{
+    if (QDir::cleanPath(path) != path || QFileInfo(path).canonicalFilePath() != path)
+        return false;
+    return ::lstat(QFile::encodeName(path).constData(), st) == 0 && S_ISREG(st->st_mode) && st->st_nlink == 1;
+}
+}
+
+bool onlyItsOwnerWrites(const QString &program, uint uid)
+{
+    struct stat st {};
+    if (!plainFile(program, &st) || st.st_uid != uid || (st.st_mode & (S_IWGRP | S_IWOTH)))
+        return false;
+    // And every folder on the way, which could otherwise swap it.
+    for (QString folder = QFileInfo(program).path();; folder = QFileInfo(folder).path()) {
+        struct stat fs {};
+        if (::lstat(QFile::encodeName(folder).constData(), &fs) != 0 || !S_ISDIR(fs.st_mode)
+            || (fs.st_uid != uid && fs.st_uid != 0) || (fs.st_mode & (S_IWGRP | S_IWOTH)))
+            return false;
+        if (folder == QLatin1String("/"))
+            return true;
+    }
+}
+
 bool ownKitRead(const QString &exe, const QString &path)
 {
     // Output Browser runs its own Firefox from its folder in the person's
     // home and keeps its profile beside it, so its engine opening that
-    // profile is the browser reading its own sign-ins. Only that engine,
-    // only inside its own folder, and only when the person owns both and
-    // no one else can write the engine.
-    static const QRegularExpression kit(QStringLiteral(R"(^(/.+/\.local/share/output-browser[^/]*)/)"));
-    const QString file = QDir::cleanPath(path);
-    const QString program = QDir::cleanPath(exe);
-    const auto m = kit.match(file);
-    if (!m.hasMatch() || program != exe || file != path)
+    // profile is the browser reading its own sign-ins. Only that engine, in
+    // Output's own folder, reading a file that is itself in that folder (no
+    // link, no second name), all the person's, and no one else can change
+    // the engine or the folders it sits in.
+    static const QRegularExpression kit(QStringLiteral(R"(^(/.+/\.local/share/output-browser-gecko)/)"));
+    const auto m = kit.match(path);
+    if (!m.hasMatch())
         return false;
     const QString folder = m.captured(1);
-    if (program != folder + QStringLiteral("/firefox/output-browser-gecko"))
+    if (exe != folder + QStringLiteral("/firefox/output-browser-gecko"))
         return false;
-    struct stat ps {}, fs {}, ks {};
-    if (::lstat(QFile::encodeName(program).constData(), &ps) != 0 || !S_ISREG(ps.st_mode)
-        || ::stat(QFile::encodeName(file).constData(), &fs) != 0
-        || ::lstat(QFile::encodeName(folder).constData(), &ks) != 0 || !S_ISDIR(ks.st_mode))
+    struct stat fs {};
+    if (!plainFile(path, &fs))
         return false;
-    return ps.st_uid == fs.st_uid && ks.st_uid == fs.st_uid && (ps.st_mode & (S_IWGRP | S_IWOTH)) == 0;
+    return onlyItsOwnerWrites(exe, fs.st_uid);
 }
 
 bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed)
 {
-    if (!exe.startsWith(QLatin1Char('/')))
+    if (!exe.startsWith(QLatin1Char('/')) || !installedProgram(exe))
         return false;
-    // Allowed with the person's password ("Keep"): that exact program,
-    // wherever it lives, so a program in a home folder can be allowed too.
     if (alsoAllowed.contains(exe))
         return true;
-    if (!installedProgram(exe))
-        return false;
     const QString name = QFileInfo(exe).fileName();
     const auto starts = [&name](const QStringList &prefixes) {
         for (const QString &prefix : prefixes) {

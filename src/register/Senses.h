@@ -104,6 +104,9 @@ bool allowedReader(const QString &family, const QString &exe, const QStringList 
 // Output Browser's own engine, in its folder in a home, reading the profile
 // kept in that same folder (and owned by the same person).
 bool ownKitRead(const QString &exe, const QString &path);
+// The program is a plain file of that person's, and no one else can change it
+// or any folder it sits in.
+bool onlyItsOwnerWrites(const QString &program, uint uid);
 
 // One read of a watched file, from the kernel's audit log.
 struct AuditRead {
