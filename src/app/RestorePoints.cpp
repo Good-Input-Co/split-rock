@@ -46,6 +46,9 @@ echo "@@ inside"
 # for good that still starts by its number can be written to, and isn't it.
 [ "$(btrfs property get -ts / ro 2>/dev/null)" = ro=false ] \
     || sed -n 's|.*subvol=[^ ]*/\([0-9][0-9]*\)/snapshot.*|\1|p' /proc/cmdline 2>/dev/null | head -n 1
+echo "@@ kept"
+# Kept already, and only waiting for the restart.
+cat /run/split-rock-points/kept 2>/dev/null
 echo "@@ home"
 findmnt -no OPTIONS /home 2>/dev/null
 echo "@@ limits"
@@ -123,7 +126,8 @@ RestorePoints::RestorePoints(QObject *parent)
 
 bool RestorePoints::busy() const
 {
-    return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("deleting");
+    return repairing() || stage() == QLatin1String("looking") || stage() == QLatin1String("deleting")
+        || stage() == QLatin1String("keeping");
 }
 
 QString RestorePoints::describe(const QString &description, const QString &cleanup, QString *kind)
@@ -153,6 +157,8 @@ QString RestorePoints::describe(const QString &description, const QString &clean
             return said(QStringLiteral("remove"), QStringLiteral("Before removing %1").arg(job.mid(7)));
         if (job.startsWith(QLatin1String("Community ")))
             return said(QStringLiteral("install"), QStringLiteral("Before updating %1").arg(job.mid(10)));
+        if (job.startsWith(QLatin1String("Go back to ")))
+            return said(QStringLiteral("other"), QStringLiteral("Before going back to number %1").arg(job.mid(11)));
         return said(QStringLiteral("other"), QStringLiteral("Before a change: %1").arg(job));
     }
 
@@ -283,6 +289,8 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
         m.hasMatch())
         look.bootedFrom = m.captured(1).toInt();
     look.inside = !found.value(QStringLiteral("inside")).isEmpty();
+    look.keptNow = look.inside && look.bootedFrom > 0
+        && found.value(QStringLiteral("kept")).value(0).toInt() == look.bootedFrom;
     return look;
 }
 
@@ -347,6 +355,7 @@ void RestorePoints::check()
     m_chosen = Point();
     m_notShown.clear();
     m_note.clear();
+    m_keepFailed = false;
     m_deleting.clear();
     clearProgress();
     setStage(QStringLiteral("looking"));
@@ -405,7 +414,7 @@ void RestorePoints::settle()
     qInfo().noquote() << QStringLiteral("%1: %2 restore points").arg(productName()).arg(m_look.points.size());
     setPoints(m_look.stopped && !m_look.inside ? QStringLiteral("failed") : QString());
     if (m_look.inside && m_look.bootedFrom > 0)
-        setStage(QStringLiteral("booted"));
+        setStage(m_look.keptNow ? QStringLiteral("kept") : QStringLiteral("booted"));
     else if (m_look.denied)
         setStage(QStringLiteral("denied"));
     else if (m_look.points.isEmpty())
@@ -542,6 +551,52 @@ void RestorePoints::confirmDelete()
                 Q_EMIT changed();
             });
         });
+    });
+}
+
+void RestorePoints::keepThis()
+{
+    if (stage() != QLatin1String("booted") || m_look.keepTool != QLatin1String("limine-snapper-restore"))
+        return;
+    const QString number = QString::number(m_look.bootedFrom);
+    m_note.clear();
+    m_changeId = QStringLiteral("restore-keep-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+    QString unrecorded;
+    if (!writeDown(m_changeId, QStringLiteral("Kept restore point %1").arg(number), QString(), &unrecorded)) {
+        m_note = QStringLiteral("Nothing was changed: it couldn't be written in the notebook first. %1").arg(unrecorded);
+        m_changeId.clear();
+        Q_EMIT changed();
+        return;
+    }
+    setStage(QStringLiteral("keeping"));
+    // Never stopped by a timer: the password prompt waits for the person, and
+    // what comes after it must end by itself.
+    run(asAdmin(QStringLiteral("restore-keep"), {number}), -1, [this, number](int exitCode, const QString &output) {
+        const bool kept = exitCode == 0 && output.split(QLatin1Char('\n')).contains(QStringLiteral("split-rock-kept=%1").arg(number));
+        const bool closed = exitCode == 126 || exitCode == 127;
+        if (kept) {
+            m_look.keptNow = true;
+            m_note = output.contains(QLatin1String("split-rock-kept-with-trouble"))
+                ? QStringLiteral("Something along the way didn't work. What it said is in What changed.") : QString();
+        } else if (closed) {
+            m_note = QStringLiteral("Nothing changed, because the password box was closed.");
+        } else {
+            m_keepFailed = true;
+            // Refused before anything, or stopped once it was under way.
+            m_note = output.contains(QLatin1String("the start-up partition is too full"))
+                ? QStringLiteral("Nothing changed: the start-up partition is too full to keep this one.")
+                : output.contains(QLatin1String("start-up files are missing or damaged"))
+                ? QStringLiteral("Nothing changed: some of this one's start-up files are missing or damaged.")
+                : output.contains(QLatin1String("waits for a restart"))
+                ? QStringLiteral("It's kept already. Restart the computer to finish.")
+                : exitCode == 2 ? QStringLiteral("It couldn't be kept, and nothing changed.")
+                                : QStringLiteral("Keeping it didn't finish. Limine's restore tool can try again, and says what is wrong.");
+        }
+        report(std::exchange(m_changeId, QString()), kept,
+               kept ? QStringLiteral("Kept restore point %1").arg(number) : QStringLiteral("Restore point %1 wasn't kept").arg(number),
+               QStringLiteral("%1\nThe end of the output:\n%2").arg(m_note, output.right(4000)).trimmed());
+        setStage(kept ? QStringLiteral("kept") : QStringLiteral("booted"));
+        Q_EMIT changed();
     });
 }
 
