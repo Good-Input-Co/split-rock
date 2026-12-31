@@ -1612,8 +1612,15 @@ def packaged(start):
     pacman, dpkg = inside(start, "var/lib/pacman/local"), inside(start, "var/lib/dpkg/info")
     lists = [os.path.join(pacman, name, "files") for name in folders(pacman)] if pacman else []
     lists += [os.path.join(dpkg, f) for f in files_in(dpkg) if f.endswith(".list")] if dpkg else []
-    for file in lists:
-        owned.update(line.lstrip("/") for line in read_text(file).splitlines() if line.lstrip("/").startswith("etc/"))
+    # A whole system's come to some tens of MB. A drive made to hold this up
+    # has the rest of its lists left unread.
+    room = 256 * 1024 * 1024
+    for file in lists[:20000]:
+        words = read_text(file)
+        room -= len(words)
+        if room < 0:
+            break
+        owned.update(line.lstrip("/") for line in words.splitlines() if line.lstrip("/").startswith("etc/"))
     return owned
 
 
@@ -1632,7 +1639,7 @@ def hand_made(root):
                 # A service changed by hand has its changes in a folder beside it.
                 found += [("{}/{}/{}".format(place, d, f), os.path.join(folder, d, f)) for d in folders(folder) if d.endswith(".service.d")
                           for f in sorted(files_in(os.path.join(folder, d))) if f.endswith(".conf")]
-            for name, file in found:
+            for name, file in found[:200]:
                 if WRITTEN_BY_ITSELF.fullmatch(os.path.basename(name)) or name in out:
                     continue
                 words = read_text(file, 1024 * 1024)
