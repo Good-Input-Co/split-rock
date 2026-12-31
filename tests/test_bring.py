@@ -1302,6 +1302,30 @@ class Bring(unittest.TestCase):
         self.assertIn("launchers=applications:com.discordapp.Discord.desktop,applications:org.example.Draw.desktop,"
                       "applications:here.desktop\n", self.read(APPLETS))
 
+    def test_an_app_this_system_brought_is_never_added_again(self):
+        # inputOS brings VLC and Resources as packages, whose launchers have
+        # other names than Flathub's (J's Z13, 30 December).
+        self.old_setup()
+        apps = {"org.videolan.VLC": "VLC media player", "net.nokyan.Resources": "Resources", "org.example.Draw": "Draw"}
+        for app, name in apps.items():
+            store = self.root / "@/var/lib/flatpak/app" / app / "x86_64/stable/abc123"
+            put(store / "files/share/applications" / (app + ".desktop"), "[Desktop Entry]\nName={}\n".format(name))
+            (store / "deploy").write_bytes(b"flathub\0abc123\0")
+        for own in ("vlc", "org.gnome.Resources"):
+            put(self.share / "applications" / (own + ".desktop"), "[Desktop Entry]\nName=x\n")
+        path = self.old / ".config" / APPLETS
+        path.write_text(path.read_text().replace("launchers=applications:here.desktop,applications:gone.desktop",
+            "launchers=applications:org.videolan.VLC.desktop,applications:here.desktop,applications:net.nokyan.Resources.desktop"))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        rows = {p["name"]: p["instead"]["app"] for p in self.person()["programs"]}
+        self.assertEqual(rows, {"VLC media player": "vlc.desktop", "Resources": "org.gnome.Resources.desktop", "Draw": ""})
+        # The dock's pins open the ones that are here.
+        put(self.old / "Documents/a.txt")
+        self.assertEqual(self.bring("setup", str(self.root), "test", "dock")["missing"], [])
+        self.bring("apply")
+        self.assertIn("launchers=applications:vlc.desktop,applications:here.desktop,applications:org.gnome.Resources.desktop",
+                      self.read(APPLETS))
+
     def test_the_moving_wallpaper_comes_with_its_choices(self):
         self.old_setup()
         light = "co.goodinput.inputos.light"
