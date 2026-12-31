@@ -44,7 +44,7 @@ class BringOver : public Chore
     // What lies where it isn't offered, in words, such as a folder that is a
     // link to another drive; empty when there is nothing to say.
     Q_PROPERTY(QString outside READ outside NOTIFY changed)
-    // The programs a Windows PC had, and what does each one's job here: id,
+    // The programs the old computer had, and what does each one's job here: id,
     // title, detail, trailing, adds (it can be added now) and chosen.
     Q_PROPERTY(QVariantList programs READ programs NOTIFY changed)
     // The old desktop's own picture, as a file's address, and the icons of

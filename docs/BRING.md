@@ -76,6 +76,9 @@ aloud, the key is hidden and there's a Show button.
   Windows' own language, Windows' settings say which folder it is.
 - If Windows kept a folder on another drive (`User Shell Folders`), it isn't here to copy.
   The card says where it was.
+- A project kept with git that came before and was worked on here since keeps
+  its own history: nothing from the old one's is put among it, and the list
+  says so. One that was only cut short is finished.
 - Fonts the person added come too, and so do bookmarks from Chrome and similar
   browsers, as a page that any browser can import.
 
@@ -146,6 +149,19 @@ isn't locked on the USB drive. It shows `offers` and `stays` before anything is 
 - A name here can hold 255 bytes. Windows allows 255 letters, which in Russian or Japanese
   take two or three times that. A longer name keeps its start and its ending, with a mark
   between them. `Shorter names.txt`, in the same place, has the full names.
+
+## Apps from another Linux
+
+`look` names in `programs` the apps the old system had from Flathub, and those its own
+packages brought that Flathub has too (`ON_FLATHUB`). The card shows them after the files,
+ticked, and adds them the way it adds a Windows PC's.
+
+- An app that was in the dock and isn't on Flathub is named there, to add by hand.
+- They are added before the setup comes, so the dock finds them. A pin of a packaged
+  app becomes a pin of the same app from Flathub, or the other way round.
+- An app this system brought itself is never added again, also where its launcher has
+  another name than Flathub's (VLC and Resources on inputOS). It is shown as already here.
+- A Linux home kept on a USB drive doesn't carry the list yet.
 
 ## From Windows
 
@@ -267,9 +283,9 @@ This is from another Linux. If Shuffle is on both, these come too:
 
 | Part | What comes |
 | --- | --- |
-| Look and colors | The look, tint and title bar buttons, set through Shuffle's own setup |
-| Wallpaper | A picture of the person's own |
-| Dock and top bar | Pins, folders, sizes and the clock. Pins for apps that aren't installed here are left out and named |
+| Look and colors | The look, tint, title bar buttons, icons, pointer and letter smoothing, set through Shuffle's own setup, and how fast things move |
+| Wallpaper | A picture of the person's own, or inputOS's moving one with its choices for each screen |
+| Dock and top bar | Pins, folders, sizes and the clock. They join the pins here, which all stay. Pins for apps that aren't installed here are left out and named |
 | Cards, Search and Status | Their settings |
 | Saved layouts | Added to the ones here |
 | Workspaces | Their number and names, in place of the ones here |
