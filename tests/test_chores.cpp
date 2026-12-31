@@ -2459,12 +2459,16 @@ private Q_SLOTS:
             "n=7; [ \"$how\" = other ] && n=8\n"
             "[ \"$how\" = unlisted ] && { ask 'Choice: '; exit 0; }\n"
             "[ \"$how\" = unknown ] && { ask 'Erase everything? [y/N]: '; exit 0; }\n"
-            "printf '\\n Restore snapshot %s (method: replace)?\\n [r] restore | [l] list | [c] cancel\\n\\n' $n\n"
+            "m=replace; [ \"$how\" = rollback ] && m=snapper\n"
+            "printf '\\n Restore snapshot %s (method: %s)?\\n [r] restore | [l] list | [c] cancel\\n\\n' $n $m\n"
             "ask 'Choice [r/l/c]: '; [ \"$answer\" = r ] || exit 0\n"
+            "[ \"$how\" = gone ] && exit 0\n"
+            "[ \"$how\" = stubborn ] && { trap '' TERM; while :; do sleep 1; done; }\n"
             "[ \"$how\" = damaged ] && { ask 'Choice [s/r/c]: '; exit 0; }\n"
             "[ \"$how\" = full ] && { echo 'Stopping restore: Not enough space'; ask 'Close the terminal when ready? [y/N]: '; exit 1; }\n"
             "ask 'Description for backup subvolume @: '\n"
             "[ \"$how\" = breaks ] && { ask 'Close the terminal when ready? [y/N]: '; exit 1; }\n"
+            "[ \"$how\" = asksmore ] && { ask 'Something new? [y/N]: '; exit 0; }\n"
             "[ \"$how\" = trouble ] && printf '\\033[1;31mFailed to move\\033[0m\\n'\n"
             "ask 'Restore complete. Reboot now? [Y/n]: '\n").arg(at)));
         const auto keep = [&](const QString &how, QString *said, QStringList *answers, const QString &number = QStringLiteral("7")) {
@@ -2495,6 +2499,7 @@ private Q_SLOTS:
         // Whatever stops it before it is under way changes nothing.
         const QList<std::tuple<const char *, QStringList, const char *>> stops{
             {"other", {QStringLiteral("c")}, "asked about another restore point"},
+            {"rollback", {QStringLiteral("c")}, "puts restore points back another way"},
             {"unlisted", {QStringLiteral("c")}, "no longer lists it"},
             {"unknown", {}, "asked something unknown"},
             {"damaged", {QStringLiteral("r"), QStringLiteral("c")}, "missing or damaged"},
@@ -2507,6 +2512,13 @@ private Q_SLOTS:
             QVERIFY(!QFile::exists(at + QStringLiteral("/run/kept")));
         }
         const QString described = QStringLiteral("Split Rock: Go back to 7");
+        // Told to go on, and then gone, silent or asking something new: never
+        // said to have changed nothing.
+        for (const char *how : {"gone", "stubborn", "asksmore"}) {
+            QVERIFY2(keep(QString::fromLatin1(how), &said, &answers) == 3, qPrintable(QString::fromLatin1(how) + said));
+            QCOMPARE(answers, how == QByteArray("asksmore") ? (QStringList{QStringLiteral("r"), described}) : QStringList{QStringLiteral("r")});
+            QVERIFY(!QFile::exists(at + QStringLiteral("/run/kept")));
+        }
         QVERIFY2(keep(QStringLiteral("breaks"), &said, &answers) == 3, qPrintable(said));
         QCOMPARE(answers, (QStringList{QStringLiteral("r"), described, QStringLiteral("y")}));
         QVERIFY(!QFile::exists(at + QStringLiteral("/run/kept")));

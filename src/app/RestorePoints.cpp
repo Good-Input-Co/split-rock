@@ -572,7 +572,9 @@ void RestorePoints::keepThis()
     // Never stopped by a timer: the password prompt waits for the person, and
     // what comes after it must end by itself.
     run(asAdmin(QStringLiteral("restore-keep"), {number}), -1, [this, number](int exitCode, const QString &output) {
-        const bool kept = exitCode == 0 && output.split(QLatin1Char('\n')).contains(QStringLiteral("split-rock-kept=%1").arg(number));
+        // Kept already, as from another window, is kept too.
+        const bool kept = (exitCode == 0 && output.split(QLatin1Char('\n')).contains(QStringLiteral("split-rock-kept=%1").arg(number)))
+            || (exitCode == 2 && output.contains(QLatin1String("waits for a restart")));
         const bool closed = exitCode == 126 || exitCode == 127;
         if (kept) {
             m_look.keptNow = true;
@@ -587,8 +589,8 @@ void RestorePoints::keepThis()
                 ? QStringLiteral("Nothing changed: the start-up partition is too full to keep this one.")
                 : output.contains(QLatin1String("start-up files are missing or damaged"))
                 ? QStringLiteral("Nothing changed: some of this one's start-up files are missing or damaged.")
-                : output.contains(QLatin1String("waits for a restart"))
-                ? QStringLiteral("It's kept already. Restart the computer to finish.")
+                : output.contains(QLatin1String("another way"))
+                ? QStringLiteral("Nothing changed: this computer puts restore points back another way. Limine's restore tool can do it.")
                 : exitCode == 2 ? QStringLiteral("It couldn't be kept, and nothing changed.")
                                 : QStringLiteral("Keeping it didn't finish. Limine's restore tool can try again, and says what is wrong.");
         }
