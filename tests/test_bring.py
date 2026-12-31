@@ -1299,7 +1299,7 @@ class Bring(unittest.TestCase):
 
     def test_an_app_this_system_brought_is_never_added_again(self):
         # inputOS brings VLC and Resources as packages, whose launchers have
-        # other names than Flathub's (J's Z13, 30 December).
+        # other names than Flathub's.
         self.old_setup()
         apps = {"org.videolan.VLC": "VLC media player", "net.nokyan.Resources": "Resources", "org.example.Draw": "Draw"}
         for app, name in apps.items():
