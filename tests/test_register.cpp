@@ -1844,34 +1844,50 @@ private Q_SLOTS:
         for (const QString &d : {base, base + QStringLiteral("/.local"), base + QStringLiteral("/.local/share"), kit,
                                  kit + QStringLiteral("/firefox")})
             QFile::setPermissions(d, ownerOnly);
+        const auto inodeOf = [](const QString &f) {
+            struct stat st {};
+            return ::stat(QFile::encodeName(f).constData(), &st) == 0 ? QString::number(quint64(st.st_ino)) : QString();
+        };
         QVERIFY(onlyItsOwnerWrites(engine, ::getuid()));
         QVERIFY(!onlyItsOwnerWrites(engine, ::getuid() + 1));
-        QVERIFY(ownKitRead(engine, own));
-        QVERIFY(!ownKitRead(engine, mozilla));
-        QVERIFY(!ownKitRead(kit + QStringLiteral("/firefox/firefox"), own));
-        QVERIFY(!ownKitRead(kit + QStringLiteral("/profile/../firefox/output-browser-gecko"), own));
+        QVERIFY(ownKitRead(engine, own, inodeOf(own)));
+        QVERIFY(!ownKitRead(engine, mozilla, inodeOf(mozilla)));
+        // The file there now must be the one the kernel saw opened.
+        QVERIFY(!ownKitRead(engine, own, QString()));
+        QVERIFY(!ownKitRead(engine, own, inodeOf(mozilla)));
+        QVERIFY(!ownKitRead(kit + QStringLiteral("/firefox/firefox"), own, inodeOf(own)));
+        QVERIFY(!ownKitRead(kit + QStringLiteral("/profile/../firefox/output-browser-gecko"), own, inodeOf(own)));
         // Any other folder that starts like Output's is anyone's.
-        QVERIFY(!ownKitRead(otherEngine, other + QStringLiteral("/profile/cookies.sqlite")));
+        QVERIFY(!ownKitRead(otherEngine, other + QStringLiteral("/profile/cookies.sqlite"), inodeOf(other + QStringLiteral("/profile/cookies.sqlite"))));
         // Another browser's file, reached through a link, a second name or a
         // linked folder inside Output's folder, is still that browser's.
         QVERIFY(QFile::link(mozilla, kit + QStringLiteral("/profile/linked.sqlite")));
-        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/profile/linked.sqlite")));
+        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/profile/linked.sqlite"), inodeOf(kit + QStringLiteral("/profile/linked.sqlite"))));
+        // Opened through the link, then the link swapped for a plain file
+        // before Protector looks: the kernel saw the other browser's file.
+        const QString seen = inodeOf(kit + QStringLiteral("/profile/linked.sqlite"));
+        QVERIFY(QFile::remove(kit + QStringLiteral("/profile/linked.sqlite")));
+        {
+            QFile swapped(kit + QStringLiteral("/profile/linked.sqlite"));
+            QVERIFY(swapped.open(QIODevice::WriteOnly));
+        }
+        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/profile/linked.sqlite"), seen));
         QCOMPARE(::link(QFile::encodeName(mozilla).constData(), QFile::encodeName(kit + QStringLiteral("/profile/hard.sqlite")).constData()), 0);
-        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/profile/hard.sqlite")));
+        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/profile/hard.sqlite"), inodeOf(kit + QStringLiteral("/profile/hard.sqlite"))));
         QVERIFY(QFile::link(base + QStringLiteral("/.mozilla/firefox/p"), kit + QStringLiteral("/p")));
-        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/p/cookies.sqlite")));
+        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/p/cookies.sqlite"), inodeOf(kit + QStringLiteral("/p/cookies.sqlite"))));
         // An engine others may write, or in a folder others may write, could
         // be anyone's program.
         QFile::setPermissions(engine, ownerOnly | QFileDevice::WriteOther);
-        QVERIFY(!ownKitRead(engine, own));
+        QVERIFY(!ownKitRead(engine, own, inodeOf(own)));
         QFile::setPermissions(engine, ownerOnly);
         QFile::setPermissions(kit + QStringLiteral("/firefox"), ownerOnly | QFileDevice::WriteGroup);
-        QVERIFY(!ownKitRead(engine, own));
+        QVERIFY(!ownKitRead(engine, own, inodeOf(own)));
         QFile::setPermissions(kit + QStringLiteral("/firefox"), ownerOnly);
         // A link in the engine's place is not the engine.
         QVERIFY(QFile::remove(engine));
         QVERIFY(QFile::link(otherEngine, engine));
-        QVERIFY(!ownKitRead(engine, own));
+        QVERIFY(!ownKitRead(engine, own, inodeOf(own)));
     }
 
     // System tightening ships inactive. inputOS turns it on the first time;

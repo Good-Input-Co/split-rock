@@ -15,6 +15,7 @@
 #include <QRegularExpression>
 
 #include <sys/stat.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 namespace splitrock::reg {
@@ -586,21 +587,25 @@ bool plainFile(const QString &path, struct stat *st)
 
 bool onlyItsOwnerWrites(const QString &program, uint uid)
 {
+    // An access list can let others write past the mode bits: none at all.
+    const auto listed = [](const QString &path) {
+        return ::lgetxattr(QFile::encodeName(path).constData(), "system.posix_acl_access", nullptr, 0) >= 0;
+    };
     struct stat st {};
-    if (!plainFile(program, &st) || st.st_uid != uid || (st.st_mode & (S_IWGRP | S_IWOTH)))
+    if (!plainFile(program, &st) || st.st_uid != uid || (st.st_mode & (S_IWGRP | S_IWOTH)) || listed(program))
         return false;
     // And every folder on the way, which could otherwise swap it.
     for (QString folder = QFileInfo(program).path();; folder = QFileInfo(folder).path()) {
         struct stat fs {};
         if (::lstat(QFile::encodeName(folder).constData(), &fs) != 0 || !S_ISDIR(fs.st_mode)
-            || (fs.st_uid != uid && fs.st_uid != 0) || (fs.st_mode & (S_IWGRP | S_IWOTH)))
+            || (fs.st_uid != uid && fs.st_uid != 0) || (fs.st_mode & (S_IWGRP | S_IWOTH)) || listed(folder))
             return false;
         if (folder == QLatin1String("/"))
             return true;
     }
 }
 
-bool ownKitRead(const QString &exe, const QString &path)
+bool ownKitRead(const QString &exe, const QString &path, const QString &inode)
 {
     // Output Browser runs its own Firefox from its folder in the person's
     // home and keeps its profile beside it, so its engine opening that
@@ -615,8 +620,10 @@ bool ownKitRead(const QString &exe, const QString &path)
     const QString folder = m.captured(1);
     if (exe != folder + QStringLiteral("/firefox/output-browser-gecko"))
         return false;
+    // And it is still the file the kernel saw opened, not one put in its
+    // place since.
     struct stat fs {};
-    if (!plainFile(path, &fs))
+    if (inode.isEmpty() || !plainFile(path, &fs) || QString::number(quint64(fs.st_ino)) != inode)
         return false;
     return onlyItsOwnerWrites(exe, fs.st_uid);
 }
