@@ -1837,6 +1837,43 @@ private Q_SLOTS:
         QVERIFY(allowedReader(QStringLiteral("keys"), QStringLiteral("/usr/bin/ssh"), {}));
         QVERIFY(allowedReader(QStringLiteral("keys"), QStringLiteral("/usr/bin/dolphin"), {}));
         QVERIFY(!allowedReader(QStringLiteral("keyring"), QStringLiteral("/usr/bin/python3"), {}));
+        // Keep allows that exact program, even one in a home folder.
+        const QString homeEngine = QStringLiteral("/people/a/.local/share/output-browser-gecko/firefox/output-browser-gecko");
+        QVERIFY(!allowedReader(QStringLiteral("browser"), homeEngine, {}));
+        QVERIFY(allowedReader(QStringLiteral("browser"), homeEngine, {homeEngine}));
+        QVERIFY(!allowedReader(QStringLiteral("browser"), homeEngine + QStringLiteral("2"), {homeEngine}));
+    }
+
+    // Output Browser's engine reading its own profile is not a theft; any
+    // other program, or its engine reading another browser's, still is.
+    void outputReadingItsOwnProfileIsQuiet()
+    {
+        QTemporaryDir dir;
+        const QString kit = dir.path() + QStringLiteral("/.local/share/output-browser-gecko");
+        QVERIFY(QDir().mkpath(kit + QStringLiteral("/firefox")));
+        QVERIFY(QDir().mkpath(kit + QStringLiteral("/profile")));
+        QVERIFY(QDir().mkpath(dir.path() + QStringLiteral("/.mozilla/firefox/p")));
+        const QString engine = kit + QStringLiteral("/firefox/output-browser-gecko");
+        const QString own = kit + QStringLiteral("/profile/cookies.sqlite");
+        const QString other = dir.path() + QStringLiteral("/.mozilla/firefox/p/cookies.sqlite");
+        for (const QString &f : {engine, own, other}) {
+            QFile file(f);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QFile::setPermissions(engine, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        QVERIFY(ownKitRead(engine, own));
+        QVERIFY(!ownKitRead(engine, other));
+        QVERIFY(!ownKitRead(kit + QStringLiteral("/firefox/firefox"), own));
+        QVERIFY(!ownKitRead(kit + QStringLiteral("/profile/../firefox/output-browser-gecko"), own));
+        // An engine others may write could be anyone's program.
+        QFile::setPermissions(engine, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+                                          | QFileDevice::WriteOther);
+        QVERIFY(!ownKitRead(engine, own));
+        QFile::setPermissions(engine, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        // A link in the engine's place is not the engine.
+        QVERIFY(QFile::remove(engine));
+        QVERIFY(QFile::link(dir.path() + QStringLiteral("/elsewhere"), engine));
+        QVERIFY(!ownKitRead(engine, own));
     }
 
     // System tightening ships inactive. inputOS turns it on the first time;

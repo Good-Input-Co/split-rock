@@ -101,6 +101,9 @@ QString familyOf(const QString &path);
 // backups any. Only a program installed by a package or the app store
 // counts, so a copy named "firefox" in a home folder does not.
 bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed = {});
+// Output Browser's own engine, in its folder in a home, reading the profile
+// kept in that same folder (and owned by the same person).
+bool ownKitRead(const QString &exe, const QString &path);
 
 // One read of a watched file, from the kernel's audit log.
 struct AuditRead {

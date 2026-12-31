@@ -14,6 +14,7 @@
 #include <QSet>
 #include <QRegularExpression>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace splitrock::reg {
@@ -573,12 +574,40 @@ bool onlySetsVariables(const QByteArray &script)
     return ifs == 0 && loops.isEmpty();
 }
 
+bool ownKitRead(const QString &exe, const QString &path)
+{
+    // Output Browser runs its own Firefox from its folder in the person's
+    // home and keeps its profile beside it, so its engine opening that
+    // profile is the browser reading its own sign-ins. Only that engine,
+    // only inside its own folder, and only when the person owns both and
+    // no one else can write the engine.
+    static const QRegularExpression kit(QStringLiteral(R"(^(/.+/\.local/share/output-browser[^/]*)/)"));
+    const QString file = QDir::cleanPath(path);
+    const QString program = QDir::cleanPath(exe);
+    const auto m = kit.match(file);
+    if (!m.hasMatch() || program != exe || file != path)
+        return false;
+    const QString folder = m.captured(1);
+    if (program != folder + QStringLiteral("/firefox/output-browser-gecko"))
+        return false;
+    struct stat ps {}, fs {}, ks {};
+    if (::lstat(QFile::encodeName(program).constData(), &ps) != 0 || !S_ISREG(ps.st_mode)
+        || ::stat(QFile::encodeName(file).constData(), &fs) != 0
+        || ::lstat(QFile::encodeName(folder).constData(), &ks) != 0 || !S_ISDIR(ks.st_mode))
+        return false;
+    return ps.st_uid == fs.st_uid && ks.st_uid == fs.st_uid && (ps.st_mode & (S_IWGRP | S_IWOTH)) == 0;
+}
+
 bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed)
 {
-    if (!exe.startsWith(QLatin1Char('/')) || !installedProgram(exe))
+    if (!exe.startsWith(QLatin1Char('/')))
         return false;
+    // Allowed with the person's password ("Keep"): that exact program,
+    // wherever it lives, so a program in a home folder can be allowed too.
     if (alsoAllowed.contains(exe))
         return true;
+    if (!installedProgram(exe))
+        return false;
     const QString name = QFileInfo(exe).fileName();
     const auto starts = [&name](const QStringList &prefixes) {
         for (const QString &prefix : prefixes) {
