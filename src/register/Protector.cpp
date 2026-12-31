@@ -1192,7 +1192,7 @@ void Protector::readAudit()
         const QString family = familyOf(read.path);
         if (allowedReader(family, read.exe, allowed.value(family).toVariant().toStringList()))
             continue;
-        if (family == QLatin1String("browser") && ownKitRead(read.exe, read.path))
+        if (family == QLatin1String("browser") && ownKitRead(read.exe, read.path, read.inode))
             continue;
         int owner = -1;
         for (const Home &home : people) {
