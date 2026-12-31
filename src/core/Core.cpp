@@ -38,6 +38,10 @@ const QString Trial = QStringLiteral("trial");
 const QString Backup = QStringLiteral("backup");
 const QString Protector = QStringLiteral("protector");
 
+// How long a person has had the computer before Backup is suggested: past the
+// first evening, and within the first week.
+constexpr int BackupSuggestedAfter = 3;
+
 // How many of each kind of device are kept, the latest first.
 constexpr int DevicesKept = 200;
 
@@ -1001,8 +1005,8 @@ bool Core::actOn(const QString &topic, const QString &action)
     }
     if (topic == Backup) {
         // A notice can be tapped after the backup caught up: the card opens
-        // as long as there is a backup.
-        if (!enabled(Backup) || !m_backup.known)
+        // as long as there is a backup, or one was suggested.
+        if (!enabled(Backup) || (!m_backup.known && !m_backupSuggested))
             return false;
         const bool islandBefore = m_backupAttention.islandOpen;
         if (!answer(m_backupAttention, action, m_backup.step, 1))
@@ -1281,6 +1285,7 @@ void Core::lookAtBackup()
     measure.step = 1;
     // A good backup, or none set up any more: what was said is forgotten.
     measure.settled = m_backup.step == 0;
+    suggestBackup(now);
     const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
     const Spoken spoken = decide(measure, m_backupAttention, now, dnd);
     if (spoken.ticker || spoken.island || spoken.ignored || spoken.settled) {
@@ -1292,6 +1297,35 @@ void Core::lookAtBackup()
     if (islandBefore != m_backupAttention.islandOpen || before.step != m_backup.step
         || (m_backup.step > 0 && (before.line != m_backup.line || before.detail != m_backup.detail)))
         Q_EMIT factChanged(backupFact());
+}
+
+void Core::suggestBackup(const QDateTime &now)
+{
+    if (m_backupSuggested || !m_hooks.suggestsBackup())
+        return;
+    if (m_backup.known) {
+        // They found it themselves, and stay the judge of it from here on.
+        m_backupSuggested = true;
+        saveAttention(Backup);
+        return;
+    }
+    // A clock that was ahead when they met starts the count again.
+    if (!m_backupMet.isValid() || m_backupMet > now) {
+        m_backupMet = now;
+        saveAttention(Backup);
+    }
+    if (m_backupMet.daysTo(now) < BackupSuggestedAfter || (m_hooks.doNotDisturb && m_hooks.doNotDisturb())
+        || m_hooks.welcome() != Welcome::None)
+        return;
+    // Written down first: said at most once, whatever happens next.
+    m_backupSuggested = true;
+    saveAttention(Backup);
+    // In a sentence of its own: the notice carries the topic's name already.
+    const QString line = QStringLiteral("Keep a copy of your files");
+    const QString detail = QStringLiteral("With a backup on a USB drive, you can get them back if this computer breaks or is lost");
+    write(QStringLiteral("Backup  None is set up, so suggested one, this once: %1.").arg(line));
+    if (m_hooks.notify)
+        m_hooks.notify(Backup, line, detail);
 }
 
 void Core::lookAtSignOut()
@@ -1513,6 +1547,8 @@ void Core::loadAttention()
     m_tidySpokenKb = saved.value(QStringLiteral("Tidy/SpokenKb"), 0).toLongLong();
     loadState(saved, QStringLiteral("Trial"), m_trialAttention);
     loadState(saved, QStringLiteral("Backup"), m_backupAttention);
+    m_backupMet = savedTime(saved, QStringLiteral("Backup/Met"));
+    m_backupSuggested = saved.value(QStringLiteral("Backup/Suggested"), false).toBool();
     m_restartSpoken = saved.value(QStringLiteral("Restart/Spoken")).toString();
     m_signOutSpoken = saved.value(QStringLiteral("Restart/SignOutSpoken")).toString();
     loadState(saved, QStringLiteral("Focus"), m_focusAttention);
@@ -1601,8 +1637,12 @@ void Core::saveAttention(const QString &topic) const
     }
     if (topic == Trial)
         saveState(saved, QStringLiteral("Trial"), m_trialAttention);
-    if (topic == Backup)
+    if (topic == Backup) {
         saveState(saved, QStringLiteral("Backup"), m_backupAttention);
+        saved.setValue(QStringLiteral("Backup/Met"), m_backupMet.isValid() ? m_backupMet.toUTC().toString(Qt::ISODate) : QString());
+        saved.setValue(QStringLiteral("Backup/Suggested"), m_backupSuggested);
+        saved.sync();
+    }
     if (topic == Protector) {
         saveState(saved, QStringLiteral("Protector"), m_protectorAttention);
         saved.setValue(QStringLiteral("Protector/Seen"), m_protectorSeen);

@@ -276,7 +276,8 @@ as snap-pac does on CachyOS. The card says how many the computer keeps before it
 clears old ones.
 
 The person can delete one, or all but the newest 3. The newest 3 always stay when they
-clear the rest. Each asks first, says it can't be undone, and says how much space came
+clear the rest. On inputOS, so does the last one known to work, which inputOS picks.
+Each asks first, says it can't be undone, and says how much space came
 back. The `restore-delete` job refuses the point the computer runs from, the one it
 starts from next, and the system as it is now. It deletes a before-and-after pair
 together.
@@ -307,7 +308,7 @@ its commands; a model can only open one.
   - Show which names each part by its launcher or a short list of well-known parts, and
     folds the rest into System parts.
   - Older restore points are a row too, unticked, if they can be counted without a
-    password. The newest 3 stay. How much they held shows only once they're gone, because
+    password. The same ones stay as in Restore points. How much they held shows only once they're gone, because
     counting it first is slow.
 - **Install an app** searches the system's packages and Flathub. The best match comes
   first, and the system's package comes first on a tie. Apps made for GNOME come last
@@ -1272,13 +1273,19 @@ Core speaks after a week without a backup, or the same day about something only 
 fix. Health check has a Backup row once a backup is set up. It calls damage a problem, and an
 overdue backup worth a look. With no backup set up, both say nothing.
 
+On inputOS, Core suggests one, a single time, in the first week.
+
 **Why:** the daily backup waits for its drive in silence, so something has to say when it has
-waited too long. A day or two without one is normal for a drive kept in a drawer.
+waited too long. A day or two without one is normal for a drive kept in a drawer. inputOS
+puts Split Rock on every computer, so it also has people who never went looking for a backup.
+Restore points bring the system back, but never a person's files.
 
 **We decided against:**
 
 - A row that asks for a backup until there is one. A computer with nothing wrong would never be
   all good.
+- Suggesting it on other systems, or a second time. People there chose their own tools, and a
+  no is an answer.
 - A notice each time a drive is pulled out halfway, when the next backup carries on.
 
 ## Files that come back never replace what is there

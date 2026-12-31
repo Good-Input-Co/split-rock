@@ -606,11 +606,11 @@ SpaceCleanup::Item SpaceCleanup::olderRestorePoints(const QString &list, const Q
           + QStringLiteral("\n@@ end\n");
     const RestorePoints::Look look = RestorePoints::readLook(both);
     const qsizetype older = RestorePoints::olderIn(look).size();
-    const QString detail = QStringLiteral("%1 of %2. The newest %3 always stay, so you can still go back to before the "
+    const QString detail = QStringLiteral("%1 of %2. The %3 always stay, so you can still go back to before the "
                                           "last change. How much comes free shows once they're gone.")
                                .arg(older)
                                .arg(look.points.size())
-                               .arg(RestorePoints::Kept);
+                               .arg(RestorePoints::stayingIn(look));
     return {QStringLiteral("restores"), QStringLiteral("Older restore points"), detail, -1, int(older), true, false, {},
             QStringLiteral("amber")};
 }

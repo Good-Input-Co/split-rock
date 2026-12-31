@@ -60,6 +60,7 @@
 #include <QHash>
 #include <QSet>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
@@ -734,6 +735,13 @@ int main(int argc, char **argv)
     };
     // The backup to another drive, by the note its program keeps.
     hooks.backup = [] { return readBackup(backupNote()); };
+    // Suggested only on inputOS, and only where it can run.
+    hooks.suggestsBackup = [] {
+        QFile system(qEnvironmentVariable("SPLIT_ROCK_OS_RELEASE", QStringLiteral("/etc/os-release")));
+        static const QRegularExpression inputOS(QStringLiteral("^ID=\"?inputos\"?$"), QRegularExpression::MultilineOption);
+        return system.open(QIODevice::ReadOnly) && inputOS.match(QString::fromUtf8(system.read(65536))).hasMatch()
+            && !QStandardPaths::findExecutable(QStringLiteral("restic")).isEmpty();
+    };
     // What the installer saved to a USB drive before it erased the old
     // system, by its note, and what this person answered.
     hooks.savedThings = [] {

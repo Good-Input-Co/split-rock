@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSet>
 
 #include <algorithm>
 #include <utility>
@@ -220,12 +221,16 @@ QList<RestorePoints::Point> RestorePoints::readList(const QString &json)
             rows = object.begin().value().toArray();
     }
     QList<Point> points;
+    QSet<int> work;
     // A pair is one restore point: the one before is what going back reaches,
     // so the one after is left out.
     for (const QJsonValue &value : rows) {
         const QJsonObject row = value.toObject();
         const int number = row.value(QStringLiteral("number")).toInt();
         const QString type = row.value(QStringLiteral("type")).toString();
+        // inputOS's own note on the one it keeps (its "worked" program).
+        if (row.value(QStringLiteral("userdata")).toObject().contains(QStringLiteral("inputos-kept")))
+            work.insert(type == QLatin1String("post") ? row.value(QStringLiteral("pre-number")).toInt() : number);
         if (number == 0 || type == QLatin1String("post"))
             continue;
         Point p;
@@ -236,6 +241,8 @@ QList<RestorePoints::Point> RestorePoints::readList(const QString &json)
         p.own = isOwn(description);
         points.append(p);
     }
+    for (Point &p : points)
+        p.works = work.contains(p.number);
     std::sort(points.begin(), points.end(), [](const Point &a, const Point &b) { return a.number > b.number; });
     return points;
 }
@@ -441,12 +448,21 @@ void RestorePoints::back()
 QList<int> RestorePoints::olderIn(const Look &look)
 {
     QList<int> numbers;
-    // The newest stay, as does the one the computer was started from.
+    // The newest stay, as do the one the computer was started from and the one
+    // known to work.
     for (qsizetype i = Kept; i < look.points.size(); ++i) {
-        if (look.points.at(i).number != look.bootedFrom)
+        if (look.points.at(i).number != look.bootedFrom && !look.points.at(i).works)
             numbers.append(look.points.at(i).number);
     }
     return numbers;
+}
+
+QString RestorePoints::stayingIn(const Look &look)
+{
+    const QString newest = QStringLiteral("newest %1").arg(Kept);
+    const bool one = std::any_of(look.points.cbegin() + qMin<qsizetype>(Kept, look.points.size()), look.points.cend(),
+                                 [](const Point &p) { return p.works; });
+    return one ? newest + QStringLiteral(" and the last one known to work") : newest;
 }
 
 QList<int> RestorePoints::older() const

@@ -2278,6 +2278,18 @@ private Q_SLOTS:
             QCOMPARE(job(QStringList{QStringLiteral("restore-delete")} + refused), 2);
             QCOMPARE(said(), QString());
         }
+        // The last one known to work never goes with others, for that list can
+        // be older than it. By itself the person may still delete it.
+        const QString worked = standIns.path() + QStringLiteral("/worked");
+        QFile record(worked);
+        QVERIFY(record.open(QIODevice::WriteOnly) && record.write("5\n") > 0);
+        record.close();
+        qputenv("SPLIT_ROCK_ADMIN_WORKED", worked.toUtf8());
+        QCOMPARE(job({QStringLiteral("restore-delete"), QStringLiteral("4"), QStringLiteral("6")}), 2);
+        QCOMPARE(said(), QString());
+        QCOMPARE(job({QStringLiteral("restore-delete"), QStringLiteral("4")}), 0);
+        QCOMPARE(said(), QStringLiteral("snapper -c root delete --sync 4 5\n"));
+        qunsetenv("SPLIT_ROCK_ADMIN_WORKED");
         // Nor the one the computer was started from in the startup menu, which
         // only the kernel's own line tells, whatever folder they are kept in.
         const QString line = standIns.path() + QStringLiteral("/cmdline");
@@ -2382,8 +2394,46 @@ private Q_SLOTS:
         QCOMPARE(clears(QStringLiteral("0,single,,no,no 2,pre,,no,no 3,post,2,yes,yes 5,single,,no,no "
                                        "6,single,,no,no 7,single,,no,no")),
                  QString());
+        // The one inputOS keeps because it is known to work stays with its
+        // pair, whichever half it names, and anything but a number is no point.
+        const QString worked = standIns.path() + QStringLiteral("/worked");
+        qputenv("SPLIT_ROCK_ADMIN_WORKED", worked.toUtf8());
+        const QString six = QStringLiteral("0,single,,no,no 2,single,,no,no 3,pre,,no,no 4,post,3,no,no 6,single,,no,no "
+                                           "7,single,,no,no 9,single,,no,no 10,single,,no,yes");
+        QVERIFY(write(worked, QStringLiteral("2\n")));
+        QCOMPARE(clears(six), QStringLiteral("snapper -c root delete --sync 3 4 6\n"));
+        QVERIFY(write(worked, QStringLiteral("4\n")));
+        QCOMPARE(clears(six), QStringLiteral("snapper -c root delete --sync 2 6\n"));
+        QVERIFY(write(worked, QStringLiteral("2 3 6\n")));
+        QCOMPARE(clears(six), QStringLiteral("snapper -c root delete --sync 2 3 4 6\n"));
+        qunsetenv("SPLIT_ROCK_ADMIN_WORKED");
         // Three or fewer: nothing goes.
         QCOMPARE(clears(QStringLiteral("0,single,,no,no 5,single,,no,no 6,single,,no,no 7,single,,no,no")), QString());
+    }
+
+    // inputOS keeps the last restore point known to work and notes it in
+    // snapper's own list; clearing the older ones leaves it.
+    void theOneKnownToWorkIsNotAnOlderOne()
+    {
+        const auto look = [](const QString &noted) {
+            QStringList rows;
+            for (int n = 10; n < 16; ++n) {
+                rows << QStringLiteral(R"({"number":%1,"type":"%2","pre-number":%3,"date":"2026-12-01 10:00:00","description":"x","cleanup":"","userdata":%4})")
+                            .arg(n)
+                            .arg(n == 11 ? QStringLiteral("pre") : n == 12 ? QStringLiteral("post") : QStringLiteral("single"))
+                            .arg(n == 12 ? 11 : 0)
+                            .arg(noted == QString::number(n) ? QStringLiteral(R"({"inputos-kept":"number"})") : QStringLiteral("null"));
+            }
+            return RestorePoints::readLook(QStringLiteral("@@ snapper\nyes\n@@ list\n{\"root\":[%1]}\n@@ end\n").arg(rows.join(QLatin1Char(','))));
+        };
+        QCOMPARE(RestorePoints::olderIn(look(QString())), (QList<int>{11, 10}));
+        QCOMPARE(RestorePoints::stayingIn(look(QString())), QStringLiteral("newest 3"));
+        QCOMPARE(RestorePoints::olderIn(look(QStringLiteral("10"))), (QList<int>{11}));
+        QCOMPARE(RestorePoints::olderIn(look(QStringLiteral("12"))), (QList<int>{10}));
+        QCOMPARE(RestorePoints::stayingIn(look(QStringLiteral("10"))), QStringLiteral("newest 3 and the last one known to work"));
+        // Among the newest already: there is nothing more to say.
+        QCOMPARE(RestorePoints::stayingIn(look(QStringLiteral("15"))), QStringLiteral("newest 3"));
+        QCOMPARE(RestorePoints::stayingIn(RestorePoints::Look()), QStringLiteral("newest 3"));
     }
 
     void clearingOlderRestorePointsAsksFirstAndKeepsTheNewest()
