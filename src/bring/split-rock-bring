@@ -674,6 +674,105 @@ def instead_of(entry):
     return next((o for o in options if o["app"]), options[0] if options else None)
 
 
+# An app the old Linux system's own packages brought, by its launcher there,
+# and the same app on Flathub.
+ON_FLATHUB = {
+    "android-studio": "com.google.AndroidStudio", "audacity": "org.audacityteam.Audacity", "blender": "org.blender.Blender",
+    "brave-browser": "com.brave.Browser", "chromium": "org.chromium.Chromium", "code": "com.visualstudio.code",
+    "discord": "com.discordapp.Discord", "firefox": "org.mozilla.firefox", "gimp": "org.gimp.GIMP",
+    "google-chrome": "com.google.Chrome", "libreoffice-startcenter": "org.libreoffice.LibreOffice",
+    "librewolf": "io.gitlab.librewolf-community", "microsoft-edge": "com.microsoft.Edge", "mpv": "io.mpv.Mpv",
+    "obsidian": "md.obsidian.Obsidian", "org.gimp.GIMP": "org.gimp.GIMP", "org.inkscape.Inkscape": "org.inkscape.Inkscape",
+    "org.kde.kdenlive": "org.kde.kdenlive", "org.kde.krita": "org.kde.krita", "org.mozilla.Thunderbird": "org.mozilla.thunderbird",
+    "org.mozilla.firefox": "org.mozilla.firefox", "org.mozilla.thunderbird": "org.mozilla.thunderbird",
+    "org.stellarium.Stellarium": "org.stellarium.Stellarium", "org.telegram.desktop": "org.telegram.desktop",
+    "signal-desktop": "org.signal.Signal", "slack": "com.slack.Slack", "spotify": "com.spotify.Client",
+    "steam": "com.valvesoftware.Steam", "thunderbird": "org.mozilla.thunderbird", "visual-studio-code": "com.visualstudio.code",
+    "vivaldi-stable": "com.vivaldi.Vivaldi", "vlc": "org.videolan.VLC", "zen": "app.zen_browser.zen", "zoom": "us.zoom.Zoom"}
+
+
+def flathub_twin(app):
+    """The launcher here of the same app from Flathub, or ""."""
+    ref = ON_FLATHUB.get(app[:-len(".desktop")], "")
+    return ref + ".desktop" if ref and app_here(ref + ".desktop") else ""
+
+
+def flathub_apps(person):
+    """(id, name) of each app the old system had from Flathub."""
+    path, found = person["path"], {}
+    stores = [inside(path, ".local/share/flatpak/app")]
+    stores += [inside(start, "var/lib/flatpak/app") for start in starts(person["root"])] if person.get("root") else []
+    for store in filter(None, stores):
+        for app in folders(store):
+            if app in found or len(found) >= 300 or not re.fullmatch(r"[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*){2,}", app):
+                continue
+            for rel in ("{}/{}/{}".format(app, arch, branch) for arch in folders(os.path.join(store, app))
+                        for branch in folders(os.path.join(store, app, arch))):
+                for version in folders(os.path.join(store, rel)):
+                    here = os.path.join(store, rel, version)
+                    # It opens with the name of the source it came from.
+                    origin = read_text(inside(here, "deploy")).split("\0")[0]
+                    if origin == "flathub":
+                        entry = Ini(read_text(inside(here, "files/share/applications/{}.desktop".format(app))))
+                        found[app] = plain(entry.get("[Desktop Entry]", "Name"), app.split(".")[-1])
+    return sorted(found.items(), key=lambda one: one[1].lower())
+
+
+def linux_programs(person, docked):
+    """The apps an old Linux system had and this computer can add: those it
+    had from Flathub, and those its own packages brought that are there too.
+    docked: the launchers in its dock, with their names. One of those that has
+    to be added by hand is in the list as well, so nobody looks for it later."""
+    rows, had = {}, set()
+
+    def add(app, name, pinned):
+        file = app + ".desktop"
+        here = next((f + ".desktop" for f in (app, APP_FILES.get(app, "")) if f and app_here(f + ".desktop")), "")
+        rows[app] = {"id": file, "name": name, "pinned": pinned, "verdict": "works", "line": "", "same": True,
+                     "instead": {"name": name, "from": "flathub", "ref": app, "app": here}}
+
+    for app, name in flathub_apps(person):
+        add(app, name, app + ".desktop" in docked)
+    launchers = [f for start in starts(person["root"]) for f in files_in(inside(start, "usr/share/applications"))] if person.get("root") else []
+    launchers += files_in(inside(person["path"], ".local/share/applications"))
+    for file in sorted(set(launchers)):
+        app = ON_FLATHUB.get(file[:-len(".desktop")]) if file.endswith(".desktop") else None
+        if app and app not in rows and not app_here(file):
+            add(app, old_launcher_name(person, file) or app.split(".")[-1], file in docked)
+        if app:
+            had.add(file)
+    for file, name in docked.items():
+        if file not in had and file[:-len(".desktop")] not in rows and not app_here(SAME_APP.get(file, file)) and not app_here(file):
+            rows[file] = {"id": file, "name": name, "pinned": True, "verdict": "no", "same": False, "instead": None,
+                          "line": "Not on Flathub"}
+    if not any(row["instead"] and not row["instead"]["app"] for row in rows.values()):
+        return []  # nothing to pick; what the dock lacks is said once it is done
+    return sorted(rows.values(), key=lambda row: (row["verdict"] == "no", not row["pinned"], row["name"].lower()))
+
+
+def files_in(folder):
+    try:
+        return os.listdir(folder) if folder else []
+    except OSError:
+        return []
+
+
+def old_launcher_name(person, ident):
+    """What an app's launcher on the old system calls it, or ""."""
+    root = person["path"]
+    places = [inside(root, ".local/share/applications/" + ident),
+              inside(root, ".local/share/flatpak/exports/share/applications/" + ident)]
+    base = root[:-len(person["id"])].rstrip("/")
+    for up in (os.path.dirname(base), os.path.join(os.path.dirname(base), "@")):
+        if os.path.isdir(up):
+            places += [inside(up, "usr/share/applications/" + ident), inside(up, "var/lib/flatpak/exports/share/applications/" + ident)]
+    for path in filter(None, places):
+        name = Ini(read_text(path)).get("[Desktop Entry]", "Name")
+        if name:
+            return plain(name, "")
+    return ""
+
+
 def program_row(entry, name, pinned):
     instead = instead_of(entry)
     return {"id": entry["id"], "name": name, "pinned": pinned, "verdict": entry["verdict"], "line": entry["line"],
@@ -1772,8 +1871,7 @@ def look_at(root, made):
             entry["setup"], entry["missing"] = setup.found(), setup.missing()
             # For the card's small picture of the old desktop.
             entry["picture"], entry["pins"] = setup.picture(), [app_icon(app) for app in setup.for_dock()]
-            if hasattr(setup, "programs"):
-                entry["programs"] = setup.programs
+            entry["programs"] = setup.programs
         found.append(entry)
     # Someone whose files can't be read is named to the one whose can.
     for person in found:
@@ -1954,6 +2052,34 @@ def fitted(name, most=NAME_LIMIT):
     tail = "\u2026 {}{}{}".format(hashlib.sha256(os.fsencode(name)).hexdigest()[:6], dot, end)
     # Short of the limit, so there is room for the Trash's own ending.
     return cut(stem, min(most, 230) - len(os.fsencode(tail))) + tail
+
+
+def own_history(rel):
+    """Where a file is in the history git keeps beside a project: its place in
+    .git, or "" for any other file. What git calls objects can't differ, so
+    those of two copies go together."""
+    inner = ("/" + rel).partition("/.git/")[2]
+    return "" if re.match(r"((?!refs/|logs/)[^/]+/)*?objects/", inner) else inner
+
+
+def gone_on(old, here):
+    """Whether the history in one .git holds a commit, a branch or a tidying
+    up that the other doesn't. One that only has less was cut short."""
+    for top, inner, names in os.walk(here):
+        if "HEAD" in names and "objects" in inner:
+            inner.remove("objects")
+        for name in names:
+            rel = os.path.relpath(os.path.join(top, name), here)
+            if name.endswith(PART) or not re.search(r"(^|/)(HEAD|packed-refs|refs/.+)$", rel):
+                continue
+            one, two = os.path.join(old, rel), os.path.join(top, name)
+            try:
+                a, b = os.lstat(one), os.lstat(two)
+                if not (stat.S_ISREG(a.st_mode) and stat.S_ISREG(b.st_mode) and same_file(one, two, a, b)):
+                    return True
+            except FileNotFoundError:
+                return True
+    return False
 
 
 class Copy:
@@ -2192,8 +2318,25 @@ class Copy:
             return
         self.note(link=target, to=to)
 
+    def kept_history(self, source, target, info, worked):
+        """Whether a file of a project's history stays on the old drive,
+        since the project here has its own."""
+        try:
+            there = os.lstat(target)
+        except FileNotFoundError:
+            there = None
+        if there is None and not worked:
+            return False
+        if there and stat.S_ISREG(there.st_mode) and stat.S_ISREG(info.st_mode) and same_file(source, target, info, there):
+            return False
+        if there and stat.S_ISLNK(there.st_mode) and stat.S_ISLNK(info.st_mode):
+            return False
+        self.done += info.st_size
+        return True
+
     def item(self, item, projects):
         source, moved, times, self.title = item["from"], {}, [], item["title"]
+        history, worked, told = "", False, ""
         self.private = bool(item.get("private"))
         if item["id"] in OPENED_BY:
             self.profiles(item, projects)
@@ -2211,12 +2354,24 @@ class Copy:
             try:
                 if info is None:
                     raise unread(self.person)
+                if stat.S_ISDIR(info.st_mode) and os.path.basename(rel) == ".git":
+                    history, worked = path, gone_on(path, target)
+                # Work done here since is never joined with an older history:
+                # git reads every name it finds in there.
+                if own_history(rel) and not stat.S_ISDIR(info.st_mode) and self.kept_history(path, target, info, worked):
+                    if told != history and os.path.basename(rel) != "index":
+                        told = history
+                        self.left.append((history, "the project here has work of its own, so its history was left as it is"))
+                    continue
                 if stat.S_ISDIR(info.st_mode):
+                    # Someone may keep their settings folder itself with git:
+                    # the few files that come as keys aren't that project.
+                    project = item["id"] != "app/keys" and os.path.lexists(os.path.join(path, ".git"))
                     # A project kept with git is one thing: its history isn't
                     # mixed with another's.
-                    if os.path.lexists(os.path.join(path, ".git")):
+                    if project:
                         self.settle()
-                    if os.path.lexists(os.path.join(path, ".git")) and os.path.isdir(target) \
+                    if project and os.path.isdir(target) \
                             and projects.get(path) != target and os.listdir(target):
                         n = 1
                         folder, name = os.path.split(target)
@@ -2227,7 +2382,7 @@ class Copy:
                         moved = {rel: os.path.relpath(target, item["to"]), **moved}
                         self.renamed += 1
                     self.folder(target, info if self.person["kind"] == "linux" else None)
-                    if os.path.lexists(os.path.join(path, ".git")):
+                    if project:
                         projects[path] = target
                     times.append((target, info))
                 elif stat.S_ISLNK(info.st_mode):
@@ -2526,7 +2681,8 @@ ANY = r".*"
 # the person's choices. Passwords, sign-ins, saved permissions, screen sizes
 # and positions, and what a file notes about its own computer never come.
 PARTS = {
-    "cards": ("Cards", {"kaduncerc": {ANY: ANY}}),
+    # Not the windows that stood side by side, by the numbers they had there.
+    "cards": ("Cards", {"kaduncerc": {r"(?!\[Board(Saved|Displays)\]).*": ANY}}),
     "workspaces": ("Workspaces", {"kwinrc": {r"\[Desktops\]": ANY}}),
     "status": ("Search and Status", {"tettegoucherc": {ANY: ANY}, "temperancerc": {ANY: ANY}}),
     "keyboard": ("Keyboard and touch", {
@@ -2540,6 +2696,28 @@ PARTS = {
     "notes": ("Notes colors", {"gooseberry/palette": None, "gooseberry/colours": None}),
     "browser": ("Browser Spaces", {"outputbrowserrc": {ANY: ANY}}),
 }
+# With the look, which Shuffle's own setup puts on: how fast things move, and
+# what Settings remembers of the colors, so its pages show what is worn.
+LOOK_FILES = {"kdeglobals": {r"\[KDE\]": "AnimationDurationFactor"},
+              "shuffle-settingsrc": {r"\[Tuning\]": "state|lookColorList|looksAway"}}
+# inputOS's own moving wallpaper. Not what it notes about one run of a computer.
+LIGHT = "co.goodinput.inputos.light"
+LIGHT_KEYS = ("Colours|HomeHue|SecondSide|Look|Ground|Motion|VisitSeed|KeepMoving|Warmth|Still|Seed|Opening|Opens")
+
+
+def look_kept(key, value):
+    """Whether one of LOOK_FILES' settings, off a drive that anyone may have
+    written, is one that its program could have made."""
+    if key == "AnimationDurationFactor":
+        return bool(re.fullmatch(r"\d(\.\d{1,6})?", value))
+    if key == "state":
+        try:
+            return len(value) < 1 << 17 and isinstance(json.loads(settings_words(value)), dict)
+        except (ValueError, RecursionError):
+            return False
+    return bool(re.fullmatch(r"[#\w ,]{0,1000}", value))
+
+
 ORDER = ["look", "wallpaper", "dock", "cards", "layouts", "workspaces", "status", "keys", "keyboard", "comfort",
          "notes", "browser"]
 TITLES = {"look": "Look and colors", "wallpaper": "Wallpaper", "dock": "Dock and top bar",
@@ -2554,6 +2732,10 @@ def data_dirs():
 
 def app_here(ident):
     return any(os.path.isfile(os.path.join(d, "applications", ident)) for d in data_dirs())
+
+
+def light_here():
+    return any(os.path.isfile(os.path.join(d, "plasma/wallpapers", LIGHT, "metadata.json")) for d in data_dirs())
 
 
 def app_icon(ident):
@@ -2587,7 +2769,8 @@ def pin_kept(pin, old=""):
     the old drive's files must never be pinned."""
     app = pin_app(pin)
     if app:
-        return "applications:" + app if app_here(app) else ""
+        app = app if app_here(app) else flathub_twin(app)
+        return "applications:" + app if app else ""
     if re.fullmatch(r"preferred://(browser|filemanager|mailer|terminal)", pin):
         return pin
     path = urllib.parse.unquote(pin[7:]) if pin.startswith("file:///") else ""
@@ -2597,11 +2780,15 @@ def pin_kept(pin, old=""):
     return pin if ok and there and os.path.isdir(there) and not os.path.islink(there) else ""
 
 
+def settings_words(value):
+    """What a value in a settings file says, without its backslashes."""
+    return re.sub(r"\\(.)", lambda m: {"s": " ", "t": "\t", "n": "\n", "r": "\r"}.get(m.group(1), m.group(1)), value)
+
+
 def dock_folders(value):
     """The dock's folders in a settings file's words, as a list."""
-    words = re.sub(r"\\(.)", lambda m: {"s": " ", "t": "\t", "n": "\n", "r": "\r"}.get(m.group(1), m.group(1)), value)
     try:
-        read = json.loads(words or "[]")
+        read = json.loads(settings_words(value) or "[]")
     except ValueError:
         return []
     return [f for f in read if isinstance(f, dict) and isinstance(f.get("apps"), list)] if isinstance(read, list) else []
@@ -2624,15 +2811,48 @@ def dock_kept(keys, old):
     return keys
 
 
+# inputOS opens Ghostty by an entry of its own and leaves Ghostty's out of the
+# list, so a pin of one is a pin of the other.
+SAME_APP = {"com.mitchellh.ghostty.desktop": "co.goodinput.inputos.terminal.desktop"}
+
+
+def dock_joined(now, brought):
+    """A dock's pins and folders with the old dock's put first. Nothing that
+    is in the dock here is lost: most of an old dock's apps may not be here."""
+    def known(pin):
+        app = pin_app(pin)
+        return SAME_APP.get(app, app) or pin
+    joined = {}
+    if brought.get("launchers"):
+        seen, row = set(), []
+        for pin in pins(brought["launchers"]) + pins(now.get("launchers", "")):
+            if known(pin) not in seen:
+                seen.add(known(pin))
+                row.append("applications:" + SAME_APP[pin_app(pin)] if app_here(SAME_APP.get(pin_app(pin), "")) else pin)
+        joined["launchers"] = ",".join(row)
+    if dock_folders(brought.get("folders", "")):
+        kept = dock_folders(brought["folders"])
+        inside_them, names = {known(a) for f in kept for a in f["apps"]}, {f.get("id") for f in kept}
+        for folder in dock_folders(now.get("folders", "")):
+            apps = [a for a in folder["apps"] if isinstance(a, str) and known(a) not in inside_them]
+            if len(apps) > 1 and folder.get("id") not in names:
+                kept.append({**folder, "apps": apps})
+        joined["folders"] = json.dumps(kept, ensure_ascii=False, separators=(",", ":")).replace("\\", "\\\\")
+    return joined
+
+
 def config_group(where):
     return where + "[Configuration][General]"
 
 
 class Setup:
+    look_files = LOOK_FILES
+
     def __init__(self, person):
         self.person = person
         self.applets = self.old(APPLETS)
         self.shuffle = bool(shuffle_here())
+        self.programs = []
 
     def here(self, value):
         """The old home's paths, as this home's."""
@@ -2673,11 +2893,44 @@ class Setup:
             chosen = json.loads(self.kept(".local/state/shuffle/appearance/choices.json") or "{}")
         except ValueError:
             return {}
-        return chosen if isinstance(chosen, dict) else {}
+        if not isinstance(chosen, dict):
+            return {}
+        # How letters are smoothed is kept where Plasma keeps it.
+        letters = self.old("kdeglobals").groups.get("[General]", {})
+        smooth = {"true": "on", "false": "off"}.get(letters.get("XftAntialias", ""))
+        sharpen = letters.get("XftHintStyle", "").removeprefix("hint")
+        if chosen and smooth and sharpen in ("none", "slight", "medium", "full") \
+                and letters.get("XftSubPixel") in ("none", "rgb", "bgr", "vrgb", "vbgr"):
+            chosen["smoothing"] = [smooth, sharpen, letters["XftSubPixel"]]
+        return chosen
+
+    def screens(self):
+        """The desktop's own groups, the first screen's first."""
+        found = [(int(keys["lastScreen"]), where) for where, keys in self.applets.groups.items()
+                 if re.fullmatch(r"\[Containments\]\[\d+\]", where) and re.fullmatch(r"\d{1,3}", keys.get("lastScreen", ""))
+                 and keys.get("plugin") in ("org.kde.desktopcontainment", "org.kde.plasma.folder")]
+        return sorted(found)
+
+    def lights(self):
+        """The moving wallpaper's choices on each screen that showed it, where
+        the first screen did and this computer has it too."""
+        found = {}
+        for screen, where in self.screens() if light_here() else []:
+            if self.applets.get(where, "wallpaperplugin") == LIGHT:
+                keys = self.applets.groups.get("{}[Wallpaper][{}][General]".format(where, LIGHT), {})
+                keys = {k: v for k, v in keys.items() if re.fullmatch(LIGHT_KEYS, k) and len(v) <= 200 and not CONTROL.search(v)}
+                # A screen can have an older desktop too: the one with the most set.
+                if len(keys) >= len(found.get(str(screen), {})):
+                    found[str(screen)] = keys
+            elif not found:
+                return {}
+        return found
 
     def picture(self):
         """The person's own wallpaper, a picture on the old system."""
         best = None
+        if self.lights():
+            return ""
         for where, keys in self.applets.groups.items():
             if re.fullmatch(r"\[Containments\]\[\d+\]", where) and keys.get("wallpaperplugin") == "org.kde.image":
                 image = self.applets.get(where + "[Wallpaper][org.kde.image][General]", "Image")
@@ -2700,7 +2953,15 @@ class Setup:
     def for_dock(self):
         """The apps in the old dock that are here too, in its order."""
         where = self.panels(self.applets).get("dock", [""])[0]
-        return [pin_app(p) for p in pins(self.applets.get(where, "launchers")) if pin_app(p) and app_here(pin_app(p))]
+        kept = (pin_app(pin_kept(p)) for p in pins(self.applets.get(where, "launchers")) if pin_app(p))
+        return list(dict.fromkeys(filter(None, kept)))
+
+    def docked(self):
+        """The launchers in the old dock and its folders, with their names."""
+        where = self.panels(self.applets).get("dock", [""])[0]
+        had = pins(self.applets.get(where, "launchers")) + [
+            a for f in dock_folders(self.applets.get(where, "folders")) for a in f["apps"] if isinstance(a, str)]
+        return {app: self.app_name(app) for app in map(pin_app, had) if app}
 
     def layouts(self):
         ini = self.old("split-rock-corerc")
@@ -2740,7 +3001,7 @@ class Setup:
                     ok = ok and self.shuffle
             else:
                 ok = {"look": self.shuffle and bool(self.commands()),
-                      "wallpaper": bool(self.picture()),
+                      "wallpaper": bool(self.lights() or self.picture()),
                       "dock": self.shuffle and bool(panels.get("dock") or panels.get("bar")),
                       "layouts": self.shuffle and bool(self.layouts()),
                       "keys": bool(self.shortcuts(Ini(read_text(os.path.join(CONFIG, "kglobalshortcutsrc")))))}[part]
@@ -2757,7 +3018,7 @@ class Setup:
             had += [a for f in dock_folders(self.applets.get(where, "folders")) for a in f["apps"] if isinstance(a, str)]
             for pin in had:
                 name = pin_app(pin) or pin
-                if name in seen or pin_kept(self.here(pin), self.person["path"]):
+                if not name or name in seen or pin_kept(self.here(pin), self.person["path"]):
                     continue
                 seen.add(name)
                 lost.append({"id": name, "name": self.app_name(name) if pin_app(pin) else
@@ -2765,19 +3026,8 @@ class Setup:
         return lost
 
     def app_name(self, ident):
-        root = self.person["path"]
-        places = [inside(root, ".local/share/applications/" + ident),
-                  inside(root, ".local/share/flatpak/exports/share/applications/" + ident)]
-        base = root[:-len(self.person["id"])].rstrip("/")
-        for up in (os.path.dirname(base), os.path.join(os.path.dirname(base), "@")):
-            path = inside(up, "usr/share/applications/" + ident) if os.path.isdir(up) else ""
-            if path:
-                places.append(path)
-        for path in places:
-            name = Ini(read_text(path)).get("[Desktop Entry]", "Name")
-            if name:
-                return name
-        return ident[:-len(".desktop")].split(".")[-1].replace("-", " ").capitalize()
+        return old_launcher_name(self.person, ident) or \
+            ident[:-len(".desktop")].split(".")[-1].replace("-", " ").capitalize()
 
     def changes(self, file, rules):
         out = []
@@ -2794,11 +3044,13 @@ class Setup:
         chosen, out = self.look(), []
         word = lambda v: isinstance(v, str) and bool(re.fullmatch(r"[A-Za-z0-9#,._ -]{1,64}", v)) and not v.startswith("-")
         if word(chosen.get("look")):
-            out.append(["look", chosen["look"]])
+            out.append(["look", "sun" if chosen.get("follow-sun") is True else chosen["look"]])
         tint = chosen.get("tint")
-        if isinstance(tint, dict) and word(tint.get("primary")) and isinstance(tint.get("strength"), int) \
+        if isinstance(tint, dict) and (word(tint.get("primary")) or tint.get("primary") == "") and isinstance(tint.get("strength"), int) \
                 and word(tint.get("highlight")):
-            out.append(["tint", tint["primary"], str(tint["strength"]), tint["highlight"]])
+            # A pair is told apart from a color picked by itself.
+            pair = "pair:" if tint.get("paired") is True and tint["highlight"] != "look" else ""
+            out.append(["tint", tint["primary"] or "none", str(tint["strength"]), pair + tint["highlight"]])
         for name in ("windows", "surfaces"):
             if chosen.get(name) in ("on", "off"):
                 out.append([name, chosen[name]])
@@ -2806,12 +3058,21 @@ class Setup:
         if isinstance(layout, dict) and word(layout.get("side", "right")) and word(layout.get("shown", "all")) \
                 and isinstance(layout.get("height", 30), int):
             out.append(["buttons", layout.get("side", "right"), layout.get("shown", "all"), str(layout.get("height", 30))])
+        if word(chosen.get("icons")):
+            out.append(["icons", chosen["icons"]])
+        pointer = chosen.get("pointer-own") or chosen.get("pointer")
+        if word(pointer):
+            size = chosen.get("pointer-size")
+            out.append(["pointer", pointer.removesuffix("-Left") if pointer.startswith("Shuffle") else pointer]
+                       + ([str(size)] if isinstance(size, int) and 8 <= size <= 256 else []))
+        if isinstance(chosen.get("smoothing"), list) and len(chosen["smoothing"]) == 3 and all(map(word, chosen["smoothing"])):
+            out.append(["smoothing"] + chosen["smoothing"])
         return out
 
     def plan(self, parts):
         """What the sign-in will write: {file: [group, key, value]}, and the
         panels' choices apart, since their numbers differ per account."""
-        plan = {"files": {}, "whole": {}, "panels": {}, "layouts": [], "commands": [], "wallpaper": "", "parts": parts,
+        plan = {"files": {}, "whole": {}, "panels": {}, "layouts": [], "commands": [], "wallpaper": "", "lights": {}, "parts": parts,
                 "system": self.person["system"], "shortcuts": []}
         for part in parts:
             for file, rules in PARTS.get(part, ("", {}))[1].items():
@@ -2843,6 +3104,10 @@ class Setup:
             plan["shortcuts"] = self.shortcuts(Ini(read_text(os.path.join(CONFIG, "kglobalshortcutsrc"))))
         if "look" in parts:
             plan["commands"] = self.commands()
+            for file, rules in self.look_files.items():
+                plan["files"].setdefault(file, []).extend(c for c in self.changes(file, rules) if look_kept(*c[1:]))
+        if "wallpaper" in parts:
+            plan["lights"] = self.lights()
         if "wallpaper" in parts and self.picture():
             source = self.picture()
             kept = os.path.join(DATA, "wallpapers", self.picture_name())
@@ -2862,6 +3127,7 @@ class Setup:
 class WindowsSetup(Setup):
     """What of a Windows desktop has a match here: dark or light, a picture
     of the person's own, and the taskbar's programs, in the dock."""
+    look_files = {}
 
     def __init__(self, person):
         super().__init__(person)
@@ -2921,7 +3187,11 @@ class WindowsSetup(Setup):
 def setup_of(person):
     if person["kind"] == "saved":
         return saved_setup(person)
-    return WindowsSetup(person) if person["kind"] == "windows" else Setup(person)
+    if person["kind"] == "windows":
+        return WindowsSetup(person)
+    have = Setup(person)
+    have.programs = linux_programs(person, have.docked())
+    return have
 
 
 def program():
@@ -2970,7 +3240,7 @@ def setup(root, who, parts):
 
 
 # The settings files a setup is made of, the only ones the sign-in may write.
-BROUGHT = {file for _, files in PARTS.values() for file in files} | {
+BROUGHT = {file for _, files in PARTS.values() for file in files} | set(LOOK_FILES) | {
     APPLETS, "kglobalshortcutsrc", "split-rock-corerc", "shuffledockrc"}
 
 
@@ -3029,6 +3299,29 @@ def aside(record, path):
     write_text(listed, json.dumps(before))
 
 
+def this_home():
+    return Setup({"path": HOME, "home": HOME, "id": "", "system": "", "kind": "linux"})
+
+
+def dock_before(file, group, now):
+    """The dock's choices here, with the pins that an earlier bring took off:
+    until 29 December 2026 an old dock came in the place of the one here."""
+    now = dict(now)
+    for ident in reversed(folders(KEPT)):
+        record = os.path.join(KEPT, ident)
+        if read_text(os.path.join(record, "state")) != "in place" or not own_notes(record):
+            continue
+        try:
+            wrote = json.loads(read_text(os.path.join(record, "wrote.json")) or "[]")
+        except ValueError:
+            continue
+        for one in wrote:
+            if one[:2] == [file, group] and one[2] == "launchers" and one[3] and one[4] == now.get("launchers"):
+                had = pins(one[3])
+                now["launchers"] = ",".join(had + [p for p in pins(one[4]) if p not in had])
+    return now
+
+
 def put_in_place(record):
     plan, wrote = json.loads(read_settings(os.path.join(record, "plan.json"))), []
 
@@ -3052,7 +3345,10 @@ def put_in_place(record):
             if any(g == "[Desktops]" for g, _, _ in changes):
                 ini.groups["[Desktops]"] = {}
             for group, key, value in changes:
-                ini.set(group, key, value)
+                if (group, key) not in (("[Pins]", "launchers"), ("[Pins]", "folders")):
+                    ini.set(group, key, value)
+            for key, value in dock_joined(dock_before("shuffledockrc", "[Pins]", ini.groups.get("[Pins]", {})), {k: v for g, k, v in changes if g == "[Pins]"}).items():
+                ini.set("[Pins]", key, value)
         return edit
 
     for file, changes in plan["files"].items():
@@ -3084,12 +3380,19 @@ def put_in_place(record):
 
     if more and Ini(read_text(os.path.join(CONFIG, "shuffledockrc"))).get("[Pins]", "launchers"):
         change("shuffledockrc", lambda ini: add_pins(ini, "[Pins]"))
-    if plan["panels"] or plan["wallpaper"] or more:
+    lights = plan.get("lights") or {}
+    if plan["panels"] or plan["wallpaper"] or lights or more:
         def panels(ini):
-            here = Setup({"path": HOME, "home": HOME, "id": "", "system": "", "kind": "linux"}).panels(ini)
+            this = this_home()
+            this.applets = ini
+            here = this.panels(ini)
             for name, keys in plan["panels"].items():
                 for where in here.get(name, []):
-                    for key, value in keys.items():
+                    own = keys
+                    if name == "dock":
+                        own = {**{k: v for k, v in keys.items() if k not in ("launchers", "folders")},
+                               **dock_joined(dock_before(APPLETS, where, ini.groups.get(where, {})), keys)}
+                    for key, value in own.items():
                         # Where Search's dot stands is each Search's own.
                         ini.set(where, key, value)
             for where in here.get("dock", []) if more else []:
@@ -3099,6 +3402,11 @@ def put_in_place(record):
                     if ini.get(where, "plugin") in ("org.kde.desktopcontainment", "org.kde.plasma.folder"):
                         ini.set(where, "wallpaperplugin", "org.kde.image")
                         ini.set(where + "[Wallpaper][org.kde.image][General]", "Image", "file://" + plan["wallpaper"])
+            for screen, where in this.screens() if lights else []:
+                # A screen the old desktop never had is given its first one's.
+                ini.set(where, "wallpaperplugin", LIGHT)
+                for key, value in lights.get(str(screen), next(iter(lights.values()))).items():
+                    ini.set("{}[Wallpaper][{}][General]".format(where, LIGHT), key, value)
         if os.path.isfile(os.path.join(CONFIG, APPLETS)):
             change(APPLETS, panels)
     write_text(os.path.join(record, "wrote.json"), json.dumps(wrote, ensure_ascii=False))
@@ -3108,10 +3416,9 @@ def run_look(record, commands):
     where = shuffle_here()
     if not where or not commands:
         return
-    choices = os.path.join(STATE, "shuffle/appearance/choices.json")
     before = os.path.join(record, "look-before.json")
     if not os.path.exists(before):
-        write_text(before, read_text(choices) or "{}")
+        write_text(before, json.dumps(this_home().look()))
     for command in commands:
         try:
             done = subprocess.run([os.path.join(where, "shuffle/setup/shuffle-setup")] + command,
@@ -3169,9 +3476,15 @@ def look_back(record):
         chosen = json.loads(read_text(os.path.join(record, "look-before.json")) or "{}")
     except ValueError:
         chosen = {}
-    back = Setup({"path": HOME, "home": HOME, "id": "", "system": "", "kind": "linux"})
+    back = this_home()
     back.look = lambda: chosen
-    run_look(record, back.commands())
+    commands = back.commands()
+    # What wasn't chosen here before goes back to Shuffle's own.
+    brought = {c[0] for c in json.loads(read_text(os.path.join(record, "plan.json")) or "{}").get("commands", [])}
+    commands += [c for c in (["tint", "none", "0", "look"], ["windows", "on"], ["surfaces", "off"], ["buttons", "right", "all", "30"],
+                             ["icons", "shuffle"])
+                 if c[0] in brought and c[0] not in [b[0] for b in commands]]
+    run_look(record, commands)
 
 
 def apply():
@@ -3780,7 +4093,7 @@ class Save:
                 kept["picture"] = have.picture_name()
                 self.picture(have.picture(), where + "/wallpaper")
             return kept
-        files = {f for part in PARTS.values() for f in part[1]} | {APPLETS, "shuffledockrc", "split-rock-corerc", "kglobalshortcutsrc"}
+        files = {f for part in PARTS.values() for f in part[1]} | set(LOOK_FILES) | {APPLETS, "shuffledockrc", "split-rock-corerc", "kglobalshortcutsrc"}
         for file in sorted(files):
             text = have.kept(".config/" + file)
             if text:

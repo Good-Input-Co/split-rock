@@ -46,7 +46,7 @@ HelperPage {
         case "reading": return "Looking through it"
         case "people": return "Whose things are yours?"
         case "files": return "Pick what comes"
-        case "programs": return "Your programs, and what they become"
+        case "programs": return card.job.windows ? "Your programs, and what they become" : "Your apps, added again"
         case "setup": return card.job.shuffle ? "Your Shuffle setup" : "Your desktop"
         case "copying": return "Bringing your things over"
         case "done": return card.job.cameSize !== "0 KB" ? card.job.cameSize + " came over" : "Your setup came over"
@@ -71,7 +71,8 @@ HelperPage {
         case "reading": return "Counting files and finding your setup. A full drive takes a few minutes."
         case "people": return "More than one person has files on that drive."
         case "files": return "Each goes to the same folder here. If a file here is different, both stay."
-        case "programs": return "Ticked ones are added for you, free. Untick any you don't want."
+        case "programs": return card.job.windows ? "Ticked ones are added for you, free. Untick any you don't want."
+                              : "Ticked ones are added from Flathub, free. Many apps can take a while. Untick any you don't want."
         case "setup": return card.job.windows ? "A few things from Windows, so this feels like yours. Untick any to start fresh."
                            : "This is how it looked on " + card.job.system + ". Untick anything you'd rather start fresh."
         case "copying": return "You can keep working. If you stop, it carries on from there next time."
@@ -116,7 +117,7 @@ HelperPage {
         case "programs": {
             const asks = card.stage === "files" && card.job.programs.length > 0
             return [{ name: "bringNext", main: true, off: !card.job.fits || !(asks || card.job.parts.length > 0 || card.job.anything),
-                      text: asks ? "Next, your programs" : card.job.parts.length === 0 ? "Bring it over" : card.job.shuffle ? "Next, your setup" : "Next, your desktop" }, back]
+                      text: asks ? (card.job.windows ? "Next, your programs" : "Next, your apps") : card.job.parts.length === 0 ? "Bring it over" : card.job.shuffle ? "Next, your setup" : "Next, your desktop" }, back]
         }
         case "setup": return [{ name: "bringStart", text: "Bring it all over", main: true, off: !card.job.anything }, back]
         case "copying": return [{ name: "bringStop", text: "Stop" }]
@@ -426,11 +427,15 @@ HelperPage {
 
     // Each program the old PC had: one that can be added has a tick, the rest
     // say what to use.
+    // Another Linux's apps that Flathub doesn't have stand apart, under what
+    // the person has to do: among the ticks they look like one that won't take.
+    readonly property int byHand: card.stage !== "programs" || card.job.windows ? 0
+                                  : card.job.programs.filter(p => p.byHand === true).length
     Tile {
         visible: card.stage === "programs"
-        title: "Your programs"
+        title: card.job.windows ? "Your programs" : "Your apps"
         Repeater {
-            model: card.stage === "programs" ? card.job.programs.length : 0
+            model: card.stage === "programs" ? card.job.programs.length - card.byHand : 0
             CardRow {
                 required property int index
                 readonly property var entry: card.job.programs[index] || ({})
@@ -443,6 +448,23 @@ HelperPage {
                 detail: entry.detail || ""
                 trailing: entry.trailing || ""
                 onClicked: card.job.chooseProgram(entry.id, !entry.chosen)
+            }
+        }
+    }
+    Tile {
+        visible: card.byHand > 0
+        title: "Add these yourself"
+        Repeater {
+            model: card.byHand
+            CardRow {
+                required property int index
+                // They are the last of the list.
+                readonly property var entry: card.job.programs[card.job.programs.length - card.byHand + index] || ({})
+                objectName: "bringProgram-" + entry.id
+                icon: Icons.apps
+                tone: theme.text
+                title: entry.title || ""
+                detail: entry.detail || ""
             }
         }
     }
