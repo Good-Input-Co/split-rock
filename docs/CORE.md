@@ -85,9 +85,13 @@ is filling.
 
 | Level | When | Where it shows |
 | --- | --- | --- |
-| Quiet | Under 75% full, and not filling fast | Search only, when asked |
-| Ticker | 75% full or more | One ordinary notification: "Storage · 76% full", "120 GB free". Tapping it opens Free up space |
-| Island | 90% full or more, or at least 80% full and full within 14 days at the current rate | Search's island. Tapping it opens Free up space |
+| Quiet | More than 50 GB free, or more than a quarter of a drive under 200 GB | Search only, when asked |
+| Ticker | 50 GB free or less, or a quarter of a smaller drive | One ordinary notification: "Storage · 84% full", "48 GB free". Tapping it opens Free up space |
+| Island | 20 GB free or less, or 40 GB and full within 14 days at the current rate. On a smaller drive, a tenth, or a fifth | Search's island. Tapping it opens Free up space |
+
+`[Storage] WarnBelow` in `split-rock-corerc` is the free space, in GB, the person wants to be told at.
+Shuffle's Settings shows it as a slider on its Helpers page. It then holds on a drive of any size, and the
+island follows at two fifths of it. The Health check's Space row goes by the same number.
 
 ## Updates
 
@@ -512,33 +516,33 @@ If a setting is already back as it was, its row says so and offers nothing.
 
 ## Notice
 
-One setting moves Storage's, Updates' and Backup's limits together: `[General] Notice` in
+One setting moves Updates' and Backup's limits together: `[General] Notice` in
 `split-rock-corerc`, a number from 0 (Less) to 100 (More), 50 by default. Shuffle's
 Settings shows it as the Pings slider on its Helpers page. Core picks up a change
 as soon as the file is saved. An earlier Settings wrote words, which still work:
 `quiet` is 0, `eager` is 100, and anything else is 50.
 
 Between the values below, each limit moves in a straight line, rounded to a whole
-point or day. At 25 it's 80%, 93%, 14 days and 33 days.
+day. At 25, Updates' limits are 14 days and 33 days. Storage has a setting of its own (above).
 
-| Notice | Storage: ticker, island | Updates: ticker, island | Backup: ticker, island |
-| --- | --- | --- | --- |
-| 0, Less | 85%, 95% | 21 days, 45 days | 14 days, 30 days |
-| 50, the default | 75%, 90% | 7 days, 21 days | 7 days, 14 days |
-| 100, More | 70%, 85% | 3 days, 10 days | 3 days, 7 days |
+| Notice | Updates: ticker, island | Backup: ticker, island |
+| --- | --- | --- |
+| 0, Less | 21 days, 45 days | 14 days, 30 days |
+| 50, the default | 7 days, 21 days | 7 days, 14 days |
+| 100, More | 3 days, 10 days | 3 days, 7 days |
 
 ## How often Core speaks
 
 - Core speaks about something only when it gets worse, never because time passed:
   once on the ticker, once on the island, then again only when it's a step worse.
-  A step is 3 points fuller, a week further behind, or one more problem.
+  A step is 3 points fuller (3 parts in 100 of four times the free space Core speaks at), a week further behind, or one more problem.
 - Not now, or dismissing the island, keeps it quiet until it's a step worse.
 - Each topic uses the island at most once a day. After that it uses the ticker.
   Focus and Protector have no daily limit.
 - During Do Not Disturb, only the ticker is used.
 - An island nobody touches closes after a day, and the logbook says it wasn't
   answered.
-- When the drive falls 2 points under the ticker's limit, nothing is left to
+- When the drive is 2 such points clear of the ticker's limit, nothing is left to
   update, or no problem is left, Core forgets what it said. The next time it gets
   worse, Core speaks again.
 

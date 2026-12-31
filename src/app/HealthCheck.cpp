@@ -6,6 +6,7 @@
 #include "app/Product.h"
 #include "app/RestorePoints.h"
 #include "core/Notice.h"
+#include "core/Storage.h"
 #include "settings/SettingsFile.h"
 
 #include <QDebug>
@@ -627,7 +628,7 @@ QString HealthCheck::backupSection(const core::BackupFact &fact)
         + fact.words + QLatin1Char('\n');
 }
 
-QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDateTime &now, int notice,
+QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDateTime &now, int warnBelow,
                                                 const QMap<QString, QString> &seen)
 {
     const QMap<QString, QStringList> found = sections(output);
@@ -682,13 +683,13 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
         if (inside.isEmpty() && disk.size() == 2 && disk.at(0).toLongLong() > 0) {
             const qint64 total = disk.at(0).toLongLong();
             const qint64 free = disk.at(1).toLongLong();
-            // Full as Core counts it, whole percent rounded down, so the row
+            // As near to full as Core counts it (core/Notice.h), so the row
             // turns worth a look at the same point Core first says so. A
-            // drive all but full is a problem whatever the setting.
-            const int full = int(std::floor(100.0 * double(total - free) / double(total)));
+            // drive all but full is a problem.
+            const int full = core::storageScore(total, free, warnBelow);
             const QString words = QStringLiteral("%1 free of %2.").arg(size(free), size(total));
             const QString state = full >= 95 || free < 2 * 1024 * 1024    ? QStringLiteral("bad")
-                                : full >= core::storageTickerAt(notice) ? QStringLiteral("warn")
+                                : full >= core::StorageLimits().ticker    ? QStringLiteral("warn")
                                                                         : QStringLiteral("good");
             items.append({QStringLiteral("space"), QStringLiteral("Space"), state, words,
                           state == QLatin1String("good") ? QString() : QStringLiteral("space"),
@@ -1162,8 +1163,7 @@ void HealthCheck::unsee(const QString &id)
 void HealthCheck::readAgain()
 {
     m_said.clear();
-    const int notice = core::noticeLevel(m_coreSettings);
-    m_items = readLook(m_output, QDateTime::currentDateTime(), notice, seen());
+    m_items = readLook(m_output, QDateTime::currentDateTime(), core::storageWarnBelow(m_coreSettings), seen());
     m_lastAttention = attention();
     keep(m_items, m_checked);
     Q_EMIT changed();
@@ -1229,7 +1229,7 @@ void HealthCheck::look(bool open)
         m_output = output + QLatin1Char('\n') + (m_batteryLook ? m_batteryLook() : batteryLook())
             + (m_securityLook ? m_securityLook() : securityLook())
             + (m_backupLook ? m_backupLook() : backupLook(notice)) + waitingLook();
-        m_items = readLook(m_output, QDateTime::currentDateTime(), notice, seen());
+        m_items = readLook(m_output, QDateTime::currentDateTime(), core::storageWarnBelow(m_coreSettings), seen());
         m_checked = QDateTime::currentDateTime();
         m_lastAttention = attention();
         keep(m_items, m_checked);

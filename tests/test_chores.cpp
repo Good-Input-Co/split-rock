@@ -2557,24 +2557,29 @@ private Q_SLOTS:
         QVERIFY(!byId.value(QStringLiteral("settings")).question.isEmpty());
         QCOMPARE(byId.value(QStringLiteral("pkgcache")).action, QStringLiteral("space"));
 
-        // The Space row follows the Notice setting, as Core's Storage does:
-        // 80% full is worth a look at the usual setting and not at Less, 90%
-        // is worth a look at Less too, and 96% is a problem.
-        const auto space = [](qint64 totalKb, qint64 freeKb, int notice) {
+        // The Space row turns worth a look where Core's Storage speaks: at
+        // 50 GB free, or a quarter of a smaller drive, or where the person
+        // chose.
+        const auto space = [](qint64 totalKb, qint64 freeKb, int warnBelow) {
             QString look = fixture(QStringLiteral("health-look.txt"));
             look.replace(QStringLiteral("@@ disk\n500000000 48000000"),
                          QStringLiteral("@@ disk\n%1 %2").arg(totalKb).arg(freeKb));
-            for (const HealthCheck::Item &i : HealthCheck::readLook(look, Now, notice)) {
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look, Now, warnBelow)) {
                 if (i.id == QLatin1String("space"))
                     return i.state;
             }
             return QString();
         };
-        QCOMPARE(space(100000000, 30000000, 50), QStringLiteral("good"));
-        QCOMPARE(space(100000000, 20000000, 50), QStringLiteral("warn"));
-        QCOMPARE(space(100000000, 20000000, 0), QStringLiteral("good"));
-        QCOMPARE(space(100000000, 10000000, 0), QStringLiteral("warn"));
-        QCOMPARE(space(100000000, 4000000, 50), QStringLiteral("bad"));
+        constexpr qint64 Gb = 1024 * 1024;
+        QCOMPARE(space(100 * Gb, 30 * Gb, 0), QStringLiteral("good"));
+        QCOMPARE(space(100 * Gb, 20 * Gb, 0), QStringLiteral("warn"));
+        QCOMPARE(space(100 * Gb, 4 * Gb, 0), QStringLiteral("bad"));
+        QCOMPARE(space(298 * Gb, 72 * Gb, 0), QStringLiteral("good"));
+        QCOMPARE(space(2000 * Gb, 60 * Gb, 0), QStringLiteral("good"));
+        QCOMPARE(space(298 * Gb, 49 * Gb, 0), QStringLiteral("warn"));
+        QCOMPARE(space(298 * Gb, 72 * Gb, 100), QStringLiteral("warn"));
+        QCOMPARE(space(298 * Gb, 49 * Gb, 20), QStringLiteral("good"));
+        QCOMPARE(space(298 * Gb, 1 * Gb, 10), QStringLiteral("bad"));
 
         // Without restore points, it says so.
         QString none = fixture(QStringLiteral("health-look.txt"));
