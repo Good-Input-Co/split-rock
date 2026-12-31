@@ -122,8 +122,6 @@ struct AuditRead {
     QString name;
     // The process that made the call.
     QString pid;
-    // A move or a second name, not a read (Protector's moved watch).
-    bool moved = false;
 };
 
 // The reads in a stretch of the audit log tagged with `key`: each event's
