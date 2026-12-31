@@ -43,6 +43,7 @@ const QList<Job> &jobs()
         admin("restore-delete", "Delete restore points"),
         admin("restore-undo", "Put back what changed between two restore points"),
         admin("restore-repair", "Repair restore points"),
+        admin("restore-keep", "Keep a restore point"),
         admin("start-service", "Start a service that stopped working"),
         admin("clear-lock", "Clear the lock a cut-off update left"),
         admin("flatpak-back", "Take an app back to its version before"),
@@ -230,6 +231,11 @@ QString titleFor(const Job &job, const QStringList &arguments, bool takesPoints)
             || arguments.at(1).toLongLong() <= arguments.at(0).toLongLong())
             return job.title;
         return QStringLiteral("Put back what changed between restore points %1 and %2").arg(arguments.at(0), arguments.at(1));
+    }
+    if (name == QLatin1String("restore-keep")) {
+        if (n != 1 || !isNumber(arguments.at(0)))
+            return job.title;
+        return QStringLiteral("Keep restore point %1").arg(arguments.at(0));
     }
     if (name == QLatin1String("start-service")) {
         if (n != 1 || !isUnit(arguments.at(0)))

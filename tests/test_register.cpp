@@ -276,6 +276,7 @@ private Q_SLOTS:
         QCOMPARE(title("restore-delete", {QStringLiteral("12"), QStringLiteral("14")}), QStringLiteral("Delete 2 restore points: 12 and 14"));
         QCOMPARE(title("restore-undo", {QStringLiteral("12"), QStringLiteral("13")}),
                  QStringLiteral("Put back what changed between restore points 12 and 13"));
+        QCOMPARE(title("restore-keep", {QStringLiteral("12")}), QStringLiteral("Keep restore point 12"));
         QCOMPARE(title("start-service", {QStringLiteral("cups.service")}), QStringLiteral("Start cups.service again"));
         const QString commit(64, QLatin1Char('a'));
         QCOMPARE(title("flatpak-back", {QStringLiteral("org.mozilla.firefox"), commit}),
@@ -294,6 +295,7 @@ private Q_SLOTS:
                  {"restore-delete", {QStringLiteral("0")}},
                  {"restore-delete", {QStringLiteral("12 and all your files")}},
                  {"restore-undo", {QStringLiteral("13"), QStringLiteral("12")}},
+                 {"restore-keep", {QStringLiteral("12"), QStringLiteral("13")}},
                  {"start-service", {QStringLiteral("-x.service")}},
                  {"start-service", {QStringLiteral("Your bank")}},
                  {"flatpak-back", {QStringLiteral("org.mozilla.firefox"), QStringLiteral("abc")}},

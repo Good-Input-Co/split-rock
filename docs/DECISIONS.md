@@ -592,7 +592,8 @@ What needs the administrator goes through the system's password prompt
 (`pkexec`) to one program, `split-rock-admin`, installed beside Split Rock's
 other programs where only the administrator can change it. It holds every job
 the Helpers need, by name: `update`, `install` and `remove` one package,
-`free-space`, `restore-list`, `restore-undo` and `restore-delete`. It takes
+`free-space`, `restore-list`, `restore-undo`, `restore-delete` and
+`restore-keep`. It takes
 only the job's name and arguments it checks itself: a package name as pacman
 allows it, 0 or 1 for restore points, two restore point numbers, restore point
 numbers that may go; anything else is refused before a thing runs. Run by the
@@ -803,6 +804,8 @@ page and in the notebook opens each.
   from one, through the boot menu, and how to keep it with Btrfs Assistant
   where that is installed. It never rolls back itself: that replaces the system
   under a running session, and starting from the point first shows it works.
+  Once started from one, on a computer with Limine, Keep this is one press and
+  one password ("Keep this asks nothing but the password" below).
   It deletes one point, or clears all but the newest 3, each only after a
   question with Cancel beside it.
 - **Health check** only reads: services, space, the drive, the battery, the last
@@ -2226,3 +2229,22 @@ already use has their things there. After that the tile only takes room.
 Rejected: removing the Helper itself, since a second old computer turns up; a
 tile that goes after a number of days, when nothing may have come over yet; and
 guessing whether another system is newly installed.
+
+## Keep this asks nothing but the password
+
+On a computer started from a restore point, Keep this puts it back for good
+with Limine's own restore tool, which moves the system as it was into a restore
+point of its own and brings back the kernel that goes with this one. The tool
+asks in a terminal, so `split-rock-admin`'s `restore-keep` answers it, each
+question only when it is there word for word and names the restore point the
+computer was started from. A question it doesn't know is never guessed at: the
+tool is ended before it has changed anything, and the card offers to open it.
+After that the card asks for a restart, and doesn't offer to keep it twice.
+
+Why: a person who has just gone back has had a bad update already. Four
+questions in a terminal, and a password prompt that names a transient unit, read
+as one more thing gone wrong.
+
+Rejected: putting it back ourselves, which would be a second program that has to
+know the start-up menu's layout and every kernel in it; and feeding the answers
+in blind, which could say yes to a question that changed.

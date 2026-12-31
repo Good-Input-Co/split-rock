@@ -1246,6 +1246,34 @@ private Q_SLOTS:
         QVERIFY(tap("pointsRepair"));
         QTRY_COMPARE(restore->pointsState(), QStringLiteral("unrepaired"));
         restore->close();
+
+        // Started from one: Keep this, then only the restart is left.
+        full->setGeometry(0, 0, 1000, 1000);
+        restore->setLookScript(QStringLiteral("printf '@@ snapper\\n@@ list\\n@@ menu\\nlimine\\n@@ root\\nsubvol=/@snapshots/7/snapshot\\n"
+                                              "@@ inside\\n7\\n@@ home\\n@@ tools\\nlimine-snapper-restore\\n@@ end\\n'"));
+        restore->setAdmin(adminStandIn(QStringLiteral("sleep 3; exit 3")));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("booted"));
+        settle();
+        shoot(full, QStringLiteral("23g-restore-booted"));
+        QVERIFY(tap("restoreKeep"));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("keeping"));
+        settle();
+        shoot(full, QStringLiteral("23h-restore-keeping"));
+        QTRY_VERIFY(shown("restoreKeepTool"));
+        QVERIFY(!shown("restoreKeep"));
+        settle();
+        shoot(full, QStringLiteral("23i-restore-not-kept"));
+        restore->close();
+        restore->setAdmin(adminStandIn(QStringLiteral("echo split-rock-kept=7")));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QTRY_VERIFY(shown("restoreKeep"));
+        QVERIFY(tap("restoreKeep"));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("kept"));
+        QVERIFY(shown("restoreRestart"));
+        settle();
+        shoot(full, QStringLiteral("23j-restore-kept"));
+        restore->close();
     }
 
     void theUpdateCardSaysAChangeCarriesOn()

@@ -32,6 +32,8 @@ HelperPage {
         case "chosen": return (card.job.steps.length > 0 || card.job.keepTool !== "" ? "Going back to " : "Restore point from ")
                               + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
         case "booted": return "You're running restore point " + card.job.bootedFrom
+        case "keeping": return "Keeping restore point " + card.job.bootedFrom
+        case "kept": return "Restore point " + card.job.bootedFrom + " is kept"
         case "confirmClear": return "Clear " + card.job.deletingCount + " older restore points?"
         case "confirmDelete": return "Delete this restore point?"
         case "deleting": return card.job.deletingCount === 1 ? "Deleting the restore point" : "Deleting " + card.job.deletingCount + " restore points"
@@ -46,7 +48,9 @@ HelperPage {
         case "denied": return card.job.notShown !== "" ? card.job.notShown : "It only reads the list; nothing changes."
         case "chosen": return (card.job.note !== "" ? card.job.note + " " : "") + card.chosen.what + "."
                               + (card.job.homeSeparate ? " Your own files stay as they are now." : "")
-        case "booted": return "Nothing is kept yet. Restarting normally comes back to how it was."
+        case "booted": return card.job.keepFailed ? card.job.note : (card.job.note !== "" ? card.job.note : "Nothing is kept yet.") + " Restarting normally comes back to how it was."
+        case "keeping": return "It asks for your password, then takes a minute or so. Leave the computer on."
+        case "kept": return (card.job.note !== "" ? card.job.note + " " : "") + "Restart to finish. The system as it was stays in the list as a restore point, in case you want it back."
         case "confirmClear": return "The newest " + card.kept + " stay, so you can still go back to before the last change. "
                                     + "You can't go back to the cleared ones afterwards."
         case "confirmDelete": return card.chosen.what + ", " + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
@@ -57,17 +61,19 @@ HelperPage {
             ? "It's how the system was just before a change. Pick it to go back to it."
             : "Each is how the system was just before a change. Pick one to go back to it.")
     }
-    working: card.stage === "looking" || card.stage === "deleting" || card.job.pointsState === "repairing"
+    working: card.stage === "looking" || card.stage === "deleting" || card.stage === "keeping" || card.job.pointsState === "repairing"
     buttons: {
         if (card.working)
             return []
         const close = { name: "restoreClose", text: "Close" }, back = { name: "restoreBack", text: "Back" }
         const restart = { name: "restoreRestart", text: "Restart now", main: true, restarts: true }
-        const keep = { name: "restoreKeep", text: card.stage === "booted" ? "Keep this" : "Open " + card.keepName, main: true }
+        const keep = { name: card.stage === "booted" && card.limineKeeps && !card.job.keepFailed ? "restoreKeep" : "restoreKeepTool",
+                       text: card.stage === "booted" && !card.job.keepFailed ? "Keep this" : "Open " + card.keepName, main: true }
         switch (card.stage) {
         case "denied": return [{ name: "restoreShow", text: "Show them", main: true }, close]
         case "chosen": return card.job.steps.length > 0 ? [restart, back] : card.job.keepTool !== "" ? [keep, back] : [back, close]
         case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: "Restart normally", restarts: true }, close])
+        case "kept": return [restart, { name: "restoreClose", text: "Later" }]
         case "confirmClear":
         case "confirmDelete": return [{ name: "restoreConfirmDelete", text: card.stage === "confirmClear" ? "Clear them" : "Delete it", main: true },
                                       { name: "restoreCancelDelete", text: card.stage === "confirmClear" ? "Keep them" : "Keep it" }]
@@ -79,7 +85,8 @@ HelperPage {
         case "restoreShow": return card.job.checkAsAdmin()
         case "restoreRestart":
         case "restoreNormally": return card.job.restart()
-        case "restoreKeep": return card.job.openKeepTool()
+        case "restoreKeep": return card.job.keepThis()
+        case "restoreKeepTool": return card.job.openKeepTool()
         case "restoreBack": return card.job.back()
         case "restoreConfirmDelete": return card.job.confirmDelete()
         case "restoreCancelDelete": return card.job.cancelDelete()
@@ -92,7 +99,7 @@ HelperPage {
     picture: RestorePicture {
         clock: card.clock
         points: card.stage === "looking" || card.stage === "denied" ? [] : card.points.map(point => ({ number: point.number, date: Qt.formatDate(point.date, "MMM d") }))
-        picked: card.stage === "chosen" || card.stage === "confirmDelete" ? card.chosen.number : card.stage === "booted" ? card.job.bootedFrom : -1
+        picked: card.stage === "chosen" || card.stage === "confirmDelete" ? card.chosen.number : ["booted", "keeping", "kept"].includes(card.stage) ? card.job.bootedFrom : -1
         onPointPicked: number => {
             if (card.stage === "ready" || card.stage === "chosen")
                 card.job.choose(number)
@@ -179,7 +186,7 @@ HelperPage {
     NoteTile {
         visible: card.stage === "booted"
         tone: theme.accent
-        text: card.limineKeeps ? "If everything is right, press Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it."
+        text: card.limineKeeps ? (card.job.keepFailed ? "Limine's restore tool opens in a window of its own and asks a few questions." : "If everything is right, press Keep this. It asks for your password, puts this one back for good, and then the computer restarts when you say so.")
             : card.job.keepTool !== "" ? "If everything is right, keep it with " + card.keepName + ", the computer's own tool for it."
                                        : "To keep it, restart normally, then put back number " + card.job.bootedFrom + " with Btrfs Assistant. Install an app can add it."
     }

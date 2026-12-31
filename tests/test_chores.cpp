@@ -684,6 +684,11 @@ private Q_SLOTS:
             {QStringLiteral("restore-undo"), QStringLiteral("8"), QStringLiteral("7")},
             {QStringLiteral("restore-undo"), QStringLiteral("0"), QStringLiteral("7")},
             {QStringLiteral("restore-undo"), QStringLiteral("1"), QStringLiteral("2..9")},
+            {QStringLiteral("restore-keep")},
+            {QStringLiteral("restore-keep"), QStringLiteral("0")},
+            {QStringLiteral("restore-keep"), QStringLiteral("7;id")},
+            // Not started from one.
+            {QStringLiteral("restore-keep"), QStringLiteral("7")},
             // The job that built a community recipe is gone: asked for just
             // as it used to be, it is refused like any job there never was.
             {QStringLiteral("community"), name, QStringLiteral("1"), logs.path(), head, QStringLiteral("--"),
@@ -2434,6 +2439,143 @@ private Q_SLOTS:
         QCOMPARE(written.value(2), QString());
         QCOMPARE(restore.points().size(), 2);
         QVERIFY2(restore.note().contains(QStringLiteral("2.0 GB came free")), qPrintable(restore.note()));
+    }
+
+    // Keep this: Limine's own tool, its questions answered one by one, and
+    // never one that isn't there word for word.
+    void keepingAnswersOnlyTheQuestionsItKnows()
+    {
+        StandIns standIns;
+        QTemporaryDir dir;
+        const QString at = dir.path();
+        QVERIFY(write(at + QStringLiteral("/cmdline"), QStringLiteral("quiet rootflags=subvol=/@snapshots/7/snapshot splash\n")));
+        QVERIFY(standIns.add(QStringLiteral("btrfs"), QStringLiteral("exit 1\n")));
+        QVERIFY(standIns.add(QStringLiteral("systemd-inhibit"), QStringLiteral("exit 1\n")));
+        // As the real one: each question waits with no end to its line, and
+        // what was typed ahead of it is lost.
+        QVERIFY(standIns.add(QStringLiteral("limine-snapper-restore"), QStringLiteral(
+            "how=$(cat '%1/how')\n"
+            "ask() { printf '\\033[0;33m%s\\033[0m' \"$1\"; read -r answer; printf '\\r%s%s\\033[K\\n' \"$1\" \"$answer\"; echo \"$answer\" >> '%1/answers'; }\n"
+            "n=7; [ \"$how\" = other ] && n=8\n"
+            "[ \"$how\" = unlisted ] && { ask 'Choice: '; exit 0; }\n"
+            "[ \"$how\" = unknown ] && { ask 'Erase everything? [y/N]: '; exit 0; }\n"
+            "printf '\\n Restore snapshot %s (method: replace)?\\n [r] restore | [l] list | [c] cancel\\n\\n' $n\n"
+            "ask 'Choice [r/l/c]: '; [ \"$answer\" = r ] || exit 0\n"
+            "[ \"$how\" = damaged ] && { ask 'Choice [s/r/c]: '; exit 0; }\n"
+            "[ \"$how\" = full ] && { echo 'Stopping restore: Not enough space'; ask 'Close the terminal when ready? [y/N]: '; exit 1; }\n"
+            "ask 'Description for backup subvolume @: '\n"
+            "[ \"$how\" = breaks ] && { ask 'Close the terminal when ready? [y/N]: '; exit 1; }\n"
+            "[ \"$how\" = trouble ] && printf '\\033[1;31mFailed to move\\033[0m\\n'\n"
+            "ask 'Restore complete. Reboot now? [Y/n]: '\n").arg(at)));
+        const auto keep = [&](const QString &how, QString *said, QStringList *answers, const QString &number = QStringLiteral("7")) {
+            QFile::remove(at + QStringLiteral("/answers"));
+            write(at + QStringLiteral("/how"), how);
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_CMDLINE"), at + QStringLiteral("/cmdline"));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_RUN"), at + QStringLiteral("/run"));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_PATIENCE"), QStringLiteral("2"));
+            p.setProcessEnvironment(env);
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(adminInSource().first(), {QStringLiteral("restore-keep"), number});
+            p.closeWriteChannel();
+            const bool ended = p.waitForFinished(30000);
+            *said = QString::fromUtf8(p.readAll());
+            QFile file(at + QStringLiteral("/answers"));
+            *answers = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).split(QLatin1Char('\n')).mid(0) : QStringList();
+            if (!answers->isEmpty())
+                answers->removeLast();
+            return ended ? p.exitCode() : -1;
+        };
+        QString said;
+        QStringList answers;
+        // Another than the one the computer was started from: nothing runs.
+        QCOMPARE(keep(QStringLiteral("works"), &said, &answers, QStringLiteral("8")), 2);
+        QVERIFY(answers.isEmpty());
+        // Whatever stops it before it is under way changes nothing.
+        const QList<std::tuple<const char *, QStringList, const char *>> stops{
+            {"other", {QStringLiteral("c")}, "asked about another restore point"},
+            {"unlisted", {QStringLiteral("c")}, "no longer lists it"},
+            {"unknown", {}, "asked something unknown"},
+            {"damaged", {QStringLiteral("r"), QStringLiteral("c")}, "missing or damaged"},
+            {"full", {QStringLiteral("r"), QStringLiteral("y")}, "the start-up partition is too full"},
+        };
+        for (const auto &[how, expected, why] : stops) {
+            QVERIFY2(keep(QString::fromLatin1(how), &said, &answers) == 2, qPrintable(said));
+            QCOMPARE(answers, expected);
+            QVERIFY2(said.contains(QLatin1String(why)), qPrintable(said));
+            QVERIFY(!QFile::exists(at + QStringLiteral("/run/kept")));
+        }
+        const QString described = QStringLiteral("Split Rock: Go back to 7");
+        QVERIFY2(keep(QStringLiteral("breaks"), &said, &answers) == 3, qPrintable(said));
+        QCOMPARE(answers, (QStringList{QStringLiteral("r"), described, QStringLiteral("y")}));
+        QVERIFY(!QFile::exists(at + QStringLiteral("/run/kept")));
+        // Kept, with no restart of its own, and never twice.
+        QVERIFY2(keep(QStringLiteral("trouble"), &said, &answers) == 0, qPrintable(said));
+        QVERIFY2(said.contains(QStringLiteral("\nsplit-rock-kept=7\nsplit-rock-kept-with-trouble\n")), qPrintable(said));
+        QVERIFY(QFile::remove(at + QStringLiteral("/run/kept")));
+        QVERIFY2(keep(QStringLiteral("works"), &said, &answers) == 0, qPrintable(said));
+        QCOMPARE(answers, (QStringList{QStringLiteral("r"), described, QStringLiteral("n")}));
+        QVERIFY2(said.endsWith(QStringLiteral("\nsplit-rock-kept=7\n")), qPrintable(said));
+        QCOMPARE(keep(QStringLiteral("works"), &said, &answers), 2);
+        QVERIFY(answers.isEmpty());
+        // Nothing of its own is left behind.
+        QCOMPARE(QDir(at + QStringLiteral("/run")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList{QStringLiteral("kept")});
+        QCOMPARE(RestorePoints::describe(described, QString()), QStringLiteral("Before going back to number 7"));
+    }
+
+    void keepingIsOnePressAndARestart()
+    {
+        QTemporaryDir dir;
+        const QString look = QStringLiteral("printf '@@ snapper\\n@@ list\\n@@ menu\\nlimine\\n@@ root\\nsubvol=/@snapshots/7/snapshot\\n@@ inside\\n7\\n"
+                                            "@@ kept\\n%1@@ home\\n@@ tools\\nlimine-snapper-restore\\n@@ end\\n'");
+        const auto admin = [](const QString &script) {
+            return QStringList{QStringLiteral("sh"), QStringLiteral("-c"), script, QStringLiteral("admin")};
+        };
+        RestorePoints restore;
+        restore.setElevate({});
+        restore.setLookScript(look.arg(QString()));
+        QStringList written;
+        restore.setWriteDown([&written](const QString &, const QString &title, const QString &, QString *) {
+            written << title;
+            return true;
+        });
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("booted"));
+
+        restore.setAdmin(admin(QStringLiteral("exit 126")));
+        restore.keepThis();
+        QCOMPARE(restore.stage(), QStringLiteral("keeping"));
+        QVERIFY(restore.busy() && !restore.canClose());
+        QTRY_COMPARE(restore.stage(), QStringLiteral("booted"));
+        QVERIFY(!restore.keepFailed());
+        QVERIFY2(restore.note().contains(QStringLiteral("password box was closed")), qPrintable(restore.note()));
+
+        // What couldn't be kept offers the computer's own tool instead.
+        restore.setAdmin(admin(QStringLiteral("exit 3")));
+        restore.keepThis();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("booted"));
+        QVERIFY(restore.keepFailed());
+        QVERIFY2(restore.note().contains(QStringLiteral("didn't finish")), qPrintable(restore.note()));
+
+        restore.setAdmin(admin(QStringLiteral("echo \"$*\" > '%1'; echo; echo split-rock-kept=7").arg(dir.filePath(QStringLiteral("asked")))));
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("booted"));
+        QVERIFY(!restore.keepFailed());
+        restore.keepThis();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("kept"));
+        QCOMPARE(restore.note(), QString());
+        QFile asked(dir.filePath(QStringLiteral("asked")));
+        QVERIFY(asked.open(QIODevice::ReadOnly));
+        QCOMPARE(asked.readAll().trimmed(), QByteArray("restore-keep 7"));
+        QCOMPARE(written.last(), QStringLiteral("Kept restore point 7"));
+
+        // Opened again before the restart, it isn't offered twice.
+        restore.setLookScript(look.arg(QStringLiteral("7\\n")));
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("kept"));
+        restore.keepThis();
+        QCOMPARE(restore.stage(), QStringLiteral("kept"));
     }
 
     void aClosedPasswordBoxDeletesNothing()
