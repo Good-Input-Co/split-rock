@@ -669,8 +669,7 @@ def instead_of(entry):
     options = []
     for other in entry["alternatives"]:
         ref = other["ref"]
-        files = [f + ".desktop" for f in (ref, APP_FILES.get(ref, "")) if f and "/" not in f]
-        options.append(dict(other, app=next((f for f in files if app_here(f)), "")))
+        options.append(dict(other, app=launcher_here(ref)))
     return next((o for o in options if o["app"]), options[0] if options else None)
 
 
@@ -684,6 +683,7 @@ ON_FLATHUB = {
     "librewolf": "io.gitlab.librewolf-community", "microsoft-edge": "com.microsoft.Edge", "mpv": "io.mpv.Mpv",
     "obsidian": "md.obsidian.Obsidian", "org.gimp.GIMP": "org.gimp.GIMP", "org.inkscape.Inkscape": "org.inkscape.Inkscape",
     "org.kde.kdenlive": "org.kde.kdenlive", "org.kde.krita": "org.kde.krita", "org.mozilla.Thunderbird": "org.mozilla.thunderbird",
+    "net.nokyan.Resources": "net.nokyan.Resources", "org.gnome.Resources": "net.nokyan.Resources",
     "org.mozilla.firefox": "org.mozilla.firefox", "org.mozilla.thunderbird": "org.mozilla.thunderbird",
     "org.stellarium.Stellarium": "org.stellarium.Stellarium", "org.telegram.desktop": "org.telegram.desktop",
     "signal-desktop": "org.signal.Signal", "slack": "com.slack.Slack", "spotify": "com.spotify.Client",
@@ -691,10 +691,18 @@ ON_FLATHUB = {
     "vivaldi-stable": "com.vivaldi.Vivaldi", "vlc": "org.videolan.VLC", "zen": "app.zen_browser.zen", "zoom": "us.zoom.Zoom"}
 
 
-def flathub_twin(app):
-    """The launcher here of the same app from Flathub, or ""."""
-    ref = ON_FLATHUB.get(app[:-len(".desktop")], "")
-    return ref + ".desktop" if ref and app_here(ref + ".desktop") else ""
+def launcher_here(ref):
+    """The launcher here of an app, by its name on Flathub: Flathub's own, or
+    the one this system's packages brought, which can go by another name."""
+    names = [ref, APP_FILES.get(ref, "")] + [name for name, known in ON_FLATHUB.items() if known == ref]
+    return next((n + ".desktop" for n in names if n and "/" not in n and app_here(n + ".desktop")), "")
+
+
+def twin_here(app):
+    """The launcher here of the app another launcher opened on the old system,
+    whichever of the two came from Flathub, or ""."""
+    name = app[:-len(".desktop")]
+    return launcher_here(ON_FLATHUB.get(name, name))
 
 
 def flathub_apps(person):
@@ -727,7 +735,7 @@ def linux_programs(person, docked):
 
     def add(app, name, pinned):
         file = app + ".desktop"
-        here = next((f + ".desktop" for f in (app, APP_FILES.get(app, "")) if f and app_here(f + ".desktop")), "")
+        here = launcher_here(app)
         rows[app] = {"id": file, "name": name, "pinned": pinned, "verdict": "works", "line": "", "same": True,
                      "instead": {"name": name, "from": "flathub", "ref": app, "app": here}}
 
@@ -2766,7 +2774,7 @@ def pin_kept(pin, old=""):
     the old drive's files must never be pinned."""
     app = pin_app(pin)
     if app:
-        app = app if app_here(app) else flathub_twin(app)
+        app = app if app_here(app) else twin_here(app)
         return "applications:" + app if app else ""
     if re.fullmatch(r"preferred://(browser|filemanager|mailer|terminal)", pin):
         return pin
