@@ -114,10 +114,10 @@ public:
     // or empty when the item needs nothing.
     static QString tile(const Item &item);
 
-    // notice is the person's Notice setting (core/Notice.h): the Space row
-    // turns worth a look once the drive is as full as Core first says so.
+    // warnBelow is the free space, in GB, the person chose to be told at, or 0
+    // (core/Notice.h): the Space row turns worth a look where Core first says so.
     static QList<Item> readLook(const QString &output, const QDateTime &now = QDateTime::currentDateTime(),
-                                int notice = 50, const QMap<QString, QString> &seen = {});
+                                int warnBelow = 0, const QMap<QString, QString> &seen = {});
 
     // The Battery row for what the battery reports: good, or a problem to
     // copy for help when it is worn under BatteryWornBelow or reports a
