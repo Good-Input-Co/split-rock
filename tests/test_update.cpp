@@ -605,6 +605,59 @@ private Q_SLOTS:
         QVERIFY(!readLauncherIcons(lines).contains(QStringLiteral("firefox")));
     }
 
+    void ourOwnPackagesGoByTheirOwnNames()
+    {
+        // inputOS's own package holds Ghostty's entry, and Search's holds Apps'.
+        const auto named = [] {
+            const SystemUpdate::Plan plan = SystemUpdate::readLook(
+                QStringLiteral("@@ system\ninputos-defaults 0.1-93 -> 0.1-95\ninputos-light 1-1 -> 1-2\ntettegouche 1-1 -> 2-1\n"
+                               "split-rock 1-1 -> 2-1\nghostty 1-1 -> 2-1\n@@ launchers\n"
+                               "inputos-defaults\tGhostty\tcom.mitchellh.ghostty\ntettegouche\tApps\tco.goodinput.tettegouche-apps\n"
+                               "split-rock\tSplit Rock Settings\tio.github.carlsonjm.SplitRock\nghostty\tGhostty\tcom.mitchellh.ghostty\n@@ end\n"),
+                Now);
+            QMap<QString, QString> found;
+            for (const QVariant &row : plan.toMap().value(QStringLiteral("named")).toList())
+                found.insert(row.toMap().value(QStringLiteral("name")).toString(), row.toMap().value(QStringLiteral("icon")).toString());
+            return found;
+        };
+        const QMap<QString, QString> rows = named();
+        QCOMPARE(rows.keys(), (QStringList{QStringLiteral("Ghostty"), QStringLiteral("Split Rock"), QStringLiteral("Tettegouche"),
+                                           QStringLiteral("inputOS")}));
+        QVERIFY(!rows.value(QStringLiteral("inputOS")).contains(QStringLiteral("ghostty")));
+        QVERIFY(rows.value(QStringLiteral("Tettegouche")).contains(QStringLiteral("tettegouche-logo")));
+        QVERIFY(rows.value(QStringLiteral("Split Rock")).contains(QStringLiteral("SplitRock")));
+        QVERIFY(rows.value(QStringLiteral("Ghostty")).contains(QStringLiteral("ghostty")));
+    }
+
+    void archsNoticesStayOffInputOS()
+    {
+        QTemporaryDir dir;
+        const auto put = [&dir](const QString &name, const QByteArray &text) {
+            QFile file(dir.filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size()
+                && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        QVERIFY(put(QStringLiteral("curl"), "#!/bin/sh\necho '<rss>notice</rss>'\n"));
+        QVERIFY(put(QStringLiteral("inputos"), "NAME=\"inputOS\"\nID=inputos\nID_LIKE=arch\n"));
+        QVERIFY(put(QStringLiteral("arch"), "NAME=\"Arch Linux\"\nID=arch\n"));
+        // The look's last section alone, as it runs.
+        const auto news = [&dir](QString look, const QString &system) {
+            QProcess sh;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("PATH"), dir.path() + QLatin1Char(':') + env.value(QStringLiteral("PATH")));
+            env.insert(QStringLiteral("SPLIT_ROCK_OS_RELEASE"), dir.filePath(system));
+            sh.setProcessEnvironment(env);
+            sh.start(QStringLiteral("sh"), {QStringLiteral("-c"), look.mid(look.indexOf(QStringLiteral("echo \"@@ news\"")))});
+            sh.waitForFinished();
+            return QString::fromUtf8(sh.readAllStandardOutput() + sh.readAllStandardError());
+        };
+        QCOMPARE(news(SystemUpdate::fullLook(), QStringLiteral("arch")), QStringLiteral("@@ news\n<rss>notice</rss>\n\n@@ end\n"));
+        QCOMPARE(news(SystemUpdate::fullLook(), QStringLiteral("inputos")), QStringLiteral("@@ news\n\n@@ end\n"));
+        // The quick look fetches nothing anywhere.
+        QVERIFY(!SystemUpdate::quickLook().contains(QStringLiteral("curl")));
+        QCOMPARE(news(SystemUpdate::quickLook(), QStringLiteral("arch")), QStringLiteral("@@ news\n\n@@ end\n"));
+    }
+
     void anUpdateThatChangedSinceItWasReadIsShownAgain()
     {
         QTemporaryDir dir;

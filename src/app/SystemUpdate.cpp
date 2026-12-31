@@ -115,7 +115,10 @@ if command -v paru >/dev/null 2>&1; then paru -Qua 2>/dev/null; elif command -v 
 echo "@@ apps"
 command -v flatpak >/dev/null 2>&1 && flatpak remote-ls --updates --columns=application 2>/dev/null
 echo "@@ news"
-command -v curl >/dev/null 2>&1 && curl -fsS --max-time 10 https://archlinux.org/feeds/news/ 2>/dev/null
+# inputOS's own releases take the steps Arch's notices ask for, so there they
+# would only warn of what the person can't act on.
+grep -qE '^ID="?inputos"?$' "${SPLIT_ROCK_OS_RELEASE:-/etc/os-release}" 2>/dev/null ||
+    { command -v curl >/dev/null 2>&1 && curl -fsS --max-time 10 https://archlinux.org/feeds/news/ 2>/dev/null; }
 echo
 echo "@@ end"
 )SH");
@@ -158,9 +161,9 @@ QString quickLookOf(QString script)
                                   ">/dev/null 2>&1; then yay -Qua 2>/dev/null; fi\n"),
                    QString());
     script.replace(QStringLiteral("flatpak remote-ls --updates "), QStringLiteral("flatpak remote-ls --updates --cached "));
-    script.replace(QStringLiteral("command -v curl >/dev/null 2>&1 && curl -fsS --max-time 10 https://archlinux.org/feeds/news/ "
-                                  "2>/dev/null\n"),
-                   QString());
+    script.replace(QStringLiteral("    { command -v curl >/dev/null 2>&1 && curl -fsS --max-time 10 https://archlinux.org/feeds/news/ "
+                                  "2>/dev/null; }\n"),
+                   QStringLiteral("    true\n"));
     // The quick look only reads (pacman -Q takes no lock): it never waits for a fetch.
     script.replace(QStringLiteral("    n=0; while [ -n \"$(find \"$CHECKUPDATES_DB/db.lck\" -mmin -10 2>/dev/null)\" ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done\n"),
                    QString());
@@ -779,7 +782,7 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     const QMap<QString, QString> icons = readLauncherIcons(sections.value(QStringLiteral("launchers")));
     for (Package &p : plan.list) {
         p.known = packageName(p.name, launchers);
-        p.icon = icons.value(p.name);
+        p.icon = ownPackageIcon(p.name, icons.value(p.name));
     }
 
     // The big pieces first, then by name.

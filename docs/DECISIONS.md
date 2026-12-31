@@ -197,8 +197,11 @@ lists (`pacman -Sy`), Check for updates opens instead.
   new packages, and the Flatpak apps
 - the big parts of the desktop at the top (the kernel, Plasma, KWin, Qt, graphics
   drivers), marked when they move a version step
-- notices Arch posted since the last update, a Plasma release Shuffle may not support
-  yet, and a computer with no restore points
+- notices Arch posted since the last update, except on inputOS, whose releases take
+  those steps themselves
+- a Plasma release Shuffle may not support yet, and a computer with no restore points
+
+Our own packages go by fixed names, not by the first app they hold.
 
 Nothing is called up to date unless the package lists were fetched.
 

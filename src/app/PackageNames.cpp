@@ -10,6 +10,33 @@
 
 namespace splitrock {
 
+QString ownPackageName(const QString &package)
+{
+    // The suite's own parts, by the names Shuffle gives them inside it.
+    static const QMap<QString, std::pair<QString, QString>> suite{
+        {QStringLiteral("kadunce"), {QStringLiteral("Shuffle Cards"), QStringLiteral("Kadunce")}},
+        {QStringLiteral("tettegouche"), {QStringLiteral("Shuffle Search"), QStringLiteral("Tettegouche")}},
+        {QStringLiteral("temperance"), {QStringLiteral("Shuffle Status"), QStringLiteral("Temperance")}},
+        {QStringLiteral("gooseberry"), {QStringLiteral("Shuffle Notes"), QStringLiteral("Gooseberry")}},
+        {QStringLiteral("shuffle-keyboard"), {QStringLiteral("Shuffle Keyboard"), QStringLiteral("Shuffle Keyboard")}},
+        {QStringLiteral("shuffle-plasma"), {QStringLiteral("Shuffle"), QStringLiteral("Shuffle")}},
+    };
+    if (const auto it = suite.constFind(package); it != suite.constEnd())
+        return insideShuffle() ? it->first : it->second;
+    if (package == QLatin1String("split-rock") || package.startsWith(QLatin1String("split-rock-")))
+        return productName();
+    if (package.startsWith(QLatin1String("inputos-")))
+        return QStringLiteral("inputOS");
+    return QString();
+}
+
+QString ownPackageIcon(const QString &package, const QString &launchers)
+{
+    if (package == QLatin1String("tettegouche"))
+        return QStringLiteral("co.goodinput.tettegouche-logo");
+    return package.startsWith(QLatin1String("inputos-")) ? QString() : launchers;
+}
+
 QString knownPackageName(const QString &package)
 {
     static const QList<std::pair<QRegularExpression, QString>> names{
@@ -27,19 +54,8 @@ QString knownPackageName(const QString &package)
         {QRegularExpression(QStringLiteral("^bluez")), QStringLiteral("Bluetooth")},
         {QRegularExpression(QStringLiteral("^(plasma-workspace|plasma-desktop|kwin)$")), QStringLiteral("Plasma desktop")},
     };
-    // The suite's own parts, by the names Shuffle gives them inside it.
-    static const QMap<QString, std::pair<QString, QString>> suite{
-        {QStringLiteral("kadunce"), {QStringLiteral("Shuffle Cards"), QStringLiteral("Kadunce")}},
-        {QStringLiteral("tettegouche"), {QStringLiteral("Shuffle Search"), QStringLiteral("Tettegouche")}},
-        {QStringLiteral("temperance"), {QStringLiteral("Shuffle Status"), QStringLiteral("Temperance")}},
-        {QStringLiteral("gooseberry"), {QStringLiteral("Shuffle Notes"), QStringLiteral("Gooseberry")}},
-        {QStringLiteral("shuffle-keyboard"), {QStringLiteral("Shuffle Keyboard"), QStringLiteral("Shuffle Keyboard")}},
-        {QStringLiteral("shuffle-plasma"), {QStringLiteral("Shuffle"), QStringLiteral("Shuffle")}},
-    };
-    if (const auto it = suite.constFind(package); it != suite.constEnd())
-        return insideShuffle() ? it->first : it->second;
-    if (package == QLatin1String("split-rock") || package.startsWith(QLatin1String("split-rock-")))
-        return productName();
+    if (const QString own = ownPackageName(package); !own.isEmpty())
+        return own;
     for (const auto &[pattern, name] : names) {
         if (pattern.match(package).hasMatch())
             return name;
@@ -92,6 +108,8 @@ done)SH");
 
 QString packageName(const QString &package, const QMap<QString, QString> &launchers)
 {
+    if (const QString own = ownPackageName(package); !own.isEmpty())
+        return own;
     const QString launcher = launchers.value(package);
     return launcher.isEmpty() ? knownPackageName(package) : launcher;
 }
