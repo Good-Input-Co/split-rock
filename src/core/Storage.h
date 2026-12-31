@@ -36,6 +36,9 @@ struct StorageFact {
     qint64 growthKbPerDay = 0;
     // Days until the drive is full at that rate; -1 when it isn't filling.
     int daysToFull = -1;
+    // How near to full it counts as, 0 to 100 (storageScore in Notice.h): what
+    // the limits below go by. The percentage above is only what is shown.
+    int score = 0;
     Level level = Level::Quiet;
     // "91% full"
     QString line;
@@ -45,10 +48,12 @@ struct StorageFact {
 
 // The limits Core holds to. Fixed here, never learned.
 struct StorageLimits {
-    // The ticker from this full, the island from this full.
+    // The free space, in GB, the person chose to be told at; 0 for the default.
+    int warnBelow = 0;
+    // The ticker from this score, the island from this score.
     int ticker = 75;
     int island = 90;
-    // Filling fast: full within this many days, once at least this full.
+    // Filling fast: full within this many days, once at least at this score.
     int fastDays = 14;
     int fastFrom = 80;
 };

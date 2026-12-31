@@ -319,8 +319,9 @@ its commands; a model can only open one.
 - **Health check** only reads. It looks at services, space, the drive, the battery, the
   last update, the newest restore point, new versions of settings files, the security
   check and recent crashes. Each row has the Helper or the question that helps.
-  - Its Space row needs attention at the same fullness where Core first speaks, so the
-    two never disagree.
+  - Its Space row needs attention at the same free space where Core first speaks, so the
+    two never disagree. That is 50 GB, or a quarter of a smaller drive, unless the person
+    chose a number of their own. It was three quarters full, which called 72 GB free too little.
   - New versions of settings files are listed but don't count as a problem, because the
     person has nothing to do about them.
   - It names things as the person knows them: an app by its launcher's name, a service

@@ -104,9 +104,7 @@ int Core::notice() const
 StorageLimits Core::storageLimits() const
 {
     StorageLimits limits;
-    const int n = notice();
-    limits.ticker = storageTickerAt(n);
-    limits.island = storageIslandAt(n);
+    limits.warnBelow = storageWarnBelow(m_settings);
     return limits;
 }
 
@@ -1068,16 +1066,16 @@ bool Core::actOn(const QString &topic, const QString &action)
     if (topic != Storage || !enabled(Storage) || !m_storage.known)
         return false;
     const bool islandBefore = m_attention.islandOpen;
-    if (!answer(m_attention, action, m_storage.percent, AttentionLimits().step))
+    if (!answer(m_attention, action, m_storage.score, AttentionLimits().step))
         return false;
     if (action == QLatin1String("open")) {
         write(QStringLiteral("Storage  You opened Free up space."));
         if (m_hooks.openCard)
             m_hooks.openCard(QStringLiteral("space"), QString());
     } else if (action == QLatin1String("not-now")) {
-        write(QStringLiteral("Storage  You said not now; quiet until %1% full.").arg(m_attention.quietUntil));
+        write(QStringLiteral("Storage  You said not now; quiet until it is fuller."));
     } else {
-        write(QStringLiteral("Storage  You dismissed it; quiet until %1% full.").arg(m_attention.quietUntil));
+        write(QStringLiteral("Storage  You dismissed it; quiet until it is fuller."));
     }
     saveAttention(Storage);
     if (islandBefore != m_attention.islandOpen)

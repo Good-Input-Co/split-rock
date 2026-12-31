@@ -157,7 +157,7 @@ int healthReport(int argc, char **argv, bool facts)
                                                                + splitrock::HealthCheck::securityLook()
                                                                + splitrock::HealthCheck::waitingLook(),
                                                            QDateTime::currentDateTime(),
-                                                           splitrock::core::noticeLevel(splitrock::HealthCheck::coreSettings()),
+                                                           splitrock::core::storageWarnBelow(splitrock::HealthCheck::coreSettings()),
                                                            splitrock::HealthCheck::seen());
     // Core's look is the Health check's last one too.
     if (facts)

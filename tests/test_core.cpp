@@ -40,10 +40,10 @@ namespace {
 constexpr qint64 Gb = 1024 * 1024;
 const QDateTime Start = QDateTime(QDate(2026, 10, 15), QTime(9, 0), QTimeZone::utc());
 
-// A 500 GB drive, this full.
+// A 200 GB drive, this full: the largest that counts as its own size.
 Sample at(const QDateTime &when, double percent)
 {
-    return {when, 500 * Gb, qint64(500 * Gb * (100.0 - percent) / 100.0)};
+    return {when, 200 * Gb, qint64(200 * Gb * (100.0 - percent) / 100.0)};
 }
 
 QString read(const QString &path)
@@ -205,6 +205,12 @@ struct Desk {
         for (const QString &id : problems)
             printed += QStringLiteral("problem\t%1\t%2\tIt went wrong.\n").arg(id, id.left(1).toUpper() + id.mid(1));
         core->seeHealth(readHealthFacts(printed, now));
+    }
+
+    void setWarnBelow(int gb)
+    {
+        QSettings settings(dir.filePath(QStringLiteral("corerc")), QSettings::IniFormat);
+        settings.setValue(QStringLiteral("Storage/WarnBelow"), gb);
     }
 
     void setNotice(const QString &notice)
@@ -403,7 +409,7 @@ private Q_SLOTS:
             }
             return QStringLiteral("missing");
         };
-        QCOMPARE(value("storage"), QStringLiteral("250 GB free"));
+        QCOMPARE(value("storage"), QStringLiteral("100 GB free"));
         QCOMPARE(value("updates"), QStringLiteral("14 waiting"));
         QCOMPARE(value("downloads"), QStringLiteral("3.0 GB"));
         QCOMPARE(value("devices"), QStringLiteral("1 connected"));
@@ -428,7 +434,7 @@ private Q_SLOTS:
         d.core->setAwake(true);
         QCOMPARE(awake.size(), 2);
         QCOMPARE(looking.size(), 2);
-        QCOMPARE(value("storage"), QStringLiteral("200 GB free"));
+        QCOMPARE(value("storage"), QStringLiteral("80 GB free"));
 
         // Without Protector on the computer there is no word of it.
         d.protectorHere = false;
@@ -651,7 +657,7 @@ private Q_SLOTS:
         QCOMPARE(fact.percent, 70);
         QCOMPARE(fact.level, Level::Quiet);
         QCOMPARE(fact.line, QStringLiteral("70% full"));
-        QCOMPARE(fact.detail, QStringLiteral("150 GB free"));
+        QCOMPARE(fact.detail, QStringLiteral("60 GB free"));
         QVERIFY(!fact.trendKnown);
 
         QCOMPARE(judge({at(Start, 74)}).level, Level::Quiet);
@@ -659,13 +665,39 @@ private Q_SLOTS:
         QCOMPARE(judge({at(Start, 86)}).level, Level::Ticker);
         QCOMPARE(judge({at(Start, 91)}).level, Level::Island);
 
-        // 82% and filling 10 GB a day: full in 9 days, which is fast.
+        // 82% and filling 4 GB a day: full in 9 days, which is fast.
         const StorageFact fast = judge({at(Start, 80), at(Start.addDays(1), 82)});
         QVERIFY(fast.trendKnown);
-        QCOMPARE(fast.growthKbPerDay, 10 * Gb);
+        QCOMPARE(fast.growthKbPerDay, 4 * Gb);
         QCOMPARE(fast.daysToFull, 9);
         QCOMPARE(fast.level, Level::Island);
-        QCOMPARE(fast.detail, QStringLiteral("90 GB free · filling about 10 GB a day"));
+        QCOMPARE(fast.detail, QStringLiteral("36 GB free · filling about 4.0 GB a day"));
+
+        // A larger drive speaks by what is free, never by the percentage: 72 GB
+        // of 298 GB is room enough, and so is 200 GB of 2 TB.
+        const auto size = [](qint64 totalGb, qint64 freeGb, int warnBelow = 0) {
+            StorageLimits limits;
+            limits.warnBelow = warnBelow;
+            return judge({Sample{Start, totalGb * Gb, freeGb * Gb}}, limits).level;
+        };
+        QCOMPARE(size(298, 72), Level::Quiet);
+        QCOMPARE(size(298, 51), Level::Quiet);
+        QCOMPARE(size(298, 50), Level::Ticker);
+        QCOMPARE(size(2000, 200), Level::Quiet);
+        QCOMPARE(size(2000, 50), Level::Ticker);
+        QCOMPARE(size(2000, 20), Level::Island);
+        QCOMPARE(judge({Sample{Start, 298 * Gb, 72 * Gb}}).line, QStringLiteral("75% full"));
+        // A smaller one speaks with a quarter left, not all its life.
+        QCOMPARE(size(64, 40), Level::Quiet);
+        QCOMPARE(size(64, 16), Level::Ticker);
+        // What the person chose holds on any drive.
+        QCOMPARE(size(298, 72, 100), Level::Ticker);
+        QCOMPARE(size(298, 40, 20), Level::Quiet);
+        QCOMPARE(size(298, 20, 20), Level::Ticker);
+        QCOMPARE(size(298, 8, 20), Level::Island);
+        QCOMPARE(size(64, 40, 50), Level::Ticker);
+        // Filling fast says nothing either while there is room.
+        QCOMPARE(judge({Sample{Start, 298 * Gb, 92 * Gb}, Sample{Start.addDays(1), 298 * Gb, 72 * Gb}}).level, Level::Quiet);
 
         // Less than half a day of looks says nothing about the trend.
         QVERIFY(!judge({at(Start, 80), at(Start.addSecs(3600), 82)}).trendKnown);
@@ -683,7 +715,7 @@ private Q_SLOTS:
 
         d.look(76);
         QCOMPARE(d.ticker.size(), 1);
-        QCOMPARE(d.ticker.first(), QStringLiteral("Storage · 76% full | 120 GB free"));
+        QCOMPARE(d.ticker.first(), QStringLiteral("Storage · 76% full | 48 GB free"));
         // Time passing says nothing new.
         d.look(76, 600);
         d.look(78);
@@ -727,7 +759,7 @@ private Q_SLOTS:
         d.look(91);
         QCOMPARE(d.fact().value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
         QVERIFY(d.core->act(QStringLiteral("storage"), QStringLiteral("not-now")));
-        QVERIFY(d.logbook().contains(QStringLiteral("You said not now; quiet until 94% full.")));
+        QVERIFY(d.logbook().contains(QStringLiteral("You said not now; quiet until it is fuller.")));
         d.look(93, 60 * 25);
         QVERIFY(d.ticker.isEmpty());
         d.look(94);
@@ -774,8 +806,8 @@ private Q_SLOTS:
         d.look(91);
         const QString tsv = read(d.dir.filePath(QStringLiteral("core/storage.tsv")));
         QCOMPARE(tsv.count(QLatin1Char('\n')), 2);
-        QVERIFY(tsv.startsWith(QStringLiteral("2026-10-15T09:30:00Z\t524288000\t")));
-        QVERIFY(d.logbook().contains(QStringLiteral("Storage  Showed the island: 91% full, 45 GB free.")));
+        QVERIFY(tsv.startsWith(QStringLiteral("2026-10-15T09:30:00Z\t209715200\t")));
+        QVERIFY(d.logbook().contains(QStringLiteral("Storage  Showed the island: 91% full, 18 GB free.")));
         // The first look after a start is written down even when Core says nothing.
         QCOMPARE(d.logbook().count(QStringLiteral("First look since starting: 70% full")), 1);
 
@@ -1041,40 +1073,53 @@ private Q_SLOTS:
         QVERIFY(saved.contains(QStringLiteral("Waiting=9")));
     }
 
-    void theNoticeSettingMovesEveryTopicsMarks()
+    void theNoticeSettingMovesUpdatesMarksAndNotStorages()
     {
         Desk d;
         QCOMPARE(d.core->notice(), 50);
         d.setNotice(QStringLiteral("quiet"));
-        QCOMPARE(d.core->storageLimits().ticker, 85);
         QCOMPARE(d.core->updatesLimits().ticker, 21);
-        d.look(80);
         d.updates(10, 10);
         QVERIFY(d.ticker.isEmpty());
+        // Storage has a setting of its own.
+        d.look(76);
+        QCOMPARE(d.topics, QStringList{QStringLiteral("storage")});
 
         d.setNotice(QStringLiteral("eager"));
-        QCOMPARE(d.core->storageLimits().island, 85);
         QCOMPARE(d.core->updatesLimits().island, 10);
-        d.look(80);
         d.updates(10, 4);
         QCOMPARE(d.topics, (QStringList{QStringLiteral("storage"), QStringLiteral("updates")}));
-
-        // A change is felt at once, without waiting for the next look, and
-        // without a new look at the drive.
-        Desk e;
-        e.look(72);
-        e.updates(10, 5);
-        QVERIFY(e.ticker.isEmpty());
-        e.setNotice(QStringLiteral("eager"));
-        e.core->reconsider();
-        e.core->reconsider();
-        QCOMPARE(e.topics, (QStringList{QStringLiteral("storage"), QStringLiteral("updates")}));
-        QCOMPARE(read(e.dir.filePath(QStringLiteral("core/storage.tsv"))).count(QLatin1Char('\n')), 1);
 
         // Anything else reads as the default.
         d.setNotice(QStringLiteral("loud"));
         QCOMPARE(d.core->notice(), 50);
-        QCOMPARE(d.core->storageLimits().ticker, 75);
+    }
+
+    // [Storage] WarnBelow, the free space the person chose to be told at.
+    void theDriveSpeaksAtTheSpaceThePersonChose()
+    {
+        Desk d;
+        // 200 GB, 72 GB of it free: room enough.
+        d.look(64);
+        QVERIFY(d.ticker.isEmpty());
+        // Felt at once, without waiting for the next look, and without a new
+        // look at the drive.
+        d.setWarnBelow(80);
+        d.core->reconsider();
+        d.core->reconsider();
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Storage · 64% full | 72 GB free")});
+        QCOMPARE(read(d.dir.filePath(QStringLiteral("core/storage.tsv"))).count(QLatin1Char('\n')), 1);
+        // Turned down again, what was said is forgotten.
+        d.setWarnBelow(10);
+        d.core->reconsider();
+        QCOMPARE(d.fact().value(QStringLiteral("level")).toString(), QStringLiteral("quiet"));
+        d.look(94);
+        QCOMPARE(d.ticker.size(), 1);
+        d.look(95);
+        QCOMPARE(d.ticker.size(), 2);
+        // No number, or one below zero, is the default.
+        d.setWarnBelow(-5);
+        QCOMPARE(d.core->storageLimits().warnBelow, 0);
     }
 
     void theNoticeSliderMovesTheMarksBetweenItsEnds()
@@ -1082,18 +1127,13 @@ private Q_SLOTS:
         Desk d;
         // The ends and the middle are the three steps it replaced.
         d.setNotice(QStringLiteral("0"));
-        QCOMPARE(d.core->storageLimits().ticker, 85);
         QCOMPARE(d.core->updatesLimits().island, 45);
         d.setNotice(QStringLiteral("50"));
-        QCOMPARE(d.core->storageLimits().island, 90);
         QCOMPARE(d.core->updatesLimits().ticker, 7);
         d.setNotice(QStringLiteral("100"));
-        QCOMPARE(d.core->storageLimits().ticker, 70);
         QCOMPARE(d.core->updatesLimits().ticker, 3);
         // Between, in a straight line.
         d.setNotice(QStringLiteral("25"));
-        QCOMPARE(d.core->storageLimits().ticker, 80);
-        QCOMPARE(d.core->storageLimits().island, 93);
         QCOMPARE(d.core->updatesLimits().ticker, 14);
         QCOMPARE(d.core->updatesLimits().island, 33);
         d.setNotice(QStringLiteral("75"));
@@ -1105,8 +1145,8 @@ private Q_SLOTS:
         QCOMPARE(d.core->notice(), 0);
         // A slider set to 80 is felt at the next look.
         d.setNotice(QStringLiteral("80"));
-        d.look(73);
-        QCOMPARE(d.topics, (QStringList{QStringLiteral("storage")}));
+        d.updates(10, 5);
+        QCOMPARE(d.topics, (QStringList{QStringLiteral("updates")}));
     }
 
     void updatesSwitchedOffAreSilentAndAbsent()
