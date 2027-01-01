@@ -8,6 +8,7 @@
 #include "core/Notice.h"
 #include "core/Storage.h"
 #include "settings/SettingsFile.h"
+#include "settings/StartFiles.h"
 
 #include <QDebug>
 #include <cmath>
@@ -480,6 +481,8 @@ QString HealthCheck::tile(const Item &item)
         return QStringLiteral("New settings files wait beside yours");
     if (item.id == QLatin1String("crashes"))
         return QStringLiteral("%1 crashes this week").arg(detail.section(QLatin1Char(' '), 0, 0));
+    if (item.id == QLatin1String("startfiles"))
+        return QStringLiteral("Don't restart yet");
     if (item.id == QLatin1String("restart"))
         return QStringLiteral("Restart to finish the update");
     if (item.id == QLatin1String("packages"))
@@ -916,7 +919,10 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
     // when the computer starts again.
     {
         const QStringList kernel = found.value(QStringLiteral("kernel"));
-        if (kernel.size() >= 2 && kernel.at(1) == QLatin1String("missing"))
+        if (startFilesMissing())
+            items.append({QStringLiteral("startfiles"), QStringLiteral("Start-up"), QStringLiteral("bad"), startFilesWords(false),
+                          {}, {}, {}});
+        else if (kernel.size() >= 2 && kernel.at(1) == QLatin1String("missing"))
             items.append({QStringLiteral("restart"), QStringLiteral("Restart"), QStringLiteral("warn"),
                           QStringLiteral("A restart finishes the last update. Until then, some devices and apps may not work."),
                           QStringLiteral("restart"), QStringLiteral("Restart"), {}});

@@ -41,6 +41,7 @@
 #include "core/CoreService.h"
 #include "settings/SettingsFile.h"
 #include "settings/SettingsHistory.h"
+#include "settings/StartFiles.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -726,7 +727,13 @@ int main(int argc, char **argv)
     hooks.takesPoints = [] { return splitrock::computerTakesPoints(); };
     hooks.reportHere = [] { return QFileInfo(QStringLiteral("/usr/bin/inputos-report")).isExecutable(); };
     hooks.protectorHere = [] { return splitrock::protectorSetUp(); };
-    hooks.restartNeeded = [] {
+    // While packages are being changed, the files already look new: asking for a
+    // restart or a sign-out then would stop the update halfway. And without
+    // start-up files a restart may not come back.
+    const auto packagesChanging = [] { return QFileInfo::exists(QStringLiteral("/var/lib/pacman/db.lck")); };
+    hooks.restartNeeded = [packagesChanging] {
+        if (packagesChanging() || splitrock::startFilesMissing())
+            return QString();
         struct utsname running {};
         if (uname(&running) != 0)
             return QString();
@@ -738,7 +745,7 @@ int main(int argc, char **argv)
                                                            QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("promptReboot"));
         QDBusConnection::sessionBus().asyncCall(call);
     };
-    hooks.signOutNeeded = [] { return desktopChangedSinceSignIn(); };
+    hooks.signOutNeeded = [packagesChanging] { return packagesChanging() ? QString() : desktopChangedSinceSignIn(); };
     hooks.promptSignOut = [] {
         QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("/LogoutPrompt"),
                                                            QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("promptLogout"));

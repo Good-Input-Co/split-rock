@@ -86,7 +86,7 @@ HelperPage {
                               : "It stopped before it finished, so nothing can install. Put it right, then update again."
         case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
         case "clearing": return "Clearing what it left behind."
-        case "updating": return "You can keep working. The computer stays awake until it's done."
+        case "updating": return "You can keep working. The computer stays awake until it's done: don't sign out before then."
         case "done": return card.result.restart ? "The new parts start with the computer. Until then, some devices and apps may not work." : card.result.installed === 1 ? "1 package was updated."
                            : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
         case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."

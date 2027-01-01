@@ -12,6 +12,7 @@
 #include "app/SettingRows.h"
 #include "app/SpaceCleanup.h"
 #include "app/TidyUp.h"
+#include "settings/StartFiles.h"
 #include "settings/SettingsHistory.h"
 
 #include <QDir>
@@ -2667,6 +2668,24 @@ private Q_SLOTS:
             QVERIFY(i.id != QLatin1String("packages") && i.id != QLatin1String("space"));
             if (i.id == QLatin1String("restore"))
                 QVERIFY(i.detail.contains(QStringLiteral("restore point 7")) && i.action == QLatin1String("restore"));
+        }
+        // Without start-up files it never asks for the restart that finishes an update.
+        {
+            QTemporaryDir boot;
+            setStartFolders({boot.path()});
+            const auto putBack = qScopeGuard([] {
+                forgetStartFilesMissing();
+                setStartFolders({QStringLiteral("/boot"), QStringLiteral("/efi")});
+            });
+            const auto rows = [] {
+                QStringList ids;
+                for (const HealthCheck::Item &i : HealthCheck::readLook(QStringLiteral("@@ kernel\n7.3.7\nmissing\n@@ end\n"), Now))
+                    ids.append(i.id);
+                return ids;
+            };
+            QVERIFY(rows().contains(QStringLiteral("restart")) && !rows().contains(QStringLiteral("startfiles")));
+            noteStartFilesMissing();
+            QVERIFY(!rows().contains(QStringLiteral("restart")) && rows().contains(QStringLiteral("startfiles")));
         }
         const QList<HealthCheck::Item> items = HealthCheck::readLook(fixture(QStringLiteral("health-look.txt")), Now);
         QMap<QString, HealthCheck::Item> byId;
