@@ -253,6 +253,8 @@ Q_SIGNALS:
     // The update and everything after it finished, or failed.
     void finished(const splitrock::SystemUpdate::Result &result, const QString &output);
     void waitingChanged();
+    // The lists were fetched and read, whatever they held.
+    void looked();
 
 private:
     enum class Mode { Everything, Rest, Apps };

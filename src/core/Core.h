@@ -179,6 +179,9 @@ public:
     // The person opened what Core sees. Where the last look is older than
     // HealthReadMinutes it asks for another (healthWanted), read as it comes.
     void readHealth();
+    // Somebody looked for updates, or installed them: Core looks too
+    // (updatesWanted), so what it says is never behind.
+    void updatesLooked();
     // The person tapped "Turn it off" beside something toLookAt lists: its
     // `entry`. False for any other. Search's typed words never come here.
     bool turnOff(const QString &entry);
@@ -418,6 +421,7 @@ Q_SIGNALS:
     void looking(const QString &topic, bool begun);
     // The person is reading, and the last look at the health is old.
     void healthWanted();
+    void updatesWanted();
     void historyChanged();
     // A put back or an Undo is over: what was asked, how it went, and the
     // name in the history its own Undo takes, empty where there is none.

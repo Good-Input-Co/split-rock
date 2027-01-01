@@ -214,7 +214,7 @@ QList<QVariantMap> Core::sees() const
                         : QStringLiteral("How full it is. Not what fills it."),
         QStringLiteral("Every 30 minutes"));
     add(QStringLiteral("updates"), watchesUpdates(), m_updates.known ? m_updates.line : QString(),
-        QStringLiteral("How many wait, for the computer and your apps."), QStringLiteral("Every 6 hours"));
+        QStringLiteral("How many wait, for the computer and your apps."), QStringLiteral("Every 3 hours"));
     list.last().insert(QStringLiteral("detail"), watchesUpdates() && m_updates.known ? m_updates.detail : QString());
     add(QStringLiteral("health"), enabled(QStringLiteral("health")), m_health.known ? m_health.line : QString(),
         QStringLiteral("Services that stopped, the battery, and the rest of what Health check lists."), QStringLiteral("Once a week, and when you open this"));

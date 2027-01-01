@@ -325,6 +325,12 @@ void Core::readHealth()
     Q_EMIT healthWanted();
 }
 
+void Core::updatesLooked()
+{
+    if (enabled(Updates))
+        Q_EMIT updatesWanted();
+}
+
 QList<QVariantMap> Core::toLookAt() const
 {
     return enabled(Health) && m_healthLook.known ? itemsToLookAt(m_healthLook) : QList<QVariantMap>();

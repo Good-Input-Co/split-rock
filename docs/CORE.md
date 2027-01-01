@@ -85,24 +85,28 @@ island follows at two fifths of it. The Health check's Space row goes by the sam
 
 ## Updates
 
-Core looks for updates two minutes after it starts and every 6 hours after
-that. It also looks two minutes after pacman's log stops changing, or after the
-mark a Flatpak installation (the system's or the person's own) sets on each
-install and update stops changing, so it sees a finished update at once. It
-counts the system's updates with `checkupdates`, which fetches the package
-lists into a folder of its own, `split-rock/checkup-db` in the person's cache
-folder, adds Flatpak apps with updates, and reads the time of the last full
-update from pacman's log. The Check for updates Helper fetches into the same
-folder, so each fetch leaves the other only what changed since, and the
-Helper opens on the list the last fetch left at once, fetching nothing, then
-puts it right in place when its own fresh look comes back. Update always
-waits for that fresh look before it installs anything. A computer without
-`checkupdates` has no Updates fact. A look that fails, such as with no
-network, leaves the last fact standing.
+Core looks for updates:
+
+- 30 seconds after it starts, and every 3 hours after that by the clock
+- within 5 minutes of the computer waking, if the last look is over an hour old
+- 10 minutes after a look that failed, such as with no network
+- when the Check for updates Helper has looked, or an update there ended (`UpdatesLooked`)
+- two minutes after pacman's log or a Flatpak installation stops changing, so it
+  sees a finished update right away
+
+It counts the system's updates with `checkupdates`, adds Flatpak apps with
+updates, and reads the time of the last full update from pacman's log. Without
+`checkupdates` (from `pacman-contrib`), Core says nothing about updates. A look
+that fails, such as with no network, leaves the last answer in place.
+
+`checkupdates` fetches the package lists into `split-rock/checkup-db` in the
+person's cache folder. The Check for updates Helper uses the same folder, so it
+opens right away on the last list. It then fetches a new list and corrects what it
+shows. Update always waits for that new list before it installs anything.
 
 | Level | When | Where it shows |
 | --- | --- | --- |
-| Quiet | Nothing waiting, or updates waiting under 7 days after the last full update | Search only, when asked |
+| Quiet | Nothing waiting, or updates waiting under 7 days after the last full update | Search, when asked. A desktop that shows Core's eyes marks any `waiting` there from the first look that finds them |
 | Ticker | Updates waiting, 7 days or more since the last full update | "Updates · 12 waiting", "Last updated 9 days ago". Tapping it opens Check for updates |
 | Island | Updates waiting, 21 days or more since the last full update | Search's island. Tapping it opens Check for updates |
 
@@ -588,6 +592,7 @@ can set these limits. Below the ticker's mark it writes nothing more.
 | `TurnOff(s entry) → b` | The person tapped "Turn it off" beside an item with that `entry`: Health check opens, looks again, and turns off that one and no other. False for one the last look didn't find |
 | `ReadHealth()` | The person opened what Core sees: a look at the health older than 15 minutes is taken again, and is read as it comes, so it is never said |
 | `HealthLooked(s facts)` | The Health check looked and the person is reading it: its lines, as `--health-facts` prints them |
+| `UpdatesLooked()` | Check for updates looked, or an update ended: Core looks too |
 | `History() → aa{sv}` | What changed in the last two weeks, newest first: `id`, `at`, `day`, `kind`, `title`, `detail`, `exact` (`as`), `action`, `actionLabel`, `password` (`b`), `way`, the way back in words, `parts` (`as`) and `settings` (`aa{sv}`). `parts` is everything an update, an install or a removal brought, each its name, the version before and the one after with tabs between, those a person knows first. `settings` is each setting in a change: `id`, `title`, its `name` alone, `was` and `now` in words, `putBack` (`b`), `back` (`b`, it is as it was already), and, where the two can be drawn, `show` (`wallpaper`, `scale`, `color` or `keys`) with `wasValue` and `nowValue`. It answers what Core has, and reads an old list again |
 | `HistoryChanged()` | What `History` answers changed; a surface asks again |
 | `OpenChange(s id) → b` | Opens What changed at that change, where the person decides. False for one not in the list |
