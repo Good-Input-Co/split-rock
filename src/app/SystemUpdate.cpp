@@ -5,6 +5,7 @@
 
 #include "app/PackageNames.h"
 #include "app/Product.h"
+#include "settings/StartFiles.h"
 
 #include <QDebug>
 #include <QHash>
@@ -1076,6 +1077,16 @@ QString SystemUpdate::whyFailed(const QString &output, int exitCode)
     return Chore::whyFailed(output, exitCode, QStringLiteral("The update"));
 }
 
+bool SystemUpdate::startFilesFailed(const QString &output)
+{
+    // pacman ends well even when a last step fails. Other steps fail without
+    // harm, so only the start-up files count: an image that wasn't made, or no room.
+    static const QRegularExpression step(QStringLiteral("^error: command failed to execute correctly"), QRegularExpression::MultilineOption);
+    static const QRegularExpression files(QStringLiteral("^==> ERROR: .*generation FAILED|(initramfs|vmlinuz|/boot|/efi).*No space left on device"),
+                                          QRegularExpression::MultilineOption);
+    return step.match(output).hasMatch() && files.match(output).hasMatch();
+}
+
 void SystemUpdate::readAfter(const QString &output, Result &result)
 {
     QString section;
@@ -1127,7 +1138,7 @@ void SystemUpdate::check()
                 return;
             }
             m_plan = settled;
-            setStage(stageFor(m_plan));
+            settleStage();
             Q_EMIT changed();
             // What was cut off comes first; the fresh look follows it.
             if (!m_plan.cutOff && !m_plan.inside)
@@ -1154,7 +1165,8 @@ void SystemUpdate::refresh()
         if (stage() == QLatin1String("confirming") && now.fingerprint() == m_plan.fingerprint() && now.blockers.isEmpty())
             return;
         const bool stillLooking = stage() == QLatin1String("looking");
-        if (!stillLooking && stage() != QLatin1String("ready") && stage() != QLatin1String("nothing") && stage() != QLatin1String("confirming"))
+        if (!stillLooking && stage() != QLatin1String("ready") && stage() != QLatin1String("nothing") && stage() != QLatin1String("confirming")
+            && !(stage() == QLatin1String("failed") && m_startFilesHeld))
             return;
         // The list the last fetch left still stands when this one fails, and
         // Update looks again before it installs. That nothing is waiting
@@ -1162,10 +1174,21 @@ void SystemUpdate::refresh()
         if (!stillLooking && now.unfetched && !now.cutOff && !now.inside && stage() != QLatin1String("nothing"))
             return;
         m_plan = now;
-        setStage(stageFor(m_plan));
+        settleStage();
         setWaiting(m_plan);
         Q_EMIT changed();
     }); });
+}
+
+void SystemUpdate::settleStage()
+{
+    // "Nothing needs doing" isn't so while the last update's start-up files are missing.
+    m_startFilesHeld = stageFor(m_plan) == QLatin1String("nothing") && startFilesMissing();
+    if (m_startFilesHeld) {
+        m_result.ok = false;
+        m_result.why = startFilesWords(false);
+    }
+    setStage(m_startFilesHeld ? QStringLiteral("failed") : stageFor(m_plan));
 }
 
 QString SystemUpdate::stageFor(const Plan &plan)
@@ -1186,7 +1209,7 @@ void SystemUpdate::look()
         qInfo().noquote() << (m_plan.unfetched ? QStringLiteral("%1: the lists of updates couldn't be fetched").arg(productName())
                                                : QStringLiteral("%1: %2 system updates, %3 apps, %4 community waiting")
                                                      .arg(productName()).arg(m_plan.system).arg(m_plan.apps).arg(m_plan.community));
-        setStage(stageFor(m_plan));
+        settleStage();
         setWaiting(m_plan);
         Q_EMIT changed();
         if (!m_plan.unfetched)
@@ -1339,7 +1362,7 @@ void SystemUpdate::afterRecheck(const QStringList &read, Plan now)
     qInfo().noquote() << QStringLiteral("%1: the update changed since it was read, %2 system updates now")
                              .arg(productName()).arg(now.system);
     m_plan = now;
-    setStage(stageFor(m_plan));
+    settleStage();
     setWaiting(m_plan);
     Q_EMIT changed();
 }
@@ -1446,6 +1469,19 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
         m_result.ok = false;
         m_result.why = whyFailed(output, exitCode);
         qInfo().noquote() << QStringLiteral("%1: the update failed, exit code %2").arg(productName()).arg(exitCode);
+        finish(output);
+        return;
+    }
+    static const QRegularExpression made(QStringLiteral("image generation successful"), QRegularExpression::CaseInsensitiveOption);
+    const bool failed = startFilesFailed(output);
+    if (failed)
+        noteStartFilesMissing();
+    else if (made.match(output).hasMatch())
+        forgetStartFilesMissing();
+    // Also from an update before this one, where this one didn't make them either.
+    if (failed || startFilesMissing()) {
+        m_result.ok = false;
+        m_result.why = startFilesWords(failed && m_result.pre > 0);
         finish(output);
         return;
     }

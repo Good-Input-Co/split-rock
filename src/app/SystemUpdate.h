@@ -226,6 +226,8 @@ public:
     static Step readStep(const QString &line, int done, int total) { return pacmanStep(line, done, total); }
     // Why an update failed, in plain words, from its output and exit code.
     static QString whyFailed(const QString &output, int exitCode);
+    // The packages went in, but the files the computer starts from weren't made.
+    static bool startFilesFailed(const QString &output);
     // The quick look the card opens on, from the lists the last fetch left.
     static QString quickLook();
     // The card's own fresh look.
@@ -266,6 +268,7 @@ private:
     static QString stageFor(const Plan &plan);
     void look();
     void refresh();
+    void settleStage();
     void afterRecheck(const QStringList &read, Plan now);
     void recheck();
     void again() override;
@@ -295,6 +298,8 @@ private:
     // How many packages the update brings.
     int m_count = 0;
     bool m_peeking = false;
+    // The card says an earlier update left no start-up files.
+    bool m_startFilesHeld = false;
     // The fresh look after the quick one is under way; a recheck asked for
     // meanwhile is answered by it, against the list read then.
     bool m_refreshing = false;

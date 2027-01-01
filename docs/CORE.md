@@ -279,6 +279,11 @@ restart". During Do Not Disturb it waits. Tapping it asks Plasma's own
 Restart question; nothing restarts without the person. It says nothing again
 until a later update replaces the next kernel. `Restart/Enabled` switches it.
 
+Core asks for no restart or sign-out while packages are being changed. It asks for
+no restart either after an update that couldn't make the files the computer starts
+from, as with a full start-up drive, until they have been made. Update and Health
+check then say what to do.
+
 Short of a restart, an update that changed the desktop itself since this
 sign-in (KWin, Plasma's shell, their plugins, and the widgets and effects
 Shuffle adds among them, read from the files' status times against when this
