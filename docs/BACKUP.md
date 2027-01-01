@@ -91,6 +91,8 @@ minutes. If 20 hours have passed since the last backup and the drive is in, it b
 - It starts nothing until a backup is set up.
 - It opens a drive that is plugged in but not open, and closes it again afterwards, so
   you can unplug it.
+  A disk inside the computer stays open instead: the daily run can't open it again without
+  an administrator.
 - It waits while the battery is under 30%.
 - If the drive comes out during a backup, it tries again when the drive is back.
 - If the backup needs the person, as with a full drive, it tries once a day.
