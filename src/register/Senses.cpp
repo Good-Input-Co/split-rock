@@ -576,12 +576,12 @@ bool onlySetsVariables(const QByteArray &script)
 }
 
 namespace {
-// The path is the file itself: no link on the way, no other name for it.
+// The path is the file itself, with no link on the way.
 bool plainFile(const QString &path, struct stat *st)
 {
     if (QDir::cleanPath(path) != path || QFileInfo(path).canonicalFilePath() != path)
         return false;
-    return ::lstat(QFile::encodeName(path).constData(), st) == 0 && S_ISREG(st->st_mode) && st->st_nlink == 1;
+    return ::lstat(QFile::encodeName(path).constData(), st) == 0 && S_ISREG(st->st_mode);
 }
 }
 
@@ -591,6 +591,8 @@ bool onlyItsOwnerWrites(const QString &program, uint uid)
     const auto listed = [](const QString &path) {
         return ::lgetxattr(QFile::encodeName(path).constData(), "system.posix_acl_access", nullptr, 0) >= 0;
     };
+    // A second name for the program is fine: it is the same file, with the same
+    // owner and mode, and Output's installer gives its engine two.
     struct stat st {};
     if (!plainFile(program, &st) || st.st_uid != uid || (st.st_mode & (S_IWGRP | S_IWOTH)) || listed(program))
         return false;
@@ -621,9 +623,9 @@ bool ownKitRead(const QString &exe, const QString &path, const QString &inode)
     if (exe != folder + QStringLiteral("/firefox/output-browser-gecko"))
         return false;
     // And it is still the file the kernel saw opened, not one put in its
-    // place since.
+    // place since, and has no second name, which could be another browser's.
     struct stat fs {};
-    if (inode.isEmpty() || !plainFile(path, &fs) || QString::number(quint64(fs.st_ino)) != inode)
+    if (inode.isEmpty() || !plainFile(path, &fs) || fs.st_nlink != 1 || QString::number(quint64(fs.st_ino)) != inode)
         return false;
     return onlyItsOwnerWrites(exe, fs.st_uid);
 }

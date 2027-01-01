@@ -1871,6 +1871,10 @@ private Q_SLOTS:
         QVERIFY(onlyItsOwnerWrites(engine, ::getuid()));
         QVERIFY(!onlyItsOwnerWrites(engine, ::getuid() + 1));
         QVERIFY(ownKitRead(engine, own, inodeOf(own)));
+        // Output's installer gives its engine a second name beside it.
+        QCOMPARE(::link(QFile::encodeName(engine).constData(), QFile::encodeName(kit + QStringLiteral("/firefox/output-browser")).constData()), 0);
+        QVERIFY(onlyItsOwnerWrites(engine, ::getuid()));
+        QVERIFY(ownKitRead(engine, own, inodeOf(own)));
         QVERIFY(!ownKitRead(engine, mozilla, inodeOf(mozilla)));
         // The file there now must be the one the kernel saw opened.
         QVERIFY(!ownKitRead(engine, own, QString()));
