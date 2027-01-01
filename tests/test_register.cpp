@@ -1820,9 +1820,29 @@ private Q_SLOTS:
     // other program, or its engine reading another browser's, still is.
     void outputReadingItsOwnProfileIsQuiet()
     {
-        // In the home, where no one else can write the folders on the way.
-        QTemporaryDir dir(QDir::homePath() + QStringLiteral("/.split-rock-test-XXXXXX"));
-        QVERIFY(dir.isValid());
+        // Somewhere no one else can write the folders on the way: the home,
+        // or root's, as a build box may lend a home that is another
+        // account's folder.
+        std::unique_ptr<QTemporaryDir> held;
+        for (const QString &place : {QDir::homePath(), QStringLiteral("/root"), QDir::tempPath()}) {
+            auto tried = std::make_unique<QTemporaryDir>(place + QStringLiteral("/.split-rock-test-XXXXXX"));
+            if (!tried->isValid())
+                continue;
+            QFile::setPermissions(tried->path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+            const QString probe = tried->path() + QStringLiteral("/probe");
+            QFile file(probe);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.close();
+                QFile::setPermissions(probe, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+                if (onlyItsOwnerWrites(QFileInfo(probe).canonicalFilePath(), ::getuid())) {
+                    held = std::move(tried);
+                    break;
+                }
+            }
+        }
+        if (!held)
+            QSKIP("No folder here that only its owner can write, all the way up.");
+        QTemporaryDir &dir = *held;
         const QString base = QFileInfo(dir.path()).canonicalFilePath();
         const QString kit = base + QStringLiteral("/.local/share/output-browser-gecko");
         const QString other = base + QStringLiteral("/.local/share/output-browser-zz");
