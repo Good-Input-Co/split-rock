@@ -1247,8 +1247,19 @@ private Q_SLOTS:
         QTRY_COMPARE(restore->pointsState(), QStringLiteral("unrepaired"));
         restore->close();
 
-        // Started from one: Keep this, then only the restart is left.
+        // inputOS starts one by itself: Start it in the place of Restart now.
         full->setGeometry(0, 0, 1000, 1000);
+        restore->setLookScript(QStringLiteral("sed 's/^@@ menu$/@@ menu\\ninputos\\ninto/' '" FIXTURES_DIR "/chores/restore-look.txt'"));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+        restore->choose(311);
+        settle();
+        QVERIFY(shown("restoreStart") && !shown("restoreRestart"));
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23o-restore-start"));
+        restore->close();
+
+        // Started from one: Keep this, then only the restart is left.
         restore->setLookScript(QStringLiteral("printf '@@ snapper\\n@@ list\\n@@ menu\\nlimine\\n@@ root\\nsubvol=/@snapshots/7/snapshot\\n"
                                               "@@ inside\\n7\\n@@ home\\n@@ tools\\nlimine-snapper-restore\\n@@ end\\n'"));
         restore->setAdmin(adminStandIn(QStringLiteral("sleep 3; exit 3")));

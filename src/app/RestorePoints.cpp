@@ -39,6 +39,9 @@ command -v limine-snapper-sync >/dev/null 2>&1 && echo limine
 [ -e /etc/grub.d/41_snapshots-btrfs ] && { [ ! -x /boot ] || { [ -d /boot/grub ] && [ ! -x /boot/grub ]; } \
     || ls /boot/grub/grub-btrfs.* >/dev/null 2>&1; } && echo grub
 grep -qE '^ID="?inputos"?$' "${SPLIT_ROCK_OS_RELEASE:-/etc/os-release}" 2>/dev/null && echo inputos
+# inputOS starts one without its menu, which needs keys the computer may not
+# have; what opens the drive goes along with it.
+[ -x /usr/lib/inputos/restore-point-into ] && echo into
 echo "@@ root"
 findmnt -no OPTIONS / 2>/dev/null
 cat /proc/cmdline 2>/dev/null
@@ -269,6 +272,7 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
               : menu.contains(QStringLiteral("grub"))   ? QStringLiteral("grub")
                                                         : QString();
     // What the folder of them is called there.
+    look.into = menu.contains(QStringLiteral("into"));
     look.menuFolder = menu.contains(QStringLiteral("inputos")) ? QStringLiteral("Restore points") : QStringLiteral("Snapshots");
     // The person's own folder on a volume of its own, which restore points
     // of the system leave as it is.
@@ -343,6 +347,11 @@ QStringList RestorePoints::steps() const
     const QString keep = m_look.keepTool.isEmpty()
         ? QStringLiteral("To keep it, restart normally and install Btrfs Assistant: it puts a restore point back.")
         : QStringLiteral("If it's right, open %1 again and press Keep this.").arg(productName());
+    if (m_look.into)
+        return {QStringLiteral("Press Start it. It asks for your password, and restarts the computer when you say so."),
+                QStringLiteral("The computer starts from this one, once."),
+                QStringLiteral("Look around. Nothing is kept until you say so: restarting normally comes back to now."),
+                keep};
     if (m_look.menu == QLatin1String("limine"))
         return {QStringLiteral("Restart the computer."),
                 QStringLiteral("In the startup menu, open %1.").arg(m_look.menuFolder), which,
@@ -626,6 +635,14 @@ void RestorePoints::keepThis()
         setStage(kept ? QStringLiteral("kept") : QStringLiteral("booted"));
         Q_EMIT changed();
     });
+}
+
+void RestorePoints::startIt()
+{
+    // Its own windows say the rest: what changes with the drive's lock, and
+    // the restart.
+    if (stage() == QLatin1String("chosen") && m_look.into && m_chosen.number > 0)
+        QProcess::startDetached(QStringLiteral("/usr/lib/inputos/restore-point-into"), {QString::number(m_chosen.number)});
 }
 
 void RestorePoints::openKeepTool()

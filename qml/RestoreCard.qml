@@ -80,7 +80,7 @@ HelperPage {
         case "unreadable": return [{ name: "restoreAgain", text: "Try again", main: true }, close]
         case "returns": return [restart].concat(card.points.length > 0 ? [{ name: "restoreAll", text: "See them all" }] : [], [close])
         case "denied": return [{ name: "restoreShow", text: "Show them", main: true }, close]
-        case "chosen": return card.job.steps.length > 0 ? [restart, back] : card.job.keepTool !== "" ? [keep, back] : [back, close]
+        case "chosen": return card.job.starts ? [{ name: "restoreStart", text: "Start it", main: true }, back] : card.job.steps.length > 0 ? [restart, back] : card.job.keepTool !== "" ? [keep, back] : [back, close]
         case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat(card.job.returns > 0 ? [] : [{ name: "restoreNormally", text: "Restart normally", restarts: true }], [close])
         case "kept": return [restart, { name: "restoreClose", text: "Later" }]
         case "confirmClear":
@@ -96,6 +96,7 @@ HelperPage {
         case "restoreShow": return card.job.checkAsAdmin()
         case "restoreRestart":
         case "restoreNormally": return card.job.restart()
+        case "restoreStart": return card.job.startIt()
         case "restoreKeep": return card.job.keepThis()
         case "restoreKeepTool": return card.job.openKeepTool()
         case "restoreBack": return card.job.back()

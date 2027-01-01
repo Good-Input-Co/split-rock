@@ -2201,6 +2201,18 @@ private Q_SLOTS:
         restore.choose(311);
         QVERIFY(restore.steps().join(QLatin1Char(' ')).contains(QStringLiteral("open Restore points")));
 
+        // And it can start one by itself, where the menu needs no visit.
+        QVERIFY(!restore.starts());
+        named.replace(QStringLiteral("@@ menu\n"), QStringLiteral("@@ menu\ninto\n"));
+        restore.setLookScript(QStringLiteral("cat <<'EOF'\n") + named + QStringLiteral("\nEOF"));
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("ready"));
+        restore.choose(311);
+        QVERIFY(restore.starts());
+        QVERIFY(restore.steps().first().contains(QStringLiteral("Press Start it")));
+        QVERIFY(!restore.steps().join(QLatin1Char(' ')).contains(QStringLiteral("startup menu")));
+        QVERIFY(restore.steps().last().contains(QStringLiteral("press Keep this")));
+
         // With no tool to keep one, there is no Keep this to tap.
         const QString look = fixture(QStringLiteral("restore-look.txt"));
         restore.setLookScript(QStringLiteral("cat <<'EOF'\n") + look.section(QStringLiteral("@@ tools"), 0, 0) + QStringLiteral("@@ end\nEOF"));

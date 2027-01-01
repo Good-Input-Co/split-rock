@@ -2274,3 +2274,18 @@ while the one they needed was there and a restart away.
 Rejected: reading the restore points' own folders without snapper, which are
 closed to the person; and promising the start with no other way, so the steps
 also name the startup menu.
+
+## inputOS starts a restore point without its menu
+
+Where inputOS's own program for it is there (`restore-point-into`), Restore
+points offers Start it in the place of Restart now: the computer starts from the
+chosen one, once, and the startup menu needs no visit. What else that changes,
+such as the drive asking for its password again, inputOS says in its own windows
+before it does it. Keep this stays the second step, after a look around.
+
+Why: with inputOS's drive lock on, its menu leaves out the older restore points,
+so the steps led to a menu without the one they named. A tablet may have no keys
+for that menu either.
+
+Rejected: putting one back at once from the running system, which skips the look
+around and replaces the system while it runs.

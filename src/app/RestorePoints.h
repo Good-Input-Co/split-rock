@@ -54,6 +54,8 @@ class RestorePoints : public Chore
     Q_PROPERTY(QString keeping READ keeping NOTIFY changed)
     // How many of them Split Rock took.
     Q_PROPERTY(int ownCount READ ownCount NOTIFY changed)
+    // The computer can be asked to start the chosen one, without its menu.
+    Q_PROPERTY(bool starts READ starts NOTIFY changed)
     // The steps to go back to the chosen one.
     Q_PROPERTY(QStringList steps READ steps NOTIFY changed)
     // Why the list wasn't shown after Show them, in words; empty otherwise.
@@ -90,6 +92,8 @@ public:
         QString menu;
         // What the startup menu calls the folder of them.
         QString menuFolder;
+        // inputOS's own way to start one, without the menu.
+        bool into = false;
         QString keepTool;
         int bootedFrom = -1;
         int returns = 0;
@@ -122,6 +126,7 @@ public:
     QString newest() const;
     QString keeping() const;
     int ownCount() const;
+    bool starts() const { return m_look.into; }
     QStringList steps() const;
     QString notShown() const { return m_notShown; }
     int olderCount() const { return int(older().size()); }
@@ -149,6 +154,8 @@ public:
     // Keeps the restore point the computer runs on, with Limine's tool: one
     // password and no other question.
     Q_INVOKABLE void keepThis();
+    // Starts the chosen one, once (inputOS).
+    Q_INVOKABLE void startIt();
     // Opens the computer's own tool for it, where Keep this can't be used.
     Q_INVOKABLE void openKeepTool();
 
