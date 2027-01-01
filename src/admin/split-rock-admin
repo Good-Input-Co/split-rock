@@ -141,6 +141,7 @@ if [ -n "${PKEXEC_UID+set}" ] || { [ -n "${SPLIT_ROCK_REGISTER_UID+set}" ] && [ 
     trace=LD_TRACE_LOADED_OBJECTS
     nmhook=/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network
     guard=/usr/lib/inputos/update-guard
+    bringback=/usr/lib/inputos/restore-point-bring-back
     sys=/sys
     modules=/usr/lib/modules
     patience=120
@@ -164,6 +165,8 @@ else
     nmhook=${SPLIT_ROCK_ADMIN_NMHOOK:-/usr/lib/NetworkManager/dispatcher.d/60-inputos-home-network}
     # inputOS's keeper of a cut-off update (update-guard).
     guard=${SPLIT_ROCK_ADMIN_GUARD:-/usr/lib/inputos/update-guard}
+    # And its own way back to the restore point the computer runs on.
+    bringback=${SPLIT_ROCK_ADMIN_BRINGBACK:-/usr/lib/inputos/restore-point-bring-back}
     # What the kernel says of the adapters, and its drivers.
     sys=${SPLIT_ROCK_ADMIN_SYS:-/sys}
     modules=${SPLIT_ROCK_ADMIN_MODULES:-/usr/lib/modules}
@@ -515,6 +518,37 @@ keep_point() {
     fi
     grep -q 'Stopping restore:' "$work/said" && why="the start-up partition is too full"
     refuse "restore point $n can't be kept: ${why:-the restore tool ended by itself}"
+}
+
+# The same on inputOS, whose own program does it: it also holds the start-up
+# menu to this restore point until the whole of it is in place, ends a cut-off
+# update, and clears what that one left half downloaded. Its last line says
+# how it went: "done", or "failed" and why.
+bring_back() {
+    set -- "$1" "$bringback"
+    if systemd-inhibit --list >/dev/null 2>&1; then
+        set -- "$1" systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --who="Restore points" \
+            --why="Keeping a restore point" "$bringback"
+    fi
+    n=$1
+    shift
+    said=$(env -i PATH="$PATH" "$@" 2>&1 < /dev/null)
+    how=$(printf '%s\n' "$said" | tail -n 1)
+    printf '%s\n' "$said"
+    case $how in
+    done)
+        mkdir -p "$run" && echo "$n" > "$run/kept"
+        sync
+        echo "split-rock-kept=$n"
+        return 0
+        ;;
+    # Each of these is a Cancel, before anything was changed.
+    "failed files-missing") refuse "restore point $n can't be kept: its start-up files are missing or damaged" ;;
+    "failed another-restore-point") refuse "restore point $n can't be kept: it asked about another restore point" ;;
+    "failed not-in-a-restore-point") refuse "the computer wasn't started from restore point $n" ;;
+    esac
+    echo "split-rock-admin: keeping restore point $n didn't finish" >&2
+    return 3
 }
 
 # The older restore points, all but the newest 3, a pair counted once by
@@ -1426,9 +1460,13 @@ restore-keep)
     [ $# -eq 1 ] && is_number "$1" && [ "$1" -gt 0 ] || refuse "restore-keep takes a restore point number"
     inside && [ "$(started_from)" = "$1" ] || refuse "the computer wasn't started from restore point $1"
     [ ! -e "$run/kept" ] || refuse "a restore point is kept already, and waits for a restart"
-    command -v limine-snapper-restore >/dev/null 2>&1 || refuse "Limine's restore tool isn't installed"
+    [ -x "$bringback" ] || command -v limine-snapper-restore >/dev/null 2>&1 || refuse "Limine's restore tool isn't installed"
     # It goes on when the card closes.
     trap '' HUP PIPE
+    if [ -x "$bringback" ]; then
+        bring_back "$1"
+        exit
+    fi
     keep_point "$1"
     exit
     ;;

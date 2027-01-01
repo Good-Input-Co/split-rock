@@ -35,6 +35,7 @@ class RestorePoints : public Chore
     Q_PROPERTY(QVariantMap chosen READ chosenMap NOTIFY changed)
     // limine, grub or empty: which startup menu lists the restore points.
     Q_PROPERTY(QString menu READ menu NOTIFY changed)
+    Q_PROPERTY(QString menuFolder READ menuFolder NOTIFY changed)
     // The way to keep a restore point, once started: a program's name, or
     // empty when the computer has none.
     Q_PROPERTY(QString keepTool READ keepTool NOTIFY changed)
@@ -87,6 +88,8 @@ public:
         bool unreadable = false;
         QList<Point> points;
         QString menu;
+        // What the startup menu calls the folder of them.
+        QString menuFolder;
         QString keepTool;
         int bootedFrom = -1;
         int returns = 0;
@@ -110,6 +113,7 @@ public:
     QVariantList pointList() const;
     QVariantMap chosenMap() const { return m_chosen.toMap(); }
     QString menu() const { return m_look.menu; }
+    QString menuFolder() const { return m_look.menuFolder; }
     QString keepTool() const { return m_look.keepTool; }
     int bootedFrom() const { return m_look.bootedFrom; }
     int returns() const { return m_look.returns; }

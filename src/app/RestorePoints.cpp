@@ -38,6 +38,7 @@ command -v limine-snapper-sync >/dev/null 2>&1 && echo limine
 # a while after each new one; a closed /boot can't be asked.
 [ -e /etc/grub.d/41_snapshots-btrfs ] && { [ ! -x /boot ] || { [ -d /boot/grub ] && [ ! -x /boot/grub ]; } \
     || ls /boot/grub/grub-btrfs.* >/dev/null 2>&1; } && echo grub
+grep -qE '^ID="?inputos"?$' "${SPLIT_ROCK_OS_RELEASE:-/etc/os-release}" 2>/dev/null && echo inputos
 echo "@@ root"
 findmnt -no OPTIONS / 2>/dev/null
 cat /proc/cmdline 2>/dev/null
@@ -63,7 +64,8 @@ command -v pkcheck >/dev/null 2>&1 \
 echo "@@ tools"
 # With Limine the kernel sits outside the restore point, and only Limine's own
 # tool puts back the one that matches: it goes first.
-command -v limine-snapper-restore >/dev/null 2>&1 && echo limine-snapper-restore
+# inputOS has a program of its own around that one, behind the same Keep this.
+{ [ -x /usr/lib/inputos/restore-point-bring-back ] || command -v limine-snapper-restore >/dev/null 2>&1; } && echo limine-snapper-restore
 # Btrfs Assistant works on drives in use: started from a restore point laid
 # over with a scratch layer, with no other part of the drive in use, it sees none.
 if findmnt -t btrfs >/dev/null 2>&1; then
@@ -266,6 +268,8 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
     look.menu = menu.contains(QStringLiteral("limine")) ? QStringLiteral("limine")
               : menu.contains(QStringLiteral("grub"))   ? QStringLiteral("grub")
                                                         : QString();
+    // What the folder of them is called there.
+    look.menuFolder = menu.contains(QStringLiteral("inputos")) ? QStringLiteral("Restore points") : QStringLiteral("Snapshots");
     // The person's own folder on a volume of its own, which restore points
     // of the system leave as it is.
     look.homeSeparate = found.value(QStringLiteral("home")).join(QLatin1Char(' ')).contains(QLatin1String("subvol="));
@@ -341,7 +345,7 @@ QStringList RestorePoints::steps() const
         : QStringLiteral("If it's right, open %1 again and press Keep this.").arg(productName());
     if (m_look.menu == QLatin1String("limine"))
         return {QStringLiteral("Restart the computer."),
-                QStringLiteral("In the startup menu, open Snapshots."), which,
+                QStringLiteral("In the startup menu, open %1.").arg(m_look.menuFolder), which,
                 QStringLiteral("Look around. Nothing is kept until you say so: restarting normally comes back to now."),
                 keep};
     if (m_look.menu == QLatin1String("grub"))

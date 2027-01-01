@@ -206,14 +206,14 @@ HelperPage {
         visible: card.stage === "returns"
         title: "What to do"
         steps: ["Save anything you have open, then press Restart now.",
-                "The computer starts from the restore point taken just before the update, number " + card.job.returns + ". If it doesn't, pick that one in the startup menu.",
+                "The computer starts from the restore point taken just before the update, number " + card.job.returns + ". If it doesn't, pick that one in the startup menu, under Restore points.",
                 "Open Restore points, press Keep this, and restart once more.", "Open Update and update again."]
     }
     StepTile {
         visible: card.stage === "unreadable"
         title: "What to do"
         steps: ["Restart the computer, then open Restore points again."].concat(card.job.menu !== ""
-                ? ["If they still can't be read, the startup menu lists them too: restart, and pick the one from before things went wrong."]
+                ? ["If they still can't be read, the startup menu lists them too: restart, open " + (card.job.menu === "limine" ? card.job.menuFolder : "the snapshots entry") + " there, and pick the one from before things went wrong."]
                 : ["If they still can't be read, Health check says what else is wrong."])
     }
     StepTile {

@@ -2191,6 +2191,16 @@ private Q_SLOTS:
         restore.back();
         QCOMPARE(restore.stage(), QStringLiteral("ready"));
 
+        // inputOS's menu has its own name for them.
+        QString named = fixture(QStringLiteral("restore-look.txt"));
+        QVERIFY(named.contains(QStringLiteral("@@ menu\n")));
+        named.replace(QStringLiteral("@@ menu\n"), QStringLiteral("@@ menu\ninputos\n"));
+        restore.setLookScript(QStringLiteral("cat <<'EOF'\n") + named + QStringLiteral("\nEOF"));
+        restore.check();
+        QTRY_COMPARE(restore.stage(), QStringLiteral("ready"));
+        restore.choose(311);
+        QVERIFY(restore.steps().join(QLatin1Char(' ')).contains(QStringLiteral("open Restore points")));
+
         // With no tool to keep one, there is no Keep this to tap.
         const QString look = fixture(QStringLiteral("restore-look.txt"));
         restore.setLookScript(QStringLiteral("cat <<'EOF'\n") + look.section(QStringLiteral("@@ tools"), 0, 0) + QStringLiteral("@@ end\nEOF"));
@@ -2545,6 +2555,49 @@ private Q_SLOTS:
         // Nothing of its own is left behind.
         QCOMPARE(QDir(at + QStringLiteral("/run")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList{QStringLiteral("kept")});
         QCOMPARE(RestorePoints::describe(described, QString()), QStringLiteral("Before going back to number 7"));
+    }
+
+    // inputOS's own program does it there, and its last line says how it went.
+    void keepingOnInputOSIsItsOwnProgram()
+    {
+        StandIns standIns;
+        QTemporaryDir dir;
+        const QString at = dir.path();
+        QVERIFY(write(at + QStringLiteral("/cmdline"), QStringLiteral("quiet rootflags=subvol=/@snapshots/7/snapshot splash\n")));
+        QVERIFY(standIns.add(QStringLiteral("btrfs"), QStringLiteral("exit 1\n")));
+        QVERIFY(standIns.add(QStringLiteral("systemd-inhibit"), QStringLiteral("exit 1\n")));
+        QVERIFY(standIns.add(QStringLiteral("limine-snapper-restore"), QStringLiteral("touch '%1/wrong'\n").arg(at)));
+        const QString program = at + QStringLiteral("/bring-back");
+        QVERIFY(write(program, QStringLiteral("#!/bin/sh\ncat '%1/how'\ngrep -qx done '%1/how'\n").arg(at)));
+        QVERIFY(QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto keep = [&](const char *how, QString *said) {
+            write(at + QStringLiteral("/how"), QString::fromLatin1(how));
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_CMDLINE"), at + QStringLiteral("/cmdline"));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_RUN"), at + QStringLiteral("/run"));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_BRINGBACK"), program);
+            p.setProcessEnvironment(env);
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(adminInSource().first(), {QStringLiteral("restore-keep"), QStringLiteral("7")});
+            p.waitForFinished(30000);
+            *said = QString::fromUtf8(p.readAll());
+            return p.exitCode();
+        };
+        QString said;
+        QCOMPARE(keep("failed files-missing\n", &said), 2);
+        QVERIFY2(said.contains(QStringLiteral("start-up files are missing or damaged")), qPrintable(said));
+        QCOMPARE(keep("failed another-restore-point\n", &said), 2);
+        // What it did isn't known: never said to have changed nothing.
+        for (const char *how : {"failed it-said-no\n", "failed asked-something-else\n", "", "done\nand more\n"})
+            QVERIFY2(keep(how, &said) == 3, how);
+        QVERIFY(!QFile::exists(at + QStringLiteral("/run/kept")));
+        QCOMPARE(keep("done\n", &said), 0);
+        QVERIFY2(said.endsWith(QStringLiteral("\nsplit-rock-kept=7\n")), qPrintable(said));
+        // Never twice, and never by the other way.
+        QCOMPARE(keep("done\n", &said), 2);
+        QVERIFY(said.contains(QStringLiteral("waits for a restart")));
+        QVERIFY(!QFile::exists(at + QStringLiteral("/wrong")));
     }
 
     void keepingIsOnePressAndARestart()

@@ -368,7 +368,7 @@ HelperPage {
     StepTile {
         visible: card.stage === "cutoff"
         title: card.goBack || card.returns ? "What to do" : "What putting it right does"
-        steps: card.returns ? ["Save anything you have open, then press Restart now.", "The computer starts from the restore point taken just before that update. If it doesn't, pick that one in the startup menu.", "Open Restore points, press Keep this, and restart once more.", "Come back here and update again."]
+        steps: card.returns ? ["Save anything you have open, then press Restart now.", "The computer starts from the restore point taken just before that update. If it doesn't, pick that one in the startup menu, under Restore points.", "Open Restore points, press Keep this, and restart once more.", "Come back here and update again."]
              : card.goBack ? ["Open Restore points and pick the one from before that update.", "Restart into it, look around, then keep it.", "Come back here and update again."]
                            : ["Clears the lock the stopped update left behind. It needs your password.", "Looks at what is still waiting.", "Then Update finishes the rest."]
     }

@@ -2240,6 +2240,9 @@ question only when it is there word for word and names the restore point the
 computer was started from. A question it doesn't know is never guessed at: the
 tool is ended before it has changed anything, and the card offers to open it.
 After that the card asks for a restart, and doesn't offer to keep it twice.
+On inputOS the same job runs inputOS's own `restore-point-bring-back` in place
+of that, which also holds the start-up menu to this restore point until all of
+it is in place and ends the cut-off update that led there.
 
 Why: a person who has just gone back has had a bad update already. Four
 questions in a terminal, and a password prompt that names a transient unit, read
