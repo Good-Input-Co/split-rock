@@ -220,10 +220,22 @@ bool Backup::endedBehind()
     return true;
 }
 
-// Closes the drives this card opened, so they can be unplugged any time.
+// Closes the drives this card opened, so they can be unplugged any time. A disk
+// inside the computer stays open: nobody unplugs it, and the daily run can't open
+// it again without an administrator.
 void Backup::letGo()
 {
+    const auto inside = [this](const QString &device) {
+        for (const QJsonValue &value : std::as_const(m_drives)) {
+            const QJsonObject drive = value.toObject();
+            if (text(drive, "device") == device)
+                return !drive.value(QStringLiteral("outside")).toBool(true);
+        }
+        return false;
+    };
     for (const QString &device : std::exchange(m_opened, {})) {
+        if (inside(device))
+            continue;
         if (!m_program.isEmpty())
             QProcess::startDetached(m_program.first(), m_program.mid(1) + QStringList{QStringLiteral("close"), device});
     }

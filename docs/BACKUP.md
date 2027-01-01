@@ -60,7 +60,8 @@ still hold the window until they end.
 `split-rock-backup.timer`, one of the person's own systemd timers, looks every
 ten minutes. When 20 hours have passed since the last backup and the drive is
 in, it backs up. A drive that is in but not open is opened for it and let go of
-again after, so it can be unplugged. It waits while a battery is under 30%.
+again after, so it can be unplugged. A disk inside the computer stays
+open instead: the daily run can't open it again without an administrator. It waits while a battery is under 30%.
 
 A backup cut short by the drive coming out is tried again when the drive is
 back. One that needs the person, such as a full drive, is tried once a day.

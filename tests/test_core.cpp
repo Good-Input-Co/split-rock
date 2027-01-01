@@ -1745,6 +1745,10 @@ private Q_SLOTS:
         QCOMPARE(said(QStringLiteral("unplugged"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
         QCOMPARE(said(QStringLiteral("failed"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
         QCOMPARE(said(QStringLiteral("failed"), 2), QStringLiteral("1 2 days since the last one. The last try stopped partway."));
+        // A disk inside the computer waits for a person to open it.
+        QCOMPARE(said(QStringLiteral("closed"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("closed"), 2),
+                 QStringLiteral("1 2 days since the last one. Open Samsung T7 in Files and it catches up by itself."));
         QCOMPARE(said({}, 0, true), QStringLiteral("2 Part of it is damaged. Your files on this computer are fine."));
         // Before the first has finished, from the day it was set up, and a
         // drive without a name.
