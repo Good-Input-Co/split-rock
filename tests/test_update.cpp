@@ -595,6 +595,31 @@ private Q_SLOTS:
         QVERIFY(update.arrived().isEmpty());
     }
 
+    // pacman ends well when a last step fails. Without start-up files a restart
+    // may not come back, so the card doesn't ask for one.
+    void anUpdateWithoutStartFilesSaysNotToRestart()
+    {
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setAdmin(adminStandIn(QStringLiteral("echo 'upgrading linux...'; echo '==> ERROR: Image generation FAILED'; "
+                                                    "echo 'error: command failed to execute correctly'; echo split-rock-pre=5; echo split-rock-post=6")));
+        update.setAppsScript(QStringLiteral("echo Updating apps"));
+        update.setAfterScript(QStringLiteral("printf '@@ kernel\\nrestart\\n@@ settings\\n@@ failed\\n@@ end\\n'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QVERIFY(update.result().why.contains(QStringLiteral("Don't restart yet")));
+        QCOMPARE(update.result().pre, 5);
+        // Another step's failure does no harm, and is no news here.
+        QVERIFY(!SystemUpdate::startFilesFailed(QStringLiteral("==> WARNING: Possibly missing firmware\nerror: command failed to execute correctly\n")));
+        QVERIFY(!SystemUpdate::startFilesFailed(QStringLiteral("==> ERROR: something\n")));
+        QVERIFY(!SystemUpdate::startFilesFailed(QStringLiteral("==> ERROR: Hook 'old' cannot be found\n==> WARNING: errors were encountered during the build. The image may not be complete.\n"
+                                                               "error: command failed to execute correctly\n")));
+    }
+
     // An app goes by the name and icon its launcher gives.
     void anAppsRowCarriesItsLaunchersIcon()
     {

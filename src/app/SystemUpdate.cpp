@@ -1073,6 +1073,16 @@ QString SystemUpdate::whyFailed(const QString &output, int exitCode)
     return Chore::whyFailed(output, exitCode, QStringLiteral("The update"));
 }
 
+bool SystemUpdate::startFilesFailed(const QString &output)
+{
+    // pacman ends well even when a last step fails. Other steps fail without
+    // harm, so only the start-up files count: an image that wasn't made, or no room.
+    static const QRegularExpression step(QStringLiteral("^error: command failed to execute correctly"), QRegularExpression::MultilineOption);
+    static const QRegularExpression files(QStringLiteral("^==> ERROR: .*generation FAILED|(initramfs|vmlinuz|/boot|/efi).*No space left on device"),
+                                          QRegularExpression::MultilineOption);
+    return step.match(output).hasMatch() && files.match(output).hasMatch();
+}
+
 void SystemUpdate::readAfter(const QString &output, Result &result)
 {
     QString section;
@@ -1431,6 +1441,14 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
         m_result.ok = false;
         m_result.why = whyFailed(output, exitCode);
         qInfo().noquote() << QStringLiteral("%1: the update failed, exit code %2").arg(productName()).arg(exitCode);
+        finish(output);
+        return;
+    }
+    if (startFilesFailed(output)) {
+        m_result.ok = false;
+        m_result.why = QStringLiteral("The updates are in, but the files this computer starts from couldn't be made. "
+                                      "Don't restart yet. Make room on the start-up drive (/boot), then run "
+                                      "\"sudo mkinitcpio -P\", or go back to the restore point from before the update.");
         finish(output);
         return;
     }
