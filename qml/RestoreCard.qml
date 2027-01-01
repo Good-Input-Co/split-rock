@@ -28,6 +28,8 @@ HelperPage {
         switch (card.stage) {
         case "looking": return "Looking at restore points"
         case "nothing": return card.job.configured ? "No restore points yet" : "This computer doesn't take restore points"
+        case "unreadable": return "Restore points can't be read right now"
+        case "returns": return "A restart goes back to before the update"
         case "denied": return "Seeing them needs your password"
         case "chosen": return (card.job.steps.length > 0 || card.job.keepTool !== "" ? "Going back to " : "Restore point from ")
                               + card.chosen.when.replace(/^(Today|Yesterday)/, w => w.toLowerCase())
@@ -45,10 +47,15 @@ HelperPage {
         case "looking": return "Each is how the system was just before a change."
         case "nothing": return card.job.note !== "" ? card.job.note : card.stopped ? "One is taken before each update and install, when they work." : card.job.configured ? "One is taken before each update and install."
                                                    : "This computer isn't set up to take them."
+        case "unreadable": return "The program that lists them doesn't work. That doesn't mean there are none."
+        case "returns": return "The last update was cut off and left part of the system half changed. Your files are safe."
         case "denied": return card.job.notShown !== "" ? card.job.notShown : "It only reads the list; nothing changes."
         case "chosen": return (card.job.note !== "" ? card.job.note + " " : "") + card.chosen.what + "."
                               + (card.job.homeSeparate ? " Your own files stay as they are now." : "")
-        case "booted": return card.job.keepFailed ? card.job.note : (card.job.note !== "" ? card.job.note : "Nothing is kept yet.") + " Restarting normally comes back to how it was."
+        case "booted": return card.job.returns > 0 ? (card.job.note !== "" ? card.job.note + " " : "")
+                                  + (card.job.returns === card.job.bootedFrom ? "It's how the system was just before the update that was cut off. The computer starts here until you keep it."
+                                                                             : "Nothing is kept yet. A restart goes to number " + card.job.returns + ", from just before the update that was cut off.")
+                              : card.job.keepFailed ? card.job.note : (card.job.note !== "" ? card.job.note : "Nothing is kept yet.") + " Restarting normally comes back to how it was."
         case "keeping": return "It asks for your password, then takes a minute or so. Leave the computer on."
         case "kept": return (card.job.note !== "" ? card.job.note + " " : "") + "Restart to finish. The system as it was stays in the list as a restore point, in case you want it back."
         case "confirmClear": return "The newest " + card.kept + " stay, so you can still go back to before the last change. "
@@ -70,9 +77,11 @@ HelperPage {
         const keep = { name: card.stage === "booted" && card.limineKeeps && !card.job.keepFailed ? "restoreKeep" : "restoreKeepTool",
                        text: card.stage === "booted" && !card.job.keepFailed ? "Keep this" : "Open " + card.keepName, main: true }
         switch (card.stage) {
+        case "unreadable": return [{ name: "restoreAgain", text: "Try again", main: true }, close]
+        case "returns": return [restart].concat(card.points.length > 0 ? [{ name: "restoreAll", text: "See them all" }] : [], [close])
         case "denied": return [{ name: "restoreShow", text: "Show them", main: true }, close]
         case "chosen": return card.job.steps.length > 0 ? [restart, back] : card.job.keepTool !== "" ? [keep, back] : [back, close]
-        case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: "Restart normally", restarts: true }, close])
+        case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat(card.job.returns > 0 ? [] : [{ name: "restoreNormally", text: "Restart normally", restarts: true }], [close])
         case "kept": return [restart, { name: "restoreClose", text: "Later" }]
         case "confirmClear":
         case "confirmDelete": return [{ name: "restoreConfirmDelete", text: card.stage === "confirmClear" ? "Clear them" : "Delete it", main: true },
@@ -82,6 +91,8 @@ HelperPage {
     }
     onActed: name => {
         switch (name) {
+        case "restoreAgain": return card.job.check()
+        case "restoreAll": return card.job.showAll()
         case "restoreShow": return card.job.checkAsAdmin()
         case "restoreRestart":
         case "restoreNormally": return card.job.restart()
@@ -98,8 +109,8 @@ HelperPage {
     // Each a photograph on the line, with the newest at its end.
     picture: RestorePicture {
         clock: card.clock
-        points: card.stage === "looking" || card.stage === "denied" ? [] : card.points.map(point => ({ number: point.number, date: Qt.formatDate(point.date, "MMM d") }))
-        picked: card.stage === "chosen" || card.stage === "confirmDelete" ? card.chosen.number : ["booted", "keeping", "kept"].includes(card.stage) ? card.job.bootedFrom : -1
+        points: card.stage === "looking" || card.stage === "denied" || card.stage === "unreadable" ? [] : card.points.map(point => ({ number: point.number, date: Qt.formatDate(point.date, "MMM d") }))
+        picked: card.stage === "chosen" || card.stage === "confirmDelete" ? card.chosen.number : card.stage === "returns" ? card.job.returns : ["booted", "keeping", "kept"].includes(card.stage) ? card.job.bootedFrom : -1
         onPointPicked: number => {
             if (card.stage === "ready" || card.stage === "chosen")
                 card.job.choose(number)
@@ -191,6 +202,20 @@ HelperPage {
                                        : "To keep it, restart normally, then put back number " + card.job.bootedFrom + " with Btrfs Assistant. Install an app can add it."
     }
 
+    StepTile {
+        visible: card.stage === "returns"
+        title: "What to do"
+        steps: ["Save anything you have open, then press Restart now.",
+                "The computer starts from the restore point taken just before the update, number " + card.job.returns + ". If it doesn't, pick that one in the startup menu.",
+                "Open Restore points, press Keep this, and restart once more.", "Open Update and update again."]
+    }
+    StepTile {
+        visible: card.stage === "unreadable"
+        title: "What to do"
+        steps: ["Restart the computer, then open Restore points again."].concat(card.job.menu !== ""
+                ? ["If they still can't be read, the startup menu lists them too: restart, and pick the one from before things went wrong."]
+                : ["If they still can't be read, Health check says what else is wrong."])
+    }
     StepTile {
         visible: card.stage === "nothing" && card.job.configured && !card.stopped
         title: "When there is one"

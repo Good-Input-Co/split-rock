@@ -103,7 +103,7 @@ echo "@@ halfway"
     for d in /var/lib/pacman/local/*/; do [ ! -d "$d" ] || [ -f "$d/desc" ] || basename "$d"; done
     awk 'NR == 1 && $2 == "restore" { print "inputOS" }' /var/lib/inputos/cut-off-update 2>/dev/null
 }
-echo "@@ shuffle"
+@RETURNS@echo "@@ shuffle"
 pacman -Q shuffle-plasma 2>/dev/null
 for d in "${XDG_DATA_HOME:-$HOME/.local/share}" /usr/share; do
     [ -e "$d/plasma/plasmoids/co.goodinput.shuffle.bottomsurface" ] && echo "shuffle $d"
@@ -150,7 +150,8 @@ QString lookScript()
 {
     return QString(LookScript)
         .replace(QStringLiteral("@LAUNCHERS@"), launcherNamesScript())
-        .replace(QStringLiteral("@GRAPH@"), GraphScript);
+        .replace(QStringLiteral("@GRAPH@"), GraphScript)
+        .replace(QStringLiteral("@RETURNS@"), Chore::returnsScript());
 }
 
 QString quickLookOf(QString script)
@@ -558,6 +559,7 @@ QVariantMap SystemUpdate::Plan::toMap() const
             {QStringLiteral("blockers"), blockers},
             {QStringLiteral("cutOff"), cutOff},
             {QStringLiteral("halfway"), halfway},
+            {QStringLiteral("returns"), returns},
             {QStringLiteral("inside"), inside},
             {QStringLiteral("held"), heldMap(*this)},
             {QStringLiteral("lastUpdate"), lastUpdate},
@@ -822,22 +824,30 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
     plan.cutOff = !plan.inside && sections.value(QStringLiteral("busy")).contains(QStringLiteral("stuck"));
     // Going back is the only way to finish one that left a package half
     // changed; with no restore points, the rest can still update.
-    plan.halfway = !plan.inside && !sections.value(QStringLiteral("halfway")).isEmpty();
-    if (plan.halfway && plan.snapshots)
+    plan.returns = sections.value(QStringLiteral("returns")).value(0).toInt();
+    const bool checking = sections.value(QStringLiteral("busy")).contains(QStringLiteral("checking"));
+    plan.halfway = !plan.inside && !checking && !sections.value(QStringLiteral("halfway")).isEmpty();
+    if (plan.halfway && (plan.snapshots || plan.returns > 0))
         plan.cutOff = true;
     else if (plan.halfway)
         plan.warnings.append(QStringLiteral("An earlier update was cut off and left part of the system half changed. "
                                             "Health check says what to ask."));
-    if (plan.inside)
+    if (plan.inside && plan.returns > 0)
+        plan.blockers.append(QStringLiteral("An update was cut off, so this computer started from the restore point taken just before "
+                                            "it, and updates wait. Keep it from Restore points, restart, then update again."));
+    else if (plan.inside)
         plan.blockers.append(QStringLiteral("This computer was started from a restore point, so updates wait. Keep it from Restore "
                                             "points, or restart as usual, then update."));
+    else if (plan.halfway && plan.returns > 0)
+        plan.blockers.append(QStringLiteral("An update was cut off and left part of the system half changed. Restart to go back to "
+                                            "the restore point taken just before it, keep that one, then update again."));
     else if (plan.halfway && plan.snapshots)
         plan.blockers.append(QStringLiteral("An update was cut off and left part of the system half changed. Go back to the "
                                             "restore point from before that update, then update again."));
     else if (plan.cutOff)
         plan.blockers.append(QStringLiteral("An update or install was cut off, so nothing can install until it's put right. "
                                             "Open Update to do that."));
-    else if (sections.value(QStringLiteral("busy")).contains(QStringLiteral("checking")))
+    else if (checking)
         plan.blockers.append(QStringLiteral("inputOS is checking what the last update left when it was cut off. "
                                             "Try again in a few minutes."));
     else if (!sections.value(QStringLiteral("busy")).isEmpty())

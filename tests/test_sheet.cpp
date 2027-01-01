@@ -1274,6 +1274,53 @@ private Q_SLOTS:
         settle();
         shoot(full, QStringLiteral("23j-restore-kept"));
         restore->close();
+
+        // snapper itself broken: that is said, and never that there are none.
+        const QString broken = QStringLiteral("printf '@@ snapper\\nyes\\n@@ list\\nsnapper: error while loading shared libraries\\n"
+                                              "@@ menu\\nlimine\\n%1@@ end\\n'");
+        restore->setLookScript(broken.arg(QString()));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("unreadable"));
+        QVERIFY(shown("restoreAgain"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23k-restore-unreadable"));
+        restore->close();
+        // After a power cut on inputOS: a restart goes back by itself.
+        restore->setLookScript(broken.arg(QStringLiteral("@@ returns\\n8\\n")));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("returns"));
+        QVERIFY(shown("restoreRestart") && !shown("restoreAll"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23l-restore-returns"));
+        restore->close();
+        // The list still reads: it is a press away.
+        restore->setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/chores/restore-look.txt'; printf '@@ returns\\n8\\n@@ end\\n'"));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QTRY_VERIFY(shown("restoreAll"));
+        QVERIFY(tap("restoreAll"));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("ready"));
+        restore->close();
+        // And in it, nothing says a restart comes back to how it was.
+        restore->setLookScript(QStringLiteral("printf '@@ snapper\\n@@ list\\n@@ menu\\nlimine\\n@@ root\\nsubvol=/@snapshots/8/snapshot\\n"
+                                              "@@ inside\\n8\\n@@ returns\\n8\\n@@ tools\\nlimine-snapper-restore\\n@@ end\\n'"));
+        QVERIFY(h.openChore(QStringLiteral("restore")));
+        QTRY_COMPARE(restore->stage(), QStringLiteral("booted"));
+        QVERIFY(shown("restoreKeep") && !shown("restoreNormally"));
+        settle();
+        shoot(full, QStringLiteral("23m-restore-booted-after-cut"));
+        restore->close();
+        // Update says the same.
+        update->setLookScript(QStringLiteral("printf '@@ system\\n@@ snapshots\\nyes\\n@@ halfway\\nboost-libs-1.92.0-1\\n@@ returns\\n8\\n"
+                                             "@@ community\\n@@ apps\\n@@ news\\n@@ end\\n'"));
+        QVERIFY(h.openChore(QStringLiteral("update")));
+        QTRY_COMPARE(update->stage(), QStringLiteral("cutoff"));
+        QVERIFY(shown("restartButton") && !shown("updateCutOff"));
+        settle();
+        QVERIFY(overflowing(full).isEmpty());
+        shoot(full, QStringLiteral("23n-update-returns"));
+        update->close();
     }
 
     void theUpdateCardSaysAChangeCarriesOn()

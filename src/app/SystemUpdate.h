@@ -95,6 +95,9 @@ public:
         // It left a package half changed: pacman refuses to update or
         // reinstall that one, so only a restore point puts it right.
         bool halfway = false;
+        // inputOS starts this restore point, from before the cut-off update,
+        // at every start until it is kept; 0 where nothing does.
+        int returns = 0;
         // The day the last whole update began, in words; empty when not known.
         QString lastUpdate;
         // Started from a restore point to look around: an update would change

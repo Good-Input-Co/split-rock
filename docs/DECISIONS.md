@@ -2248,3 +2248,26 @@ as one more thing gone wrong.
 Rejected: putting it back ourselves, which would be a second program that has to
 know the start-up menu's layout and every kernel in it; and feeding the answers
 in blind, which could say yes to a question that changed.
+
+## Restore points that can't be read are never called none
+
+An update cut off half way can leave snapper itself unable to start. Restore
+points then says they can't be read right now and points to the startup menu,
+and Health check says the same. "No restore points yet" is only said when
+snapper answered with a list that has none.
+
+Where the system sends the next start to the restore point from before a
+cut-off update by itself, as inputOS does (`/var/lib/inputos/update-open`),
+Update, Health check and Restore points all say to restart, with the button for
+it, then to keep that restore point and update again. None of that needs
+snapper. It is said only once the update is known to be cut off: not while a
+package manager is at work, and not while inputOS still looks over what the cut
+left. Started from that restore point, nothing says that a restart comes back
+to how it was, because every start goes there until it is kept.
+
+Why: a person was sent to Restore points to pick one, and told there were none,
+while the one they needed was there and a restart away.
+
+Rejected: reading the restore points' own folders without snapper, which are
+closed to the person; and promising the start with no other way, so the steps
+also name the startup menu.

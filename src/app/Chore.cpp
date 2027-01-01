@@ -476,6 +476,26 @@ QString Chore::size(qint64 kb)
     return QStringLiteral("%1 KB").arg(std::max<qint64>(kb, 0));
 }
 
+QString Chore::returnsScript()
+{
+    return QStringLiteral(R"SH(echo "@@ returns"
+# inputOS keeps an update open until all of it is on the drive (update-guard).
+# One that was cut off sends every start to the restore point from before it,
+# until that one is kept. Nothing is said while an update runs, or while
+# inputOS still looks over what the cut left.
+if [ -r /var/lib/inputos/update-open ] && ! pgrep -x 'pacman|paru|yay|pamac' >/dev/null 2>&1; then
+    cut=
+    case "$(awk 'NR == 1 { print $2 }' /var/lib/inputos/cut-off-update 2>/dev/null)" in
+        restore) cut=yes ;;
+        checking) ;;
+        *) for d in /var/lib/pacman/local/*/; do [ ! -d "$d" ] || [ -f "$d/desc" ] || cut=yes; done ;;
+    esac
+    grep -q 'subvol=[^ ]*/[0-9][0-9]*/snapshot' /proc/cmdline 2>/dev/null && cut=yes
+    [ -z "$cut" ] || sed -n 's/.*"pre": *\([1-9][0-9]*\)[,}].*/\1/p' /var/lib/inputos/update-open 2>/dev/null | head -n 1
+fi
+)SH");
+}
+
 QMap<QString, QStringList> Chore::sections(const QString &output)
 {
     QMap<QString, QStringList> found;

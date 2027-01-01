@@ -49,7 +49,7 @@ echo "@@ inside"
 echo "@@ kept"
 # Kept already, and only waiting for the restart.
 cat /run/split-rock-points/kept 2>/dev/null
-echo "@@ home"
+@RETURNS@echo "@@ home"
 findmnt -no OPTIONS /home 2>/dev/null
 echo "@@ limits"
 grep -E '^(NUMBER_CLEANUP|NUMBER_LIMIT|NUMBER_LIMIT_IMPORTANT)=' /etc/snapper/configs/root 2>/dev/null
@@ -119,7 +119,7 @@ QVariantMap RestorePoints::Point::toMap() const
 
 RestorePoints::RestorePoints(QObject *parent)
     : Chore(parent)
-    , m_lookScript(LookScript)
+    , m_lookScript(QString(LookScript).replace(QStringLiteral("@RETURNS@"), returnsScript()))
     , m_freeScript(FreeScript)
 {
 }
@@ -256,6 +256,10 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
     if (list.contains(QLatin1String("No permissions"), Qt::CaseInsensitive)
         || list.contains(QLatin1String("permission denied"), Qt::CaseInsensitive))
         look.denied = true;
+    else if (look.configured && !QJsonDocument::fromJson(list.toUtf8()).isObject())
+        // snapper always answers with a list, even of none: anything else is
+        // one that couldn't start or broke down, as after a cut-off update.
+        look.unreadable = true;
     else
         look.points = readList(list);
     const QStringList menu = found.value(QStringLiteral("menu"));
@@ -289,6 +293,7 @@ RestorePoints::Look RestorePoints::readLook(const QString &output)
         m.hasMatch())
         look.bootedFrom = m.captured(1).toInt();
     look.inside = !found.value(QStringLiteral("inside")).isEmpty();
+    look.returns = found.value(QStringLiteral("returns")).value(0).toInt();
     look.keptNow = look.inside && look.bootedFrom > 0
         && found.value(QStringLiteral("kept")).value(0).toInt() == look.bootedFrom;
     return look;
@@ -364,6 +369,7 @@ void RestorePoints::check()
         // Cut short, the look knows nothing of the list: never none.
         if (!sections(output).contains(QStringLiteral("end"))) {
             m_look.denied = true;
+            m_look.unreadable = false;
             m_look.listFree = false;
             m_look.points.clear();
             m_notShown = QStringLiteral("The computer was too busy to read the list. Nothing changed.");
@@ -403,6 +409,7 @@ void RestorePoints::listAsAdmin()
                 : QStringLiteral("The list couldn't be read just now. Nothing changed.");
         } else {
             m_look.denied = listed.denied;
+            m_look.unreadable = listed.unreadable;
             m_look.points = listed.points;
         }
         settle();
@@ -411,16 +418,31 @@ void RestorePoints::listAsAdmin()
 
 void RestorePoints::settle()
 {
-    qInfo().noquote() << QStringLiteral("%1: %2 restore points").arg(productName()).arg(m_look.points.size());
+    if (m_look.unreadable)
+        qWarning().noquote() << QStringLiteral("%1: the restore points couldn't be read").arg(productName());
+    else
+        qInfo().noquote() << QStringLiteral("%1: %2 restore points").arg(productName()).arg(m_look.points.size());
     setPoints(m_look.stopped && !m_look.inside ? QStringLiteral("failed") : QString());
     if (m_look.inside && m_look.bootedFrom > 0)
         setStage(m_look.keptNow ? QStringLiteral("kept") : QStringLiteral("booted"));
+    else if (m_look.returns > 0)
+        setStage(QStringLiteral("returns"));
+    else if (m_look.unreadable)
+        setStage(QStringLiteral("unreadable"));
     else if (m_look.denied)
         setStage(QStringLiteral("denied"));
     else if (m_look.points.isEmpty())
         setStage(QStringLiteral("nothing"));
     else
         setStage(QStringLiteral("ready"));
+    Q_EMIT changed();
+}
+
+void RestorePoints::showAll()
+{
+    if (stage() != QLatin1String("returns") || m_look.points.isEmpty())
+        return;
+    setStage(QStringLiteral("ready"));
     Q_EMIT changed();
 }
 

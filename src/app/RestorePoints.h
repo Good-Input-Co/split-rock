@@ -21,7 +21,9 @@ namespace splitrock {
 // (docs/DECISIONS.md, Upkeep has cards of its own).
 //
 // Its stages: looking, ready, nothing, denied (listing them needs the
-// password), chosen, booted, keeping, kept (it waits for a restart), confirmClear and confirmDelete (asking before a
+// password), unreadable (snapper itself doesn't work, which is not that there
+// are none), returns (an update was cut off, and the next start goes to the
+// one from before it by itself), chosen, booted, keeping, kept (it waits for a restart), confirmClear and confirmDelete (asking before a
 // delete, which can't be undone) and deleting.
 class RestorePoints : public Chore
 {
@@ -38,6 +40,9 @@ class RestorePoints : public Chore
     Q_PROPERTY(QString keepTool READ keepTool NOTIFY changed)
     // The restore point the computer runs on now, or -1.
     Q_PROPERTY(int bootedFrom READ bootedFrom NOTIFY changed)
+    // The one every start goes to since an update was cut off, until it is
+    // kept; 0 where none does.
+    Q_PROPERTY(int returns READ returns NOTIFY changed)
     Q_PROPERTY(bool configured READ configured NOTIFY changed)
     // The person's own files are kept apart from the system's, so going back
     // leaves them as they are.
@@ -78,10 +83,13 @@ public:
         // The last one couldn't be taken, or the next can't be.
         bool stopped = false;
         bool denied = false;
+        // snapper couldn't say which there are.
+        bool unreadable = false;
         QList<Point> points;
         QString menu;
         QString keepTool;
         int bootedFrom = -1;
+        int returns = 0;
         // Only looking around in it: a restart comes back to how it was.
         bool inside = false;
         // Kept for good, and only waiting for the restart.
@@ -104,6 +112,7 @@ public:
     QString menu() const { return m_look.menu; }
     QString keepTool() const { return m_look.keepTool; }
     int bootedFrom() const { return m_look.bootedFrom; }
+    int returns() const { return m_look.returns; }
     bool configured() const { return m_look.configured; }
     bool homeSeparate() const { return m_look.homeSeparate; }
     QString newest() const;
@@ -123,6 +132,8 @@ public:
     Q_INVOKABLE void check();
     // Lists them through the password prompt, where the person may not.
     Q_INVOKABLE void checkAsAdmin();
+    // The whole list, from returns.
+    Q_INVOKABLE void showAll();
     Q_INVOKABLE void choose(int number);
     Q_INVOKABLE void back();
     // Deleting, always asked first: Clear older ones from the list, or the

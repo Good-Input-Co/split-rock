@@ -26,7 +26,9 @@ HelperPage {
     readonly property var held: card.plan.held || ({})
     readonly property bool holding: card.reading && !!card.held.heading
     // Cut off with a package half changed: only a restore point finishes it.
-    readonly property bool goBack: card.stage === "cutoff" && card.plan.halfway === true && card.plan.snapshots === true
+    // The next start goes back by itself (inputOS).
+    readonly property bool returns: card.stage === "cutoff" && card.plan.halfway === true && card.plan.returns > 0
+    readonly property bool goBack: !card.returns && card.stage === "cutoff" && card.plan.halfway === true && card.plan.snapshots === true
     readonly property bool heldDone: card.stage === "done" && (card.result.heldBack || 0) > 0
     // The wait ended but the update goes on in the register: said calmly.
     readonly property bool carrying: card.stage === "failed" && card.job.carryingOn
@@ -81,10 +83,12 @@ HelperPage {
         case "nothing": return card.plan.community > 0
                                ? "Nothing else needs doing. " + card.plan.community + (card.plan.community === 1 ? " app from the AUR has an update" : " apps from the AUR have updates") + ", which " + productName + " leaves to you."
                                : "Nothing needs doing."
-        case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
+        case "cutoff": return card.returns ? "It stopped while part of the system was half changed. Your files are safe. A restart goes back to just before that update, then you can update again."
+                              : card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
                               : card.job.cutOffNote !== "" ? card.job.cutOffNote
                               : "It stopped before it finished, so nothing can install. Put it right, then update again."
-        case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
+        case "inside": return card.plan.returns > 0 ? "The last update was cut off, so this computer started from the restore point taken just before it. Keep it, restart, then update again."
+                              : "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
         case "clearing": return "Clearing what it left behind."
         case "updating": return "You can keep working. The computer stays awake until it's done."
         case "done": return card.result.restart ? "The new parts start with the computer. Until then, some devices and apps may not work." : card.result.installed === 1 ? "1 package was updated."
@@ -122,7 +126,8 @@ HelperPage {
         case "rechecking":
         case "clearing":
         case "updating": return []
-        case "cutoff": return [{ name: "updateCutOff", text: card.goBack ? "Restore points" : "Put it right", main: true }, later]
+        case "cutoff": return card.returns ? [{ name: "restartButton", text: "Restart now", main: true, restarts: true }, later]
+            : [{ name: "updateCutOff", text: card.goBack ? "Restore points" : "Put it right", main: true }, later]
         case "inside": return [{ name: "updateInside", text: "Restore points", main: true }, later]
         case "confirming": return [{ name: "updateAnyway", text: "Update anyway", main: true }, later]
         case "unfetched": return [{ name: "updateAgain", text: "Try again", main: true }, close]
@@ -362,8 +367,9 @@ HelperPage {
     }
     StepTile {
         visible: card.stage === "cutoff"
-        title: card.goBack ? "What to do" : "What putting it right does"
-        steps: card.goBack ? ["Open Restore points and pick the one from before that update.", "Restart into it, look around, then keep it.", "Come back here and update again."]
+        title: card.goBack || card.returns ? "What to do" : "What putting it right does"
+        steps: card.returns ? ["Save anything you have open, then press Restart now.", "The computer starts from the restore point taken just before that update. If it doesn't, pick that one in the startup menu.", "Open Restore points, press Keep this, and restart once more.", "Come back here and update again."]
+             : card.goBack ? ["Open Restore points and pick the one from before that update.", "Restart into it, look around, then keep it.", "Come back here and update again."]
                            : ["Clears the lock the stopped update left behind. It needs your password.", "Looks at what is still waiting.", "Then Update finishes the rest."]
     }
     // It didn't finish: the lines that say why, in the system's own words.

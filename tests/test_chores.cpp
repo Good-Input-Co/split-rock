@@ -2163,6 +2163,17 @@ private Q_SLOTS:
 
         // Listing needs the password where the person may not.
         QCOMPARE(RestorePoints::readLook(QStringLiteral("@@ snapper\nyes\n@@ list\nNo permissions.\n@@ end\n")).denied, true);
+        // A snapper that can't start, or says anything but its list, is not
+        // one with no restore points.
+        const auto said = [](const char *list) {
+            return RestorePoints::readLook(QStringLiteral("@@ snapper\nyes\n@@ list\n%1\n@@ end\n").arg(QLatin1String(list)));
+        };
+        QVERIFY(said("snapper: error while loading shared libraries: libboost_thread.so.1.92.0: cannot open shared object file: "
+                     "No such file or directory").unreadable);
+        QVERIFY(said("").unreadable);
+        QVERIFY(!said("{\"root\": []}").unreadable && !said("No permissions.").unreadable);
+        // None set up here at all: that is none.
+        QVERIFY(!RestorePoints::readLook(QStringLiteral("@@ snapper\n@@ list\n@@ end\n")).unreadable);
     }
 
     void goingBackSaysWhereToTap()
@@ -4677,6 +4688,22 @@ private Q_SLOTS:
         QVERIFY(cut != half.cend());
         QCOMPARE(cut->action, QStringLiteral("restore"));
         QCOMPARE(HealthCheck::tile(*cut), QStringLiteral("An update was cut off"));
+        // On inputOS a restart goes back by itself, and the row restarts.
+        stuck.replace(QStringLiteral("@@ downloads\n"), QStringLiteral("@@ returns\n8\n@@ downloads\n"));
+        for (const HealthCheck::Item &i : HealthCheck::readLook(stuck, Now)) {
+            if (i.id == QLatin1String("packages")) {
+                QCOMPARE(i.action, QStringLiteral("restart"));
+                QCOMPARE(HealthCheck::tile(i), QStringLiteral("An update was cut off"));
+            }
+        }
+        // snapper that can't start is no list of none, and nothing good.
+        for (const HealthCheck::Item &i :
+             HealthCheck::readLook(QStringLiteral("@@ snapper\nyes\n@@ points\nunreadable\n@@ end\n"), Now)) {
+            if (i.id == QLatin1String("restore")) {
+                QCOMPARE(i.state, QStringLiteral("warn"));
+                QCOMPARE(HealthCheck::tile(i), QStringLiteral("Restore points can't be read"));
+            }
+        }
         // Nothing found, nothing said.
         for (const HealthCheck::Item &i : HealthCheck::readLook(fixture(QStringLiteral("health-look.txt")), Now))
             QVERIFY(i.id != QLatin1String("restart") && i.id != QLatin1String("packages") && i.id != QLatin1String("downloads"));

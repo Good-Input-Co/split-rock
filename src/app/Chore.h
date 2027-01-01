@@ -143,6 +143,10 @@ public:
     // An output read as "@@ name" sections, each the lines under it with the
     // blank ones left out.
     static QMap<QString, QStringList> sections(const QString &output);
+    // The lines of a look that say, under "@@ returns", which restore point
+    // every start goes to by itself since an update was cut off; nothing
+    // where none does. inputOS only.
+    static QString returnsScript();
 
 Q_SIGNALS:
     void changed();

@@ -230,7 +230,7 @@ private Q_SLOTS:
         // Made by hand, with no list of files: whole all the same.
         QVERIFY(file(QStringLiteral("local/gimp-3-1/desc")));
         QVERIFY(file(QStringLiteral("local/vlc-3-1/desc")) && file(QStringLiteral("local/vlc-3-1/mtree")));
-        QString lines = SystemUpdate::fullLook().section(QStringLiteral("echo \"@@ halfway\""), 1).section(QStringLiteral("echo \"@@ shuffle\""), 0, 0);
+        QString lines = SystemUpdate::fullLook().section(QStringLiteral("echo \"@@ halfway\""), 1).section(QStringLiteral("echo \"@@ returns\""), 0, 0);
         lines.replace(QStringLiteral("/var/lib/pacman/local"), dir.filePath(QStringLiteral("local")));
         lines.replace(QStringLiteral("/var/lib/inputos/cut-off-update"), dir.filePath(QStringLiteral("note")));
         const auto halfway = [&lines] {
@@ -245,6 +245,69 @@ private Q_SLOTS:
         QCOMPARE(halfway().size(), 1);
         QVERIFY(file(QStringLiteral("note"), "1798144241 restore\n"));
         QCOMPARE(halfway().constLast(), QStringLiteral("inputOS"));
+    }
+
+    // On inputOS a start after a cut goes back by itself: the advice is a
+    // restart, and only once the update was really cut off.
+    void aRestartGoesBackByItself()
+    {
+        const QString look = QStringLiteral("@@ system\n@@ snapshots\n@@ inside\n%1@@ busy\n%2@@ halfway\ninputOS\n@@ returns\n8\n"
+                                            "@@ community\n@@ apps\n@@ news\n@@ end\n");
+        SystemUpdate::Plan plan = SystemUpdate::readLook(look.arg(QString(), QString()), Now);
+        QVERIFY(plan.cutOff && plan.halfway);
+        QCOMPARE(plan.returns, 8);
+        QCOMPARE(plan.toMap().value(QStringLiteral("returns")).toInt(), 8);
+        QVERIFY(plan.blockers.join(QLatin1Char(' ')).contains(QStringLiteral("Restart to go back")));
+        // inputOS still looking it over: nothing to restart for yet.
+        plan = SystemUpdate::readLook(look.arg(QString(), QStringLiteral("checking\n")), Now);
+        QVERIFY(!plan.cutOff && plan.blockers.first().contains(QStringLiteral("few minutes")));
+        // Started from it: kept first, and nothing says to restart as usual.
+        plan = SystemUpdate::readLook(look.arg(QStringLiteral("8\n"), QString()), Now);
+        QVERIFY(plan.inside && !plan.cutOff);
+        QVERIFY(plan.blockers.first().contains(QStringLiteral("Keep it")) && !plan.blockers.first().contains(QStringLiteral("as usual")));
+
+        // The lines themselves.
+        QTemporaryDir dir;
+        const auto file = [&dir](const QString &name, const QByteArray &text) {
+            QFile f(dir.filePath(name));
+            return QDir().mkpath(QFileInfo(f).path()) && f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+        };
+        QString lines = Chore::returnsScript();
+        for (const char *path : {"/var/lib/pacman/local", "/var/lib/inputos", "/proc/cmdline", "pgrep"})
+            lines.replace(QLatin1String(path), dir.filePath(QString::fromLatin1(path).section(QLatin1Char('/'), -1)));
+        QVERIFY(file(QStringLiteral("pgrep"), "#!/bin/sh\n[ -e \"$0.works\" ]\n"));
+        QVERIFY(QFile::setPermissions(dir.filePath(QStringLiteral("pgrep")), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto returns = [&lines] {
+            QProcess sh;
+            sh.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), lines});
+            sh.waitForFinished();
+            return QString::fromUtf8(sh.readAll()).trimmed().remove(QStringLiteral("@@ returns")).trimmed();
+        };
+        QVERIFY(file(QStringLiteral("cmdline"), "root=UUID=a rootflags=subvol=/@ quiet\n"));
+        QVERIFY(file(QStringLiteral("inputos/cut-off-update"), "1798812864 restore\n"));
+        QVERIFY(file(QStringLiteral("local/vlc-3-1/desc"), "x"));
+        // No update kept open: nothing goes back by itself.
+        QCOMPARE(returns(), QString());
+        QVERIFY(file(QStringLiteral("inputos/update-open"),
+                     "{\"pre\": 8, \"entry\": \"inputOS.Restore-points.2027.inputOS\", \"opened\": 1798812742, \"refused\": 0}\n"));
+        QCOMPARE(returns(), QStringLiteral("8"));
+        // An update at work, or a check not done, says nothing.
+        QVERIFY(file(QStringLiteral("pgrep.works"), "x"));
+        QCOMPARE(returns(), QString());
+        QVERIFY(QFile::remove(dir.filePath(QStringLiteral("pgrep.works"))));
+        QVERIFY(file(QStringLiteral("local/boost-libs-1.92-1/mtree"), "x"));
+        QVERIFY(file(QStringLiteral("inputos/cut-off-update"), "1798812864 checking\n"));
+        QCOMPARE(returns(), QString());
+        // No word from inputOS, and a package left half unpacked.
+        QVERIFY(QFile::remove(dir.filePath(QStringLiteral("inputos/cut-off-update"))));
+        QCOMPARE(returns(), QStringLiteral("8"));
+        // All of it whole: the update is open because it only just ended.
+        QVERIFY(QFile::remove(dir.filePath(QStringLiteral("local/boost-libs-1.92-1/mtree"))));
+        QVERIFY(QDir(dir.path()).rmdir(QStringLiteral("local/boost-libs-1.92-1")));
+        QCOMPARE(returns(), QString());
+        // Started from the restore point already.
+        QVERIFY(file(QStringLiteral("cmdline"), "root=UUID=a rootflags=subvol=/@snapshots/8/snapshot quiet\n"));
+        QCOMPARE(returns(), QStringLiteral("8"));
     }
 
     // Looking around in a restore point: the lock came with it, and an update

@@ -92,7 +92,12 @@ for kept in /run/split-rock-points/no-restore-point /var/lib/split-rock/no-resto
 done
 [ -d /.snapshots ] || echo gone
 echo "@@ points"
-command -v snapper >/dev/null 2>&1 && snapper -c root --jsonout list 2>/dev/null
+if command -v snapper >/dev/null 2>&1; then
+    # One that can't even start, as with a library an update left half
+    # changed, says nothing about which there are.
+    snapper -c root --jsonout list 2>/dev/null
+    [ $? -lt 126 ] || echo unreadable
+fi
 echo "@@ pacnew"
 find /etc -name '*.pacnew' 2>/dev/null
 echo "@@ crashes"
@@ -166,7 +171,7 @@ echo "@@ halfway"
     for d in /var/lib/pacman/local/*/; do [ ! -d "$d" ] || [ -f "$d/desc" ] || basename "$d"; done
     awk 'NR == 1 && $2 == "restore" { print "inputOS" }' /var/lib/inputos/cut-off-update 2>/dev/null
 }
-echo "@@ downloads"
+@RETURNS@echo "@@ downloads"
 d=$(xdg-user-dir DOWNLOAD 2>/dev/null)
 { [ -z "$d" ] || [ "$d" = "$HOME" ]; } && d="$HOME/Downloads"
 [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -type f -ctime +90 -atime +90 -printf '%s\n' 2>/dev/null
@@ -475,6 +480,8 @@ QString HealthCheck::tile(const Item &item)
     if (item.id == QLatin1String("restore"))
         return item.action == QLatin1String("ask") ? QStringLiteral("No restore points are being taken")
             : item.actionLabel == QLatin1String("Repair them") ? QStringLiteral("Restore points have stopped")
+            : item.actionLabel == QLatin1String("What to do") ? QStringLiteral("Restore points can't be read")
+            : item.actionLabel == QLatin1String("Restore points") ? QStringLiteral("Running from a restore point")
                                                    : QStringLiteral("The newest restore point is old");
     if (item.id == QLatin1String("settings"))
         return QStringLiteral("New settings files wait beside yours");
@@ -498,7 +505,7 @@ HealthCheck::HealthCheck(QObject *parent)
     : Chore(parent)
     , m_checked(QSettings(Organization, Settings).value(QStringLiteral("health/checked")).toDateTime())
     , m_lastAttention(QSettings(Organization, Settings).value(QStringLiteral("health/attention"), -1).toInt())
-    , m_lookScript(LookScript)
+    , m_lookScript(defaultLookScript())
     , m_coreSettings(coreSettings())
 {
     for (const QVariant &item : QSettings(Organization, Settings).value(QStringLiteral("health/items")).toList())
@@ -637,6 +644,8 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
     // Looking around in a restore point: some of what is off here is only
     // how it is laid over, and its lock came with it.
     const QString inside = found.value(QStringLiteral("inside")).value(0);
+    // The restore point every start goes to since an update was cut off.
+    const int returns = found.value(QStringLiteral("returns")).value(0).toInt();
 
     // Services, by the names a person knows them by; the question keeps
     // each unit's own name for whoever answers it.
@@ -770,7 +779,12 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
     // Restore points.
     {
-        if (!inside.isEmpty()) {
+        if (!inside.isEmpty() && returns > 0) {
+            items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
+                          QStringLiteral("An update was cut off, so the computer started from restore point %1. Keep it, restart, then "
+                                         "update again.").arg(inside),
+                          QStringLiteral("restore"), QStringLiteral("Restore points"), {}});
+        } else if (!inside.isEmpty()) {
             items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
                           QStringLiteral("You're running restore point %1. Changes to the system are gone after a restart unless "
                                          "you keep it.").arg(inside),
@@ -796,6 +810,10 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
                                   : QStringLiteral("The place they are kept is gone, so none can be taken"))
                               + QStringLiteral(". Updates and installs stop before changing anything until one can be."),
                           QStringLiteral("restore"), QStringLiteral("Repair them"), {}});
+        } else if (found.value(QStringLiteral("points")).contains(QStringLiteral("unreadable"))) {
+            items.append({QStringLiteral("restore"), QStringLiteral("Restore points"), QStringLiteral("warn"),
+                          QStringLiteral("They can't be read right now, because the program that lists them doesn't work."),
+                          QStringLiteral("restore"), QStringLiteral("What to do"), {}});
         } else {
             const QList<RestorePoints::Point> points
                 = RestorePoints::readList(found.value(QStringLiteral("points")).join(QLatin1Char('\n')));
@@ -924,7 +942,13 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
     // The package manager's own list of what is installed.
     {
-        if (inside.isEmpty() && !found.value(QStringLiteral("halfway")).isEmpty() && found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
+        if (inside.isEmpty() && returns > 0) {
+            items.append({QStringLiteral("packages"), QStringLiteral("Installing"), QStringLiteral("bad"),
+                          QStringLiteral("An update was cut off and left part of the system half changed. Your files are safe. Save "
+                                         "what you have open and restart: the computer starts from the restore point taken just "
+                                         "before it. Keep that one, then update again."),
+                          QStringLiteral("restart"), QStringLiteral("Restart"), {}});
+        } else if (inside.isEmpty() && !found.value(QStringLiteral("halfway")).isEmpty() && found.value(QStringLiteral("snapper")).contains(QStringLiteral("yes"))) {
             items.append({QStringLiteral("packages"), QStringLiteral("Installing"), QStringLiteral("bad"),
                           QStringLiteral("An update was cut off and left part of the system half changed. Your files are safe. Go back "
                                          "to the restore point from before that update, then update again."),
@@ -1034,7 +1058,7 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
 
 QString HealthCheck::defaultLookScript()
 {
-    return LookScript;
+    return QString(LookScript).replace(QStringLiteral("@RETURNS@"), returnsScript());
 }
 
 bool HealthCheck::lookFinished(const QString &output)
