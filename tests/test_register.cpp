@@ -251,6 +251,7 @@ private Q_SLOTS:
         QCOMPARE(title("restore-delete", {QStringLiteral("12"), QStringLiteral("14")}), QStringLiteral("Delete 2 restore points: 12 and 14"));
         QCOMPARE(title("restore-undo", {QStringLiteral("12"), QStringLiteral("13")}),
                  QStringLiteral("Put back what changed between restore points 12 and 13"));
+        QCOMPARE(title("restore-keep", {QStringLiteral("12")}), QStringLiteral("Keep restore point 12"));
         QCOMPARE(title("start-service", {QStringLiteral("cups.service")}), QStringLiteral("Start cups.service again"));
         const QString commit(64, QLatin1Char('a'));
         QCOMPARE(title("flatpak-back", {QStringLiteral("org.mozilla.firefox"), commit}),
@@ -269,6 +270,7 @@ private Q_SLOTS:
                  {"restore-delete", {QStringLiteral("0")}},
                  {"restore-delete", {QStringLiteral("12 and all your files")}},
                  {"restore-undo", {QStringLiteral("13"), QStringLiteral("12")}},
+                 {"restore-keep", {QStringLiteral("12"), QStringLiteral("13")}},
                  {"start-service", {QStringLiteral("-x.service")}},
                  {"start-service", {QStringLiteral("Your bank")}},
                  {"flatpak-back", {QStringLiteral("org.mozilla.firefox"), QStringLiteral("abc")}},
@@ -1457,12 +1459,13 @@ private Q_SLOTS:
                    + logins.toUtf8() + "\" inode=1\n");
         protector.readAudit();
         QCOMPARE(alerted.size(), 8);
-        // Keep lets that program read that kind of file from now on.
+        // Keep closes it, but an interpreter runs whatever it is handed, so
+        // it is never allowed: nothing is written down for it.
         int code = -1;
         protector.run(QStringLiteral("protector-keep"), {alert.value(QStringLiteral("id")).toString()}, 1000,
                       [](const QString &) {}, [&code](int c) { code = c; });
         QCOMPARE(code, 0);
-        QVERIFY(read(options.folder + QStringLiteral("/settings.json")).contains("python3.12"));
+        QVERIFY(!read(options.folder + QStringLiteral("/settings.json")).contains("python3.12"));
         // The SSH tools reading a key: nothing; anything else: said.
         append(options.auditLog, event(14, QStringLiteral("/usr/bin/ssh"), home + QStringLiteral("/.ssh/id_ed25519")));
         append(options.auditLog, event(15, QStringLiteral("/usr/bin/curl"), home + QStringLiteral("/.ssh/id_ed25519")));
@@ -1810,6 +1813,107 @@ private Q_SLOTS:
         QVERIFY(allowedReader(QStringLiteral("keys"), QStringLiteral("/usr/bin/ssh"), {}));
         QVERIFY(allowedReader(QStringLiteral("keys"), QStringLiteral("/usr/bin/dolphin"), {}));
         QVERIFY(!allowedReader(QStringLiteral("keyring"), QStringLiteral("/usr/bin/python3"), {}));
+        // A program in a home is never allowed by its path alone, even kept.
+        const QString homeEngine = QStringLiteral("/people/a/.local/share/output-browser-gecko/firefox/output-browser-gecko");
+        QVERIFY(!allowedReader(QStringLiteral("browser"), homeEngine, {homeEngine}));
+    }
+
+    // Output Browser's engine reading its own profile is not a theft; any
+    // other program, or its engine reading another browser's, still is.
+    void outputReadingItsOwnProfileIsQuiet()
+    {
+        // Somewhere no one else can write the folders on the way: the home,
+        // or root's, as a build box may lend a home that is another
+        // account's folder.
+        std::unique_ptr<QTemporaryDir> held;
+        for (const QString &place : {QDir::homePath(), QStringLiteral("/root"), QDir::tempPath()}) {
+            auto tried = std::make_unique<QTemporaryDir>(place + QStringLiteral("/.split-rock-test-XXXXXX"));
+            if (!tried->isValid())
+                continue;
+            QFile::setPermissions(tried->path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+            const QString probe = tried->path() + QStringLiteral("/probe");
+            QFile file(probe);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.close();
+                QFile::setPermissions(probe, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+                if (onlyItsOwnerWrites(QFileInfo(probe).canonicalFilePath(), ::getuid())) {
+                    held = std::move(tried);
+                    break;
+                }
+            }
+        }
+        if (!held)
+            QSKIP("No folder here that only its owner can write, all the way up.");
+        QTemporaryDir &dir = *held;
+        const QString base = QFileInfo(dir.path()).canonicalFilePath();
+        const QString kit = base + QStringLiteral("/.local/share/output-browser-gecko");
+        const QString other = base + QStringLiteral("/.local/share/output-browser-zz");
+        for (const QString &d : {kit + QStringLiteral("/firefox"), kit + QStringLiteral("/profile"),
+                                 other + QStringLiteral("/firefox"), other + QStringLiteral("/profile"),
+                                 base + QStringLiteral("/.mozilla/firefox/p")})
+            QVERIFY(QDir().mkpath(d));
+        const QString engine = kit + QStringLiteral("/firefox/output-browser-gecko");
+        const QString own = kit + QStringLiteral("/profile/cookies.sqlite");
+        const QString mozilla = base + QStringLiteral("/.mozilla/firefox/p/cookies.sqlite");
+        const QString otherEngine = other + QStringLiteral("/firefox/output-browser-gecko");
+        for (const QString &f : {engine, own, mozilla, otherEngine, other + QStringLiteral("/profile/cookies.sqlite")}) {
+            QFile file(f);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        const auto ownerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner;
+        QFile::setPermissions(engine, ownerOnly);
+        QFile::setPermissions(otherEngine, ownerOnly);
+        for (const QString &d : {base, base + QStringLiteral("/.local"), base + QStringLiteral("/.local/share"), kit,
+                                 kit + QStringLiteral("/firefox")})
+            QFile::setPermissions(d, ownerOnly);
+        const auto inodeOf = [](const QString &f) {
+            struct stat st {};
+            return ::stat(QFile::encodeName(f).constData(), &st) == 0 ? QString::number(quint64(st.st_ino)) : QString();
+        };
+        QVERIFY(onlyItsOwnerWrites(engine, ::getuid()));
+        QVERIFY(!onlyItsOwnerWrites(engine, ::getuid() + 1));
+        QVERIFY(ownKitRead(engine, own, inodeOf(own)));
+        // Output's installer gives its engine a second name beside it.
+        QCOMPARE(::link(QFile::encodeName(engine).constData(), QFile::encodeName(kit + QStringLiteral("/firefox/output-browser")).constData()), 0);
+        QVERIFY(onlyItsOwnerWrites(engine, ::getuid()));
+        QVERIFY(ownKitRead(engine, own, inodeOf(own)));
+        QVERIFY(!ownKitRead(engine, mozilla, inodeOf(mozilla)));
+        // The file there now must be the one the kernel saw opened.
+        QVERIFY(!ownKitRead(engine, own, QString()));
+        QVERIFY(!ownKitRead(engine, own, inodeOf(mozilla)));
+        QVERIFY(!ownKitRead(kit + QStringLiteral("/firefox/firefox"), own, inodeOf(own)));
+        QVERIFY(!ownKitRead(kit + QStringLiteral("/profile/../firefox/output-browser-gecko"), own, inodeOf(own)));
+        // Any other folder that starts like Output's is anyone's.
+        QVERIFY(!ownKitRead(otherEngine, other + QStringLiteral("/profile/cookies.sqlite"), inodeOf(other + QStringLiteral("/profile/cookies.sqlite"))));
+        // Another browser's file, reached through a link, a second name or a
+        // linked folder inside Output's folder, is still that browser's.
+        QVERIFY(QFile::link(mozilla, kit + QStringLiteral("/profile/linked.sqlite")));
+        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/profile/linked.sqlite"), inodeOf(kit + QStringLiteral("/profile/linked.sqlite"))));
+        // Opened through the link, then the link swapped for a plain file
+        // before Protector looks: the kernel saw the other browser's file.
+        const QString seen = inodeOf(kit + QStringLiteral("/profile/linked.sqlite"));
+        QVERIFY(QFile::remove(kit + QStringLiteral("/profile/linked.sqlite")));
+        {
+            QFile swapped(kit + QStringLiteral("/profile/linked.sqlite"));
+            QVERIFY(swapped.open(QIODevice::WriteOnly));
+        }
+        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/profile/linked.sqlite"), seen));
+        QCOMPARE(::link(QFile::encodeName(mozilla).constData(), QFile::encodeName(kit + QStringLiteral("/profile/hard.sqlite")).constData()), 0);
+        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/profile/hard.sqlite"), inodeOf(kit + QStringLiteral("/profile/hard.sqlite"))));
+        QVERIFY(QFile::link(base + QStringLiteral("/.mozilla/firefox/p"), kit + QStringLiteral("/p")));
+        QVERIFY(!ownKitRead(engine, kit + QStringLiteral("/p/cookies.sqlite"), inodeOf(kit + QStringLiteral("/p/cookies.sqlite"))));
+        // An engine others may write, or in a folder others may write, could
+        // be anyone's program.
+        QFile::setPermissions(engine, ownerOnly | QFileDevice::WriteOther);
+        QVERIFY(!ownKitRead(engine, own, inodeOf(own)));
+        QFile::setPermissions(engine, ownerOnly);
+        QFile::setPermissions(kit + QStringLiteral("/firefox"), ownerOnly | QFileDevice::WriteGroup);
+        QVERIFY(!ownKitRead(engine, own, inodeOf(own)));
+        QFile::setPermissions(kit + QStringLiteral("/firefox"), ownerOnly);
+        // A link in the engine's place is not the engine.
+        QVERIFY(QFile::remove(engine));
+        QVERIFY(QFile::link(otherEngine, engine));
+        QVERIFY(!ownKitRead(engine, own, inodeOf(own)));
     }
 
     // System tightening ships inactive. inputOS turns it on the first time;

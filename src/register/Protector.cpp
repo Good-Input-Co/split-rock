@@ -1192,15 +1192,25 @@ void Protector::readAudit()
         const QString family = familyOf(read.path);
         if (allowedReader(family, read.exe, allowed.value(family).toVariant().toStringList()))
             continue;
-        const QString said = family + QLatin1Char('|') + read.exe;
-        if (m_said.value(said) == QDate::currentDate())
+        if (family == QLatin1String("browser") && ownKitRead(read.exe, read.path, read.inode))
             continue;
-        m_said.insert(said, QDate::currentDate());
         int owner = -1;
         for (const Home &home : people) {
             if (read.path.startsWith(home.home + QLatin1Char('/')))
                 owner = int(home.uid);
         }
+        // A program that isn't installed, allowed with Keep: only by the
+        // person it was allowed for, reading their own files, and only while
+        // no one else can change it.
+        if (!installedProgram(read.exe) && owner == int(read.uid)
+            && allowed.value(family).toArray().contains(QStringLiteral("%1:%2").arg(read.uid).arg(read.exe))
+            && onlyItsOwnerWrites(read.exe, read.uid))
+            continue;
+        const QString said = family + QLatin1Char('|') + read.exe;
+        if (m_said.value(said) == QDate::currentDate())
+            continue;
+        m_said.insert(said, QDate::currentDate());
+        const bool installed = installedProgram(read.exe);
         const QString program = QFileInfo(read.exe).fileName();
         raise(QJsonObject{
             {QStringLiteral("rule"), QStringLiteral("secrets")},
@@ -1208,13 +1218,18 @@ void Protector::readAudit()
             {QStringLiteral("level"), QStringLiteral("island")},
             {QStringLiteral("family"), family},
             {QStringLiteral("program"), read.exe},
+            {QStringLiteral("uid"), int(read.uid)},
             {QStringLiteral("path"), read.path},
             {QStringLiteral("title"), QStringLiteral("%1 read %2").arg(program, familyWords(family))},
             {QStringLiteral("body"),
              QStringLiteral("%1 (%2) opened %3, which only the program they belong to should read. Programs that steal "
                             "passwords do exactly this. If you don't know why it did, get help before signing in to "
-                            "anything.")
-                 .arg(program, read.exe, QFileInfo(read.path).fileName())},
+                            "anything.%4")
+                 .arg(program, read.exe, read.path,
+                      installed ? QString()
+                                : QStringLiteral(" It runs from a folder of yours, not from the system, so if you allow "
+                                                 "it, it may read only your own files, and only while no one else can "
+                                                 "change it."))},
             {QStringLiteral("actions"), actions({"keep", "open"})}});
     }
 }
@@ -1384,7 +1399,17 @@ void Protector::run(const QString &job, const QStringList &arguments, uint uid, 
                 QJsonObject allowed = m_settings.value(QStringLiteral("allowed")).toObject();
                 const QString family = alert.value(QStringLiteral("family")).toString();
                 QJsonArray programs = allowed.value(family).toArray();
-                programs.append(alert.value(QStringLiteral("program")));
+                const QString program = alert.value(QStringLiteral("program")).toString();
+                // A program in a home folder anything there could replace:
+                // allowed only for the account that ran it, and only if no
+                // one else can change it now (checked again at every read).
+                if (installedProgram(program)) {
+                    programs.append(program);
+                } else if (alert.contains(QStringLiteral("uid"))) {
+                    const uint reader = uint(alert.value(QStringLiteral("uid")).toInt());
+                    if (onlyItsOwnerWrites(program, reader))
+                        programs.append(QStringLiteral("%1:%2").arg(reader).arg(program));
+                }
                 allowed.insert(family, programs);
                 m_settings.insert(QStringLiteral("allowed"), allowed);
             }

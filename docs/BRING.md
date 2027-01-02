@@ -125,11 +125,19 @@ while the old system is still there. It names only what is on that drive:
 - games and their saves
 - mail kept on that computer
 - virtual machines
+- rules made by hand for the whole computer
 - programs' own settings
 - the files of anyone whose folder the person can't read
 - what was in a folder that doesn't come, such as Contacts
 
 A save on a USB drive keeps this list and shows it when the save is brought in.
+
+Rules made by hand are files in `/etc`'s folders for udev, modprobe, modules-load,
+sysctl and systemd that no package of the old system lists. One example is the file that
+lets a keyboard's set-up page reach the keyboard. pacman's and dpkg's lists are read.
+Under another package system, every file found is named. They're named and never copied,
+because they run as the administrator, and one written for another system can stop a
+device here.
 
 The installer gets the things to ask about in `offers`, not in `items`, because a save
 isn't locked on the USB drive. It shows `offers` and `stays` before anything is erased.

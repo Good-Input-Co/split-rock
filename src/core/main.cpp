@@ -22,7 +22,8 @@
 // --drive     a folder on the drive to watch (default: the home folder)
 // --every     minutes between looks at the drive (default: 30)
 // --updates-every
-//             hours between looks for updates (default: 6); it also looks a
+//             hours between looks for updates (default: 3); it also looks after
+//             the computer slept, when Check for updates looked, and a
 //             little after pacman's log or a Flatpak installation stops
 //             changing, so a finished update is seen at once
 // --downloads the folder where a Windows installer would arrive
@@ -281,12 +282,17 @@ public:
 
     void look()
     {
-        if (m_busy)
+        if (m_busy) {
+            // Asked while looking, such as by an update that just ended: what
+            // this look finds can be old already.
+            m_again = true;
             return;
+        }
         const QString checker = QStandardPaths::findExecutable(QStringLiteral("checkupdates"));
         if (checker.isEmpty())
             return; // Not an Arch computer: Core has nothing to say about updates.
         m_busy = true;
+        m_tried = QDateTime::currentDateTimeUtc();
         m_begun();
         m_look = UpdatesLook();
         m_look.at = QDateTime::currentDateTimeUtc();
@@ -310,6 +316,11 @@ public:
                     finish();
                 });
         });
+    }
+
+    bool due(bool asleep, int hours) const
+    {
+        return updatesDue(m_tried, m_checked, asleep, QDateTime::currentDateTimeUtc(), hours);
     }
 
 private:
@@ -345,9 +356,15 @@ private:
                 m_look.lastUpdate = lastFullUpdate(QString::fromUtf8(log.readAll()));
         }
         m_busy = false;
+        m_checked = m_look.known;
         m_seen(m_look);
+        if (std::exchange(m_again, false))
+            look();
     }
 
+    bool m_again = false;
+    bool m_checked = false;
+    QDateTime m_tried;
     std::function<void()> m_begun;
     std::function<void(const UpdatesLook &)> m_seen;
     UpdatesLook m_look;
@@ -639,7 +656,7 @@ int main(int argc, char **argv)
                                          QStringLiteral("minutes"), QStringLiteral("30"));
     const QCommandLineOption updatesOption(QStringLiteral("updates-every"),
                                            QStringLiteral("Hours between looks for updates."), QStringLiteral("hours"),
-                                           QStringLiteral("6"));
+                                           QStringLiteral("3"));
     const QCommandLineOption downloadsOption(QStringLiteral("downloads"),
                                              QStringLiteral("Where a Windows installer would arrive."), QStringLiteral("dir"));
     const QCommandLineOption desktopOption(QStringLiteral("desktop"),
@@ -839,16 +856,30 @@ int main(int argc, char **argv)
     every.start();
 
     // Updates: a first look once the network has had time to come up, then on
-    // the schedule, and again a little after an update ends.
+    // the schedule by the clock on the wall, since a timer stands still while
+    // the computer sleeps, and again a little after an update ends. Asking
+    // every few minutes costs nothing until a look is due.
     UpdatesLooker updates([&desk] { desk.beginLook(QStringLiteral("updates")); }, [&desk](const UpdatesLook &look) { desk.seeUpdates(look); });
     const auto lookForUpdates = [&desk, &updates] {
         if (desk.watchesUpdates())
             updates.look();
     };
-    QTimer::singleShot(std::chrono::minutes(2), &desk, lookForUpdates);
+    QObject::connect(&desk, &Core::updatesWanted, &desk, lookForUpdates);
+    QTimer::singleShot(std::chrono::seconds(30), &desk, lookForUpdates);
     QTimer updatesEvery;
-    updatesEvery.setInterval(std::chrono::hours(qMax(1, parser.value(updatesOption).toInt())));
-    QObject::connect(&updatesEvery, &QTimer::timeout, &desk, lookForUpdates);
+    updatesEvery.setInterval(std::chrono::minutes(5));
+    QDateTime asked = QDateTime::currentDateTimeUtc();
+    bool slept = false;
+    const int updatesHours = parser.value(updatesOption).toInt();
+    QObject::connect(&updatesEvery, &QTimer::timeout, &desk, [&updates, &asked, &slept, lookForUpdates, updatesHours] {
+        // Far more time went by than the timer counted: the computer slept.
+        const QDateTime before = std::exchange(asked, QDateTime::currentDateTimeUtc());
+        slept = slept || before.secsTo(asked) > 15 * 60;
+        if (!updates.due(slept, updatesHours))
+            return;
+        slept = false;
+        lookForUpdates();
+    });
     updatesEvery.start();
     // What changes when an update finishes: pacman's log, and the mark each
     // Flatpak installation, the system's and the person's own, sets on every

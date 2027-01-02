@@ -16,12 +16,12 @@ namespace splitrock {
 // Going back is the computer's own: its startup menu lists restore points
 // where it was set up to, and starting one leaves nothing changed until the
 // person keeps it. The card says where to tap and restarts; once the computer
-// runs on a restore point, it says so and hands keeping it to the computer's
-// own restore tool. Split Rock never rolls the system back itself
+// runs on a restore point, it says so, and Keep this has the computer's own
+// restore tool put it back for good. Split Rock never rolls the system back itself
 // (docs/DECISIONS.md, Upkeep has cards of its own).
 //
 // Its stages: looking, ready, nothing, denied (listing them needs the
-// password), chosen, booted, confirmClear and confirmDelete (asking before a
+// password), chosen, booted, keeping, kept (it waits for a restart), confirmClear and confirmDelete (asking before a
 // delete, which can't be undone) and deleting.
 class RestorePoints : public Chore
 {
@@ -60,6 +60,8 @@ class RestorePoints : public Chore
     Q_PROPERTY(int deletingCount READ deletingCount NOTIFY changed)
     // What the last delete did, or why it didn't, in words; empty otherwise.
     Q_PROPERTY(QString note READ note NOTIFY changed)
+    // Keep this was tried and didn't work: the computer's own tool is offered.
+    Q_PROPERTY(bool keepFailed READ keepFailed NOTIFY changed)
 
 public:
     struct Point {
@@ -82,6 +84,8 @@ public:
         int bootedFrom = -1;
         // Only looking around in it: a restart comes back to how it was.
         bool inside = false;
+        // Kept for good, and only waiting for the restart.
+        bool keptNow = false;
         bool homeSeparate = false;
         // snapper's number cleanup: on, and how many it keeps.
         bool cleanup = false;
@@ -111,6 +115,7 @@ public:
     int deletingCount() const { return int(m_deleting.size()); }
     int kept() const { return Kept; }
     QString note() const { return m_note; }
+    bool keepFailed() const { return m_keepFailed; }
 
     // The newest restore points Clear older ones always keeps.
     static constexpr int Kept = 3;
@@ -126,7 +131,10 @@ public:
     Q_INVOKABLE void askDelete();
     Q_INVOKABLE void confirmDelete();
     Q_INVOKABLE void cancelDelete();
-    // Opens the computer's own tool for keeping the restore point it runs on.
+    // Keeps the restore point the computer runs on, with Limine's tool: one
+    // password and no other question.
+    Q_INVOKABLE void keepThis();
+    // Opens the computer's own tool for it, where Keep this can't be used.
     Q_INVOKABLE void openKeepTool();
 
     static Look readLook(const QString &output);
@@ -152,6 +160,7 @@ private:
     Point m_chosen;
     QString m_notShown;
     QString m_note;
+    bool m_keepFailed = false;
     QList<int> m_deleting;
     QString m_changeId;
     QString m_lookScript;

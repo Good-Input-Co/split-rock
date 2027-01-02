@@ -55,6 +55,11 @@ UpdatesFact judge(const UpdatesLook &look, const QDateTime &waitingSince, const 
 // folder outlives a restart, which checkupdates' own in /tmp does not.
 QString updatesListsFolder();
 
+// Whether it is time to look again. tried is when the last look was asked for
+// and checked whether it got an answer: a failed one is tried again in
+// minutes, not hours. asleep says the computer has just slept.
+bool updatesDue(const QDateTime &tried, bool checked, bool asleep, const QDateTime &now, int hours);
+
 // The updates a checker listed, one to a line; blank lines don't count.
 int countLines(const QString &output);
 
