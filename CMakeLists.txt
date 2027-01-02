@@ -231,6 +231,7 @@ add_library(splitrock_core_watch STATIC
     src/core/Layouts.cpp
     src/core/Memory.cpp
     src/core/ProtectorWatch.cpp
+    src/core/NetworkFolder.cpp
     src/core/Storage.cpp
     src/core/Updates.cpp
     src/core/Windows.cpp
