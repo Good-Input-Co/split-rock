@@ -45,7 +45,8 @@ Q_SIGNALS:
     void down(const QString &problem);
 
 private:
-    void fail(const QString &why);
+    // `logged` stands for `why` in the log, where `why` can hold a question.
+    void fail(const QString &why, const QString &logged = {});
     void waitForHealth();
 
     QPointer<QProcess> m_process;
