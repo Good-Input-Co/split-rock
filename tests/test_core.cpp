@@ -11,6 +11,7 @@
 #include "core/Devices.h"
 #include "core/Health.h"
 #include "core/Layouts.h"
+#include "core/NetworkFolder.h"
 #include "core/Storage.h"
 #include "core/Updates.h"
 #include "core/Windows.h"
@@ -32,6 +33,8 @@
 #include <QTest>
 #include <QTimeZone>
 #include <QUuid>
+
+#include <unistd.h>
 
 using namespace splitrock::core;
 
@@ -1792,6 +1795,10 @@ private Q_SLOTS:
         QCOMPARE(said(QStringLiteral("unplugged"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
         QCOMPARE(said(QStringLiteral("failed"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
         QCOMPARE(said(QStringLiteral("failed"), 2), QStringLiteral("1 2 days since the last one. The last try stopped partway."));
+        // A disk inside the computer waits for a person to open it.
+        QCOMPARE(said(QStringLiteral("closed"), 1), QStringLiteral("0 Backed up yesterday, to Samsung T7."));
+        QCOMPARE(said(QStringLiteral("closed"), 2),
+                 QStringLiteral("1 2 days since the last one. Open Samsung T7 in Files and it catches up by itself."));
         QCOMPARE(said({}, 0, true), QStringLiteral("2 Part of it is damaged. Your files on this computer are fine."));
         // Before the first has finished, from the day it was set up, and a
         // drive without a name.
@@ -1804,6 +1811,26 @@ private Q_SLOTS:
         // More notices, sooner; fewer, later.
         QCOMPARE(backupLimits(100).ticker, 3);
         QCOMPARE(backupLimits(0).ticker, 14);
+    }
+
+    void aFolderOnTheNetworkIsToldWithoutTouchingIt()
+    {
+        QTemporaryDir dir;
+        const QString home = QFileInfo(dir.path()).canonicalFilePath();
+        QVERIFY(QDir(home).mkpath(QStringLiteral("Downloads/in")) && QDir(home).mkpath(QStringLiteral("my share/x")) && QDir(home).mkpath(QStringLiteral("vault")));
+        const auto link = [&home](const char *to, const char *name) { return ::symlink(to, QFile::encodeName(home + QLatin1Char('/') + QLatin1String(name)).constData()) == 0; };
+        QVERIFY(link("my share/x", "byLink") && link("../nowhere/./gone", "dead") && link("round", "round") && link("Downloads", "here") && link("byLink/deep", "twice"));
+        const QByteArray mounts = QStringLiteral("22 1 0:20 / / rw - ext4 /dev/sda1 rw\n"
+                                                 "40 22 0:40 / %1/my\\040share rw shared:3 - nfs4 nas:/all rw\n"
+                                                 "41 22 0:41 / %1/vault rw - fuse.gocryptfs %1/v rw\n"
+                                                 "42 22 0:42 / %1/cloud rw - fuse.rclone drive: rw\n"
+                                                 "43 22 0:43 / %1/auto rw - autofs systemd-1 rw\n").arg(home).toUtf8();
+        const auto away = [&](const char *name) { return onNetwork(home + QLatin1Char('/') + QLatin1String(name), mounts); };
+        for (const char *name : {"my share", "my share/x", "byLink", "twice", "cloud", "auto"})
+            QVERIFY2(away(name), name);
+        for (const char *name : {"Downloads", "Downloads/in", "here", "dead", "round", "vault", "my", "my shared"})
+            QVERIFY2(!away(name), name);
+        QVERIFY(!onNetwork(home));
     }
 
     void theBackupsNoteIsRead()

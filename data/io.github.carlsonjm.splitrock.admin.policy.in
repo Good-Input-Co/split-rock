@@ -145,7 +145,7 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">start-service</annotate>
   </action>
   <action id="io.github.carlsonjm.splitrock.admin.clear-lock">
-    <description>Clear the lock a cut-off update left</description>
+    <description>Put right an update that was cut off</description>
     <message>Your password is needed to put right an update that was cut off</message>
     <icon_name>io.github.carlsonjm.SplitRock</icon_name>
     <defaults>

@@ -53,6 +53,12 @@ HelperPage {
     shareWords: language.say(job.progressWords)
     shareEnd: language.say(job.leftWords)
 
+    // A backup's line, which names the drive last when there are more.
+    function foundLine(line) {
+        const at = line.lastIndexOf(" · On ")
+        return at < 0 ? language.say(line) : language.say(line.slice(0, at)) + " · " + qsTr("On %1").arg(line.slice(at + 6))
+    }
+
     heading: {
         switch (stage) {
         case "looking": return qsTr("Looking at your backup")
@@ -72,12 +78,12 @@ HelperPage {
         case "changing": return qsTr("Changing the password")
         case "ending": return qsTr("Stop backing up here?")
         case "stopping": return wipe ? qsTr("Deleting the backup") : qsTr("Stopping")
-        case "found": return qsTr("Your files are here")
+        case "found": return card.several ? qsTr("Pick a backup") : job.hasOwn ? qsTr("Another backup is here") : qsTr("Your files are here")
         case "open": return qsTr("Type its password")
         case "opening": return qsTr("Opening the backup")
         case "pick": return job.chosenSize !== "" ? qsTr("%1 to bring back").arg(language.say(job.chosenSize)) : qsTr("Pick what comes back")
         case "bringing": return qsTr("Bringing your files back")
-        case "back": return job.missing.length > 0 ? qsTr("Most of your files are back") : qsTr("Your files are back")
+        case "back": return job.missing.length > 0 || job.shut.length > 0 ? qsTr("Most of your files are back") : qsTr("Your files are back")
         case "undoing": return qsTr("Taking them out again")
         case "failed": return qsTr("That didn't work")
         }
@@ -104,11 +110,14 @@ HelperPage {
         case "change": return qsTr("The new one opens the backup from now on, and the old one doesn't.")
         case "ending": return qsTr("Nothing starts by itself again, even with %1 plugged in. Your files on this computer stay as they are.").arg(drive)
         case "stopping": return wipe ? qsTr("Leave %1 in until it's done.").arg(drive) : ""
-        case "found": return (job.replacing ? qsTr("%1 has a backup.") : qsTr("%1 has a backup with files in it. Bring them to this computer?")).arg(drive)
+        case "found": return card.several ? qsTr("%1 are here. Pick the one with your files, and bring them to this computer.").arg(job.backups.length)
+                                          : (job.replacing ? qsTr("%1 has a backup.") : qsTr("%1 has a backup with files in it. Bring them to this computer?")).arg(drive)
         case "open": return qsTr("The one you picked when you made the backup.")
         case "pick": return qsTr("From %1. Nothing you have here is replaced.").arg(language.say(job.dateWords))
         case "bringing": return qsTr("They're checked here before any of them takes its place.")
         case "back": return job.missing.length > 0 ? qsTr("Some of them couldn't be read from the drive. The rest are in place.")
+                          : job.shut.length > 0 ? (job.shut.length === 1 ? qsTr("A folder here can't be written to, so some stayed in the backup. The rest are in place.")
+                                                                          : qsTr("Some folders here can't be written to, so some stayed in the backup. The rest are in place."))
                           : job.newComputer ? qsTr("Where they were on your old computer.") : qsTr("Where they were. Nothing was replaced.")
         case "failed": return language.say(job.why)
         case "changing":
@@ -146,6 +155,8 @@ HelperPage {
         return []
     }
     readonly property bool any: job.drives.some(d => d.picked)
+    // More than one backup to get files back from.
+    readonly property bool several: stage === "found" && job.backups.length > 1
     onActed: name => {
         switch (name) {
         case "backupUse": return job.next()
@@ -360,7 +371,7 @@ HelperPage {
                 }
             }
         }
-        Aside { text: qsTr("Caches, the Trash and downloaded games stay out. They come back by themselves.") }
+        Aside { text: qsTr("Caches, the Trash and downloaded games stay out. They come back by themselves. Folders kept on another drive stay out too.") }
     }
     Facts {
         visible: card.stage === "none"
@@ -477,6 +488,17 @@ HelperPage {
         }
     }
     Tile {
+        visible: card.stage === "home" && card.job.backups.length > 0
+        title: qsTr("Also on %1").arg(card.drive)
+        TileRow {
+            objectName: "backupOthers"
+            icon: Icons.history; opens: true; raised: true
+            title: card.job.backups.length === 1 ? qsTr("Another backup") : qsTr("%1 more backups").arg(card.job.backups.length)
+            detail: card.job.backups.length === 1 ? language.say(card.job.foundName) + ". " + card.foundLine(card.job.foundDetail) : qsTr("Files can be got back from each, with its own password")
+            onClicked: card.job.showOthers()
+        }
+    }
+    Tile {
         visible: card.stage === "home"
         title: qsTr("Looking after it")
         gap: 8
@@ -583,8 +605,20 @@ HelperPage {
     // ------------------------------------------------ getting files back
     Tile {
         visible: card.stage === "found" || card.stage === "open"
-        title: qsTr("On %1").arg(card.drive)
-        TileRow { icon: Icons.drive; title: language.say(card.job.foundName); detail: language.say(card.job.foundDetail) }
+        title: card.several ? qsTr("Backups found") : qsTr("On %1").arg(card.drive)
+        TileRow { visible: !card.several; icon: Icons.drive; title: language.say(card.job.foundName); detail: card.foundLine(card.job.foundDetail) }
+        Repeater {
+            model: card.several ? card.job.backups.length : 0
+            TileRow {
+                required property int index
+                readonly property var one: card.job.backups[index] || ({})
+                objectName: "found-" + index
+                ticked: one.picked ? 2 : 0
+                title: language.say(one.title || "")
+                detail: card.foundLine(one.detail || "")
+                onClicked: card.job.pickBackup(one.backup)
+            }
+        }
         Item {
             visible: card.stage === "open"
             width: parent.width
@@ -679,6 +713,13 @@ HelperPage {
         Aside { text: qsTr("An older date may still have them whole.") }
     }
     Tile {
+        objectName: "backupShut"
+        visible: card.stage === "back" && card.job.shut.length > 0
+        title: card.job.shut.length === 1 ? qsTr("One folder here can't be written to") : qsTr("%1 folders here can't be written to").arg(card.job.shut.length)
+        Names { names: card.job.shut.map(name => language.say(name)) }
+        Aside { text: qsTr("What belongs there is safe in the backup. Change who can write to the folder, in its properties in Files, then bring it back again.") }
+    }
+    Tile {
         visible: card.stage === "back" || card.stage === "bringing"
         title: card.stage === "back" ? qsTr("Back in place") : qsTr("Coming back")
         Grid {
@@ -722,7 +763,7 @@ HelperPage {
         Aside { visible: card.job.beside.length > 20; text: card.job.beside.length === 21 ? qsTr("And 1 more, each beside its own file.") : qsTr("And %1 more, each beside its own file.").arg(card.job.beside.length - 20) }
     }
     Tile {
-        visible: card.stage === "back" && card.job.newComputer
+        visible: card.stage === "back" && card.job.newComputer && !card.job.hasOwn
         title: card.job.kept ? qsTr("Backup is on for this computer") : qsTr("Keep this backup going?")
         TileRow {
             objectName: "backupKeep"

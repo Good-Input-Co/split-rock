@@ -73,7 +73,7 @@ A look changes nothing and asks for no password.
 | `sound-on` | Turns off mute, and raises a quiet output to 40% | Sets the volume from before | No |
 | `sound-restart` | Restarts PipeWire and WirePlumber, which play the sound | Nothing to undo | No |
 | `sound-fresh` | Sets aside what WirePlumber remembers | Brings it back | No |
-| `wifi-reset` | Turns on Wi-Fi and networking, and restarts NetworkManager | Nothing to undo. Wi-Fi stays on | Yes |
+| `wifi-reset` | Turns on Wi-Fi and networking, and restarts NetworkManager. Not where NetworkManager is switched off and another service runs the network | Nothing to undo. Wi-Fi stays on | Yes |
 | `wifi-driver` | Unloads the Wi-Fi driver and loads it again | Nothing to undo | Yes |
 | `bluetooth-reset` | Turns on Bluetooth and restarts its service. Reloads its driver if the adapter is missing or silent | Nothing to undo. Bluetooth stays on | Yes |
 | `printing-restart` | Restarts the print service, and starts stopped printers again | Printed pages can't be undone | Yes |

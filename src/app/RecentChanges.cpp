@@ -3,6 +3,7 @@
 
 #include "app/Admin.h"
 #include "app/Product.h"
+#include "settings/StartFiles.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -1041,7 +1042,7 @@ RecentChanges::Look RecentChanges::readLook(const QString &output, const QList<C
     // the next start.
     {
         const QStringList kernel = found.value(QStringLiteral("kernel"));
-        if (kernel.size() >= 2 && kernel.at(1) == QLatin1String("missing")) {
+        if (kernel.size() >= 2 && kernel.at(1) == QLatin1String("missing") && !startFilesMissing()) {
             Item item;
             item.id = QStringLiteral("restart");
             item.day = today;

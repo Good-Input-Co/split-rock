@@ -18,6 +18,8 @@
 # has the words of its phrase. A phrase that isn't here is shown in English.
 
 [src/app/HealthCheck.cpp]
+Don't restart yet
+Start-up
 ~ today
 ~ yesterday
 ~ %1 days ago
@@ -516,6 +518,13 @@ Keeping it didn't finish. Limine's restore tool can try again, and says what is 
 ~ Plasma desktop
 
 [src/app/SystemUpdate.cpp]
+Put right an update that was cut off
+Putting right a cut-off update didn't finish
+Go back to the restore point taken just before, from the Restore points card
+The update isn't finished: a restore point couldn't be taken first. Open Restore points to put that right, then come back here. Don't restart before then.
+The update isn't finished yet. Check that this computer is online, then put it right once more. Don't restart before then.
+An earlier update was cut off before its last steps. This one takes them. Don't restart before it's done.
+An update was cut off before its last steps. Open Update to finish it, and don't restart before then.
 A new Linux kernel
 ~ Linux kernel
 Linux kernel (LTS)
@@ -1029,6 +1038,7 @@ Your password no longer opens it. <- Your password no longer opens it
 Change it in Backup, and it does again. <- Change it in Backup, and it does again
 It can't run. <- It can't run
 The last try stopped partway. <- The last try stopped partway
+Open %1 in Files and it catches up by itself
 Plug in %1 and it catches up by itself. <- Plug in %1 and it catches up by itself
 
 [src/app/PcCheck.cpp]
@@ -1333,7 +1343,7 @@ The new password is set. The old one doesn't open it any more.
 Last backed up %1 <- Last backed up %1, %2
 It never finished a backup
 There is no finished backup in it.
-So your apps look the way you had them
+Your home folder
 Go into a folder of their own where an app has some already
 Stopped. Nothing here has changed, and it carries on from there.
 They need %1, and this computer has %2 free. Untick something, or free up space.
@@ -1901,6 +1911,14 @@ Nothing looked wrong before or after, so only you can tell whether it helped.
 It's done, but the computer couldn't be looked at after, so only you can tell whether it helped.
 It's back as it was.
 It couldn't be put back.
+
+[src/settings/StartFiles.cpp]
+The updates are in, but the files this computer starts from couldn't be made.
+Don't restart yet.
+Make room on the start-up drive (/boot), then run "sudo mkinitcpio -P". <- Make room on the start-up drive (/boot), then
+Make room on the start-up drive (/boot), then install the kernel again. <- install the kernel again
+Restart once that ends without an error.
+Or go back to the restore point from before the update.
 
 [formats]
 d MMMM

@@ -96,6 +96,12 @@ class Backup : public Chore
     // whether it is another computer's.
     Q_PROPERTY(QString foundName READ foundName NOTIFY changed)
     Q_PROPERTY(QString foundDetail READ foundDetail NOTIFY changed)
+    // Every backup found, the newest first, to pick one from: title, detail,
+    // backup and picked.
+    Q_PROPERTY(QVariantList backups READ backups NOTIFY changed)
+    // This computer has a backup of its own, and that isn't what files are
+    // being brought back from.
+    Q_PROPERTY(bool hasOwn READ hasOwn NOTIFY changed)
     // How many times the password was wrong.
     Q_PROPERTY(int wrong READ wrong NOTIFY changed)
 
@@ -115,6 +121,9 @@ class Backup : public Chore
     Q_PROPERTY(QVariantList places READ places NOTIFY changed)
     Q_PROPERTY(QVariantList beside READ beside NOTIFY changed)
     Q_PROPERTY(QStringList missing READ missing NOTIFY changed)
+    // The folders here that couldn't be written to, so what belongs in them
+    // stayed in the backup.
+    Q_PROPERTY(QStringList shut READ shut NOTIFY changed)
     Q_PROPERTY(QString aside READ aside NOTIFY changed)
     Q_PROPERTY(int brought READ brought NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
@@ -167,6 +176,8 @@ public:
     bool elsewhere() const { return m_elsewhere; }
     QString foundName() const;
     QString foundDetail() const;
+    QVariantList backups() const;
+    bool hasOwn() const { return !m_status.isEmpty(); }
     int wrong() const { return m_wrong; }
     QString dateWords() const;
     QVariantList items() const;
@@ -176,6 +187,7 @@ public:
     QVariantList places() const;
     QVariantList beside() const;
     QStringList missing() const;
+    QStringList shut() const;
     QString aside() const { return m_came.value(QStringLiteral("aside")).toString(); }
     int brought() const { return m_came.value(QStringLiteral("brought")).toInt(); }
     bool canUndo() const { return !m_came.value(QStringLiteral("id")).toString().isEmpty(); }
@@ -208,7 +220,10 @@ public:
     // deleted with it while the drive is in.
     Q_INVOKABLE void askToEnd();
     Q_INVOKABLE void end(bool withFiles);
-    // A backup from elsewhere: on to its password, and opening it.
+    // A backup from elsewhere: which one, on to its password, and opening it.
+    Q_INVOKABLE void pickBackup(const QString &backup);
+    // The other backups on the drive this computer's own is on.
+    Q_INVOKABLE void showOthers();
     Q_INVOKABLE void getThemBack();
     Q_INVOKABLE void open(const QString &password);
     Q_INVOKABLE void notThese();
@@ -245,6 +260,10 @@ private:
     void openPicked(bool look);
     void sayTrouble();
     void findDrives(bool quietly);
+    // The backups in each of these folders, all together.
+    void findBackups(const QStringList &folders, const std::function<void(const QJsonArray &)> &done);
+    void offer(const QJsonArray &found);
+    void lookForOthers();
     void measure();
     void loadDates();
     void lookIn(const QString &folder);
@@ -262,6 +281,9 @@ private:
     QJsonObject last() const { return m_status.value(QStringLiteral("last")).toObject(); }
     QJsonObject pickedDrive() const;
     QString instead() const;
+    // "pat on lakehouse", and "Last backed up today, 9:02 AM".
+    static QString nameIn(const QJsonObject &backup);
+    static QString lastOf(const QJsonObject &backup);
 
     QStringList m_program;
     QPointer<QProcess> m_job;
@@ -297,6 +319,8 @@ private:
     QString m_at;
     QElapsedTimer m_clock;
 
+    // The backups found, the newest first, and the one picked of them.
+    QJsonArray m_backups;
     QJsonObject m_found;
     bool m_passedBy = false;
     int m_wrong = 0;

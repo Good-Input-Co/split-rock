@@ -15,7 +15,7 @@ include(GNUInstallDirs)
 # The copies Core keeps of the desktop's settings, and what changed in them,
 # which What changed reads (src/settings/SettingsHistory.h).
 add_library(splitrock_settings STATIC src/settings/SettingsHistory.cpp src/settings/AskSettings.cpp
-    src/settings/SettingsFile.cpp)
+    src/settings/SettingsFile.cpp src/settings/StartFiles.cpp)
 target_include_directories(splitrock_settings PUBLIC src)
 target_link_libraries(splitrock_settings PUBLIC Qt6::Core Qt6::DBus)
 target_compile_options(splitrock_settings PRIVATE -Wall -Wextra)
@@ -259,6 +259,7 @@ add_library(splitrock_core_watch STATIC
     src/core/Layouts.cpp
     src/core/Memory.cpp
     src/core/ProtectorWatch.cpp
+    src/core/NetworkFolder.cpp
     src/core/Storage.cpp
     src/core/Updates.cpp
     src/core/Windows.cpp

@@ -99,6 +99,10 @@ msgid "%1 to decide"
 msgstr "%1 à décider"
 
 #: qml/BackupCard.qml
+msgid "On %1"
+msgstr "Sur ce disque : %1"
+
+#: qml/BackupCard.qml
 msgid "Looking at your backup"
 msgstr "Examen de votre sauvegarde"
 
@@ -189,6 +193,14 @@ msgstr "Suppression de la sauvegarde"
 #: qml/BackupCard.qml
 msgid "Stopping"
 msgstr "Arrêt en cours"
+
+#: qml/BackupCard.qml
+msgid "Another backup is here"
+msgstr "Une autre sauvegarde est ici"
+
+#: qml/BackupCard.qml
+msgid "Pick a backup"
+msgstr "Choisissez une sauvegarde"
 
 #: qml/BackupCard.qml
 msgid "Your files are here"
@@ -323,6 +335,10 @@ msgid "Leave %1 in until it's done."
 msgstr "Laissez %1 branché jusqu'à la fin."
 
 #: qml/BackupCard.qml
+msgid "%1 are here. Pick the one with your files, and bring them to this computer."
+msgstr "Il y en a %1 ici. Choisissez celle qui contient vos fichiers, et rapportez-les sur cet ordinateur."
+
+#: qml/BackupCard.qml
 msgid "%1 has a backup with files in it. Bring them to this computer?"
 msgstr "Une sauvegarde avec des fichiers se trouve ici : %1. Les ramener sur cet ordinateur ?"
 
@@ -345,6 +361,14 @@ msgstr "Ils sont vérifiés ici avant d'être remis à leur place."
 #: qml/BackupCard.qml
 msgid "Some of them couldn't be read from the drive. The rest are in place."
 msgstr "Certains n'ont pas pu être lus sur le disque. Les autres sont en place."
+
+#: qml/BackupCard.qml
+msgid "A folder here can't be written to, so some stayed in the backup. The rest are in place."
+msgstr "Un dossier ici refuse l'écriture, donc certains sont restés dans la sauvegarde. Les autres sont en place."
+
+#: qml/BackupCard.qml
+msgid "Some folders here can't be written to, so some stayed in the backup. The rest are in place."
+msgstr "Certains dossiers ici refusent l'écriture, donc des fichiers sont restés dans la sauvegarde. Les autres sont en place."
 
 #: qml/BackupCard.qml
 msgid "Where they were on your old computer."
@@ -475,8 +499,8 @@ msgid "What goes in"
 msgstr "Ce qui est sauvegardé"
 
 #: qml/BackupCard.qml
-msgid "Caches, the Trash and downloaded games stay out. They come back by themselves."
-msgstr "Les caches, la corbeille et les jeux téléchargés n'y vont pas. Les caches se refont seuls, les jeux se retéléchargent."
+msgid "Caches, the Trash and downloaded games stay out. They come back by themselves. Folders kept on another drive stay out too."
+msgstr "Les caches, la corbeille et les jeux téléchargés n'y vont pas. Les caches se refont seuls, les jeux se retéléchargent. Les dossiers gardés sur un autre disque n'y vont pas non plus."
 
 #: qml/BackupCard.qml
 msgid "Nothing is erased"
@@ -617,6 +641,22 @@ msgstr "Fichiers hors de la sauvegarde"
 #: qml/BackupCard.qml
 msgid "Backup never touches them"
 msgstr "La sauvegarde n'y touche jamais"
+
+#: qml/BackupCard.qml
+msgid "Also on %1"
+msgstr "Aussi sur ce disque : %1"
+
+#: qml/BackupCard.qml
+msgid "%1 more backups"
+msgstr "%1 autres sauvegardes"
+
+#: qml/BackupCard.qml
+msgid "Another backup"
+msgstr "Une autre sauvegarde"
+
+#: qml/BackupCard.qml
+msgid "Files can be got back from each, with its own password"
+msgstr "On peut récupérer des fichiers de chacune, avec son propre mot de passe"
 
 #: qml/BackupCard.qml
 msgid "Looking after it"
@@ -811,8 +851,8 @@ msgid "Don't want it any more?"
 msgstr "Vous n'en voulez plus ?"
 
 #: qml/BackupCard.qml
-msgid "On %1"
-msgstr "Sur ce disque : %1"
+msgid "Backups found"
+msgstr "Sauvegardes trouvées"
 
 #: qml/BackupCard.qml
 msgid "Nothing is copied yet."
@@ -889,6 +929,18 @@ msgstr "Un seul bouton retire tout"
 #: qml/BackupCard.qml
 msgid "An older date may still have them whole."
 msgstr "Une date plus ancienne les contient peut-être intacts."
+
+#: qml/BackupCard.qml
+msgid "%1 folders here can't be written to"
+msgstr "%1 dossiers ici refusent l'écriture"
+
+#: qml/BackupCard.qml
+msgid "One folder here can't be written to"
+msgstr "Un dossier ici refuse l'écriture"
+
+#: qml/BackupCard.qml
+msgid "What belongs there is safe in the backup. Change who can write to the folder, in its properties in Files, then bring it back again."
+msgstr "Ce qui doit y aller est en sûreté dans la sauvegarde. Dans Fichiers, changez dans les propriétés du dossier qui peut y écrire, puis rapportez-le à nouveau."
 
 #: qml/BackupCard.qml
 msgid "Back in place"
@@ -3716,20 +3768,20 @@ msgid "It stopped while part of the system was half changed. Your files are safe
 msgstr "Elle s'est arrêtée alors qu'une partie du système était à moitié changée. Vos fichiers sont en sécurité. Revenez au point de restauration d'avant cette mise à jour, puis refaites la mise à jour."
 
 #: qml/UpdateCard.qml
-msgid "It stopped before it finished, so nothing can install. Put it right, then update again."
-msgstr "Elle s'est arrêtée avant la fin, donc rien ne peut s'installer. Réparez cela, puis refaites la mise à jour."
+msgid "It stopped before it finished. Put it right before you restart, then update again."
+msgstr "Elle s'est arrêtée avant la fin. Réparez cela avant de redémarrer, puis refaites la mise à jour."
 
 #: qml/UpdateCard.qml
 msgid "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
 msgstr "Cet ordinateur a démarré sur l'un d'eux, et les changements faits ici disparaissent au redémarrage. Gardez-le, ou redémarrez normalement, puis mettez à jour."
 
 #: qml/UpdateCard.qml
-msgid "Clearing what it left behind."
-msgstr "Nettoyage de ce qu'elle a laissé."
+msgid "Finishing what it started. Don't turn the computer off."
+msgstr "Elle termine ce qu'elle a commencé. N'éteignez pas l'ordinateur."
 
-#: qml/BackupCard.qml qml/UpdateCard.qml
-msgid "You can keep working. The computer stays awake until it's done."
-msgstr "Vous pouvez continuer à travailler. L'ordinateur reste éveillé jusqu'à la fin."
+#: qml/UpdateCard.qml
+msgid "You can keep working. The computer stays awake until it's done: don't sign out before then."
+msgstr "Vous pouvez continuer à travailler. L'ordinateur reste éveillé jusqu'à la fin : ne vous déconnectez pas avant."
 
 #: qml/UpdateCard.qml
 msgid "1 package was updated."
@@ -3901,16 +3953,16 @@ msgid "Restart into it, look around, then keep it."
 msgstr "Redémarrez dessus, regardez autour de vous, puis gardez-le."
 
 #: qml/UpdateCard.qml
-msgid "Clears the lock the stopped update left behind. It needs your password."
-msgstr "Retire le verrou laissé par la mise à jour interrompue. Demande votre mot de passe."
+msgid "Clears what the stopped update left behind. It needs your password."
+msgstr "Retire ce que la mise à jour interrompue a laissé. Demande votre mot de passe."
+
+#: qml/UpdateCard.qml
+msgid "Finishes that update, with the files the computer starts from."
+msgstr "Termine cette mise à jour, avec les fichiers dont l'ordinateur a besoin pour démarrer."
 
 #: qml/UpdateCard.qml
 msgid "Looks at what is still waiting."
 msgstr "Regarde ce qui est encore en attente."
-
-#: qml/UpdateCard.qml
-msgid "Then Update finishes the rest."
-msgstr "« Mettre à jour » termine ensuite le reste."
 
 #: qml/UpdateCard.qml
 msgid "What it said"
@@ -4007,6 +4059,16 @@ msgstr "Agrandir"
 #: qml/WindowBar.qml
 msgid "Restore size"
 msgstr "Restaurer la taille"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Don't restart yet"
+msgstr "Ne redémarrez pas encore"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Start-up"
+msgstr "Démarrage"
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
@@ -6440,6 +6502,41 @@ msgstr "Bureau Plasma"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Put right an update that was cut off"
+msgstr "Mise à jour interrompue réparée"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Putting right a cut-off update didn't finish"
+msgstr "La réparation d'une mise à jour interrompue n'est pas allée au bout"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Go back to the restore point taken just before, from the Restore points card"
+msgstr "Revenez au point de restauration pris juste avant, depuis « Points de restauration »"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The update isn't finished: a restore point couldn't be taken first. Open Restore points to put that right, then come back here. Don't restart before then."
+msgstr "La mise à jour n'est pas terminée : aucun point de restauration n'a pu être pris avant. Ouvrez « Points de restauration » pour réparer cela, puis revenez ici. Ne redémarrez pas avant."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The update isn't finished yet. Check that this computer is online, then put it right once more. Don't restart before then."
+msgstr "La mise à jour n'est pas encore terminée. Vérifiez que cet ordinateur est en ligne, puis réparez-la encore une fois. Ne redémarrez pas avant."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An earlier update was cut off before its last steps. This one takes them. Don't restart before it's done."
+msgstr "Une mise à jour précédente a été interrompue avant ses dernières étapes. Celle-ci les fait. Ne redémarrez pas avant la fin."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "An update was cut off before its last steps. Open Update to finish it, and don't restart before then."
+msgstr "Une mise à jour a été interrompue avant ses dernières étapes. Ouvrez « Mettre à jour » pour la terminer, et ne redémarrez pas avant."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "A new Linux kernel"
 msgstr "Un nouveau noyau Linux"
 
@@ -8865,6 +8962,11 @@ msgstr "Le dernier essai s'est arrêté en cours de route."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Open %1 in Files and it catches up by itself"
+msgstr "Ouvrez %1 dans Fichiers, et elle se rattrape toute seule"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Plug in %1 and it catches up by itself."
 msgstr "Disque à brancher : %1. La sauvegarde se met ensuite à jour toute seule."
 
@@ -10335,8 +10437,8 @@ msgstr "Il ne contient aucune sauvegarde terminée."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
-msgid "So your apps look the way you had them"
-msgstr "Pour que vos applis soient comme vous les aviez"
+msgid "Your home folder"
+msgstr "Votre dossier personnel"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -13132,6 +13234,36 @@ msgstr "Tout est redevenu comme avant."
 msgctxt "said by a Helper"
 msgid "It couldn't be put back."
 msgstr "Impossible de revenir en arrière."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "The updates are in, but the files this computer starts from couldn't be made."
+msgstr "Les mises à jour sont installées, mais les fichiers de démarrage de cet ordinateur n'ont pas pu être créés."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Don't restart yet."
+msgstr "Ne redémarrez pas encore."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Make room on the start-up drive (/boot), then run \"sudo mkinitcpio -P\"."
+msgstr "Libérez de la place sur le disque de démarrage (/boot), puis lancez « sudo mkinitcpio -P »."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Make room on the start-up drive (/boot), then install the kernel again."
+msgstr "Libérez de la place sur le disque de démarrage (/boot), puis réinstallez le noyau."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restart once that ends without an error."
+msgstr "Redémarrez une fois que cela se termine sans erreur."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Or go back to the restore point from before the update."
+msgstr "Ou revenez au point de restauration d'avant la mise à jour."
 
 #: src/app/said.txt
 msgctxt "how a date, a time or a size is written"

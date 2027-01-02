@@ -290,6 +290,11 @@ computer restarts. With each check Core looks whether
 finish an update", "USB drives and new devices work again after a restart".
 Tapping it asks Plasma's Restart question. Core says this once for that kernel.
 
+Core asks for no restart or sign-out while packages are being changed. It asks for
+no restart either after an update that couldn't make the files the computer starts
+from, as with a full start-up drive, until they have been made. Update and Health
+check then say what to do.
+
 **Sign out.** An update can also change the desktop itself: KWin, Plasma's shell,
 their plugins, or Shuffle's widgets and effects. The desktop then keeps running
 its old parts until the person signs out. Core compares the files' times with when
@@ -306,6 +311,10 @@ During Do Not Disturb both wait. `[Restart] Enabled` switches both.
 Core adds up what the Downloads folder and the Desktop hold, with the folders
 inside them. It does this with each look at the drive, and when a download has
 finished. It reads only the files' sizes.
+
+A folder on a network drive is left out, and so is one a link leads to there. While a NAS is
+away, even asking whether its folder exists would hold up everything Core answers. Windows
+installers that arrive there aren't told of either.
 
 Past 5 GB the ticker says "Downloads · 7.4 GB", "Tidy up Downloads". Core speaks
 again only after 5 GB more. When the folders are tidied, the next notice comes at

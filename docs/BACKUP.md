@@ -48,6 +48,11 @@ Passwords go to restic through pipes, never on a command line, in a file or in a
 environment variable. On a new computer the Helper keeps the password in memory from
 when it's typed until the files are back or the Helper closes.
 
+**More than one backup** can be on a drive: another person's, or this computer's own from
+before it was set up anew. The Helper lists them all, the newest first, each with its own
+password. Once this computer has a backup of its own, the others on that drive are under
+"Also on" the drive.
+
 **Moving to another drive** starts a new backup there. The old one stays as it is and
 still opens, because this computer keeps its key.
 
@@ -91,6 +96,8 @@ minutes. If 20 hours have passed since the last backup and the drive is in, it b
 - It starts nothing until a backup is set up.
 - It opens a drive that is plugged in but not open, and closes it again afterwards, so
   you can unplug it.
+  A disk inside the computer stays open instead: the daily run can't open it again without
+  an administrator.
 - It waits while the battery is under 30%.
 - If the drive comes out during a backup, it tries again when the drive is back.
 - If the backup needs the person, as with a full drive, it tries once a day.
@@ -110,8 +117,14 @@ says it's this computer's backup.
   checked against the backup. Each then goes to its place only if nothing is there. The
   same file is left alone. One that differs goes beside it, as
   `letter (from backup 26 Dec 2026).odt`.
-- **Apps' settings** come back only if you ask for them by name. If the app already has
-  settings here, they go in `Settings from backup 26 Dec 2026/`.
+- **Apps' settings** come back only if you ask for them by name. Each app is judged by
+  itself: one with no settings here gets its own back, and one that has some finds the old
+  ones in `Settings from backup 26 Dec 2026/`. On a new computer that's mostly the
+  desktop's own.
+- **A folder here that can't be written to** stops nothing else. What belongs in it stays in
+  the backup, and the Helper names the folder.
+- **A virtual computer's disk** takes as much room as it used, not as much as it could grow
+  to.
 - **If bringing files back is cut short,** nothing is replaced, and starting again
   carries on.
 - **You can undo it,** even if it took two goes. What came back goes to the Trash as one
