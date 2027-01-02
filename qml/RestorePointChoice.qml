@@ -12,18 +12,18 @@ NoteTile {
     // A change waits for the answer.
     property bool waiting: true
     property string points: job ? job.pointsState : ""
-    readonly property string heading: points === "repairing" ? "Repairing restore points"
-                                    : points === "repaired" ? "Restore points work again" : "No restore point could be taken"
-    readonly property string sub: "Nothing has changed yet. Go on, and one is taken first."
+    readonly property string heading: points === "repairing" ? qsTr("Repairing restore points")
+                                    : points === "repaired" ? qsTr("Restore points work again") : qsTr("No restore point could be taken")
+    readonly property string sub: qsTr("Nothing has changed yet. Go on, and one is taken first.")
     readonly property var buttons: {
-        const close = { name: "pointsClose", text: "Close" }
+        const close = { name: "pointsClose", text: qsTr("Close") }
         switch (points) {
         case "failed":
         case "unrepaired": {
-            const repair = { name: "pointsRepair", text: points === "failed" ? "Repair restore points" : "Try the repair again", main: true }
-            return waiting ? [repair, { name: "pointsWithout", text: "Carry on without one" }, close] : [repair]
+            const repair = { name: "pointsRepair", text: points === "failed" ? qsTr("Repair restore points") : qsTr("Try the repair again"), main: true }
+            return waiting ? [repair, { name: "pointsWithout", text: qsTr("Carry on without one") }, close] : [repair]
         }
-        case "repaired": return waiting ? [{ name: "pointsAgain", text: "Go on with it now", main: true }, close] : []
+        case "repaired": return waiting ? [{ name: "pointsAgain", text: qsTr("Go on with it now"), main: true }, close] : []
         }
         return []
     }
@@ -38,5 +38,5 @@ NoteTile {
     objectName: "pointsNote"
     visible: points !== "" && text !== "" && !(waiting && points === "repaired")
     tone: points === "repaired" ? theme.good : theme.warn
-    text: !job ? "" : points === "repairing" && job.now !== "" ? job.now : job.pointsNote
+    text: !job ? "" : language.say(points === "repairing" && job.now !== "" ? job.now : job.pointsNote)
 }

@@ -5,7 +5,7 @@ import QtQuick
 // the person never needs to read.
 Column {
     id: fold
-    property string title: "Show details"
+    property string title: qsTr("Show details")
     property string body
     property bool open: false
     // The tallest the opened box grows before it scrolls.
@@ -19,6 +19,10 @@ Column {
     property var entries: []
     readonly property bool named: !fold.fromEnd && fold.entries.length > 0
     spacing: 8
+    // Text that a styled line shows as written.
+    function plain(text) {
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    }
     visible: body !== "" || fold.entries.length > 0
 
     Item {
@@ -27,7 +31,7 @@ Column {
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: fold.title
-        Accessible.description: fold.open ? "Open" : "Closed"
+        Accessible.description: fold.open ? qsTr("Open") : qsTr("Closed")
         Accessible.onPressAction: fold.open = !fold.open
         KeyLine { }
         Keys.onReturnPressed: fold.open = !fold.open
@@ -118,8 +122,8 @@ Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 wrapMode: Text.WordWrap
                                 textFormat: Text.StyledText
-                                text: modelData.name.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-                                      + (modelData.note ? "<font color=\"" + theme.quiet + "\"> · " + modelData.note + "</font>" : "")
+                                text: fold.plain(language.say(modelData.name))
+                                      + (modelData.note ? "<font color=\"" + theme.quiet + "\"> · " + fold.plain(language.say(modelData.note)) + "</font>" : "")
                                 color: theme.text
                                 font.pixelSize: 13
                             }
@@ -128,7 +132,7 @@ Column {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 textFormat: Text.PlainText
-                                text: modelData.size || ""
+                                text: language.say(modelData.size || "")
                                 color: theme.quiet
                                 font.pixelSize: 13
                             }
@@ -144,7 +148,7 @@ Column {
                                 id: partsToggle
                                 anchors.verticalCenter: parent.verticalCenter
                                 textFormat: Text.PlainText
-                                text: (entry.partsOpen ? "▾ " : "▸ ") + "Show what's included"
+                                text: (entry.partsOpen ? "▾ " : "▸ ") + qsTr("Show what's included")
                                 color: theme.quiet
                                 font.pixelSize: 13
                                 font.weight: Font.Medium
@@ -191,11 +195,11 @@ Column {
         width: hideText.implicitWidth + 24
         height: 32
         Accessible.role: Accessible.Button
-        Accessible.name: "Hide"
+        Accessible.name: qsTr("Hide")
         Text {
             id: hideText
             anchors.verticalCenter: parent.verticalCenter
-            text: "▴ Hide"
+            text: qsTr("▴ Hide")
             color: theme.quiet
             font.pixelSize: 13
             font.weight: Font.Medium

@@ -221,8 +221,8 @@ Item {
                 objectName: "backupGoesOn"
                 visible: helpers.backup.behind && page.buttons.some(b => b.restarts === true)
                 tone: theme.warn
-                text: helpers.backup.behindWords === "Checking" ? "Backup is still checking every file. A restart stops that, and nothing is lost."
-                      : "Backup is still copying. A restart stops it, and the next backup carries on from there."
+                text: helpers.backup.behindWords === "Checking" ? qsTr("Backup is still checking every file. A restart stops that, and nothing is lost.")
+                      : qsTr("Backup is still copying. A restart stops it, and the next backup carries on from there.")
             }
             Connections {
                 target: hero
@@ -365,12 +365,20 @@ Item {
         width: page.inline ? needed + pad * 2 : page.width
         height: page.buttons.length === 0 ? 0 : lines * tall + (lines - 1) * 8 + 20
         property real needed: 0
-        readonly property int lines: needed > room && page.buttons.length > 1 ? 2 : 1
+        // The widest of those that would share the second line.
+        property real widest: 0
+        readonly property real part: (room - 8 * (page.buttons.length - 2)) / Math.max(1, page.buttons.length - 1)
+        readonly property int lines: needed <= room || page.buttons.length < 2 ? 1 : widest > part ? page.buttons.length : 2
         function measure() {
-            let sum = 0
-            for (let i = 0; i < pills.count; ++i)
-                sum += (pills.itemAt(i) ? pills.itemAt(i).implicitWidth : 0) + (i > 0 ? 8 : 0)
+            let sum = 0, most = 0
+            for (let i = 0; i < pills.count; ++i) {
+                const wide = pills.itemAt(i) ? pills.itemAt(i).implicitWidth : 0
+                sum += wide + (i > 0 ? 8 : 0)
+                if (i > 0)
+                    most = Math.max(most, wide)
+            }
             needed = sum
+            widest = most
         }
 
         Rectangle {
@@ -387,12 +395,11 @@ Item {
             Pill {
                 required property int index
                 readonly property var button: page.buttons[index] || ({})
-                readonly property real shares: foot.lines === 1 ? page.buttons.length + 1 : page.buttons.length - 1
                 readonly property bool first: index === 0
                 // The main one is twice the others where they share a line.
                 readonly property real share: foot.lines === 1
-                    ? Math.max(0, foot.room - foot.needed) / shares
-                    : (foot.room - 8 * (page.buttons.length - 2)) / Math.max(1, page.buttons.length - 1)
+                    ? Math.max(0, foot.room - foot.needed) / (page.buttons.length + 1)
+                    : foot.lines === page.buttons.length ? foot.room : foot.part
                 objectName: button.name || ""
                 filled: button.main === true
                 enabled: button.off !== true
@@ -402,14 +409,14 @@ Item {
                 text: button.text || ""
                 width: foot.lines === 1 ? implicitWidth + share * (first ? 2 : 1) : first ? foot.room : share
                 x: {
-                    if (foot.lines === 2)
-                        return foot.pad + (first ? 0 : (index - 1) * (share + 8))
+                    if (foot.lines > 1)
+                        return foot.pad + (first || foot.lines === page.buttons.length ? 0 : (index - 1) * (share + 8))
                     let at = foot.pad
                     for (let i = 0; i < index; ++i)
                         at += (pills.itemAt(i) ? pills.itemAt(i).width : 0) + 8
                     return at
                 }
-                y: 10 + (foot.lines === 2 && !first ? foot.tall + 8 : 0)
+                y: 10 + (foot.lines === 1 ? 0 : foot.lines === page.buttons.length ? index : first ? 0 : 1) * (foot.tall + 8)
                 onImplicitWidthChanged: Qt.callLater(foot.measure)
                 onClicked: page.acted(button.name)
                 settling: changed.running

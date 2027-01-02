@@ -1176,6 +1176,13 @@ void SystemUpdate::check()
             return;
         }
         settle(quick, [this](Plan settled) {
+            // An old list can show what waits, never that nothing does: the
+            // card kept looking until the fresh look said so, or it read "up
+            // to date" and then "1 update is waiting" (0.2.test6 E11).
+            if (settled.nothing() && !settled.cutOff && !settled.inside) {
+                refresh();
+                return;
+            }
             m_plan = settled;
             settleStage();
             Q_EMIT changed();
@@ -1203,13 +1210,14 @@ void SystemUpdate::refresh()
         // step: it stands while the list is the same.
         if (stage() == QLatin1String("confirming") && now.fingerprint() == m_plan.fingerprint() && now.blockers.isEmpty())
             return;
-        if (stage() != QLatin1String("ready") && stage() != QLatin1String("nothing") && stage() != QLatin1String("confirming")
+        const bool stillLooking = stage() == QLatin1String("looking");
+        if (!stillLooking && stage() != QLatin1String("ready") && stage() != QLatin1String("nothing") && stage() != QLatin1String("confirming")
             && !(stage() == QLatin1String("failed") && m_startFilesHeld))
             return;
         // The list the last fetch left still stands when this one fails, and
         // Update looks again before it installs. That nothing is waiting
         // can't be said from an old list.
-        if (now.unfetched && !now.cutOff && !now.inside && stage() != QLatin1String("nothing"))
+        if (!stillLooking && now.unfetched && !now.cutOff && !now.inside && stage() != QLatin1String("nothing"))
             return;
         m_plan = now;
         settleStage();

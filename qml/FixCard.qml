@@ -26,18 +26,18 @@ HelperPage {
                                         version: Icons.box, gone: Icons.power, settings: Icons.sliders, before: Icons.history })
 
     headingName: "fixHeading"
-    heading: card.job.heading
-    sub: card.job.sub
+    heading: card.stage === "next" ? qsTr("%1?").arg(language.say(card.repair.title || "")) : language.say(card.job.heading)
+    sub: language.say(card.job.sub)
     working: card.looking || card.making
 
     // The first sentence of what a repair does, for a row that offers it.
     function brief(words) { return words.split(". ")[0].replace(/\.$/, "") + "." }
 
     buttons: {
-        const close = { name: "fixClose", text: "Close" }, back = { name: "fixBack", text: "Back" }
-        const start = { name: "fixHome", text: "Back to the start" }
-        const make = { name: "fixMake", text: card.repair.title || "", main: true }
-        const another = card.next ? { name: "fixNext", text: "Try the next one", main: true } : { name: "fixSpent", text: "Something else", main: true }
+        const close = { name: "fixClose", text: qsTr("Close") }, back = { name: "fixBack", text: qsTr("Back") }
+        const start = { name: "fixHome", text: qsTr("Back to the start") }
+        const make = { name: "fixMake", text: language.say(card.repair.title || ""), main: true }
+        const another = card.next ? { name: "fixNext", text: qsTr("Try the next one"), main: true } : { name: "fixSpent", text: qsTr("Something else"), main: true }
         switch (card.stage) {
         case "home": return [close]
         case "parts": case "reading": case "looking": return [back]
@@ -46,12 +46,12 @@ HelperPage {
         case "undone": case "spent": return [start, close]
         case "done":
             if (card.job.noPoint)
-                return [{ name: "fixWithout", text: "Go on without one", main: true }, start]
+                return [{ name: "fixWithout", text: qsTr("Go on without one"), main: true }, start]
             if (card.verdict === "stopped")
                 return [start, close]
             if (!card.helped)
-                return [another].concat(card.job.canUndo ? [{ name: "fixUndo", text: "Undo" }] : []).concat([close])
-            return [{ name: "fixClose", text: card.verdict === "ask" ? "It works" : "Done", main: true }].concat(card.job.canUndo ? [{ name: "fixUndo", text: "Undo" }] : [])
+                return [another].concat(card.job.canUndo ? [{ name: "fixUndo", text: qsTr("Undo") }] : []).concat([close])
+            return [{ name: "fixClose", text: card.verdict === "ask" ? qsTr("It works") : qsTr("Done"), main: true }].concat(card.job.canUndo ? [{ name: "fixUndo", text: qsTr("Undo") }] : [])
         }
         return []
     }
@@ -104,8 +104,8 @@ HelperPage {
                     required property var modelData
                     objectName: "fix-" + modelData.id
                     icon: card.signs[modelData.id]
-                    title: modelData.title
-                    detail: modelData.detail
+                    title: language.say(modelData.title)
+                    detail: language.say(modelData.detail)
                     acts: true
                     onClicked: card.job.pick(modelData.id)
                     HoverHandler { onHoveredChanged: card.hovered = hovered ? kindCell.modelData.id : card.hovered === kindCell.modelData.id ? "" : card.hovered }
@@ -115,8 +115,8 @@ HelperPage {
                 objectName: "fix-words"
                 visible: card.job.search
                 icon: Icons.chat
-                title: "Something else"
-                detail: "Say it in your own words"
+                title: qsTr("Something else")
+                detail: qsTr("Say it in your own words")
                 acts: true
                 onClicked: card.job.say()
             }
@@ -126,7 +126,7 @@ HelperPage {
     Tile {
         objectName: "fixParts"
         visible: card.stage === "parts" && card.job.parts.length > 0
-        title: "Changed lately"
+        title: qsTr("Changed lately")
         TileGrid {
             least: 300
             Repeater {
@@ -136,8 +136,8 @@ HelperPage {
                     objectName: "part-" + modelData.package
                     icon: Icons.box
                     appIcon: modelData.icon === "" ? "" : "image://appicon/" + modelData.icon
-                    title: modelData.title
-                    detail: modelData.detail
+                    title: language.say(modelData.title)
+                    detail: language.say(modelData.detail)
                     acts: true
                     onClicked: card.job.pickPart(modelData.package)
                 }
@@ -157,19 +157,19 @@ HelperPage {
         least: 260
         FactTile {
             icon: Icons.wrench
-            title: "What it does"
-            detail: card.repair.does || ""
+            title: qsTr("What it does")
+            detail: language.say(card.repair.does || "")
         }
         FactTile {
             icon: card.repair.oneWay ? Icons.alert : Icons.undo
             tone: card.repair.oneWay ? theme.warn : theme.quiet
-            title: card.repair.oneWay ? "No way back" : "The way back"
-            detail: card.repair.back || ""
+            title: card.repair.oneWay ? qsTr("No way back") : qsTr("The way back")
+            detail: language.say(card.repair.back || "")
         }
         FactTile {
             icon: card.repair.password ? Icons.lock : Icons.check
-            title: card.repair.password ? "Needs your password" : "No password"
-            detail: card.repair.password ? "Once, in the system's own window." : "It is a setting of your own."
+            title: card.repair.password ? qsTr("Needs your password") : qsTr("No password")
+            detail: card.repair.password ? qsTr("Once, in the system's own window.") : qsTr("It is a setting of your own.")
         }
     }
 
@@ -177,24 +177,24 @@ HelperPage {
     Tile {
         objectName: "fixAttempt"
         visible: card.stage === "done" && card.helped && (card.job.attempt.title !== undefined || card.verdict === "ask")
-        title: card.job.attempt.title || "Does it look right now?"
+        title: card.job.attempt.title !== undefined ? language.say(card.job.attempt.title) : qsTr("Does it look right now?")
         TileGrid {
             least: 340
             GridCell {
                 objectName: "fixTry"
                 visible: card.job.attempt.title !== undefined
                 icon: Icons.play
-                title: "Try it"
-                detail: card.job.attempt.detail || ""
-                button: card.job.attempt.button || ""
+                title: qsTr("Try it")
+                detail: language.say(card.job.attempt.detail || "")
+                button: language.say(card.job.attempt.button || "")
                 onClicked: card.job.tryIt()
             }
             GridCell {
                 objectName: "fixStill"
                 icon: Icons.circleX
-                title: "Still wrong?"
-                detail: card.next ? "Next to try: " + card.next.title : "There are other ways to go on."
-                button: card.next ? "Try the next" : "Show them"
+                title: qsTr("Still wrong?")
+                detail: card.next ? qsTr("Next to try: %1").arg(language.say(card.next.title)) : qsTr("There are other ways to go on.")
+                button: card.next ? qsTr("Try the next") : qsTr("Show them")
                 onClicked: card.next ? card.job.choose(card.next.key) : card.job.giveUp()
             }
         }
@@ -203,7 +203,7 @@ HelperPage {
     Tile {
         objectName: "fixSeen"
         visible: card.job.seen.length > 0 && (card.stage === "found" || (card.stage === "done" && !card.helped))
-        title: card.stage === "done" ? "What " + productName + " sees now" : "What " + productName + " found"
+        title: card.stage === "done" ? qsTr("What %1 sees now").arg(productName) : qsTr("What %1 found").arg(productName)
         TileGrid {
             least: 264
             Repeater {
@@ -212,8 +212,8 @@ HelperPage {
                     required property var modelData
                     icon: card.seenSigns[modelData.id] || Icons.check
                     standing: modelData.state
-                    title: modelData.title
-                    detail: modelData.detail
+                    title: language.say(modelData.title)
+                    detail: language.say(modelData.detail)
                 }
             }
         }
@@ -223,7 +223,7 @@ HelperPage {
         objectName: "fixOthers"
         visible: card.job.others.length > 0 && (card.stage === "found" || card.stage === "next" || card.stage === "undone" || (card.stage === "done" && (!card.helped || card.job.area === "starts")))
         // There, each is another thing that is gone, not another way.
-        title: card.job.area === "starts" ? "The others" : card.stage === "done" ? "Next to try" : "If that isn't it"
+        title: card.job.area === "starts" ? qsTr("The others") : card.stage === "done" ? qsTr("Next to try") : qsTr("If that isn't it")
         TileGrid {
             least: 300
             Repeater {
@@ -232,8 +232,8 @@ HelperPage {
                     required property var modelData
                     objectName: "other-" + modelData.key
                     icon: Icons.wrench
-                    title: modelData.title
-                    detail: card.brief(modelData.does)
+                    title: language.say(modelData.title)
+                    detail: language.say(card.brief(modelData.does))
                     opens: true
                     onClicked: card.job.choose(modelData.key)
                 }
@@ -245,37 +245,37 @@ HelperPage {
     Tile {
         objectName: "fixWays"
         visible: card.stage === "spent" || (card.stage === "found" && !card.offered) || (card.stage === "parts" && card.job.parts.length === 0)
-        title: "Where to go from here"
+        title: qsTr("Where to go from here")
         TileGrid {
             least: 300
             GridCell {
                 icon: Icons.undo
-                title: "What changed"
-                detail: "Undo the last thing that changed"
+                title: qsTr("What changed")
+                detail: qsTr("Undo the last thing that changed")
                 opens: true
                 onClicked: helpers.openChore("changes")
             }
             GridCell {
                 visible: card.job.takesPoints
                 icon: Icons.history
-                title: "Restore points"
-                detail: "Go back to a day when it worked"
+                title: qsTr("Restore points")
+                detail: qsTr("Go back to a day when it worked")
                 opens: true
                 onClicked: helpers.openChore("restore")
             }
             GridCell {
                 visible: card.job.search
                 icon: Icons.chat
-                title: "Ask"
-                detail: "Say what happens, in your own words"
+                title: qsTr("Ask")
+                detail: qsTr("Say what happens, in your own words")
                 opens: true
                 onClicked: card.job.say()
             }
             GridCell {
                 visible: helpers.report.here
                 icon: Icons.file
-                title: "Report a problem"
-                detail: "What this computer knows, for you to read and send"
+                title: qsTr("Report a problem")
+                detail: qsTr("What this computer knows, for you to read and send")
                 opens: true
                 onClicked: helpers.openChore("report")
             }
@@ -287,8 +287,8 @@ HelperPage {
         objectName: "fixKept"
         visible: card.stage === "done" && card.job.recorded
         icon: Icons.history
-        title: "This is in What changed"
-        detail: card.job.canUndo ? "With its way back, for as long as you want it." : "So you can see later what was done, and when."
+        title: qsTr("This is in What changed")
+        detail: card.job.canUndo ? qsTr("With its way back, for as long as you want it.") : qsTr("So you can see later what was done, and when.")
         opens: true
         onClicked: helpers.openChore("changes")
     }

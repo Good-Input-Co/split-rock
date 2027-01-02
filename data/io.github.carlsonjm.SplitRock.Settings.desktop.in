@@ -1,11 +1,27 @@
 [Desktop Entry]
 Type=Application
 Name=Split Rock Settings
+Name[de]=Einstellungen von Split Rock
+Name[es]=Configuración de Split Rock
+Name[fr]=Paramètres de Split Rock
+Name[pt_BR]=Configurações do Split Rock
 GenericName=Ask settings
+GenericName[de]=Einstellungen für Fragen
+GenericName[es]=Configuración de Preguntar
+GenericName[fr]=Paramètres de Demander
+GenericName[pt_BR]=Configurações do Perguntar
 Comment=Choose who answers Ask, and manage its model and Codex
+Comment[de]=Wählen, wer in Fragen antwortet, und das Modell und Codex verwalten
+Comment[es]=Elige quién responde en Preguntar, y gestiona su modelo y Codex
+Comment[fr]=Choisir qui répond dans Demander, et gérer son modèle et Codex
+Comment[pt_BR]=Escolher quem responde no Perguntar e gerenciar o modelo e o Codex
 Exec=@SPLIT_ROCK_PROGRAM@ --settings
 Icon=io.github.carlsonjm.SplitRock
 Categories=Settings;Utility;System;
 Keywords=ask;codex;qwen;model;split rock;
+Keywords[de]=Fragen;Modell;KI;Einstellungen;ask;codex;qwen;model;split rock;
+Keywords[es]=preguntar;ayudante;modelo;ask;codex;qwen;model;split rock;
+Keywords[fr]=demander;question;modèle;ia;ask;codex;qwen;model;split rock;
+Keywords[pt_BR]=perguntar;pergunta;modelo;ia;ask;codex;qwen;model;split rock;
 StartupNotify=true
 SingleMainWindow=true

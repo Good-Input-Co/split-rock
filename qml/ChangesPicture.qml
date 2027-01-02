@@ -39,7 +39,7 @@ ScenePicture {
         width: 244
         elide: Text.ElideRight
         textFormat: Text.PlainText
-        text: scene.month(scene.days[0]) === scene.month(scene.days[13]) ? scene.month(scene.days[13]) : scene.month(scene.days[0]) + " and " + scene.month(scene.days[13])
+        text: scene.month(scene.days[0]) === scene.month(scene.days[13]) ? scene.month(scene.days[13]) : qsTr("%1 and %2", "two months").arg(scene.month(scene.days[0])).arg(scene.month(scene.days[13]))
         color: "#C2553D"
         font.pixelSize: 20
         font.weight: Font.Bold
@@ -65,6 +65,7 @@ ScenePicture {
             required property int index
             readonly property date date: scene.days[index]
             readonly property string name: Qt.formatDate(date, "yyyy-MM-dd")
+            readonly property string day: date.toLocaleDateString(Qt.locale(), qsTr("dddd, MMMM d", "how a day is written"))
             readonly property var dots: scene.marks[name] || []
             readonly property bool on: scene.picked === name
             objectName: "day-" + name
@@ -76,7 +77,7 @@ ScenePicture {
             radius: 7
             color: on ? "#141414" : dots.length === 0 ? "transparent" : over.containsMouse ? "#D5D5E2" : "#E4E4EE"
             Accessible.role: Accessible.Button
-            Accessible.name: date.toLocaleDateString(Qt.locale(), "dddd, MMMM d") + (dots.length === 1 ? ", 1 change" : ", " + dots.length + " changes")
+            Accessible.name: dots.length === 1 ? qsTr("%1, 1 change").arg(day) : qsTr("%1, %2 changes").arg(day).arg(dots.length)
             Accessible.ignored: dots.length === 0
             Accessible.onPressAction: over.clicked(null)
             Text {

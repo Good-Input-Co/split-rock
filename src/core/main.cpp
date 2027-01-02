@@ -35,6 +35,7 @@
 
 #include "app/ProtectorHere.h"
 #include "app/TakesPoints.h"
+#include "app/Words.h"
 #include "core/AppStore.h"
 #include "core/Core.h"
 #include "core/NetworkFolder.h"
@@ -756,10 +757,30 @@ int main(int argc, char **argv)
     // Shuffle's trial, where inputOS keeps one (its keyportal writes this).
     hooks.trial = [](const QDate &today) {
         return readTrial(qEnvironmentVariable("SPLIT_ROCK_TRIAL_STATUS", QStringLiteral("/var/lib/inputos/shuffle/status")),
-                         today);
+                         today, clockSetByNetwork());
     };
     // The backup to another drive, by the note its program keeps.
     hooks.backup = [] { return readBackup(backupNote()); };
+    // Its own polkit action allows this one command to whoever is at the PC,
+    // without a password. A look that is at work is waited for.
+    hooks.putOffSwitch = [&core](std::function<void(bool)> done) {
+        auto *process = new QProcess;
+        process->setProcessChannelMode(QProcess::ForwardedChannels);
+        process->setStandardInputFile(QProcess::nullDevice());
+        QObject::connect(process, &QProcess::finished, process, [process, done, &core](int code, QProcess::ExitStatus status) {
+            process->deleteLater();
+            if (core)
+                done(status == QProcess::NormalExit && code == 0);
+        });
+        QObject::connect(process, &QProcess::errorOccurred, process, [process, done, &core](QProcess::ProcessError error) {
+            if (error != QProcess::FailedToStart)
+                return;
+            process->deleteLater();
+            if (core)
+                done(false);
+        });
+        process->start(QStringLiteral("pkexec"), {QStringLiteral("/usr/bin/keyportal"), QStringLiteral("put-off")});
+    };
     // What the installer saved to a USB drive before it erased the old
     // system, by its note, and what this person answered.
     hooks.savedThings = [] {
@@ -848,6 +869,15 @@ int main(int argc, char **argv)
 
     CoreService offered(&desk);
     offeredService = &offered;
+    // The catalog is read when the corner first asks, not at sign-in.
+    offered.setSay([&app](const QString &text) {
+        static const bool read = [&app] {
+            splitrock::installWords(&app);
+            return true;
+        }();
+        Q_UNUSED(read)
+        return splitrock::wordsInUse()->say(text);
+    });
     if (!offered.publish(bus))
         return 1;
     const auto claimed = bus.interface()->registerService(service, QDBusConnectionInterface::DontQueueService,

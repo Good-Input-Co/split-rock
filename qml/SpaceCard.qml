@@ -22,8 +22,8 @@ HelperPage {
     // "1.2 GB", "340 MB".
     function size(kb) {
         if (kb >= 1024 * 1024)
-            return (kb / 1024 / 1024).toFixed(kb >= 10 * 1024 * 1024 ? 0 : 1) + " GB"
-        return Math.round(kb / 1024) + " MB"
+            return language.say((kb / 1024 / 1024).toFixed(kb >= 10 * 1024 * 1024 ? 0 : 1) + " GB")
+        return language.say(Math.round(kb / 1024) + " MB")
     }
 
     // Each row's colour, the same in the jar, on the disk's bar and beside its
@@ -61,33 +61,34 @@ HelperPage {
     headingName: "spaceHeading"
     heading: {
         switch (card.stage) {
-        case "looking": return "Looking for space to free up"
-        case "nothing": return card.job.whole ? "Nothing needs clearing" : "Not everything was looked at"
-        case "clearing": return "Freeing up space"
-        case "done": return "Freed up " + card.job.freed
-        case "failed": return card.carrying ? "Freeing up space carries on by itself" : card.pointless ? pointsAsk.heading : "Freeing up space didn't finish"
+        case "looking": return qsTr("Looking for space to free up")
+        case "nothing": return card.job.whole ? qsTr("Nothing needs clearing") : qsTr("Not everything was looked at")
+        case "clearing": return qsTr("Freeing up space")
+        case "done": return qsTr("Freed up %1").arg(language.say(card.job.freed))
+        case "failed": return card.carrying ? qsTr("Freeing up space carries on by itself") : card.pointless ? pointsAsk.heading : qsTr("Freeing up space didn't finish")
         }
         if (card.job.chosenKb > 0)
-            return "Up to " + card.job.chosenSize + " can come free" + (card.restoresChosen ? ", and more from restore points" : "")
-        return card.restoresChosen ? "Older restore points can be cleared" : "Pick what to clear"
+            return (card.restoresChosen ? qsTr("Up to %1 can come free, and more from restore points")
+                                        : qsTr("Up to %1 can come free")).arg(language.say(card.job.chosenSize))
+        return card.restoresChosen ? qsTr("Older restore points can be cleared") : qsTr("Pick what to clear")
     }
     sub: {
         switch (card.stage) {
-        case "looking": return "Old copies, logs, crash reports and leftovers. Nothing changes until you say."
-        case "nothing": return card.job.whole ? "There are no leftovers worth clearing." : "The computer was too busy. Try again in a moment."
-        case "clearing": return "You can keep working."
-        case "failed": return card.carrying ? "It keeps going with this card closed. What changed shows when it's done." : card.job.pointsState === "repaired" ? pointsAsk.sub : card.job.why
+        case "looking": return qsTr("Old copies, logs, crash reports and leftovers. Nothing changes until you say.")
+        case "nothing": return card.job.whole ? qsTr("There are no leftovers worth clearing.") : qsTr("The computer was too busy. Try again in a moment.")
+        case "clearing": return qsTr("You can keep working.")
+        case "failed": return card.carrying ? qsTr("It keeps going with this card closed. What changed shows when it's done.") : card.job.pointsState === "repaired" ? pointsAsk.sub : language.say(card.job.why)
         case "ready":
             if (card.job.listChanged !== "")
-                return card.job.listChanged
+                return language.say(card.job.listChanged)
             break
         case "done":
             if (card.job.heldBack !== "")
-                return card.job.heldBack
+                return language.say(card.job.heldBack)
             break
         }
-        return card.stage === "done" ? "Nothing you made or saved was touched."
-             : "Apps, updates and your files stay." + (card.job.whole ? "" : " The computer was too busy to look at everything.")
+        return card.stage === "done" ? qsTr("Nothing you made or saved was touched.")
+             : qsTr("Apps, updates and your files stay.") + (card.job.whole ? "" : " " + qsTr("The computer was too busy to look at everything."))
     }
     working: card.stage === "looking" || card.job.pointsState === "repairing"
     under: Column {
@@ -99,7 +100,7 @@ HelperPage {
             barObjectName: "spaceProgress"
             done: card.job.done
             total: card.job.total
-            now: card.job.now
+            now: language.say(card.job.now)
         }
     }
     underShown: card.job.diskKb > 0 || card.stage === "clearing"
@@ -108,10 +109,10 @@ HelperPage {
             return pointsAsk.buttons
         if (card.job.busy || card.stage === "looking")
             return []
-        const close = { name: "spaceClose", text: card.stage === "ready" ? "Not now" : card.stage === "done" ? "Done" : "Close", main: card.stage === "done" }
+        const close = { name: "spaceClose", text: card.stage === "ready" ? qsTr("Not now") : card.stage === "done" ? qsTr("Done") : qsTr("Close"), main: card.stage === "done" }
         if (card.stage === "ready")
-            return [{ name: "spaceButton", text: card.job.chosenKb > 0 && !card.restoresChosen ? "Free up " + card.job.chosenSize : "Free up space", main: true, off: !card.anyChosen }, close]
-        return card.stage === "failed" && !card.carrying ? [{ name: "spaceAgain", text: "Try again", main: true }, close] : [close]
+            return [{ name: "spaceButton", text: card.job.chosenKb > 0 && !card.restoresChosen ? qsTr("Free up %1").arg(language.say(card.job.chosenSize)) : qsTr("Free up space"), main: true, off: !card.anyChosen }, close]
+        return card.stage === "failed" && !card.carrying ? [{ name: "spaceAgain", text: qsTr("Try again"), main: true }, close] : [close]
     }
     onActed: name => {
         switch (name) {
@@ -171,7 +172,7 @@ HelperPage {
             Text {
                 id: freeText
                 textFormat: Text.PlainText
-                text: card.size(card.job.freeKb) + " free of " + card.size(card.job.diskKb)
+                text: qsTr("%1 free of %2").arg(card.size(card.job.freeKb)).arg(card.size(card.job.diskKb))
                 color: theme.text
                 font.pixelSize: 15
             }
@@ -179,7 +180,7 @@ HelperPage {
                 visible: card.stage === "ready" && card.job.chosenKb > 0 && freeText.implicitWidth + implicitWidth + 12 < parent.width
                 anchors.right: parent.right
                 textFormat: Text.PlainText
-                text: card.size(card.job.freeKb + card.job.chosenKb) + " after"
+                text: qsTr("%1 after").arg(card.size(card.job.freeKb + card.job.chosenKb))
                 color: theme.quiet
                 font.pixelSize: 15
             }
@@ -198,7 +199,7 @@ HelperPage {
     Tile {
         objectName: "spaceItems"
         visible: card.stage === "ready" && card.items.length > 0
-        title: "What can go"
+        title: qsTr("What can go")
         // Two beside each other where one would be too wide to read across.
         Grid {
             id: sides
@@ -217,12 +218,12 @@ HelperPage {
                     tone: theme.text
                     swatch: modelData.kb > 0 ? card.hue(modelData) : "transparent"
                     swatches: true
-                    title: modelData.title
-                    detail: modelData.detail
-                    trailing: modelData.size
-                    list: modelData.list
+                    title: language.say(modelData.title)
+                    detail: language.say(modelData.detail)
+                    trailing: language.say(modelData.size)
+                    list: language.say(modelData.list)
                     entries: modelData.entries || []
-                    listTitle: "Show which"
+                    listTitle: qsTr("Show which")
                     onClicked: card.job.choose(modelData.id, !modelData.chosen)
                 }
             }
@@ -237,7 +238,7 @@ HelperPage {
         readonly property var orphans: card.items.find(i => i.id === "orphans" && i.chosen)
         readonly property var names: orphans ? orphans.list.split("\n").filter(n => n !== "") : []
         visible: card.stage === "ready" && removal.names.length > 0
-        title: removal.names.length === 1 ? "This package will be removed" : "These " + removal.names.length + " packages will be removed"
+        title: removal.names.length === 1 ? qsTr("This package will be removed") : qsTr("These %1 packages will be removed").arg(removal.names.length)
         ListView {
             id: nameList
             x: 8
@@ -267,14 +268,14 @@ HelperPage {
         FactTile {
             visible: card.job.needsPassword
             icon: Icons.lock
-            title: "Needs your password"
-            detail: "Once"
+            title: qsTr("Needs your password")
+            detail: qsTr("Once")
         }
         FactTile {
             visible: card.items.some(i => i.id === "orphans" && i.chosen)
             icon: Icons.shield
-            title: card.job.takesPoints ? "Restore point first" : "No restore point"
-            detail: card.job.takesPoints ? "So you can go back" : "This computer doesn't take them"
+            title: card.job.takesPoints ? qsTr("Restore point first") : qsTr("No restore point")
+            detail: card.job.takesPoints ? qsTr("So you can go back") : qsTr("This computer doesn't take them")
             tone: card.job.takesPoints ? theme.good : theme.warn
         }
     }
@@ -283,16 +284,16 @@ HelperPage {
     Tile {
         objectName: "spaceKept"
         visible: card.stage === "done" && kept.count > 0
-        title: "Still there, because you kept it"
+        title: qsTr("Still there, because you kept it")
         Repeater {
             id: kept
             model: card.stage === "done" ? card.offered.filter(item => !item.chosen) : []
             CardRow {
                 required property var modelData
                 swatch: card.hue(modelData)
-                title: modelData.title
-                detail: modelData.detail
-                trailing: modelData.size
+                title: language.say(modelData.title)
+                detail: language.say(modelData.detail)
+                trailing: language.say(modelData.size)
                 tone: theme.quiet
             }
         }
@@ -301,21 +302,21 @@ HelperPage {
     // What this never clears by itself: apps, and the person's own files.
     Tile {
         visible: card.stage === "ready" || card.stage === "nothing" || card.stage === "done"
-        title: "More room elsewhere"
+        title: qsTr("More room elsewhere")
         CardRow {
             objectName: "spaceYours"
             visible: card.job.yoursKb > 0
             icon: Icons.apps
-            title: "Your apps"
-            detail: "Apps you added take " + card.job.yoursSize + ". See which, biggest first."
+            title: qsTr("Your apps")
+            detail: qsTr("Apps you added take %1. See which, biggest first.").arg(language.say(card.job.yoursSize))
             opens: true
             onClicked: helpers.openChore("apps")
         }
         CardRow {
             objectName: "spaceTidy"
             icon: Icons.tidy
-            title: "Tidy up Downloads"
-            detail: "Old downloads and copies, to the Trash"
+            title: qsTr("Tidy up Downloads")
+            detail: qsTr("Old downloads and copies, to the Trash")
             opens: true
             onClicked: helpers.openChore("tidy")
         }

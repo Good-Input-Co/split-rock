@@ -38,15 +38,15 @@ HelperPage {
     }
 
     headingName: "healthHeading"
-    heading: card.stage === "turning" ? "Turning it off"
-           : !card.done ? "Checking this computer"
-           : card.job.attention === 0 ? "All good"
-           : card.job.attention === 1 ? "1 thing to look at" : card.job.attention + " things to look at"
-    sub: card.stage === "turning" ? "The entry itself is kept."
-       : !card.done ? "It only reads; nothing changes."
-       : (card.job.said !== "" ? card.job.said + " " : "") + "Checked " + card.job.lastChecked.toLowerCase() + "." + (card.job.watched ? " It runs by itself once a week." : "")
+    heading: card.stage === "turning" ? qsTr("Turning it off")
+           : !card.done ? qsTr("Checking this computer")
+           : card.job.attention === 0 ? qsTr("All good")
+           : card.job.attention === 1 ? qsTr("1 thing to look at") : qsTr("%1 things to look at").arg(card.job.attention)
+    sub: card.stage === "turning" ? qsTr("The entry itself is kept.")
+       : !card.done ? qsTr("It only reads; nothing changes.")
+       : (card.job.said !== "" ? language.say(card.job.said) + " " : "") + qsTr("Checked %1.").arg(language.say(card.job.lastChecked.toLowerCase())) + (card.job.watched ? " " + qsTr("It runs by itself once a week.") : "")
     working: !card.done
-    buttons: card.done ? [{ name: "healthAgain", text: "Check again", main: card.job.attention === 0 }, { name: "healthClose", text: "Close" }] : []
+    buttons: card.done ? [{ name: "healthAgain", text: qsTr("Check again"), main: card.job.attention === 0 }, { name: "healthClose", text: qsTr("Close") }] : []
     onActed: name => name === "healthAgain" ? card.job.check() : card.job.close()
 
     // A leaf for each thing read. The plant has ten; where there are more,
@@ -86,23 +86,23 @@ HelperPage {
         readonly property bool canAct: modelData.action !== "" && modelData.action !== "ask"
         icon: card.signs[modelData.id] || (modelData.state === "good" ? Icons.check : Icons.alert)
         standing: modelData.state
-        title: modelData.title
-        detail: modelData.detail
+        title: language.say(modelData.title)
+        detail: language.say(modelData.detail)
         // Nothing here puts it right, so it can be left as it is: "Got it"
         // first, and its other way under it.
         readonly property bool leaves: modelData.mark !== "" && !modelData.seen && modelData.state !== "good"
-        readonly property string way: asks ? (card.copied === modelData.id ? "Copied" : "Copy for help") : canAct ? modelData.actionLabel : ""
-        button: modelData.seen ? "Undo" : leaves ? "Got it" : way
+        readonly property string way: asks ? (card.copied === modelData.id ? qsTr("Copied") : qsTr("Copy for help")) : canAct ? language.say(modelData.actionLabel) : ""
+        button: modelData.seen ? qsTr("Undo") : leaves ? qsTr("Got it") : way
         buttonQuiet: modelData.seen || (asks && !leaves)
         second: leaves ? way : ""
-        secondWidest: asks ? "Copy for help" : way
+        secondWidest: asks ? qsTr("Copy for help") : way
         onClicked: modelData.seen ? card.job.unsee(modelData.id) : leaves ? card.job.see(modelData.id) : card.act(modelData)
         onSecondClicked: card.act(modelData)
     }
     Tile {
         objectName: "healthItems"
         visible: card.done && worse.count > 0
-        title: "Worth a look"
+        title: qsTr("Worth a look")
         TileGrid {
             least: 420
             Repeater {
@@ -114,7 +114,7 @@ HelperPage {
     }
     Tile {
         visible: card.done && fine.count > 0
-        title: worse.count > 0 ? "Everything else is fine" : "Everything is fine"
+        title: worse.count > 0 ? qsTr("Everything else is fine") : qsTr("Everything is fine")
         TileGrid {
             least: 440
             Repeater {
@@ -130,8 +130,8 @@ HelperPage {
         objectName: "healthReport"
         visible: card.done && helpers.report.here
         icon: Icons.file
-        title: "Something else wrong?"
-        detail: "Report a problem writes down what this computer knows, for you to read and send."
+        title: qsTr("Something else wrong?")
+        detail: qsTr("Report a problem writes down what this computer knows, for you to read and send.")
         opens: true
         onClicked: helpers.openChore("report")
     }

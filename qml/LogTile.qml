@@ -12,6 +12,6 @@ Tile {
         id: fold
         x: 8
         width: tile.innerWidth - 16
-        title: "Show what it did"
+        title: qsTr("Show what it did")
     }
 }

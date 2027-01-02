@@ -14,7 +14,11 @@ What Split Rock doesn't do yet, and what it won't do.
   the Split Rock Settings launcher entry, the register's system files, the
   password prompts' files and `/usr/share/split-rock/protector`. It also doesn't
   stop a running register.
-- English only.
+- German, French, Spanish and Brazilian Portuguese were translated by machine. No native
+  speaker has read them. The words about losing data, keys and restore points were
+  checked a second time against the English, by machine too.
+- Core's notifications, the system's password prompts, Ask's answers, what "Copy for
+  help" copies and what a program printed are English in every language.
 - The help pages in `guide/` and `tour/` are installed, but no Helper shows them
   (`DECISIONS.md`, Genie's chat is gone).
 

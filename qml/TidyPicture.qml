@@ -45,7 +45,7 @@ ScenePicture {
         x: 34; y: 213; z: 21
         width: 104
         horizontalAlignment: Text.AlignHCenter
-        text: "Downloads"
+        text: qsTr("Downloads")
         color: "#141414"
         font.pixelSize: 15
         font.weight: Font.Bold

@@ -11,6 +11,7 @@ python3 "${project_root}/tests/verify-guide.py"
 python3 "${project_root}/tests/test_bring.py"
 python3 "${project_root}/tests/verify-directions.py"
 python3 "${project_root}/tests/test_backup.py"
+python3 "${project_root}/tools/messages.py"
 
 # Builds Split Rock and runs every test, each with a home folder of its own
 # inside the build.

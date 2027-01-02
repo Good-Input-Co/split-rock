@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ELEMENT = re.compile(r"(?<![\w.])(?:\w+\.)?(?:Text|Label|Heading)\s*\{")
 NOT_SHIPPED = re.compile(r"(^|/)(tests?|autotests|docs|tools|preview|design)/")
-FIXED = re.compile(r'text\s*:\s*(?:[\w.]*i18n\w*\()?"[^"<&]*"(?:,\s*"[^"<&]*")*\)?\s*(?:[;}].*)?$')
+FIXED = re.compile(r'text\s*:\s*(?:(?:[\w.]*i18n\w*|qsTr)\()?"[^"<&]*"(?:,\s*"[^"<&]*")*\)?\s*(?:[;}].*)?$')
 
 
 def own_bindings(source, start):

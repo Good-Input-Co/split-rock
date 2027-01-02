@@ -23,7 +23,7 @@ Rectangle {
     readonly property bool reads: true
     Accessible.role: switches ? Accessible.CheckBox : Accessible.StaticText
     Accessible.name: title
-    Accessible.description: (standing === "bad" ? "Needs attention. " : standing === "warn" ? "Worth a look. " : "") + detail
+    Accessible.description: (standing === "bad" ? qsTr("Needs attention") + ". " : standing === "warn" ? qsTr("Worth a look") + ". " : "") + detail
     Accessible.focusable: true
     Accessible.checkable: switches
     Accessible.checked: checked

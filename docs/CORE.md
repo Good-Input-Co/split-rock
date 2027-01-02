@@ -254,7 +254,9 @@ Shuffle key has Shuffle for 90 days, and inputOS keeps the trial's state in
 `/var/lib/inputos/shuffle/status`. The file has `state=` (`trial`, `ended`,
 `returned` or `keyed`), `ends=` and `seen=`, the latest day the PC
 has seen. Core reads it with each look and counts the days itself, from the
-later of today and `seen`, so a clock set back gains nothing. Without that
+later of today and `seen`, so a clock set back gains nothing; until the
+network has set the clock, only `seen` counts, so a wrong clock never says the
+trial is over. Without that
 file, or with a key, the topic says nothing. `[Trial] Enabled=false` switches
 it off.
 
@@ -268,6 +270,16 @@ day, and the day it ends. During Do Not Disturb it goes to the ticker.
 | Add key | Opens the Shuffle page in KDE System Settings (`kcm_shuffle`) | The same |
 | Buy Shuffle | Opens shuffleplasma.com/buy | The same |
 | Last button | Not now, which is quiet until the next notice | Switch now, which asks Plasma's Sign Out question. The next sign-in is plain Plasma |
+
+On the last day and once it has ended, while the file's `put-off-left=` is above
+0, Not now keeps Shuffle a week longer instead. Core runs `pkexec
+/usr/bin/keyportal put-off`, which inputOS allows without a password and counts,
+three times at most. The card says so and stays quiet until that week's last day.
+It comes back if inputOS couldn't do it. Closing the card puts nothing off.
+Without that line, as on Arch and CachyOS, nothing changes.
+
+`what=licence` with `state=ending` is a licence that ended, which keeps Shuffle 30
+days: the same cards, titled "Shuffle licence".
 
 ## Restart after an update
 

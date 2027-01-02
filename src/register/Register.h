@@ -142,6 +142,12 @@ private:
     void follow(const QString &ticket);
     // Whether the change's own process still runs.
     static bool alive(const QString &folder);
+public:
+    // When pam_faillock lets this account try again (seconds since the
+    // epoch), from `faillock --user` and faillock.conf; 0 when it isn't
+    // locked, -1 when only an administrator can lift the lock.
+    static qint64 lockedUntil(const QString &tally, const QString &conf, qint64 now);
+private:
     // A change the register was running when it stopped: followed on if it
     // still runs, ended with its code if it ended, or else interrupted.
     void resume(const QJsonObject &entry);

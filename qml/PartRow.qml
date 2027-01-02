@@ -113,7 +113,7 @@ Item {
             width: 44; height: 44
             activeFocusOnTab: row.checkable
             Accessible.role: Accessible.CheckBox
-            Accessible.name: "Keep " + row.title + " in the report"
+            Accessible.name: qsTr("Keep %1 in the report").arg(row.title)
             Accessible.checkable: true
             Accessible.checked: row.checked
             Accessible.onPressAction: row.toggled()

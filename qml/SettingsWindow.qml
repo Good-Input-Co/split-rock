@@ -10,7 +10,7 @@ import QtQuick.Window
 Window {
     id: settingsWindow
     objectName: "settingsWindow"
-    title: "Split Rock Settings"
+    title: qsTr("Split Rock Settings")
     color: theme.sheet
     width: 560
     height: 640
@@ -23,7 +23,7 @@ Window {
 
     readonly property bool ready: askSettings.state === "ready"
     readonly property bool downloading: askSettings.state === "downloading" || askSettings.state === "verifying"
-    readonly property string modelName: askSettings.name.length > 0 ? askSettings.name : "The model"
+    readonly property string modelName: askSettings.name.length > 0 ? askSettings.name : qsTr("The model")
 
     onVisibleChanged: if (visible) askSettings.refresh()
 
@@ -120,7 +120,7 @@ Window {
                 width: parent.width
                 spacing: 4
                 Text {
-                    text: "Ask"
+                    text: qsTr("Ask")
                     color: theme.text
                     font.pixelSize: 24
                     font.weight: Font.DemiBold
@@ -128,8 +128,8 @@ Window {
                 Text {
                     width: parent.width
                     textFormat: Text.PlainText
-                    text: askSettings.installed ? "Answers questions about this computer, in Search's Ask tab."
-                        : "Ask isn't on this computer. It answers here once Split Rock's Ask is installed."
+                    text: askSettings.installed ? qsTr("Answers questions about this computer, in Search's Ask tab.")
+                        : qsTr("Ask isn't on this computer. It answers here once Split Rock's Ask is installed.")
                     color: theme.quiet
                     font.pixelSize: 13
                     wrapMode: Text.Wrap
@@ -139,15 +139,15 @@ Window {
             SettingRow {
                 rowName: "settings-ask"
                 visible: askSettings.installed
-                title: "Ask in Search"
-                detail: askSettings.enabled ? "Answers questions in Search's Ask tab." : "Off. Search shows the Helpers alone."
+                title: qsTr("Ask in Search")
+                detail: askSettings.enabled ? qsTr("Answers questions in Search's Ask tab.") : qsTr("Off. Search shows the Helpers alone.")
                 onTapped: askSettings.enabled = !askSettings.enabled
                 Rectangle {
                     objectName: "settings-ask-switch"
                     width: 44; height: 24; radius: 12
                     color: askSettings.enabled ? theme.accent : theme.chip
                     Accessible.role: Accessible.CheckBox
-                    Accessible.name: "Ask in Search"
+                    Accessible.name: qsTr("Ask in Search")
                     Accessible.checkable: true
                     Accessible.checked: askSettings.enabled
                     Rectangle {
@@ -164,14 +164,14 @@ Window {
                 width: parent.width
                 spacing: 8
                 visible: askSettings.installed
-                Group { text: "Who answers" }
+                Group { text: qsTr("Who answers") }
                 Column {
                     width: parent.width
                     spacing: 4
                     SettingRow {
                         rowName: "settings-hybrid"
-                        title: settingsWindow.modelName + ", with Codex for bigger fixes"
-                        detail: "The default. " + settingsWindow.modelName + " answers here, private and offline once it's downloaded. A bigger fix goes to Codex only when you tap Ask Codex."
+                        title: qsTr("%1, with Codex for bigger fixes").arg(settingsWindow.modelName)
+                        detail: qsTr("The default. %1 answers here, private and offline once it's downloaded. A bigger fix goes to Codex only when you tap Ask Codex.").arg(settingsWindow.modelName)
                         opacity: askSettings.enabled ? 1 : 0.5
                         onTapped: if (askSettings.enabled) askSettings.setCodexOnly(false)
                         Accessible.role: Accessible.RadioButton
@@ -181,10 +181,10 @@ Window {
                     }
                     SettingRow {
                         rowName: "settings-codex-only"
-                        title: "Codex only"
+                        title: qsTr("Codex only")
                         detail: askSettings.codexInstalled
-                            ? "No download. Questions go to Codex online when you tap, on your ChatGPT plan. Warnings about scams and passwords still come from this computer."
-                            : "Needs Codex, which isn't installed on this computer."
+                            ? qsTr("No download. Questions go to Codex online when you tap, on your ChatGPT plan. Warnings about scams and passwords still come from this computer.")
+                            : qsTr("Needs Codex, which isn't installed on this computer.")
                         opacity: askSettings.enabled && (askSettings.codexInstalled || askSettings.codexOnly) ? 1 : 0.5
                         onTapped: if (askSettings.enabled && askSettings.codexInstalled) askSettings.setCodexOnly(true)
                         Accessible.role: Accessible.RadioButton
@@ -199,19 +199,19 @@ Window {
                 width: parent.width
                 spacing: 8
                 visible: askSettings.installed
-                Group { text: "The model on this computer" }
+                Group { text: qsTr("The model on this computer") }
                 SettingRow {
                     rowName: "settings-model"
                     title: settingsWindow.modelName
-                    detail: !askSettings.engine ? "llama.cpp, which runs it, isn't installed. Install it first."
-                        : settingsWindow.ready ? askSettings.size + " · downloaded"
-                        : settingsWindow.downloading ? Math.round(100 * askSettings.progress) + "% of " + askSettings.size
-                        : askSettings.state === "failed" && askSettings.problem.length > 0 ? askSettings.problem
-                        : askSettings.size.length > 0 ? askSettings.size + " · not downloaded" : "Not downloaded"
+                    detail: !askSettings.engine ? qsTr("llama.cpp, which runs it, isn't installed. Install it first.")
+                        : settingsWindow.ready ? qsTr("%1 · downloaded").arg(language.say(askSettings.size))
+                        : settingsWindow.downloading ? qsTr("%1% of %2").arg(Math.round(100 * askSettings.progress)).arg(language.say(askSettings.size))
+                        : askSettings.state === "failed" && askSettings.problem.length > 0 ? language.say(askSettings.problem)
+                        : askSettings.size.length > 0 ? qsTr("%1 · not downloaded").arg(language.say(askSettings.size)) : qsTr("Not downloaded")
                     Pill {
                         objectName: "settings-model-action"
                         visible: askSettings.engine || settingsWindow.ready
-                        text: settingsWindow.ready ? "Remove" : settingsWindow.downloading ? "Stop" : "Download"
+                        text: settingsWindow.ready ? qsTr("Remove") : settingsWindow.downloading ? qsTr("Stop") : qsTr("Download")
                         onClicked: settingsWindow.ready ? askSettings.remove()
                             : settingsWindow.downloading ? askSettings.cancelDownload() : askSettings.download()
                     }
@@ -236,7 +236,7 @@ Window {
                     rightPadding: 16
                     visible: askSettings.credit.length > 0
                     textFormat: Text.PlainText
-                    text: askSettings.credit
+                    text: language.say(askSettings.credit)
                     color: theme.quiet
                     font.pixelSize: 13
                     wrapMode: Text.Wrap
@@ -250,16 +250,16 @@ Window {
                 Group { text: "Codex" }
                 SettingRow {
                     rowName: "settings-codex"
-                    title: !askSettings.codexInstalled ? "Codex isn't installed"
-                        : askSettings.codexSignedIn ? "Signed in with ChatGPT" : "Sign in with ChatGPT"
+                    title: !askSettings.codexInstalled ? qsTr("Codex isn't installed")
+                        : askSettings.codexSignedIn ? qsTr("Signed in with ChatGPT") : qsTr("Sign in with ChatGPT")
                     detail: !askSettings.codexInstalled
-                        ? (askSettings.codexProblem.length > 0 ? askSettings.codexProblem : "Codex isn't installed on this computer.")
-                        : askSettings.codexSignedIn ? "Your plan pays for what Codex does. Split Rock never sees your account or bill."
-                        : "Codex signs you in through its own page, and your ChatGPT plan pays for what it does. Split Rock never sees your password, your account or your bill."
+                        ? (askSettings.codexProblem.length > 0 ? language.say(askSettings.codexProblem) : qsTr("Codex isn't installed on this computer."))
+                        : askSettings.codexSignedIn ? qsTr("Your plan pays for what Codex does. Split Rock never sees your account or bill.")
+                        : qsTr("Codex signs you in through its own page, and your ChatGPT plan pays for what it does. Split Rock never sees your password, your account or your bill.")
                     Pill {
                         objectName: "settings-codex-action"
                         visible: askSettings.codexInstalled
-                        text: askSettings.codexSignedIn ? "Sign out" : "Sign in"
+                        text: askSettings.codexSignedIn ? qsTr("Sign out") : qsTr("Sign in")
                         onClicked: askSettings.codexSignedIn ? askSettings.signOutOfCodex() : askSettings.signInToCodex()
                     }
                 }
