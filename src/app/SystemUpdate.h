@@ -197,8 +197,8 @@ public:
     // first when the update moves the desktop a step under Shuffle, then
     // looks again and updates only when the list is the one the person read.
     Q_INVOKABLE void start();
-    // Clears the lock a cut-off update left, with the password, after the
-    // person asked; then looks at what is waiting again.
+    // Clears the lock a cut-off update left and finishes that update, with the
+    // password, after the person asked; then looks at what is waiting again.
     Q_INVOKABLE void clearCutOff();
     QString cutOffNote() const { return m_cutOffNote; }
     // The person read the desktop warning and updates anyway.
@@ -228,6 +228,9 @@ public:
     static QString whyFailed(const QString &output, int exitCode);
     // The packages went in, but the files the computer starts from weren't made.
     static bool startFilesFailed(const QString &output);
+    // Keeps or takes away the note that they are missing, by what an update
+    // said, and returns whether it said they failed.
+    static bool keepStartFilesNote(const QString &output);
     // The quick look the card opens on, from the lists the last fetch left.
     static QString quickLook();
     // The card's own fresh look.
