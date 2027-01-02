@@ -5,6 +5,7 @@
 
 #include "app/PackageNames.h"
 #include "app/Product.h"
+#include "settings/StartFiles.h"
 
 #include <QDebug>
 #include <QHash>
@@ -103,6 +104,9 @@ echo "@@ halfway"
     for d in /var/lib/pacman/local/*/; do [ ! -d "$d" ] || [ -f "$d/desc" ] || basename "$d"; done
     awk 'NR == 1 && $2 == "restore" { print "inputOS" }' /var/lib/inputos/cut-off-update 2>/dev/null
 }
+echo "@@ unfinished"
+# The lock went, and what the cut-off update had put in hasn't gone in again.
+[ -s /var/lib/split-rock/cut-off-update ] && echo yes
 echo "@@ shuffle"
 pacman -Q shuffle-plasma 2>/dev/null
 for d in "${XDG_DATA_HOME:-$HOME/.local/share}" /usr/share; do
@@ -628,27 +632,46 @@ void SystemUpdate::clearCutOff()
     m_cutOffNote.clear();
     const QString id = QStringLiteral("cutoff-%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     QString unrecorded;
-    if (!writeDown(id, QStringLiteral("Cleared the lock an update left behind"), QString(), &unrecorded)) {
+    if (!writeDown(id, QStringLiteral("Put right an update that was cut off"),
+                   m_plan.snapshots && snap() == QLatin1String("1")
+                       ? QStringLiteral("Go back to the restore point taken just before, from the Restore points card")
+                       : QString(),
+                   &unrecorded)) {
         m_cutOffNote = QStringLiteral("Nothing was changed: it couldn't be written in the notebook first. %1").arg(unrecorded);
         Q_EMIT changed();
         return;
     }
     setStage(QStringLiteral("clearing"));
     // Never stopped by a timer: the password prompt waits for the person.
-    run(asAdmin(QStringLiteral("clear-lock")), -1, [this, id](int exitCode, const QString &output) {
+    run(asAdmin(QStringLiteral("clear-lock"), {productName(), snap()}), -1, [this, id](int exitCode, const QString &output) {
         const bool ok = exitCode == 0;
+        // The lock went, or was gone already, and the rest of it stopped.
+        const bool partly = !ok
+            && (output.contains(QLatin1String("The lock an update left behind is cleared."))
+                || output.contains(QLatin1String("split-rock-finishing")));
         m_cutOffNote = ok ? QString()
             : exitCode == 126 || exitCode == 127 ? QStringLiteral("The password prompt was closed, so nothing was changed.")
             : output.contains(QLatin1String("refused: something is installing"))
             ? QStringLiteral("Something is installing right now, so nothing was changed. Try again when it has finished.")
+            : partly && output.contains(QLatin1String("refused: no restore point"))
+            ? QStringLiteral("The update isn't finished: a restore point couldn't be taken first. Open Restore points to put that "
+                             "right, then come back here. Don't restart before then.")
+            : partly ? QStringLiteral("The update isn't finished yet. Check that this computer is online, then put it right once more. "
+                                      "Don't restart before then.")
             : QStringLiteral("It couldn't be put right, and nothing was changed.");
-        report(id, ok, ok ? QStringLiteral("Cleared the lock an update left behind") : QStringLiteral("Clearing a cut-off update's lock didn't finish"),
-               QStringLiteral("%1 cleared the lock left by an update that was cut off, as the person asked. %2\nThe end of the output:\n%3")
+        const QString note = m_cutOffNote;
+        report(id, ok, ok ? QStringLiteral("Put right an update that was cut off") : QStringLiteral("Putting right a cut-off update didn't finish"),
+               QStringLiteral("%1 cleared the lock left by an update that was cut off and finished that update, as the person asked. %2\n"
+                              "The end of the output:\n%3")
                    .arg(productName(), m_cutOffNote, output.right(2000)));
+        if (ok || partly)
+            keepStartFilesNote(output);
         setStage(QStringLiteral("cutoff"));
         // The update itself is offered again, from a fresh look.
-        if (ok)
+        if (ok || partly) {
             check();
+            m_cutOffNote = note;
+        }
         Q_EMIT changed();
     });
 }
@@ -926,6 +949,19 @@ SystemUpdate::Plan SystemUpdate::readLook(const QString &output, const QDateTime
         }
     }
 
+    // The lock is gone, but the cut-off update's last steps weren't taken: the
+    // next update takes them, and with none to install they are offered alone.
+    if (!plan.inside && !plan.cutOff && !plan.halfway && !sections.value(QStringLiteral("unfinished")).isEmpty()) {
+        if (plan.system > 0 && (plan.held.isEmpty() || !plan.rest.isEmpty())) {
+            plan.warnings.append(QStringLiteral("An earlier update was cut off before its last steps. This one takes them. "
+                                                "Don't restart before it's done."));
+        } else {
+            plan.cutOff = true;
+            plan.blockers.append(QStringLiteral("An update was cut off before its last steps. Open Update to finish it, and don't "
+                                                "restart before then."));
+        }
+    }
+
     // News Arch posted since the last update, or in the last two weeks when
     // the last update isn't known.
     QDateTime since = logTime(sections.value(QStringLiteral("lastupdate")).value(0));
@@ -1076,6 +1112,27 @@ QString SystemUpdate::whyFailed(const QString &output, int exitCode)
     return Chore::whyFailed(output, exitCode, QStringLiteral("The update"));
 }
 
+bool SystemUpdate::startFilesFailed(const QString &output)
+{
+    // pacman ends well even when a last step fails. Other steps fail without
+    // harm, so only the start-up files count: an image that wasn't made, or no room.
+    static const QRegularExpression step(QStringLiteral("^error: command failed to execute correctly"), QRegularExpression::MultilineOption);
+    static const QRegularExpression files(QStringLiteral("^==> ERROR: .*generation FAILED|(initramfs|vmlinuz|/boot|/efi).*No space left on device"),
+                                          QRegularExpression::MultilineOption);
+    return step.match(output).hasMatch() && files.match(output).hasMatch();
+}
+
+bool SystemUpdate::keepStartFilesNote(const QString &output)
+{
+    static const QRegularExpression made(QStringLiteral("image generation successful"), QRegularExpression::CaseInsensitiveOption);
+    const bool failed = startFilesFailed(output);
+    if (failed)
+        noteStartFilesMissing();
+    else if (made.match(output).hasMatch())
+        forgetStartFilesMissing();
+    return failed;
+}
+
 void SystemUpdate::readAfter(const QString &output, Result &result)
 {
     QString section;
@@ -1120,7 +1177,7 @@ void SystemUpdate::check()
         }
         settle(quick, [this](Plan settled) {
             m_plan = settled;
-            setStage(stageFor(m_plan));
+            settleStage();
             Q_EMIT changed();
             // What was cut off comes first; the fresh look follows it.
             if (!m_plan.cutOff && !m_plan.inside)
@@ -1146,7 +1203,8 @@ void SystemUpdate::refresh()
         // step: it stands while the list is the same.
         if (stage() == QLatin1String("confirming") && now.fingerprint() == m_plan.fingerprint() && now.blockers.isEmpty())
             return;
-        if (stage() != QLatin1String("ready") && stage() != QLatin1String("nothing") && stage() != QLatin1String("confirming"))
+        if (stage() != QLatin1String("ready") && stage() != QLatin1String("nothing") && stage() != QLatin1String("confirming")
+            && !(stage() == QLatin1String("failed") && m_startFilesHeld))
             return;
         // The list the last fetch left still stands when this one fails, and
         // Update looks again before it installs. That nothing is waiting
@@ -1154,10 +1212,21 @@ void SystemUpdate::refresh()
         if (now.unfetched && !now.cutOff && !now.inside && stage() != QLatin1String("nothing"))
             return;
         m_plan = now;
-        setStage(stageFor(m_plan));
+        settleStage();
         setWaiting(m_plan);
         Q_EMIT changed();
     }); });
+}
+
+void SystemUpdate::settleStage()
+{
+    // "Nothing needs doing" isn't so while the last update's start-up files are missing.
+    m_startFilesHeld = stageFor(m_plan) == QLatin1String("nothing") && startFilesMissing();
+    if (m_startFilesHeld) {
+        m_result.ok = false;
+        m_result.why = startFilesWords(false);
+    }
+    setStage(m_startFilesHeld ? QStringLiteral("failed") : stageFor(m_plan));
 }
 
 QString SystemUpdate::stageFor(const Plan &plan)
@@ -1178,7 +1247,7 @@ void SystemUpdate::look()
         qInfo().noquote() << (m_plan.unfetched ? QStringLiteral("%1: the lists of updates couldn't be fetched").arg(productName())
                                                : QStringLiteral("%1: %2 system updates, %3 apps, %4 community waiting")
                                                      .arg(productName()).arg(m_plan.system).arg(m_plan.apps).arg(m_plan.community));
-        setStage(stageFor(m_plan));
+        settleStage();
         setWaiting(m_plan);
         Q_EMIT changed();
         if (!m_plan.unfetched)
@@ -1331,7 +1400,7 @@ void SystemUpdate::afterRecheck(const QStringList &read, Plan now)
     qInfo().noquote() << QStringLiteral("%1: the update changed since it was read, %2 system updates now")
                              .arg(productName()).arg(now.system);
     m_plan = now;
-    setStage(stageFor(m_plan));
+    settleStage();
     setWaiting(m_plan);
     Q_EMIT changed();
 }
@@ -1438,6 +1507,14 @@ void SystemUpdate::afterSystem(int exitCode, const QString &output)
         m_result.ok = false;
         m_result.why = whyFailed(output, exitCode);
         qInfo().noquote() << QStringLiteral("%1: the update failed, exit code %2").arg(productName()).arg(exitCode);
+        finish(output);
+        return;
+    }
+    const bool failed = keepStartFilesNote(output);
+    // Also from an update before this one, where this one didn't make them either.
+    if (failed || startFilesMissing()) {
+        m_result.ok = false;
+        m_result.why = startFilesWords(failed && m_result.pre > 0);
         finish(output);
         return;
     }

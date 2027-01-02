@@ -83,10 +83,10 @@ HelperPage {
                                : "Nothing needs doing."
         case "cutoff": return card.goBack ? "It stopped while part of the system was half changed. Your files are safe. Go back to the restore point from before that update, then update again."
                               : card.job.cutOffNote !== "" ? card.job.cutOffNote
-                              : "It stopped before it finished, so nothing can install. Put it right, then update again."
+                              : "It stopped before it finished. Put it right before you restart, then update again."
         case "inside": return "This computer was started from one, and changes made here are gone after a restart. Keep it, or restart as usual, then update."
-        case "clearing": return "Clearing what it left behind."
-        case "updating": return "You can keep working. The computer stays awake until it's done."
+        case "clearing": return "Finishing what it started. Don't turn the computer off."
+        case "updating": return "You can keep working. The computer stays awake until it's done: don't sign out before then."
         case "done": return card.result.restart ? "The new parts start with the computer. Until then, some devices and apps may not work." : card.result.installed === 1 ? "1 package was updated."
                            : card.result.installed > 0 ? card.result.installed + " packages were updated." : ""
         case "failed": return card.carrying ? "It keeps going with this card closed, and the computer stays awake until it's done. What changed shows when it's finished."
@@ -364,7 +364,7 @@ HelperPage {
         visible: card.stage === "cutoff"
         title: card.goBack ? "What to do" : "What putting it right does"
         steps: card.goBack ? ["Open Restore points and pick the one from before that update.", "Restart into it, look around, then keep it.", "Come back here and update again."]
-                           : ["Clears the lock the stopped update left behind. It needs your password.", "Looks at what is still waiting.", "Then Update finishes the rest."]
+                           : ["Clears what the stopped update left behind. It needs your password.", "Finishes that update, with the files the computer starts from.", "Looks at what is still waiting."]
     }
     // It didn't finish: the lines that say why, in the system's own words.
     Tile {

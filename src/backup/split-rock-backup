@@ -107,6 +107,15 @@ LEFT_OUT = [
                    ".var/app/com.valvesoftware.Steam/data/Steam")
      for part in ("common", "shadercache", "downloading", "temp")]
 
+# Where each app has a folder or a file of its own, so what comes back is
+# judged app by app in there, and not as one.
+SHARED = {".config", ".local", ".local/share", ".local/state", ".var", ".var/app"}
+
+# restic's name for a piece of nothing but zeros, which it always cuts to this
+# size. It is written back as a hole, which takes no room.
+HOLE = 512 * 1024
+ZEROS = hashlib.sha256(bytes(HOLE)).hexdigest()
+
 # Why a job ended early, in plain words. The card shows them as they are.
 WORDS = {
     "unplugged": "The drive was unplugged, or stopped answering.",
@@ -1832,7 +1841,8 @@ def restore(backup, date, paths):
         if not chosen:
             say(done=True, id="", brought=0, same=0, beside=[], aside="", missing=[])
             return
-        stage = stage_for([known["id"], row["id"], *sorted(chosen)], sum(coming.values()))
+        stage = stage_for([known["id"], row["id"], *sorted(chosen)], sum(coming.values()),
+                          lambda: holes_in(theirs, row, home, coming))
         try:
             bad, holes = bring(theirs, row, home, stage, chosen)
             # On the disk before any takes its place, so that a power cut can't
@@ -1846,29 +1856,62 @@ def restore(backup, date, paths):
             # is full. What waits for its place only makes it worse, unless
             # some already took theirs: then the same restore can go on.
             if not os.path.exists(stage + ".id"):
-                shutil.rmtree(stage, ignore_errors=True)
+                clear_away(stage)
             raise Refused("no-room-here")
         # A name that isn't proper text is shown changed, so it can't be told
         # by its name whether it came.
         missing = {p for p in coming if p not in answer["came"] and "\ufffd" not in p}
         # A folder whose list of names is damaged can only be named itself.
-        missing = sorted(missing | {p for p in holes if p in chosen or p.startswith(heads)})
+        missing |= {p for p in holes if p in chosen or p.startswith(heads)}
+        # What had no place to go is whole in the backup, and named apart.
+        shut = tuple(p + "/" for p in answer["shut"])
+        missing = sorted(p for p in missing if p not in answer["shut"] and not p.startswith(shut))
         del answer["came"]
         os.sync()
-        shutil.rmtree(STAGE, ignore_errors=True)
+        clear_away(STAGE)
     say(done=True, missing=missing, **answer)
 
 
-def stage_for(what, needed):
+def holes_in(theirs, row, home, coming):
+    """How much of what comes back is holes, as in the disk of a virtual
+    computer. Only big files are asked about."""
+    found = 0
+    big = [path for path, size in coming.items() if size >= 64 * 1024 ** 2]
+    for folder in {os.path.dirname(path) for path in big}:
+        try:
+            tree = theirs.answer("cat", "tree", "{}:{}".format(row["id"], os.path.join(home, folder).rstrip("/")), "--no-lock")
+        except Refused:
+            continue
+        for node in tree.get("nodes") or []:
+            if os.path.join(folder, node.get("name", "")) in big:
+                found += (node.get("content") or []).count(ZEROS) * HOLE
+    return found
+
+
+def clear_away(path):
+    """Takes a folder of this program's own away, also where what waited in it
+    brought folders that can only be read."""
+    for at, folders, _ in os.walk(path):
+        for name in folders:
+            one = os.path.join(at, name)
+            with contextlib.suppress(OSError):
+                if not os.path.islink(one):
+                    os.chmod(one, 0o700)
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def stage_for(what, needed, holes):
     """Where files wait on their way back. One cut short carries on in the
     same place; what any other left there goes."""
     stage = os.path.join(STAGE, hashlib.sha256("\n".join(what).encode()).hexdigest()[:16])
     for other in os.listdir(STAGE) if os.path.isdir(STAGE) else ():
         if os.path.join(STAGE, other) != stage:
-            shutil.rmtree(os.path.join(STAGE, other), ignore_errors=True)
+            clear_away(os.path.join(STAGE, other))
     held = sum(os.lstat(os.path.join(at, name)).st_blocks * 512 for at, _, names in os.walk(stage) for name in names)
     free = room_on(HOME)
     needed += MARGIN - held
+    if needed > free:
+        needed -= holes()
     if needed > free:
         raise Refused("no-room-here", needed=needed, free=free)
     os.makedirs(stage, mode=0o700, exist_ok=True)
@@ -1888,7 +1931,7 @@ def bring(theirs, row, home, stage, chosen):
         return re.sub("^(" + re.escape(stage) + "|" + re.escape(home) + ")?/", "", path)
 
     code, wrong = theirs.around_spots("restore", "--no-lock", "{}:{}".format(row["id"], home), "--target", stage,
-                                      "--verify", *(x for p in sorted(chosen) for x in ("--include", pattern("/" + p))),
+                                      "--sparse", "--verify", *(x for p in sorted(chosen) for x in ("--include", pattern("/" + p))),
                                       each=each)
     bad = {path for path, _ in wrong if path}
     if code and not bad:
@@ -1914,7 +1957,8 @@ class Placing:
     """Puts what came back in its place in the home, never over anything. The
     same file already here is left as it is; one that differs goes beside it.
     An app's settings go in only where that app has none yet, else to a folder
-    of their own, so two sets are never mixed."""
+    of their own, so two sets are never mixed. What belongs in a folder that
+    can't be written to is left out and named, and the rest goes on."""
 
     def __init__(self, stage, made, chosen, bad):
         self.stage, self.chosen, self.bad = stage, chosen, bad
@@ -1924,17 +1968,24 @@ class Placing:
         # takes back all of it.
         self.id = goes_on(stage + ".id")
         self.brought = self.same = 0
-        self.beside, self.came = [], set()
+        self.beside, self.came, self.shut = [], set(), []
+        # The folders it had made by then are its own, not an app's from here.
+        self.made = set()
 
     def all(self):
         folder = os.path.join(KEPT, "brought")
         os.makedirs(folder, mode=0o700, exist_ok=True)
+        listed = os.path.join(folder, self.id + ".jsonl")
+        if os.path.exists(listed):
+            with open(listed, encoding="ascii") as file:
+                self.made = {line["folder"] for line in map(read_line, file) if line and "folder" in line}
         # Paths are kept byte for byte, whatever they are written in.
-        with open(os.path.join(folder, self.id + ".jsonl"), "a", encoding="ascii") as self.log:
+        with open(listed, "a", encoding="ascii") as self.log:
             # Apart from a line the power cut in two.
             self.log.write("\n")
             self.inside("", HOME)
         return {"id": self.id, "brought": self.brought, "same": self.same, "beside": self.beside, "came": self.came,
+                "shut": self.shut,
                 "aside": os.path.basename(self.aside) if os.path.isdir(self.aside) else ""}
 
     def write(self, **line):
@@ -1946,14 +1997,22 @@ class Placing:
         for name in sorted(os.listdir(os.path.join(self.stage, below))):
             if Stop.asked:
                 raise Refused("stopped")
-            self.place(os.path.join(below, name), os.path.join(target, name))
+            one = os.path.join(below, name)
+            try:
+                self.place(one, os.path.join(target, name))
+            except PermissionError:
+                self.shut.append(one)
+
+    def of_an_app(self, below):
+        """Whether this is where one app's own settings begin."""
+        return below.startswith(".") and below not in SHARED and (below in self.chosen or os.path.dirname(below) in SHARED)
 
     def place(self, below, target):
         source = os.path.join(self.stage, below)
         folder = stat.S_ISDIR(os.lstat(source).st_mode)
         if below in self.bad and not folder:
             return
-        if below.startswith(".") and below in self.chosen and os.path.lexists(target) \
+        if self.of_an_app(below) and os.path.lexists(target) and target not in self.made \
                 and (folder or not alike(source, target)):
             target = os.path.join(self.aside, below)
             self.folders(os.path.dirname(target))
@@ -1972,7 +2031,8 @@ class Placing:
         self.write(folder=target)
         os.mkdir(target, 0o700)
         self.inside(below, target)
-        shutil.copystat(source, target)
+        with contextlib.suppress(PermissionError):
+            shutil.copystat(source, target)
 
     def folders(self, path):
         if not os.path.isdir(path):
@@ -2065,6 +2125,23 @@ def take(source, target):
             os.unlink(part)
 
 
+def away(file, goes):
+    """Moves a file, or leaves it where it is with no copy behind."""
+    try:
+        os.rename(file, goes)
+        return
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+    try:
+        shutil.copy2(file, goes, follow_symlinks=False)
+        os.unlink(file)
+    except OSError:
+        if os.path.lexists(goes):
+            os.unlink(goes)
+        raise
+
+
 def read_line(line):
     try:
         return json.loads(line)
@@ -2092,27 +2169,49 @@ def undo(which):
             file.write("[Trash Info]\nPath={}\nDeletionDate={}\n".format(
                 urllib.parse.quote(os.path.join(HOME, name)), time.strftime("%Y-%m-%dT%H:%M:%S")))
         moved, kept = 0, []
-        for line in lines:
-            file = line.get("file")
-            if not file:
-                continue
-            try:
-                info = os.lstat(file)
-            except OSError:
-                continue
-            if (info.st_size, info.st_mtime_ns) != (line["size"], line["changed"]):
-                kept.append(os.path.relpath(file, HOME))
-                continue
-            goes = os.path.join(trash, "files", name, os.path.relpath(file, HOME))
-            os.makedirs(os.path.dirname(goes), mode=0o700, exist_ok=True)
-            shutil.move(file, goes)
-            moved += 1
-        for line in reversed(lines):
-            if line.get("folder"):
+        # A folder that came back may be one that can only be read, as some
+        # build tools make theirs. It is ours to open again for this.
+        ours, opened_up = {line["folder"] for line in lines if "folder" in line}, {}
+
+        def open_up(folder):
+            mode = stat.S_IMODE(os.lstat(folder).st_mode)
+            if folder in ours and folder not in opened_up and mode & 0o300 != 0o300:
+                os.chmod(folder, mode | 0o300)
+                opened_up[folder] = mode
+
+        try:
+            for line in lines:
+                file = line.get("file")
+                if not file:
+                    continue
                 try:
-                    os.rmdir(line["folder"])
+                    info = os.lstat(file)
                 except OSError:
-                    pass
+                    continue
+                if (info.st_size, info.st_mtime_ns) != (line["size"], line["changed"]):
+                    kept.append(os.path.relpath(file, HOME))
+                    continue
+                goes = os.path.join(trash, "files", name, os.path.relpath(file, HOME))
+                os.makedirs(os.path.dirname(goes), mode=0o700, exist_ok=True)
+                try:
+                    open_up(os.path.dirname(file))
+                    away(file, goes)
+                except PermissionError:
+                    kept.append(os.path.relpath(file, HOME))
+                    continue
+                moved += 1
+            for line in reversed(lines):
+                if line.get("folder"):
+                    try:
+                        open_up(os.path.dirname(line["folder"]))
+                        os.rmdir(line["folder"])
+                    except OSError:
+                        pass
+        finally:
+            # Closed again, however this ends.
+            for folder, mode in opened_up.items():
+                if os.path.isdir(folder):
+                    os.chmod(folder, mode)
         if not moved:
             os.unlink(os.path.join(trash, "info", name + ".trashinfo"))
         os.unlink(path)

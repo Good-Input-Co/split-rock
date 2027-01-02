@@ -220,10 +220,22 @@ bool Backup::endedBehind()
     return true;
 }
 
-// Closes the drives this card opened, so they can be unplugged any time.
+// Closes the drives this card opened, so they can be unplugged any time. A disk
+// inside the computer stays open: nobody unplugs it, and the daily run can't open
+// it again without an administrator.
 void Backup::letGo()
 {
+    const auto inside = [this](const QString &device) {
+        for (const QJsonValue &value : std::as_const(m_drives)) {
+            const QJsonObject drive = value.toObject();
+            if (text(drive, "device") == device)
+                return !drive.value(QStringLiteral("outside")).toBool(true);
+        }
+        return false;
+    };
     for (const QString &device : std::exchange(m_opened, {})) {
+        if (inside(device))
+            continue;
         if (!m_program.isEmpty())
             QProcess::startDetached(m_program.first(), m_program.mid(1) + QStringList{QStringLiteral("close"), device});
     }
@@ -350,6 +362,7 @@ void Backup::check()
     m_triedOpening = false;
     m_measured = {};
     m_found = {};
+    m_backups = {};
     m_dates = {};
     if (QFileInfo::exists(ById) && m_plugs.directories().isEmpty())
         m_plugs.addPath(ById);
@@ -423,6 +436,8 @@ void Backup::settle()
     else {
         moveOn(halfway ? QStringLiteral("cut") : QStringLiteral("home"));
         sayTrouble();
+        if (!halfway)
+            lookForOthers();
     }
     loadDates();
 }
@@ -618,14 +633,14 @@ void Backup::findDrives(bool quietly)
             return;
         }
         m_drives = {};
-        QString holds;
+        QStringList holds;
         for (const QJsonValue &value : answer.value(QStringLiteral("drives")).toArray()) {
             const QJsonObject one = value.toObject();
             if (m_replacing && !text(one, "id").isEmpty() && text(one, "id") == text(m_status, "drive"))
                 continue;
             m_drives.append(one);
-            if (holds.isEmpty() && !one.value(QStringLiteral("backups")).toArray().isEmpty())
-                holds = text(one, "folder");
+            if (!one.value(QStringLiteral("backups")).toArray().isEmpty())
+                holds.append(text(one, "folder"));
         }
         const auto still = std::any_of(m_drives.begin(), m_drives.end(), [this](const QJsonValue &v) { return text(v.toObject(), "device") == m_device; });
         if (!still)
@@ -641,25 +656,81 @@ void Backup::findDrives(bool quietly)
             toNone();
             return;
         }
-        ask({QStringLiteral("find"), holds}, [this, toNone](const QJsonObject &found) {
-            const QJsonArray backups = found.value(QStringLiteral("backups")).toArray();
+        findBackups(holds, [this, toNone](const QJsonArray &backups) {
             if (backups.isEmpty()) {
                 toNone();
                 return;
             }
-            m_found = backups.first().toObject();
-            for (const QJsonValue &one : backups) {
-                if (text(one.toObject(), "last") > text(m_found, "last"))
-                    m_found = one.toObject();
-            }
-            for (const QJsonValue &one : std::as_const(m_drives)) {
-                const QString folder = text(one.toObject(), "folder");
-                if (!folder.isEmpty() && text(m_found, "backup").startsWith(folder + QLatin1Char('/')))
-                    m_device = text(one.toObject(), "device");
-            }
+            offer(backups);
             moveOn(QStringLiteral("found"));
-        }, {}, true);
+        });
     }, {}, true);
+}
+
+void Backup::findBackups(const QStringList &folders, const std::function<void(const QJsonArray &)> &done)
+{
+    if (folders.isEmpty()) {
+        done({});
+        return;
+    }
+    ask({QStringLiteral("find"), folders.first()}, [this, folders, done](const QJsonObject &found) {
+        findBackups(folders.mid(1), [done, here = found.value(QStringLiteral("backups")).toArray()](const QJsonArray &others) {
+            QJsonArray all = here;
+            for (const QJsonValue &one : others)
+                all.append(one);
+            done(all);
+        });
+    }, {}, true);
+}
+
+// The newest first, and picked.
+void Backup::offer(const QJsonArray &found)
+{
+    QList<QJsonObject> rows;
+    for (const QJsonValue &one : found)
+        rows.append(one.toObject());
+    std::stable_sort(rows.begin(), rows.end(), [](const QJsonObject &a, const QJsonObject &b) { return moment(text(a, "last")) > moment(text(b, "last")); });
+    m_backups = {};
+    for (const QJsonObject &one : std::as_const(rows))
+        m_backups.append(one);
+    if (!rows.isEmpty())
+        pickBackup(text(rows.first(), "backup"));
+}
+
+void Backup::pickBackup(const QString &backup)
+{
+    for (const QJsonValue &one : std::as_const(m_backups)) {
+        if (text(one.toObject(), "backup") == backup)
+            m_found = one.toObject();
+    }
+    for (const QJsonValue &one : std::as_const(m_drives)) {
+        const QString folder = text(one.toObject(), "folder");
+        if (!folder.isEmpty() && text(m_found, "backup").startsWith(folder + QLatin1Char('/')))
+            m_device = text(one.toObject(), "device");
+    }
+    Q_EMIT changed();
+}
+
+// Another person's, or this one's from before the computer was set up anew,
+// may be on the same drive.
+void Backup::lookForOthers()
+{
+    const QString own = text(m_status, "backup");
+    ask({QStringLiteral("find"), above(above(own))}, [this, own](const QJsonObject &found) {
+        QJsonArray others;
+        for (const QJsonValue &one : found.value(QStringLiteral("backups")).toArray()) {
+            if (text(one.toObject(), "backup") != own)
+                others.append(one);
+        }
+        offer(others);
+        Q_EMIT changed();
+    }, {}, true);
+}
+
+void Backup::showOthers()
+{
+    if (stage() == QLatin1String("home") && !m_backups.isEmpty())
+        moveOn(QStringLiteral("found"));
 }
 
 QVariantList Backup::drives() const
@@ -1092,19 +1163,54 @@ void Backup::end(bool withFiles)
 
 QString Backup::foundName() const
 {
-    return m_found.isEmpty() ? QString() : QStringLiteral("%1 on %2").arg(text(m_found, "person"), text(m_found, "computer"));
+    return nameIn(m_found);
 }
 
 QString Backup::foundDetail() const
 {
-    const QDateTime at = moment(text(m_found, "last"));
+    return lastOf(m_found);
+}
+
+QString Backup::nameIn(const QJsonObject &one)
+{
+    return one.isEmpty() ? QString() : QStringLiteral("%1 on %2").arg(text(one, "person"), text(one, "computer"));
+}
+
+QString Backup::lastOf(const QJsonObject &one)
+{
+    const QDateTime at = moment(text(one, "last"));
     return at.isValid() ? QStringLiteral("Last backed up %1, %2").arg(dayWords(at), clock(at)) : QStringLiteral("It never finished a backup");
+}
+
+QVariantList Backup::backups() const
+{
+    QSet<QString> drives;
+    const auto driveOf = [](const QJsonObject &one) { return above(above(text(one, "backup"))); };
+    for (const QJsonValue &one : m_backups)
+        drives.insert(driveOf(one.toObject()));
+    QVariantList rows;
+    for (const QJsonValue &value : m_backups) {
+        const QJsonObject one = value.toObject();
+        QString detail = lastOf(one);
+        // Which drive, where there are more.
+        for (const QJsonValue &drive : m_drives) {
+            if (drives.size() > 1 && text(drive.toObject(), "folder") == driveOf(one))
+                detail += QStringLiteral(" · On %1").arg(text(drive.toObject(), "label").isEmpty() ? text(drive.toObject(), "model") : text(drive.toObject(), "label"));
+        }
+        rows.append(QVariantMap{{QStringLiteral("backup"), text(one, "backup")}, {QStringLiteral("title"), nameIn(one)}, {QStringLiteral("detail"), detail},
+                                {QStringLiteral("picked"), text(one, "backup") == text(m_found, "backup")}});
+    }
+    return rows;
 }
 
 void Backup::notThese()
 {
     if (stage() != QLatin1String("found"))
         return;
+    if (hasOwn()) {
+        check();
+        return;
+    }
     m_passedBy = true;
     moveOn(QStringLiteral("none"));
     measure();
@@ -1354,8 +1460,7 @@ QVariantList Backup::items() const
             on += m_chosen.contains(one);
         }
         rows.append(QVariantMap{{QStringLiteral("path"), Settings}, {QStringLiteral("title"), nameOf(Settings)},
-                                {QStringLiteral("detail"), m_newComputer ? QStringLiteral("So your apps look the way you had them")
-                                                                         : QStringLiteral("Go into a folder of their own where an app has some already")},
+                                {QStringLiteral("detail"), QStringLiteral("Go into a folder of their own where an app has some already")},
                                 {QStringLiteral("size"), m_weights.isEmpty() ? QString() : bytes(sum)}, {QStringLiteral("icon"), QStringLiteral("settings")},
                                 {QStringLiteral("folder"), false}, {QStringLiteral("ticked"), on == settings.size() ? 2 : on > 0 ? 1 : 0},
                                 {QStringLiteral("open"), false}, {QStringLiteral("depth"), 0}});
@@ -1456,6 +1561,17 @@ QStringList Backup::missing() const
     for (const QJsonValue &one : m_came.value(QStringLiteral("missing")).toArray())
         names.append(one.toString());
     return names;
+}
+
+QStringList Backup::shut() const
+{
+    QStringList folders;
+    for (const QJsonValue &one : m_came.value(QStringLiteral("shut")).toArray()) {
+        const QString folder = above(one.toString());
+        folders.append(folder.isEmpty() ? QStringLiteral("Your home folder") : folder);
+    }
+    folders.removeDuplicates();
+    return folders;
 }
 
 void Backup::undo()
