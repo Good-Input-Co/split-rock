@@ -145,6 +145,15 @@ private Q_SLOTS:
         QCOMPARE(all.size(), 5);
         QVERIFY(std::any_of(all.cbegin(), all.cend(), [](const SettingsChange &change) { return change.key == QLatin1String("blurEnabled"); }));
         QVERIFY(std::none_of(all.cbegin(), all.cend(), [](const SettingsChange &change) { return change.group == QLatin1String("Colors:View"); }));
+
+        // The font of window titles sits among their colors, and is a choice.
+        picture(5);
+        QFile globals(config.filePath(QStringLiteral("kdeglobals")));
+        QVERIFY(globals.open(QIODevice::Append));
+        globals.write("activeFont=Inter,11\n");
+        globals.close();
+        const auto titled = history.look(start.addSecs(3000));
+        QVERIFY(std::any_of(titled.cbegin(), titled.cend(), [](const SettingsChange &change) { return change.key == QLatin1String("activeFont"); }));
     }
 
     // What was chosen after a put back is listed above it, in the same file
