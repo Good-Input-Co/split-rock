@@ -22,6 +22,7 @@ Window {
                              : helpers.install.removing ? qsTr("Remove an app") : qsTr("Install a new app")
         case "restore": return qsTr("Restore points")
         case "health": return qsTr("Health check")
+        case "fix": return qsTr("Fix a problem")
         case "protector": return qsTr("Protector")
         case "pc": return qsTr("Check this PC")
         case "report": return qsTr("Report a problem")
@@ -66,6 +67,7 @@ Window {
         case "install": return helpers.install
         case "restore": return helpers.restore
         case "health": return helpers.health
+        case "fix": return helpers.fix
         case "protector": return helpers.protector
         case "pc": return helpers.pc
         case "report": return helpers.report
@@ -123,6 +125,7 @@ Window {
             case "install": return installCard
             case "restore": return restoreCard
             case "health": return healthCard
+            case "fix": return fixCard
             case "protector": return protectorCard
             case "pc": return pcCard
             case "report": return reportCard
@@ -147,6 +150,7 @@ Window {
     Component { id: installCard; InstallCard { barTall: bar.tall } }
     Component { id: restoreCard; RestoreCard { barTall: bar.tall } }
     Component { id: healthCard; HealthCard { barTall: bar.tall } }
+    Component { id: fixCard; FixCard { barTall: bar.tall } }
     Component { id: protectorCard; ProtectorCard { barTall: bar.tall } }
     Component { id: pcCard; PcCheckCard { barTall: bar.tall } }
     Component { id: reportCard; ReportCard { barTall: bar.tall } }

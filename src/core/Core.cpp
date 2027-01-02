@@ -16,6 +16,7 @@
 #include <QTimeZone>
 
 #include <limits>
+#include <utility>
 
 namespace splitrock::core {
 
@@ -103,9 +104,7 @@ int Core::notice() const
 StorageLimits Core::storageLimits() const
 {
     StorageLimits limits;
-    const int n = notice();
-    limits.ticker = storageTickerAt(n);
-    limits.island = storageIslandAt(n);
+    limits.warnBelow = storageWarnBelow(m_settings);
     return limits;
 }
 
@@ -153,7 +152,8 @@ void Core::check()
     m_samples.append(sample);
     saveSamples(false);
     judgeStorage(now);
-    endLook(Storage, m_storage.line);
+    // In Sees' own words, so the two say one thing.
+    endLook(Storage, QStringLiteral("%1 free").arg(sizeText(m_storage.freeKb)));
 }
 
 void Core::judgeStorage(const QDateTime &now)
@@ -254,11 +254,12 @@ bool Core::healthDue() const
 {
     if (!enabled(Health))
         return false;
-    return !m_healthLook.at.isValid() || m_healthLook.at.secsTo(m_hooks.now()) >= HealthEveryDays * 86400;
+    return m_healthOld || !m_healthLook.at.isValid() || m_healthLook.at.secsTo(m_hooks.now()) >= HealthEveryDays * 86400;
 }
 
-void Core::seeHealth(const HealthLook &look)
+void Core::seeHealth(const HealthLook &look, bool byPerson)
 {
+    byPerson = std::exchange(m_healthRead, false) || byPerson;
     if (!enabled(Health))
         return;
     if (!look.known) {
@@ -271,6 +272,7 @@ void Core::seeHealth(const HealthLook &look)
     const HealthFact before = m_health;
     const bool islandBefore = m_healthAttention.islandOpen;
     m_healthLook = look;
+    m_healthOld = false;
     m_health = judge(look);
 
     // A problem more is worse; one fixed, with others left, is not news.
@@ -281,7 +283,14 @@ void Core::seeHealth(const HealthLook &look)
     measure.step = 1;
     measure.settled = m_health.problems == 0;
     const bool dnd = m_hooks.doNotDisturb && m_hooks.doNotDisturb();
-    const Spoken spoken = decide(measure, m_healthAttention, look.at, dnd);
+    Spoken spoken = decide(measure, m_healthAttention, look.at, dnd);
+    if (byPerson) {
+        // Read already, so it isn't news later either.
+        if (spoken.island)
+            --m_healthAttention.islandsToday;
+        m_healthAttention.islandOpen = false;
+        spoken.island = spoken.ticker = false;
+    }
 
     if (!m_healthLooked)
         write(QStringLiteral("Health  First look since starting: %1, %2.").arg(m_health.line, m_health.detail));
@@ -291,9 +300,33 @@ void Core::seeHealth(const HealthLook &look)
     hold(QStringLiteral("Health"), dnd, m_health.level, spoken);
     saveAttention(Health);
 
-    if (!before.known || before.problems != m_health.problems || before.level != m_health.level
+    if (!before.known || before.line != m_health.line || before.problems != m_health.problems || before.level != m_health.level
         || before.detail != m_health.detail || islandBefore != m_healthAttention.islandOpen)
         Q_EMIT factChanged(healthFact());
+}
+
+void Core::healthLooked(const QString &facts)
+{
+    // The longest look is a few thousand characters; anything can call this.
+    if (!enabled(Health) || facts.trimmed().isEmpty() || facts.size() > 65536)
+        return;
+    beginLook(Health);
+    seeHealth(readHealthFacts(facts, m_hooks.now()), true);
+}
+
+void Core::readHealth()
+{
+    countBackup();
+    if (!enabled(Health) || m_looking.contains(Health)
+        || (!healthDue() && m_healthLook.at.secsTo(m_hooks.now()) < HealthReadMinutes * 60))
+        return;
+    m_healthRead = true;
+    Q_EMIT healthWanted();
+}
+
+QList<QVariantMap> Core::toLookAt() const
+{
+    return enabled(Health) && m_healthLook.known ? itemsToLookAt(m_healthLook) : QList<QVariantMap>();
 }
 
 bool Core::watchesDownloads() const
@@ -413,7 +446,7 @@ void Core::seeTidy(qint64 kb)
     if (!watchesTidy() || kb < 0)
         return;
     m_tidyKb = kb;
-    endLook(QStringLiteral("downloads"), QStringLiteral("They hold %1").arg(sizeText(kb)));
+    endLook(QStringLiteral("downloads"), sizeText(kb));
     // Tidied since: the next mark is 5 GB above what is left.
     if (kb < m_tidySpokenKb) {
         m_tidySpokenKb = kb;
@@ -440,7 +473,14 @@ void Core::seeDevices(DeviceKind kind, const QList<Device> &present)
         return;
     const QString name = deviceKindName(kind);
     const bool first = !m_devicesKnown.contains(name);
-    m_devicesHere.insert(name, int(present.size()));
+    QStringList &here = m_devicesHere[name];
+    here.clear();
+    for (const Device &device : present) {
+        if (device.connected)
+            here.append(device.id);
+    }
+    if (kind == DeviceKind::Bluetooth)
+        m_bluetoothSaved = int(present.size());
     QStringList &known = m_devicesKnown[name];
     bool changed = first;
     for (const Device &device : present) {
@@ -771,6 +811,7 @@ QVariantMap Core::healthFact() const
         {QStringLiteral("line"), m_health.line},
         {QStringLiteral("detail"), m_health.detail},
         {QStringLiteral("problems"), m_health.problems},
+        {QStringLiteral("toLookAt"), m_health.toLookAt},
         {QStringLiteral("level"), levelName(m_health.level)},
         {QStringLiteral("attention"), m_healthAttention.islandOpen ? QStringLiteral("island") : QStringLiteral("none")},
         {QStringLiteral("icon"), QStringLiteral("security-high")},
@@ -1063,16 +1104,16 @@ bool Core::actOn(const QString &topic, const QString &action)
     if (topic != Storage || !enabled(Storage) || !m_storage.known)
         return false;
     const bool islandBefore = m_attention.islandOpen;
-    if (!answer(m_attention, action, m_storage.percent, AttentionLimits().step))
+    if (!answer(m_attention, action, m_storage.score, AttentionLimits().step))
         return false;
     if (action == QLatin1String("open")) {
         write(QStringLiteral("Storage  You opened Free up space."));
         if (m_hooks.openCard)
             m_hooks.openCard(QStringLiteral("space"), QString());
     } else if (action == QLatin1String("not-now")) {
-        write(QStringLiteral("Storage  You said not now; quiet until %1% full.").arg(m_attention.quietUntil));
+        write(QStringLiteral("Storage  You said not now; quiet until it is fuller."));
     } else {
-        write(QStringLiteral("Storage  You dismissed it; quiet until %1% full.").arg(m_attention.quietUntil));
+        write(QStringLiteral("Storage  You dismissed it; quiet until it is fuller."));
     }
     saveAttention(Storage);
     if (islandBefore != m_attention.islandOpen)
@@ -1096,7 +1137,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
     };
     // The order the product owner set, by how often each is used: the
     // everyday ones first, Check for updates to Tidy up Downloads, then the
-    // now and then, Health check to Restore points, and Check this PC, most
+    // now and then, Health check to Restore points (Fix a problem among them), and Check this PC, most
     // often used once, last. Search's Helpers row
     // shows them so, its own Layouts after Health check and Settings last.
     // A computer without an app store is offered one just before Install an
@@ -1121,7 +1162,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                {"tidy up", "tidy", "tidy up downloads", "downloads", "clean downloads", "clean desktop", "copies",
                 "duplicates", "duplicate files", "old downloads", "old files"}),
         action("health", "Health check", "A look over the computer", "security-high", false,
-               {"health", "health check", "check my computer", "diagnose", "troubleshoot", "troubleshooter"}),
+               {"health", "health check", "check my computer", "diagnose"}),
     };
     // Protector only where it is set up: elsewhere its card could only say
     // it isn't running.
@@ -1130,6 +1171,10 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
                              {"protector", "security", "virus", "antivirus", "virus scan", "malware", "windows defender",
                               "windows security", "defender", "firewall", "remote login", "ssh"}));
     listed += QList<QVariantMap>{
+        action("fix", "Fix a problem", "Sound, Wi-Fi, screens, one app and more", "configure", false,
+               {"fix a problem", "fix", "repair", "problem", "broken", "not working", "something is wrong", "troubleshoot", "troubleshooter",
+                "no sound", "sound not working", "no internet", "wifi not working", "bluetooth not working", "printer not working",
+                "black screen", "second screen not working", "app won't open", "frozen", "wrong time"}),
         action("changes", "What changed", "Undo, or go back to before", "edit-undo", false,
                {"what changed", "changed", "undo", "something changed", "stopped working"}),
         action("restore", "Restore points", "Go back to an earlier state", "document-revert", false,
@@ -1141,8 +1186,7 @@ QList<QVariantMap> Core::actions(bool storeMissing, bool protectorHere, bool tak
     // Only where the program that writes one is, as on inputOS.
     if (reportHere)
         listed.append(action("report", "Report a problem", "What this computer knows, for you to read and send", "document-edit", false,
-                             {"report a problem", "report", "problem", "bug", "report a bug", "feedback", "get help",
-                              "something is wrong", "not working", "problem report", "error report"}));
+                             {"report a problem", "report", "bug", "report a bug", "feedback", "get help", "problem report", "error report"}));
     listed += QList<QVariantMap>{
         action("bring", "Bring your things", "Files and setup from another system", "folder-download", false,
                {"bring your things", "bring", "move files", "import", "migrate", "migration", "transfer", "old computer",
@@ -1234,8 +1278,35 @@ void Core::lookAtTrial()
         Q_EMIT factChanged(trialFact());
 }
 
+void Core::countBackup()
+{
+    if (!m_hooks.backup || !enabled(Health) || !m_healthLook.known)
+        return;
+    const BackupFact backup = judge(m_hooks.backup(), m_hooks.now(), backupLimits(notice()));
+    const QString id = QStringLiteral("backup");
+    const HealthProblem now{id, QStringLiteral("Backup"), backup.words, {}};
+    QList<HealthProblem> &others = m_healthLook.others;
+    const auto counted = std::find_if(others.begin(), others.end(), [&id](const HealthProblem &item) { return item.id == id; });
+    if (backup.known && backup.step > 0) {
+        if (counted == others.end())
+            others.append(now);
+        else if (counted->detail != now.detail)
+            *counted = now;
+        else
+            return;
+    } else if (counted != others.end()) {
+        others.erase(counted);
+    } else {
+        return;
+    }
+    m_health = judge(m_healthLook);
+    saveAttention(Health);
+    Q_EMIT factChanged(healthFact());
+}
+
 void Core::lookAtBackup()
 {
+    countBackup();
     if (!enabled(Backup) || !m_hooks.backup)
         return;
     const QDateTime now = m_hooks.now();
@@ -1293,10 +1364,22 @@ bool Core::openAction(const QString &id, const QString &query)
         if (isWindowsInstaller(asked) && !programName(asked).isEmpty())
             asked = programName(asked);
         if (m_hooks.openCard)
-            m_hooks.openCard(id, id == QLatin1String("install") ? asked : QString());
+            m_hooks.openCard(id, id == QLatin1String("install") || id == QLatin1String("fix") ? asked : QString());
         return true;
     }
     return false;
+}
+
+bool Core::turnOff(const QString &entry)
+{
+    // Only one the last look found, by its whole name.
+    const QList<QVariantMap> items = toLookAt();
+    if (entry.isEmpty() || !m_hooks.turnOff
+        || std::none_of(items.cbegin(), items.cend(), [&entry](const QVariantMap &item) { return item.value(QStringLiteral("entry")).toString() == entry; }))
+        return false;
+    write(QStringLiteral("Health  You asked to turn off %1.").arg(entry));
+    m_hooks.turnOff(entry);
+    return true;
 }
 
 bool Core::removeApp(const QString &desktopId)
@@ -1442,13 +1525,22 @@ void Core::loadAttention()
     loadState(saved, QStringLiteral("Health"), m_healthAttention);
     m_healthLook.at = savedTime(saved, QStringLiteral("Health/LookedAt"));
     m_healthLook.known = m_healthLook.at.isValid();
-    const int problems = saved.beginReadArray(QStringLiteral("HealthProblems"));
-    for (int i = 0; i < problems; ++i) {
-        saved.setArrayIndex(i);
-        m_healthLook.problems.append({saved.value(QStringLiteral("Id")).toString(), saved.value(QStringLiteral("Title")).toString(),
-                                      saved.value(QStringLiteral("Detail")).toString()});
-    }
-    saved.endArray();
+    if (m_healthLook.known)
+        m_lookedAt.insert(Health, m_healthLook.at);
+    const auto kept = [&saved](const QString &name) {
+        QList<HealthProblem> list;
+        const int count = saved.beginReadArray(name);
+        for (int i = 0; i < count; ++i) {
+            saved.setArrayIndex(i);
+            list.append({saved.value(QStringLiteral("Id")).toString(), saved.value(QStringLiteral("Title")).toString(),
+                         saved.value(QStringLiteral("Detail")).toString(), saved.value(QStringLiteral("Entry")).toString()});
+        }
+        saved.endArray();
+        return list;
+    };
+    m_healthLook.problems = kept(QStringLiteral("HealthProblems"));
+    m_healthLook.others = kept(QStringLiteral("HealthOthers"));
+    m_healthOld = m_healthLook.known && !saved.contains(QStringLiteral("HealthOthers/size"));
     loadState(saved, QStringLiteral("Windows"), m_windowsAttention);
     loadState(saved, QStringLiteral("Protector"), m_protectorAttention);
     m_protectorSeen = saved.value(QStringLiteral("Protector/Seen")).toStringList();
@@ -1508,15 +1600,22 @@ void Core::saveAttention(const QString &topic) const
         saveState(saved, QStringLiteral("Health"), m_healthAttention);
         saved.setValue(QStringLiteral("Health/LookedAt"),
                        m_healthLook.at.isValid() ? m_healthLook.at.toUTC().toString(Qt::ISODate) : QString());
-        saved.remove(QStringLiteral("HealthProblems"));
-        saved.beginWriteArray(QStringLiteral("HealthProblems"), int(m_healthLook.problems.size()));
-        for (int i = 0; i < m_healthLook.problems.size(); ++i) {
-            saved.setArrayIndex(i);
-            saved.setValue(QStringLiteral("Id"), m_healthLook.problems.at(i).id);
-            saved.setValue(QStringLiteral("Title"), m_healthLook.problems.at(i).title);
-            saved.setValue(QStringLiteral("Detail"), m_healthLook.problems.at(i).detail);
-        }
-        saved.endArray();
+        const auto keep = [&saved](const QString &name, const QList<HealthProblem> &list) {
+            saved.remove(name);
+            saved.beginWriteArray(name, int(list.size()));
+            for (int i = 0; i < list.size(); ++i) {
+                saved.setArrayIndex(i);
+                saved.setValue(QStringLiteral("Id"), list.at(i).id);
+                saved.setValue(QStringLiteral("Title"), list.at(i).title);
+                saved.setValue(QStringLiteral("Detail"), list.at(i).detail);
+                saved.setValue(QStringLiteral("Entry"), list.at(i).entry);
+            }
+            saved.endArray();
+        };
+        keep(QStringLiteral("HealthProblems"), m_healthLook.problems);
+        // Not yet looked again since an older Core: still to do.
+        if (!m_healthOld)
+            keep(QStringLiteral("HealthOthers"), m_healthLook.others);
         return;
     }
     if (topic == Devices) {

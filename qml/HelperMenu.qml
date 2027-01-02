@@ -29,9 +29,10 @@ Item {
     readonly property var all: [
         { id: "update", name: qsTr("Update"), icon: Icons.refresh },
         { id: "health", name: qsTr("Health check"), icon: Icons.pulse },
+        { id: "fix", name: qsTr("Fix a problem"), icon: Icons.wrench },
         { id: "changes", name: qsTr("What changed"), icon: Icons.history },
         { id: "restore", name: qsTr("Restore points"), icon: Icons.undo },
-        { id: "backup", name: qsTr("Backup"), icon: Icons.box },
+        { id: "backup", name: qsTr("Backup"), icon: Icons.backup },
         { id: "install", name: qsTr("Install a new app"), icon: Icons.download },
         { id: "apps", name: qsTr("Your apps"), icon: Icons.apps },
         { id: "space", name: qsTr("Free up space"), icon: Icons.drive },

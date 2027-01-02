@@ -32,6 +32,8 @@ split_rock_test(test_answer_text)
 split_rock_test(test_change)
 split_rock_test(test_update)
 split_rock_test(test_chores)
+# Core's repairs: every program they run is a stand-in.
+split_rock_test(test_repair)
 split_rock_test(test_pc_check)
 split_rock_test(test_notebook)
 split_rock_test(test_guide)
@@ -126,7 +128,12 @@ set_tests_properties(test_battery PROPERTIES ENVIRONMENT "${TEST_CORE_ENVIRONMEN
 # The Helpers' window and its cards.
 split_rock_test(test_sheet)
 # Every Helper in every state, one after another.
-set_tests_properties(test_sheet PROPERTIES TIMEOUT 240)
+# A home of its own: what it marks as seen is not test_chores' to find.
+set(TEST_SHEET_HOME "${TEST_HOME}/sheet")
+file(MAKE_DIRECTORY "${TEST_SHEET_HOME}/runtime")
+file(CHMOD "${TEST_SHEET_HOME}/runtime" DIRECTORY_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+string(REPLACE "${TEST_HOME}" "${TEST_SHEET_HOME}" TEST_SHEET_ENVIRONMENT "${TEST_ENVIRONMENT}")
+set_tests_properties(test_sheet PROPERTIES ENVIRONMENT "${TEST_SHEET_ENVIRONMENT}" TIMEOUT 240)
 target_sources(test_sheet PRIVATE ${PROJECT_SOURCE_DIR}/src/desktop/AppIcons.cpp)
 target_link_libraries(test_sheet PRIVATE Qt6::Gui Qt6::Quick)
 splitrock_topbar(test_sheet)
@@ -154,6 +161,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/assets/scenes/backup.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/bring.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/changes.svg
+        ${PROJECT_SOURCE_DIR}/assets/scenes/fix.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/health.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/install.svg
         ${PROJECT_SOURCE_DIR}/assets/scenes/pc.svg
@@ -184,6 +192,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/InstallCard.qml
         ${PROJECT_SOURCE_DIR}/qml/RestoreCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthCard.qml
+        ${PROJECT_SOURCE_DIR}/qml/FixCard.qml
         ${PROJECT_SOURCE_DIR}/qml/ProtectorCard.qml
         ${PROJECT_SOURCE_DIR}/qml/PcCheckCard.qml
         ${PROJECT_SOURCE_DIR}/qml/HelperPage.qml
@@ -204,6 +213,7 @@ qt_add_resources(test_sheet "sheet_for_test"
         ${PROJECT_SOURCE_DIR}/qml/Flies.qml
         ${PROJECT_SOURCE_DIR}/qml/GridCell.qml
         ${PROJECT_SOURCE_DIR}/qml/HealthPicture.qml
+        ${PROJECT_SOURCE_DIR}/qml/FixPicture.qml
         ${PROJECT_SOURCE_DIR}/qml/InstallPicture.qml
         ${PROJECT_SOURCE_DIR}/qml/LogTile.qml
         ${PROJECT_SOURCE_DIR}/qml/LookingTile.qml

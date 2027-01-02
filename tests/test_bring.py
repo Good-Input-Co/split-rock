@@ -300,6 +300,53 @@ class Bring(unittest.TestCase):
         self.bring("copy", str(self.root), "test")
         self.assertEqual(sorted(p.name for p in (self.home / "Projects").iterdir()), ["app", "app (from CachyOS)"])
 
+    def git(self, place, *words):
+        done = subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "-c", "init.defaultBranch=main", *words],
+                              cwd=place, capture_output=True, text=True, env=dict(os.environ, HOME=str(self.home)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout + done.stderr
+
+    def test_a_project_worked_on_here_keeps_its_history(self):
+        old, here = self.old / "Projects/app", self.home / "Projects/app"
+        put(old / "f", "1")
+        self.git(old, "init", "-q")
+        self.git(old, "add", "f")
+        self.git(old, "commit", "-qm", "one")
+        self.bring("copy", str(self.root), "test")
+        # Only looked at here: nothing to say, and nothing beside.
+        os.utime(here / "f", (5, 5))
+        self.git(here, "status")
+        again = self.bring("copy", str(self.root), "test")
+        self.assertEqual((again["beside"], again["left"]), (0, 0))
+        for tidied in (False, True):
+            put(here / "f", "2 " + str(tidied))
+            self.git(here, "commit", "-qam", "two")
+            if tidied:
+                # Its branches are in one file now, and an old one put back
+                # by itself would take the branch back in time.
+                self.git(here, "gc", "-q")
+            log = self.git(here, "log", "--oneline", "--all")
+            again = self.bring("copy", str(self.root), "test")
+            self.assertEqual((again["result"], again["left"]), ("done", 1))
+            self.assertIn("work of its own", Path(again["list"]).read_text())
+            self.assertFalse([p for p in (here / ".git").rglob("*from CachyOS*")])
+            self.assertEqual(self.git(here, "log", "--oneline", "--all"), log)
+            self.assertNotIn("bad", self.git(here, "fsck"))
+            self.assertEqual((here / "f").read_text(), "2 " + str(tidied))
+
+    def test_a_project_cut_short_carries_on_with_its_history(self):
+        old, here = self.old / "Projects/app", self.home / "Projects/app"
+        put(old / "f", "1")
+        self.git(old, "init", "-q")
+        self.git(old, "add", "f")
+        self.git(old, "commit", "-qm", "one")
+        self.bring("copy", str(self.root), "test")
+        (here / ".git/refs/heads/main").unlink()
+        shutil.rmtree(here / ".git/objects")
+        done = self.bring("copy", str(self.root), "test")
+        self.assertEqual((done["beside"], done["left"]), (0, 0))
+        self.assertEqual(self.git(here, "log", "--oneline", "--all"), self.git(old, "log", "--oneline", "--all"))
+
     def test_stopping_leaves_nothing_half_made_and_carries_on(self):
         for n in range(6):
             path = self.old / "Videos/{}.bin".format(n)
@@ -1162,6 +1209,189 @@ class Bring(unittest.TestCase):
         value = re.search("^folders=(.*)$", self.read(APPLETS), re.M).group(1).replace("\\\\", "\\")
         self.assertEqual(json.loads(value), [{"id": "f", "name": "Say \\ this", "apps": [
             "applications:here.desktop", "applications:here.desktop", "preferred://browser"]}])
+
+    def test_the_dock_here_keeps_its_apps(self):
+        """Hardly any of an old dock's apps may be here: the dock isn't emptied for them."""
+        self.old_setup()
+        for app in ("mine", "com.mitchellh.ghostty", "co.goodinput.inputos.terminal"):
+            put(self.share / "applications" / (app + ".desktop"), "[Desktop Entry]\nName=x\n")
+        old = "applications:gone.desktop,applications:com.mitchellh.ghostty.desktop,applications:here.desktop"
+        now = "applications:co.goodinput.inputos.terminal.desktop,applications:mine.desktop,preferred://browser"
+        folder = [{"id": "own", "name": "Own", "apps": ["applications:mine.desktop", "preferred://browser"]}]
+        brought = [{"id": "old", "name": "Old", "apps": ["applications:here.desktop", "applications:com.mitchellh.ghostty.desktop"]}]
+        path = self.old / ".config" / APPLETS
+        path.write_text(path.read_text().replace("launchers=applications:here.desktop,applications:gone.desktop,file:///home/test/Documents",
+                                                 "launchers=" + old + "\nfolders=" + json.dumps(brought)))
+        put(self.old / ".config/shuffledockrc", "[Pins]\nlaunchers={}\nfolders={}\n".format(old, json.dumps(brought)))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS.replace("launchers=applications:here.desktop",
+                                                                "launchers=" + now + "\nfolders=" + json.dumps(folder)))
+        put(self.home / ".config/shuffledockrc", "[Pins]\nlaunchers={}\nfolders={}\n".format(now, json.dumps(folder)))
+        before = self.read(APPLETS)
+        done = self.bring("setup", str(self.root), "test", "dock")
+        self.bring("apply")
+        for file in (APPLETS, "shuffledockrc"):
+            self.assertIn("launchers=applications:co.goodinput.inputos.terminal.desktop,applications:here.desktop,"
+                          "applications:mine.desktop,preferred://browser\n", self.read(file))
+            kept = json.loads(re.search("^folders=(.*)$", self.read(file), re.M).group(1))
+            self.assertEqual([f["id"] for f in kept], ["old", "own"])
+        self.bring("undo", done["id"])
+        self.bring("apply")
+        self.assertEqual(sorted(self.read(APPLETS).split()), sorted(before.split()))
+
+    def test_a_dock_emptied_by_an_earlier_bring_is_filled_again(self):
+        self.old_setup()
+        put(self.share / "applications/mine.desktop", "[Desktop Entry]\nName=Mine\n")
+        full, left = "applications:mine.desktop,preferred://browser", "applications:here.desktop"
+        for home in (self.old, self.home):
+            put(home / ".config/shuffledockrc", "[Pins]\nlaunchers={}\n".format(left))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        record = self.home / ".local/share/split-rock/bring/20261229-095606"
+        put(record / "state", "in place")
+        put(record / "wrote.json", json.dumps([["shuffledockrc", "[Pins]", "launchers", full, left],
+                                               [APPLETS, "[Containments][23][General]", "launchers", full, left]]))
+        self.bring("setup", str(self.root), "test", "dock")
+        self.bring("apply")
+        for file in ("shuffledockrc", APPLETS):
+            self.assertIn("launchers=" + left + "," + full + "\n", self.read(file))
+
+    def test_keys_from_a_settings_folder_kept_with_git(self):
+        put(self.old / ".config/.git/HEAD", "ref")
+        put(self.old / ".config/git/config", "[user]\nname = Pat\n")
+        put(self.home / ".config/other", "x")
+        self.bring("copy", str(self.root), "test", "app/keys")
+        self.assertIn("Pat", (self.home / ".config/git/config").read_text())
+        self.assertFalse((self.home / ".config (from CachyOS)").exists())
+
+    def test_an_old_linux_systems_apps_can_be_added(self):
+        self.old_setup()
+        store = self.root / "@/var/lib/flatpak"
+
+        def flat(app, name, origin="flathub", root=store):
+            put(root / "app" / app / "x86_64/stable/abc123/files/share/applications" / (app + ".desktop"),
+                "[Desktop Entry]\nName={}\n".format(name))
+            (root / "app" / app / "x86_64/stable/abc123/deploy").write_bytes(origin.encode() + b"\0abc123\0")
+        flat("org.example.Draw", "Draw")
+        flat("org.example.Here", "Already Here")
+        flat("org.example.Elsewhere", "Elsewhere", "somewhere")
+        flat("org.example.Mine", "Mine", root=self.old / ".local/share/flatpak")
+        put(self.share / "applications/org.example.Here.desktop", "[Desktop Entry]\nName=Here\n")
+        put(self.root / "@/usr/share/applications/discord.desktop", "[Desktop Entry]\nName=Discord\n")
+        put(self.root / "@/usr/share/applications/kcm_colors.desktop", "[Desktop Entry]\nName=Colors\n")
+        path = self.old / ".config" / APPLETS
+        pins = "applications:gone.desktop,applications:discord.desktop,applications:org.example.Draw.desktop,applications:here.desktop"
+        path.write_text(path.read_text().replace(
+            "launchers=applications:here.desktop,applications:gone.desktop,file:///home/test/Documents", "launchers=" + pins))
+        rows = {p["name"]: p for p in self.person()["programs"]}
+        self.assertEqual(list(rows), ["Discord", "Draw", "Already Here", "Mine", "Gone App"])
+        self.assertEqual([(rows[n]["instead"] or {}).get("ref") for n in rows],
+                         ["com.discordapp.Discord", "org.example.Draw", "org.example.Here", "org.example.Mine", None])
+        self.assertEqual(rows["Already Here"]["instead"]["app"], "org.example.Here.desktop")
+        self.assertEqual((rows["Gone App"]["verdict"], rows["Draw"]["verdict"], rows["Draw"]["pinned"]), ("no", "works", True))
+        # Once they are added, the dock has them where they were.
+        for app in ("com.discordapp.Discord", "org.example.Draw"):
+            put(self.share / "applications" / (app + ".desktop"), "[Desktop Entry]\nName=x\n")
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        done = self.bring("setup", str(self.root), "test", "dock")
+        self.assertEqual([m["name"] for m in done["missing"]], ["Gone App"])
+        self.bring("apply")
+        self.assertIn("launchers=applications:com.discordapp.Discord.desktop,applications:org.example.Draw.desktop,"
+                      "applications:here.desktop\n", self.read(APPLETS))
+
+    def test_an_app_this_system_brought_is_never_added_again(self):
+        # inputOS brings VLC and Resources as packages, whose launchers have
+        # other names than Flathub's.
+        self.old_setup()
+        apps = {"org.videolan.VLC": "VLC media player", "net.nokyan.Resources": "Resources", "org.example.Draw": "Draw"}
+        for app, name in apps.items():
+            store = self.root / "@/var/lib/flatpak/app" / app / "x86_64/stable/abc123"
+            put(store / "files/share/applications" / (app + ".desktop"), "[Desktop Entry]\nName={}\n".format(name))
+            (store / "deploy").write_bytes(b"flathub\0abc123\0")
+        for own in ("vlc", "org.gnome.Resources"):
+            put(self.share / "applications" / (own + ".desktop"), "[Desktop Entry]\nName=x\n")
+        path = self.old / ".config" / APPLETS
+        path.write_text(path.read_text().replace("launchers=applications:here.desktop,applications:gone.desktop",
+            "launchers=applications:org.videolan.VLC.desktop,applications:here.desktop,applications:net.nokyan.Resources.desktop"))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        rows = {p["name"]: p["instead"]["app"] for p in self.person()["programs"]}
+        self.assertEqual(rows, {"VLC media player": "vlc.desktop", "Resources": "org.gnome.Resources.desktop", "Draw": ""})
+        # The dock's pins open the ones that are here.
+        put(self.old / "Documents/a.txt")
+        self.assertEqual(self.bring("setup", str(self.root), "test", "dock")["missing"], [])
+        self.bring("apply")
+        self.assertIn("launchers=applications:vlc.desktop,applications:here.desktop,applications:org.gnome.Resources.desktop",
+                      self.read(APPLETS))
+
+    def test_the_moving_wallpaper_comes_with_its_choices(self):
+        self.old_setup()
+        light = "co.goodinput.inputos.light"
+        desk = "[Containments][{0}]\nlastScreen={1}\nplugin=org.kde.desktopcontainment\nwallpaperplugin={2}\n\n" \
+               "[Containments][{0}][Wallpaper][{3}][General]\n{4}\n"
+        path = self.old / ".config" / APPLETS
+        path.write_text(path.read_text().replace("wallpaperplugin=org.kde.image", "wallpaperplugin=" + light) + "\n"
+                        + desk.format(500, 0, light, light, "Look=Afterglow\nKeepMoving=true\nRecord=abc:1 2")
+                        + "\n" + desk.format(501, 1, light, light, "Look=Shallows"))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS + "\n" + desk.format(70, 1, "org.kde.image", "org.kde.image", "Image=x")
+            + "\n" + desk.format(71, 2, "org.kde.image", "org.kde.image", "Image=x"))
+        before = self.read(APPLETS)
+        # Only where this computer has it.
+        self.assertNotIn("wallpaper", [p["id"] for p in self.person()["setup"]])
+        put(self.share / "plasma/wallpapers" / light / "metadata.json", "{}")
+        self.assertIn("wallpaper", [p["id"] for p in self.person()["setup"]])
+        done = self.bring("setup", str(self.root), "test", "wallpaper")
+        self.bring("apply")
+        now = self.read(APPLETS)
+        self.assertEqual(now.count("wallpaperplugin=" + light), 3)
+        for place, look in ((1, "Afterglow"), (70, "Shallows"), (71, "Afterglow")):
+            self.assertRegex(now, r"\[Containments\]\[%d\]\[Wallpaper\]\[co\.goodinput\.inputos\.light\]\[General\]\nLook=%s\n" % (place, look))
+        self.assertNotIn("Record", now)
+        self.bring("undo", done["id"])
+        self.bring("apply")
+        self.assertEqual(sorted(self.read(APPLETS).split()), sorted(before.split()))
+
+    def test_a_made_up_look_doesnt_come(self):
+        self.old_setup()
+        self.shuffle()
+        light = "co.goodinput.inputos.light"
+        put(self.share / "plasma/wallpapers" / light / "metadata.json", "{}")
+        put(self.old / ".local/state/shuffle/appearance/choices.json", '{"look": "dark"}')
+        path = self.old / ".config" / APPLETS
+        path.write_text("[Containments][5]\nlastScreen=0\nplugin=org.kde.desktopcontainment\nwallpaperplugin={0}\n\n"
+                        "[Containments][5][Wallpaper][{0}][General]\nLook={1}\nImage=x\nWarmth=2\n".format(light, "L" * 5000))
+        put(self.home / ".config" / APPLETS, NEW_APPLETS)
+        for speed, state in (("99999999", "x" * 300000), ("-1", "[1]"), ("1e9", "{" * 9000), ("nan", '"a"')):
+            put(self.old / ".config/kdeglobals", "[KDE]\nAnimationDurationFactor={}\n".format(speed))
+            put(self.old / ".config/shuffle-settingsrc", "[Tuning]\nstate={}\nlookColorList=$(x)\n".format(state))
+            self.bring("setup", str(self.root), "test", "look", "wallpaper")
+            self.bring("apply")
+            self.assertFalse((self.home / ".config/kdeglobals").exists())
+            self.assertFalse((self.home / ".config/shuffle-settingsrc").exists())
+        now = self.read(APPLETS)
+        self.assertIn("Warmth=2", now)
+        self.assertNotIn("Look=", now)
+        self.assertNotIn("Image=", now)
+
+    def test_the_whole_look_comes_and_goes_back(self):
+        self.old_setup()
+        self.shuffle()
+        where = ".local/state/shuffle/appearance/choices.json"
+        put(self.old / where, json.dumps({
+            "look": "dark", "tint": {"primary": "#FEA69B", "strength": 25, "highlight": "#44DDDD", "paired": True},
+            "pointer": "Shuffle-Ink", "pointer-size": 28, "icons": "Tela-dark"}))
+        put(self.old / ".config/kdeglobals", "[General]\nXftAntialias=true\nXftHintStyle=hintslight\nXftSubPixel=rgb\n\n"
+                                             "[KDE]\nAnimationDurationFactor=0.833\nwidgetStyle=Odd\n")
+        put(self.old / ".config/shuffle-settingsrc", '[Tuning]\nstate={"look":"BearHead"}\n\n[Start]\nTourDone=find\n')
+        put(self.home / where, json.dumps({"look": "light", "pointer": "Shuffle"}))
+        done = self.bring("setup", str(self.root), "test", "look")
+        self.bring("apply")
+        asked = self.home / "asked"
+        self.assertEqual(asked.read_text().split("\n")[:-1], [
+            "look dark", "tint #FEA69B 25 pair:#44DDDD", "icons Tela-dark", "pointer Shuffle-Ink 28", "smoothing on slight rgb"])
+        self.assertEqual(self.read("kdeglobals").split(), ["[KDE]", "AnimationDurationFactor=0.833"])
+        self.assertEqual(self.read("shuffle-settingsrc").split(), ["[Tuning]", 'state={"look":"BearHead"}'])
+        asked.unlink()
+        self.bring("undo", done["id"])
+        self.bring("apply")
+        self.assertEqual(asked.read_text().split("\n")[:-1], ["look light", "pointer Shuffle", "tint none 0 look", "icons shuffle"])
 
     def test_a_settings_file_that_cannot_be_read_whole_is_left_alone(self):
         self.old_setup()

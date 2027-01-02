@@ -280,6 +280,10 @@ private Q_SLOTS:
         const QString commit(64, QLatin1Char('a'));
         QCOMPARE(title("flatpak-back", {QStringLiteral("org.mozilla.firefox"), commit}),
                  QStringLiteral("Take org.mozilla.firefox back to its version before"));
+        QCOMPARE(title("package-back", {sr, QStringLiteral("0"), QStringLiteral("mesa"), QStringLiteral("1:26.2.7-1")}),
+                 QStringLiteral("Take mesa back to version 1:26.2.7-1"));
+        QCOMPARE(title("package-again", {sr, QStringLiteral("0"), QStringLiteral("mesa")}), QStringLiteral("Put mesa in again"));
+        QCOMPARE(title("clock", {QStringLiteral("on")}), QStringLiteral("Let the clock set itself"));
         // Anything split-rock-admin would refuse gets the job's own words,
         // never words the asker chose.
         for (const auto &[job, arguments] : QList<std::pair<const char *, QStringList>>{
@@ -293,7 +297,10 @@ private Q_SLOTS:
                  {"start-service", {QStringLiteral("-x.service")}},
                  {"start-service", {QStringLiteral("Your bank")}},
                  {"flatpak-back", {QStringLiteral("org.mozilla.firefox"), QStringLiteral("abc")}},
-                 {"flatpak-back", {QStringLiteral("Your bank needs you"), commit}}}) {
+                 {"flatpak-back", {QStringLiteral("Your bank needs you"), commit}},
+                 {"clock", {QStringLiteral("Your bank")}},
+                 {"package-again", {sr, QStringLiteral("0"), QStringLiteral("Your bank")}},
+                 {"package-back", {sr, QStringLiteral("0"), QStringLiteral("mesa"), QStringLiteral("1-1 and all your files")}}}) {
             QCOMPARE(title(job, arguments), findJob(QString::fromLatin1(job))->title);
         }
     }

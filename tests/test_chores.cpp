@@ -2204,7 +2204,8 @@ private Q_SLOTS:
         const QString protectorActions = QString::fromUtf8(protector.readAll());
         const QStringList protectorJobs{QStringLiteral("remote-login"), QStringLiteral("tightening"), QStringLiteral("firewall"), QStringLiteral("home-network")};
         // The jobs that run as the person need no prompt.
-        const QStringList asPerson{QStringLiteral("unused"), QStringLiteral("kept")};
+        const QStringList asPerson{QStringLiteral("unused"), QStringLiteral("kept"), QStringLiteral("package-versions"),
+                                   QStringLiteral("package-changed"), QStringLiteral("servers-look")};
         static const QRegularExpression job(QStringLiteral(R"(^([a-z|-]+)\)$)"), QRegularExpression::MultilineOption);
         const qsizetype from = script.indexOf(QStringLiteral("case $job in"));
         QVERIFY(from > 0);
@@ -2556,24 +2557,29 @@ private Q_SLOTS:
         QVERIFY(!byId.value(QStringLiteral("settings")).question.isEmpty());
         QCOMPARE(byId.value(QStringLiteral("pkgcache")).action, QStringLiteral("space"));
 
-        // The Space row follows the Notice setting, as Core's Storage does:
-        // 80% full is worth a look at the usual setting and not at Less, 90%
-        // is worth a look at Less too, and 96% is a problem.
-        const auto space = [](qint64 totalKb, qint64 freeKb, int notice) {
+        // The Space row turns worth a look where Core's Storage speaks: at
+        // 50 GB free, or a quarter of a smaller drive, or where the person
+        // chose.
+        const auto space = [](qint64 totalKb, qint64 freeKb, int warnBelow) {
             QString look = fixture(QStringLiteral("health-look.txt"));
             look.replace(QStringLiteral("@@ disk\n500000000 48000000"),
                          QStringLiteral("@@ disk\n%1 %2").arg(totalKb).arg(freeKb));
-            for (const HealthCheck::Item &i : HealthCheck::readLook(look, Now, notice)) {
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look, Now, warnBelow)) {
                 if (i.id == QLatin1String("space"))
                     return i.state;
             }
             return QString();
         };
-        QCOMPARE(space(100000000, 30000000, 50), QStringLiteral("good"));
-        QCOMPARE(space(100000000, 20000000, 50), QStringLiteral("warn"));
-        QCOMPARE(space(100000000, 20000000, 0), QStringLiteral("good"));
-        QCOMPARE(space(100000000, 10000000, 0), QStringLiteral("warn"));
-        QCOMPARE(space(100000000, 4000000, 50), QStringLiteral("bad"));
+        constexpr qint64 Gb = 1024 * 1024;
+        QCOMPARE(space(100 * Gb, 30 * Gb, 0), QStringLiteral("good"));
+        QCOMPARE(space(100 * Gb, 20 * Gb, 0), QStringLiteral("warn"));
+        QCOMPARE(space(100 * Gb, 4 * Gb, 0), QStringLiteral("bad"));
+        QCOMPARE(space(298 * Gb, 72 * Gb, 0), QStringLiteral("good"));
+        QCOMPARE(space(2000 * Gb, 60 * Gb, 0), QStringLiteral("good"));
+        QCOMPARE(space(298 * Gb, 49 * Gb, 0), QStringLiteral("warn"));
+        QCOMPARE(space(298 * Gb, 72 * Gb, 100), QStringLiteral("warn"));
+        QCOMPARE(space(298 * Gb, 49 * Gb, 20), QStringLiteral("good"));
+        QCOMPARE(space(298 * Gb, 1 * Gb, 10), QStringLiteral("bad"));
 
         // Without restore points, it says so.
         QString none = fixture(QStringLiteral("health-look.txt"));
@@ -2645,9 +2651,7 @@ private Q_SLOTS:
 
         const auto crash = [&item](const QString &exe) {
             return item(QStringLiteral("crashes"),
-                        QStringLiteral(R"(@@ crashes
-[{"time":1,"pid":1,"exe":"%1"}]
-)").arg(exe)).detail;
+                        QStringLiteral("@@ crashes\nread\n%1\t%2\n").arg(Now.toMSecsSinceEpoch() * 1000).arg(exe)).detail;
         };
         QCOMPARE(crash(QStringLiteral("/usr/bin/kate")), QStringLiteral("1 this week: Kate."));
         QCOMPARE(crash(QStringLiteral("/usr/bin/plasmashell")), QStringLiteral("1 this week: the desktop."));
@@ -2686,6 +2690,347 @@ private Q_SLOTS:
                               QStringLiteral("backup"), QStringLiteral("The backup needs a look")}));
         look.damaged = true;
         QCOMPARE(row(core::judge(look, look.last)).value(0), QStringLiteral("bad"));
+    }
+
+    // Crashes that stopped days ago are told, with when, and are nothing to
+    // look at; none read at all says nothing.
+    void crashesThatStoppedAreNothingToLookAt()
+    {
+        const auto crashes = [](int daysAgo, int count, const QString &head = QStringLiteral("read")) {
+            QString look = QStringLiteral("@@ crashes\n") + head + QLatin1Char('\n');
+            for (int i = 0; i < count; ++i)
+                look += QStringLiteral("%1\t/usr/bin/kate\n").arg(Now.addDays(-daysAgo).toMSecsSinceEpoch() * 1000 - i);
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look + QStringLiteral("@@ end\n"), Now)) {
+                if (i.id == QLatin1String("crashes"))
+                    return i;
+            }
+            return HealthCheck::Item{};
+        };
+        QCOMPARE(crashes(0, 3).state, QStringLiteral("warn"));
+        QCOMPARE(crashes(0, 3).detail, QStringLiteral("3 this week: Kate (3)."));
+        QCOMPARE(crashes(1, 3).state, QStringLiteral("warn"));
+        QCOMPARE(crashes(1, 3).detail, QStringLiteral("3 this week: Kate (3). The last was yesterday."));
+        QCOMPARE(crashes(2, 3).state, QStringLiteral("good"));
+        QCOMPARE(crashes(2, 3).detail, QStringLiteral("None since Wednesday. 3 this week: Kate (3)."));
+        QCOMPARE(crashes(2, 3).action, QString());
+        QCOMPARE(crashes(0, 2).state, QStringLiteral("good"));
+        QCOMPARE(crashes(0, 0).detail, QStringLiteral("Nothing crashed this week."));
+        QVERIFY(crashes(0, 0, QString()).id.isEmpty());
+    }
+
+    // "Got it" on crashes: those are news no more, new ones count by
+    // themselves, and Undo brings them back.
+    void crashesSeenCountNoMoreUntilThereAreNewOnes()
+    {
+        const auto at = [](int hoursAgo) { return Now.addSecs(-3600 * hoursAgo).toMSecsSinceEpoch() * 1000; };
+        const auto only = [](const QList<qint64> &times, const QMap<QString, QString> &seen = {}) {
+            QString look = QStringLiteral("@@ crashes\nread\n");
+            for (qint64 time : times)
+                look += QStringLiteral("%1\t/usr/bin/kate\n").arg(time);
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look + QStringLiteral("@@ end\n"), Now, 50, seen)) {
+                if (i.id == QLatin1String("crashes"))
+                    return i;
+            }
+            return HealthCheck::Item{};
+        };
+        const QList<qint64> before{at(5), at(4), at(3), at(3)};
+        const HealthCheck::Item first = only(before);
+        QCOMPARE(first.state, QStringLiteral("warn"));
+        QVERIFY(!first.mark.isEmpty() && !first.seen);
+        const QMap<QString, QString> seen{{QStringLiteral("crashes"), first.mark}};
+        QCOMPARE(only(before, seen).state, QStringLiteral("good"));
+        QVERIFY(only(before, seen).seen);
+        QCOMPARE(only(before, seen).detail, QStringLiteral("4 this week: Kate (4). You've seen these."));
+        // Two more are not enough; three are, and only those are counted.
+        QCOMPARE(only(before + QList{at(2), at(1)}, seen).state, QStringLiteral("good"));
+        QVERIFY(!only(before + QList{at(2), at(1)}, seen).detail.contains(QStringLiteral("seen")));
+        const HealthCheck::Item more = only(before + QList{at(2), at(1), at(0)}, seen);
+        QCOMPARE(more.state, QStringLiteral("warn"));
+        QVERIFY(!more.seen);
+        QCOMPARE(more.detail, QStringLiteral("3 since you last looked: Kate (3)."));
+    }
+
+    // Every row that is something to look at has a way to be done with: a
+    // Helper that puts it right, or "Got it". Only a failing drive and a
+    // battery that reports a fault have neither.
+    void everythingToLookAtCanBeDoneWith()
+    {
+        const QList<const char *> looks{
+            "@@ failed\na.service|A\n", "@@ failed\na.service|A\n@@ gone\na.service\n",
+            "@@ disk\n100000000 1000000\n", "@@ drive\nSmartPercentUsed: 93\nSmartUpdated: 5\n",
+            "@@ battery\n40 100 900\n", "@@ snapper\n",
+            "@@ snapper\nyes\n@@ stopped\n5 full\n", "@@ pkgcache\n7340032\n", "@@ kernel\n6\nmissing\n",
+            "@@ packages\nerror: a\n", "@@ snapper\nyes\n@@ halfway\na-1-1\n", "@@ lock\nstuck\n",
+            "@@ security\n70 1 1\nA warning\n", "@@ security\n70 20 0\n", "@@ backup\nwarn\nNo room.\n",
+            "@@ downloads\n2147483648\n", "@@ lastupdate\n[2026-01-01T10:00:00+0000]\n"};
+        for (const char *look : looks) {
+            const QString output = QString::fromLatin1(look) + QStringLiteral("@@ end\n");
+            QMap<QString, QString> seen;
+            int marked = 0;
+            for (const HealthCheck::Item &item : HealthCheck::readLook(output, Now)) {
+                if (item.state == QLatin1String("good"))
+                    continue;
+                const bool helper = !item.action.isEmpty() && item.action != QLatin1String("ask") && item.action != QLatin1String("downloads");
+                QVERIFY2(helper != !item.mark.isEmpty(), qPrintable(item.id + item.detail));
+                if (!item.mark.isEmpty()) {
+                    seen.insert(item.id, item.mark);
+                    ++marked;
+                }
+            }
+            int now = 0;
+            for (const HealthCheck::Item &item : HealthCheck::readLook(output, Now, 50, seen)) {
+                QVERIFY(!item.seen || item.state == QLatin1String("good"));
+                now += item.seen;
+            }
+            QCOMPARE(now, marked);
+        }
+        const QList<HealthCheck::Item> failing = HealthCheck::readLook(QStringLiteral("@@ drive\nSmartFailing: true\n@@ end\n"), Now, 50,
+                                                                       {{QStringLiteral("drive"), QStringLiteral("18")}});
+        QCOMPARE(failing.first().id, QStringLiteral("drive"));
+        QCOMPARE(failing.first().state, QStringLiteral("bad"));
+        QVERIFY(failing.first().mark.isEmpty());
+        const QList<HealthCheck::Item> hot = HealthCheck::readLook(QStringLiteral("@@ battery\n90 100 10 Overheat\n@@ end\n"), Now);
+        QCOMPARE(hot.first().id, QStringLiteral("battery"));
+        QVERIFY(hot.first().mark.isEmpty());
+        // Old downloads, seen: fewer are nothing new, many more are.
+        const auto downloads = [](qint64 gigabytes, const QString &was) {
+            for (const HealthCheck::Item &item : HealthCheck::readLook(QStringLiteral("@@ downloads\n%1\n@@ end\n").arg(gigabytes << 30), Now, 50,
+                                                                       {{QStringLiteral("downloads"), was}}))
+                if (item.id == QLatin1String("downloads"))
+                    return item.seen;
+            return false;
+        };
+        QVERIFY(downloads(6, QStringLiteral("1")) && downloads(3, QStringLiteral("1")));
+        QVERIFY(!downloads(11, QStringLiteral("1")) && !downloads(3, QString()));
+    }
+
+    // Got it and Undo on the card itself: kept for the next look and for
+    // Core's, told to Core at once, and forgotten once the thing changed.
+    void gotItIsKeptUntilTheThingChanges()
+    {
+        QTemporaryDir dir;
+        const QString found = dir.filePath(QStringLiteral("look"));
+        const auto finds = [&found](const char *text) {
+            QFile file(found);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const char one[] = "@@ failed\na.service|A\n@@ snapper\nyes\n@@ end\n";
+        finds(one);
+        HealthCheck health;
+        health.setLookScript(QStringLiteral("cat '%1'").arg(found));
+        health.setBatteryLook([] { return QString(); });
+        health.setSecurityLook([] { return QString(); });
+        health.setBackupLook([] { return QString(); });
+        QSignalSpy told(&health, &HealthCheck::looked);
+        const auto check = [&health] {
+            health.check();
+            QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        };
+        check();
+        QCOMPARE(health.attention(), 1);
+        health.see(QStringLiteral("restore"));
+        QVERIFY2(HealthCheck::seen().isEmpty(), qPrintable(HealthCheck::seen().keys().join(QLatin1Char(' '))));
+        health.see(QStringLiteral("services"));
+        QCOMPARE(health.attention(), 0);
+        QVERIFY(told.last().first().toString().contains(QStringLiteral("good\tservices\t")));
+        QCOMPARE(HealthCheck().attention(), 0);
+        check();
+        QCOMPARE(health.attention(), 0);
+        health.unsee(QStringLiteral("services"));
+        QCOMPARE(health.attention(), 1);
+        health.see(QStringLiteral("services"));
+        // Another one failed: worth a look again.
+        finds("@@ failed\na.service|A\nb.service|B\n@@ snapper\nyes\n@@ end\n");
+        check();
+        QCOMPARE(health.attention(), 1);
+        QVERIFY(HealthCheck::seen().isEmpty());
+        health.see(QStringLiteral("services"));
+        // Put right, then failed once more: that is news.
+        finds("@@ failed\n@@ snapper\nyes\n@@ end\n");
+        check();
+        QVERIFY(HealthCheck::seen().isEmpty());
+        finds(one);
+        check();
+        QCOMPARE(health.attention(), 1);
+    }
+
+    // Old copies counts what Free up space clears, never the copies it keeps.
+    void oldCopiesCountsOnlyWhatCanBeCleared()
+    {
+        const QString script = HealthCheck::defaultLookScript();
+        const qsizetype from = script.indexOf(QStringLiteral("echo \"@@ pkgcache\""));
+        QString part = script.mid(from, script.indexOf(QStringLiteral("echo \"@@ kernel\"")) - from);
+        QTemporaryDir dir;
+        part.replace(QStringLiteral("/var/cache/pacman/pkg"), dir.path());
+        const auto put = [&dir](const QString &name, const QByteArray &text, bool runs = false) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+            if (runs)
+                QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        };
+        put(QStringLiteral("foo-1-1-x86_64.pkg.tar.zst"), QByteArray(2048, 'a'));
+        put(QStringLiteral("foo-1:2-1-x86_64.pkg.tar.zst"), QByteArray(8192, 'a'));
+        put(QStringLiteral("gone-lib-3-1-any.pkg.tar.zst"), QByteArray(3072, 'a'));
+        put(QStringLiteral("pacman"), "#!/bin/sh\necho 'foo 1:2-1'\n", true);
+        put(QStringLiteral("paccache"), "#!/bin/sh\necho\necho '==> Candidate packages:'\ncase $1 in\n"
+                                        "-dvk1) echo foo-1-1-x86_64.pkg.tar.zst; echo foo-1:2-1-x86_64.pkg.tar.zst;;\n"
+                                        "*) echo gone-lib-3-1-any.pkg.tar.zst; echo foo-1-1-x86_64.pkg.tar.zst;;\nesac\n"
+                                        "echo '==> finished dry run: 2 candidates (disk space saved: 1 GiB)'\n", true);
+        QProcess run;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("PATH"), dir.path() + QLatin1Char(':') + environment.value(QStringLiteral("PATH")));
+        run.setProcessEnvironment(environment);
+        run.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), part});
+        QVERIFY(run.waitForFinished());
+        QCOMPARE(QString::fromUtf8(run.readAllStandardOutput()), QStringLiteral("@@ pkgcache\n5\n"));
+    }
+
+    // The look's own script on made-up records: a test desktop's crash, on a
+    // message bus of its own, and another person's are not this person's.
+    void onlyThePersonsOwnCrashesAreRead()
+    {
+        QTemporaryDir bin;
+        const QString me = QString::number(::getuid());
+        const auto entry = [](int at, const QString &exe, const QString &uid, const QByteArray &environ, int signal = 11,
+                              const QByteArray &unit = "app-x.scope") {
+            QByteArray out = "__CURSOR=s=1;i=" + QByteArray::number(at) + "\n__REALTIME_TIMESTAMP=" + QByteArray::number(at) + "\n";
+            out += "COREDUMP_EXE=" + exe.toUtf8() + "\n";
+            // More than one line goes out as its length, then as it is.
+            QByteArray size(8, '\0');
+            size[0] = char(environ.size() & 0xff);
+            size[1] = char(environ.size() >> 8);
+            out += "COREDUMP_ENVIRON\n" + size + environ + "\n";
+            return out + "COREDUMP_SIGNAL=" + QByteArray::number(signal) + "\nCOREDUMP_USER_UNIT=" + unit + "\nCOREDUMP_UID=" + uid.toUtf8() + "\n\n";
+        };
+        const QByteArray own = "HOME=/nowhere\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + me.toUtf8() + "/bus\nTERM=x\n\nB=1";
+        QFile records(bin.filePath(QStringLiteral("records")));
+        QVERIFY(records.open(QIODevice::WriteOnly));
+        records.write(entry(1, QStringLiteral("/usr/bin/own"), me, own)
+                      + entry(2, QStringLiteral("/usr/bin/test"), me, "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-Ab1,guid=2\nHOME=/tmp/h")
+                      + entry(3, QStringLiteral("/app/bin/flatpak"), me, "A=1\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus")
+                      + entry(4, QStringLiteral("/usr/bin/daemon"), QStringLiteral("0"), "PATH=/usr/bin")
+                      + entry(5, QStringLiteral("/usr/bin/theirs"), QStringLiteral("4321"), "PATH=/usr/bin")
+                      + entry(6, QStringLiteral("/usr/bin/late"), me, "PATH=/usr/bin\nSECRET=hush")
+                      // Stopped itself with no screen to open on: left out,
+                      // but not what makes the screen, an app that had one, or
+                      // one that wrote over what it was started with.
+                      + entry(7, QStringLiteral("/usr/bin/kscreen-doctor"), me, own, 6)
+                      + entry(8, QStringLiteral("/usr/bin/kwin_wayland"), me, own, 6)
+                      + entry(9, QStringLiteral("/usr/bin/kate"), me, own + "\nWAYLAND_DISPLAY=wayland-0", 6)
+                      + entry(10, QStringLiteral("/opt/discord/Discord"), me, "--url", 6)
+                      + entry(11, QStringLiteral("/usr/bin/daemon"), QStringLiteral("5"), "PATH=/usr/bin", 6)
+                      // The sound itself counts; a tool some service ran doesn't.
+                      + entry(12, QStringLiteral("/usr/bin/pipewire"), me, own, 6, "pipewire-pulse.service")
+                      + entry(13, QStringLiteral("/usr/bin/kscreen-doctor"), me, own, 6, "z13ctl-plus.service"));
+        records.close();
+        QFile journal(bin.filePath(QStringLiteral("journalctl")));
+        QVERIFY(journal.open(QIODevice::WriteOnly));
+        journal.write("#!/bin/sh\ncat '" + records.fileName().toUtf8() + "'\n");
+        journal.close();
+        QVERIFY(journal.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+        const QString script = HealthCheck::defaultLookScript();
+        const qsizetype from = script.indexOf(QStringLiteral("echo \"@@ crashes\""));
+        const QString part = script.mid(from, script.indexOf(QStringLiteral("echo \"@@ pkgcache\"")) - from);
+        QProcess run;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("PATH"), bin.path() + QLatin1Char(':') + environment.value(QStringLiteral("PATH")));
+        run.setProcessEnvironment(environment);
+        run.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("export LC_ALL=C\n") + part});
+        QVERIFY(run.waitForFinished());
+        QCOMPARE(QString::fromUtf8(run.readAllStandardOutput()),
+                 QStringLiteral("@@ crashes\nread\n1\t/usr/bin/own\n3\t/app/bin/flatpak\n4\t/usr/bin/daemon\n6\t/usr/bin/late\n"
+                                "8\t/usr/bin/kwin_wayland\n9\t/usr/bin/kate\n10\t/opt/discord/Discord\n11\t/usr/bin/daemon\n12\t/usr/bin/pipewire\n"));
+    }
+
+    // The window says as many updates wait as Core does, while Core's count
+    // is fresh, and that a removed app still starts.
+    void theHealthCheckSaysWhatCoreCountsAndWhatIsGone()
+    {
+        QTemporaryDir dir;
+        const QString kept = dir.filePath(QStringLiteral("attention.ini"));
+        {
+            QSettings saved(kept, QSettings::IniFormat);
+            saved.setValue(QStringLiteral("Updates/LookedAt"), Now.addSecs(-3600).toString(Qt::ISODate));
+            saved.setValue(QStringLiteral("Updates/Waiting"), 217);
+        }
+        QCOMPARE(HealthCheck::waitingLook(kept, Now), QStringLiteral("@@ waiting\n217\n"));
+        QCOMPARE(HealthCheck::waitingLook(kept, Now.addDays(3)), QString());
+        QCOMPARE(HealthCheck::waitingLook(dir.filePath(QStringLiteral("none")), Now), QString());
+        const QString look = QStringLiteral("@@ failed\ngsr-ui.service|GPU Screen Recorder (Alt+Z menu, Alt+F9 record)\n@@ gone\n%1\n"
+                                            "@@ lastupdate\n[2026-10-02T20:00:00+0000] [PACMAN] starting full system upgrade\n@@ end\n");
+        const auto item = [](const QString &look, const QString &id) {
+            for (const HealthCheck::Item &i : HealthCheck::readLook(look, Now)) {
+                if (i.id == id)
+                    return i;
+            }
+            return HealthCheck::Item{};
+        };
+        const QString all = look.arg(QStringLiteral("gsr-ui.service")) + HealthCheck::waitingLook(kept, Now);
+        QCOMPARE(item(all, QStringLiteral("updates")).detail, QStringLiteral("217 waiting. Last updated 7 days ago."));
+        QCOMPARE(item(all, QStringLiteral("updates")).state, QStringLiteral("good"));
+        QCOMPARE(item(all, QStringLiteral("updates")).action, QStringLiteral("update"));
+        QCOMPARE(item(all, QStringLiteral("services")).detail, QStringLiteral("“GPU Screen Recorder” is gone, but still starts at sign-in."));
+        QCOMPARE(item(all, QStringLiteral("services")).state, QStringLiteral("bad"));
+        QCOMPARE(item(all, QStringLiteral("services")).actionLabel, QStringLiteral("Turn it off"));
+        QVERIFY(HealthCheck::facts(HealthCheck::readLook(all, Now)).contains(QStringLiteral("at sign-in.\tgsr-ui.service\n")));
+        QCOMPARE(item(look.arg(QString()), QStringLiteral("services")).action, QStringLiteral("ask"));
+        QVERIFY(item(look.arg(QString()), QStringLiteral("services")).detail.startsWith(QStringLiteral("One didn't start: ")));
+    }
+
+    // "Turn it off" turns off only what the look found, says how it went, and
+    // looks again. Tapped in Core's corner, the look comes first.
+    void theHealthCheckTurnsOffWhatIsGone()
+    {
+        QTemporaryDir dir;
+        const QString found = dir.filePath(QStringLiteral("look"));
+        const auto finds = [&found](const char *text) {
+            QFile file(found);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const char gone[] = "@@ failed\ngsr-ui.service|GPU Screen Recorder\n@@ gone\ngsr-ui.service\n@@ end\n";
+        finds(gone);
+        HealthCheck health;
+        health.setLookScript(QStringLiteral("cat '%1'").arg(found));
+        QStringList asked;
+        bool goes = false;
+        health.setTurnOff([&](const QString &entry, const std::function<void(bool, const QString &)> &done) {
+            asked.append(entry);
+            QCOMPARE(health.stage(), QStringLiteral("turning"));
+            QVERIFY(health.busy());
+            if (goes)
+                finds("@@ failed\n@@ end\n");
+            done(goes, QStringLiteral("What it starts is still here."));
+        });
+        health.check();
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        health.turnOff(QStringLiteral("other.service"));
+        QVERIFY(asked.isEmpty());
+        health.turnOff(QStringLiteral("gsr-ui.service"));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(health.said(), QStringLiteral("What it starts is still here."));
+        goes = true;
+        // Another entry than the one the person tapped is left alone.
+        health.check();
+        health.thenTurnOff(QStringLiteral("other.service"));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 1);
+        health.check();
+        health.thenTurnOff(QStringLiteral("gsr-ui.service"));
+        QTRY_COMPARE(asked.size(), 2);
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QVERIFY(health.said().startsWith(QStringLiteral("Turned off.")));
+        QVERIFY(std::none_of(health.items().cbegin(), health.items().cend(), [](const HealthCheck::Item &item) { return item.action == HealthCheck::StartOff; }));
+        // Nothing left to turn off: asked again, it only looks.
+        health.check();
+        health.thenTurnOff(QStringLiteral("gsr-ui.service"));
+        QTRY_COMPARE(health.stage(), QStringLiteral("done"));
+        QCOMPARE(asked.size(), 2);
+        QCOMPARE(health.said(), QString());
     }
 
     void theHealthCheckRunsQuietlyOnceAWeek()
@@ -4353,6 +4698,51 @@ private Q_SLOTS:
         bring->start();
         QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
         QCOMPARE(old.read(QStringLiteral("new/Documents/letter.txt")), QByteArray("a letter"));
+    }
+
+    // Another Linux's apps are offered by name and added before its setup comes.
+    void anOldLinuxSystemsAppsAreAdded()
+    {
+        OldComputer old;
+        QVERIFY(old.make() && old.makeApps());
+        Helpers h;
+        BringOver *bring = h.bringOver();
+        bring->setProgram(old.program());
+        bring->setAppScript(old.appScript());
+        QVERIFY(h.openChore(QStringLiteral("bring")));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("drives"));
+        bring->openDrive(QStringLiteral("/dev/old"));
+        bring->unlock(QStringLiteral("right"));
+        QTRY_COMPARE(bring->stage(), QStringLiteral("files"));
+        QVERIFY(!bring->windows());
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("programs"));
+        QStringList named;
+        QStringList ticked;
+        for (const QVariant &each : bring->programs()) {
+            const QVariantMap app = each.toMap();
+            named.append(app.value(QStringLiteral("title")).toString());
+            if (app.value(QStringLiteral("chosen")).toBool())
+                ticked.append(named.last());
+            // What is really added is named, whatever the old drive calls it.
+            if (app.value(QStringLiteral("title")).toString() == QLatin1String("GIMP"))
+                QCOMPARE(app.value(QStringLiteral("detail")).toString(), QStringLiteral("From Flathub: org.gimp.GIMP"));
+            // One in the old dock that Flathub doesn't have says so.
+            QCOMPARE(app.value(QStringLiteral("adds")).toBool(), named.last() != QLatin1String("Heroic"));
+        }
+        QCOMPARE(named, (QStringList{QStringLiteral("GIMP"), QStringLiteral("Spotify"), QStringLiteral("VLC"), QStringLiteral("Heroic")}));
+        QCOMPARE(ticked, (QStringList{QStringLiteral("GIMP"), QStringLiteral("Spotify"), QStringLiteral("VLC")}));
+        bring->chooseProgram(QStringLiteral("org.gimp.GIMP.desktop"), false);
+        bring->next();
+        QCOMPARE(bring->stage(), QStringLiteral("setup"));
+        bring->start();
+        QTRY_COMPARE_WITH_TIMEOUT(bring->stage(), QStringLiteral("done"), 15000);
+        QCOMPARE(old.read(QStringLiteral("added")), QByteArray("flathub org.videolan.VLC\n"));
+        QStringList said;
+        for (const QVariant &each : bring->results())
+            said.append(each.toMap().value(QStringLiteral("title")).toString());
+        QVERIFY2(said.contains(QStringLiteral("One app was added")), qPrintable(said.join(QLatin1Char('\n'))));
+        QVERIFY2(said.contains(QStringLiteral("One app couldn't be added")), qPrintable(said.join(QLatin1Char('\n'))));
     }
 
     // What an install saved from Windows, brought in from its USB drive, with

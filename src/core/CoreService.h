@@ -60,6 +60,9 @@ public Q_SLOTS:
     // The person opened the notifications; the island about what came in
     // goes.
     Q_SCRIPTABLE void NotificationsSeen();
+    // The Health check looked, and the person is reading what it found: its
+    // lines, as --health-facts prints them.
+    Q_SCRIPTABLE void HealthLooked(const QString &facts);
 
     // Saved layouts (docs/CORE.md § Layouts). CurrentLayout and OpenLayout
     // answer once Cards has.
@@ -75,6 +78,12 @@ public Q_SLOTS:
     Q_SCRIPTABLE void SetAwake(bool on);
     Q_SCRIPTABLE QList<QVariantMap> Sees() const;
     Q_SCRIPTABLE QList<QVariantMap> Looks() const;
+    Q_SCRIPTABLE QList<QVariantMap> ToLookAt() const;
+    // The button beside an item that ToLookAt gives an entry, and only it.
+    Q_SCRIPTABLE bool TurnOff(const QString &entry);
+    // The person opened what Core sees: an old look at the health is taken
+    // again, and FactChanged follows where it found something else.
+    Q_SCRIPTABLE void ReadHealth();
     Q_SCRIPTABLE QList<QVariantMap> History();
     Q_SCRIPTABLE bool OpenChange(const QString &id);
     // The person puts settings back, or takes such a change back again;

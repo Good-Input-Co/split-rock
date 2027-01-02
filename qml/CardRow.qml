@@ -30,6 +30,11 @@ Rectangle {
     // when quiet, for one that only copies.
     property string button
     property bool buttonQuiet: false
+    // A second way, outlined under the button and as wide, such as Copy for
+    // help; it has its own tap and its own place for the keys.
+    property string second
+    // The widest it gets, so neither button moves while its words change.
+    property string secondWidest: second
     // good, warn, bad, or none for not known: a dot instead of the icon.
     property string standing
     // What it holds, folded under it.
@@ -52,6 +57,7 @@ Rectangle {
     // Already done, or set aside: quieter.
     property bool faded: false
     signal clicked()
+    signal secondClicked()
 
     readonly property bool tappable: checkable || switches || opens || acts || button !== ""
     readonly property real leadSize: appPicture.visible && cell ? 44 : 36
@@ -59,7 +65,7 @@ Rectangle {
     readonly property bool folds: list !== "" || entries.length > 0
     readonly property color dot: standing === "bad" ? theme.bad : standing === "warn" ? theme.warn : standing === "none" ? theme.edge : theme.good
     width: parent ? parent.width : 0
-    implicitHeight: Math.max(cell ? 76 : 56, rowColumn.implicitHeight + (cell ? 24 : 16))
+    implicitHeight: Math.max(cell ? 76 : 56, rowColumn.implicitHeight + (cell ? 24 : 16), second !== "" ? 104 : 0)
     height: implicitHeight
     radius: theme.cardRadius
     color: area.pressed && tappable ? theme.line : area.containsMouse && tappable ? (cell ? theme.tint(theme.dark ? 0.18 : 0.13) : theme.chip) : cell ? theme.cell : theme.inset
@@ -248,8 +254,8 @@ Rectangle {
         visible: row.button !== ""
         anchors.right: parent.right
         anchors.rightMargin: 12
-        y: row.folds ? 12 : (row.height - height) / 2
-        width: buttonText.implicitWidth + 28
+        y: row.second !== "" ? (row.height - 80) / 2 : row.folds ? 12 : (row.height - height) / 2
+        width: Math.max(buttonText.implicitWidth, row.second !== "" ? secondRoom.advanceWidth : 0) + 28
         height: 36
         radius: height / 2
         // A step above the row's own wash, which rises under the pointer.
@@ -275,6 +281,50 @@ Rectangle {
             color: theme.text
             font.pixelSize: 14
             font.weight: Font.Medium
+        }
+    }
+
+    Rectangle {
+        id: secondButton
+        objectName: "secondButton"
+        visible: row.second !== ""
+        anchors.right: rowButton.right
+        y: rowButton.y + 44
+        width: rowButton.width
+        height: 36
+        radius: height / 2
+        color: secondArea.pressed ? theme.line : secondArea.containsMouse ? theme.tint(0.1) : "transparent"
+        Behavior on color { ColorAnimation { duration: 120 } }
+        border.width: activeFocus ? 2 : 1
+        border.color: activeFocus ? theme.text : theme.tint(0.35)
+        activeFocusOnTab: visible
+        readonly property bool reads: visible
+        Accessible.role: Accessible.Button
+        Accessible.name: row.second
+        Accessible.description: row.title
+        Accessible.onPressAction: row.secondClicked()
+        Keys.onReturnPressed: row.secondClicked()
+        Keys.onSpacePressed: row.secondClicked()
+        TextMetrics {
+            id: secondRoom
+            font: secondText.font
+            text: row.secondWidest
+        }
+        Text {
+            id: secondText
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: row.second
+            color: theme.text
+            font.pixelSize: 14
+            font.weight: Font.Medium
+        }
+        MouseArea {
+            id: secondArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: row.secondClicked()
         }
     }
 

@@ -26,6 +26,25 @@ Helpers::Helpers(const QString &store, QObject *parent)
     addChore(QStringLiteral("restore"), m_restore);
     m_health = new HealthCheck(this);
     addChore(QStringLiteral("health"), m_health);
+    m_fix = new FixProblem(this);
+    addChore(QStringLiteral("fix"), m_fix);
+    // Its changes go in the same record as every other card's, and it writes
+    // down each repair as it is made. Mending apps reads all of them, so it
+    // has longer than one change of a setting.
+    auto *mending = new ChangeRunner(store.isEmpty() ? ChangeRunner::defaultStore() : store, this);
+    mending->setTimeLimit(20 * 60 * 1000);
+    m_fix->repairs()->setRunner(mending);
+    writesDown(m_fix->repairs());
+    m_health->setTurnOff([this](const QString &entry, const std::function<void(bool, const QString &)> &done) {
+        QString why;
+        const auto made = [done](const Repairs::Outcome &outcome) {
+            done(outcome.verdict != Repairs::Verdict::NotMade && outcome.verdict != Repairs::Verdict::DidntHelp, outcome.said);
+        };
+        if (!m_fix->repairs()->make(QString(HealthCheck::StartOff), {entry}, made, &why))
+            done(false, why);
+    });
+    connect(mending, &ChangeRunner::made, this, &Helpers::changesChanged);
+    connect(mending, &ChangeRunner::undone, this, &Helpers::changesChanged);
     m_protector = new ProtectorHelper(this);
     addChore(QStringLiteral("protector"), m_protector);
     m_pc = new PcCheck(this);
@@ -78,6 +97,11 @@ void Helpers::addChore(const QString &name, Chore *chore)
 {
     m_chores.append({name, chore});
     connect(chore, &Chore::changed, this, &Helpers::choreChanged);
+    writesDown(chore);
+}
+
+void Helpers::writesDown(Chore *chore)
+{
     // Written down, with how to undo it, before the Helper changes anything.
     chore->setWriteDown([this](const QString &id, const QString &title, const QString &undo, QString *error) {
         if (!m_notebook)
@@ -114,6 +138,14 @@ bool Helpers::choreBusy() const
 bool Helpers::changing() const
 {
     return m_runner->busy();
+}
+
+bool Helpers::turnOff(const QString &entry)
+{
+    if (!openChore(QStringLiteral("health")))
+        return false;
+    m_health->thenTurnOff(entry);
+    return true;
 }
 
 bool Helpers::openChore(const QString &asked, const QString &query)
@@ -156,6 +188,8 @@ bool Helpers::openChore(const QString &asked, const QString &query)
         m_restore->check();
     else if (name == QLatin1String("health"))
         m_health->check();
+    else if (name == QLatin1String("fix"))
+        m_fix->check(query);
     else if (name == QLatin1String("protector"))
         m_protector->check();
     else if (name == QLatin1String("pc"))

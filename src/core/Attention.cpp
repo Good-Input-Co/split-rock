@@ -8,10 +8,10 @@ Measure measure(const StorageFact &fact, const StorageLimits &storage, const Att
     Measure m;
     m.known = fact.known;
     m.level = fact.level;
-    m.score = fact.percent;
+    m.score = fact.score;
     m.step = limits.step;
     // Settled: well below the ticker's mark and not filling fast.
-    m.settled = fact.level == Level::Quiet && fact.percent < storage.ticker - limits.settle;
+    m.settled = fact.level == Level::Quiet && fact.score < storage.ticker - limits.settle;
     return m;
 }
 

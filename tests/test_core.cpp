@@ -40,10 +40,10 @@ namespace {
 constexpr qint64 Gb = 1024 * 1024;
 const QDateTime Start = QDateTime(QDate(2026, 10, 15), QTime(9, 0), QTimeZone::utc());
 
-// A 500 GB drive, this full.
+// A 200 GB drive, this full: the largest that counts as its own size.
 Sample at(const QDateTime &when, double percent)
 {
-    return {when, 500 * Gb, qint64(500 * Gb * (100.0 - percent) / 100.0)};
+    return {when, 200 * Gb, qint64(200 * Gb * (100.0 - percent) / 100.0)};
 }
 
 QString read(const QString &path)
@@ -100,6 +100,7 @@ struct Desk {
     QStringList urlsOpened;
     SavedThings savedThings;
     Welcome welcome = Welcome::None;
+    QStringList turnedOff;
     std::unique_ptr<Core> core;
 
     Desk() { make(); }
@@ -114,6 +115,7 @@ struct Desk {
             ticker.append(summary + QStringLiteral(" | ") + body);
             topics.append(topic);
         };
+        hooks.turnOff = [this](const QString &entry) { turnedOff.append(entry); };
         hooks.openCard = [this](const QString &card, const QString &query) {
             opened.append(query.isEmpty() ? card : card + QStringLiteral(": ") + query);
         };
@@ -217,6 +219,12 @@ struct Desk {
         for (const QString &id : problems)
             printed += QStringLiteral("problem\t%1\t%2\tIt went wrong.\n").arg(id, id.left(1).toUpper() + id.mid(1));
         core->seeHealth(readHealthFacts(printed, now));
+    }
+
+    void setWarnBelow(int gb)
+    {
+        QSettings settings(dir.filePath(QStringLiteral("corerc")), QSettings::IniFormat);
+        settings.setValue(QStringLiteral("Storage/WarnBelow"), gb);
     }
 
     void setNotice(const QString &notice)
@@ -377,8 +385,8 @@ private Q_SLOTS:
         QCOMPARE(looking.at(0), QVariantList({QStringLiteral("storage"), true}));
         QCOMPARE(looking.at(1), QVariantList({QStringLiteral("storage"), false}));
         QCOMPARE(d.core->looks().size(), 1);
-        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("found")).toString(), QStringLiteral("50% full"));
-        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("Home drive"));
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("found")), d.core->sees().constFirst().value(QStringLiteral("value")));
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("Space"));
         // Found the same again: its line moves up, and there is still one.
         d.look(50);
         QCOMPARE(d.core->looks().size(), 1);
@@ -415,7 +423,7 @@ private Q_SLOTS:
             }
             return QStringLiteral("missing");
         };
-        QCOMPARE(value("storage"), QStringLiteral("250 GB free"));
+        QCOMPARE(value("storage"), QStringLiteral("100 GB free"));
         QCOMPARE(value("updates"), QStringLiteral("14 waiting"));
         QCOMPARE(value("downloads"), QStringLiteral("3.0 GB"));
         QCOMPARE(value("devices"), QStringLiteral("1 connected"));
@@ -440,7 +448,7 @@ private Q_SLOTS:
         d.core->setAwake(true);
         QCOMPARE(awake.size(), 2);
         QCOMPARE(looking.size(), 2);
-        QCOMPARE(value("storage"), QStringLiteral("200 GB free"));
+        QCOMPARE(value("storage"), QStringLiteral("80 GB free"));
 
         // Without Protector on the computer there is no word of it.
         d.protectorHere = false;
@@ -610,7 +618,7 @@ private Q_SLOTS:
         QCOMPARE(setting.value(QStringLiteral("wasValue")).toString(), QStringLiteral("true"));
         QCOMPARE(setting.value(QStringLiteral("id")).toString(), QStringLiteral("set-1#a"));
         QCOMPARE(d.core->history(), *list);
-        QCOMPARE(service.Sees().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("<Home drive>"));
+        QCOMPARE(service.Sees().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("<Space>"));
         QCOMPARE(service.Sees().constFirst().value(QStringLiteral("id")).toString(), QStringLiteral("storage"));
         QCOMPARE(service.Actions().constFirst().value(QStringLiteral("title")).toString(), QStringLiteral("<Check for updates>"));
         QCOMPARE(service.Actions().constFirst().value(QStringLiteral("keywords")), d.core->offeredActions().constFirst().value(QStringLiteral("keywords")));
@@ -710,7 +718,7 @@ private Q_SLOTS:
         QCOMPARE(fact.percent, 70);
         QCOMPARE(fact.level, Level::Quiet);
         QCOMPARE(fact.line, QStringLiteral("70% full"));
-        QCOMPARE(fact.detail, QStringLiteral("150 GB free"));
+        QCOMPARE(fact.detail, QStringLiteral("60 GB free"));
         QVERIFY(!fact.trendKnown);
 
         QCOMPARE(judge({at(Start, 74)}).level, Level::Quiet);
@@ -718,13 +726,39 @@ private Q_SLOTS:
         QCOMPARE(judge({at(Start, 86)}).level, Level::Ticker);
         QCOMPARE(judge({at(Start, 91)}).level, Level::Island);
 
-        // 82% and filling 10 GB a day: full in 9 days, which is fast.
+        // 82% and filling 4 GB a day: full in 9 days, which is fast.
         const StorageFact fast = judge({at(Start, 80), at(Start.addDays(1), 82)});
         QVERIFY(fast.trendKnown);
-        QCOMPARE(fast.growthKbPerDay, 10 * Gb);
+        QCOMPARE(fast.growthKbPerDay, 4 * Gb);
         QCOMPARE(fast.daysToFull, 9);
         QCOMPARE(fast.level, Level::Island);
-        QCOMPARE(fast.detail, QStringLiteral("90 GB free · filling about 10 GB a day"));
+        QCOMPARE(fast.detail, QStringLiteral("36 GB free · filling about 4.0 GB a day"));
+
+        // A larger drive speaks by what is free, never by the percentage: 72 GB
+        // of 298 GB is room enough, and so is 200 GB of 2 TB.
+        const auto size = [](qint64 totalGb, qint64 freeGb, int warnBelow = 0) {
+            StorageLimits limits;
+            limits.warnBelow = warnBelow;
+            return judge({Sample{Start, totalGb * Gb, freeGb * Gb}}, limits).level;
+        };
+        QCOMPARE(size(298, 72), Level::Quiet);
+        QCOMPARE(size(298, 51), Level::Quiet);
+        QCOMPARE(size(298, 50), Level::Ticker);
+        QCOMPARE(size(2000, 200), Level::Quiet);
+        QCOMPARE(size(2000, 50), Level::Ticker);
+        QCOMPARE(size(2000, 20), Level::Island);
+        QCOMPARE(judge({Sample{Start, 298 * Gb, 72 * Gb}}).line, QStringLiteral("75% full"));
+        // A smaller one speaks with a quarter left, not all its life.
+        QCOMPARE(size(64, 40), Level::Quiet);
+        QCOMPARE(size(64, 16), Level::Ticker);
+        // What the person chose holds on any drive.
+        QCOMPARE(size(298, 72, 100), Level::Ticker);
+        QCOMPARE(size(298, 40, 20), Level::Quiet);
+        QCOMPARE(size(298, 20, 20), Level::Ticker);
+        QCOMPARE(size(298, 8, 20), Level::Island);
+        QCOMPARE(size(64, 40, 50), Level::Ticker);
+        // Filling fast says nothing either while there is room.
+        QCOMPARE(judge({Sample{Start, 298 * Gb, 92 * Gb}, Sample{Start.addDays(1), 298 * Gb, 72 * Gb}}).level, Level::Quiet);
 
         // Less than half a day of looks says nothing about the trend.
         QVERIFY(!judge({at(Start, 80), at(Start.addSecs(3600), 82)}).trendKnown);
@@ -742,7 +776,7 @@ private Q_SLOTS:
 
         d.look(76);
         QCOMPARE(d.ticker.size(), 1);
-        QCOMPARE(d.ticker.first(), QStringLiteral("Storage · 76% full | 120 GB free"));
+        QCOMPARE(d.ticker.first(), QStringLiteral("Storage · 76% full | 48 GB free"));
         // Time passing says nothing new.
         d.look(76, 600);
         d.look(78);
@@ -786,7 +820,7 @@ private Q_SLOTS:
         d.look(91);
         QCOMPARE(d.fact().value(QStringLiteral("attention")).toString(), QStringLiteral("island"));
         QVERIFY(d.core->act(QStringLiteral("storage"), QStringLiteral("not-now")));
-        QVERIFY(d.logbook().contains(QStringLiteral("You said not now; quiet until 94% full.")));
+        QVERIFY(d.logbook().contains(QStringLiteral("You said not now; quiet until it is fuller.")));
         d.look(93, 60 * 25);
         QVERIFY(d.ticker.isEmpty());
         d.look(94);
@@ -833,8 +867,8 @@ private Q_SLOTS:
         d.look(91);
         const QString tsv = read(d.dir.filePath(QStringLiteral("core/storage.tsv")));
         QCOMPARE(tsv.count(QLatin1Char('\n')), 2);
-        QVERIFY(tsv.startsWith(QStringLiteral("2026-10-15T09:30:00Z\t524288000\t")));
-        QVERIFY(d.logbook().contains(QStringLiteral("Storage  Showed the island: 91% full, 45 GB free.")));
+        QVERIFY(tsv.startsWith(QStringLiteral("2026-10-15T09:30:00Z\t209715200\t")));
+        QVERIFY(d.logbook().contains(QStringLiteral("Storage  Showed the island: 91% full, 18 GB free.")));
         // The first look after a start is written down even when Core says nothing.
         QCOMPARE(d.logbook().count(QStringLiteral("First look since starting: 70% full")), 1);
 
@@ -903,7 +937,7 @@ private Q_SLOTS:
         // The everyday ones first, then the now and then.
         QCOMPARE(ids, (QStringList{QStringLiteral("update"), QStringLiteral("install"), QStringLiteral("apps"),
                                    QStringLiteral("space"), QStringLiteral("tidy"), QStringLiteral("health"),
-                                   QStringLiteral("protector"), QStringLiteral("changes"), QStringLiteral("restore"),
+                                   QStringLiteral("protector"), QStringLiteral("fix"), QStringLiteral("changes"), QStringLiteral("restore"),
                                    QStringLiteral("backup"), QStringLiteral("bring"), QStringLiteral("pc")}));
         for (const QVariantMap &action : Core::actions())
             QVERIFY(!action.value(QStringLiteral("more")).toBool());
@@ -944,7 +978,8 @@ private Q_SLOTS:
             listed = listed || action.value(QStringLiteral("id")).toString() == QLatin1String("protector");
         QVERIFY(listed);
         QVERIFY(d.core->openAction(QStringLiteral("health"), QStringLiteral("health")));
-        // Only Install an app takes what was typed.
+        // Only Install an app and Fix a problem take what was typed.
+        QVERIFY(d.core->openAction(QStringLiteral("fix"), QStringLiteral("no sound")));
         QVERIFY(d.core->openAction(QStringLiteral("install"), QStringLiteral(" install pdf editor ")));
         QVERIFY(d.core->openAction(QStringLiteral("apps"), QStringLiteral("uninstall")));
         // A Windows installer's name asks for its program.
@@ -954,7 +989,7 @@ private Q_SLOTS:
         QVERIFY(d.core->removeApp(QStringLiteral("org.videolan.vlc.desktop")));
         QVERIFY(!d.core->removeApp(QStringLiteral("../vlc.desktop")));
         QVERIFY(!d.core->removeApp(QStringLiteral("vlc; rm -rf ~")));
-        QCOMPARE(d.opened, (QStringList{QStringLiteral("health"), QStringLiteral("install: install pdf editor"),
+        QCOMPARE(d.opened, (QStringList{QStringLiteral("health"), QStringLiteral("fix: no sound"), QStringLiteral("install: install pdf editor"),
                                         QStringLiteral("apps"), QStringLiteral("install: Zoom"),
                                         QStringLiteral("uninstall: org.videolan.vlc.desktop")}));
         QVERIFY(d.logbook().contains(QStringLiteral("Search  You opened Health check.")));
@@ -1099,40 +1134,53 @@ private Q_SLOTS:
         QVERIFY(saved.contains(QStringLiteral("Waiting=9")));
     }
 
-    void theNoticeSettingMovesEveryTopicsMarks()
+    void theNoticeSettingMovesUpdatesMarksAndNotStorages()
     {
         Desk d;
         QCOMPARE(d.core->notice(), 50);
         d.setNotice(QStringLiteral("quiet"));
-        QCOMPARE(d.core->storageLimits().ticker, 85);
         QCOMPARE(d.core->updatesLimits().ticker, 21);
-        d.look(80);
         d.updates(10, 10);
         QVERIFY(d.ticker.isEmpty());
+        // Storage has a setting of its own.
+        d.look(76);
+        QCOMPARE(d.topics, QStringList{QStringLiteral("storage")});
 
         d.setNotice(QStringLiteral("eager"));
-        QCOMPARE(d.core->storageLimits().island, 85);
         QCOMPARE(d.core->updatesLimits().island, 10);
-        d.look(80);
         d.updates(10, 4);
         QCOMPARE(d.topics, (QStringList{QStringLiteral("storage"), QStringLiteral("updates")}));
-
-        // A change is felt at once, without waiting for the next look, and
-        // without a new look at the drive.
-        Desk e;
-        e.look(72);
-        e.updates(10, 5);
-        QVERIFY(e.ticker.isEmpty());
-        e.setNotice(QStringLiteral("eager"));
-        e.core->reconsider();
-        e.core->reconsider();
-        QCOMPARE(e.topics, (QStringList{QStringLiteral("storage"), QStringLiteral("updates")}));
-        QCOMPARE(read(e.dir.filePath(QStringLiteral("core/storage.tsv"))).count(QLatin1Char('\n')), 1);
 
         // Anything else reads as the default.
         d.setNotice(QStringLiteral("loud"));
         QCOMPARE(d.core->notice(), 50);
-        QCOMPARE(d.core->storageLimits().ticker, 75);
+    }
+
+    // [Storage] WarnBelow, the free space the person chose to be told at.
+    void theDriveSpeaksAtTheSpaceThePersonChose()
+    {
+        Desk d;
+        // 200 GB, 72 GB of it free: room enough.
+        d.look(64);
+        QVERIFY(d.ticker.isEmpty());
+        // Felt at once, without waiting for the next look, and without a new
+        // look at the drive.
+        d.setWarnBelow(80);
+        d.core->reconsider();
+        d.core->reconsider();
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Storage · 64% full | 72 GB free")});
+        QCOMPARE(read(d.dir.filePath(QStringLiteral("core/storage.tsv"))).count(QLatin1Char('\n')), 1);
+        // Turned down again, what was said is forgotten.
+        d.setWarnBelow(10);
+        d.core->reconsider();
+        QCOMPARE(d.fact().value(QStringLiteral("level")).toString(), QStringLiteral("quiet"));
+        d.look(94);
+        QCOMPARE(d.ticker.size(), 1);
+        d.look(95);
+        QCOMPARE(d.ticker.size(), 2);
+        // No number, or one below zero, is the default.
+        d.setWarnBelow(-5);
+        QCOMPARE(d.core->storageLimits().warnBelow, 0);
     }
 
     void theNoticeSliderMovesTheMarksBetweenItsEnds()
@@ -1140,18 +1188,13 @@ private Q_SLOTS:
         Desk d;
         // The ends and the middle are the three steps it replaced.
         d.setNotice(QStringLiteral("0"));
-        QCOMPARE(d.core->storageLimits().ticker, 85);
         QCOMPARE(d.core->updatesLimits().island, 45);
         d.setNotice(QStringLiteral("50"));
-        QCOMPARE(d.core->storageLimits().island, 90);
         QCOMPARE(d.core->updatesLimits().ticker, 7);
         d.setNotice(QStringLiteral("100"));
-        QCOMPARE(d.core->storageLimits().ticker, 70);
         QCOMPARE(d.core->updatesLimits().ticker, 3);
         // Between, in a straight line.
         d.setNotice(QStringLiteral("25"));
-        QCOMPARE(d.core->storageLimits().ticker, 80);
-        QCOMPARE(d.core->storageLimits().island, 93);
         QCOMPARE(d.core->updatesLimits().ticker, 14);
         QCOMPARE(d.core->updatesLimits().island, 33);
         d.setNotice(QStringLiteral("75"));
@@ -1163,8 +1206,8 @@ private Q_SLOTS:
         QCOMPARE(d.core->notice(), 0);
         // A slider set to 80 is felt at the next look.
         d.setNotice(QStringLiteral("80"));
-        d.look(73);
-        QCOMPARE(d.topics, (QStringList{QStringLiteral("storage")}));
+        d.updates(10, 5);
+        QCOMPARE(d.topics, (QStringList{QStringLiteral("updates")}));
     }
 
     void updatesSwitchedOffAreSilentAndAbsent()
@@ -1192,7 +1235,9 @@ private Q_SLOTS:
         QCOMPARE(look.problems.size(), 1);
         QCOMPARE(look.problems.first().id, QStringLiteral("services"));
         const HealthFact fact = judge(look);
-        QCOMPARE(fact.line, QStringLiteral("1 problem"));
+        QCOMPARE(fact.problems, 1);
+        // Everything the Health check counts, though Core speaks of the one.
+        QCOMPARE(fact.line, QStringLiteral("3 to look at"));
         QCOMPARE(fact.detail, QStringLiteral("Services: One didn't start."));
         QCOMPARE(fact.level, Level::Ticker);
         QCOMPARE(judge(readHealthFacts(QString(), Start)).line, QStringLiteral("All good"));
@@ -1206,7 +1251,7 @@ private Q_SLOTS:
         QVERIFY(d.ticker.isEmpty());
         QVERIFY(!d.core->healthDue());
         d.health({QStringLiteral("services")});
-        QCOMPARE(d.ticker, QStringList{QStringLiteral("Health · 1 problem | Services: It went wrong.")});
+        QCOMPARE(d.ticker, QStringList{QStringLiteral("Health · 1 to look at | Services: It went wrong.")});
         QCOMPARE(d.topics, QStringList{QStringLiteral("health")});
         // The same problem again is not news.
         d.health({QStringLiteral("services")});
@@ -1219,7 +1264,7 @@ private Q_SLOTS:
         QCOMPARE(fact.value(QStringLiteral("detail")).toString(), QStringLiteral("Drive: It went wrong."));
         QVERIFY(d.core->act(QStringLiteral("health"), QStringLiteral("open")));
         QCOMPARE(d.opened, QStringList{QStringLiteral("health")});
-        QVERIFY(d.logbook().contains(QStringLiteral("Health  Showed the island: 2 problems")));
+        QVERIFY(d.logbook().contains(QStringLiteral("Health  Showed the island: 2 to look at")));
     }
 
     void aWornBatterySpeaksOnceAtTheTickerNeverTheIsland()
@@ -1231,7 +1276,7 @@ private Q_SLOTS:
                                             "sooner than it did new.\n");
         d.core->seeHealth(readHealthFacts(worn, d.now));
         QCOMPARE(d.ticker.size(), 1);
-        QVERIFY(d.ticker.first().startsWith(QStringLiteral("Health · 1 problem | Battery: Holds 64%")));
+        QVERIFY(d.ticker.first().startsWith(QStringLiteral("Health · 1 to look at | Battery: Holds 64%")));
         QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
         // The next week's look, still worn, is not news.
         d.now = d.now.addDays(HealthEveryDays);
@@ -1244,7 +1289,7 @@ private Q_SLOTS:
         Desk d;
         d.health({QStringLiteral("packages")});
         d.make();
-        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("1 problem"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("1 to look at"));
         QVERIFY(!d.core->healthDue());
         d.now = d.now.addDays(HealthEveryDays);
         QVERIFY(d.core->healthDue());
@@ -1256,6 +1301,138 @@ private Q_SLOTS:
         QVERIFY(d.logbook().contains(QStringLiteral("Health  Settled at All good")));
         d.health({QStringLiteral("packages")});
         QCOMPARE(d.ticker.size(), 2);
+    }
+
+    // What the Health check found is Core's answer too, at once and for the
+    // week, and a person reading it there isn't told again.
+    void theHealthChecksOwnLookIsCoresAnswer()
+    {
+        Desk d;
+        d.health({});
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("All good"));
+        QVERIFY(d.core->toLookAt().isEmpty());
+        d.now = d.now.addDays(4);
+        d.core->healthLooked(QStringLiteral("problem\tservices\tServices\tIt is gone.\tgsr-ui.service\n"
+                                            "look\tcrashes\tCrashes\t6 this week.\n"
+                                            "look\tpkgcache\tOld copies\tThey take 5.9 GB.\n"
+                                            "good\tdrive\tDrive\tIt reports no problems.\n"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("3 to look at"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("toLookAt")).toInt(), 3);
+        QVERIFY(d.ticker.isEmpty());
+        QCOMPARE(d.core->looks().constFirst().value(QStringLiteral("found")).toString(), QStringLiteral("3 to look at"));
+        const QList<QVariantMap> items = d.core->toLookAt();
+        QCOMPARE(items.size(), 3);
+        QCOMPARE(items.at(0).value(QStringLiteral("problem")).toBool(), true);
+        QCOMPARE(items.at(0).value(QStringLiteral("helper")).toString(), QStringLiteral("health"));
+        QCOMPARE(items.at(0).value(QStringLiteral("entry")).toString(), QStringLiteral("gsr-ui.service"));
+        QCOMPARE(items.at(2).value(QStringLiteral("helper")).toString(), QStringLiteral("space"));
+        QVERIFY(items.at(2).value(QStringLiteral("entry")).toString().isEmpty());
+        // Only what was found can be turned off, and only by its own call:
+        // words typed in Search open the Helper and no more.
+        QVERIFY(d.core->turnOff(QStringLiteral("gsr-ui.service")));
+        QVERIFY(!d.core->turnOff(QStringLiteral("gsr-ui")));
+        QVERIFY(!d.core->turnOff(QString()));
+        QCOMPARE(d.turnedOff, QStringList{QStringLiteral("gsr-ui.service")});
+        QVERIFY(d.core->openAction(QStringLiteral("health"), QStringLiteral("gsr-ui.service")));
+        QCOMPARE(d.turnedOff.size(), 1);
+        // The week starts again from that look.
+        d.now = d.now.addDays(HealthEveryDays - 1);
+        QVERIFY(!d.core->healthDue());
+        // Core's own look finds the same: still not news. All of it is kept
+        // through a restart.
+        d.health({QStringLiteral("services")});
+        QVERIFY(d.ticker.isEmpty());
+        d.core->healthLooked(QStringLiteral("look\tcrashes\tCrashes\t6 this week.\n"));
+        d.make();
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("1 to look at"));
+        QVERIFY(!d.core->healthDue());
+        // A failing drive read there takes no island; nothing said is no look.
+        d.core->healthLooked(QStringLiteral("problem\tdrive\tDrive\tIt is failing.\n"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("attention")).toString(), QStringLiteral("none"));
+        d.core->healthLooked(QString());
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("1 to look at"));
+        // The Backup topic speaks of a backup in trouble: here it counts, is no
+        // problem of Health's, and opens Backup.
+        d.core->healthLooked(QStringLiteral("problem\tbackup\tBackup\tIt is damaged.\n"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("toLookAt")).toInt(), 1);
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("problems")).toInt(), 0);
+        QCOMPARE(d.core->toLookAt().constFirst().value(QStringLiteral("helper")).toString(), QStringLiteral("backup"));
+    }
+
+    // A backup in trouble counts from the first look Core takes, and in what a
+    // person opens, though the last look over the computer is older than it.
+    void theBackupCountsAsItIsNow()
+    {
+        Desk d;
+        d.backup.known = true;
+        d.backup.drive = QStringLiteral("Samsung T7");
+        d.backup.made = d.backup.last = d.now;
+        d.core->healthLooked(QStringLiteral("look\tcrashes\tCrashes\t6 this week.\n"));
+        QCOMPARE(d.core->toLookAt().size(), 1);
+        QSignalSpy wanted(d.core.get(), &Core::healthWanted);
+        d.backup.damaged = true;
+        d.core->readHealth();
+        QVERIFY(wanted.isEmpty());
+        QCOMPARE(d.core->toLookAt().size(), 2);
+        QCOMPARE(d.core->toLookAt().constLast().value(QStringLiteral("helper")).toString(), QStringLiteral("backup"));
+        QCOMPARE(d.fact(QStringLiteral("health")).value(QStringLiteral("line")).toString(), QStringLiteral("2 to look at"));
+        QVERIFY(d.ticker.isEmpty());
+        // Once, however often it is read, and kept through a restart.
+        d.core->readHealth();
+        d.make();
+        QCOMPARE(d.core->toLookAt().size(), 2);
+        // Put right, it goes at Core's next look.
+        d.backup.damaged = false;
+        d.core->check();
+        QCOMPARE(d.core->toLookAt().size(), 1);
+        // One that went wrong while Core was away counts at its first look.
+        d.backup.damaged = true;
+        d.make();
+        d.core->check();
+        QCOMPARE(d.core->toLookAt().size(), 2);
+    }
+
+    // Opening what Core sees takes an old look again, once, and what it finds
+    // is read there and not said.
+    void anOldLookIsTakenAgainWhenRead()
+    {
+        Desk d;
+        QSignalSpy wanted(d.core.get(), &Core::healthWanted);
+        d.core->readHealth();
+        QCOMPARE(wanted.size(), 1);
+        d.health({});
+        d.core->readHealth();
+        QCOMPARE(wanted.size(), 1);
+        d.now = d.now.addSecs(HealthReadMinutes * 60);
+        d.core->readHealth();
+        QCOMPARE(wanted.size(), 2);
+        d.core->beginLook(QStringLiteral("health"));
+        d.core->readHealth();
+        QCOMPARE(wanted.size(), 2);
+        d.health({QStringLiteral("services")});
+        QVERIFY(d.ticker.isEmpty());
+        // The next one, by itself, speaks as ever.
+        d.health({QStringLiteral("services"), QStringLiteral("pacman")});
+        QCOMPARE(d.ticker.size(), 1);
+    }
+
+    // An older Core kept only its own problems, so its "All good" may not be:
+    // it looks again rather than wait for the week.
+    void anOlderCoresHealthIsLookedAtAgain()
+    {
+        Desk d;
+        d.health({});
+        QVERIFY(!d.core->healthDue());
+        {
+            QSettings saved(d.dir.filePath(QStringLiteral("core/attention.ini")), QSettings::IniFormat);
+            saved.remove(QStringLiteral("HealthOthers"));
+        }
+        d.make();
+        QVERIFY(d.core->healthDue());
+        d.health({}, 0);
+        QVERIFY(!d.core->healthDue());
+        d.make();
+        QVERIFY(!d.core->healthDue());
     }
 
     void notNowQuietsHealthUntilAProblemMore()
@@ -1889,6 +2066,11 @@ private Q_SLOTS:
                                      {QStringLiteral("Paired"), true}};
         QCOMPARE(bluetoothFrom(headphones)->name, QStringLiteral("WH-1000XM4"));
         QCOMPARE(bluetoothFrom(headphones)->id, QStringLiteral("AC:80:0A:12:34:56"));
+        // Saved, and connected only while BlueZ says so.
+        QVERIFY(!bluetoothFrom(headphones)->connected);
+        QVariantMap on = headphones;
+        on.insert(QStringLiteral("Connected"), true);
+        QVERIFY(bluetoothFrom(on)->connected);
         QVariantMap unpaired = headphones;
         unpaired.insert(QStringLiteral("Paired"), false);
         QVERIFY(!bluetoothFrom(unpaired));
@@ -2186,6 +2368,9 @@ private Q_SLOTS:
         put(QStringLiteral("drm/card1-HDMI-A-1/edid"), QByteArray());
         const QList<Device> screens = screensIn(sys.filePath(QStringLiteral("drm")));
         QCOMPARE(screens.size(), 2);
+        // The computer's own screen is not one the person connected.
+        for (const Device &screen : screens)
+            QCOMPARE(screen.connected, screen.name == dell->name && screen.id == dell->id);
 
         // Through Core: what is there at first is known; a screen plugged in
         // later is news, and opens Display Configuration.
@@ -2209,6 +2394,37 @@ private Q_SLOTS:
         QVERIFY(d.core->act(QStringLiteral("devices"), QStringLiteral("open")));
         QCOMPARE(d.settingsOpened.last(), QStringLiteral("kcm_gamecontroller"));
         QVERIFY(d.logbook().contains(QStringLiteral("Devices  You opened the game controller settings.")));
+    }
+
+    void theDevicesRowCountsWhatIsConnectedNow()
+    {
+        Desk d;
+        const auto row = [&d] {
+            for (const QVariantMap &seen : d.core->sees()) {
+                if (seen.value(QStringLiteral("id")).toString() == QLatin1String("devices"))
+                    return seen.value(QStringLiteral("value")).toString() + QLatin1String(" | ") + seen.value(QStringLiteral("detail")).toString();
+            }
+            return QString();
+        };
+        const auto paired = [](const char *address, bool connected) {
+            return Device{DeviceKind::Bluetooth, QLatin1String(address), QStringLiteral("Mouse"), connected};
+        };
+        QCOMPARE(row(), QStringLiteral("Not looked yet | "));
+        // The same mouse saved three times, and in use once.
+        d.core->seeDevices(DeviceKind::Bluetooth, {paired("AC:01", false), paired("AC:02", false), paired("AC:03", true)});
+        QCOMPARE(row(), QStringLiteral("1 connected | 3 saved Bluetooth devices"));
+        d.core->seeDevices(DeviceKind::Drive, {{DeviceKind::Drive, QStringLiteral("a"), QStringLiteral("Backup")}});
+        d.core->seeDevices(DeviceKind::Screen, {{DeviceKind::Screen, QStringLiteral("own"), QStringLiteral("Panel"), false},
+                                                {DeviceKind::Screen, QStringLiteral("dell"), QStringLiteral("DELL")}});
+        QCOMPARE(row(), QStringLiteral("3 connected | 3 saved Bluetooth devices"));
+        // A pad on Bluetooth is one device, though two lists hold it.
+        d.core->seeDevices(DeviceKind::Bluetooth, {paired("AC:03", true), paired("98:7A", true)});
+        d.core->seeDevices(DeviceKind::Controller, {{DeviceKind::Controller, QStringLiteral("045e:0b13:98:7a"), QStringLiteral("Pad")}});
+        QCOMPARE(row(), QStringLiteral("4 connected | 2 saved Bluetooth devices"));
+        // All of them forgotten.
+        d.core->seeDevices(DeviceKind::Controller, {});
+        d.core->seeDevices(DeviceKind::Bluetooth, {});
+        QCOMPARE(row(), QStringLiteral("2 connected | "));
     }
 
     void devicesSwitchedOffAreSilent()
@@ -3540,7 +3756,7 @@ private Q_SLOTS:
             = bus.call(QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                       QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("Actions")));
         QVERIFY2(actions.isValid(), qPrintable(actions.error().message()));
-        QCOMPARE(actions.value().size(), 12);
+        QCOMPARE(actions.value().size(), 13);
         // Do Not Disturb ended, as the notifications tell it.
         QDBusMessage ended = QDBusMessage::createMethodCall(QLatin1String(CoreService::Service), QLatin1String(CoreService::Path),
                                                             QStringLiteral("io.github.carlsonjm.SplitRock.Core"),

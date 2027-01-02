@@ -46,7 +46,7 @@ HelperPage {
         case "reading": return qsTr("Looking through it")
         case "people": return qsTr("Whose things are yours?")
         case "files": return qsTr("Pick what comes")
-        case "programs": return qsTr("Your programs, and what they become")
+        case "programs": return card.job.windows ? qsTr("Your programs, and what they become") : qsTr("Your apps, added again")
         case "setup": return card.job.shuffle ? qsTr("Your Shuffle setup") : qsTr("Your desktop")
         case "copying": return qsTr("Bringing your things over")
         case "done": return card.job.cameSize !== "0 KB" ? qsTr("%1 came over").arg(language.say(card.job.cameSize)) : qsTr("Your setup came over")
@@ -71,7 +71,8 @@ HelperPage {
         case "reading": return qsTr("Counting files and finding your setup. A full drive takes a few minutes.")
         case "people": return qsTr("More than one person has files on that drive.")
         case "files": return qsTr("Each goes to the same folder here. If a file here is different, both stay.")
-        case "programs": return qsTr("Ticked ones are added for you, free. Untick any you don't want.")
+        case "programs": return card.job.windows ? qsTr("Ticked ones are added for you, free. Untick any you don't want.")
+                              : qsTr("Ticked ones are added from Flathub, free. Many apps can take a while. Untick any you don't want.")
         case "setup": return card.job.windows ? qsTr("A few things from Windows, so this feels like yours. Untick any to start fresh.")
                            : qsTr("This is how it looked on %1. Untick anything you'd rather start fresh.").arg(language.say(card.job.system))
         case "copying": return qsTr("You can keep working. If you stop, it carries on from there next time.")
@@ -116,7 +117,7 @@ HelperPage {
         case "programs": {
             const asks = card.stage === "files" && card.job.programs.length > 0
             return [{ name: "bringNext", main: true, off: !card.job.fits || !(asks || card.job.parts.length > 0 || card.job.anything),
-                      text: asks ? qsTr("Next, your programs") : card.job.parts.length === 0 ? qsTr("Bring it over") : card.job.shuffle ? qsTr("Next, your setup") : qsTr("Next, your desktop") }, back]
+                      text: asks ? (card.job.windows ? qsTr("Next, your programs") : qsTr("Next, your apps")) : card.job.parts.length === 0 ? qsTr("Bring it over") : card.job.shuffle ? qsTr("Next, your setup") : qsTr("Next, your desktop") }, back]
         }
         case "setup": return [{ name: "bringStart", text: qsTr("Bring it all over"), main: true, off: !card.job.anything }, back]
         case "copying": return [{ name: "bringStop", text: qsTr("Stop") }]
@@ -426,11 +427,15 @@ HelperPage {
 
     // Each program the old PC had: one that can be added has a tick, the rest
     // say what to use.
+    // Another Linux's apps that Flathub doesn't have stand apart, under what
+    // the person has to do: among the ticks they look like one that won't take.
+    readonly property int byHand: card.stage !== "programs" || card.job.windows ? 0
+                                  : card.job.programs.filter(p => p.byHand === true).length
     Tile {
         visible: card.stage === "programs"
-        title: qsTr("Your programs")
+        title: card.job.windows ? qsTr("Your programs") : qsTr("Your apps")
         Repeater {
-            model: card.stage === "programs" ? card.job.programs.length : 0
+            model: card.stage === "programs" ? card.job.programs.length - card.byHand : 0
             CardRow {
                 required property int index
                 readonly property var entry: card.job.programs[index] || ({})
@@ -443,6 +448,23 @@ HelperPage {
                 detail: language.say(entry.detail || "")
                 trailing: language.say(entry.trailing || "")
                 onClicked: card.job.chooseProgram(entry.id, !entry.chosen)
+            }
+        }
+    }
+    Tile {
+        visible: card.byHand > 0
+        title: qsTr("Add these yourself")
+        Repeater {
+            model: card.byHand
+            CardRow {
+                required property int index
+                // They are the last of the list.
+                readonly property var entry: card.job.programs[card.job.programs.length - card.byHand + index] || ({})
+                objectName: "bringProgram-" + entry.id
+                icon: Icons.apps
+                tone: theme.text
+                title: language.say(entry.title || "")
+                detail: language.say(entry.detail || "")
             }
         }
     }

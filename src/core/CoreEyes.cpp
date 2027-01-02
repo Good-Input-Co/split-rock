@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 
+#include <algorithm>
 #include <utility>
 
 namespace splitrock::core {
@@ -30,12 +31,12 @@ QString counted(int count, const QString &one, const QString &many)
 QString titleOf(const QString &topic)
 {
     static const QHash<QString, QString> titles{
-        {QStringLiteral("storage"), QStringLiteral("Home drive")},
+        {QStringLiteral("storage"), QStringLiteral("Space")},
         {QStringLiteral("updates"), QStringLiteral("Updates")},
         {QStringLiteral("downloads"), QStringLiteral("Downloads and Desktop")},
         {QStringLiteral("devices"), QStringLiteral("Devices")},
         {QStringLiteral("settings"), QStringLiteral("Desktop settings")},
-        {QStringLiteral("health"), QStringLiteral("Health")},
+        {QStringLiteral("health"), QStringLiteral("Health check")},
         {QStringLiteral("protector"), QStringLiteral("Protector")},
         {Codex, QStringLiteral("Codex")},
     };
@@ -214,16 +215,31 @@ QList<QVariantMap> Core::sees() const
         QStringLiteral("Every 30 minutes"));
     add(QStringLiteral("updates"), watchesUpdates(), m_updates.known ? m_updates.line : QString(),
         QStringLiteral("How many wait, for the computer and your apps."), QStringLiteral("Every 6 hours"));
+    list.last().insert(QStringLiteral("detail"), watchesUpdates() && m_updates.known ? m_updates.detail : QString());
+    add(QStringLiteral("health"), enabled(QStringLiteral("health")), m_health.known ? m_health.line : QString(),
+        QStringLiteral("Services that stopped, the battery, and the rest of what Health check lists."), QStringLiteral("Once a week, and when you open this"));
     add(QStringLiteral("downloads"), watchesTidy() || watchesDownloads(),
         m_tidyKb < 0 ? QString() : sizeText(m_tidyKb),
         QStringLiteral("Their size. It reads names only to spot Windows installers."), QStringLiteral("When files arrive, and every 30 minutes"));
     int devices = 0;
-    for (const int count : m_devicesHere)
-        devices += count;
+    const QStringList bluetooth = m_devicesHere.value(deviceKindName(DeviceKind::Bluetooth));
+    for (auto it = m_devicesHere.cbegin(); it != m_devicesHere.cend(); ++it) {
+        for (const QString &id : it.value()) {
+            // A game controller on Bluetooth is listed as both, and its
+            // Bluetooth address ends the controller's id.
+            const bool twice = it.key() == deviceKindName(DeviceKind::Controller)
+                && std::any_of(bluetooth.cbegin(), bluetooth.cend(),
+                               [&id](const QString &address) { return id.endsWith(address, Qt::CaseInsensitive); });
+            devices += twice ? 0 : 1;
+        }
+    }
     add(QStringLiteral("devices"), watchesDevices(),
         m_devicesHere.isEmpty() ? QString() : QStringLiteral("%1 connected").arg(devices),
         QStringLiteral("The names of printers, drives, controllers, screens and paired Bluetooth."),
         QStringLiteral("When you connect one"));
+    list.last().insert(QStringLiteral("detail"), !watchesDevices() || m_bluetoothSaved == 0
+                           ? QString()
+                           : counted(m_bluetoothSaved, QStringLiteral("saved Bluetooth device"), QStringLiteral("saved Bluetooth devices")));
     add(QStringLiteral("settings"), on,
         m_settingsKept < 0 ? QString()
                            : counted(m_settingsKept, QStringLiteral("change kept"), QStringLiteral("changes kept")),
@@ -236,8 +252,6 @@ QList<QVariantMap> Core::sees() const
                  {QStringLiteral("when"), QStringLiteral("During Do Not Disturb")},
                  {QStringLiteral("looking"), false},
                  {QStringLiteral("at"), QString()}});
-    add(QStringLiteral("health"), enabled(QStringLiteral("health")), m_health.known ? m_health.line : QString(),
-        QStringLiteral("Services that stopped, the battery, and the rest of what Health check lists."), QStringLiteral("Once a week"));
     // Protector is the register's, with its own switch, so closing Core's
     // eyes leaves it on guard. Only where it is set up.
     if (m_protectorHere) {

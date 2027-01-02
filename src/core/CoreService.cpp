@@ -139,6 +139,26 @@ void CoreService::NotificationsSeen()
     m_core->notificationsSeen();
 }
 
+void CoreService::HealthLooked(const QString &facts)
+{
+    m_core->healthLooked(facts);
+}
+
+bool CoreService::TurnOff(const QString &entry)
+{
+    return m_core->turnOff(entry);
+}
+
+void CoreService::ReadHealth()
+{
+    m_core->readHealth();
+}
+
+QList<QVariantMap> CoreService::ToLookAt() const
+{
+    return m_core->toLookAt();
+}
+
 bool CoreService::RemoveApp(const QString &desktopId)
 {
     return m_core->removeApp(desktopId);

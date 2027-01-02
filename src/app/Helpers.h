@@ -4,6 +4,7 @@
 #include "app/AppInstall.h"
 #include "app/Backup.h"
 #include "app/BringOver.h"
+#include "app/FixProblem.h"
 #include "app/HealthCheck.h"
 #include "app/PcCheck.h"
 #include "app/ProblemReport.h"
@@ -23,7 +24,7 @@ class Notebook;
 
 // Split Rock's Helpers, Core's temporary cards (src/app/Chore.h): updating the
 // computer, freeing up space, installing or removing an app, restore points,
-// the health check, Check this PC, Report a problem, backing up to another drive, what
+// the health check, Fix a problem, Check this PC, Report a problem, backing up to another drive, what
 // changed and tidying up Downloads. One is open at a time,
 // in a window of its own (qml/ActionWindow.qml).
 //
@@ -39,6 +40,7 @@ class Helpers : public QObject
     Q_PROPERTY(QObject *restore READ restoreObject CONSTANT)
     Q_PROPERTY(QObject *recent READ recentObject CONSTANT)
     Q_PROPERTY(QObject *health READ healthObject CONSTANT)
+    Q_PROPERTY(QObject *fix READ fixObject CONSTANT)
     Q_PROPERTY(QObject *protector READ protectorObject CONSTANT)
     Q_PROPERTY(QObject *pc READ pcObject CONSTANT)
     Q_PROPERTY(QObject *report READ reportObject CONSTANT)
@@ -78,6 +80,8 @@ public:
     QObject *restoreObject() const { return m_restore; }
     QObject *recentObject() const { return m_recent; }
     QObject *healthObject() const { return m_health; }
+    FixProblem *fixProblem() const { return m_fix; }
+    QObject *fixObject() const { return m_fix; }
     QObject *protectorObject() const { return m_protector; }
     ProtectorHelper *protectorHelper() const { return m_protector; }
     PcCheck *pcCheck() const { return m_pc; }
@@ -92,10 +96,14 @@ public:
     bool choreBusy() const;
     bool changing() const;
     // Opens a Helper by its name, closing the one open; never while one is
-    // busy. query is what to look for, on Install an app; "uninstall" opens
+    // busy. query is what to look for, on Install an app, and the kind of
+    // fault, or words about it, on Fix a problem; "uninstall" opens
     // Install an app to remove the app whose desktop file id query is. False
     // when it didn't open.
     Q_INVOKABLE bool openChore(const QString &name, const QString &query = QString());
+    // Opens Health check to turn off this entry, for the button beside it in
+    // Core's corner. Not for QML, Ask or Codex.
+    bool turnOff(const QString &entry);
     // Undo, from What changed: puts a change back.
     Q_INVOKABLE bool undoChange(const QString &id);
     // Put back, from What changed: sets a setting that changed back to its
@@ -109,6 +117,7 @@ Q_SIGNALS:
 
 private:
     void addChore(const QString &name, Chore *chore);
+    void writesDown(Chore *chore);
 
     Notebook *m_notebook = nullptr;
     ChangeRunner *m_runner = nullptr;
@@ -119,6 +128,7 @@ private:
     RestorePoints *m_restore = nullptr;
     RecentChanges *m_recent = nullptr;
     HealthCheck *m_health = nullptr;
+    FixProblem *m_fix = nullptr;
     ProtectorHelper *m_protector = nullptr;
     PcCheck *m_pc = nullptr;
     ProblemReport *m_report = nullptr;

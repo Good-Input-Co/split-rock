@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "core/Storage.h"
 
+#include "core/Notice.h"
+
 #include <QStorageInfo>
 
 #include <cmath>
@@ -41,6 +43,7 @@ StorageFact judge(const QList<Sample> &samples, const StorageLimits &limits)
     fact.freeKb = qBound<qint64>(0, now.freeKb, now.totalKb);
     const qint64 usedKb = fact.totalKb - fact.freeKb;
     fact.percent = int(std::floor(100.0 * double(usedKb) / double(fact.totalKb)));
+    fact.score = storageScore(fact.totalKb, fact.freeKb, limits.warnBelow);
 
     // The trend, from the oldest look of the last week on the same drive.
     const QDateTime weekAgo = now.at.addDays(-7);
@@ -58,10 +61,10 @@ StorageFact judge(const QList<Sample> &samples, const StorageLimits &limits)
     if (fact.growthKbPerDay > 0)
         fact.daysToFull = int(fact.freeKb / fact.growthKbPerDay);
 
-    const bool fast = fact.daysToFull >= 0 && fact.daysToFull <= limits.fastDays && fact.percent >= limits.fastFrom;
-    if (fact.percent >= limits.island || fast)
+    const bool fast = fact.daysToFull >= 0 && fact.daysToFull <= limits.fastDays && fact.score >= limits.fastFrom;
+    if (fact.score >= limits.island || fast)
         fact.level = Level::Island;
-    else if (fact.percent >= limits.ticker)
+    else if (fact.score >= limits.ticker)
         fact.level = Level::Ticker;
 
     fact.line = QStringLiteral("%1% full").arg(fact.percent);

@@ -35,16 +35,31 @@ inline int noticeMark(int level, int less, int balanced, int more)
     return qRound(balanced + (more - balanced) * (level - 50) / 50.0);
 }
 
-// How full the drive is, in percent, when Core first says so at the ticker,
-// and when it takes the island.
-inline int storageTickerAt(int level)
+// How little free space Core says something at, in GB: [Storage] WarnBelow in
+// split-rock-corerc, 50 by default. Zero stands for a person who hasn't chosen.
+constexpr int StorageWarnBelow = 50;
+
+inline int storageWarnBelow(const QString &settingsFile)
 {
-    return noticeMark(level, 85, 75, 70);
+    const int chosen = QSettings(soundSettings(settingsFile), QSettings::IniFormat)
+                           .value(QStringLiteral("Storage/WarnBelow"), 0).toInt();
+    return chosen > 0 ? qMin(chosen, 10000) : 0;
 }
 
-inline int storageIslandAt(int level)
+// How near the drive is to full, from 0 to 100, as Core counts it: 75 where it
+// first speaks, whatever the drive's size. A percentage of the drive alone would
+// call 72 GB free of 298 GB nearly full. So a drive counts as no larger than
+// four times the free space it speaks at. By default a smaller drive counts as
+// its own size, and Core speaks once a quarter of it is left.
+inline int storageScore(qint64 totalKb, qint64 freeKb, int warnBelow)
 {
-    return noticeMark(level, 95, 90, 85);
+    constexpr qint64 Gb = 1024 * 1024;
+    if (totalKb <= 0)
+        return 0;
+    const qint64 most = qint64(warnBelow > 0 ? warnBelow : StorageWarnBelow) * 4 * Gb;
+    const qint64 counted = warnBelow > 0 ? most : qMin(totalKb, most);
+    const qint64 used = qMax<qint64>(0, counted - qMax<qint64>(0, freeKb));
+    return int(used * 100 / counted);
 }
 
 } // namespace splitrock::core

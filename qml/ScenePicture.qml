@@ -55,7 +55,11 @@ Item {
                 y: modelData.y
                 width: modelData.width
                 height: modelData.height
-                active: scene.shows(x, y, width, height)
+                // Kept once it has been in view: a wide window made narrow only
+                // hides it.
+                readonly property bool seen: scene.shows(x, y, width, height)
+                visible: seen
+                active: seen || item !== null
                 sourceComponent: Lake {
                     clock: scene.clock
                     zoom: scene.unit

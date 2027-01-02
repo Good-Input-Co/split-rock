@@ -14,7 +14,7 @@ HelperPage {
     readonly property bool done: card.stage === "done"
     readonly property var signs: ({ services: Icons.sliders, updates: Icons.refresh, restore: Icons.history, space: Icons.drive, drive: Icons.drive,
                                     battery: Icons.bolt, settings: Icons.file, crashes: Icons.bug, pkgcache: Icons.box, restart: Icons.power,
-                                    packages: Icons.apps, security: Icons.shield, downloads: Icons.download })
+                                    packages: Icons.apps, security: Icons.shield, backup: Icons.backup, downloads: Icons.download })
 
     // The row whose description was copied last, to say so for a moment.
     property string copied: ""
@@ -28,6 +28,8 @@ HelperPage {
             copiedFor.restart()
         } else if (item.action === "restart") {
             card.job.restart()
+        } else if (item.action === "start-off") {
+            card.job.turnOff(item.question)
         } else if (item.action === "downloads") {
             card.job.openDownloads()
         } else if (item.action !== "") {
@@ -36,12 +38,14 @@ HelperPage {
     }
 
     headingName: "healthHeading"
-    heading: !card.done ? qsTr("Checking this computer")
+    heading: card.stage === "turning" ? qsTr("Turning it off")
+           : !card.done ? qsTr("Checking this computer")
            : card.job.attention === 0 ? qsTr("All good")
            : card.job.attention === 1 ? qsTr("1 thing to look at") : qsTr("%1 things to look at").arg(card.job.attention)
-    sub: !card.done ? qsTr("It only reads; nothing changes.")
-       : qsTr("Checked %1.").arg(language.say(card.job.lastChecked.toLowerCase())) + (card.job.watched ? " " + qsTr("It runs by itself once a week.") : "")
-    working: card.stage === "looking"
+    sub: card.stage === "turning" ? qsTr("The entry itself is kept.")
+       : !card.done ? qsTr("It only reads; nothing changes.")
+       : (card.job.said !== "" ? language.say(card.job.said) + " " : "") + qsTr("Checked %1.").arg(language.say(card.job.lastChecked.toLowerCase())) + (card.job.watched ? " " + qsTr("It runs by itself once a week.") : "")
+    working: !card.done
     buttons: card.done ? [{ name: "healthAgain", text: qsTr("Check again"), main: card.job.attention === 0 }, { name: "healthClose", text: qsTr("Close") }] : []
     onActed: name => name === "healthAgain" ? card.job.check() : card.job.close()
 
@@ -84,9 +88,16 @@ HelperPage {
         standing: modelData.state
         title: language.say(modelData.title)
         detail: language.say(modelData.detail)
-        button: asks ? (card.copied === modelData.id ? qsTr("Copied") : qsTr("Copy for help")) : canAct ? language.say(modelData.actionLabel) : ""
-        buttonQuiet: asks
-        onClicked: card.act(modelData)
+        // Nothing here puts it right, so it can be left as it is: "Got it"
+        // first, and its other way under it.
+        readonly property bool leaves: modelData.mark !== "" && !modelData.seen && modelData.state !== "good"
+        readonly property string way: asks ? (card.copied === modelData.id ? qsTr("Copied") : qsTr("Copy for help")) : canAct ? language.say(modelData.actionLabel) : ""
+        button: modelData.seen ? qsTr("Undo") : leaves ? qsTr("Got it") : way
+        buttonQuiet: modelData.seen || (asks && !leaves)
+        second: leaves ? way : ""
+        secondWidest: asks ? qsTr("Copy for help") : way
+        onClicked: modelData.seen ? card.job.unsee(modelData.id) : leaves ? card.job.see(modelData.id) : card.act(modelData)
+        onSecondClicked: card.act(modelData)
     }
     Tile {
         objectName: "healthItems"

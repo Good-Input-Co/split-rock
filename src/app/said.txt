@@ -63,7 +63,6 @@ Updates brought newer versions of %1 system settings files.
 Yours stay in use, which is usual; it matters only if something stops working.
 Crashes
 Nothing crashed this week.
-1 this week: %1.
 %1 this week: %2.
 ~ the desktop (%1) <- the desktop
 ~ the window manager (%1) <- the window manager
@@ -92,6 +91,16 @@ Old downloads
 Show them
 Backup
 Open Backup
+“%1” is gone, but still starts at sign-in.
+Turn it off
+None since %1.
+None in the last %1 days.
+%1 since you last looked: %2.
+You've seen these.
+The last was yesterday.
+You've seen this.
+Turned off.
+What changed can undo it.
 
 [src/app/RecentChanges.cpp]
 Undo it?
@@ -932,9 +941,10 @@ Yes, each time <- [src/core/Automations.h] Yes, each time
 ~ seven <- [src/core/Automations.cpp] seven
 ~ eight <- [src/core/Automations.cpp] eight
 ~ nine <- [src/core/Automations.cpp] nine
+Fix a problem
+Sound, Wi-Fi, screens, one app and more
 
 [src/core/CoreEyes.cpp]
-Home drive
 Downloads and Desktop
 Devices
 Desktop settings
@@ -967,14 +977,11 @@ Always
 1 setting changed <- setting changed
 %1 settings changed <- settings changed
 %1% full <- [src/core/Storage.cpp] %1% full
-They hold %1 <- [src/core/Core.cpp] They hold %1
 Couldn’t check, will try again <- [src/core/Core.cpp] Couldn’t check, will try again
 Couldn’t look, will try again <- [src/core/Core.cpp] Couldn’t look, will try again
 Up to date <- [src/core/Updates.cpp] Up to date
 %1 waiting <- [src/core/Updates.cpp] %1 waiting
 All good <- [src/core/Health.cpp] All good
-1 problem <- [src/core/Health.cpp] 1 problem
-%1 problems <- [src/core/Health.cpp] %1 problems
 New printer, %1 <- [src/core/Devices.cpp] New printer
 New Bluetooth device, %1 <- [src/core/Devices.cpp] New Bluetooth device
 New game controller, %1 <- [src/core/Devices.cpp] New game controller
@@ -984,6 +991,10 @@ Your question <- [src/main.cpp] Your question
 Your question and 1 thing it read <- [src/main.cpp] Your question and 1 thing it read
 Your question and %1 things it read <- [src/main.cpp] Your question and %1 things it read
 It couldn't be done from here.
+Once a week, and when you open this
+1 saved Bluetooth device <- saved Bluetooth device
+%1 saved Bluetooth devices <- saved Bluetooth devices
+%1 to look at <- [src/core/Health.cpp] %1 to look at
 
 [src/core/Backups.cpp]
 ~ the backup drive
@@ -1088,7 +1099,6 @@ None
 
 [src/app/BringOver.cpp]
 Look and colors
-Tint and title buttons
 Dock and top bar
 Apps, folders, clock
 Cards and layouts
@@ -1098,7 +1108,6 @@ And Notes colors
 Keys and comfort
 Shortcuts, night light
 ~ Wallpaper
-Your own picture
 Something went wrong, so it stopped. What came over so far is kept.
 %1 of %2
 Files from %1, %2 <- %1 from %2, %3
@@ -1187,6 +1196,10 @@ One name was made shorter
 %1 names were made shorter <- %1 were made shorter
 It was too long for this computer. The list has the old one
 They were too long for this computer. The list has the old ones
+As it was there
+Colors, pointer, icons, motion
+%1. The apps themselves are on the next page
+From Flathub: %1
 
 [src/bring/split-rock-bring]
 ~ Documents
@@ -1501,6 +1514,376 @@ Most wheels work; settings like force feedback can need an extra app.
 Zip, rar and 7z files open here with a double-click.
 Word files open and save here. Complicated layouts can shift slightly.
 Zoom makes a Linux app. Screen sharing works but is the part most likely to misbehave.
+
+[src/app/FixProblem.cpp]
+Sound
+Nothing plays, or it is too quiet
+~ the sound
+Wi-Fi and internet
+Won't connect, or keeps dropping
+~ Wi-Fi and the internet
+Headphones or a mouse won't connect
+Printing
+Nothing comes out
+Screens
+One stays dark, or sits in the wrong place
+~ the screens
+Panels and windows
+Something froze, vanished or looks wrong
+~ panels and windows
+Shuffle's cards
+Cards don't show, or don't move
+~ Shuffle's cards
+Finding files
+Search misses files you have
+~ file search
+Updates and the clock
+Updates refuse, or the time is wrong
+~ updates and the clock
+Flathub apps
+One won't open, or lost its files
+~ your Flathub apps
+One app or part
+It broke after an update
+~ what changed lately
+What starts at sign-in
+Something is gone, but still tried
+~ what starts at sign-in
+~ lately
+%1 to %2, %3
+This computer takes no restore points, so it can't be put back in one step.
+Do you hear it?
+Two short notes, on the speakers in use
+Does it work now?
+Open %1 and look
+Open %1
+What's gone wrong?
+Looking at what changed lately
+No app changed lately that can go back alone
+Which one broke?
+Looking at %1
+This couldn't be looked at
+%1 changed today <- %1 changed %2
+%1 changed yesterday <- %1 changed %2
+%1 changed lately <- %1 changed %2
+%1 changed on %2 <- %1 changed %2
+Nothing looks wrong from here
+Putting it back
+There is nothing more to try here
+Nothing was changed
+Pick what is closest.
+%1 looks first, and changes nothing until you say so.
+It only reads; nothing changes.
+What changed lists everything that did, and a restore point takes it all back together.
+These changed in the last two weeks, and the version before of each is still here.
+What answers for it didn't answer.
+Try again, or restart the computer.
+If something does to you, this is the gentlest one to try.
+From %1 to %2.
+The version before is still here.
+Nothing has changed yet.
+The next one to try.
+It isn't made until you say so.
+The system asks for your password first, in its own window.
+Then %1 looks again, to see if it helped.
+Nothing else was changed.
+Every repair for this has been tried.
+These go further.
+
+[src/repair/Repairs.cpp]
+It changes no setting, so there is nothing to put back.
+It is open, so nothing was changed.
+Close it, then try again.
+The restore point taken first puts it back.
+An update replaced this computer's drivers, and it hasn't been restarted since.
+Restart the computer first.
+New devices can't start until then.
+Sound here isn't run by PipeWire, which is what these repairs know.
+Part of the sound system isn't running.
+The computer sees no speakers or sound chip of its own.
+There is a sound chip, but nothing to play through.
+Sound is muted.
+The volume is all the way down.
+Sound is going to a screen or TV, not to the computer's own speakers.
+Volume
+Muted, at %1 per cent <- Muted, at
+At %1 per cent <- %1 %2 per cent
+Plays through
+Nothing
+A screen or TV
+Something on Bluetooth
+Something on USB
+The computer's own speakers
+%1 to choose from
+Sound system
+Part of PipeWire has stopped
+PipeWire is running
+NetworkManager doesn't run the network here, which is what these repairs know.
+The service that connects to networks isn't running.
+Wi-Fi is turned off by a switch or key on the computer itself.
+Turn it on there: look for a switch on the side, or a key with an antenna or an airplane.
+Connection service
+NetworkManager isn't running
+NetworkManager is running
+Wi-Fi adapter
+Turned off
+Found, and its driver is loaded
+In the computer, but not answering
+Internet
+Connected
+Waits for the network's own page
+Not reached
+Wi-Fi is turned off.
+All networking is turned off.
+The Wi-Fi adapter is there, but it has stopped answering.
+No Wi-Fi adapter shows on this computer.
+The computer isn't connected to a network.
+This network wants you to sign in on its own page.
+Open any web page, and the network's page should show.
+The computer is connected, but the internet doesn't answer.
+If other devices have the same trouble, restart the router.
+Bluetooth isn't installed on this computer.
+Bluetooth is turned off by a switch or key on the computer itself.
+Turn it on there: look for a switch on the side, or a key with an airplane.
+No Bluetooth adapter shows on this computer.
+The Bluetooth service isn't running.
+The Bluetooth adapter has stopped answering.
+If starting it again doesn't help, turn the computer all the way off, wait ten seconds and turn it on: a restart isn't enough for some adapters.
+Bluetooth is turned off.
+Bluetooth isn't set to start with the computer, so it will be off after a restart.
+Its service isn't running
+Adapter
+Found, and it answers
+Printing isn't installed on this computer.
+The print service isn't running.
+No printer is added to this computer.
+The printer “%1” was stopped after something went wrong, and it stays stopped until it's told to go on. <- %1 was stopped after something went wrong, and it stays stopped until it's told to go on.
+A printer was stopped after something went wrong, and it stays stopped until it's told to go on. <- A printer
+Check that the printer is on, has paper and is connected.
+Print service
+CUPS is running
+CUPS isn't running
+Printers
+%1 added, none stopped
+%1 of %2 stopped after an error
+Waiting to print
+One thing
+%1 things
+One thing is waiting to print.
+%1 things are waiting to print.
+The screen on %1 is connected but turned off.
+Built-in screen
+Screen on %1
+Connected, turned off
+On, %1 by %2
+The screen on %1 isn't at its own best size.
+One screen is connected.
+%1 screens are connected, %2 of them on.
+A screen that doesn't show here isn't being seen at all: that is its cable, dock or power.
+The desktop here isn't started in a way these repairs can start again.
+The panels and desktop have stopped answering.
+What draws the windows isn't answering.
+Save your work, then sign out and in.
+Starting it again would close every app.
+What opens files and shares the screen for apps has stopped answering.
+The way windows are drawn was chosen by hand (%1), which can leave the desktop empty or odd.
+Panels and desktop
+Plasma has stopped answering
+Plasma is running
+Windows
+KWin isn't answering
+Drawn a way chosen by hand
+KWin draws them as usual
+File windows
+Open and Save don't answer
+Open and Save answer
+KDE's file search isn't on this computer.
+File search is turned off.
+Turn it on in System Settings, under Search.
+The list file search reads can't be opened.
+File search isn't keeping up with your files: it has stopped.
+The list file search reads
+Can be read
+Damaged
+Has stopped
+Your files
+Not touched by this
+Shuffle isn't turned on for this person.
+Cards
+Made for this desktop
+Yes
+No, they wait for an update
+The cards are off: this version of the desktop is newer or older than the one they were made for.
+Update the computer, then sign out and in.
+They come back by themselves once both match.
+Shuffle's cards are off.
+If turning them on doesn't help, update the computer, then sign out and in.
+None of the servers updates come from answers.
+Check that the internet works, then look again.
+Download servers
+None answers
+%1, which some parts come from, doesn't answer now.
+%1, the server updates come from first, is %2 days behind.
+%1, the server updates come from first, doesn't answer.
+Download server
+%1 is %2 days behind
+%1 doesn't answer
+They answer
+The clock is set to a time in the past, which makes every update look unsafe.
+An update is running, or one was cut off.
+Open Update: it can tell which, and put right one that was cut off.
+The clock doesn't set itself.
+Clock
+Set to a time in the past
+Doesn't set itself
+Sets itself
+One is running, or was cut off
+None is running or cut off
+No Flathub apps are installed.
+Flathub apps installed: %1.
+Installed for you
+Installed for everyone
+An update is running, so this can't be told now.
+Look again once it is done.
+“%1” is gone, but is still set to start when you sign in. <- is gone, but is still set to start when you sign in.
+%1 isn't here any more
+You have set nothing of your own to start at sign-in.
+Everything you set to start at sign-in is still here.
+Turn the sound up
+Takes sound off mute, and turns it up to where it can be heard.
+Undo puts the volume back where it was.
+Start sound again
+Starts the sound system again.
+Sound stops for a few seconds, and an app that was playing may need to be played again.
+Start sound afresh
+Sets aside what sound remembers, such as volumes and which speakers to use, and starts it again.
+You choose your speakers and volumes once more.
+Undo brings back what it remembered.
+Start Wi-Fi again
+Turns networking and Wi-Fi on and starts the service that connects them again.
+The connection drops for a few seconds and comes back by itself.
+It leaves Wi-Fi on; your saved networks and passwords stay as they are.
+Load the Wi-Fi driver again
+Stops the Wi-Fi adapter and starts it from nothing, as after a sleep it didn't wake from.
+The connection drops for up to half a minute.
+Start Bluetooth again
+Turns Bluetooth on and starts it again.
+Headphones, mice and keyboards that use it drop for a few seconds.
+It leaves Bluetooth on; the devices you paired stay paired.
+Start printing again
+Starts the print service again and lets every stopped printer go on.
+What was waiting prints.
+What it prints can't be taken back.
+Throw away what is waiting to print
+Throws away everything waiting to print, for everyone on this computer, and starts printing again.
+This can't be undone: print them again from the app.
+Turn every connected screen on
+Turns on each screen that is connected but off, at its own best size, beside the others.
+Screens that are on stay as they are.
+Undo puts the screens back as they were.
+Lay the screens out afresh
+Turns every connected screen on, upright, at its own best size, one beside the other.
+They go dark for a moment.
+Start the desktop again
+Starts the panels, menu and desktop again.
+They disappear for a few seconds.
+Your apps and windows stay open.
+Clear what the desktop keeps ready
+Throws away the icons, menus and pictures the desktop keeps ready, which it makes again, and starts the panels again.
+Draw the desktop the usual way
+Puts the way windows and panels are drawn back to automatic, and starts the panels again.
+Apps change once they are opened again.
+Undo puts your choice back.
+Start with new panels
+Sets aside your panels, widgets and wallpaper choice, and starts with the ones a new desktop has.
+Your files and apps aren't touched.
+Undo brings your panels and widgets back.
+Start file windows and screen sharing again
+Starts again what shows Open and Save windows and shares the screen for apps.
+Make the file search index again
+Throws away the index file search reads and makes a new one, which can take a while in the background.
+Your files aren't touched.
+The old index can't be brought back; the new one replaces it.
+Turn Shuffle's cards on
+Turns the cards on in the running desktop.
+Undo puts the switch back as it was.
+Let the clock set itself
+Sets the clock from the internet, and keeps it right.
+Undo stops it setting itself.
+Use the servers that answer
+Puts the servers that don't answer, or are days behind, last in the lists updates come from.
+None is added and none taken away.
+Undo puts the lists back in their order.
+Renew the keys that show updates are genuine
+Reads in again the keys that came with the system and fetches newer ones.
+Every update is still checked; nothing is let through.
+Take %1 back to version %2
+Puts back an earlier version of this one part, and those made together with it, from the copies this computer kept.
+The next update brings the newer one again.
+Put %1 in again
+Puts in this one part again at the version it has, for when its files were damaged.
+Its settings stay.
+Open %1 with clean settings
+Sets aside what it keeps for itself, so it opens as if it were new.
+In a browser or a messaging app that can be bookmarks, history, saved passwords and messages too.
+Close it first.
+Files you saved aren't touched.
+Undo brings all of it back as it was.
+Mend your Flathub apps
+Mend the Flathub apps
+Checks every file of the Flathub apps installed for you, and fetches again any that is damaged.
+Checks every file of the Flathub apps installed for everyone, and fetches again any that is damaged.
+It can take a few minutes.
+Only damaged files are replaced, so there is nothing to put back.
+Stop starting %1
+Turns off this one entry, so it isn't tried at each sign-in, and clears the error it left.
+The entry itself is kept.
+Undo sets it to start again.
+%1 isn't installed on this computer.
+%1 is at version %2.
+The version here
+Its settings
+It is open now.
+Close it before its settings are set aside.
+No earlier version of it is kept on this computer.
+%1 only works together with the rest of the system, so it goes back with a restore point, not alone.
+None is kept here
+%1, kept here and signed
+There is no such repair.
+Another repair is still going.
+That repair needs a part the look named.
+The computer couldn't be looked at first, so nothing was changed.
+That doesn't fit this computer as it is now, so nothing was changed.
+There was no screen to turn on, so nothing was changed.
+The desktop described a screen in a way this repair doesn't know, so nothing was changed.
+The repair couldn't start safely, so nothing was changed.
+An update replaced this computer's drivers, so nothing was changed.
+It is turned off by a switch or key on the computer itself, so nothing was changed.
+Turn it on there.
+An update or install is running, so nothing was changed.
+Try again once it is done.
+The clock is set to a time in the past, so nothing was changed.
+Set the clock first.
+That version doesn't fit the rest of the system as it is now, so nothing was changed.
+A restore point takes them back together.
+It only works together with the rest of the system, so nothing was changed.
+The older version wouldn't open with the rest of the system as it is now, so nothing was changed.
+The copy kept here can't be shown to be genuine, so it wasn't used and nothing was changed.
+A part made together with it has no copy of that version here, so nothing was changed.
+There is no copy of that version any more, so nothing was changed.
+Update this computer: that puts in a new one.
+It doesn't fit this computer (%1), so nothing was changed.
+It ran, but %1 is still at version %2.
+That worked.
+This was wrong and isn't now: %1
+That helped in part.
+Still wrong: %1
+It's done, but it didn't help.
+It's done.
+Nothing looked wrong before or after, so only you can tell whether it helped.
+It's done, but the computer couldn't be looked at after, so only you can tell whether it helped.
+It's back as it was.
+It couldn't be put back.
 
 [formats]
 d MMMM
