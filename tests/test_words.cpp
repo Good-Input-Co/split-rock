@@ -120,6 +120,13 @@ private slots:
             "Ihre Testzeit endet am Freitag, 2. Januar. Ohne Schlüssel wechselt dieser PC zum normalen KDE Plasma und behält alle Apps und Dateien.");
         row("last time's apps", "Bring back 3 apps from yesterday?", "3 Apps von gestern zurückholen?");
         row("apps used together", "You've started with these three times", "Damit haben Sie schon drei Mal begonnen");
+        // A sentence with its full stop off, as a heading or inside another.
+        row("a heading", "Sound is muted", "Der Ton ist stummgeschaltet");
+        row("what is still wrong", "Still wrong: The printer “Office” was stopped after something went wrong, and it stays stopped until it's told to go on. Check that the printer is on, has paper and is connected.",
+            "Immer noch falsch: Der Drucker „Office“ wurde nach einem Fehler angehalten und bleibt es, bis er weitermachen darf. Prüfen Sie, ob der Drucker eingeschaltet ist, Papier hat und verbunden ist.");
+        row("the clock, still wrong", "Still wrong: The clock is set to a time in the past, which makes every update look unsafe.",
+            "Immer noch falsch: Die Uhr steht auf einer vergangenen Zeit, und dadurch wirkt jedes Update unsicher.");
+        row("two versions and a day", "5.3.2-1 to 5.3.3-1, yesterday", "5.3.2-1 auf 5.3.3-1, gestern");
         // English, whole, where any of it isn't known.
         row("a sentence it doesn't have", "No such sentence.", "No such sentence.");
         row("known, then unknown", "Last updated today. No such sentence.", "Last updated today. No such sentence.");

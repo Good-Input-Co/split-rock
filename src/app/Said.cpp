@@ -189,8 +189,18 @@ QString Said::sentence(const QString &text) const
 {
     if (QString told = phrase(text, false, true); !told.isNull())
         return told;
+    if (text.size() < 2)
+        return QString();
+    // A sentence said without its full stop, as a heading or inside another.
+    // Not "%1.", which would only come back to this.
+    if (text.back().isLetterOrNumber() || text.endsWith(QLatin1Char('%'))) {
+        QString told = phrase(text + QLatin1Char('.'), false, true, true);
+        if (told.endsWith(QLatin1Char('.')) || told.endsWith(QChar(0x3002)))
+            told.chop(1);
+        return told;
+    }
     // A phrase listed with no full stop, said as a sentence.
-    if (text.size() < 2 || !text.endsWith(QLatin1Char('.')))
+    if (!text.endsWith(QLatin1Char('.')))
         return QString();
     const QString told = phrase(text.chopped(1), false, true);
     if (told.isNull() || told.endsWith(QLatin1Char('.')))
@@ -229,7 +239,7 @@ QString Said::exact(const QString &text, bool wordsOnly) const
     return QString();
 }
 
-QString Said::phrase(const QString &text, bool wordsOnly, bool strict) const
+QString Said::phrase(const QString &text, bool wordsOnly, bool strict, bool ownWords) const
 {
     if (text.isEmpty())
         return QString();
@@ -237,7 +247,7 @@ QString Said::phrase(const QString &text, bool wordsOnly, bool strict) const
         return told;
     static const QRegularExpression apart(QStringLiteral("[.!?] [\\p{Lu}\\d]|; |\n| · "));
     for (const Pattern &pattern : m_patterns) {
-        if ((wordsOnly && !pattern.word) || !text.contains(pattern.piece))
+        if ((wordsOnly && !pattern.word) || (ownWords && pattern.letters < 3) || !text.contains(pattern.piece))
             continue;
         const QRegularExpressionMatch m = pattern.shape.match(text);
         if (!m.hasMatch())
@@ -366,6 +376,17 @@ QString Said::filled(const QString &value) const
         return told;
     if (const QString told = written(value); !told.isNull())
         return told;
+    // A whole sentence that lost its full stop, before the words in it are
+    // taken apart.
+    if (value.contains(QLatin1Char(' ')) && value.back().isLetterOrNumber()) {
+        if (const QString told = phrase(value + QLatin1Char('.'), false, true, true); told.endsWith(QLatin1Char('.')) || told.endsWith(QChar(0x3002)))
+            return told.chopped(1);
+        // One that leads to another: "Still wrong: The clock is set ...".
+        if (value.contains(QLatin1String(": "))) {
+            if (const QString told = sentence(value); !told.isNull())
+                return told;
+        }
+    }
     if (const QString told = phrase(value, true, true); !told.isNull())
         return told;
     // "Firefox, the Linux kernel and 3 more".
@@ -396,7 +417,9 @@ bool Said::known(const QString &value) const
     value.toDouble(&number);
     // A list is only as well known as what is in it, and an unknown sentence
     // reads as one.
-    return number || !whole(value).isNull();
+    // As well known as a number: a version, "5.3.2-1" or "1:26.3.1-1".
+    static const QRegularExpression version(QStringLiteral("\\A(\\d+:)?\\d+(\\.[\\w+~]+)+(-[\\d.]+)?\\z"));
+    return number || version.match(value).hasMatch() || !whole(value).isNull();
 }
 
 } // namespace splitrock

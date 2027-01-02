@@ -1546,12 +1546,12 @@ private Q_SLOTS:
         window->show();
         window->setGeometry(0, 0, 1240, 860);
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        QCOMPARE(window->title(), QStringLiteral("Fix a problem"));
+        QCOMPARE(window->title(), said("Fix a problem"));
         const auto says = [&](const char *words) {
             const QString now = find(window.get(), QStringLiteral("fixHeading"))->property("text").toString();
-            if (now != QString::fromUtf8(words))
+            if (now != said(words))
                 qWarning().noquote() << now;
-            return now == QString::fromUtf8(words);
+            return now == said(words);
         };
         const auto look = [&](const char *name) {
             settle();
@@ -1587,7 +1587,7 @@ private Q_SLOTS:
         QVERIFY(look("2-found"));
         press("other-sound-fresh");
         QTRY_VERIFY(at("next"));
-        QVERIFY(says("Start sound afresh?"));
+        QCOMPARE(find(window.get(), QStringLiteral("fixHeading"))->property("text").toString(), said("%1?").arg(said("Start sound afresh")));
         QVERIFY(look("3-next"));
         // Turned up: heard or not is the person's to say, it is in What
         // changed, and it goes back.
@@ -2407,10 +2407,10 @@ private Q_SLOTS:
                 QQuickItem *row = find(full, QString::fromLatin1(name));
                 return row ? row->property("button").toString() : QString();
             };
-            QTRY_COMPARE(button("health-services"), QStringLiteral("Undo"));
+            QTRY_COMPARE(button("health-services"), said("Undo"));
             QMetaObject::invokeMethod(find(full, QStringLiteral("health-services")), "clicked");
             QTRY_COMPARE(health->attention(), before);
-            QTRY_COMPARE(button("health-services"), QStringLiteral("Got it"));
+            QTRY_COMPARE(button("health-services"), said("Got it"));
 
             const QString crashed = QDateTime::currentDateTime().addDays(-1).toString(QStringLiteral("yyyy-MM-dd"));
             const qint64 at = QDateTime::fromString(crashed + QStringLiteral("T12:00:00"), Qt::ISODate).toMSecsSinceEpoch() * 1000;
@@ -2429,8 +2429,8 @@ private Q_SLOTS:
             QCOMPARE(health->attention(), 1);
             shows(QStringLiteral("healthCard"), QStringLiteral("37c-health-crashes"));
             QMetaObject::invokeMethod(find(full, QStringLiteral("health-crashes")), "clicked");
-            QTRY_COMPARE(find(full, QStringLiteral("healthHeading"))->property("text").toString(), QStringLiteral("All good"));
-            QTRY_COMPARE(button("health-crashes"), QStringLiteral("Undo"));
+            QTRY_COMPARE(find(full, QStringLiteral("healthHeading"))->property("text").toString(), said("All good"));
+            QTRY_COMPARE(button("health-crashes"), said("Undo"));
             shows(QStringLiteral("healthCard"), QStringLiteral("37d-health-seen"));
             QMetaObject::invokeMethod(find(full, QStringLiteral("health-crashes")), "clicked");
             QTRY_COMPARE(health->attention(), 1);

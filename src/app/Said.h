@@ -59,7 +59,7 @@ private:
     QString inParts(const QString &text) const;
     // With or without its full stop.
     QString sentence(const QString &text) const;
-    QString phrase(const QString &text, bool wordsOnly, bool strict) const;
+    QString phrase(const QString &text, bool wordsOnly, bool strict, bool ownWords = false) const;
     QString exact(const QString &text, bool wordsOnly) const;
     QString written(const QString &text) const;
     QString joined(const QString &text, const QString &between) const;
