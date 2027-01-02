@@ -226,6 +226,14 @@ bool SettingsHistory::kept(const QString &file, const QString &group, const QStr
         // The desktop writes each component's own name; a person sets keys.
         return key == QLatin1String("_k_friendly_name") || group == QLatin1String("$Version");
     }
+    // A color scheme's every color, written out again with each scheme and
+    // accent. With the accent from a wallpaper slideshow that is some eighty
+    // lines a picture, and a person's own changes would leave the list for
+    // them. The scheme and the accent themselves stay.
+    if (file == QLatin1String("kdeglobals")
+        && (group.startsWith(QLatin1String("Colors:")) || group.startsWith(QLatin1String("ColorEffects:"))
+            || group == QLatin1String("WM") || key == QLatin1String("ColorSchemeHash")))
+        return true;
     if (group.startsWith(QLatin1Char('$')) || key.startsWith(QLatin1String("$")))
         return true;
     // What programs keep for themselves in the shared files: window sizes and
@@ -415,6 +423,9 @@ void SettingsHistory::append(const QList<SettingsChange> &changes, const QDateTi
     QByteArrayList lines;
     qsizetype size = 0;
     for (auto change = all.crbegin(); change != all.crend(); ++change) {
+        // One written down before it was known to be nobody's own.
+        if (kept(change->file, change->group, change->key))
+            continue;
         const QByteArray line = QJsonDocument(change->toJson()).toJson(QJsonDocument::Compact) + '\n';
         // One value as long as a file takes no room from all the others.
         if (line.size() > Largest / 4)
