@@ -229,10 +229,11 @@ bool SettingsHistory::kept(const QString &file, const QString &group, const QStr
     // A color scheme's every color, written out again with each scheme and
     // accent. With the accent from a wallpaper slideshow that is some eighty
     // lines a picture, and a person's own changes would leave the list for
-    // them. The scheme and the accent themselves stay.
+    // them. The scheme and the accent themselves stay, and so does the font of
+    // window titles, which shares a group with their colors.
     if (file == QLatin1String("kdeglobals")
         && (group.startsWith(QLatin1String("Colors:")) || group.startsWith(QLatin1String("ColorEffects:"))
-            || group == QLatin1String("WM") || key == QLatin1String("ColorSchemeHash")))
+            || (group == QLatin1String("WM") && !key.contains(QLatin1String("Font"))) || key == QLatin1String("ColorSchemeHash")))
         return true;
     if (group.startsWith(QLatin1Char('$')) || key.startsWith(QLatin1String("$")))
         return true;
