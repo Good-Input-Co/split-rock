@@ -688,7 +688,9 @@ note_cut_off() {
 # One built on this computer can't.
 to_finish() {
     [ -s "$unfinished" ] || return 0
-    sed 1,2d "$unfinished" | while IFS= read -r p; do is_package "$p" && printf '%s\n' "$p"; done > "$unfinished.names" || return 0
+    sed 1,2d "$unfinished" | while IFS= read -r p; do
+        if is_package "$p"; then printf '%s\n' "$p"; fi
+    done > "$unfinished.names" || return 0
     pacman -Qq 2>/dev/null | grep -Fx -f "$unfinished.names" > "$unfinished.here"
     pacman -Slq 2>/dev/null | grep -Fx -f "$unfinished.here" | sort -u
     rm -f -- "$unfinished.names" "$unfinished.here"

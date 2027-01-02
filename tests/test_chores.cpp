@@ -684,6 +684,8 @@ private Q_SLOTS:
                          QStringLiteral("%NAME%\n%1\n\n%VERSION%\n1-1\n\n%INSTALLDATE%\n%2\n\n%SIZE%\n%2\n").arg(name).arg(when));
         };
         QVERIFY(package(QStringLiteral("linux"), began + 5) && package(QStringLiteral("mine"), began + 6)
+                // No list has a capital letter, and this one is the last by name.
+                && package(QStringLiteral("zz-Thing"), began + 6)
                 && package(QStringLiteral("qt6-base"), began + 7) && package(QStringLiteral("old"), began - 9000));
         const QString stamp = QDateTime::fromSecsSinceEpoch(began + 1).toUTC().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss")) + QStringLiteral("+0000");
         QVERIFY(write(dir.filePath(QStringLiteral("pacman.log")),
@@ -725,11 +727,12 @@ private Q_SLOTS:
         QCOMPARE(asked(), QStringList{QStringLiteral("-S") + tail});
 
         // Cut off before anything went in: the lock alone.
-        for (const QString &one : {QStringLiteral("linux"), QStringLiteral("mine"), QStringLiteral("qt6-base")})
+        for (const QString &one : {QStringLiteral("linux"), QStringLiteral("mine"), QStringLiteral("qt6-base"), QStringLiteral("zz-Thing")})
             QVERIFY(package(one, began - 1));
         QVERIFY(cutOff());
         QCOMPARE(job(putRight), 0);
         QVERIFY(!QFile::exists(lock) && asked().isEmpty() && !QFile::exists(note));
+        QVERIFY(!QFile::exists(note + QStringLiteral(".names")));
     }
 
     // The administrator's jobs take only their checked arguments: anything

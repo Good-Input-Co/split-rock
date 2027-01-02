@@ -2179,36 +2179,39 @@ def undo(which):
                 os.chmod(folder, mode | 0o300)
                 opened_up[folder] = mode
 
-        for line in lines:
-            file = line.get("file")
-            if not file:
-                continue
-            try:
-                info = os.lstat(file)
-            except OSError:
-                continue
-            if (info.st_size, info.st_mtime_ns) != (line["size"], line["changed"]):
-                kept.append(os.path.relpath(file, HOME))
-                continue
-            goes = os.path.join(trash, "files", name, os.path.relpath(file, HOME))
-            os.makedirs(os.path.dirname(goes), mode=0o700, exist_ok=True)
-            try:
-                open_up(os.path.dirname(file))
-                away(file, goes)
-            except PermissionError:
-                kept.append(os.path.relpath(file, HOME))
-                continue
-            moved += 1
-        for line in reversed(lines):
-            if line.get("folder"):
+        try:
+            for line in lines:
+                file = line.get("file")
+                if not file:
+                    continue
                 try:
-                    open_up(os.path.dirname(line["folder"]))
-                    os.rmdir(line["folder"])
+                    info = os.lstat(file)
                 except OSError:
-                    pass
-        for folder, mode in opened_up.items():
-            if os.path.isdir(folder):
-                os.chmod(folder, mode)
+                    continue
+                if (info.st_size, info.st_mtime_ns) != (line["size"], line["changed"]):
+                    kept.append(os.path.relpath(file, HOME))
+                    continue
+                goes = os.path.join(trash, "files", name, os.path.relpath(file, HOME))
+                os.makedirs(os.path.dirname(goes), mode=0o700, exist_ok=True)
+                try:
+                    open_up(os.path.dirname(file))
+                    away(file, goes)
+                except PermissionError:
+                    kept.append(os.path.relpath(file, HOME))
+                    continue
+                moved += 1
+            for line in reversed(lines):
+                if line.get("folder"):
+                    try:
+                        open_up(os.path.dirname(line["folder"]))
+                        os.rmdir(line["folder"])
+                    except OSError:
+                        pass
+        finally:
+            # Closed again, however this ends.
+            for folder, mode in opened_up.items():
+                if os.path.isdir(folder):
+                    os.chmod(folder, mode)
         if not moved:
             os.unlink(os.path.join(trash, "info", name + ".trashinfo"))
         os.unlink(path)
