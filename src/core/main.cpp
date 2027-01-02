@@ -37,10 +37,12 @@
 #include "app/TakesPoints.h"
 #include "core/AppStore.h"
 #include "core/Core.h"
+#include "core/NetworkFolder.h"
 #include "core/ProtectorWatch.h"
 #include "core/CoreService.h"
 #include "settings/SettingsFile.h"
 #include "settings/SettingsHistory.h"
+#include "settings/StartFiles.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -63,6 +65,7 @@
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QTimer>
 
 #include <algorithm>
@@ -734,7 +737,13 @@ int main(int argc, char **argv)
         return thingsCameOver(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
                               + QStringLiteral("/split-rock/bring"));
     };
-    hooks.restartNeeded = [] {
+    // While packages are being changed, the files already look new: asking for a
+    // restart or a sign-out then would stop the update halfway. And without
+    // start-up files a restart may not come back.
+    const auto packagesChanging = [] { return QFileInfo::exists(QStringLiteral("/var/lib/pacman/db.lck")); };
+    hooks.restartNeeded = [packagesChanging] {
+        if (packagesChanging() || splitrock::startFilesMissing())
+            return QString();
         struct utsname running {};
         if (uname(&running) != 0)
             return QString();
@@ -746,7 +755,7 @@ int main(int argc, char **argv)
                                                            QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("promptReboot"));
         QDBusConnection::sessionBus().asyncCall(call);
     };
-    hooks.signOutNeeded = [] { return desktopChangedSinceSignIn(); };
+    hooks.signOutNeeded = [packagesChanging] { return packagesChanging() ? QString() : desktopChangedSinceSignIn(); };
     hooks.promptSignOut = [] {
         QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("/LogoutPrompt"),
                                                            QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("promptLogout"));
@@ -961,7 +970,9 @@ int main(int argc, char **argv)
     const QDateTime started = QDateTime::currentDateTime();
     QSet<QString> installersSeen;
     QFileSystemWatcher downloadsWatcher;
-    if (!downloads.isEmpty() && QFileInfo(downloads).isDir())
+    // A folder on a network drive is left alone: while that is away, even a
+    // look at it would hold up everything Core answers.
+    if (!downloads.isEmpty() && !splitrock::core::onNetwork(downloads) && QFileInfo(downloads).isDir())
         downloadsWatcher.addPath(downloads);
     QTimer downloadsSettled;
     downloadsSettled.setSingleShot(true);
@@ -970,7 +981,7 @@ int main(int argc, char **argv)
         downloadsSettled.start();
     });
     QObject::connect(&downloadsSettled, &QTimer::timeout, &desk, [&desk, downloads, started, &installersSeen] {
-        if (!desk.watchesDownloads())
+        if (!desk.watchesDownloads() || splitrock::core::onNetwork(downloads))
             return;
         const QFileInfoList files = QDir(downloads).entryInfoList({QStringLiteral("*.exe"), QStringLiteral("*.msi"),
                                                                    QStringLiteral("*.EXE"), QStringLiteral("*.MSI")},
@@ -989,14 +1000,29 @@ int main(int argc, char **argv)
     const QString desktop = parser.isSet(desktopOption) ? parser.value(desktopOption)
                                                         : QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     for (const QString &folder : {downloads, desktop}) {
-        if (!folder.isEmpty() && QFileInfo(folder).isDir() && QDir(folder) != QDir::home() && !tidied.contains(folder))
+        if (!folder.isEmpty() && !splitrock::core::onNetwork(folder) && QFileInfo(folder).isDir() && QDir(folder) != QDir::home() && !tidied.contains(folder))
             tidied.append(folder);
     }
-    const auto measureTidy = [&desk, tidied] {
-        if (!desk.watchesTidy() || tidied.isEmpty())
+    // Counted apart from Core's own work, which a slow drive then never holds
+    // up, and one count at a time.
+    QThreadPool counters;
+    counters.setMaxThreadCount(1);
+    bool counting = false;
+    const auto measureTidy = [&desk, &counters, &counting, tidied] {
+        QStringList now = tidied;
+        // One may have been mounted since.
+        now.removeIf([](const QString &folder) { return splitrock::core::onNetwork(folder); });
+        if (!desk.watchesTidy() || now.isEmpty() || counting)
             return;
+        counting = true;
         desk.beginLook(QStringLiteral("downloads"));
-        desk.seeTidy(heldKb(tidied));
+        counters.start([&desk, &counting, now] {
+            const qint64 held = heldKb(now);
+            QMetaObject::invokeMethod(&desk, [&desk, &counting, held] {
+                counting = false;
+                desk.seeTidy(held);
+            }, Qt::QueuedConnection);
+        });
     };
     QTimer::singleShot(std::chrono::minutes(5), &desk, measureTidy);
     QObject::connect(&every, &QTimer::timeout, &desk, measureTidy);

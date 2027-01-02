@@ -30,11 +30,12 @@ within a few minutes of starting, and says so if it can't.
 
 ## What to do
 
-1. Restart the computer once, and give it a few minutes after you sign in.
-2. If Health check still says the update was cut off, leave the package
-   manager's files alone: removing the wrong one can stop the computer from
-   starting.
-3. Ask someone who knows Arch Linux to clear the busy sign safely and run the
-   update again. Copy for help on Health check gives them what they need.
+1. Open Check for updates and choose Put it right. It clears the busy sign and
+   finishes the update, with the files the computer starts from. Don't restart
+   before it's done.
+2. Choose Update if more is waiting.
+3. If it can't be put right, leave the package manager's files alone: removing
+   the wrong one can stop the computer from starting. Ask someone who knows
+   Arch Linux. Copy for help on Health check gives them what they need.
 4. If the update then says a package can't be read, go back to the restore
    point from before the update, from the start menu or the stick's Repair.

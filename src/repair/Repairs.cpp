@@ -216,7 +216,7 @@ void readSound(const Sections &s, Look &look)
 
 void readNetwork(const Sections &s, Look &look)
 {
-    if (says(s, "service", "none")) {
+    if (says(s, "service", "none") || says(s, "service", "another")) {
         look.facts.append(QStringLiteral("NetworkManager doesn't run the network here, which is what these repairs know."));
         return;
     }

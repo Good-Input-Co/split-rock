@@ -5,12 +5,14 @@
 // this computer.
 #include "app/PackageNames.h"
 #include "app/SystemUpdate.h"
+#include "settings/StartFiles.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QTest>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -202,6 +204,25 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(lock));
         QVERIFY(update.cutOffNote().isEmpty());
         QCOMPARE(written.size(), 2);
+
+        // The lock went, and the rest of it stopped: said once it has looked.
+        QVERIFY(leave());
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("cutoff"));
+        update.setLookScript(QStringLiteral("printf '@@ system\\n@@ unfinished\\nyes\\n@@ community\\n@@ apps\\n@@ news\\n@@ end\\n'"));
+        update.setAdmin({QStringLiteral("/bin/sh"), QStringLiteral("-c"),
+                         QStringLiteral("[ \"$1 $3\" = 'clear-lock 1' ] && echo 'The lock an update left behind is cleared.'; exit 1"),
+                         QStringLiteral("admin")});
+        update.clearCutOff();
+        QTRY_COMPARE(update.stage(), QStringLiteral("cutoff"));
+        QVERIFY(update.cutOffNote().contains(QStringLiteral("put it right once more")));
+        QVERIFY(QFile::remove(lock));
+
+        // With more updates waiting, the next one finishes it, and says so.
+        const SystemUpdate::Plan next = SystemUpdate::readLook(
+            QStringLiteral("@@ system\nkcalc 1-1 -> 2-1\n@@ snapshots\nyes\n@@ unfinished\nyes\n@@ community\n@@ apps\n@@ news\n@@ end\n"), Now);
+        QVERIFY(!next.cutOff && next.blockers.isEmpty());
+        QVERIFY(next.warnings.join(QLatin1Char(' ')).contains(QStringLiteral("before its last steps")));
 
         // A package left half changed: pacman won't touch it again, so the
         // lock alone isn't offered as the way to finish.
@@ -656,6 +677,68 @@ private Q_SLOTS:
         QVERIFY(update.result().why.contains(QStringLiteral("nothing to install")));
         QCOMPARE(update.result().pre, -1);
         QVERIFY(update.arrived().isEmpty());
+    }
+
+    // pacman ends well when a last step fails. Without start-up files a restart
+    // may not come back, so the card doesn't ask for one.
+    void anUpdateWithoutStartFilesSaysNotToRestart()
+    {
+        QTemporaryDir boot;
+        setStartFolders({boot.path()});
+        const auto putBack = qScopeGuard([] {
+            forgetStartFilesMissing();
+            setStartFolders({QStringLiteral("/boot"), QStringLiteral("/efi")});
+        });
+        SystemUpdate update;
+        update.setElevate({});
+        update.setLookScript(QStringLiteral("cat '" FIXTURES_DIR "/update/look.txt'"));
+        update.setAdmin(adminStandIn(QStringLiteral("echo 'upgrading linux...'; echo '==> ERROR: Image generation FAILED'; "
+                                                    "echo 'error: command failed to execute correctly'; echo split-rock-pre=5; echo split-rock-post=6")));
+        update.setAppsScript(QStringLiteral("echo Updating apps"));
+        update.setAfterScript(QStringLiteral("printf '@@ kernel\\nrestart\\n@@ settings\\n@@ failed\\n@@ end\\n'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("ready"));
+        update.start();
+        update.confirm();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QVERIFY(update.result().why.contains(QStringLiteral("Don't restart yet")));
+        QCOMPARE(update.result().pre, 5);
+        QVERIFY(update.result().why.contains(QStringLiteral("go back to the restore point")));
+        // Another step's failure does no harm, and is no news here.
+        QVERIFY(!SystemUpdate::startFilesFailed(QStringLiteral("==> WARNING: Possibly missing firmware\nerror: command failed to execute correctly\n")));
+        QVERIFY(!SystemUpdate::startFilesFailed(QStringLiteral("==> ERROR: something\n")));
+        QVERIFY(!SystemUpdate::startFilesFailed(QStringLiteral("==> ERROR: Hook 'old' cannot be found\n==> WARNING: errors were encountered during the build. The image may not be complete.\n"
+                                                               "error: command failed to execute correctly\n")));
+        // Looked at again with nothing waiting, it still says so: never that
+        // nothing needs doing. No restore point is named that isn't known.
+        update.setLookScript(QStringLiteral("printf '@@ system\\n@@ news\\n@@ end\\n'"));
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("failed"));
+        QVERIFY(update.result().why.contains(QStringLiteral("Don't restart yet")));
+        QVERIFY(!update.result().why.contains(QStringLiteral("restore point")));
+        // Made since, by hand or by anything else, it is over. A boot loader's own
+        // file and an image nothing could be written to are not that.
+        const auto make = [&boot](const QString &name, const QByteArray &inside) {
+            QVERIFY(QDir(boot.path()).mkpath(QFileInfo(name).path()));
+            QFile file(boot.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(inside);
+            file.flush();
+            QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(5), QFileDevice::FileModificationTime));
+        };
+        QVERIFY(startFilesMissing());
+        make(QStringLiteral("EFI/fw/fwupdx64.efi"), "x");
+        make(QStringLiteral("abc/linux/initramfs-linux.img"), {});
+        QVERIFY(startFilesMissing());
+        make(QStringLiteral("EFI/Linux/arch-linux.efi"), "x");
+        QVERIFY(!startFilesMissing());
+        noteStartFilesMissing();
+        QVERIFY(QFile::remove(boot.filePath(QStringLiteral("EFI/Linux/arch-linux.efi"))));
+        QVERIFY(startFilesMissing());
+        make(QStringLiteral("abc/linux/initramfs-linux.img"), "x");
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("nothing"));
+        QVERIFY(!startFilesMissing());
     }
 
     // An app goes by the name and icon its launcher gives.

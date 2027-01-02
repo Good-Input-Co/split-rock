@@ -958,6 +958,59 @@ private Q_SLOTS:
         put(QStringLiteral("dates.password"), "lake house in winter");
         reopen(QStringLiteral("found"));
         look(QStringLiteral("16-found"), QStringLiteral("backupGet"));
+        QCOMPARE(backup->backups().size(), 1);
+
+        // Two people's on one drive, and one on another: each can be picked,
+        // the newest first.
+        const auto backedUp = [&ago](const char *person, const char *computer, const QJsonValue &last, const QString &at) {
+            return QJsonObject{{QStringLiteral("person"), QLatin1String(person)}, {QStringLiteral("computer"), QLatin1String(computer)},
+                               {QStringLiteral("last"), last}, {QStringLiteral("backup"), at}};
+        };
+        const QString sams = on + QStringLiteral("/Backups/sam on oldpc");
+        say(QStringLiteral("find"), {{{QStringLiteral("backups"), QJsonArray{backedUp("sam", "oldpc", ago(40), sams), backedUp("pat", "lakehouse", ago(0), where)}}}});
+        reopen(QStringLiteral("found"));
+        QCOMPARE(backup->foundName(), QStringLiteral("pat on lakehouse"));
+        QCOMPARE(backup->backups().size(), 2);
+        QCOMPARE(find(full, QStringLiteral("found-0"))->property("ticked").toInt(), 2);
+        QMetaObject::invokeMethod(find(full, QStringLiteral("found-1")), "clicked");
+        QCOMPARE(find(full, QStringLiteral("found-0"))->property("ticked").toInt(), 0);
+        QCOMPARE(find(full, QStringLiteral("found-1"))->property("ticked").toInt(), 2);
+        look(QStringLiteral("16b-found-two"), QStringLiteral("backupGet"));
+        press("backupGet");
+        QCOMPARE(backup->foundName(), QStringLiteral("sam on oldpc"));
+        backup->open(QStringLiteral("not it"));
+        QTRY_COMPARE(backup->wrong(), 1);
+        QVERIFY2(asked().contains(QStringLiteral("sam on oldpc\", \"<not it\"]")), qPrintable(asked().right(400)));
+
+        // With a backup of this computer's own, the others stay in reach.
+        status({});
+        reopen(QStringLiteral("home"));
+        QTRY_COMPARE(backup->backups().size(), 1);
+        QCOMPARE(backup->foundName(), QStringLiteral("sam on oldpc"));
+        look(QStringLiteral("16c-home-another"), QStringLiteral("backupNow"));
+        QMetaObject::invokeMethod(find(full, QStringLiteral("backupOthers")), "clicked");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("found"));
+        look(QStringLiteral("16d-another"), QStringLiteral("backupGet"));
+        press("backupGet");
+        backup->open(QStringLiteral("lake house in winter"));
+        QTRY_COMPARE(backup->stage(), QStringLiteral("pick"));
+        // A folder here that can't be written to is named.
+        say(QStringLiteral("restore"), {{{QStringLiteral("done"), true}, {QStringLiteral("id"), QStringLiteral("one")}, {QStringLiteral("brought"), 2}, {QStringLiteral("aside"), QString()},
+                                         {QStringLiteral("missing"), QJsonArray()}, {QStringLiteral("beside"), QJsonArray()},
+                                         {QStringLiteral("shut"), QJsonArray{QStringLiteral("Videos/a.mp4"), QStringLiteral("Videos/b.mp4"), QStringLiteral("Music/old/c.ogg")}}}});
+        press("backupBring");
+        QTRY_COMPARE(backup->stage(), QStringLiteral("back"));
+        QCOMPARE(backup->shut(), (QStringList{QStringLiteral("Videos"), QStringLiteral("Music/old")}));
+        QVERIFY(find(full, QStringLiteral("backupShut"))->isVisible());
+        // It isn't asked to take the place of the one there is.
+        QVERIFY(!find(full, QStringLiteral("backupKeep"))->isVisible());
+        look(QStringLiteral("16e-back-locked"), QStringLiteral("backupDone"));
+        say(QStringLiteral("restore"), {{{QStringLiteral("done"), true}, {QStringLiteral("id"), QStringLiteral("one")}, {QStringLiteral("brought"), 2}, {QStringLiteral("aside"), QString()},
+                                         {QStringLiteral("missing"), QJsonArray()}, {QStringLiteral("beside"), QJsonArray{QStringLiteral("Documents/letter (from backup 26 Dec 2026).odt")}}}});
+
+        say(QStringLiteral("status"), {{{QStringLiteral("backup"), QJsonValue()}}});
+        say(QStringLiteral("find"), {{{QStringLiteral("backups"), QJsonArray{backedUp("pat", "lakehouse", ago(0), where)}}}});
+        reopen(QStringLiteral("found"));
         press("backupGet");
         find(full, QStringLiteral("backupSecret"))->setProperty("text", QStringLiteral("lakehouse"));
         press("backupOpen");
