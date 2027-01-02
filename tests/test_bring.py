@@ -645,6 +645,36 @@ class Bring(unittest.TestCase):
         (self.root / "@/srv/http").mkdir(parents=True)
         self.assertEqual(self.bring("look", str(self.root))["elsewhere"], ["data"])
 
+    def test_rules_made_by_hand_are_named_and_never_copied(self):
+        put(self.old / "Documents/a.txt")
+        etc = self.root / "@/etc"
+        rules = lambda: [s for s in self.person()["stays"] if s["title"].startswith("Rules made by hand")]
+        put(etc / "udev/rules.d/60-keychron-launcher.rules", 'KERNEL=="hidraw*", MODE="0660", TAG+="uaccess"\n')
+        self.assertEqual(rules(), [{"title": "Rules made by hand: 60-keychron-launcher.rules",
+                                    "detail": "A device or a service may need it here too. Look in /etc/udev/rules.d on the old drive, "
+                                              "and copy what you need while it's still there."}])
+        # What a package or the system itself put there isn't the person's, nor
+        # is one that says nothing, or only leads somewhere else.
+        put(etc / "modprobe.d/nvidia.conf", "options nvidia x=1\n")
+        put(self.root / "@/var/lib/pacman/local/nvidia-1-1/files", "%FILES%\netc/\netc/modprobe.d/nvidia.conf\n")
+        put(etc / "sysctl.d/deb.conf", "a=1\n")
+        put(self.root / "@/var/lib/dpkg/info/thing.list", "/etc\n/etc/sysctl.d/deb.conf\n")
+        put(etc / "udev/rules.d/70-persistent-net.rules", "x\n")
+        put(etc / "sysctl.d/empty.conf", "# nothing\n\n")
+        put(etc / "udev/rules.d/note.txt", "x\n")
+        (etc / "systemd/system").mkdir(parents=True)
+        (etc / "systemd/system/display-manager.service").symlink_to("/usr/lib/systemd/system/sddm.service")
+        self.assertEqual(rules()[0]["title"], "Rules made by hand: 60-keychron-launcher.rules")
+        put(etc / "systemd/system/backup.service", "[Service]\nExecStart=/bin/true\n")
+        put(etc / "systemd/system/sshd.service.d/override.conf", "[Service]\nNice=5\n")
+        self.assertEqual(rules()[0]["title"], "Rules made by hand: 60-keychron-launcher.rules, backup.service and sshd.service")
+        self.assertIn("Look in /etc/udev/rules.d and /etc/systemd/system on", rules()[0]["detail"])
+        for n in range(3):
+            put(etc / "modules-load.d/m{}.conf".format(n), "m\n")
+        self.assertTrue(rules()[0]["title"].endswith("and 3 more"), rules())
+        self.bring("copy", str(self.root), "test", "documents")
+        self.assertEqual([p for p in self.home.rglob("*keychron*")], [])
+
     def test_the_installer_is_asked_about_keys_and_passwords(self):
         put(self.old / "Documents/a.txt")
         put(self.old / ".ssh/id_ed25519", "key")

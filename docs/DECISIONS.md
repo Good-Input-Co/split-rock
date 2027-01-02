@@ -12,7 +12,7 @@ Shuffle for Plasma is the desktop that bundles them all.
 | Subject | Decisions |
 | --- | --- |
 | The rules | [Who it's for](#the-person-is-leaving-decades-of-windows) · [Unusual devices](#keeping-an-unusual-device-working-is-a-core-job) · [Cards](#nothing-changes-without-a-card) · [Undo](#every-system-change-is-recorded-with-its-undo) · [Passwords](#administrator-rights-only-through-the-systems-prompt) · [Named jobs](#the-administrator-runs-only-split-rocks-own-named-jobs) · [No administrator commands](#no-card-runs-a-command-as-the-administrator) · [Running to the end](#a-change-the-person-approved-runs-to-the-end) · [Open source](#open-component-desktop-extras-outside) · [C++ and Qt](#written-in-c-and-qt-like-the-rest-of-the-suite) |
-| Updates and restore points | [Update](#the-update-card-updates-the-computer) · [Updates held back](#an-update-something-holds-back-says-so) · [Restore points](#restore-points-say-whose-they-are) · [No restore point](#a-change-stops-when-its-restore-point-cant-be-taken) |
+| Updates and restore points | [Update](#the-update-card-updates-the-computer) · [Updates held back](#an-update-something-holds-back-says-so) · [Restore points](#restore-points-say-whose-they-are) · [Keeping one](#keep-this-asks-nothing-but-the-password) · [No restore point](#a-change-stops-when-its-restore-point-cant-be-taken) |
 | Space, apps and health | [The upkeep Helpers](#upkeep-has-cards-of-its-own) · [Removing packages](#a-package-is-removed-only-by-name-after-the-person-saw-it) · [Finding apps](#a-search-for-apps-shows-each-source-as-it-answers) · [Removing apps](#apps-are-removed-from-the-app-card) · [Your apps](#your-apps-lists-only-what-the-person-added-and-removes-one-at-a-time) · [Downloads](#tidy-up-downloads-moves-to-the-trash-and-ticks-only-the-plainly-safe) · [Health](#health-looks-once-a-week-and-a-problem-is-copied-for-help) · [Battery](#the-batterys-wear-is-a-health-row) |
 | What changed | [One place to start](#recovery-starts-from-what-changed) · [Putting back](#what-changed-says-each-change-and-puts-it-back-right-there) · [Names](#what-changed-names-apps-and-counts-the-rest) |
 | Fix a problem | [Repairs by name](#a-repair-is-chosen-by-name-and-checked-afterwards) · [Several ways forward](#fix-a-problem-offers-several-ways-forward) · [One package back](#one-package-goes-back-alone-only-when-nothing-depends-on-it) |
@@ -98,7 +98,7 @@ starts through the password prompt (`pkexec`) or the register.
 | `update`, `update-rest`, `clear-lock` | Check for updates |
 | `install`, `remove`, `appstore`, `flatpak-back` | Apps |
 | `free-space` | Free up space |
-| `restore-list`, `restore-delete`, `restore-undo`, `restore-repair` | Restore points |
+| `restore-list`, `restore-delete`, `restore-undo`, `restore-repair`, `restore-keep` | Restore points |
 | `start-service` | Starting a stopped service |
 | `wifi-reset`, `wifi-driver`, `bluetooth-reset`, `printing-restart`, `printing-clear`, `clock`, `servers`, `package-back`, `package-again`, `package-keys`, `flatpak-mend` | Fix a problem's repairs |
 | `remote-login`, `tightening`, `firewall` | Protector's switches |
@@ -197,8 +197,11 @@ lists (`pacman -Sy`), Check for updates opens instead.
   new packages, and the Flatpak apps
 - the big parts of the desktop at the top (the kernel, Plasma, KWin, Qt, graphics
   drivers), marked when they move a version step
-- notices Arch posted since the last update, a Plasma release Shuffle may not support
-  yet, and a computer with no restore points
+- notices Arch posted since the last update, except on inputOS, whose releases take
+  those steps themselves
+- a Plasma release Shuffle may not support yet, and a computer with no restore points
+
+Our own packages go by fixed names, not by the first app they hold.
 
 Nothing is called up to date unless the package lists were fetched.
 
@@ -287,6 +290,29 @@ computer, 45 restore points took 11.5 GB.
 **We decided against** leaving it to the system's own cleanup, and ticking points one
 by one in a list.
 
+## Keep this asks nothing but the password
+
+On a computer started from a restore point, Keep this puts it back for good. Limine's
+own restore tool does the work. It turns the system as it was into a restore point, and
+brings back the kernel that goes with the one kept.
+
+- The tool asks its questions in a terminal, so the `restore-keep` job answers them.
+  It answers a question only when it's there word for word and names the restore point
+  the computer was started from.
+- It never guesses at a question it doesn't know. It ends the tool before anything
+  changed, and the card offers to open the tool instead.
+- The card then asks for a restart, and doesn't offer to keep it twice.
+
+**Why:** a person who just went back has already had a bad update. Four questions in a
+terminal look like one more thing gone wrong.
+
+**We decided against:**
+
+- Putting it back ourselves. That would be a second program that has to know the startup
+  menu's layout and every kernel in it.
+- Sending the answers without reading the questions. That could say yes to a question
+  that changed.
+
 ## Upkeep has cards of its own
 
 Free up space, Install an app, Restore points and Health check follow the Update card's
@@ -315,7 +341,8 @@ its commands; a model can only open one.
 - **Restore points** says how to start from one through the startup menu, and how to
   keep it with Btrfs Assistant if that's installed. It never rolls back itself, because
   that replaces the system under a running session. Starting from the point first shows
-  that it works.
+  that it works. On a computer with Limine,
+  [Keep this](#keep-this-asks-nothing-but-the-password) needs one press and one password.
 - **Health check** only reads. It looks at services, space, the drive, the battery, the
   last update, the newest restore point, new versions of settings files, the security
   check and recent crashes. Each row has the Helper or the question that helps.

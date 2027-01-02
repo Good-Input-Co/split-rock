@@ -71,6 +71,13 @@ These parts work in the tests, which use a pretend version of what they talk to.
 - Programs allowed to read saved passwords are recognized by where they live
   (`/usr/lib/...`). A program in its own user namespace can fake that path, so a
   program that sets out to can get past the check.
+- Passwords and keys watches reads, not moves. A program that moves a saved
+  password file to another name and reads it there, or opens it through a link it
+  removes straight away, can read it without a warning.
+- Output Browser runs its own engine from its folder in the person's home. That
+  engine reading Output's own profile is quiet. Something already running as the
+  person could put its own program in the engine's place and read Output's
+  profile without a warning.
 - What starts by itself doesn't look at `~/.config/environment.d` or the shell's
   own sign-in files, which can set any variable.
 - Accounts reports a new administrator account. It doesn't report someone added

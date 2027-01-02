@@ -144,6 +144,11 @@ void CoreService::HealthLooked(const QString &facts)
     m_core->healthLooked(facts);
 }
 
+void CoreService::UpdatesLooked()
+{
+    m_core->updatesLooked();
+}
+
 bool CoreService::TurnOff(const QString &entry)
 {
     return m_core->turnOff(entry);

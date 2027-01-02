@@ -470,6 +470,7 @@ Before installing %1
 Before removing %1
 Before updating %1
 Before a change: %1
+Before going back to number %1
 Before installing a community app
 Before installing a downloaded package
 Before removing apps
@@ -493,6 +494,15 @@ The restore points couldn't be deleted. Nothing more was changed.
 %1 came free.
 Restore point %1 is deleted.
 %1 older restore points are deleted.
+Kept restore point %1
+Restore point %1 wasn't kept
+Something along the way didn't work. What it said is in What changed.
+Nothing changed, because the password box was closed.
+Nothing changed: the start-up partition is too full to keep this one.
+Nothing changed: some of this one's start-up files are missing or damaged.
+Nothing changed: this computer puts restore points back another way. Limine's restore tool can do it.
+It couldn't be kept, and nothing changed.
+Keeping it didn't finish. Limine's restore tool can try again, and says what is wrong.
 
 [src/app/PackageNames.cpp]
 ~ Manual pages
@@ -771,6 +781,7 @@ A harmful download couldn't be set aside
 “%1” matches %2, a known harmful program, but it couldn't be moved (%3). Don't open it; delete it from Downloads.
 Needs the system's audit service, which isn't running.
 %1 (%2) opened %3, which only the program they belong to should read. Programs that steal passwords do exactly this. If you don't know why it did, get help before signing in to anything.
+It runs from a folder of yours, not from the system, so if you allow it, it may read only your own files, and only while no one else can change it.
 ClamAV isn't installed.
 %1 starts with the computer (came with %2)
 
@@ -795,6 +806,8 @@ Let phones reach this computer on the Wi-Fi network “%1”
 Stop letting phones reach this computer on the Wi-Fi network “%1”
 Sent a Check this PC report
 Took back a Check this PC report
+Keep a restore point
+Keep restore point %1
 
 [src/register/HomeCopies.cpp]
 That folder isn't in this copy.
@@ -956,7 +969,7 @@ How full it is, out of %1. Not what fills it.
 How full it is. Not what fills it.
 Every 30 minutes
 How many wait, for the computer and your apps.
-Every 6 hours
+Every 3 hours
 Their size. It reads names only to spot Windows installers.
 When files arrive, and every 30 minutes
 %1 connected
@@ -1280,6 +1293,10 @@ What's in them stays on the old drive. Copy what you need from there in Files. <
 The old drive went away. What was copied so far is kept. Connect it and start again, and it carries on from here.
 The old drive isn't connected any more. Connect it and start again.
 This computer's own drive couldn't take what came: %1. Check it, then start again. <- This computer's own drive couldn't take what came: {}. Check it, then start again.
+Rules made by hand: %1 <- Rules made by hand:
+~ one with an odd name
+A device or a service may need it here too. Look in %1 on the old drive, and copy what you need while it's still there. <- A device or a service may need {} here too. Look in {} on the old drive, and copy what you need while it's still there.
+A device or a service may need them here too. Look in %1 on the old drive, and copy what you need while it's still there. <- A device or a service may need {} here too. Look in {} on the old drive, and copy what you need while it's still there.
 
 [src/app/Backup.cpp]
 What came back went to the Trash, as one folder. %1 stayed, since you've changed it here.

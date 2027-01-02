@@ -36,6 +36,8 @@ HelperPage {
         case "chosen": return (card.job.steps.length > 0 || card.job.keepTool !== "" ? qsTr("Going back to %1") : qsTr("Restore point from %1"))
                               .arg(card.within(card.chosen.when))
         case "booted": return qsTr("You're running restore point %1").arg(card.job.bootedFrom)
+        case "keeping": return qsTr("Keeping restore point %1").arg(card.job.bootedFrom)
+        case "kept": return qsTr("Restore point %1 is kept").arg(card.job.bootedFrom)
         case "confirmClear": return qsTr("Clear %1 older restore points?").arg(card.job.deletingCount)
         case "confirmDelete": return qsTr("Delete this restore point?")
         case "deleting": return card.job.deletingCount === 1 ? qsTr("Deleting the restore point") : qsTr("Deleting %1 restore points").arg(card.job.deletingCount)
@@ -50,7 +52,12 @@ HelperPage {
         case "denied": return card.job.notShown !== "" ? language.say(card.job.notShown) : qsTr("It only reads the list; nothing changes.")
         case "chosen": return (card.job.note !== "" ? language.say(card.job.note) + " " : "") + language.say(card.chosen.what) + "."
                               + (card.job.homeSeparate ? " " + qsTr("Your own files stay as they are now.") : "")
-        case "booted": return qsTr("Nothing is kept yet. Restarting normally comes back to how it was.")
+        case "booted": return card.job.keepFailed ? language.say(card.job.note)
+                                                      : card.job.note !== "" ? language.say(card.job.note) + " " + qsTr("Restarting normally comes back to how it was.")
+                                                                             : qsTr("Nothing is kept yet. Restarting normally comes back to how it was.")
+        case "keeping": return qsTr("It asks for your password, then takes a minute or so. Leave the computer on.")
+        case "kept": return (card.job.note !== "" ? language.say(card.job.note) + " " : "")
+                            + qsTr("Restart to finish. The system as it was stays in the list as a restore point, in case you want it back.")
         case "confirmClear": return qsTr("The newest %1 stay, so you can still go back to before the last change.").arg(card.kept)
                                     + " " + qsTr("You can't go back to the cleared ones afterwards.")
         case "confirmDelete": return language.say(card.chosen.what) + ", " + card.within(card.chosen.when)
@@ -61,17 +68,19 @@ HelperPage {
             ? qsTr("It's how the system was just before a change. Pick it to go back to it.")
             : qsTr("Each is how the system was just before a change. Pick one to go back to it."))
     }
-    working: card.stage === "looking" || card.stage === "deleting" || card.job.pointsState === "repairing"
+    working: card.stage === "looking" || card.stage === "deleting" || card.stage === "keeping" || card.job.pointsState === "repairing"
     buttons: {
         if (card.working)
             return []
         const close = { name: "restoreClose", text: qsTr("Close") }, back = { name: "restoreBack", text: qsTr("Back") }
         const restart = { name: "restoreRestart", text: qsTr("Restart now"), main: true, restarts: true }
-        const keep = { name: "restoreKeep", text: card.stage === "booted" ? qsTr("Keep this") : qsTr("Open %1").arg(card.keepName), main: true }
+        const keep = { name: card.stage === "booted" && card.limineKeeps && !card.job.keepFailed ? "restoreKeep" : "restoreKeepTool",
+                       text: card.stage === "booted" && !card.job.keepFailed ? qsTr("Keep this") : qsTr("Open %1").arg(card.keepName), main: true }
         switch (card.stage) {
         case "denied": return [{ name: "restoreShow", text: qsTr("Show them"), main: true }, close]
         case "chosen": return card.job.steps.length > 0 ? [restart, back] : card.job.keepTool !== "" ? [keep, back] : [back, close]
         case "booted": return (card.job.keepTool !== "" ? [keep] : []).concat([{ name: "restoreNormally", text: qsTr("Restart normally"), restarts: true }, close])
+        case "kept": return [restart, { name: "restoreClose", text: qsTr("Later") }]
         case "confirmClear":
         case "confirmDelete": return [{ name: "restoreConfirmDelete", text: card.stage === "confirmClear" ? qsTr("Clear them") : qsTr("Delete it"), main: true },
                                       { name: "restoreCancelDelete", text: card.stage === "confirmClear" ? qsTr("Keep them") : qsTr("Keep it") }]
@@ -83,7 +92,8 @@ HelperPage {
         case "restoreShow": return card.job.checkAsAdmin()
         case "restoreRestart":
         case "restoreNormally": return card.job.restart()
-        case "restoreKeep": return card.job.openKeepTool()
+        case "restoreKeep": return card.job.keepThis()
+        case "restoreKeepTool": return card.job.openKeepTool()
         case "restoreBack": return card.job.back()
         case "restoreConfirmDelete": return card.job.confirmDelete()
         case "restoreCancelDelete": return card.job.cancelDelete()
@@ -96,7 +106,7 @@ HelperPage {
     picture: RestorePicture {
         clock: card.clock
         points: card.stage === "looking" || card.stage === "denied" ? [] : card.points.map(point => ({ number: point.number, date: point.date.toLocaleDateString(Qt.locale(), qsTr("MMM d", "how a day is written")) }))
-        picked: card.stage === "chosen" || card.stage === "confirmDelete" ? card.chosen.number : card.stage === "booted" ? card.job.bootedFrom : -1
+        picked: card.stage === "chosen" || card.stage === "confirmDelete" ? card.chosen.number : ["booted", "keeping", "kept"].includes(card.stage) ? card.job.bootedFrom : -1
         onPointPicked: number => {
             if (card.stage === "ready" || card.stage === "chosen")
                 card.job.choose(number)
@@ -183,7 +193,7 @@ HelperPage {
     NoteTile {
         visible: card.stage === "booted"
         tone: theme.accent
-        text: card.limineKeeps ? qsTr("If everything is right, press Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it.")
+        text: card.limineKeeps ? (card.job.keepFailed ? qsTr("Limine's restore tool opens in a window of its own and asks a few questions.") : qsTr("If everything is right, press Keep this. It asks for your password, puts this one back for good, and then the computer restarts when you say so."))
             : card.job.keepTool !== "" ? qsTr("If everything is right, keep it with %1, the computer's own tool for it.").arg(card.keepName)
                                        : qsTr("To keep it, restart normally, then put back number %1 with Btrfs Assistant. Install an app can add it.").arg(card.job.bootedFrom)
     }

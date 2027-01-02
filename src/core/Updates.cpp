@@ -48,6 +48,19 @@ QString updatesListsFolder()
         + QStringLiteral("/split-rock/checkup-db");
 }
 
+bool updatesDue(const QDateTime &tried, bool checked, bool asleep, const QDateTime &now, int hours)
+{
+    if (!tried.isValid())
+        return true;
+    const qint64 since = tried.secsTo(now);
+    // A clock set back is no reason to wait longer.
+    if (since < 0)
+        return true;
+    if (!checked)
+        return since >= 10 * 60;
+    return since >= (asleep ? 1 : qMax(1, hours)) * 3600;
+}
+
 int countLines(const QString &output)
 {
     int count = 0;

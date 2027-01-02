@@ -82,7 +82,10 @@ void Engine::start(const QString &engine, const QString &model, const QString &l
         const bool expected = !m_up && !m_starting;
         m_up = false;
         if (!expected)
-            fail(QStringLiteral("The model stopped (%1): %2").arg(code).arg(QString::fromUtf8(m_output.right(600))));
+            // What the model's program last said can hold the question, so it
+            // is told to whoever asked and kept out of the log.
+            fail(QStringLiteral("The model stopped (%1): %2").arg(code).arg(QString::fromUtf8(m_output.right(600))),
+                 QStringLiteral("The model stopped (%1)").arg(code));
     });
     FenceRoom room;
     room.readable = {QFileInfo(model).absoluteFilePath(), QFileInfo(engine).absolutePath()};
@@ -145,11 +148,11 @@ void Engine::stop()
     }
 }
 
-void Engine::fail(const QString &why)
+void Engine::fail(const QString &why, const QString &logged)
 {
     stop();
     m_problem = why;
-    qWarning().noquote() << QStringLiteral("split-rock-ask: ") + why;
+    qWarning().noquote() << QStringLiteral("split-rock-ask: ") + (logged.isEmpty() ? why : logged);
     Q_EMIT down(why);
 }
 

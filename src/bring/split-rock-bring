@@ -1580,11 +1580,74 @@ def stays(person, root):
     if mail:
         say_of("Mail, calendars and contacts in " + ("Outlook" if windows else "the old mail and calendar apps"),
                "Accounts fill up again once added here. Anything kept only on that computer stays there, so export it first.")
+    rules = [] if windows else hand_made(root)
+    if rules:
+        # A change to a service is known by the service's name.
+        names = list(dict.fromkeys(plain(os.path.basename(re.sub(r"\.d/[^/]*$", "", rule) if ".service.d/" in rule else rule),
+                                         "one with an odd name", 60) for rule in rules))
+        places = list(dict.fromkeys("/" + next(p for p in RULE_PLACES if rule.startswith(p + "/")) for rule in rules))
+        say_of("Rules made by hand: " + in_words(names[:3] + ["{} more".format(len(names) - 3)] if len(names) > 4 else names),
+               "A device or a service may need {} here too. Look in {} on the old drive, and copy what you need while it's still there.".format(
+                   "it" if len(rules) == 1 else "them", in_words(places)))
     if not windows and (has(".local/share/libvirt", ".local/share/gnome-boxes", ".local/share/containers") or any(
             os.path.lexists(os.path.join(start, place)) for start in starts(root) for place in ("var/lib/docker", "var/lib/libvirt/images"))):
         say_of("Virtual machines and containers", "They stay where they are.")
     say_of("Programs' own settings", "Each one starts fresh, and asks you to sign in again." if windows else
            "Each one starts fresh, and asks you to sign in again. So does anything else in hidden folders, such as terminal settings and scripts.")
+    return out
+
+
+# Where a person, or something they followed, puts what the whole computer goes
+# by: a keyboard's or a controller's permission, a driver's option, a service.
+RULE_PLACES = {"etc/udev/rules.d": ".rules", "etc/modprobe.d": ".conf", "etc/modules-load.d": ".conf", "etc/sysctl.d": ".conf",
+               "etc/systemd/system": (".service", ".timer", ".path", ".socket", ".mount")}
+# What a system writes there by itself, which no package lists.
+WRITTEN_BY_ITSELF = re.compile(r"\d+-persistent-(net|cd)\.rules|70-snap\..*|snap[-.].*|99-sysctl\.conf|.*\.(pacnew|pacsave|dpkg-\w+|rpm\w+)")
+
+
+def packaged(start):
+    """Every file below /etc that a package put there, as the old system's own
+    lists say: pacman's and dpkg's. Others' can't be read here."""
+    owned = set()
+    pacman, dpkg = inside(start, "var/lib/pacman/local"), inside(start, "var/lib/dpkg/info")
+    lists = [os.path.join(pacman, name, "files") for name in folders(pacman)] if pacman else []
+    lists += [os.path.join(dpkg, f) for f in files_in(dpkg) if f.endswith(".list")] if dpkg else []
+    # A whole system's come to some tens of MB. A drive made to hold this up
+    # has the rest of its lists left unread.
+    room = 256 * 1024 * 1024
+    for file in lists[:20000]:
+        words = read_text(file)
+        room -= len(words)
+        if room < 0:
+            break
+        owned.update(line.lstrip("/") for line in words.splitlines() if line.lstrip("/").startswith("etc/"))
+    return owned
+
+
+def hand_made(root):
+    """The rules for the whole computer that no package put there, which say
+    something, and which this computer doesn't have the same."""
+    out = []
+    for start in starts(root):
+        owned = None
+        for place, ends in RULE_PLACES.items():
+            folder = inside(start, place)
+            if not folder:
+                continue
+            found = [(place + "/" + f, os.path.join(folder, f)) for f in sorted(files_in(folder)) if f.endswith(ends)]
+            if place == "etc/systemd/system":
+                # A service changed by hand has its changes in a folder beside it.
+                found += [("{}/{}/{}".format(place, d, f), os.path.join(folder, d, f)) for d in folders(folder) if d.endswith(".service.d")
+                          for f in sorted(files_in(os.path.join(folder, d))) if f.endswith(".conf")]
+            for name, file in found[:200]:
+                if WRITTEN_BY_ITSELF.fullmatch(os.path.basename(name)) or name in out:
+                    continue
+                words = read_text(file, 1024 * 1024)
+                if not any(line.strip() and line.strip()[0] not in "#;" for line in words.splitlines()) or words == read_text("/" + name):
+                    continue
+                owned = packaged(start) if owned is None else owned
+                if name not in owned:
+                    out.append(name)
     return out
 
 

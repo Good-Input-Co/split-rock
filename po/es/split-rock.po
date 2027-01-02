@@ -3015,6 +3015,14 @@ msgid "You're running restore point %1"
 msgstr "Estás en el punto de restauración %1"
 
 #: qml/RestoreCard.qml
+msgid "Keeping restore point %1"
+msgstr "Conservando el punto de restauración %1"
+
+#: qml/RestoreCard.qml
+msgid "Restore point %1 is kept"
+msgstr "El punto de restauración %1 se conserva"
+
+#: qml/RestoreCard.qml
 msgid "Clear %1 older restore points?"
 msgstr "¿Eliminar los %1 puntos de restauración más antiguos?"
 
@@ -3063,8 +3071,20 @@ msgid "Your own files stay as they are now."
 msgstr "Tus propios archivos se quedan como están ahora."
 
 #: qml/RestoreCard.qml
+msgid "Restarting normally comes back to how it was."
+msgstr "Al reiniciar normalmente vuelves a como estaba."
+
+#: qml/RestoreCard.qml
 msgid "Nothing is kept yet. Restarting normally comes back to how it was."
 msgstr "Todavía no se conserva nada. Al reiniciar normalmente vuelves a como estaba."
+
+#: qml/RestoreCard.qml
+msgid "It asks for your password, then takes a minute or so. Leave the computer on."
+msgstr "Pide tu contraseña y luego tarda un minuto más o menos. Deja el ordenador encendido."
+
+#: qml/RestoreCard.qml
+msgid "Restart to finish. The system as it was stays in the list as a restore point, in case you want it back."
+msgstr "Reinicia para terminar. El sistema como estaba sigue en la lista como punto de restauración, por si lo quieres de vuelta."
 
 #: qml/RestoreCard.qml
 msgid "The newest %1 stay, so you can still go back to before the last change."
@@ -3152,8 +3172,12 @@ msgid "%1 can put one back."
 msgstr "%1 puede recuperar uno."
 
 #: qml/RestoreCard.qml
-msgid "If everything is right, press Keep this. A window opens and asks before it puts this one back, with the kernel that goes with it."
-msgstr "Si todo está bien, pulsa Conservar este. Se abre una ventana que pregunta antes de recuperarlo, con el kernel que le corresponde."
+msgid "If everything is right, press Keep this. It asks for your password, puts this one back for good, and then the computer restarts when you say so."
+msgstr "Si todo está bien, pulsa Conservar este. Pide tu contraseña, lo deja puesto para siempre y luego el ordenador se reinicia cuando tú digas."
+
+#: qml/RestoreCard.qml
+msgid "Limine's restore tool opens in a window of its own and asks a few questions."
+msgstr "La herramienta de restauración de Limine se abre en su propia ventana y hace unas preguntas."
 
 #: qml/RestoreCard.qml
 msgid "If everything is right, keep it with %1, the computer's own tool for it."
@@ -6206,6 +6230,11 @@ msgstr "Antes de un cambio: %1"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Before going back to number %1"
+msgstr "Antes de volver al número %1"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "Before installing a community app"
 msgstr "Antes de instalar una app de la comunidad"
 
@@ -6318,6 +6347,51 @@ msgstr "El punto de restauración %1 está eliminado."
 msgctxt "said by a Helper"
 msgid "%1 older restore points are deleted."
 msgstr "Se eliminaron los %1 puntos de restauración más antiguos."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Kept restore point %1"
+msgstr "Punto de restauración %1 conservado"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Restore point %1 wasn't kept"
+msgstr "El punto de restauración %1 no se conservó"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Something along the way didn't work. What it said is in What changed."
+msgstr "Algo no funcionó por el camino. Lo que dijo está en Qué ha cambiado."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing changed, because the password box was closed."
+msgstr "No cambió nada, porque se cerró la ventana de la contraseña."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing changed: the start-up partition is too full to keep this one."
+msgstr "No cambió nada: la partición de arranque está demasiado llena para conservar este."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing changed: some of this one's start-up files are missing or damaged."
+msgstr "No cambió nada: faltan algunos archivos de arranque de este, o están dañados."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Nothing changed: this computer puts restore points back another way. Limine's restore tool can do it."
+msgstr "No cambió nada: este ordenador recupera los puntos de restauración de otra forma. La herramienta de Limine puede hacerlo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "It couldn't be kept, and nothing changed."
+msgstr "No se pudo conservar, y no cambió nada."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Keeping it didn't finish. Limine's restore tool can try again, and says what is wrong."
+msgstr "No se terminó de conservar. La herramienta de Limine puede intentarlo de nuevo y dice qué falla."
 
 #: src/app/said.txt
 msgctxt "a word in what a Helper says"
@@ -7641,6 +7715,11 @@ msgstr "%1 (%2) abrió %3, que solo debería leer el programa al que pertenece. 
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "It runs from a folder of yours, not from the system, so if you allow it, it may read only your own files, and only while no one else can change it."
+msgstr "Se ejecuta desde una carpeta tuya, no desde el sistema. Si lo permites, solo puede leer tus propios archivos, y solo mientras nadie más pueda modificarlo."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "ClamAV isn't installed."
 msgstr "ClamAV no está instalado."
 
@@ -7748,6 +7827,16 @@ msgstr "Se envió un informe de Comprobar este PC"
 msgctxt "said by a Helper"
 msgid "Took back a Check this PC report"
 msgstr "Se retiró un informe de Comprobar este PC"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Keep a restore point"
+msgstr "Conservar un punto de restauración"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "Keep restore point %1"
+msgstr "Conservar el punto de restauración %1"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -8486,8 +8575,8 @@ msgstr "Cuántas esperan, para el ordenador y tus apps."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
-msgid "Every 6 hours"
-msgstr "Cada 6 horas"
+msgid "Every 3 hours"
+msgstr "Cada 3 horas"
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -10056,6 +10145,26 @@ msgstr "La unidad de este ordenador no pudo guardar lo que llegaba: %1. Comprué
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
+msgid "Rules made by hand: %1"
+msgstr "Reglas hechas a mano: %1"
+
+#: src/app/said.txt
+msgctxt "a word in what a Helper says"
+msgid "one with an odd name"
+msgstr "una con un nombre raro"
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A device or a service may need it here too. Look in %1 on the old drive, and copy what you need while it's still there."
+msgstr "Puede que un dispositivo o servicio la necesite aquí también. Mira en %1 en la unidad antigua y copia lo que necesites mientras siga ahí."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
+msgid "A device or a service may need them here too. Look in %1 on the old drive, and copy what you need while it's still there."
+msgstr "Puede que un dispositivo o servicio las necesite aquí también. Mira en %1 en la unidad antigua y copia lo que necesites mientras siga ahí."
+
+#: src/app/said.txt
+msgctxt "said by a Helper"
 msgid "What came back went to the Trash, as one folder. %1 stayed, since you've changed it here."
 msgstr "Lo recuperado se fue a la papelera, como una sola carpeta. Se queda aquí, porque lo has cambiado: %1."
 
@@ -11193,61 +11302,6 @@ msgstr "Los archivos de Word se abren y se guardan aquí. Los diseños complicad
 msgctxt "said by a Helper"
 msgid "Zoom makes a Linux app. Screen sharing works but is the part most likely to misbehave."
 msgstr "Zoom hace una app para Linux. Compartir la pantalla funciona, pero es lo que más puede fallar."
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "d MMMM"
-msgstr "d 'de' MMMM"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "d MMMM yyyy"
-msgstr "d 'de' MMMM 'de' yyyy"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "d MMM"
-msgstr "d MMM"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "dddd, d MMMM"
-msgstr "dddd, d 'de' MMMM"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "%1%"
-msgstr "%1 %"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "%1 TB"
-msgstr "%1 TB"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "%1 GB"
-msgstr "%1 GB"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "%1 MB"
-msgstr "%1 MB"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "%1 KB"
-msgstr "%1 KB"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "and"
-msgstr "y"
-
-#: src/app/said.txt
-msgctxt "how a date, a time or a size is written"
-msgid "%1."
-msgstr "%1."
 
 #: src/app/said.txt
 msgctxt "said by a Helper"
@@ -13078,3 +13132,58 @@ msgstr "Ha vuelto a como estaba."
 msgctxt "said by a Helper"
 msgid "It couldn't be put back."
 msgstr "No se ha podido volver atrás."
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "d MMMM"
+msgstr "d 'de' MMMM"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "d MMMM yyyy"
+msgstr "d 'de' MMMM 'de' yyyy"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "d MMM"
+msgstr "d MMM"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "dddd, d MMMM"
+msgstr "dddd, d 'de' MMMM"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1%"
+msgstr "%1 %"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1 TB"
+msgstr "%1 TB"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1 GB"
+msgstr "%1 GB"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1 MB"
+msgstr "%1 MB"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1 KB"
+msgstr "%1 KB"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "and"
+msgstr "y"
+
+#: src/app/said.txt
+msgctxt "how a date, a time or a size is written"
+msgid "%1."
+msgstr "%1."

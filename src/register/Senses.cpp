@@ -14,6 +14,8 @@
 #include <QSet>
 #include <QRegularExpression>
 
+#include <sys/stat.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 namespace splitrock::reg {
@@ -571,6 +573,61 @@ bool onlySetsVariables(const QByteArray &script)
         return false;
     }
     return ifs == 0 && loops.isEmpty();
+}
+
+namespace {
+// The path is the file itself, with no link on the way.
+bool plainFile(const QString &path, struct stat *st)
+{
+    if (QDir::cleanPath(path) != path || QFileInfo(path).canonicalFilePath() != path)
+        return false;
+    return ::lstat(QFile::encodeName(path).constData(), st) == 0 && S_ISREG(st->st_mode);
+}
+}
+
+bool onlyItsOwnerWrites(const QString &program, uint uid)
+{
+    // An access list can let others write past the mode bits: none at all.
+    const auto listed = [](const QString &path) {
+        return ::lgetxattr(QFile::encodeName(path).constData(), "system.posix_acl_access", nullptr, 0) >= 0;
+    };
+    // A second name for the program is fine: it is the same file, with the same
+    // owner and mode, and Output's installer gives its engine two.
+    struct stat st {};
+    if (!plainFile(program, &st) || st.st_uid != uid || (st.st_mode & (S_IWGRP | S_IWOTH)) || listed(program))
+        return false;
+    // And every folder on the way, which could otherwise swap it.
+    for (QString folder = QFileInfo(program).path();; folder = QFileInfo(folder).path()) {
+        struct stat fs {};
+        if (::lstat(QFile::encodeName(folder).constData(), &fs) != 0 || !S_ISDIR(fs.st_mode)
+            || (fs.st_uid != uid && fs.st_uid != 0) || (fs.st_mode & (S_IWGRP | S_IWOTH)) || listed(folder))
+            return false;
+        if (folder == QLatin1String("/"))
+            return true;
+    }
+}
+
+bool ownKitRead(const QString &exe, const QString &path, const QString &inode)
+{
+    // Output Browser runs its own Firefox from its folder in the person's
+    // home and keeps its profile beside it, so its engine opening that
+    // profile is the browser reading its own sign-ins. Only that engine, in
+    // Output's own folder, reading a file that is itself in that folder (no
+    // link, no second name), all the person's, and no one else can change
+    // the engine or the folders it sits in.
+    static const QRegularExpression kit(QStringLiteral(R"(^(/.+/\.local/share/output-browser-gecko)/)"));
+    const auto m = kit.match(path);
+    if (!m.hasMatch())
+        return false;
+    const QString folder = m.captured(1);
+    if (exe != folder + QStringLiteral("/firefox/output-browser-gecko"))
+        return false;
+    // And it is still the file the kernel saw opened, not one put in its
+    // place since, and has no second name, which could be another browser's.
+    struct stat fs {};
+    if (inode.isEmpty() || !plainFile(path, &fs) || fs.st_nlink != 1 || QString::number(quint64(fs.st_ino)) != inode)
+        return false;
+    return onlyItsOwnerWrites(exe, fs.st_uid);
 }
 
 bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed)
