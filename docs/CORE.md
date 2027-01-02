@@ -97,7 +97,10 @@ island follows at two fifths of it. The Health check's Space row goes by the sam
 
 Core looks for updates:
 
-- two minutes after it starts, and every 6 hours after that
+- 30 seconds after it starts, and every 3 hours after that by the clock
+- within 5 minutes of the computer waking, if the last look is over an hour old
+- 10 minutes after a look that failed, such as with no network
+- when the Check for updates Helper has looked, or an update there ended (`UpdatesLooked`)
 - two minutes after pacman's log or a Flatpak installation stops changing, so it
   sees a finished update right away
 
@@ -113,7 +116,7 @@ shows. Update always waits for that new list before it installs anything.
 
 | Level | When | Where it shows |
 | --- | --- | --- |
-| Quiet | Nothing waiting, or updates waiting under 7 days after the last full update | Search only, when asked |
+| Quiet | Nothing waiting, or updates waiting under 7 days after the last full update | Search, when asked. A desktop that shows Core's eyes marks any `waiting` there from the first look that finds them |
 | Ticker | Updates waiting, 7 days or more since the last full update | "Updates · 12 waiting", "Last updated 9 days ago". Tapping it opens Check for updates |
 | Island | Updates waiting, 21 days or more since the last full update | Search's island. Tapping it opens Check for updates |
 
@@ -595,6 +598,7 @@ A **fact** is what Core knows now about one topic.
 | `TurnOff(s entry) → b` | The person tapped "Turn it off" beside an item with that `entry`: Health check opens, looks again, and turns off that one and no other. False for one the last look didn't find |
 | `ReadHealth()` | The person opened what Core sees: a look at the health older than 15 minutes is taken again, and is read as it comes, so it is never said |
 | `HealthLooked(s facts)` | The Health check looked and the person is reading it: its lines, as `--health-facts` prints them |
+| `UpdatesLooked()` | Check for updates looked, or an update ended: Core looks too |
 | `History() → aa{sv}` | What changed in the last two weeks, newest first (The history, below) |
 | `HistoryChanged()` | What `History` returns changed. Ask for it again |
 | `OpenChange(s id) → b` | Opens What changed at that change, where the person decides. False for one not in the list |

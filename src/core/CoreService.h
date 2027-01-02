@@ -56,6 +56,8 @@ public Q_SLOTS:
     // The Health check looked, and the person is reading what it found: its
     // lines, as --health-facts prints them.
     Q_SCRIPTABLE void HealthLooked(const QString &facts);
+    // Check for updates looked, or an update ended: Core looks as well.
+    Q_SCRIPTABLE void UpdatesLooked();
 
     // Saved layouts (docs/CORE.md § Layouts). CurrentLayout and OpenLayout
     // answer once Cards has.

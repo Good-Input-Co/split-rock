@@ -1134,6 +1134,8 @@ void SystemUpdate::refresh()
     m_refreshing = true;
     run(asPerson(m_lookScript), 90000, [this](int, const QString &output) { settle(readLook(output), [this](Plan now) {
         m_refreshing = false;
+        if (!now.unfetched)
+            Q_EMIT looked();
         if (stage() == QLatin1String("rechecking") && m_recheckRead) {
             const QStringList read = *m_recheckRead;
             m_recheckRead.reset();
@@ -1179,6 +1181,8 @@ void SystemUpdate::look()
         setStage(stageFor(m_plan));
         setWaiting(m_plan);
         Q_EMIT changed();
+        if (!m_plan.unfetched)
+            Q_EMIT looked();
     }); });
 }
 

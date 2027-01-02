@@ -976,6 +976,33 @@ private Q_SLOTS:
         QCOMPARE(judge(look, QDateTime(), UpdatesLimits{21, 45}).level, Level::Quiet);
     }
 
+    void updatesAreLookedForByTheClock()
+    {
+        QVERIFY(updatesDue(QDateTime(), false, false, Start, 3));
+        // An answer stands three hours, or one where the computer slept.
+        QVERIFY(!updatesDue(Start, true, false, Start.addSecs(3 * 3600 - 1), 3));
+        QVERIFY(updatesDue(Start, true, false, Start.addSecs(3 * 3600), 3));
+        QVERIFY(!updatesDue(Start, true, true, Start.addSecs(3599), 3));
+        QVERIFY(updatesDue(Start, true, true, Start.addSecs(3600), 3));
+        // No network: again in ten minutes.
+        QVERIFY(!updatesDue(Start, false, true, Start.addSecs(599), 3));
+        QVERIFY(updatesDue(Start, false, false, Start.addSecs(600), 3));
+        // A clock set back.
+        QVERIFY(updatesDue(Start, true, false, Start.addSecs(-60), 3));
+    }
+
+    void theHelpersLookIsCoresToo()
+    {
+        Desk d;
+        QSignalSpy wanted(d.core.get(), &Core::updatesWanted);
+        d.core->updatesLooked();
+        QCOMPARE(wanted.size(), 1);
+        // And one update waiting is told at once, however fresh the last one.
+        d.updates(1, 0);
+        QCOMPARE(d.fact(QStringLiteral("updates")).value(QStringLiteral("waiting")).toInt(), 1);
+        QVERIFY(d.ticker.isEmpty());
+    }
+
     void theCheckersAreReadPlainly()
     {
         QCOMPARE(countLines(QStringLiteral("linux 6.17.1-1 -> 6.17.2-1\nmesa 25.2.4-1 -> 25.2.5-1\n\n")), 2);

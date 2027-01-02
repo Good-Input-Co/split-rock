@@ -615,6 +615,17 @@ int main(int argc, char **argv)
         say.setArguments({facts});
         QDBusConnection::sessionBus().send(say);
     });
+    // And when Check for updates looked or an update ended, Core looks too, so
+    // its eyes never say less, or more, than the Helper just did.
+    const auto updatesLooked = [] {
+        QDBusMessage say = QDBusMessage::createMethodCall(
+            QStringLiteral("io.github.carlsonjm.splitrock.Core"), QStringLiteral("/Core"),
+            QStringLiteral("io.github.carlsonjm.SplitRock.Core"), QStringLiteral("UpdatesLooked"));
+        say.setAutoStartService(false);
+        QDBusConnection::sessionBus().send(say);
+    };
+    QObject::connect(helpers.systemUpdate(), &splitrock::SystemUpdate::looked, &app, updatesLooked);
+    QObject::connect(helpers.systemUpdate(), &splitrock::SystemUpdate::finished, &app, updatesLooked);
     QObject::connect(&chat, &splitrock::codex::Chat::phaseChanged, &app, tellCore);
     QObject::connect(&chat, &splitrock::codex::Chat::readChanged, &app, tellCore);
     QObject::connect(&chat, &splitrock::codex::Chat::openPage, &app,
