@@ -39,9 +39,10 @@
 #                                           restore tool; only that one, and once
 #   start-service UNIT                      start a system service that stopped
 #                                           working, and only one that did
-#   clear-lock                              remove pacman's lock when the update
+#   clear-lock [NAME SNAP]                  remove pacman's lock when the update
 #                                           that made it was cut off, and never
-#                                           while anything installs
+#                                           while anything installs; with a
+#                                           name, then finish that update
 #   flatpak-back APP COMMIT                 take a system Flathub app back to
 #                                           the commit it had before
 #   appstore NAME SNAP                      add the app store: Discover and
@@ -647,6 +648,78 @@ transaction() {
     return $status
 }
 
+# What a cut-off update had put in by then, kept until it has gone in again:
+# pacman runs its last steps, such as making the files the computer starts
+# from, only for what the run that reaches them put in, so the next update
+# would pass over them. The first line says whether the whole system was being
+# updated, the second what it left waiting, and the rest are the packages.
+unfinished=$state/cut-off-update
+
+# Writes that down from the lock the update left, before it goes. Each package
+# says when it was put in, and the lock is as old as the run that held it.
+note_cut_off() {
+    since=$(stat -c %Y -- "$dblock") || return 0
+    names=$(find "${dblock%/*}/local" -mindepth 2 -maxdepth 2 -name desc -exec awk -v since="$since" '
+        FNR == 1 { part = name = "" }
+        /^%.*%$/ { part = $0; next }
+        part == "%NAME%" { name = $0; part = "" }
+        part == "%INSTALLDATE%" { if ($0 + 0 >= since + 0 && name != "") print name; part = "" }' {} +)
+    [ -n "$names" ] || return 0
+    how=part ignored=
+    began=$(grep -a 'starting full system upgrade' "$logs/pacman.log" 2>/dev/null | tail -n 1 | sed -n 's/^\[\([^]]*\)\].*/\1/p')
+    if [ -n "$began" ] && began=$(date -d "$began" +%s 2>/dev/null) && [ "$began" -ge "$since" ]; then
+        how=whole
+        ignored=$(grep -a "\[PACMAN\] Running '" "$logs/pacman.log" | tail -n 1 | sed -n "s/.* --ignore \([^ ']*\).*/\1/p")
+    fi
+    if [ -s "$unfinished" ]; then
+        # The run that was to finish another was cut off too.
+        [ "$(sed -n 1p "$unfinished")" = whole ] && how=whole
+        [ -n "$ignored" ] || ignored=$(sed -n 2p "$unfinished")
+        names=$(printf '%s\n' "$names"; sed 1,2d "$unfinished")
+    fi
+    (
+        umask 022
+        mkdir -p "$state" && { printf '%s\n%s\n' "$how" "$ignored"; printf '%s\n' "$names" | sort -u; } > "$unfinished.part" \
+            && sync "$unfinished.part" && mv -f -- "$unfinished.part" "$unfinished"
+    ) || refuse "what the update had done couldn't be written down"
+}
+
+# What of that can go in again: still installed, and in the package lists.
+# One built on this computer can't.
+to_finish() {
+    [ -s "$unfinished" ] || return 0
+    sed 1,2d "$unfinished" | while IFS= read -r p; do is_package "$p" && printf '%s\n' "$p"; done > "$unfinished.names" || return 0
+    pacman -Qq 2>/dev/null | grep -Fx -f "$unfinished.names" > "$unfinished.here"
+    pacman -Slq 2>/dev/null | grep -Fx -f "$unfinished.here" | sort -u
+    rm -f -- "$unfinished.names" "$unfinished.here"
+}
+
+# Finishes what was cut off, from the package lists it had: what it had put in
+# goes in again, with the rest of the update, so every last step is taken.
+finish_cut_off() {
+    names=$(to_finish)
+    if [ -z "$names" ]; then
+        rm -f -- "$unfinished"
+        return 0
+    fi
+    ignored=
+    for p in $(sed -n 2p "$unfinished" | tr ',' ' '); do
+        is_package "$p" && ignored="${ignored:+$ignored,}$p"
+    done
+    if [ "$(sed -n 1p "$unfinished")" = whole ]; then
+        set -- "$1" "$2" pacman -Su ${ignored:+--ignore "$ignored"}
+    else
+        set -- "$1" "$2" pacman -S
+    fi
+    name=$1 snap=$2
+    shift 2
+    echo "split-rock-finishing"
+    # shellcheck disable=SC2086 # package names, each checked, one word each
+    transaction "$name: Finish the update" "$snap" "$logs/split-rock-update.log" \
+        "$@" --noconfirm --noprogressbar --color never -- $names || return
+    rm -f -- "$unfinished"
+}
+
 # The change ended though the restore point after it couldn't be taken, as on
 # a full drive: the one before says so, so What changed never reads it as cut
 # off.
@@ -1203,7 +1276,18 @@ job=${1-}
 case $job in
 update)
     [ $# -eq 2 ] && is_name "$1" && is_snap "$2" || refuse "update takes a name and 0 or 1"
-    transaction "$1: Update" "$2" "$logs/split-rock-update.log" pacman -Syu --noconfirm --noprogressbar --color never
+    if [ ! -s "$unfinished" ]; then
+        transaction "$1: Update" "$2" "$logs/split-rock-update.log" pacman -Syu --noconfirm --noprogressbar --color never
+        exit
+    fi
+    # What a cut-off update had put in goes in again with this one, so every
+    # last step is taken: each part the lists just fetched still have.
+    transaction "$1: Update" "$2" "$logs/split-rock-update.log" sh -c '
+        pacman -Sy --noconfirm --noprogressbar --color never || exit 1
+        again=
+        [ -z "$1" ] || again=$(pacman -Slq | grep -xF -e "$1" | sort -u)
+        exec pacman -Su --noconfirm --noprogressbar --color never ${again:+-- $again}
+    ' sh "$(to_finish)" && rm -f -- "$unfinished"
     ;;
 
 update-rest)
@@ -1218,19 +1302,23 @@ update-rest)
     # The lists are fetched, then pacman says what the update would install
     # without the held packages; only when none of them is among it does the
     # update run, so pacman is never asked whether to bring one after all.
+    # What a cut-off update had put in goes in again with it, but for what is
+    # held back.
+    again=$(to_finish | grep -vxF -e "$(printf '%s\n' "$@")")
     transaction "$name: Update" "$snap" "$logs/split-rock-update.log" sh -c '
-        held=$1
-        shift
+        held=$1 cut=$2 again=
+        shift 2
         pacman -Sy --noconfirm --noprogressbar --color never || exit 1
-        plan=$(pacman -Sup --ignore "$held" --noconfirm --color never --print-format "%n") || exit 1
+        [ -z "$cut" ] || again=$(pacman -Slq | grep -xF -e "$cut" | sort -u)
+        plan=$(pacman -Sup --ignore "$held" --noconfirm --color never --print-format "%n" ${again:+-- $again}) || exit 1
         for p in "$@"; do
             if printf "%s\n" "$plan" | grep -qx -- "$p"; then
                 echo "split-rock-admin: held: $p would be updated too, so nothing was changed"
                 exit 3
             fi
         done
-        exec pacman -Su --ignore "$held" --noconfirm --noprogressbar --color never
-    ' sh "$held" "$@"
+        exec pacman -Su --ignore "$held" --noconfirm --noprogressbar --color never ${again:+-- $again}
+    ' sh "$held" "$again" "$@" && rm -f -- "$unfinished"
     ;;
 
 install|remove)
@@ -1454,9 +1542,12 @@ start-service)
     ;;
 
 clear-lock)
-    [ $# -eq 0 ] || refuse "clear-lock takes nothing"
+    [ $# -eq 0 ] || { [ $# -eq 2 ] && is_name "$1" && is_snap "$2"; } || refuse "clear-lock takes nothing, or a name and 0 or 1"
     not_inside
-    [ -e "$dblock" ] || exit 0
+    if [ ! -e "$dblock" ]; then
+        [ $# -eq 0 ] || finish_cut_off "$@"
+        exit
+    fi
     [ -f "$dblock" ] && [ ! -L "$dblock" ] || refuse "the lock isn't a file"
     # pacman keeps its lock open for as long as it works; one that is open,
     # or a package manager at work, means nothing was cut off.
@@ -1464,9 +1555,11 @@ clear-lock)
     [ "$(stat -c %Y -- "$dblock")" -lt "$(awk '/^btime/ {print $2}' /proc/stat)" ] || managers="$managers|pamac-daemon|packagekitd"
     pgrep -x "$managers" >/dev/null 2>&1 && refuse "something is installing"
     [ -z "$(find /proc/[0-9]*/fd -lname "$dblock" -print -quit 2>/dev/null)" ] || refuse "something is installing"
+    note_cut_off
     rm -f -- "$dblock" || exit 1
     echo "The lock an update left behind is cleared."
-    exit 0
+    [ $# -eq 0 ] || finish_cut_off "$@"
+    exit
     ;;
 
 flatpak-back)

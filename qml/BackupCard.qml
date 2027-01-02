@@ -108,7 +108,7 @@ HelperPage {
         case "pick": return "From " + job.dateWords + ". Nothing you have here is replaced."
         case "bringing": return "They're checked here before any of them takes its place."
         case "back": return job.missing.length > 0 ? "Some of them couldn't be read from the drive. The rest are in place."
-                          : job.shut.length > 0 ? "A folder here can't be written to, so some stayed in the backup. The rest are in place."
+                          : job.shut.length > 0 ? (job.shut.length === 1 ? "A folder" : "Some folders") + " here can't be written to, so some stayed in the backup. The rest are in place."
                           : job.newComputer ? "Where they were on your old computer." : "Where they were. Nothing was replaced."
         case "failed": return job.why
         case "changing":

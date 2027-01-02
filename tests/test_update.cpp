@@ -205,6 +205,25 @@ private Q_SLOTS:
         QVERIFY(update.cutOffNote().isEmpty());
         QCOMPARE(written.size(), 2);
 
+        // The lock went, and the rest of it stopped: said once it has looked.
+        QVERIFY(leave());
+        update.check();
+        QTRY_COMPARE(update.stage(), QStringLiteral("cutoff"));
+        update.setLookScript(QStringLiteral("printf '@@ system\\n@@ unfinished\\nyes\\n@@ community\\n@@ apps\\n@@ news\\n@@ end\\n'"));
+        update.setAdmin({QStringLiteral("/bin/sh"), QStringLiteral("-c"),
+                         QStringLiteral("[ \"$1 $3\" = 'clear-lock 1' ] && echo 'The lock an update left behind is cleared.'; exit 1"),
+                         QStringLiteral("admin")});
+        update.clearCutOff();
+        QTRY_COMPARE(update.stage(), QStringLiteral("cutoff"));
+        QVERIFY(update.cutOffNote().contains(QStringLiteral("put it right once more")));
+        QVERIFY(QFile::remove(lock));
+
+        // With more updates waiting, the next one finishes it, and says so.
+        const SystemUpdate::Plan next = SystemUpdate::readLook(
+            QStringLiteral("@@ system\nkcalc 1-1 -> 2-1\n@@ snapshots\nyes\n@@ unfinished\nyes\n@@ community\n@@ apps\n@@ news\n@@ end\n"), Now);
+        QVERIFY(!next.cutOff && next.blockers.isEmpty());
+        QVERIFY(next.warnings.join(QLatin1Char(' ')).contains(QStringLiteral("before its last steps")));
+
         // A package left half changed: pacman won't touch it again, so the
         // lock alone isn't offered as the way to finish.
         const SystemUpdate::Plan half = SystemUpdate::readLook(
@@ -232,7 +251,7 @@ private Q_SLOTS:
         // Made by hand, with no list of files: whole all the same.
         QVERIFY(file(QStringLiteral("local/gimp-3-1/desc")));
         QVERIFY(file(QStringLiteral("local/vlc-3-1/desc")) && file(QStringLiteral("local/vlc-3-1/mtree")));
-        QString lines = SystemUpdate::fullLook().section(QStringLiteral("echo \"@@ halfway\""), 1).section(QStringLiteral("echo \"@@ shuffle\""), 0, 0);
+        QString lines = SystemUpdate::fullLook().section(QStringLiteral("echo \"@@ halfway\""), 1).section(QStringLiteral("echo \"@@ unfinished\""), 0, 0);
         lines.replace(QStringLiteral("/var/lib/pacman/local"), dir.filePath(QStringLiteral("local")));
         lines.replace(QStringLiteral("/var/lib/inputos/cut-off-update"), dir.filePath(QStringLiteral("note")));
         const auto halfway = [&lines] {

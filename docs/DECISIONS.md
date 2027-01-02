@@ -210,7 +210,7 @@ Nothing is called up to date unless the package lists were fetched.
 - on battery under half
 - under 2 GB free
 - while something else installs. A lock left by an update that was cut off is told
-  apart from one in use, and the card points to Health check
+  apart from one in use, and the card offers Put it right
 - in a restore point started from the startup menu, until it's kept. A change would
   reach the real `/boot` while the rest is gone at the next start
 
@@ -227,6 +227,18 @@ Nothing is called up to date unless the package lists were fetched.
 - Flatpak apps update after it, as the person.
 - It then says what is left to do: a restart, new versions of settings files, or
   services that failed.
+
+**Put it right, after an update was cut off,** clears the lock, then finishes that
+update. pacman takes its last steps, such as making the files the computer starts
+from, only for what the run that reaches them installed. So what the cut-off update
+had installed goes in again:
+
+- Each package's own record says when it was installed. Every one since the lock was
+  made is written down before the lock goes, in `/var/lib/split-rock/cut-off-update`.
+- It uses the package lists that update had, and leaves waiting what it left waiting.
+- If it stops too, the next update takes those packages along. The card says not to
+  restart before then.
+- A package from outside the lists, such as one built on the computer, is left out.
 
 **Community (AUR) packages** are never part of it, because anyone can write their
 recipes. The card says how many have updates and leaves them to the person.
