@@ -45,7 +45,7 @@ const QList<Job> &jobs()
         admin("restore-repair", "Repair restore points"),
         admin("restore-keep", "Keep a restore point"),
         admin("start-service", "Start a service that stopped working"),
-        admin("clear-lock", "Clear the lock a cut-off update left"),
+        admin("clear-lock", "Put right an update that was cut off"),
         admin("flatpak-back", "Take an app back to its version before"),
         admin("appstore", "Add the app store"),
         // The repairs of everyday faults (docs/REPAIRS.md).

@@ -636,6 +636,105 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(lock));
     }
 
+    // pacman takes its last steps only for what the run that reaches them put
+    // in, so what a cut-off update had put in goes in again.
+    void aCutOffUpdateIsFinished()
+    {
+        QTemporaryDir dir;
+        const QString lock = dir.filePath(QStringLiteral("db.lck"));
+        const QString note = dir.filePath(QStringLiteral("state/cut-off-update"));
+        const QString ran = dir.filePath(QStringLiteral("ran"));
+        const auto job = [&dir, &lock](const QStringList &arguments) {
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_DBLOCK"), lock);
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_STATE"), dir.filePath(QStringLiteral("state")));
+            env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_LOGS"), dir.path());
+            p.setProcessEnvironment(env);
+            p.start(adminInSource().first(), arguments);
+            p.closeWriteChannel();
+            return p.waitForFinished(20000) ? p.exitCode() : -1;
+        };
+        const auto asked = [&ran] {
+            QFile file(ran);
+            const QString said = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+            file.close();
+            file.remove();
+            return said.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        };
+        StandIns standIns;
+        QVERIFY(standIns.add(QStringLiteral("pgrep"), QStringLiteral("exit 1\n")));
+        // mine was built here, so no list has it; gone is in the lists no more.
+        const auto pacman = [&](int changes) {
+            return standIns.add(QStringLiteral("pacman"),
+                                QStringLiteral("case \"$1\" in\n-Qq) printf 'linux\\nmine\\nqt6-base\\nold\\n' ;;\n"
+                                               "-Slq) printf 'linux\\nold\\nqt6-base\\nkcalc\\n' ;;\n-Sup) echo kcalc ;;\n"
+                                               "*) echo \"$*\" >> '%1'; [ \"$1\" = -Sy ] || exit %2 ;;\nesac\n").arg(ran).arg(changes));
+        };
+        QVERIFY(pacman(1));
+        const qint64 began = QDateTime::currentSecsSinceEpoch() - 60;
+        const auto cutOff = [&] {
+            QFile file(lock);
+            return write(lock, QString()) && file.open(QIODevice::ReadWrite)
+                && file.setFileTime(QDateTime::fromSecsSinceEpoch(began), QFileDevice::FileModificationTime);
+        };
+        const auto package = [&dir](const QString &name, qint64 when) {
+            return QDir().mkpath(dir.filePath(QStringLiteral("local/%1-1-1").arg(name)))
+                && write(dir.filePath(QStringLiteral("local/%1-1-1/desc").arg(name)),
+                         QStringLiteral("%NAME%\n%1\n\n%VERSION%\n1-1\n\n%INSTALLDATE%\n%2\n\n%SIZE%\n%2\n").arg(name).arg(when));
+        };
+        QVERIFY(package(QStringLiteral("linux"), began + 5) && package(QStringLiteral("mine"), began + 6)
+                // No list has a capital letter, and this one is the last by name.
+                && package(QStringLiteral("zz-Thing"), began + 6)
+                && package(QStringLiteral("qt6-base"), began + 7) && package(QStringLiteral("old"), began - 9000));
+        const QString stamp = QDateTime::fromSecsSinceEpoch(began + 1).toUTC().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss")) + QStringLiteral("+0000");
+        QVERIFY(write(dir.filePath(QStringLiteral("pacman.log")),
+                      QStringLiteral("[%1] [PACMAN] Running 'pacman -Su --ignore kwin,plasma-workspace --noconfirm'\n"
+                                     "[%1] [PACMAN] starting full system upgrade\n").arg(stamp)));
+        const QString name = QStringLiteral("Split Rock");
+        const QStringList putRight{QStringLiteral("clear-lock"), name, QStringLiteral("0")};
+        const QString tail = QStringLiteral(" --noconfirm --noprogressbar --color never -- linux qt6-base");
+
+        // The lock goes and the rest stops: what was put in stays written down.
+        QVERIFY(cutOff());
+        QCOMPARE(job(putRight), 1);
+        QVERIFY(!QFile::exists(lock));
+        QCOMPARE(asked(), QStringList{QStringLiteral("-Su --ignore kwin,plasma-workspace") + tail});
+        QVERIFY(QFile::exists(note));
+
+        // The next update takes it along, without what is held back.
+        QCOMPARE(job({QStringLiteral("update"), name, QStringLiteral("0")}), 1);
+        QCOMPARE(asked().constLast(), QStringLiteral("-Su") + tail);
+        QCOMPARE(job({QStringLiteral("update-rest"), name, QStringLiteral("0"), QStringLiteral("qt6-base")}), 1);
+        QCOMPARE(asked().constLast(), QStringLiteral("-Su --ignore qt6-base --noconfirm --noprogressbar --color never -- linux"));
+        QVERIFY(QFile::exists(note));
+
+        // Put right once more, with no lock left to clear.
+        QVERIFY(pacman(0));
+        QCOMPARE(job(putRight), 0);
+        QCOMPARE(asked(), QStringList{QStringLiteral("-Su --ignore kwin,plasma-workspace") + tail});
+        QVERIFY(!QFile::exists(note));
+        // Nothing is left to finish, and an update is the plain one again.
+        QCOMPARE(job(putRight), 0);
+        QVERIFY(asked().isEmpty());
+        QCOMPARE(job({QStringLiteral("update"), name, QStringLiteral("0")}), 0);
+        QCOMPARE(asked(), QStringList{QStringLiteral("-Syu --noconfirm --noprogressbar --color never")});
+
+        // Cut off in one install, not a whole update: only that goes in again.
+        QVERIFY(write(dir.filePath(QStringLiteral("pacman.log")), QString()));
+        QVERIFY(cutOff());
+        QCOMPARE(job(putRight), 0);
+        QCOMPARE(asked(), QStringList{QStringLiteral("-S") + tail});
+
+        // Cut off before anything went in: the lock alone.
+        for (const QString &one : {QStringLiteral("linux"), QStringLiteral("mine"), QStringLiteral("qt6-base"), QStringLiteral("zz-Thing")})
+            QVERIFY(package(one, began - 1));
+        QVERIFY(cutOff());
+        QCOMPARE(job(putRight), 0);
+        QVERIFY(!QFile::exists(lock) && asked().isEmpty() && !QFile::exists(note));
+        QVERIFY(!QFile::exists(note + QStringLiteral(".names")));
+    }
+
     // The administrator's jobs take only their checked arguments: anything
     // else is refused before a thing runs.
     void theAdministratorTakesOnlyItsNamedJobs()

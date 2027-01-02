@@ -72,12 +72,12 @@ HelperPage {
         case "changing": return "Changing the password"
         case "ending": return "Stop backing up here?"
         case "stopping": return wipe ? "Deleting the backup" : "Stopping"
-        case "found": return "Your files are here"
+        case "found": return card.several ? "Pick a backup" : job.hasOwn ? "Another backup is here" : "Your files are here"
         case "open": return "Type its password"
         case "opening": return "Opening the backup"
         case "pick": return job.chosenSize !== "" ? job.chosenSize + " to bring back" : "Pick what comes back"
         case "bringing": return "Bringing your files back"
-        case "back": return job.missing.length > 0 ? "Most of your files are back" : "Your files are back"
+        case "back": return job.missing.length > 0 || job.shut.length > 0 ? "Most of your files are back" : "Your files are back"
         case "undoing": return "Taking them out again"
         case "failed": return "That didn't work"
         }
@@ -103,11 +103,12 @@ HelperPage {
         case "change": return "The new one opens the backup from now on, and the old one doesn't."
         case "ending": return "Nothing starts by itself again, even with " + drive + " plugged in. Your files on this computer stay as they are."
         case "stopping": return wipe ? "Leave " + drive + " in until it's done." : ""
-        case "found": return drive + " has a backup" + (job.replacing ? "." : " with files in it. Bring them to this computer?")
+        case "found": return card.several ? job.backups.length + " are here. Pick the one with your files, and bring them to this computer." : drive + " has a backup" + (job.replacing ? "." : " with files in it. Bring them to this computer?")
         case "open": return "The one you picked when you made the backup."
         case "pick": return "From " + job.dateWords + ". Nothing you have here is replaced."
         case "bringing": return "They're checked here before any of them takes its place."
         case "back": return job.missing.length > 0 ? "Some of them couldn't be read from the drive. The rest are in place."
+                          : job.shut.length > 0 ? (job.shut.length === 1 ? "A folder" : "Some folders") + " here can't be written to, so some stayed in the backup. The rest are in place."
                           : job.newComputer ? "Where they were on your old computer." : "Where they were. Nothing was replaced."
         case "failed": return job.why
         case "changing":
@@ -145,6 +146,8 @@ HelperPage {
         return []
     }
     readonly property bool any: job.drives.some(d => d.picked)
+    // More than one backup to get files back from.
+    readonly property bool several: stage === "found" && job.backups.length > 1
     onActed: name => {
         switch (name) {
         case "backupUse": return job.next()
@@ -476,6 +479,17 @@ HelperPage {
         }
     }
     Tile {
+        visible: card.stage === "home" && card.job.backups.length > 0
+        title: "Also on " + card.drive
+        TileRow {
+            objectName: "backupOthers"
+            icon: Icons.history; opens: true; raised: true
+            title: card.job.backups.length === 1 ? "Another backup" : card.job.backups.length + " more backups"
+            detail: card.job.backups.length === 1 ? card.job.foundName + ". " + card.job.foundDetail : "Files can be got back from each, with its own password"
+            onClicked: card.job.showOthers()
+        }
+    }
+    Tile {
         visible: card.stage === "home"
         title: "Looking after it"
         gap: 8
@@ -582,8 +596,20 @@ HelperPage {
     // ------------------------------------------------ getting files back
     Tile {
         visible: card.stage === "found" || card.stage === "open"
-        title: "On " + card.drive
-        TileRow { icon: Icons.drive; title: card.job.foundName; detail: card.job.foundDetail }
+        title: card.several ? "Backups found" : "On " + card.drive
+        TileRow { visible: !card.several; icon: Icons.drive; title: card.job.foundName; detail: card.job.foundDetail }
+        Repeater {
+            model: card.several ? card.job.backups.length : 0
+            TileRow {
+                required property int index
+                readonly property var one: card.job.backups[index] || ({})
+                objectName: "found-" + index
+                ticked: one.picked ? 2 : 0
+                title: one.title || ""
+                detail: one.detail || ""
+                onClicked: card.job.pickBackup(one.backup)
+            }
+        }
         Item {
             visible: card.stage === "open"
             width: parent.width
@@ -678,6 +704,13 @@ HelperPage {
         Aside { text: "An older date may still have them whole." }
     }
     Tile {
+        objectName: "backupShut"
+        visible: card.stage === "back" && card.job.shut.length > 0
+        title: card.job.shut.length === 1 ? "One folder here can't be written to" : card.job.shut.length + " folders here can't be written to"
+        Names { names: card.job.shut }
+        Aside { text: "What belongs there is safe in the backup. Change who can write to the folder, in its properties in Files, then bring it back again." }
+    }
+    Tile {
         visible: card.stage === "back" || card.stage === "bringing"
         title: card.stage === "back" ? "Back in place" : "Coming back"
         Grid {
@@ -721,7 +754,7 @@ HelperPage {
         Aside { visible: card.job.beside.length > 20; text: "And " + (card.job.beside.length - 20) + " more, each beside its own file." }
     }
     Tile {
-        visible: card.stage === "back" && card.job.newComputer
+        visible: card.stage === "back" && card.job.newComputer && !card.job.hasOwn
         title: card.job.kept ? "Backup is on for this computer" : "Keep this backup going?"
         TileRow {
             objectName: "backupKeep"

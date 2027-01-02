@@ -187,6 +187,10 @@ private Q_SLOTS:
             {QStringLiteral("restart"), QStringLiteral("not-connected")}, {QStringLiteral("wifi-reset")});
         row("a network's own page", "network", "@@ kernel\nhere\n@@ service\nactive\n@@ radio\n@@ adapters\nwlan0\n@@ state\nconnected (site only):portal:enabled:enabled\n@@ devices\nwifi:connected",
             {QStringLiteral("network-sign-in")}, {QStringLiteral("wifi-reset"), QStringLiteral("wifi-driver")});
+        row("NetworkManager stopped", "network", "@@ kernel\nhere\n@@ service\ninactive\n@@ radio\n@@ adapters\nwlan0", {QStringLiteral("network-stopped")},
+            {QStringLiteral("wifi-reset"), QStringLiteral("wifi-driver")});
+        // Another service runs the network, on purpose: none is started beside it.
+        row("another network service", "network", "@@ kernel\nhere\n@@ service\nanother\n@@ radio\n@@ adapters\nwlan0", {}, {});
 
         row("bluetooth is well", "bluetooth", "@@ kernel\nhere\n@@ service\nactive\n@@ starts\nenabled\n@@ radio\n@@ adapters\nhci0\n@@ driver\nbtusb\n@@ powered\nyes",
             {}, {QStringLiteral("bluetooth-reset")});
@@ -325,6 +329,43 @@ private Q_SLOTS:
         for (const QStringList &arguments : admin)
             QVERIFY2(runIt(adminInSource().first(), arguments).code == 2, qPrintable(arguments.join(QLatin1Char('|'))));
         QVERIFY2(standIns.ran().isEmpty(), qPrintable(standIns.ran()));
+    }
+
+    void anotherNetworkServiceIsLeftToIt()
+    {
+        StandIns standIns;
+        for (const char *tool : {"rfkill", "nmcli"})
+            QVERIFY(standIns.add(tool));
+        QTemporaryDir dir;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("SPLIT_ROCK_ADMIN_SYS"), dir.path());
+        // How NetworkManager starts, whether it runs, and the others at work.
+        const auto with = [&standIns](const char *starts, const char *runs, const char *others) {
+            return standIns.add("systemctl", QStringLiteral("case \"$1 $2\" in\n'is-enabled NetworkManager.service') echo %1 ;;\n"
+                                                            "'is-active --quiet') %2 ;;\n'is-active --') %2 && echo active || echo inactive ;;\n"
+                                                            "list-units*) echo '%3' ;;\nesac")
+                                                 .arg(QLatin1String(starts), QLatin1String(runs), QLatin1String(others)));
+        };
+        const auto service = [&] {
+            const QString output = runIt(Mend, {QStringLiteral("look"), QStringLiteral("network")}, env).output;
+            return output.section(QStringLiteral("@@ service\n"), 1).section(QLatin1Char('\n'), 0, 0);
+        };
+        const char *networkd = "systemd-networkd.service loaded active running Network Configuration";
+        QVERIFY(with("disabled", "false", networkd));
+        QCOMPARE(service(), QStringLiteral("another"));
+        standIns.forget();
+        const Ran refused = runIt(adminInSource().first(), {QStringLiteral("wifi-reset")}, env);
+        QCOMPARE(refused.code, 2);
+        QVERIFY2(refused.output.contains(QStringLiteral("another service runs the network")), qPrintable(refused.output));
+        QVERIFY(!standIns.ran().contains(QStringLiteral("restart")) && !standIns.ran().contains(QStringLiteral("rfkill")));
+        // Nothing else runs it, or it is meant to start: it has only stopped.
+        QVERIFY(with("disabled", "false", ""));
+        QCOMPARE(service(), QStringLiteral("inactive"));
+        QVERIFY(with("enabled", "false", networkd));
+        QCOMPARE(service(), QStringLiteral("inactive"));
+        QVERIFY(with("disabled", "true", networkd));
+        QCOMPARE(service(), QStringLiteral("active"));
+        QCOMPARE(runIt(adminInSource().first(), {QStringLiteral("wifi-reset")}, env).code, 0);
     }
 
     void aDriverIsOnlyUnloadedWhenItCanComeBack()

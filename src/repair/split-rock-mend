@@ -362,6 +362,15 @@ system_service() {
     fi
 }
 
+# Whether another service runs the network here on purpose: NetworkManager is
+# switched off, and one of these is at work.
+another_network() {
+    case $(systemctl is-enabled NetworkManager.service 2>/dev/null) in disabled|masked) ;; *) return 1 ;; esac
+    systemctl is-active --quiet NetworkManager.service && return 1
+    systemctl list-units --no-legend --plain --state=active systemd-networkd.service iwd.service connman.service \
+        'dhcpcd*.service' 'netctl*.service' 2>/dev/null | grep -q .
+}
+
 look() {
     # Common to all: whether an update replaced the running kernel's drivers.
     echo "@@ kernel"
@@ -383,7 +392,7 @@ look() {
         ;;
     network)
         echo "@@ service"
-        system_service NetworkManager.service
+        another_network && echo another || system_service NetworkManager.service
         echo "@@ radio"
         radio wlan
         echo "@@ adapters"
