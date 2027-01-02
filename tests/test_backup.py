@@ -1104,12 +1104,13 @@ class NeverReplaced(Case):
         self.well(self.pat.ask("run"))
         new = Computer(self.base / "new", "pat")
         (new.home / "Pictures").mkdir()
-        (new.home / "Pictures").chmod(0o555)
-        self.assertEqual(new.ask("restore", backup, "latest", password=PASSWORD)["error"], "failed")
+        # A folder with no room left, which ends it after the first file.
+        subprocess.run(["mount", "-t", "tmpfs", "-o", "size=4k,nr_inodes=1", "full", new.home / "Pictures"], check=True)
+        self.assertEqual(new.ask("restore", backup, "latest", password=PASSWORD)["error"], "no-room-here")
         self.assertEqual((new.home / "Documents/a.txt").read_text(), "old")
         with open(new.home / "Documents/a.txt", "r+") as file:
             file.write("new words of my own")
-        (new.home / "Pictures").chmod(0o755)
+        subprocess.run(["umount", new.home / "Pictures"], check=True)
         answer = self.well(new.ask("restore", backup, "latest", password=PASSWORD))
         self.assertEqual((new.home / "Documents/a.txt").read_text(), "new words of my own")
         self.assertEqual(len(answer["beside"]), 1)
@@ -1117,6 +1118,133 @@ class NeverReplaced(Case):
         # Undo takes back what both of them brought.
         self.assertEqual(new.ask("undo", answer["id"])["kept"], ["Documents/a.txt"])
         self.assertEqual({k for k, v in picture(new.home, dot=False).items() if v[0] == "file"}, {b"Documents/a.txt"})
+
+    def test_each_app_is_judged_by_itself(self):
+        """A new computer has a few apps' settings already. Those come beside;
+        every other app gets its own back."""
+        pat = self.pat
+        pat.write(".config/kdeglobals", "old look")
+        pat.write(".config/editor/settings", "old editor")
+        pat.write(".config/painter/settings", "old painter")
+        pat.write(".local/share/game/save", "level 9")
+        pat.write(".local/share/player/list", "old list")
+        pat.write(".var/app/org.a.B/config/x", "sandboxed")
+        backup = self.started()
+        self.well(pat.ask("run"))
+        new = Computer(self.base / "new", "pat")
+        new.write(".config/kdeglobals", "new look")
+        new.write(".config/painter/other", "new painter")
+        new.write(".local/share/player/list", "new list")
+        answer = self.well(new.ask("restore", backup, "latest", ".config", ".local", ".var", password=PASSWORD))
+        read = lambda path: (new.home / path).read_text()
+        self.assertEqual(read(".config/editor/settings"), "old editor")
+        self.assertEqual(read(".local/share/game/save"), "level 9")
+        self.assertEqual(read(".var/app/org.a.B/config/x"), "sandboxed")
+        # Never two sets in one app's folder.
+        self.assertEqual(read(".config/kdeglobals"), "new look")
+        self.assertEqual(sorted(os.listdir(new.home / ".config/painter")), ["other"])
+        self.assertEqual(read(".local/share/player/list"), "new list")
+        aside = new.home / answer["aside"]
+        self.assertEqual((aside / ".config/kdeglobals").read_text(), "old look")
+        self.assertEqual((aside / ".config/painter/settings").read_text(), "old painter")
+        self.assertEqual((aside / ".local/share/player/list").read_text(), "old list")
+        self.assertFalse((aside / ".config/editor").exists())
+        self.assertEqual(answer["missing"], [])
+
+    def test_an_apps_settings_cut_short_go_on_in_place(self):
+        """The half that came the first time is its own, not an app's from here."""
+        for name in "ab":
+            self.pat.write(".config/app/" + name, name)
+        self.pat.write(".config/zoo/c", "c")
+        backup = self.started()
+        self.well(self.pat.ask("run"))
+        new = Computer(self.base / "new", "pat")
+        new.write(".config/mine", "mine")
+        kept = new.home / ".local/share/split-rock/backup"
+        # As the power would leave it: placed in part, and listed.
+        self.well(new.ask("restore", backup, "latest", ".config", password=PASSWORD))
+        listed = next((kept / "brought").glob("*.jsonl"))
+        number = listed.stem
+        (new.home / ".config/app/b").unlink()
+        shutil.rmtree(new.home / ".config/zoo")
+        snapshot = json.loads(subprocess.run(
+            ["restic", "-r", str(Path(backup) / "files"), "snapshots", "--json", "--no-lock"], capture_output=True,
+            env={**os.environ, "RESTIC_PASSWORD": PASSWORD}).stdout)[-1]["id"]
+        about = json.loads((Path(backup) / "about.json").read_text())
+        stage = hashlib.sha256("\n".join([about["id"], snapshot, ".config"]).encode()).hexdigest()[:16]
+        (kept / "coming-back").mkdir(mode=0o700, exist_ok=True)
+        (kept / "coming-back" / (stage + ".id")).write_text(number)
+        answer = self.well(new.ask("restore", backup, "latest", ".config", password=PASSWORD))
+        self.assertEqual(answer["id"], number)
+        self.assertEqual(answer["aside"], "")
+        self.assertEqual((new.home / ".config/app/b").read_text(), "b")
+        self.assertEqual((new.home / ".config/zoo/c").read_text(), "c")
+
+    def test_a_folder_that_is_locked_here_stops_nothing_else(self):
+        pat = self.pat
+        pat.write("Books/a.txt", "a")
+        pat.write("Locked/b.txt", "b")
+        pat.write("Locked/below/c.txt", "c")
+        pat.write("Videos/d.txt", "d")
+        backup = self.started()
+        self.well(pat.ask("run"))
+        new = Computer(self.base / "new", "pat")
+        (new.home / "Locked").mkdir()
+        (new.home / "Locked").chmod(0o555)
+        answer = self.well(new.ask("restore", backup, "latest", password=PASSWORD))
+        self.assertEqual(answer["shut"], ["Locked/b.txt", "Locked/below"])
+        self.assertEqual(answer["missing"], [])
+        self.assertEqual(answer["brought"], 2)
+        self.assertEqual((new.home / "Videos/d.txt").read_text(), "d")
+        self.assertEqual(os.listdir(new.home / "Locked"), [])
+        # Unlocked and asked again, only the rest comes.
+        (new.home / "Locked").chmod(0o755)
+        again = self.well(new.ask("restore", backup, "latest", password=PASSWORD))
+        self.assertEqual((again["brought"], again["shut"]), (2, []))
+        self.assertEqual((new.home / "Locked/below/c.txt").read_text(), "c")
+
+    def test_folders_that_can_only_be_read_come_and_go(self):
+        """As the Go tools make theirs: Undo takes them out again, and nothing
+        stays behind of what waited for its place."""
+        pat = self.pat
+        pat.write("go/mod/deep/a.go", "a")
+        pat.write("go/mod/b.go", "b")
+        for folder in ("go/mod/deep", "go/mod"):
+            (pat.home / folder).chmod(0o555)
+        backup = self.started()
+        self.well(pat.ask("run"))
+        new = Computer(self.base / "new", "pat")
+        answer = self.well(new.ask("restore", backup, "latest", password=PASSWORD))
+        self.assertEqual(answer["brought"], 2)
+        self.assertEqual(stat.S_IMODE((new.home / "go/mod").stat().st_mode), 0o555)
+        self.assertFalse((new.home / ".local/share/split-rock/backup/coming-back").exists())
+        undone = new.ask("undo", answer["id"])
+        self.assertEqual((undone["undone"], undone["kept"]), (2, []))
+        self.assertFalse((new.home / "go").exists())
+        # A file changed since stays, in a folder as it was.
+        answer = self.well(new.ask("restore", backup, "latest", password=PASSWORD))
+        (new.home / "go/mod/b.go").write_text("mine now")
+        self.assertEqual(new.ask("undo", answer["id"])["kept"], ["go/mod/b.go"])
+        self.assertEqual(stat.S_IMODE((new.home / "go/mod").stat().st_mode), 0o555)
+
+    def test_holes_take_no_room(self):
+        """The disk of a virtual computer is mostly holes."""
+        disk = self.pat.write("Machines/disk.raw", "")
+        with open(disk, "r+b") as file:
+            file.write(self.noise(3 * MB))
+            file.truncate(600 * MB)
+            file.seek(400 * MB)
+            file.write(self.noise(MB))
+        backup = self.started()
+        self.well(self.pat.ask("run"))
+        new = Computer(self.base / "new", "pat")
+        subprocess.run(["mount", "-t", "tmpfs", "-o", "size=500m", "small", new.home], check=True)
+        self.addCleanup(subprocess.run, ["umount", "-l", new.home])
+        self.well(new.ask("restore", backup, "latest", password=PASSWORD))
+        came = new.home / "Machines/disk.raw"
+        self.assertEqual(came.stat().st_size, 600 * MB)
+        self.assertLess(came.stat().st_blocks * 512, 60 * MB)
+        self.assertEqual(subprocess.run(["cmp", disk, came]).returncode, 0)
 
     def test_a_link_never_leads_out(self):
         """A folder that is a link here is the person's own arrangement; one
