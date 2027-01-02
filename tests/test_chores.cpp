@@ -93,6 +93,69 @@ class TestChores : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    // A wallpaper slideshow with the accent from the wallpaper has every color
+    // of the scheme written out again with each picture. Only the accent is
+    // written down, so a person's own changes keep their place in the list.
+    void aSlideshowsColorsPushNothingOut()
+    {
+        QTemporaryDir config;
+        QTemporaryDir folder;
+        const auto write = [&config](const char *name, const QByteArray &text) {
+            QFile file(config.filePath(QLatin1String(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(text);
+        };
+        const auto picture = [&write](int shade) {
+            const QByteArray color = QByteArray::number(shade) + ",20,30\n";
+            QByteArray text = "[General]\nColorScheme=BreezeDark\nColorSchemeHash=" + QByteArray::number(shade)
+                + "\nAccentColor=" + color;
+            for (const char *group : {"Colors:Button", "Colors:View", "Colors:Window", "ColorEffects:Disabled", "WM"}) {
+                text += QByteArray("\n[") + group + "]\n";
+                for (int key = 0; key < 16; ++key)
+                    text += "Color" + QByteArray::number(key) + '=' + color;
+            }
+            write("kdeglobals", text);
+        };
+        const QDateTime start(QDate::currentDate(), QTime(0, 0));
+        SettingsHistory history(folder.path(), config.path());
+        write("kwinrc", "[Plugins]\nblurEnabled=true\n");
+        picture(0);
+        history.look(start);
+        write("kwinrc", "[Plugins]\nblurEnabled=false\n");
+        history.look(start.addSecs(10));
+        for (int shown = 1; shown <= 3; ++shown) {
+            picture(shown);
+            const auto found = history.look(start.addSecs(600 * shown));
+            QCOMPARE(found.size(), 1);
+            QCOMPARE(found.constFirst().key, QStringLiteral("AccentColor"));
+        }
+        QCOMPARE(history.changes().size(), 4);
+
+        // Colors an earlier version wrote down leave with the next change.
+        QFile list(folder.filePath(QStringLiteral("changes.jsonl")));
+        QVERIFY(list.open(QIODevice::Append));
+        const SettingsChange color{start.addSecs(1900), QStringLiteral("kdeglobals"), QStringLiteral("Colors:View"),
+                                   QStringLiteral("BackgroundNormal"), QStringLiteral("1,2,3"), QStringLiteral("4,5,6"), true, true};
+        list.write(QJsonDocument(color.toJson()).toJson(QJsonDocument::Compact) + '\n');
+        list.close();
+        QCOMPARE(history.changes().size(), 5);
+        picture(4);
+        history.look(start.addSecs(2400));
+        const auto all = history.changes();
+        QCOMPARE(all.size(), 5);
+        QVERIFY(std::any_of(all.cbegin(), all.cend(), [](const SettingsChange &change) { return change.key == QLatin1String("blurEnabled"); }));
+        QVERIFY(std::none_of(all.cbegin(), all.cend(), [](const SettingsChange &change) { return change.group == QLatin1String("Colors:View"); }));
+
+        // The font of window titles sits among their colors, and is a choice.
+        picture(5);
+        QFile globals(config.filePath(QStringLiteral("kdeglobals")));
+        QVERIFY(globals.open(QIODevice::Append));
+        globals.write("activeFont=Inter,11\n");
+        globals.close();
+        const auto titled = history.look(start.addSecs(3000));
+        QVERIFY(std::any_of(titled.cbegin(), titled.cend(), [](const SettingsChange &change) { return change.key == QLatin1String("activeFont"); }));
+    }
+
     // What was chosen after a put back is listed above it, in the same file
     // and within a minute too; the same setting chosen again is a change of
     // its own, and Undo never takes it away.
