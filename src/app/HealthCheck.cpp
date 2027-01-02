@@ -37,6 +37,10 @@ echo "@@ failed"
 # Each unit with its description: unit|description.
 systemctl --failed --no-legend --plain 2>/dev/null | awk '{u = $1; $1 = $2 = $3 = $4 = ""; sub(/^ +/, ""); print u "|" $0}'
 systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{u = $1; $1 = $2 = $3 = $4 = ""; sub(/^ +/, ""); print u "|" $0}'
+echo "@@ waited"
+# KDE's crash reporter waits for crashes and is stopped after its own 30
+# minutes, which systemd counts as a failure in every longer session.
+[ "$(systemctl --user show -p Result --value -- drkonqi-coredump-pickup.service 2>/dev/null)" = timeout ] && echo drkonqi-coredump-pickup.service
 echo "@@ gone"
 # Of those, each that is set to start at sign-in and runs a program that is no
 # longer here, as removing an app can leave behind.
@@ -650,12 +654,13 @@ QList<HealthCheck::Item> HealthCheck::readLook(const QString &output, const QDat
     // Services, by the names a person knows them by; the question keeps
     // each unit's own name for whoever answers it.
     {
+        const QStringList waited = found.value(QStringLiteral("waited"));
         QStringList failed;
         QStringList named;
         QStringList asked;
         for (const QString &line : found.value(QStringLiteral("failed"))) {
             const QString unit = line.section(QLatin1Char('|'), 0, 0).trimmed();
-            if (unit.isEmpty() || failed.contains(unit)
+            if (unit.isEmpty() || failed.contains(unit) || waited.contains(unit)
                 || (!inside.isEmpty() && unit == QLatin1String("systemd-remount-fs.service")))
                 continue;
             failed.append(unit);

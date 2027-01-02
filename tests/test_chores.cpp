@@ -2878,6 +2878,13 @@ private Q_SLOTS:
         QCOMPARE(service(QStringLiteral("app-gone.thing@3f.service|Gone Thing - helper")),
                  QStringLiteral("One didn't start: Gone Thing - helper."));
         QCOMPARE(service(QStringLiteral("cups.service")), QStringLiteral("One didn't start: cups."));
+        // KDE's crash reporter, stopped at its own time limit, is no fault; one
+        // that failed any other way is, and it hides no other service.
+        const QString reporter = QStringLiteral("drkonqi-coredump-pickup.service|Consume pending crashes using DrKonqi");
+        const QString waited = QStringLiteral("\n@@ waited\ndrkonqi-coredump-pickup.service");
+        QCOMPARE(service(reporter + waited), QStringLiteral("Everything that runs in the background started."));
+        QVERIFY(service(reporter).startsWith(QStringLiteral("One didn't start: ")));
+        QCOMPARE(service(reporter + QStringLiteral("\ncups.service") + waited), QStringLiteral("One didn't start: cups."));
 
         const auto crash = [&item](const QString &exe) {
             return item(QStringLiteral("crashes"),
