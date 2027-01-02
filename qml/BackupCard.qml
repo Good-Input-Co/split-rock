@@ -359,7 +359,7 @@ HelperPage {
                 }
             }
         }
-        Aside { text: "Caches, the Trash and downloaded games stay out. They come back by themselves." }
+        Aside { text: "Caches, the Trash and downloaded games stay out. They come back by themselves. Folders kept on another drive stay out too." }
     }
     Facts {
         visible: card.stage === "none"

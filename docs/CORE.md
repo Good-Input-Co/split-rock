@@ -278,6 +278,11 @@ computer restarts. With each check Core looks whether
 finish an update", "USB drives and new devices work again after a restart".
 Tapping it asks Plasma's Restart question. Core says this once for that kernel.
 
+Core asks for no restart or sign-out while packages are being changed. It asks for
+no restart either after an update that couldn't make the files the computer starts
+from, as with a full start-up drive, until they have been made. Update and Health
+check then say what to do.
+
 **Sign out.** An update can also change the desktop itself: KWin, Plasma's shell,
 their plugins, or Shuffle's widgets and effects. The desktop then keeps running
 its old parts until the person signs out. Core compares the files' times with when

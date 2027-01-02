@@ -58,8 +58,10 @@ BackupFact judge(const BackupLook &look, const QDateTime &now, const BackupLimit
     const bool shut = look.failed == QLatin1String("password");
     const bool locked = look.failed == QLatin1String("no-password");
     const bool missing = look.failed == QLatin1String("no-restic");
+    // A disk inside the computer isn't opened without an administrator.
+    const bool closed = look.failed == QLatin1String("closed") && fact.days >= 2;
     const bool broke = look.failed == QLatin1String("failed") && fact.days >= 2;
-    const bool waits = full || readOnly || shut || locked || missing || broke;
+    const bool waits = full || readOnly || shut || locked || missing || broke || closed;
     fact.step = fact.days >= 2 * limits.island ? 3
               : fact.damaged || fact.days >= limits.island ? 2
               : waits || fact.days >= limits.ticker ? 1 : 0;
@@ -96,6 +98,9 @@ BackupFact judge(const BackupLook &look, const QDateTime &now, const BackupLimit
     } else if (missing) {
         fact.line = QStringLiteral("It can't run");
         fact.detail = QStringLiteral("The part that makes backups, restic, isn't installed");
+    } else if (closed) {
+        fact.line = since;
+        fact.detail = QStringLiteral("Open %1 in Files and it catches up by itself").arg(drive);
     } else {
         fact.line = since;
         fact.detail = broke ? QStringLiteral("The last try stopped partway")
