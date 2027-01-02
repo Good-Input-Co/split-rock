@@ -1314,6 +1314,7 @@ waited too long. A day or two without one is normal for a drive kept in a drawer
 A file from a backup goes to its place only if nothing is there. The same file is left alone,
 and one that differs goes beside it with the backup's date in its name. Apps' settings come
 back only if asked for by name, and into a folder of their own if the app already has some.
+That is decided for each app, inside the folders they share, such as `.config`.
 Everything is copied to this computer and checked before the first file takes its place. Undo
 moves what came back to the Trash.
 
