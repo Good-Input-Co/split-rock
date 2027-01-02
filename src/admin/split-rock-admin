@@ -917,6 +917,15 @@ again() {
     return 1
 }
 
+# Whether another service runs the network here on purpose: NetworkManager is
+# switched off, and one of these is at work.
+another_network() {
+    case $(systemctl is-enabled NetworkManager.service 2>/dev/null) in disabled|masked) ;; *) return 1 ;; esac
+    systemctl is-active --quiet NetworkManager.service && return 1
+    systemctl list-units --no-legend --plain --state=active systemd-networkd.service iwd.service connman.service \
+        'dhcpcd*.service' 'netctl*.service' 2>/dev/null | grep -q .
+}
+
 # The printers the print service stopped after a fault, taking work again.
 resume_printers() {
     lpstat -p 2>/dev/null | sed -n 's/^printer \([^ ]*\) disabled since .*/\1/p' | while IFS= read -r printer; do
@@ -1485,6 +1494,7 @@ wifi-reset)
     [ $# -eq 0 ] || refuse "wifi-reset takes nothing"
     command -v nmcli >/dev/null 2>&1 || refuse "NetworkManager.service isn't on this computer"
     switched_off wlan && refuse "a switch on this computer turns Wi-Fi off"
+    another_network && refuse "another service runs the network on this computer"
     rfkill unblock wlan
     again NetworkManager.service || exit 1
     nmcli networking on
