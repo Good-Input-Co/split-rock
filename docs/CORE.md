@@ -300,6 +300,10 @@ Core adds up what the Downloads folder and the Desktop hold, with the folders
 inside them. It does this with each look at the drive, and when a download has
 finished. It reads only the files' sizes.
 
+A folder on a network drive is left out, and so is one a link leads to there. While a NAS is
+away, even asking whether its folder exists would hold up everything Core answers. Windows
+installers that arrive there aren't told of either.
+
 Past 5 GB the ticker says "Downloads · 7.4 GB", "Tidy up Downloads". Core speaks
 again only after 5 GB more. When the folders are tidied, the next notice comes at
 5 GB above what is left. During Do Not Disturb it waits. Tapping it opens Tidy up
