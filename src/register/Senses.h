@@ -101,6 +101,13 @@ QString familyOf(const QString &path);
 // backups any. Only a program installed by a package or the app store
 // counts, so a copy named "firefox" in a home folder does not.
 bool allowedReader(const QString &family, const QString &exe, const QStringList &alsoAllowed = {});
+// Output Browser's own engine, in its folder in a home, reading the profile
+// kept in that same folder (and owned by the same person), and the file there
+// now is the one the kernel saw (inode, as the audit log gave it).
+bool ownKitRead(const QString &exe, const QString &path, const QString &inode);
+// The program is a plain file of that person's, and no one else can change it
+// or any folder it sits in.
+bool onlyItsOwnerWrites(const QString &program, uint uid);
 
 // One read of a watched file, from the kernel's audit log.
 struct AuditRead {
